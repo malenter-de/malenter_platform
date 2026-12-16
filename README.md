@@ -1,8 +1,15 @@
 # malenter_platform
 
-> The open data platform behind malenter.de: sources, loader, API and MCP for the budget, council, calendar, elections and environment of Malente
+> The open data platform behind [malenter.de](https://malenter.de): the
+> budget, the council, local dates, elections and environmental data of
+> Malente, as open data, through APIs and clearly explained.
 
-**Author:** Kyell Jensen
+**Status:** nothing built yet. Why it exists: [VISION.md](VISION.md);
+what comes: [ROADMAP.md](ROADMAP.md); how it will be built:
+[ARCHITECTURE.md](ARCHITECTURE.md); the parts one by one:
+[docs/ideas/](docs/ideas/).
+
+**Author:** Kyell Jensen · **Licence:** code MIT, data CC BY 4.0
 
 ## 🚀 Quickstart
 

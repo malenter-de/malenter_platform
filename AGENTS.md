@@ -12,7 +12,24 @@ this line to `execute` once atomic commits should be carried out without review.
 
 ## 1. What this project is
 
-The open data platform behind malenter.de: sources, loader, API and MCP for the budget, council, calendar, elections and environment of Malente
+The open data platform behind `malenter.de`: sources, loader, API and MCP
+for the budget, council, calendar, elections and environment of Malente,
+and the home of the whole project's vision, roadmap, architecture and
+ideas. The landing page itself is `~/code/web/malenter.de`, a site of its
+own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
+
+- **Nothing is built yet.** [ARCHITECTURE.md](ARCHITECTURE.md) is a
+  proposal with open decisions; an open decision is Kyell's, and the
+  commit that settles it changes the document with it.
+- **An application package depends on the core package `malenter`,
+  never on another application.** **Why:** each application is to be
+  retired on its own once the municipality offers the same
+  ([VISION.md](VISION.md), "Close a gap, then make way").
+- **Licences:** code MIT (`LICENSE`), data CC BY 4.0. **Why MIT, not
+  the landing page's AGPL:** `copier_repo` offers no AGPL, and Kyell
+  chose MIT over changing the template (2026-12-16).
+- **Text in German on public pages writes both forms out**
+  ("Bürgerinnen und Bürger"), as the landing page's `AGENTS.md` says.
 
 ## 2. Stack
 
@@ -85,6 +102,9 @@ into `scripts/project_checks.py`, its CI runner setup into `scripts/ci-setup.sh`
 | `scripts/` | Build and lifecycle scripts, called from the `justfile` |
 | `docs/development/` | Developer guidelines |
 | `LOGBOOK.md` | Dated incidents — what went wrong, how it was diagnosed |
+| `VISION.md`, `ROADMAP.md`, `ARCHITECTURE.md` | Why, when, and how the platform is built |
+| `docs/ideas/` | One idea per part of the platform, until it is built |
+| `docs/research/` | Dated research notes; facts marked verified or unverified |
 | `_workspace/` | Generated data (gitignored, fully regenerable) |
 
 **Data constraint:** never copy or download raw input data (measurements, exports,

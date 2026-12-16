@@ -1,55 +1,67 @@
-# malenter_platform — Vision
+# Malenter — Vision
 
-**The open data platform behind malenter.de: sources, loader, API and MCP for the budget, council, calendar, elections and environment of Malente**
+> **Status:** TO-BE. Nothing behind `malenter.de` is built yet; the
+> landing page says the same in public.
 
----
+Malenter makes public information about Malente and its villages easy to
+find, to understand and to reuse: the budget, the council, local dates,
+elections, the environment, and residents' participation. It is an
+independent, non-profit, open-source project, not a service of the
+municipality and not of any party.
 
-## Core Philosophy & Mission
+## Close a gap, then make way
 
-**TO-BE:** What is the ultimate goal of this project?
-> **The Prime Directive:** [e.g., "Data Integrity is paramount" or "Reproducibility above all else"]. 
-> Every design decision must subordinate to this principle.
+Malenter exists because there is a gap today: the budget is published
+only as PDF, decisions sit in the council information system, data is
+online without explanation. A PDF is tedious for residents to read and
+next to useless for computers.
 
----
+**Every part of the platform is a bridge.** As soon as the municipality
+or another public body offers something itself, openly, machine-readably
+and clearly explained, Malenter links there and retires its part. That
+is the greatest success the project can have, and it shapes how the
+parts are built: each one separable from the others, each one's code
+and data free to be taken over.
 
-## Architecture & Technology Vision
+## Cooperation
 
-### Tech Stack
-- **Language/Runtime:** Python 3.15
-- **Build/Orchestration:** `uv`, `hatchling`, `just`
+Malenter is open to working with the municipality of Malente, the
+district of Ostholstein and other public bodies, and helps to carry
+ideas, code and data over into public digital services. The open
+licences make that possible without obstacles.
 
+## Principles
 
+- **Transparent.** Every number names its source, its licence and its
+  version; where and how the project is hosted and developed is said in
+  public.
+- **Open.** Code is free software; the data is open data (CC BY 4.0),
+  to download and through modern, documented APIs.
+- **Free of charge and free of advertising.** No account to read, no
+  tracking.
+- **Independent and non-partisan.** Every side of local politics gets
+  the same room.
+- **No power to decide, and no wish for it.** Participation informs,
+  hears opinions, holds polls and collects signatures, and hands the
+  results to the municipal council, where decisions stay.
+- **AI suggests, a person decides.** Where a model reads or proposes
+  something, a person checks it before it is published, and the site
+  names where AI is used.
 
-### Key Concepts
-- **Immutability of Raw Data:** Raw data is never modified.
-- **Named processing stages:** Data flows from `raw` through `corrected` to
-  `filtered`. Name each stage after what it did to the data — this project rejects
-  borrowed paradigm names (Bronze/Silver/Gold, Data Lake) because they promise a
-  structure the code does not have.
+## Three kinds of reader
 
----
+Residents (pages, charts, maps), programs (REST, files, standards) and AI
+agents (MCP, `llms.txt`) are served equally. An agent is a first-class
+reader, not an afterthought.
 
-## Component Architecture
+## Scope
 
-| Component / Module | Role & Responsibility | Status |
-| --- | --- | --- |
-| `packages/malenter` | Core analysis package: reusable functions, configuration, data loading, processing, and plotting logic | AS-IS |
-| `[Module Name]` | [Description] | Planned |
+Malente and its villages first. Built so that other municipalities in
+Schleswig-Holstein can reuse it, but carrying them is not a goal yet
+([ARCHITECTURE.md](ARCHITECTURE.md), open decisions).
 
----
+## See also
 
-## Design Principles
-
-1. **Keep It Simple, Stupid (KISS)** — Avoid over-engineering. Write boring, robust code.
-2. **Reproducibility** — A fresh checkout must produce identical results.
-3. **Transparency** — Log generously, fail fast and loudly.
-4. **Modularity** — Separate data extraction from processing and analysis.
-
----
-
-## See Also
-- **[README.md](README.md)** — Project overview
-- **[ROADMAP.md](ROADMAP.md)** — Milestone planning
-- **[AGENTS.md](AGENTS.md)** — Binding rules for AI coding assistants
-
-> **AI Agents:** This document is normative. When designing new modules or refactoring architecture, you **MUST** consult the Design Principles and Architecture above. Do not deviate without explicit human approval.
+- [ROADMAP.md](ROADMAP.md): the parts and their order
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it is built
+- [docs/ideas/](docs/ideas/): the parts one by one

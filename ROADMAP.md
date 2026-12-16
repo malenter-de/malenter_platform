@@ -1,24 +1,31 @@
-# malenter_platform — Roadmap
+# Malenter — Roadmap
 
-> **Status:** v0.1.0 — Project Initialization
+> **Status:** 2026-12-16. The landing page is online but hidden from
+> search engines and AI crawlers until launch; nothing behind it is
+> built.
 
----
+## The parts
 
-## Milestone Roadmap
+Each part is an application with a subdomain of its own
+([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
-| Version | Milestone | Status |
-| --- | --- | --- |
-| **v0.1.0** | **Project Initialization** — Repository setup, structure, and CI pipeline | Done |
-| **vX.X.X** | **[Next Milestone Name]** — [Short Description] | Planned |
+| Part | Subdomain | Idea | Status |
+|---|---|---|---|
+| Landing page | `malenter.de` | `~/code/web/malenter.de` | Online, prelaunch |
+| Open budget | `haushalt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md), [budget analysis](docs/research/budget-2026-12.md) | Idea |
+| Council meetings and minutes | to be named | the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea |
+| Calendar | to be named | [calendar.md](docs/ideas/calendar.md) | Idea |
+| Election results | `wahlen.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
+| Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
+| Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
+| Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 
----
+## Order
 
-## Backlog / Future Ideas
-- [Idea 1]
-- [Idea 2]
+Open: which application comes first ([ARCHITECTURE.md](ARCHITECTURE.md),
+open decisions). The budget's next steps are in its analysis.
 
----
+## Before the public launch
 
-## See Also
-- **[VISION.md](VISION.md)** — Core philosophy and architecture
-- **[README.md](README.md)** — Project overview
+The prelaunch block on the landing page goes (its `AGENTS.md`, "Before
+the site goes live").
