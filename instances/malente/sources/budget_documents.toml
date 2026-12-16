@@ -1,0 +1,66 @@
+# The budget documents the municipality of Malente publishes: budget plans and
+# statutes, supplementary budgets, annual accounts. Read by
+# `python -m malenter.discover`; what each table means is that module's
+# docstring. The words under [match] are German because the documents are.
+id = "malente_budget_documents"
+base = "https://www.malente.de"
+# Names the project and where to reach it; malente.de has no robots.txt
+# (checked 2026-12-16).
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
+
+# The finance page links the plans, statutes and annual accounts of every year
+# and the newest supplementary budgets.
+pages = ["/buergerservice-politik/rathaus/finanzen"]
+
+# Supplementary budgets appear as official notices first (the 1st
+# supplementary budget 2026 on 2026-12-02); a weekly run reads the newest
+# three pages, `--full` all of them.
+[[listings]]
+url = "/buergerservice-politik/bekanntmachungen-wahlen/amtliche-bekanntmachungen"
+entry_prefix = "/buergerservice-politik/bekanntmachungen-wahlen/amtliche-bekanntmachungen/"
+page_suffix = "/seite-{n}"
+pages = 3
+
+# The names the finance office has used since 2021, tried before a page links
+# them. Annual accounts follow their year by one to two years.
+[[probes]]
+pattern = "/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_{year}.pdf"
+years_back = 0
+years_ahead = 1
+
+[[probes]]
+pattern = "/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_{year}.pdf"
+years_back = 0
+years_ahead = 1
+
+[[probes]]
+pattern = "/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_{year}_ohne_Teilrechnungen.pdf"
+years_back = 2
+years_ahead = 0
+
+[match]
+# A document counts when its link text or file name contains one of these.
+# "nachtrag" alone is no keyword: it also names amendments to the tax and
+# fee statutes, which are no budget documents.
+keywords = [
+  "haushalt",
+  "jahresabschluss",
+  "gesamtabschluss",
+  "eroeffnungsbilanz",
+  "finanzplan",
+  "beteiligungsbericht",
+  "jahresrechnung",
+]
+
+# The first word that occurs names the kind, so the more specific come first.
+[match.kinds]
+nachtragshaushalt = "supplementary_budget"
+jahresabschluss = "annual_accounts"
+gesamtabschluss = "consolidated_accounts"
+eroeffnungsbilanz = "opening_balance"
+jahresrechnung = "annual_accounts"
+haushaltssatzung = "budget_statute"
+haushaltsplan = "budget_plan"
+finanzplan = "financial_plan"
+beteiligungsbericht = "holdings_report"

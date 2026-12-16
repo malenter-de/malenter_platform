@@ -14,7 +14,10 @@ requires-python = ">=3.15"
 # The LICENSE file stands at the repository root, which a package's
 # license-files cannot reach; the SPDX id is the declaration.
 license = "MIT"
-dependencies = []
+dependencies = [
+    "beautifulsoup4>=4.13",
+    "httpx>=0.28",
+]
 
 [build-system]
 requires = ["hatchling"]
