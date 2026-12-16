@@ -43,6 +43,7 @@ gate = [
 # changes it again, so an update cannot conflict with what a project adds.
 dev = [
     {include-group = "gate"},
+    "fonttools>=4.55",
 ]
 # What `just lab` runs on, and nothing else does. `uv sync` installs the dev
 # group alone; the recipe adds this one on its first run, so a project that

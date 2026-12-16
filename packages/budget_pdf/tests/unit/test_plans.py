@@ -1,0 +1,248 @@
+"""Reading partial plans from pages built word by word at the plans' positions."""
+
+from __future__ import annotations
+
+import pytest
+
+from budget_pdf.checks import check
+from budget_pdf.plans import Unit, read_tables
+
+pytestmark = pytest.mark.unit
+
+
+def test_a_result_plan_on_one_page_is_read_whole(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    page = sheet("result", 2026).rows(rows).page()
+
+    reading = read_tables([page])
+
+    assert reading.skipped == []
+    [table] = reading.tables
+    assert (table.statement, table.year, table.pages) == ("result", 2026, [1])
+    assert table.unit == Unit("Produktbudget", "120101", "1.1.1.20", "Haupt- und Personalamt")
+    assert [(c.number, c.kind, c.year) for c in table.columns] == [
+        (4, "result", 2024),
+        (5, "plan", 2025),
+        (6, "plan", 2026),
+        (7, "plan", 2027),
+        (8, "plan", 2028),
+        (9, "plan", 2029),
+    ]
+    assert {n: [r.amounts[c] for c in range(4, 10)] for n, r in table.rows.items()} == rows
+    assert table.rows[5].groups == ["441", "442", "446"]
+    assert table.rows[12].label == "Zeile 12"
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_the_commitment_column_has_no_year(sheet, table_rows) -> None:
+    page = sheet("financial", 2026).rows(table_rows("financial")).page()
+
+    [table] = read_tables([page]).tables
+
+    assert [(c.number, c.kind, c.year) for c in table.columns][2:4] == [
+        (6, "plan", 2026),
+        (7, "commitment", None),
+    ]
+    assert check(table).status == "exact"
+
+
+def test_a_label_wraps_onto_the_next_page(sheet, table_rows) -> None:
+    rows = table_rows("financial")
+    plan = sheet("financial")
+    plan.rows({n: v for n, v in rows.items() if n <= 15})
+    first = plan.page(1)
+    plan.wrap("und Gebühren")
+    plan.rows({n: v for n, v in rows.items() if n > 15}, groups=False)
+    second = plan.page(2)
+
+    [table] = read_tables([first, second]).tables
+
+    assert table.pages == [1, 2]
+    assert table.rows[15].label == "Zeile 15 und Gebühren"
+    assert check(table).status == "exact"
+
+
+def test_pages_printed_out_of_order_find_their_table(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    plan = sheet("result")
+    first = plan.rows({n: v for n, v in rows.items() if n <= 12}).page(7)
+    second = plan.rows({n: v for n, v in rows.items() if n > 12}, groups=False).page(6)
+
+    [table] = read_tables([second, first]).tables
+
+    assert table.pages == [6, 7]
+    assert list(table.rows) == list(range(1, 27))
+    assert check(table).status == "exact"
+
+
+def test_a_page_starting_again_at_row_one_is_a_table_of_its_own(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    plan = sheet("result")
+    summary = plan.rows(rows).page(1)
+    detail = plan.rows(rows).page(2)
+
+    reading = read_tables([summary, detail])
+
+    assert [t.pages for t in reading.tables] == [[1], [2]]
+    assert all(t.problems == [] for t in reading.tables)
+
+
+def test_units_are_read_from_general_to_specific(sheet, table_rows) -> None:
+    units = (
+        ("Sachgebietsbudget", "12", "Hauptamt"),
+        ("Produktgruppe", "111", "Verwaltungssteuerung"),
+    )
+    page = sheet("result", 2021, units).rows(table_rows("result")).page()
+
+    [table] = read_tables([page]).tables
+
+    assert table.parents == [Unit("Sachgebietsbudget", "12", None, "Hauptamt")]
+    assert table.unit == Unit("Produktgruppe", "111", None, "Verwaltungssteuerung")
+
+
+def test_a_wrapped_level_and_a_wrapped_name_are_joined(sheet, table_rows) -> None:
+    units = (
+        ("Sachbereichs- /", "3", "Soziales"),
+        ("Sonderbudget",),
+        ("Budgetgruppe", "3311", "3.1.1.", "Hilfen nach dem Zwölften Buch"),
+        ("", "Sozialgesetzbuch (SGB XII)"),
+        ("Produktgruppe",),
+    )
+    page = sheet("result", 2023, units).rows(table_rows("result")).page()
+
+    [table] = read_tables([page]).tables
+
+    assert table.parents == [Unit("Sachbereichs- / Sonderbudget", "3", None, "Soziales")]
+    assert table.unit == Unit(
+        "Budgetgruppe",
+        "3311",
+        "3.1.1",
+        "Hilfen nach dem Zwölften Buch Sozialgesetzbuch (SGB XII)",
+    )
+
+
+def test_items_below_a_row_are_its_breakdown(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    plan = sheet("result")
+    for number, values in rows.items():
+        plan.row(number, f"Zeile {number}", list(values))
+        if number == 1:
+            first = [values[c] - 100 for c in range(6)]
+            plan.item("4011000", "Grundsteuer A", first)
+            plan.wrap("und B")
+            plan.item("4013000", "Gewerbesteuer", [100] * 6)
+    [table] = read_tables([plan.page()]).tables
+
+    [a, b] = table.rows[1].items
+    assert (a.number, a.label, a.row) == ("4011000", "Grundsteuer A und B", 1)
+    assert b.amounts == dict.fromkeys(range(4, 10), 100)
+    assert table.detailed
+    assert check(table).status == "exact"
+
+
+def test_items_that_do_not_add_up_fail_the_check(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    plan = sheet("result")
+    for number, values in rows.items():
+        plan.row(number, f"Zeile {number}", list(values))
+        if number == 2:
+            plan.item("4021000", "Hundesteuer", [values[0] - 5000, *values[1:]])
+    [table] = read_tables([plan.page()]).tables
+
+    verdict = check(table)
+
+    assert verdict.status == "failed"
+    [finding] = verdict.findings
+    assert (finding.row, finding.column, finding.source) == (2, 4, "items")
+
+
+def test_a_blank_cell_of_an_item_counts_as_zero(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    plan = sheet("result")
+    for number, values in rows.items():
+        plan.row(number, f"Zeile {number}", list(values))
+        if number == 3:
+            plan.item("4110000", "Zuweisungen", [values[0], values[1], None, *values[3:]])
+            plan.item("4120000", "Zuschüsse", [0, 0, values[2], 0, 0, 0])
+    [table] = read_tables([plan.page()]).tables
+
+    assert 6 not in table.rows[3].items[0].amounts
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_items_below_a_total_row_are_kept_apart(sheet, table_rows) -> None:
+    rows = table_rows("financial")
+    plan = sheet("financial").rows(rows)
+    plan.item("6927000", "Kreditaufnahme für Investitionen", [3, 4, 5, 0, 6, 7, 8])
+    [table] = read_tables([plan.page()]).tables
+
+    assert table.rows[36].items == []
+    [extra] = table.extra
+    assert (extra.number, extra.row) == ("6927000", 36)
+    assert check(table).status == "exact"
+
+
+def test_a_missing_amount_makes_the_table_incomplete(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    rows[4] = [rows[4][0], None, *rows[4][2:]]
+    [table] = read_tables([sheet("result").rows(rows).page()]).tables
+
+    assert table.problems == ["row 4: no amount in column [5]"]
+    assert check(table).status == "incomplete"
+
+
+def test_a_row_number_printed_twice_is_reported(sheet, table_rows) -> None:
+    rows = table_rows("result")
+    plan = sheet("result")
+    for number, values in rows.items():
+        plan.row(number, f"Zeile {number}", list(values))
+        if number == 20:
+            plan.row(20, "Zeile 20 noch einmal", list(values))
+            plan.item("6937000", "Kassenkredite", list(values))
+    [table] = read_tables([plan.page(3)]).tables
+
+    assert table.problems == [
+        "page 3: row number 20 again after 20",
+        "page 3: item 6937000 below no row",
+    ]
+    assert table.rows[20].items == []
+    assert check(table).status == "incomplete"
+
+
+def test_a_page_footer_is_no_row(sheet, table_rows) -> None:
+    plan = sheet("result").rows(table_rows("result"))
+    page_counter = plan.amounts([None, None, 93], 0) + plan.amounts([None, None, 621], 0)
+    plan.line(page_counter)
+    [table] = read_tables([plan.page()]).tables
+
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_a_page_without_column_numbers_is_skipped_with_its_reason(sheet, table_rows) -> None:
+    page = sheet("result").rows(table_rows("result")).page(9)
+    page.lines = [line for line in page.lines if line.text != "1 2 3 4 5 6 7 8 9"]
+
+    reading = read_tables([page])
+
+    assert reading.tables == []
+    assert reading.skipped == [(9, "no column-number line")]
+
+
+def test_a_page_without_a_unit_is_skipped_with_its_reason(sheet, table_rows) -> None:
+    page = sheet("result", units=()).rows(table_rows("result")).page(4)
+
+    reading = read_tables([page])
+
+    assert reading.skipped == [(4, "no budget unit")]
+
+
+def test_pages_that_are_no_partial_plan_are_passed_over(sheet) -> None:
+    page = sheet("result").page(1)
+    page.lines = page.lines[1:]
+
+    reading = read_tables([page])
+
+    assert (reading.pages, reading.tables, reading.skipped) == (1, [], [])

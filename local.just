@@ -32,3 +32,15 @@ pipeline:
 [group('data')]
 sources:
     bash scripts/watch-sources.sh check
+
+# === Budget ===
+
+# Read budget PDFs and check every printed total; CSV files go to _workspace/budget_pdf
+[group('data')]
+budget-pdf +pdfs:
+    uv run --locked python -m budget_pdf {{pdfs}} --out _workspace/budget_pdf
+
+# Write the glyph maps budget_pdf repairs fonts with, from the fonts installed here
+[group('data')]
+glyph-maps:
+    uv run --locked python scripts/glyph_maps.py

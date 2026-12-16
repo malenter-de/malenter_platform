@@ -1,0 +1,124 @@
+"""A document's partial plans as two CSV files: the tables, and their amounts.
+
+`<stem>.tables.csv` has one line per table: what it is, where it stands,
+what the check found. `<stem>.amounts.csv` has one line per amount, in long
+form, joined to its table by `table`: a row's amount has an empty `item`,
+an item's amount names the item and the row it is listed under. Amounts are
+whole euros, as printed. Nothing here decides what is published; the
+document's SHA-256 and each amount's page say where every number came from.
+"""
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+
+from budget_pdf.checks import Verdict
+from budget_pdf.plans import Item, Row, Table
+
+TABLE_FIELDS = [
+    "table",
+    "document_sha256",
+    "statement",
+    "year",
+    "level",
+    "key",
+    "code",
+    "name",
+    "parents",
+    "pages",
+    "status",
+    "differences",
+    "problems",
+]
+AMOUNT_FIELDS = [
+    "table",
+    "row",
+    "item",
+    "breakdown",
+    "groups",
+    "label",
+    "column",
+    "kind",
+    "year",
+    "amount",
+    "page",
+]
+
+
+def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[str, object]:
+    """Return one line of the tables file."""
+    differences = [
+        f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed} ({f.source})"
+        for f in verdict.findings
+    ]
+    return {
+        "table": index,
+        "document_sha256": sha256,
+        "statement": table.statement,
+        "year": table.year,
+        "level": table.unit.level,
+        "key": table.unit.key or "",
+        "code": table.unit.code or "",
+        "name": table.unit.name,
+        "parents": " > ".join(
+            " ".join(filter(None, (u.level, u.key, u.code, u.name))) for u in table.parents
+        ),
+        "pages": " ".join(str(p) for p in table.pages),
+        "status": verdict.status,
+        "differences": "; ".join(differences),
+        "problems": "; ".join(table.problems + verdict.missing),
+    }
+
+
+def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
+    """Return the amounts of one table, rows first, each followed by its items."""
+    lines: list[dict[str, object]] = []
+
+    def add(entry: Row | Item, row: int, item: str, breakdown: str) -> None:
+        for column in table.columns:
+            if column.number not in entry.amounts:
+                continue
+            lines.append(
+                {
+                    "table": index,
+                    "row": row,
+                    "item": item,
+                    "breakdown": breakdown,
+                    "groups": " ".join(entry.groups),
+                    "label": entry.label,
+                    "column": column.number,
+                    "kind": column.kind or "",
+                    "year": column.year or "",
+                    "amount": entry.amounts[column.number],
+                    "page": entry.page,
+                }
+            )
+
+    for row in table.rows.values():
+        add(row, row.number, "", "")
+        for item in row.items:
+            add(item, row.number, item.number, "yes")
+    for item in table.extra:
+        add(item, item.row, item.number, "no")
+    return lines
+
+
+def write(
+    out: Path, stem: str, sha256: str, tables: list[Table], verdicts: list[Verdict]
+) -> tuple[Path, Path]:
+    """Write both files of one document and return their paths."""
+    out.mkdir(parents=True, exist_ok=True)
+    tables_path = out / f"{stem}.tables.csv"
+    amounts_path = out / f"{stem}.amounts.csv"
+    with tables_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, TABLE_FIELDS)
+        writer.writeheader()
+        for index, (table, verdict) in enumerate(zip(tables, verdicts, strict=True), 1):
+            writer.writerow(table_line(index, sha256, table, verdict))
+    with amounts_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, AMOUNT_FIELDS)
+        writer.writeheader()
+        for index, table in enumerate(tables, 1):
+            writer.writerows(amount_lines(index, table))
+    return tables_path, amounts_path

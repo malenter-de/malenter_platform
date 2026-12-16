@@ -1,0 +1,82 @@
+"""Read budget PDFs, check every partial plan, write the tables and amounts as CSV.
+
+Run as `python -m budget_pdf <pdf>... --out <dir>`. For each document it
+prints how many tables were read and how they fared, then every table that
+failed its check or could not be read whole, with the reason and its pages.
+
+Exit status: 0 when every table was read and every printed total holds (to
+the euro or within rounding), 1 when a table needs a person, 2 on a usage
+error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sys
+from collections import Counter
+from pathlib import Path
+
+from budget_pdf.checks import check
+from budget_pdf.export import write
+from budget_pdf.plans import read_tables
+from budget_pdf.text import read_pages
+
+NEEDS_A_PERSON = {"failed", "incomplete"}
+
+
+def sha256(path: Path) -> str:
+    """Return a file's SHA-256 as hex."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Read every document given and report it; see the module docstring."""
+    parser = argparse.ArgumentParser(
+        prog="python -m budget_pdf",
+        description="Read the partial plans of budget PDFs and check their printed totals.",
+    )
+    parser.add_argument("pdfs", nargs="+", type=Path, help="budget PDFs")
+    parser.add_argument("--out", type=Path, required=True, help="directory for the CSV files")
+    args = parser.parse_args(argv)
+
+    attention = False
+    for pdf in args.pdfs:
+        reading = read_tables(read_pages(pdf))
+        verdicts = [check(table) for table in reading.tables]
+        tables_path, _ = write(args.out, pdf.stem, sha256(pdf), reading.tables, verdicts)
+        counts = Counter(v.status for v in verdicts)
+        summary = ", ".join(
+            f"{counts[s]} {s}" for s in ("exact", "rounding", "failed", "incomplete")
+        )
+        sys.stdout.write(
+            f"{pdf.name}: {reading.pages} pages, {len(reading.tables)} tables ({summary}); "
+            f"{reading.repaired} characters repaired, {reading.unknown} unknown -> {tables_path}\n"
+        )
+        for table, verdict in zip(reading.tables, verdicts, strict=True):
+            if verdict.status not in NEEDS_A_PERSON:
+                continue
+            attention = True
+            unit = " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
+            reasons = table.problems + verdict.missing
+            reasons += [
+                f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed}"
+                for f in verdict.findings
+                if not f.rounding
+            ]
+            sys.stdout.write(
+                f"  {verdict.status}: {table.statement} {unit}, pages {table.pages}: "
+                f"{'; '.join(reasons[:4])}\n"
+            )
+        for number, reason in reading.skipped:
+            attention = True
+            sys.stdout.write(f"  skipped page {number}: {reason}\n")
+    return 1 if attention else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
