@@ -2,6 +2,8 @@
 # statutes, supplementary budgets, annual accounts. Read by
 # `python -m malenter.discover`; what each table means is that module's
 # docstring. The words under [match] are German because the documents are.
+# The originals are archived in the dataset catalogue as MALENTE_DE/HAUSHALT
+# (~/code/infra/datasets); docs/development/sources.md says how.
 id = "malente_budget_documents"
 base = "https://www.malente.de"
 # Names the project and where to reach it; malente.de has no robots.txt

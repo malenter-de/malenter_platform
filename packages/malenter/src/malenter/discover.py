@@ -349,7 +349,12 @@ def markdown(report: Report, source: Source) -> str:
     """Render the report for a person, as the body of an issue."""
 
     def line(d: Document) -> str:
-        size = f"{d.bytes / 1_048_576:.1f} MB" if d.bytes else "size unknown"
+        if not d.bytes:
+            size = "size unknown"
+        elif d.bytes < 1_048_576:
+            size = f"{d.bytes / 1024:.0f} KB"
+        else:
+            size = f"{d.bytes / 1_048_576:.1f} MB"
         year = d.year or "year unknown"
         return f"- **{d.kind}**, {year}: [{d.title or d.url.rsplit('/', 1)[-1]}]({d.url}) ({size}, {d.last_modified})"
 

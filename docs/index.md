@@ -10,4 +10,5 @@
   [budget data model and presentation](research/budget-data-model-2026-12.md)
 - [STRUCTURE.md](STRUCTURE.md): where documentation belongs
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
-- [development/](development/): commits and tests
+- [development/](development/): commits, tests, and
+  [handling a new source document](development/sources.md)

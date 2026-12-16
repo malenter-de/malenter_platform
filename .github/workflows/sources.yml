@@ -1,0 +1,48 @@
+name: Sources
+
+# Once a week, every source of every instance is asked for new, changed or
+# withdrawn documents (scripts/watch-sources.sh). What it finds becomes one
+# open issue per source, and GitHub mails the issue to whoever watches the
+# repository: the notice that a new budget plan or supplementary budget is out.
+#
+# GitHub turns a schedule off in a public repository after 60 days without a
+# commit, and mails a warning first; a commit, or Actions -> Sources -> Enable
+# workflow, turns it back on.
+on:
+  schedule:
+    # Mondays 05:17 UTC; an odd minute, away from the full hour's queue.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    # A run takes a few minutes: about forty HEAD requests, one a second.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Ask the sources, keep an issue per source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/watch-sources.sh issue
