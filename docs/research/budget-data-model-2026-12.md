@@ -70,7 +70,7 @@ record descriptions (Saxony's requires CSV).
 | product | code in the state's product framework, version by year |
 | account | code in the state's chart of accounts, version by year |
 | amount | EUR |
-| provenance | source document and page, release version |
+| provenance | source document (its official address and SHA-256) and page, release version |
 
 - **Only the finest level is stored**; every total is computed along the
   hierarchies of product and account.

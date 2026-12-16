@@ -18,9 +18,10 @@ and the home of the whole project's vision, roadmap, architecture and
 ideas. The landing page itself is `~/code/web/malenter.de`, a site of its
 own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
-- **Nothing is built yet.** [ARCHITECTURE.md](ARCHITECTURE.md) is a
-  proposal with open decisions; an open decision is Kyell's, and the
-  commit that settles it changes the document with it.
+- **Little is built yet:** `malenter.discover`, which finds a source's
+  documents and what changed. The rest of [ARCHITECTURE.md](ARCHITECTURE.md)
+  is the plan; a decision in it is Kyell's, and the commit that changes
+  one changes the document with it.
 - **An application package depends on the core package `malenter`,
   never on another application.** **Why:** each application is to be
   retired on its own once the municipality offers the same
@@ -34,6 +35,14 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   version**, and no one outside the platform connects to it, agents
   included. **Why:** some sources are not cleared when first read, and
   what has gone out cannot be called back (ARCHITECTURE.md, "Release").
+- **Originals are archived, never served.** Every document a source
+  delivers (a PDF, an export) is kept unchanged with its SHA-256 and the
+  address it came from, but no page, file or API of the platform hands
+  it out. A reader who wants the original follows a link to the
+  publisher's own address, with a notice that it leaves malenter.de.
+  **Why:** the project may lack the right to redistribute an original,
+  and the download traffic belongs to the official way (Kyell,
+  2026-12-16).
 - **Licences:** code MIT (`LICENSE`), as in every repository of the
   project; data CC BY 4.0 (Kyell, 2026-12-16).
 - **Text in German on public pages writes both forms out**

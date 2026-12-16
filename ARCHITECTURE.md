@@ -117,7 +117,7 @@ What makes both possible:
 
 ```
 sources (council system, feeds, PDFs, state portal, ...)
-  │  one plugin per source: fetch → raw files (immutable, hashed)
+  │  one plugin per source: fetch → raw files (immutable, hashed, never served)
   ▼                         transform → rows against a declared table
 loader (the core: validates, versions, loads)
   ▼
@@ -270,6 +270,7 @@ same small machine would double its memory for nothing.
 | **Editorial content** ("voices from local politics", explanations, news) | Markdown in the frontend's repository (Astro content collections) | Content, not data: versioned in git, changed by pull request, in the stack the landing page already has. |
 | **Discussion** | Not built: the participation platform's debates, or GitHub Discussions | The cost of a discussion page is moderation, not code. |
 | **The calendar's dates** | **In the open data store** (`termine`), published as iCalendar feeds and through the API | Public meeting dates are open data. Only the review queue of AI proposals is internal, in `intake`. |
+| **Original documents** (the PDFs and exports a source delivers) | The raw store on sapling's disk; Malente's budget PDFs also in the dataset catalogue on T1g (`~/code/infra/datasets`, `MALENTE_DE/HAUSHALT`) | Kept so that every number can be checked against its page, but never handed out: the rights to redistribute them may be missing, and their traffic belongs to the publisher. A published row names its document's official address and page; the portal links there with a notice that the link leaves malenter.de, and says so when the publisher has replaced or withdrawn the file since (the discovery's state notices both). Kyell, 2026-12-16. |
 | **Secrets and accounts of the operators** | `secret-session` and Bitwarden, by the house rules | Nothing that can change something is stored beside the data. |
 
 A tenant model is needed for participation only, and only once more than
@@ -283,7 +284,12 @@ A source is a directory `sources/<id>/` in the platform repository:
 - `source.toml`: address, licence, terms of use and where they were read,
   how often it is fetched, the tables it fills, who looks after it.
 - `fetch()`: downloads the raw files and stores them unchanged with their
-  SHA-256. A source with a feed (iCalendar, RSS, CKAN, OParl) is read as
+  SHA-256 and the address they came from, which is the only way to the
+  original a reader is ever shown ("What stays out of that database").
+  A source that publishes documents on web pages declares where to find
+  them in a TOML file read by `malenter.discover` (pages, paged
+  listings, address probes), which reports new, changed and withdrawn
+  documents against the last run. A source with a feed (iCalendar, RSS, CKAN, OParl) is read as
   a feed, not scraped.
 - `transform()`: turns raw files into rows of a declared table. Its
   output is validated against the declaration; a row that does not fit
