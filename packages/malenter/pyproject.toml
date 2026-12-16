@@ -1,0 +1,25 @@
+# The first member of the uv workspace (the root pyproject.toml lists
+# packages/*). Its dev tooling and its ruff, ty and pytest configuration are
+# the root's; what stands here is what makes it a package of its own. A further
+# member is a directory beside this one with the same three parts:
+# pyproject.toml, src/<name>/, tests/ (docs/monorepo.md).
+[project]
+name = "malenter_platform"
+version = "0.1.0"
+description = "The open data platform behind malenter.de: sources, loader, API and MCP for the budget, council, calendar, elections and environment of Malente"
+authors = [
+    { name = "Kyell Jensen" }
+]
+requires-python = ">=3.15"
+# The LICENSE file stands at the repository root, which a package's
+# license-files cannot reach; the SPDX id is the declaration.
+license = "MIT"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Named, so the package is found whatever the distribution is called.
+[tool.hatch.build.targets.wheel]
+packages = ["src/malenter"]

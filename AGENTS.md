@@ -1,0 +1,96 @@
+# AGENTS.md
+
+What applies in this repository. Tools and versions are pinned in the files
+that define them — `pyproject.toml`, `.python-version`, `justfile`,
+`scripts/check.py` — and are not restated here. Run `just check`, the static
+gate, before every commit.
+
+👤 **Human?** Read **[README.md](README.md)** for overview and quick start.
+
+**Commit default:** propose — draft the message, the maintainer commits. Change
+this line to `execute` once atomic commits should be carried out without review.
+
+## 1. What this project is
+
+The open data platform behind malenter.de: sources, loader, API and MCP for the budget, council, calendar, elections and environment of Malente
+
+## 2. Stack
+
+The tools and their versions are in `pyproject.toml`; ty's rules are
+`[tool.ty]` there and its targets `TYPE_TARGETS` in `scripts/project_checks.py`.
+Choices those files do not explain:
+
+- **polars, not pandas.** ruff refuses the `pandas` import (TID251); an
+  exception carries its reason as `# noqa: TID251 <why>`.
+- **ty is the one type checker** the gate runs; the editor's Pylance only
+  navigates.
+- **A dependency is declared where it is imported.** The gate's Dependencies
+  stage (deptry) holds each package's `dependencies` against its imports; an
+  exception is a name with its reason under `[tool.deptry.per_rule_ignores]`
+  in that package's `pyproject.toml`.
+- Every filesystem path is a `pathlib.Path` (ruff's PTH rules).
+
+| Item | Value |
+|---|---|
+| Python | a uv workspace, one member per package under `packages/` |
+
+## 3. Verbs
+
+The same in every repository built from this template; `just --list` has more.
+
+| Verb | Does |
+|---|---|
+| `just setup` | build the venv, wire the git hooks |
+| `just check` | the static gate, stacks at once; a stage whose inputs are unchanged since it passed is skipped (`--full` runs all) |
+| `just fix` | format and apply the safe lint fixes |
+| `just test` | unit + integration (`test-unit`, `test-int`, `test-system` one tier each); `just test <path>...` only the Python tests under the paths |
+| `just ci` | `check`, then every test tier (CI: `ci-push`, `ci-rest`); `just push` runs it on a clean tree, pushes and marks the commit, so GitHub skips its full job |
+| `just update-template` | the next template release, base layer and overlays |
+
+The template owns `justfile`, `scripts/*.py` and `scripts/git-hooks/`, and an
+update overwrites them: this project's own recipes go into `local.just` — its
+own steps inside a verb into the hooks there (`setup-local`, `fix-local`,
+`test-<tier>-local`, `nuke-local`, named in `justfile`) —, its own gate stages
+into `scripts/project_checks.py`, its CI runner setup into `scripts/ci-setup.sh`.
+
+## 4. Conventions
+
+- **English** for code, comments, docs, configs and commit messages, and Google
+  style for docstrings. Another language only where this file names it, each
+  place with a comment saying why.
+- **Commits** follow Conventional Commits as `@commitlint/config-conventional`
+  checks them; the `commit-msg` hook enforces it.
+- **Tests:** every test carries exactly one tier marker and lives in the
+  matching directory under its package's `tests/` — `unit` (no network, local I/O under 1 MB,
+  under a second), `integration` (real files or checked-in data, never the
+  network), `system` (the full pipeline, end to end).
+- **Configuration** is read and validated at the entry point — `config.py`,
+  `cli.py`, `__main__.py` — and passed down as arguments; ruff refuses
+  `os.environ` anywhere else (TID251).
+- **Physical quantities** follow DIN ISO 80000 and always carry their unit; a
+  specification figure comes from the datasheet itself and names its source.
+- **Names** come from the glossary where one exists; a processing stage is
+  named after what it did to the data, never after a borrowed paradigm
+  (Bronze/Silver/Gold, Data Lake).
+
+## 5. Project structure
+
+| Path | Purpose |
+|---|---|
+| `packages/<name>/` | One Python package each — `pyproject.toml`, `src/<name>/`, `tests/` (unit / integration / system); first: `malenter` |
+| `crates/` | Rust, a Cargo workspace (`Cargo.toml` at the root); a Python binding is a `packages/` member built by maturin |
+| `web/` | The web app, a pnpm package (`web/package.json`) |
+| `deploy/` | Container and Compose files for running it |
+| `docs/monorepo.md` | How a member, a crate or the web package is added |
+| `scripts/` | Build and lifecycle scripts, called from the `justfile` |
+| `docs/development/` | Developer guidelines |
+| `LOGBOOK.md` | Dated incidents — what went wrong, how it was diagnosed |
+| `_workspace/` | Generated data (gitignored, fully regenerable) |
+
+**Data constraint:** never copy or download raw input data (measurements, exports,
+photographs, third-party datasets) into this repository or into `_workspace/`. Generated output (Parquet caches, plots) goes to the workspace.
+
+## See Also
+
+- **[README.md](README.md)** — project overview, quick start
+- **[docs/STRUCTURE.md](docs/STRUCTURE.md)** — where documentation belongs
