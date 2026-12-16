@@ -52,7 +52,9 @@ later if people are to add dates themselves.
 
 ## Open questions
 
-- Which sources, and do their terms allow automated reading?
+- Which sources, and do their terms allow automated reading? The
+  sources found so far, with their formats and licences:
+  [sources-2026-12.md](../research/sources-2026-12.md).
 - Event descriptions are someone else's text: we write our own short
   summary and link to the source rather than copy it.
 - Personal data in dates (an organiser's name and phone) — taken over

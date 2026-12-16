@@ -67,3 +67,5 @@ are recorded like any dataset in `~/code/infra/datasets`.
 - The environment: which sources (the state's environment agency,
   water suppliers, the district, citizen science) and under which
   licences.
+  The sources found so far, elections included:
+  [sources-2026-12.md](../research/sources-2026-12.md).
