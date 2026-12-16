@@ -6,7 +6,8 @@
 - Ideas, one per part:
   [the open data portals](ideas/open-data-portals.md),
   [the calendar](ideas/calendar.md)
-- Research: [the budget, December 2026](research/budget-2026-12.md)
+- Research: [the budget PDFs, December 2026](research/budget-2026-12.md),
+  [budget data model and presentation](research/budget-data-model-2026-12.md)
 - [STRUCTURE.md](STRUCTURE.md): where documentation belongs
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
 - [development/](development/): commits and tests

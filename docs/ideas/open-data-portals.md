@@ -33,18 +33,26 @@ to a portal stays here:
 
 - **No sign-up for reading.** A key only if abuse ever forces rate
   limits.
-- **Formats per portal:** the budget as tables (CSV, Parquet); the
+- **Cadence:** the budget and the elections are daily at the most; the
+  environment may need hourly data and later near real time
+  (ARCHITECTURE.md, "Cadence").
+- **Formats per portal:** the budget as a fact table of product and
+  account (CSV, Parquet, Fiscal Data Package); the
   environment with places (GeoParquet, GeoJSON, OGC API - Features) and,
   for measurements the platform makes itself, OGC SensorThings; the
   elections as tables per polling district, joined to its area.
 
-The budget has an interim analysis of its own:
-[research/budget-2026-12.md](../research/budget-2026-12.md).
+The budget has two research notes: the analysis of Malente's PDFs,
+[budget-2026-12.md](../research/budget-2026-12.md), and the data model,
+earlier platforms and the presentation,
+[budget-data-model-2026-12.md](../research/budget-data-model-2026-12.md).
 
 ## Where it runs
 
-On sapling, the Hetzner VM (`~/code/infra/hetzner_cloud`), with a
-subdomain each in the zone there. The source data and how it was fetched
+The portal pages are static, built on every release and served by
+All-Inkl, each on its subdomain in the zone at Hetzner
+(`~/code/infra/hetzner_cloud`); the loader, the review views and the API
+run on sapling, the Hetzner VM. The source data and how it was fetched
 are recorded like any dataset in `~/code/infra/datasets`.
 
 ## Open questions

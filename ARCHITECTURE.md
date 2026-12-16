@@ -45,10 +45,22 @@ loader and one server; a shared schema over several repositories has no
 single owner for its migrations.
 
 **The public frontends live in `web/`** (decided 2026-12-16, Kyell):
-one pnpm workspace with a package per subdomain, served from sapling
-like the API. The review and upload views of the operators are
-server-rendered from the application package (Jinja and htmx, as the
-budget analysis proposes).
+one pnpm workspace with a package per subdomain. Where they run depends
+on how often their data changes (see "Cadence"):
+
+- **Reading portals are static** (the budget, the elections, the
+  environment's pages): GitHub Actions builds them with Astro whenever
+  a release is published, and once a week as a safety net, and deploys
+  them by FTP to All-Inkl, beside the landing page. Visits never reach
+  sapling.
+- **What is dynamic runs on sapling:** the loader and the jobs, the API,
+  the MCP server, the review and upload views of the operators
+  (server-rendered from the application package, Jinja and htmx, as the
+  budget analysis proposes), and later what has to answer live.
+
+`web/` has no deploy workflow from the template; the project writes its
+own after `copier_site_plain`'s (FTP, smoke test, credentials as
+repository secrets).
 
 ## One platform, many municipalities
 
@@ -141,8 +153,28 @@ and one shared schema. No one outside the platform connects to it:
 - **Sources:** address, licence, terms of use, how often read, who looks
   after it.
 - **The dataset catalogue:** one row per dataset with title, description,
-  licence, source, coverage in space and time. The DCAT-AP.de feed, the
-  `search_datasets` tool and the portal pages are all generated from it.
+  licence, source, coverage in space and time, and its cadence. The
+  DCAT-AP.de feed, the `search_datasets` tool and the portal pages are
+  all generated from it.
+
+## Cadence
+
+Every dataset declares in the catalogue how often it changes, and the
+cadence decides how it is released and delivered, so a new dataset of
+another rhythm changes no architecture:
+
+| Cadence | Examples | Released | Delivered |
+|---|---|---|---|
+| yearly, a few times a year | budget, election results | each version by a person | built into the static portal at release |
+| daily | council dates, prices | each version by a person, or as a stream (below) | static portal plus a small JSON the page loads in the browser |
+| hourly | weather, water levels | as a stream | `latest.json` and the last days, rewritten in object storage every hour; the page loads them in the browser |
+| near real time | measurements that matter by the minute | as a stream | an API that pushes (SensorThings with MQTT, or server-sent events), only once such data exists |
+
+**Static shell, live islands:** a page is built at release, and only
+the components whose cadence is daily or faster fetch their data in the
+browser, from `data.malenter.de` in object storage. Budget and elections
+are daily at the most (Kyell, 2026-12-16); the environment may need
+hourly and later near real time.
 
 ## Areas and levels
 
@@ -190,8 +222,17 @@ unclear can be fetched and worked on internally, and stays there.
 has gone out cannot be called back.
 
 The release writes the snapshots and the precomputed answers the
-frontends need (aggregates per area and year) at once; afterwards a
-released version never changes, which is what makes it cheap to serve.
+frontends need (aggregates per area and year) at once, and starts the
+build of the static portals; afterwards a released version never
+changes, which is what makes it cheap to serve.
+
+**Streams** are the other way, for measurements that arrive too often
+for a person to look at each value: a person releases the stream once,
+after the same check of its source, and its values then flow on their
+own. Automatic checks take the person's place for each value (allowed
+range, jumps, a value stuck at the same reading) and flag what fails
+instead of hiding it. A stream is stored as a partitioned time series,
+with hourly and daily means computed as it arrives.
 
 **Versions:** records are never overwritten. A correction is a new
 version with the time it was loaded and the source file it came from;
@@ -289,7 +330,7 @@ paging and stable identifiers per dataset and per record.
 |---|---|---|
 | Council | **OParl** | Malente's council system has OParl but does not serve it. The platform serves what it reads from the council system as OParl, so tools such as Meine-Stadt-Transparent work on it unchanged. |
 | Geodata | **OGC API – Features** | Served by **pygeoapi** over the released data, not built by hand. |
-| Measuring stations | **OGC SensorThings API** | Only for measurements the platform itself makes; data that the state already publishes (lake levels) is linked, not served again. |
+| Measuring stations | **OGC SensorThings API** | Only once near-real-time streams exist, for measurements the platform itself makes or carries; FROST-Server (Fraunhofer IOSB) implements it on PostgreSQL with PostGIS, with MQTT, and is heavier than the rest. Data another body already serves (PEGELONLINE for federal waterways, the state's gauges) is linked or fetched with credit, not served again as a standard. |
 | Catalogue | **DCAT-AP.de** | Generated from `core`, so the datasets can be listed on GovData and the state's open data portal. |
 | Dates | **iCalendar** | One feed per audience. |
 
@@ -333,8 +374,11 @@ all the same:
   answers, and a caching reverse proxy in front, so that a repeated
   question never reaches Python.
 - **Files come from object storage**, not from the server.
+- **The reading portals are static at All-Inkl**; sapling serves no
+  page to a visitor.
 - **The frontends read precomputed answers** written at release, static
-  JSON per area and year, not live queries.
+  JSON per area and year, not live queries; data of a faster cadence
+  comes as small JSON files from object storage.
 - **The API reads released data only:** DuckDB over the released Parquet
   on the server's disk, or a public database filled from releases alone
   (open decision); never the internal database.
@@ -357,9 +401,10 @@ goes live") ends at launch.
 | Database | PostgreSQL with PostGIS |
 | Backend, loader, plugins, MCP | Python: FastAPI, Pydantic, the official MCP SDK, DuckDB and Polars for transforms and snapshots |
 | Geodata service | pygeoapi |
-| Frontends | In `web/`, one pnpm workspace, a package per subdomain, served from sapling. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
+| Frontends | In `web/`, one pnpm workspace, a package per subdomain; reading portals static at All-Inkl, built on release. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
 | Types in the frontend | Generated from the OpenAPI document (`openapi-typescript`), never written by hand |
-| Hosting | sapling at Hetzner behind a caching reverse proxy with rate limits (Caddy or nginx); object storage for snapshots |
+| Hosting | Static portals at All-Inkl; sapling at Hetzner for everything dynamic, behind a caching reverse proxy with rate limits (Caddy or nginx); object storage for snapshots and fast-cadence JSON (`data.malenter.de`) |
+| Charts and search | Observable Plot rendered to SVG at build time; D3 (`d3-hierarchy`) in small islands for drill-downs; Pagefind for search without a server ([budget-data-model-2026-12.md](docs/research/budget-data-model-2026-12.md)) |
 | Repository | See "Repository layout" |
 
 Rust has no part yet. It enters only where a measured hot path in Python
@@ -385,8 +430,10 @@ not a dependency on that application:
 ## Open decisions
 
 Decided on 2026-12-16 (Kyell) and written into the sections above: the
-frontends in `web/`, the name Malenter with code for any municipality,
-no SQL for agents, release before publication.
+frontends in `web/`, static reading portals at All-Inkl built on
+release, a cadence per dataset with streams for measurements, the name
+Malenter with code for any municipality, no SQL for agents, release
+before publication.
 
 1. **Which participation platform**, and whether it is hosted by the
    project or by a provider.
