@@ -124,9 +124,10 @@ loader (the core: validates, versions, loads)
 Postgres + PostGIS        internal only: one schema per domain + `core`
   │  release: a person clears a dataset version
   ▼
-released snapshots        Parquet, GeoParquet, CSV, GeoJSON, precomputed JSON
-  ├─ files                straight from object storage, cached
-  ├─ REST + OpenAPI       reads the released data, never the internal database
+`published` schema       the released versions, in the same Postgres
+  ├─ files                Parquet, CSV, GeoJSON, precomputed JSON, built into
+  │                       the static portals at All-Inkl
+  ├─ REST + OpenAPI       reads `published`, never the internal schemas
   ├─ standards            OParl, OGC API Features, DCAT-AP.de, iCalendar
   └─ MCP server           calls the REST API
   ▼
@@ -135,14 +136,18 @@ frontends in web/, one per subdomain
 
 ## The data store
 
-**One internal Postgres database with PostGIS**, one schema per domain
-and one shared schema. No one outside the platform connects to it:
+**One Postgres database with PostGIS on sapling**, enough for this
+platform for a long time (Kyell, 2026-12-16): one schema per domain, one
+shared schema, and one for what is released. PostGIS from the first
+table, because the area model needs geometry. No one outside the
+platform connects to it:
 
 | Schema | Holds |
 |---|---|
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
 | `haushalt`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
+| `published` | The released versions only, written by the release and nothing else; the one schema the API reads |
 
 **The joins come from shared keys, not from the shared database.** The
 `core` tables are the most important decision of the platform:
@@ -167,12 +172,12 @@ another rhythm changes no architecture:
 |---|---|---|---|
 | yearly, a few times a year | budget, election results | each version by a person | built into the static portal at release |
 | daily | council dates, prices | each version by a person, or as a stream (below) | static portal plus a small JSON the page loads in the browser |
-| hourly | weather, water levels | as a stream | `latest.json` and the last days, rewritten in object storage every hour; the page loads them in the browser |
+| hourly | weather, water levels | as a stream | `latest.json` and the last days, rewritten on sapling's disk every hour and served as static files by its reverse proxy (`data.malenter.de`); the page loads them in the browser |
 | near real time | measurements that matter by the minute | as a stream | an API that pushes (SensorThings with MQTT, or server-sent events), only once such data exists |
 
 **Static shell, live islands:** a page is built at release, and only
 the components whose cadence is daily or faster fetch their data in the
-browser, from `data.malenter.de` in object storage. Budget and elections
+browser, from `data.malenter.de`. Budget and elections
 are daily at the most (Kyell, 2026-12-16); the environment may need
 hourly and later near real time.
 
@@ -236,8 +241,8 @@ with hourly and daily means computed as it arrives.
 
 **Versions:** records are never overwritten. A correction is a new
 version with the time it was loaded and the source file it came from;
-"current" is a view. A published snapshot is a file under a URL derived
-from its content hash, so a link to it never changes meaning.
+"current" is a view. A published file lies under a path that names its release, so a link
+to it never changes meaning.
 
 **One declaration describes every column.** Per table a YAML file names
 each column with description, unit, allowed codes and source. From it
@@ -249,9 +254,13 @@ is the pattern `arbosphere` already runs (`spec/tables/`, checked by its
 gate).
 
 **Roles:** an owner role for migrations, a loader role that writes the
-domain schemas, and a release role that reads them for the snapshots.
-There is no public role: no reader outside the platform reaches the
-database, agents included (Kyell, 2026-12-16).
+domain schemas, a release role that copies released versions into
+`published` and writes the files, and an API role that reads
+`published` and nothing else. There is no public role: no reader outside
+the platform reaches the database, agents included (Kyell, 2026-12-16).
+**Why a schema, not a second database:** the separation the release
+needs is who may read what, which roles give; a second database on the
+same small machine would double its memory for nothing.
 
 ## What stays out of that database
 
@@ -338,9 +347,10 @@ paging and stable identifiers per dataset and per record.
 
 Each dataset as CSV (for everyone), Parquet (for analysis), GeoParquet and
 GeoJSON (anything with a place), with field metadata from the declaration
-and a licence file beside it. Snapshots lie in object storage under
-content-hash URLs; DuckDB can query them over HTTP without downloading
-them whole. That is the way for heavy questions: whoever wants to
+and a licence file beside it. The files go out with the static portal
+to All-Inkl, under paths that name their release, so a link never
+changes meaning; the web server answers range requests, so DuckDB can
+query them over HTTP without downloading them whole. That is the way for heavy questions: whoever wants to
 compute over everything does it on their own machine, against files
 that cost the platform almost nothing to serve.
 
@@ -373,15 +383,16 @@ all the same:
   content-hash URLs for files, `ETag` and long `Cache-Control` for API
   answers, and a caching reverse proxy in front, so that a repeated
   question never reaches Python.
-- **Files come from object storage**, not from the server.
-- **The reading portals are static at All-Inkl**; sapling serves no
-  page to a visitor.
+- **No object storage and no CDN** (Kyell, 2026-12-16: no money for
+  either): the All-Inkl webspace and sapling's disk carry everything.
+  Budget and election data are megabytes, not gigabytes.
+- **The reading portals and their files are static at All-Inkl**;
+  sapling serves no page to a visitor.
 - **The frontends read precomputed answers** written at release, static
   JSON per area and year, not live queries; data of a faster cadence
-  comes as small JSON files from object storage.
-- **The API reads released data only:** DuckDB over the released Parquet
-  on the server's disk, or a public database filled from releases alone
-  (open decision); never the internal database.
+  comes as small static JSON files from sapling's reverse proxy, which
+  costs it next to nothing.
+- **The API reads `published` only**, never the internal schemas.
 - **Limits at the door:** rate limits per client at the reverse proxy,
   a page size cap per operation, and free API keys with a higher quota
   later if someone needs more. Every operation is explicit, so no
@@ -398,14 +409,22 @@ goes live") ends at launch.
 
 | Part | Proposal |
 |---|---|
-| Database | PostgreSQL with PostGIS |
-| Backend, loader, plugins, MCP | Python: FastAPI, Pydantic, the official MCP SDK, DuckDB and Polars for transforms and snapshots |
+| Database | PostgreSQL with PostGIS, one instance on sapling, tuned for a small machine |
+| Backend, loader, plugins, MCP | Python: FastAPI, Pydantic, the official MCP SDK; DuckDB and Polars in-process for transforms and file exports, no service of their own |
 | Geodata service | pygeoapi |
 | Frontends | In `web/`, one pnpm workspace, a package per subdomain; reading portals static at All-Inkl, built on release. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
 | Types in the frontend | Generated from the OpenAPI document (`openapi-typescript`), never written by hand |
-| Hosting | Static portals at All-Inkl; sapling at Hetzner for everything dynamic, behind a caching reverse proxy with rate limits (Caddy or nginx); object storage for snapshots and fast-cadence JSON (`data.malenter.de`) |
+| Hosting | Static portals and their files at All-Inkl; sapling at Hetzner for everything dynamic, behind a caching reverse proxy with rate limits (Caddy or nginx), which also serves the fast-cadence JSON (`data.malenter.de`) |
 | Charts and search | Observable Plot rendered to SVG at build time; D3 (`d3-hierarchy`) in small islands for drill-downs; Pagefind for search without a server ([budget-data-model-2026-12.md](docs/research/budget-data-model-2026-12.md)) |
 | Repository | See "Repository layout" |
+
+**sapling is small:** a Hetzner `cpx12` with 1 vCPU, 2 GB RAM and 38 GB
+disk, 34 GB free on 2026-12-16, and shared with other projects
+(`~/code/infra/hetzner_cloud`, `servers.yml`). So the portals are built
+in GitHub Actions, never on the server; PDFs are parsed as background
+jobs one at a time; and a Java service such as FROST-Server does not
+run there. A bigger machine is a decision for when a measured need
+arrives.
 
 Rust has no part yet. It enters only where a measured hot path in Python
 misses its budget, as a Python package built with PyO3 and maturin, the
@@ -433,17 +452,10 @@ Decided on 2026-12-16 (Kyell) and written into the sections above: the
 frontends in `web/`, static reading portals at All-Inkl built on
 release, a cadence per dataset with streams for measurements, the name
 Malenter with code for any municipality, no SQL for agents, release
-before publication.
+before publication, one Postgres with PostGIS and a `published` schema,
+no object storage and no CDN. **The open budget is built first.**
 
-1. **Which participation platform**, and whether it is hosted by the
-   project or by a provider.
-2. **Which application comes first.** The council (OParl from the
-   council system's stable pages) has the most reachable data; the budget
-   needs its PDFs read first.
-3. **How the API reads released data:** DuckDB over the released Parquet
-   on the server's disk (no database connection per request, read-only by
-   construction), or a public PostGIS database filled from releases
-   alone (what pygeoapi and spatial queries are used to).
-4. **What sits in front of the object storage:** the provider's own
-   endpoint, or a CDN, which would see every visitor's address and then
-   belongs in the privacy statement.
+Deferred, not open: **the participation platform**, and whether it is
+hosted by the project or by a provider (Kyell, 2026-12-16).
+
+Nothing else is open at the moment; a new question goes here.
