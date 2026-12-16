@@ -7,8 +7,8 @@ gate, before every commit.
 
 👤 **Human?** Read **[README.md](README.md)** for overview and quick start.
 
-**Commit default:** propose — draft the message, the maintainer commits. Change
-this line to `execute` once atomic commits should be carried out without review.
+**Commit default:** execute — atomic commits and their push without asking
+(Kyell, 2026-12-16).
 
 ## 1. What this project is
 
@@ -25,9 +25,17 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   never on another application.** **Why:** each application is to be
   retired on its own once the municipality offers the same
   ([VISION.md](VISION.md), "Close a gap, then make way").
-- **Licences:** code MIT (`LICENSE`), data CC BY 4.0. **Why MIT, not
-  the landing page's AGPL:** `copier_repo` offers no AGPL, and Kyell
-  chose MIT over changing the template (2026-12-16).
+- **Package code names no municipality.** Malente is configuration
+  under `instances/malente/`. **Why:** the code is to serve any
+  municipality, cloned or in a shared database
+  ([ARCHITECTURE.md](ARCHITECTURE.md), "One platform, many
+  municipalities").
+- **Nothing leaves the internal database but a released dataset
+  version**, and no one outside the platform connects to it, agents
+  included. **Why:** some sources are not cleared when first read, and
+  what has gone out cannot be called back (ARCHITECTURE.md, "Release").
+- **Licences:** code MIT (`LICENSE`), as in every repository of the
+  project; data CC BY 4.0 (Kyell, 2026-12-16).
 - **Text in German on public pages writes both forms out**
   ("Bürgerinnen und Bürger"), as the landing page's `AGENTS.md` says.
 

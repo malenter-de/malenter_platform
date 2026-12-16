@@ -56,9 +56,12 @@ reader, not an afterthought.
 
 ## Scope
 
-Malente and its villages first. Built so that other municipalities in
-Schleswig-Holstein can reuse it, but carrying them is not a goal yet
-([ARCHITECTURE.md](ARCHITECTURE.md), open decisions).
+Malente and its villages first; that is what is built now. The code
+behind it knows no municipality: another one can run it as an instance
+of its own, or join the same database, and the platform knows from the
+start that areas nest and overlap, from the federal state down to the
+polling district ([ARCHITECTURE.md](ARCHITECTURE.md), "One platform,
+many municipalities").
 
 ## See also
 

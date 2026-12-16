@@ -44,9 +44,40 @@ per application:** the applications share one database schema, one
 loader and one server; a shared schema over several repositories has no
 single owner for its migrations.
 
-`copier_repo`'s monorepo carries one web package, `web/`. Whether the
-public frontends live there (as one pnpm workspace) or as sites of their
-own from `copier_site_plain` is an open decision (below).
+**The public frontends live in `web/`** (decided 2026-12-16, Kyell):
+one pnpm workspace with a package per subdomain, served from sapling
+like the API. The review and upload views of the operators are
+server-rendered from the application package (Jinja and htmx, as the
+budget analysis proposes).
+
+## One platform, many municipalities
+
+Built for Malente now; the code is built for any municipality, and both
+ways to grow stay open from the first table:
+
+- **Cloned:** another group runs an instance of its own from this
+  repository, for its own municipality, under its own domain.
+- **Shared:** one database carries several municipalities, and
+  questions across them (every municipality of a district, a budget
+  product compared between neighbours) are ordinary queries.
+
+What makes both possible:
+
+- **The code knows no municipality.** Malente is an instance: a
+  configuration under `instances/malente/` names its areas, its
+  sources, its domain, its names and its legal notice. Package code
+  never names Malente, a village or a key of its own. **Why:** a
+  municipality in the code is a fork waiting to happen; in the
+  configuration, a second instance is a second file.
+- **Every row names its area by a key of the shared area model**
+  (below), never by a name or a key of its own; there is no separate
+  tenant column, because the area already says whose the row is.
+- **Packages are named after what they do** (`budget_pdf`, `oparl`),
+  not after the place, so that one that is useful elsewhere can later
+  be published on its own.
+- **The name stays Malenter** for the project, the repository and the
+  domain (Kyell, 2026-12-16); the applications on their subdomains are
+  generic in code and Malente's only by configuration.
 
 ## What the base has to carry
 
@@ -55,9 +86,11 @@ own from `copier_site_plain` is an open decision (below).
   cross: turnout per polling district beside spending per village, a
   council decision beside the budget line it changed. The data is built
   so that these joins work from the start.
-- **Open by default.** Everything in the data store is public and
-  readable without an account. Personal data lives elsewhere (see
-  "What stays out").
+- **Open by release, not by storage.** The internal database may hold
+  data whose legal status is not cleared yet. Nothing leaves it except a
+  released version of a dataset, and every released one is readable
+  without an account (see "Release"). Personal data lives elsewhere
+  (see "What stays out").
 - **Three kinds of reader, served equally:** residents (pages, charts,
   maps), programs (REST, files, standards) and AI agents (MCP, `llms.txt`,
   self-describing interfaces). An agent is a first-class reader, not an
@@ -76,19 +109,22 @@ sources (council system, feeds, PDFs, state portal, ...)
   ▼                         transform → rows against a declared table
 loader (the core: validates, versions, loads)
   ▼
-Postgres + PostGIS        one database, one schema per domain + `core`
-  ├─ REST + OpenAPI       programs, the applications' own frontends
-  ├─ standards            OParl, OGC API Features, DCAT-AP.de, iCalendar
-  ├─ MCP server           AI agents
-  └─ file snapshots       CSV, Parquet, GeoParquet, GeoJSON
+Postgres + PostGIS        internal only: one schema per domain + `core`
+  │  release: a person clears a dataset version
   ▼
-frontends, one per subdomain
+released snapshots        Parquet, GeoParquet, CSV, GeoJSON, precomputed JSON
+  ├─ files                straight from object storage, cached
+  ├─ REST + OpenAPI       reads the released data, never the internal database
+  ├─ standards            OParl, OGC API Features, DCAT-AP.de, iCalendar
+  └─ MCP server           calls the REST API
+  ▼
+frontends in web/, one per subdomain
 ```
 
 ## The data store
 
-**One Postgres database with PostGIS for all open data**, one schema per
-domain and one shared schema:
+**One internal Postgres database with PostGIS**, one schema per domain
+and one shared schema. No one outside the platform connects to it:
 
 | Schema | Holds |
 |---|---|
@@ -99,21 +135,63 @@ domain and one shared schema:
 **The joins come from shared keys, not from the shared database.** The
 `core` tables are the most important decision of the platform:
 
-- **Areas** with geometry and a validity period: the municipality, its
-  villages, its polling districts, and whatever other division a source
-  uses. A polling district that was redrawn in 2023 is two rows, each
-  valid for its years. Every domain table names its area by a `core` key,
-  never by a name of its own.
-- **The official municipality key (AGS) in every table from the first
-  one**, even while there is only Malente. **Why:** if the platform ever
-  carries a second municipality, the AGS column is the whole of the
-  multi-tenancy that open data needs; added later, it is a migration of
-  every table.
+- **Areas**, the model below: every domain table names its area by a
+  `core` key, and keeps the key its source used beside it for
+  provenance.
 - **Sources:** address, licence, terms of use, how often read, who looks
   after it.
 - **The dataset catalogue:** one row per dataset with title, description,
   licence, source, coverage in space and time. The DCAT-AP.de feed, the
   `search_datasets` tool and the portal pages are all generated from it.
+
+## Areas and levels
+
+The platform knows from the first table that areas nest and overlap:
+Germany, the federal state, the district, the Amt, the municipality, its
+villages, and beside that the constituencies of every kind of election,
+the polling districts, later catchments and protected areas. They do
+not form one tree: a federal constituency cuts across districts, a
+polling district follows streets, not village boundaries.
+
+| Table | Holds |
+|---|---|
+| `core.area_level` | The kinds: federal state, district, Amt, municipality, village, federal and state constituency, district constituency, polling district, ... |
+| `core.area` | One row per area and period of validity: its level, its official key, its name, its geometry where known |
+| `core.area_relation` | Parent and child within one named hierarchy (administrative, federal election, state election, ...), each with its period of validity |
+
+- **Several hierarchies, each a tree of its own**, side by side over the
+  same areas. "Everything in the district of Ostholstein" follows the
+  administrative hierarchy; "every polling district of a constituency"
+  the electoral one.
+- **Overlap that is not containment is computed from the geometry**
+  (PostGIS), as a derived view with the shared area, never kept by hand.
+- **Official keys:** the 12-digit regional key (ARS) for administrative
+  areas, because it carries the Amt between district and municipality,
+  which Schleswig-Holstein has and the 8-digit AGS leaves out; the AGS
+  is derived from it. Electoral areas carry the number their election
+  gives them, together with the election.
+- **Validity, not overwriting:** a polling district redrawn in 2023, a
+  merger of municipalities, a renamed village each become new rows; the
+  old ones stay valid for their years, so a result of 2020 still sits on
+  the map of 2020.
+- **Seeded from official open data** where it exists (the federal
+  administrative areas, the constituencies of the returning officers),
+  the polling districts from the municipality; each seed is a source
+  like any other.
+
+## Release
+
+A dataset version leaves the internal database only when a person has
+released it, and the catalogue records who released it and when.
+Releasing means checking its source: licence, terms of use, the
+database right (§ 87b UrhG) and personal data. A source whose status is
+unclear can be fetched and worked on internally, and stays there.
+**Why:** not every source is cleared when it is first read, and what
+has gone out cannot be called back.
+
+The release writes the snapshots and the precomputed answers the
+frontends need (aggregates per area and year) at once; afterwards a
+released version never changes, which is what makes it cheap to serve.
 
 **Versions:** records are never overwritten. A correction is a new
 version with the time it was loaded and the source file it came from;
@@ -122,16 +200,17 @@ from its content hash, so a link to it never changes meaning.
 
 **One declaration describes every column.** Per table a YAML file names
 each column with description, unit, allowed codes and source. From it
-come the migration's `COMMENT ON` statements (so an agent reading the
-database over SQL sees them), the field descriptions in the OpenAPI
+come the migration's `COMMENT ON` statements (for whoever works on the
+internal database), the field descriptions in the OpenAPI
 document, the metadata of every Parquet field and the data dictionary
 page. **Why:** a description written four times drifts four ways; this
 is the pattern `arbosphere` already runs (`spec/tables/`, checked by its
 gate).
 
-**Roles:** an owner role for migrations, a loader role that writes
-domain schemas, and a public read-only role that sees views only, with a
-statement timeout and a row limit. `intake` is granted to no reader.
+**Roles:** an owner role for migrations, a loader role that writes the
+domain schemas, and a release role that reads them for the snapshots.
+There is no public role: no reader outside the platform reaches the
+database, agents included (Kyell, 2026-12-16).
 
 ## What stays out of that database
 
@@ -193,7 +272,9 @@ The rules that make contributions from strangers and their agents safe:
 
 ### REST and OpenAPI
 
-FastAPI with Pydantic, one OpenAPI document per application, committed
+Every public query goes through an operation someone designed: no
+free SQL, so what a stranger can ask, and what it costs, is known in
+advance. FastAPI with Pydantic, one OpenAPI document per application, committed
 and checked by the gate against the code. Every operation has an id, a
 summary, a description, examples, and its error responses as RFC 9457
 problem details. Every error says what to do instead: an unknown code
@@ -207,7 +288,7 @@ paging and stable identifiers per dataset and per record.
 | Domain | Standard | Note |
 |---|---|---|
 | Council | **OParl** | Malente's council system has OParl but does not serve it. The platform serves what it reads from the council system as OParl, so tools such as Meine-Stadt-Transparent work on it unchanged. |
-| Geodata | **OGC API – Features** | Served by **pygeoapi** from PostGIS, not built by hand. |
+| Geodata | **OGC API – Features** | Served by **pygeoapi** over the released data, not built by hand. |
 | Measuring stations | **OGC SensorThings API** | Only for measurements the platform itself makes; data that the state already publishes (lake levels) is linked, not served again. |
 | Catalogue | **DCAT-AP.de** | Generated from `core`, so the datasets can be listed on GovData and the state's open data portal. |
 | Dates | **iCalendar** | One feed per audience. |
@@ -218,7 +299,9 @@ Each dataset as CSV (for everyone), Parquet (for analysis), GeoParquet and
 GeoJSON (anything with a place), with field metadata from the declaration
 and a licence file beside it. Snapshots lie in object storage under
 content-hash URLs; DuckDB can query them over HTTP without downloading
-them whole.
+them whole. That is the way for heavy questions: whoever wants to
+compute over everything does it on their own machine, against files
+that cost the platform almost nothing to serve.
 
 ### MCP for agents
 
@@ -228,14 +311,37 @@ One MCP server for the whole platform, reading only at first:
 |---|---|
 | `search_datasets(query, area?, period?)` | Searches the catalogue |
 | `describe_dataset(id)` | Columns with descriptions and units, licence, source, coverage, a few sample rows |
-| `query(sql)` | Read-only SQL on the public views, with timeout and row limit |
+| `get_records(dataset, filters)` | Records of a released dataset through the REST API, paged |
 | `get_area(name or key)` | Resolves a village, a polling district or a municipality to its `core` key and geometry |
-| A few domain tools | Where a question is frequent and SQL is clumsy: the next meetings of a committee, the agenda of a meeting, a budget line across years |
+| A few domain tools | Where a question is frequent: the next meetings of a committee, the agenda of a meeting, a budget line across years |
 
-The tool descriptions come from the same declaration as everything else.
+The MCP server is a client of the REST API: the same operations, the
+same limits, the same cache. An agent that needs more downloads the
+released Parquet and queries it with DuckDB on its own side. The tool
+descriptions come from the same declaration as everything else.
 Errors return as tool errors with the fix in the text. Write tools
 (proposing a date, reporting an error in a record) come later, and what
 they write lands in `intake` for review.
+
+### Serving many with little
+
+A non-profit runs on one small server, and the platform is to feel fast
+all the same:
+
+- **Released data never changes**, so every answer can be cached:
+  content-hash URLs for files, `ETag` and long `Cache-Control` for API
+  answers, and a caching reverse proxy in front, so that a repeated
+  question never reaches Python.
+- **Files come from object storage**, not from the server.
+- **The frontends read precomputed answers** written at release, static
+  JSON per area and year, not live queries.
+- **The API reads released data only:** DuckDB over the released Parquet
+  on the server's disk, or a public database filled from releases alone
+  (open decision); never the internal database.
+- **Limits at the door:** rate limits per client at the reverse proxy,
+  a page size cap per operation, and free API keys with a higher quota
+  later if someone needs more. Every operation is explicit, so no
+  request can ask for more than its operation allows.
 
 ### Being found
 
@@ -251,9 +357,9 @@ goes live") ends at launch.
 | Database | PostgreSQL with PostGIS |
 | Backend, loader, plugins, MCP | Python: FastAPI, Pydantic, the official MCP SDK, DuckDB and Polars for transforms and snapshots |
 | Geodata service | pygeoapi |
-| Frontends | Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
+| Frontends | In `web/`, one pnpm workspace, a package per subdomain, served from sapling. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
 | Types in the frontend | Generated from the OpenAPI document (`openapi-typescript`), never written by hand |
-| Hosting | sapling at Hetzner, object storage for snapshots |
+| Hosting | sapling at Hetzner behind a caching reverse proxy with rate limits (Caddy or nginx); object storage for snapshots |
 | Repository | See "Repository layout" |
 
 Rust has no part yet. It enters only where a measured hot path in Python
@@ -278,20 +384,19 @@ not a dependency on that application:
 
 ## Open decisions
 
-1. **Where the public frontends live:** in `web/` of this repository,
-   one pnpm workspace with a package per subdomain, or as sites of their
-   own from `copier_site_plain`, static on All-Inkl beside the landing
-   page and reading the API on sapling. The review and upload views of
-   the operators are server-rendered from the application package
-   (Jinja and htmx, as the budget analysis proposes) either way.
-2. **Which participation platform**, and whether it is hosted by the
+Decided on 2026-12-16 (Kyell) and written into the sections above: the
+frontends in `web/`, the name Malenter with code for any municipality,
+no SQL for agents, release before publication.
+
+1. **Which participation platform**, and whether it is hosted by the
    project or by a provider.
-3. **Domain:** `malenter.de` for Malente alone, or a wider name such as
-   `kommunal-digital.de` with one subdomain per municipality. The AGS in
-   every table keeps both open.
-4. **Read-only SQL for agents:** on the live database through the public
-   role, or on DuckDB over the published snapshots, which keeps every
-   query off the database.
-5. **Which application comes first.** The council (OParl from the
+2. **Which application comes first.** The council (OParl from the
    council system's stable pages) has the most reachable data; the budget
    needs its PDFs read first.
+3. **How the API reads released data:** DuckDB over the released Parquet
+   on the server's disk (no database connection per request, read-only by
+   construction), or a public PostGIS database filled from releases
+   alone (what pygeoapi and spatial queries are used to).
+4. **What sits in front of the object storage:** the provider's own
+   endpoint, or a CDN, which would see every visitor's address and then
+   belongs in the privacy statement.
