@@ -263,20 +263,26 @@ if (samplePlanYear !== undefined) {
 	<section class="data-section" aria-labelledby="downloads-heading">
 		<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
 		<p class="downloads-intro">{fill(t.pages.data.downloadsIntro, { licence: docList.release.licence })}</p>
-		<ul class="dataset-list">
-			{releaseFiles.map((fileName) => (
-				<li class="dataset-item arbo-surface">
-					<a class="dataset-link mono" href={datasetFileRoute(docList.release.label, fileName)} data-dataset-file-link>
-						{fileName}
-					</a>
-					<p class="dataset-desc">
-						{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-							licence: docList.release.licence,
-						})}
-					</p>
-				</li>
-			))}
-		</ul>
+		{releaseFiles.length > 0 && (
+			<ul class="dataset-list">
+				{releaseFiles.map((fileName) => (
+					<li class="dataset-item arbo-surface">
+						<a
+							class="dataset-link mono"
+							href={datasetFileRoute(docList.release.label, fileName)}
+							data-dataset-file-link
+						>
+							{fileName}
+						</a>
+						<p class="dataset-desc">
+							{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+								licence: docList.release.licence,
+							})}
+						</p>
+					</li>
+				))}
+			</ul>
+		)}
 	</section>
 
 	<section class="data-section" aria-labelledby="api-heading">

@@ -171,9 +171,6 @@ export function glossaryAnchor(locale: Locale, termId: GlossaryTermId): string {
 	return `${routes.glossary[locale]}#${termId}`;
 }
 
-export const datasetFileNames = ["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"] as const;
-export type DatasetFileName = (typeof datasetFileNames)[number];
-
 /** Address of a released dataset file deployed beside the portal. */
 export function datasetFileRoute(releaseLabel: string, fileName: string): string {
 	return `/daten/${releaseLabel}/${fileName}`;

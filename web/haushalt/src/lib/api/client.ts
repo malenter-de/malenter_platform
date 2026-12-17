@@ -253,7 +253,6 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 	return { files };
 }
 
-const DEFAULT_RELEASE_FILES = ["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"] as const;
 const RELEASE_FILE_ORDER = [
 	"amounts.csv",
 	"amounts.parquet",
@@ -266,12 +265,12 @@ const RELEASE_FILE_ORDER = [
 
 /**
  * Return the ordered list of top-level files deployed for this release.
- * Reads `manifest.json` beside HAUSHALT_API_DIR when present, falling back to
- * the five base files when building against a bare API-only fixture.
+ * Reads `manifest.json` beside HAUSHALT_API_DIR and never invents file names
+ * when no manifest is present.
  */
 export async function getReleaseFileList(): Promise<string[]> {
 	const manifest = await readReleaseManifest();
-	if (!manifest) return [...DEFAULT_RELEASE_FILES];
+	if (!manifest) return [];
 	return [...new Set([...manifest.files.map((f) => f.path).filter((p) => !p.includes("/")), "manifest.json"])].sort(
 		(a, b) => {
 			const ia = RELEASE_FILE_ORDER.indexOf(a);
