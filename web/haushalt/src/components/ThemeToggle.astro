@@ -1,0 +1,32 @@
+---
+// Header button that switches between light and dark theme. Hidden by
+// global.css until ThemeScript sets data-theme on <html>, so without
+// JavaScript visitors never see an inert button.
+interface Props {
+	/** Fallback accessible name before ThemeScript updates it. */
+	label: string;
+	/** Accessible name when the next press switches to dark theme. */
+	labelDark: string;
+	/** Accessible name when the next press switches to light theme. */
+	labelLight: string;
+	/** Icon size in CSS pixels. */
+	size?: number;
+}
+
+const { label, labelDark, labelLight, size = 20 } = Astro.props;
+---
+
+<button class="theme-toggle" type="button" aria-label={label} data-label-dark={labelDark} data-label-light={labelLight}>
+	<svg class="theme-moon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
+		<path fill="currentColor" d="M20.4 14.6A8.5 8.5 0 0 1 9.4 3.6a8.5 8.5 0 1 0 11 11Z"></path>
+	</svg>
+	<svg class="theme-sun" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
+		<circle cx="12" cy="12" r="4.4" fill="currentColor"></circle>
+		<path
+			stroke="currentColor"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M5.4 18.6l1.8-1.8M16.8 7.2l1.8-1.8"
+		></path>
+	</svg>
+</button>

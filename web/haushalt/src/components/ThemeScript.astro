@@ -1,0 +1,55 @@
+---
+// Inline theme script placed in <head> so the active theme is applied before
+// the first paint. Without a stored choice the portal follows the device's
+// prefers-color-scheme; clicking .theme-toggle switches to the other theme
+// and removes the stored choice whenever the result matches the device again.
+---
+
+<script is:inline>
+(() => {
+	const STORAGE_KEY = "theme";
+	const root = document.documentElement;
+	const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+	const systemTheme = () => (media?.matches ? "dark" : "light");
+	const readStored = () => {
+		try {
+			const value = localStorage.getItem(STORAGE_KEY);
+			return value === "dark" || value === "light" ? value : null;
+		} catch {
+			return null;
+		}
+	};
+	const syncButtons = (theme) => {
+		const attr = theme === "dark" ? "labelLight" : "labelDark";
+		for (const button of document.querySelectorAll(".theme-toggle")) {
+			const nextLabel = button.dataset[attr];
+			if (nextLabel) button.setAttribute("aria-label", nextLabel);
+		}
+	};
+	const apply = () => {
+		const active = readStored() ?? systemTheme();
+		root.dataset.theme = active;
+		syncButtons(active);
+	};
+	apply();
+	document.addEventListener("DOMContentLoaded", () => syncButtons(root.dataset.theme));
+	media?.addEventListener?.("change", () => {
+		if (!readStored()) apply();
+	});
+	document.addEventListener("click", (event) => {
+		const rawTarget = event.target;
+		const element = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget;
+		if (!element || typeof element.closest !== "function" || !element.closest(".theme-toggle")) return;
+		const next = root.dataset.theme === "dark" ? "light" : "dark";
+		try {
+			if (next === systemTheme()) {
+				localStorage.removeItem(STORAGE_KEY);
+			} else {
+				localStorage.setItem(STORAGE_KEY, next);
+			}
+		} catch {}
+		root.dataset.theme = next;
+		syncButtons(next);
+	});
+})();
+</script>
