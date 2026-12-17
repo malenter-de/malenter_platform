@@ -1063,9 +1063,13 @@ def release(
     if staging_dir is not None and target_dir is not None:
         try:
             staging_dir.rename(target_dir)
-        except Exception:
-            shutil.rmtree(staging_dir, ignore_errors=True)
-            raise
+        except OSError as exc:
+            msg = (
+                f"Release {label} committed to the database (id {release_id}), "
+                f"but moving staged files from {staging_dir} to {target_dir} failed: {exc}. "
+                f"Staged files were kept at {staging_dir}."
+            )
+            raise ReleaseError(msg) from exc
         written_dir = target_dir
 
     return ReleaseResult(
