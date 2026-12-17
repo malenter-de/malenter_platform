@@ -1,14 +1,17 @@
 // Machine-readable site guide generated at build time from the frozen release
 // answers and release manifest (Requirement 13). Names no municipality or
-// release label statically.
+// release label statically; reads all prose from `src/copy/en.ts`.
 
 import type { APIRoute } from "astro";
+import { copy } from "../copy/index.ts";
 import { datasetFileRoute, frozenApiUrl } from "../i18n/routes.ts";
 import { getBudget, getReleaseFileList, resolveMunicipality } from "../lib/api/index.ts";
+import { fill } from "../lib/text.ts";
 
 export const GET: APIRoute = async ({ site }) => {
 	const selected = await resolveMunicipality();
 	const [budget, releaseFiles] = await Promise.all([getBudget(selected.area.ars), getReleaseFileList()]);
+	const t = copy.en.llms;
 
 	const abs = (pathname: string) => (site ? new URL(pathname, site).href : pathname);
 	const release = selected.release;
@@ -20,33 +23,33 @@ export const GET: APIRoute = async ({ site }) => {
 	const fileLines = releaseFiles.map((fileName) => `- ${fileName}: ${abs(datasetFileRoute(release.label, fileName))}`);
 
 	const lines = [
-		`# Municipal Budget Portal — ${selected.area.name}`,
+		`# ${fill(t.title, { municipality: selected.area.name })}`,
 		"",
-		`> Open, machine-verified municipal budget data for ${selected.area.name} (ARS ${selected.area.ars}), extracted from official budget plan PDFs with recomputed totals, partial plans, and source PDF page references.`,
+		`> ${fill(t.summary, { municipality: selected.area.name, ars: selected.area.ars })}`,
 		"",
-		"## Release",
+		`## ${t.releaseHeading}`,
 		"",
-		`- Municipality: ${selected.area.name}`,
-		`- Municipality key (ARS): ${selected.area.ars}`,
-		`- Release: ${release.label}`,
-		`- Released at: ${release.released_at}`,
-		`- Licence: ${release.licence}`,
-		`- Plan years: ${planYears.join(", ")}`,
-		`- Fiscal years in dataset: ${(budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ")}`,
+		`- ${t.municipalityLabel}: ${selected.area.name}`,
+		`- ${t.arsLabel}: ${selected.area.ars}`,
+		`- ${t.releaseLabel}: ${release.label}`,
+		`- ${t.releasedAtLabel}: ${release.released_at}`,
+		`- ${t.licenceLabel}: ${release.licence}`,
+		`- ${t.planYearsLabel}: ${planYears.join(", ")}`,
+		`- ${t.fiscalYearsLabel}: ${(budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ")}`,
 		"",
-		"## Dataset files",
+		`## ${t.filesHeading}`,
 		"",
 		...fileLines,
 		"",
-		"Each row of amounts.csv carries one printed whole-euro amount together with the municipality, unit, statement, line label, column role/kind, PDF page number, and the SHA-256 checksum of the source document.",
+		t.amountsRowNote,
 		"",
-		"## Frozen read API",
+		`## ${t.apiHeading}`,
 		"",
-		"These JSON files are frozen per release; no live query server runs yet.",
+		t.apiFrozenNote,
 		"",
-		`- Frozen API entry point: ${apiRootUrl}`,
-		`- Municipality budget summary: ${apiBudgetUrl}`,
-		`- OpenAPI specification: ${openApiUrl}`,
+		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
+		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
+		`- ${t.openApiLabel}: ${openApiUrl}`,
 		"",
 	];
 

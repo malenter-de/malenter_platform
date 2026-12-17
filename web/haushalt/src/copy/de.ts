@@ -709,6 +709,28 @@ export const de = {
 		},
 	},
 	explain: explainDe,
+	llms: {
+		title: "Kommunales Haushaltsportal — {municipality}",
+		summary:
+			"Offene, maschinell geprüfte kommunale Haushaltsdaten für {municipality} (ARS {ars}), aus offiziellen Haushaltsplan-PDFs mit nachgerechneten Summen, Teilplänen und PDF-Seitenangaben.",
+		releaseHeading: "Veröffentlichungsdaten",
+		municipalityLabel: "Gemeinde",
+		arsLabel: "Gemeindeschlüssel (ARS)",
+		releaseLabel: "Veröffentlichungs-Label",
+		releasedAtLabel: "Veröffentlicht am",
+		licenceLabel: "Lizenz",
+		planYearsLabel: "Planjahre",
+		fiscalYearsLabel: "Haushaltsjahre im Datensatz",
+		filesHeading: "Datensatzdateien",
+		amountsRowNote:
+			"Jede Zeile in amounts.csv enthält einen gedruckten Ganz-Euro-Betrag zusammen mit Gemeinde, Einheit, Planart, Zeilenbezeichnung, Spaltenart/-rolle, PDF-Seitenzahl und SHA-256-Prüfsumme des Quelldokuments.",
+		apiHeading: "Eingefrorene Lese-API",
+		apiFrozenNote:
+			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht.",
+		apiEntryLabel: "Einstiegspunkt der eingefrorenen API",
+		apiBudgetLabel: "Haushaltsübersicht der Gemeinde",
+		openApiLabel: "OpenAPI-Spezifikation",
+	},
 };
 
 export type Copy = typeof de;

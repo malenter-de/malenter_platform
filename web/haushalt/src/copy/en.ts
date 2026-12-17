@@ -657,4 +657,25 @@ export const en: Copy = {
 		},
 	},
 	explain: explainEn,
+	llms: {
+		title: "Municipal Budget Portal — {municipality}",
+		summary:
+			"Open, machine-verified municipal budget data for {municipality} (ARS {ars}), extracted from official budget plan PDFs with recomputed totals, partial plans, and source PDF page references.",
+		releaseHeading: "Release metadata",
+		municipalityLabel: "Municipality",
+		arsLabel: "Municipality key (ARS)",
+		releaseLabel: "Release label",
+		releasedAtLabel: "Released at",
+		licenceLabel: "Licence",
+		planYearsLabel: "Plan years",
+		fiscalYearsLabel: "Fiscal years in dataset",
+		filesHeading: "Dataset files",
+		amountsRowNote:
+			"Each row of amounts.csv carries one printed whole-euro amount together with the municipality, unit, statement, line label, column role/kind, PDF page number, and the SHA-256 checksum of the source document.",
+		apiHeading: "Frozen read API",
+		apiFrozenNote: "These JSON files are frozen per release; no live query server runs yet.",
+		apiEntryLabel: "Frozen API entry point",
+		apiBudgetLabel: "Municipality budget summary",
+		openApiLabel: "OpenAPI specification",
+	},
 };
