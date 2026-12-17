@@ -35,7 +35,7 @@ export interface CompareRow {
 	currentAmountExact: string | null;
 	currentHeldBack: boolean;
 	currentMissingLabel: string;
-	currentMissingReason: string;
+	currentMissingReason: string | null;
 	otherBasis: CompareCell | null;
 	prevYear: CompareCell;
 }
@@ -126,7 +126,9 @@ const headingId = $derived(`${sectionId}-heading`);
 								{/if}
 							{:else}
 								<span class="cmp-na">{row.currentMissingLabel}</span>
-								<span class="cmp-reason"> ({row.currentMissingReason})</span>
+								{#if row.currentMissingReason}
+									<span class="cmp-reason"> ({row.currentMissingReason})</span>
+								{/if}
 							{/if}
 						</td>
 

@@ -15,10 +15,11 @@ export interface RingListRow {
 	amountExact: string;
 	shareLabel: string;
 	share: number;
-	colorSlot: ChartSlot;
+	colorSlot?: ChartSlot;
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	reported?: boolean;
 }
 
 export interface RingListSegment {
@@ -158,6 +159,7 @@ const ringArcs = $derived.by(() => {
 						href={row.href}
 						colorSlot={row.colorSlot}
 						subLabel={row.subLabel}
+						reported={row.reported}
 					/>
 				</li>
 			{/each}

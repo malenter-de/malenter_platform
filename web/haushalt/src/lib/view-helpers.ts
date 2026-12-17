@@ -37,7 +37,6 @@ import {
 	type CsvHeaders,
 	computeOuterRingContext,
 	getColumnExpenses,
-	getColumnFigure,
 	getNavigableYears,
 	groupLevelChildren,
 	hasChildren,
@@ -265,21 +264,23 @@ export function prepareLevelExplorer(
 	// Normalize row and segment shares to the sum of listed children so the
 	// printed percentages always add up to 100% and match the ring arcs.
 	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
-	const otherCount = Math.max(0, grouped.rows.length - MAX_INDIVIDUAL_SEGMENTS);
+	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
+	const otherCount = Math.max(0, reportedRowCount - MAX_INDIVIDUAL_SEGMENTS);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
-		const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
+		// A unit without a figure in this column has no expenses to show: saying "0 €",
+		// "0,0 %", or drawing a bar would put a number where the document prints none.
+		const reported = item.reported;
 		const subParts: string[] = [];
-		if (wholeShare !== null) {
-			subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+		if (reported) {
+			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
+			if (wholeShare !== null) {
+				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+			}
+			if (item.colorSlot === "other") {
+				subParts.push(t.explorer.otherRowTag);
+			}
 		}
-		if (item.colorSlot === "other") {
-			subParts.push(t.explorer.otherRowTag);
-		}
-		// A unit without a figure in this column has no expenses to show: saying "0 €"
-		// would put a number where the document prints none.
-		const colFigure = getColumnFigure(item.node.figures, col);
-		const reported = colFigure !== undefined && colFigure.expenses !== null;
 		return {
 			id: item.node.id,
 			label: item.node.label,
@@ -292,6 +293,7 @@ export function prepareLevelExplorer(
 			segmentKey: item.segmentKey,
 			href: item.href,
 			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			reported,
 		};
 	});
 
@@ -339,12 +341,14 @@ export function prepareLevelExplorer(
 			}
 		: null;
 
+	const allUnreported = grouped.rows.length > 0 && reportedRowCount === 0;
 	const levelTotal = grouped.totalExpenses;
-	const exactAmount = formatEuroExact(levelTotal, locale);
-	const shortAmount = formatEuroShort(levelTotal, locale);
+	const exactAmount = allUnreported ? t.lensView.notReported : formatEuroExact(levelTotal, locale);
+	const shortAmount = allUnreported ? t.lensView.notReported : formatEuroShort(levelTotal, locale);
 	const diff = nodeExpenses - levelTotal;
-	const sumSummaryDetail =
-		nodeExpenses > 0 && diff !== 0
+	const sumSummaryDetail = allUnreported
+		? ""
+		: nodeExpenses > 0 && diff !== 0
 			? fill(diff > 0 ? t.explorer.sumDetailUndistributed : t.explorer.sumDetailMismatch, {
 					rowsExact: exactAmount,
 					nodeExact: formatEuroExact(nodeExpenses, locale),

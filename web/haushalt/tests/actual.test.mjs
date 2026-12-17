@@ -251,13 +251,26 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				const html = await readFile(routeToDistFile(distDir, spec.route), "utf8");
 				const label = `${spec.locale}:${spec.route}`;
 
-				// Requirement 2: headline figure matches the exact column of the API answer.
+				// Requirement 2 & L3: headline figure matches the exact column of the API answer,
+				// and pages whose column has no expenses carry no headline figure and show notReported.
 				if (spec.expectedExpenses !== null) {
 					const actualHeadline = extractHeadlineFigure(html, label);
 					assert.equal(
 						actualHeadline,
 						spec.expectedExpenses,
 						`${label}: headline figure ${actualHeadline} must equal column (${col.fiscalYear}, ${col.role}) expenses ${spec.expectedExpenses}`,
+					);
+				} else {
+					assert.doesNotMatch(
+						html,
+						/data-headline-figure/,
+						`${label}: null expenses must not render data-headline-figure`,
+					);
+					const notRep = spec.locale === "de" ? "nicht ausgewiesen" : "not reported";
+					const noRes = spec.locale === "de" ? "kein Teilergebnisplan" : "No partial result plan";
+					assert.ok(
+						html.includes(notRep) || html.includes(noRes),
+						`${label}: null expenses page must state "${notRep}" or "${noRes}"`,
 					);
 				}
 

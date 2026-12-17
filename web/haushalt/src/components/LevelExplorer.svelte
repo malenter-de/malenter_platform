@@ -16,10 +16,11 @@ export interface ExplorerRow {
 	amountExact: string;
 	shareLabel: string;
 	share: number;
-	colorSlot: ChartSlot;
+	colorSlot?: ChartSlot;
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	reported?: boolean;
 }
 
 export interface ExplorerSegment {
@@ -218,6 +219,7 @@ const outerPaths = $derived.by(() => {
 							href={row.href}
 							colorSlot={row.colorSlot}
 							subLabel={row.subLabel}
+							reported={row.reported}
 						/>
 					</li>
 				{/each}

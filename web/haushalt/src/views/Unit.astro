@@ -465,8 +465,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				</div>
 				<ul class="child-units">
 					{detail.children.map((child) => {
-						const childNode = primaryIndex?.unitNodeBySlug.get(child.slug);
-						const childExp = childNode ? getColumnExpenses(childNode, ctx.column) : null;
+						const childNode =
+							primaryIndex?.unitNodeBySlug.get(child.slug) ??
+							taskIndex?.unitNodeBySlug.get(child.slug) ??
+							deptIndex?.unitNodeBySlug.get(child.slug);
+						const childExp = childNode ? (getColumnFigure(childNode.figures, ctx.column)?.expenses ?? null) : null;
 						return (
 							<li class="child-unit-item arbo-surface">
 								<a href={unitRoute(locale, fiscalYear, child.slug, ctx.view)} lang={dataLang}>
@@ -477,11 +480,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 									{child.key && ` · ${child.key}`}
 									{child.code && ` · ${child.code}`}
 								</span>
-								{childExp !== null && (
+								{childExp !== null ? (
 									<span class="child-amt tnum" title={formatEuroExact(childExp, locale)}>
 										<span aria-hidden="true">{formatEuroShort(childExp, locale)}</span>
 										<span class="sr-only">{formatEuroExact(childExp, locale)}</span>
 									</span>
+								) : (
+									<span class="child-amt child-amt-missing">{t.lensView.notReported}</span>
 								)}
 							</li>
 						);
@@ -671,6 +676,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 .child-amt {
 	font-weight: 620;
 	color: var(--ink);
+}
+
+.child-amt-missing {
+	font-weight: 500;
+	font-style: italic;
+	color: var(--muted);
 }
 
 .unit-layout {

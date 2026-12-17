@@ -618,8 +618,8 @@ export function preparePartsCompare(
 			currentAmountShort: partExpenses !== null ? formatEuroShort(partExpenses, locale) : null,
 			currentAmountExact: partExpenses !== null ? formatEuroExact(partExpenses, locale) : null,
 			currentHeldBack,
-			currentMissingLabel: cmp.notComparable,
-			currentMissingReason: cmp.reasons.not_reported,
+			currentMissingLabel: t.lensView.notReported,
+			currentMissingReason: null,
 			otherBasis: otherBasisCell,
 			prevYear: prevYearCell,
 		};
@@ -1052,6 +1052,7 @@ export function prepareTrendPage(
 				plannedShort: partNewestPlan ? formatEuroShort(partNewestPlan.amount, locale) : null,
 				plannedExact: partNewestPlan ? formatEuroExact(partNewestPlan.amount, locale) : null,
 				plannedHeldBack: partNewestPlan?.heldBack ?? false,
+				notReportedLabel: t.lensView.notReported,
 				heldBackShortAlt: ov.heldBackShortAlt,
 				sparkPaths: spark.paths,
 				sparkPoints: spark.points,
