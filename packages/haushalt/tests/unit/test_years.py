@@ -509,6 +509,21 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
                 json.dumps(without_years, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
             ).encode("utf-8")
             assert hashlib.sha256(re_encoded).hexdigest() == _BASELINE_FROZEN_SHA256[rel]
+        elif "/lenses/" in rel:
+            # Lenses later gained Node.financial and Node.financial_kinds; every other key
+            # must still match the original pre-years baseline byte for byte.
+            parsed = json.loads(raw_bytes.decode("utf-8"))
+            without_financial = {
+                **parsed,
+                "nodes": [
+                    {k: v for k, v in node.items() if k not in ("financial", "financial_kinds")}
+                    for node in parsed["nodes"]
+                ],
+            }
+            re_encoded = (
+                json.dumps(without_financial, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+            ).encode("utf-8")
+            assert hashlib.sha256(re_encoded).hexdigest() == _BASELINE_FROZEN_SHA256[rel]
         else:
             assert hashlib.sha256(raw_bytes).hexdigest() == _BASELINE_FROZEN_SHA256[rel], (
                 f"Frozen file {rel} changed bytes"

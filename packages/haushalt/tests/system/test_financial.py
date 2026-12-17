@@ -1,0 +1,419 @@
+"""System tests for lens ``financial`` and ``financial_kinds`` on PostgreSQL.
+
+Uses the shared ``database_url`` fixture (which skips cleanly when
+``MALENTER_TEST_DATABASE_URL`` is unset), migrates to ``head``, seeds
+``published.*`` rows with full financial plans (including a commitment column
+in printed position and a general-finance unit with borrowing/repayment rows
+37 to 43), and verifies ``get_lens`` and ``freeze_release`` under
+``SET ROLE malenter_api``.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+
+from budget_pdf.forms import RULES
+from haushalt.answers import (
+    AmountRow,
+    DocumentRow,
+    PublishedRelease,
+    ReleaseRow,
+    UnitRow,
+    get_lens,
+)
+from haushalt.freeze import freeze_release, load_contract_validator
+from malenter import db
+
+pytestmark = pytest.mark.system
+
+_FIN_COLS: tuple[tuple[int, str, int | None], ...] = (
+    (4, "result", 2024),
+    (5, "plan", 2025),
+    (6, "plan", 2026),
+    (7, "commitment", None),
+    (8, "plan", 2027),
+)
+
+
+def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRelease) -> None:
+    """Insert ``core.dataset``, ``core.release`` and ``published.*`` rows for ``sample``."""
+    rel = sample.release
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO core.dataset (id, title, description, licence, cadence)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (rel.dataset_id, "Haushalt", "Municipal budget dataset", rel.licence, "yearly"),
+        )
+        cur.execute(
+            """
+            INSERT INTO core.release (id, dataset_id, label, released_at, released_by, note)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (rel.release_id, rel.dataset_id, rel.label, rel.released_at, "test", rel.note),
+        )
+        cur.execute(
+            """
+            INSERT INTO published.release
+                (release_id, dataset_id, label, released_at, licence, ars, area_name, note)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                rel.release_id,
+                rel.dataset_id,
+                rel.label,
+                rel.released_at,
+                rel.licence,
+                rel.ars,
+                rel.area_name,
+                rel.note,
+            ),
+        )
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_document
+                (release_id, plan_year, kind, title, official_url, sha256, pages, fetched_at,
+                 tables, held_back)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    rel.release_id,
+                    doc.plan_year,
+                    doc.kind,
+                    doc.title,
+                    doc.official_url,
+                    doc.sha256,
+                    doc.pages,
+                    doc.fetched_at,
+                    doc.tables,
+                    doc.held_back,
+                )
+                for doc in sample.documents
+            ],
+        )
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_unit
+                (release_id, plan_year, slug, level, key, code, name, parent_slug)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    rel.release_id,
+                    unit.plan_year,
+                    unit.slug,
+                    unit.level,
+                    unit.key,
+                    unit.code,
+                    unit.name,
+                    unit.parent_slug,
+                )
+                for unit in sample.units
+            ],
+        )
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_amount
+                (release_id, ars, plan_year, statement, unit_slug, part, position, row_no,
+                 item_no, breakdown, is_total, account_groups, label, column_no, kind,
+                 fiscal_year, amount_eur, check_status, document_sha256, page)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    rel.release_id,
+                    amt.ars,
+                    amt.plan_year,
+                    amt.statement,
+                    amt.unit_slug,
+                    amt.part,
+                    amt.position,
+                    amt.row_no,
+                    amt.item_no,
+                    amt.breakdown,
+                    amt.is_total,
+                    list(amt.account_groups),
+                    amt.label,
+                    amt.column_no,
+                    amt.kind,
+                    amt.fiscal_year,
+                    amt.amount_eur,
+                    amt.check_status,
+                    amt.document_sha256,
+                    amt.page,
+                )
+                for amt in sample.amounts
+            ],
+        )
+
+
+def _build_db_financial_release() -> PublishedRelease:
+    ars = "999990000000"
+    sha = "d" * 64
+    units = (
+        UnitRow(2026, "budgetgruppe-100", "Budgetgruppe", "100", None, "Verwaltung", None),
+        UnitRow(
+            2026,
+            "produktbudget-11110",
+            "Produktbudget",
+            "11110",
+            "1.1.1.10",
+            "Steuerung",
+            "budgetgruppe-100",
+        ),
+        UnitRow(2026, "produktbudget-21101", "Produktbudget", "21101", "2.1.1.01", "Schulen", None),
+        UnitRow(
+            2026,
+            "produktbudget-61100",
+            "Produktbudget",
+            "61100",
+            "6.1.1.00",
+            "Allgemeine Finanzwirtschaft",
+            None,
+        ),
+    )
+
+    amounts: list[AmountRow] = []
+    # Minimal result tables on all three leaves.
+    for slug, inc, exp in (
+        ("produktbudget-11110", 300, 200),
+        ("produktbudget-21101", 100, 400),
+        ("produktbudget-61100", 1000, 300),
+    ):
+        for pos, (row_no, is_total, label, val) in enumerate(
+            (
+                (1, False, "Steuern", inc),
+                (10, True, "Summe Ertraege", inc),
+                (11, False, "Personal", exp),
+                (18, True, "Summe Aufwendungen", exp),
+                (26, True, "Jahresergebnis", inc - exp),
+            ),
+            start=1,
+        ):
+            for col_no, kind, fy in (
+                (4, "result", 2024),
+                (5, "plan", 2025),
+                (6, "plan", 2026),
+                (8, "plan", 2027),
+            ):
+                amounts.append(
+                    AmountRow(
+                        ars=ars,
+                        plan_year=2026,
+                        statement="result",
+                        unit_slug=slug,
+                        part=1,
+                        position=pos,
+                        row_no=row_no,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=is_total,
+                        account_groups=(),
+                        label=label,
+                        column_no=col_no,
+                        kind=kind,
+                        fiscal_year=fy,
+                        amount_eur=val,
+                        check_status="exact",
+                        document_sha256=sha,
+                        page=1,
+                    )
+                )
+
+    # Full exact financial tables on 11110 (no financing) and 61100 (with financing 37..43).
+    # Unit 21101 intentionally has no financial plan.
+    for slug, base, include_financing in (
+        ("produktbudget-11110", 10, False),
+        ("produktbudget-61100", 50, True),
+    ):
+        active_rules = tuple(r for r in RULES["financial"] if not r.optional or include_financing)
+        total_rows = {r.total for r in active_rules}
+        max_row = 43 if include_financing else 36
+
+        values: dict[int, dict[int, int | None]] = {}
+        for row_no in range(1, max_row + 1):
+            if row_no in total_rows:
+                continue
+            values[row_no] = {}
+            for col_no, col_kind, _fy in _FIN_COLS:
+                if col_kind == "commitment":
+                    values[row_no][col_no] = (base * row_no) if 27 <= row_no <= 33 else None
+                else:
+                    values[row_no][col_no] = base * row_no + col_no
+
+        for rule in active_rules:
+            values[rule.total] = {}
+            for col_no, col_kind, _fy in _FIN_COLS:
+                if col_kind == "commitment" and not any(
+                    values[n][col_no] is not None for n in rule.terms
+                ):
+                    values[rule.total][col_no] = None
+                    continue
+                plus_sum = sum(values[n][col_no] or 0 for n in rule.plus)
+                minus_sum = sum(values[n][col_no] or 0 for n in rule.minus)
+                values[rule.total][col_no] = plus_sum - minus_sum
+
+        for pos, row_no in enumerate(sorted(values), start=1):
+            for col_no, col_kind, fy in _FIN_COLS:
+                amt = values[row_no][col_no]
+                if amt is None:
+                    continue
+                amounts.append(
+                    AmountRow(
+                        ars=ars,
+                        plan_year=2026,
+                        statement="financial",
+                        unit_slug=slug,
+                        part=1,
+                        position=pos,
+                        row_no=row_no,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=row_no in total_rows,
+                        account_groups=(),
+                        label=f"Finanzzeile {row_no}",
+                        column_no=col_no,
+                        kind=col_kind,
+                        fiscal_year=fy,
+                        amount_eur=amt,
+                        check_status="exact",
+                        document_sha256=sha,
+                        page=2,
+                    )
+                )
+
+    return PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-17.4",
+            released_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+            note="Financial lens DB test release",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=10,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=5,
+                held_back=0,
+            ),
+        ),
+        units=units,
+        amounts=tuple(amounts),
+    )
+
+
+def _assert_exact_financial_identity(nodes: list[dict[str, Any]]) -> None:
+    for node in nodes:
+        assert "financial" in node
+        assert "financial_kinds" in node
+        financial = node["financial"]
+        fin_kinds = node["financial_kinds"]
+        if not financial:
+            assert fin_kinds == []
+            continue
+        assert fin_kinds
+        by_row = {k["row"]: k for k in fin_kinds}
+        for col_idx, fig in enumerate(financial):
+            for field, feeds in (
+                ("operating_in", 9),
+                ("operating_out", 16),
+                ("investing_in", 26),
+                ("investing_out", 34),
+            ):
+                if fig[field] is not None:
+                    assert (
+                        sum(
+                            k["amounts"][col_idx]
+                            for k in fin_kinds
+                            if k["feeds"] == feeds and k["amounts"][col_idx] is not None
+                        )
+                        == fig[field]
+                    )
+            for field, feeds_set in (
+                ("operating", {9, 16}),
+                ("investing", {26, 34}),
+                ("balance", {9, 16, 26, 34}),
+            ):
+                if fig[field] is not None:
+                    assert (
+                        sum(
+                            k["sign"] * k["amounts"][col_idx]
+                            for k in fin_kinds
+                            if k["feeds"] in feeds_set and k["amounts"][col_idx] is not None
+                        )
+                        == fig[field]
+                    )
+            assert fig["borrowing"] == (by_row[37]["amounts"][col_idx] if 37 in by_row else None)
+            assert fig["repayment"] == (by_row[40]["amounts"][col_idx] if 40 in by_row else None)
+
+
+@pytest.mark.timeout(30)
+def test_lens_answers_carry_financial_and_validate_under_malenter_api(
+    database_url: str,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """``get_lens`` and ``freeze_release`` serve ``financial`` and ``financial_kinds`` under ``malenter_api``."""
+    sample = _build_db_financial_release()
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        _seed_published_release(conn, sample)
+
+    ars = sample.release.ars
+    validator = load_contract_validator(haushalt_openapi_spec)
+    expected_cols = [
+        (2024, "actual"),
+        (2025, "previous_plan"),
+        (2026, "plan"),
+        (None, "commitment"),
+        (2027, "planning"),
+    ]
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+
+        for lens in ("task", "department"):
+            tree = get_lens(conn, ars, 2026, lens)
+            assert tree == get_lens(sample, ars, 2026, lens)
+            validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", tree)
+            _assert_exact_financial_identity(tree["nodes"])
+
+        task_by_id = {n["id"]: n for n in get_lens(conn, ars, 2026, "task")["nodes"]}
+        assert [(f["fiscal_year"], f["role"]) for f in task_by_id["root"]["financial"]] == (
+            expected_cols
+        )
+        assert task_by_id["area-2"]["financial"] == []
+        assert task_by_id["area-2"]["financial_kinds"] == []
+        assert task_by_id["area-1"]["financial"][2]["borrowing"] is None
+        assert task_by_id["area-1"]["financial"][2]["repayment"] is None
+        assert task_by_id["area-6"]["financial"][2]["borrowing"] == 50 * 37 + 6
+        assert task_by_id["area-6"]["financial"][2]["repayment"] == 50 * 40 + 6
+        assert task_by_id["root"]["financial"][2]["borrowing"] == 50 * 37 + 6
+        assert task_by_id["root"]["financial"][2]["repayment"] == 50 * 40 + 6
+
+        out_dir = tmp_path / "frozen_api"
+        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+        for lens in ("task", "department"):
+            lens_path = out_dir / f"v1/budget/{ars}/plans/2026/lenses/{lens}.json"
+            parsed = json.loads(lens_path.read_text(encoding="utf-8"))
+            validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", parsed)
+            _assert_exact_financial_identity(parsed["nodes"])

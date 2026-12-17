@@ -24,7 +24,7 @@ from typing import Any
 
 import psycopg
 
-from haushalt.kinds import attach_kinds
+from haushalt.kinds import attach_kinds, resolve_statement_leaves
 from haushalt.years import fiscal_years
 
 DATASET_ID = "haushalt"
@@ -33,6 +33,29 @@ LENSES: tuple[str, ...] = ("task", "department")
 RESULT_INCOME_ROW = 10
 RESULT_EXPENSES_ROW = 18
 RESULT_TOTAL_ROW = 26
+
+FINANCIAL_OPERATING_IN_ROW = 9
+FINANCIAL_OPERATING_OUT_ROW = 16
+FINANCIAL_OPERATING_ROW = 17
+FINANCIAL_INVESTING_IN_ROW = 26
+FINANCIAL_INVESTING_OUT_ROW = 34
+FINANCIAL_INVESTING_ROW = 35
+FINANCIAL_BALANCE_ROW = 36
+FINANCIAL_BORROWING_ROW = 37
+FINANCIAL_REPAYMENT_ROW = 40
+_FINANCIAL_SUMMARY_ROWS = frozenset(
+    {
+        FINANCIAL_OPERATING_IN_ROW,
+        FINANCIAL_OPERATING_OUT_ROW,
+        FINANCIAL_OPERATING_ROW,
+        FINANCIAL_INVESTING_IN_ROW,
+        FINANCIAL_INVESTING_OUT_ROW,
+        FINANCIAL_INVESTING_ROW,
+        FINANCIAL_BALANCE_ROW,
+        FINANCIAL_BORROWING_ROW,
+        FINANCIAL_REPAYMENT_ROW,
+    }
+)
 
 ROOT_NODE_ID = "root"
 UNASSIGNED_NODE_ID = "unassigned"
@@ -202,6 +225,40 @@ def _figures_to_dicts(figures: Sequence[_ResultFigures]) -> list[dict[str, Any]]
 
 
 @dataclass(frozen=True)
+class _FinancialFigures:
+    fiscal_year: int | None
+    role: str
+    operating_in: int | None
+    operating_out: int | None
+    operating: int | None
+    investing_in: int | None
+    investing_out: int | None
+    investing: int | None
+    balance: int | None
+    borrowing: int | None
+    repayment: int | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fiscal_year": self.fiscal_year,
+            "role": self.role,
+            "operating_in": self.operating_in,
+            "operating_out": self.operating_out,
+            "operating": self.operating,
+            "investing_in": self.investing_in,
+            "investing_out": self.investing_out,
+            "investing": self.investing,
+            "balance": self.balance,
+            "borrowing": self.borrowing,
+            "repayment": self.repayment,
+        }
+
+
+def _financial_to_dicts(figures: Sequence[_FinancialFigures]) -> list[dict[str, Any]]:
+    return [entry.to_dict() for entry in figures]
+
+
+@dataclass(frozen=True)
 class _PlanContext:
     plan_year: int
     document: DocumentRow
@@ -214,6 +271,8 @@ class _PlanContext:
     unit_figures: Mapping[str, tuple[_ResultFigures, ...]]
     is_leaf: Mapping[str, bool]
     totals: tuple[_ResultFigures, ...]
+    financial_column_keys: tuple[tuple[int | None, str], ...]
+    own_financial: Mapping[str, tuple[_FinancialFigures, ...]]
     group_names: Mapping[str, str]
 
 
@@ -763,6 +822,111 @@ def _sum_figures(
     return tuple(summed)
 
 
+def _extract_unit_own_financial(
+    first_financial_rows: Sequence[AmountRow],
+    plan_year: int,
+) -> tuple[_FinancialFigures, ...]:
+    columns = _extract_table_columns(first_financial_rows, plan_year)
+    summary_amounts: dict[tuple[int, int], int] = {}
+    for row in first_financial_rows:
+        if row.item_no is not None:
+            continue
+        if row.row_no in _FINANCIAL_SUMMARY_ROWS:
+            summary_amounts[(row.row_no, row.column_no)] = row.amount_eur
+
+    figures: list[_FinancialFigures] = []
+    for col in columns:
+        figures.append(
+            _FinancialFigures(
+                fiscal_year=col.fiscal_year,
+                role=col.role,
+                operating_in=summary_amounts.get((FINANCIAL_OPERATING_IN_ROW, col.column_no)),
+                operating_out=summary_amounts.get((FINANCIAL_OPERATING_OUT_ROW, col.column_no)),
+                operating=summary_amounts.get((FINANCIAL_OPERATING_ROW, col.column_no)),
+                investing_in=summary_amounts.get((FINANCIAL_INVESTING_IN_ROW, col.column_no)),
+                investing_out=summary_amounts.get((FINANCIAL_INVESTING_OUT_ROW, col.column_no)),
+                investing=summary_amounts.get((FINANCIAL_INVESTING_ROW, col.column_no)),
+                balance=summary_amounts.get((FINANCIAL_BALANCE_ROW, col.column_no)),
+                borrowing=summary_amounts.get((FINANCIAL_BORROWING_ROW, col.column_no)),
+                repayment=summary_amounts.get((FINANCIAL_REPAYMENT_ROW, col.column_no)),
+            )
+        )
+    return tuple(figures)
+
+
+def _sum_optional(values: Sequence[int | None]) -> int | None:
+    present = [value for value in values if value is not None]
+    return sum(present) if present else None
+
+
+def _sum_financial(
+    figure_lists: Sequence[Sequence[_FinancialFigures]],
+    column_keys: Sequence[tuple[int | None, str]],
+) -> tuple[_FinancialFigures, ...]:
+    if not figure_lists or not column_keys:
+        return ()
+
+    indexed: list[dict[tuple[int | None, str], _FinancialFigures]] = [
+        {(entry.fiscal_year, entry.role): entry for entry in entries}
+        for entries in figure_lists
+        if entries
+    ]
+    if not indexed:
+        return ()
+
+    summed: list[_FinancialFigures] = []
+    for fiscal_year, role in column_keys:
+        key = (fiscal_year, role)
+        matching = [table[key] for table in indexed if key in table]
+        if not matching:
+            continue
+
+        summed.append(
+            _FinancialFigures(
+                fiscal_year=fiscal_year,
+                role=role,
+                operating_in=_sum_optional([entry.operating_in for entry in matching]),
+                operating_out=_sum_optional([entry.operating_out for entry in matching]),
+                operating=_sum_optional([entry.operating for entry in matching]),
+                investing_in=_sum_optional([entry.investing_in for entry in matching]),
+                investing_out=_sum_optional([entry.investing_out for entry in matching]),
+                investing=_sum_optional([entry.investing for entry in matching]),
+                balance=_sum_optional([entry.balance for entry in matching]),
+                borrowing=_sum_optional([entry.borrowing for entry in matching]),
+                repayment=_sum_optional([entry.repayment for entry in matching]),
+            )
+        )
+    return tuple(summed)
+
+
+def _attach_financial(
+    nodes: Sequence[Mapping[str, Any]],
+    ctx: _PlanContext,
+) -> list[dict[str, Any]]:
+    tree = resolve_statement_leaves(nodes, ctx.own_financial)
+    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
+
+    attached: list[dict[str, Any]] = []
+    for node in nodes:
+        node_id = str(node["id"])
+        if tree.has_own[node_id]:
+            slug = str(node["unit"]["slug"])
+            figs = ctx.own_financial[slug]
+        elif tree.descendant_leaves[node_id]:
+            leaf_slugs = [
+                str(nodes_by_id[leaf_id]["unit"]["slug"])
+                for leaf_id in tree.descendant_leaves[node_id]
+            ]
+            figs = _sum_financial(
+                [ctx.own_financial[leaf_slug] for leaf_slug in leaf_slugs],
+                ctx.financial_column_keys,
+            )
+        else:
+            figs = ()
+        attached.append({**node, "financial": _financial_to_dicts(figs)})
+    return attached
+
+
 def _plan_year_expenses(
     figures: Sequence[_ResultFigures | Mapping[str, Any]],
     plan_year: int,
@@ -843,27 +1007,43 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
 
     amounts_by_unit = index.amounts_by_year_unit.get(plan_year, {})
 
-    # Extract each unit's first result table (smallest part) and collect plan-wide result columns.
+    # Extract each unit's first result and financial tables (smallest part) and collect columns.
     first_result_by_unit: dict[str, tuple[AmountRow, ...]] = {}
     own_figures: dict[str, tuple[_ResultFigures, ...]] = {}
     plan_cols_by_no: dict[int, _ColumnSpec] = {}
+    own_financial: dict[str, tuple[_FinancialFigures, ...]] = {}
+    fin_col_max_no: dict[tuple[int | None, str], int] = {}
 
     for slug in units_by_slug:
         unit_amounts = amounts_by_unit.get(slug, ())
         result_parts: dict[int, list[AmountRow]] = defaultdict(list)
+        financial_parts: dict[int, list[AmountRow]] = defaultdict(list)
         for row in unit_amounts:
             if row.statement == "result":
                 result_parts[row.part].append(row)
-        if not result_parts:
-            continue
-        first_part = min(result_parts)
-        first_rows = tuple(result_parts[first_part])
-        first_result_by_unit[slug] = first_rows
-        own_figures[slug] = _extract_unit_own_figures(first_rows, plan_year)
+            elif row.statement == "financial":
+                financial_parts[row.part].append(row)
 
-        for col in _extract_table_columns(first_rows, plan_year):
-            if col.column_no not in plan_cols_by_no:
-                plan_cols_by_no[col.column_no] = col
+        if result_parts:
+            first_part = min(result_parts)
+            first_rows = tuple(result_parts[first_part])
+            first_result_by_unit[slug] = first_rows
+            own_figures[slug] = _extract_unit_own_figures(first_rows, plan_year)
+
+            for col in _extract_table_columns(first_rows, plan_year):
+                if col.column_no not in plan_cols_by_no:
+                    plan_cols_by_no[col.column_no] = col
+
+        if financial_parts:
+            first_fin_part = min(financial_parts)
+            first_fin_rows = tuple(financial_parts[first_fin_part])
+            own_financial[slug] = _extract_unit_own_financial(first_fin_rows, plan_year)
+
+            for col in _extract_table_columns(first_fin_rows, plan_year):
+                fin_key = (col.fiscal_year, col.role)
+                prev = fin_col_max_no.get(fin_key)
+                if prev is None or col.column_no > prev:
+                    fin_col_max_no[fin_key] = col.column_no
 
     plan_columns = tuple(plan_cols_by_no[col_no] for col_no in sorted(plan_cols_by_no))
     seen_keys: set[tuple[int, str]] = set()
@@ -876,6 +1056,18 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             seen_keys.add(key)
             figure_column_keys_list.append(key)
     figure_column_keys = tuple(figure_column_keys_list)
+
+    financial_column_keys = tuple(
+        sorted(
+            fin_col_max_no,
+            key=lambda col_key: (
+                fin_col_max_no[col_key],
+                1 if col_key[0] is None else 0,
+                col_key[0] or 0,
+                col_key[1],
+            ),
+        )
+    )
 
     # Walk bottom-up to detect cycles, identify leaves and compute recursive figures.
     visiting: set[str] = set()
@@ -942,6 +1134,8 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         unit_figures=unit_figures,
         is_leaf=is_leaf,
         totals=totals,
+        financial_column_keys=financial_column_keys,
+        own_financial=own_financial,
         group_names=index.group_names,
     )
 
@@ -1349,7 +1543,15 @@ def get_lens(
         areas_table = load_product_areas() if product_areas is None else product_areas
         nodes = _build_task_nodes(data, ctx, areas_table)
 
+    nodes = _attach_financial(nodes, ctx)
     nodes = attach_kinds(nodes, data.amounts, ars=data.release.ars, plan_year=plan_year)
+    nodes = attach_kinds(
+        nodes,
+        data.amounts,
+        ars=data.release.ars,
+        plan_year=plan_year,
+        statement="financial",
+    )
 
     return {
         "release": _release_dict(data.release),
