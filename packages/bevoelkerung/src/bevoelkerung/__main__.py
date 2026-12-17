@@ -6,6 +6,8 @@ Usage::
         --fetched-at <ISO date or time> <file>...
     python -m bevoelkerung release --instance <dir> --out <dir> \\
         --released-by <name> [--note <text>]
+    python -m bevoelkerung freeze --release <label|latest> --out <dir> \\
+        [--spec <path>] [--instance <dir> --source <id>]
 
 Reads the database connection URL from :mod:`malenter.config`
 (``MALENTER_DATABASE_URL``) and nowhere else. Exits ``0`` on success and ``1``
@@ -21,6 +23,13 @@ from pathlib import Path
 
 import psycopg
 
+from bevoelkerung.answers import MissingSourceMetadataError
+from bevoelkerung.freeze import (
+    DEFAULT_SPEC_PATH,
+    freeze_release,
+    load_contract_validator,
+    resolve_spec_path,
+)
 from bevoelkerung.instance import InstanceConfigError, load_instance, load_source
 from bevoelkerung.load import (
     LoadError,
@@ -31,11 +40,14 @@ from bevoelkerung.load import (
 )
 from bevoelkerung.reader import WorkbookError
 from bevoelkerung.release import (
+    DATASET_ID,
     PopulationReleaseResult,
+    SourceInfo,
     format_release_summary,
     release,
 )
 from malenter import config, db
+from malenter.freeze import ContractValidationError, ProblemError
 from malenter.release import ReleaseError, validate_released_by
 
 
@@ -108,6 +120,39 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional release note describing what changed since the previous release.",
     )
+
+    freeze_parser = subparsers.add_parser(
+        "freeze",
+        help="Write frozen population read-API answers as validated UTF-8 JSON files.",
+    )
+    freeze_parser.add_argument(
+        "--release",
+        required=True,
+        help='Release label (for example "2026-12-17.1") or "latest".',
+    )
+    freeze_parser.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Output directory for the frozen JSON files.",
+    )
+    freeze_parser.add_argument(
+        "--spec",
+        type=Path,
+        default=None,
+        help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
+    )
+    freeze_parser.add_argument(
+        "--instance",
+        type=Path,
+        default=None,
+        help="Optional instance directory when freezing outside a release folder.",
+    )
+    freeze_parser.add_argument(
+        "--source",
+        default=None,
+        help="Optional source id under <instance>/sources/ (paired with --instance).",
+    )
     return parser
 
 
@@ -153,6 +198,45 @@ def _run_release(args: argparse.Namespace) -> PopulationReleaseResult:
         )
 
 
+def _run_freeze(args: argparse.Namespace) -> list[Path]:
+    spec_path = resolve_spec_path(args.spec)
+    # Validate the OpenAPI contract before opening a database connection.
+    load_contract_validator(spec_path)
+
+    source_info: SourceInfo | None = None
+    if (args.instance is None) != (args.source is None):
+        msg = "--instance and --source must be provided together"
+        raise ValueError(msg)
+    if args.instance is not None and args.source is not None:
+        instance = load_instance(args.instance)
+        src = load_source(args.instance, args.source)
+        dataset_licence = next(
+            (ds.licence for ds in instance.datasets if ds.id == DATASET_ID),
+            None,
+        )
+        licence = src.licence or dataset_licence
+        if not licence:
+            msg = f"{src.toml_path}: no licence declared on source or [datasets.{DATASET_ID}]"
+            raise InstanceConfigError(msg)
+        source_info = SourceInfo(
+            title=src.title,
+            publisher=src.publisher,
+            address=src.address,
+            licence=licence,
+        )
+
+    url = config.database_url()
+    conninfo = db.psycopg_url(url)
+    with psycopg.connect(conninfo) as conn:
+        return freeze_release(
+            conn,
+            args.out,
+            release=args.release,
+            spec_path=spec_path,
+            source_info=source_info,
+        )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``python -m bevoelkerung`` CLI.
 
@@ -171,12 +255,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "release":
             rel_result = _run_release(args)
             print(format_release_summary(rel_result))
+        elif args.command == "freeze":
+            written = _run_freeze(args)
+            print(f"wrote {len(written)} files to {args.out}")
     except (
         config.ConfigError,
         InstanceConfigError,
         WorkbookError,
         LoadError,
         ReleaseError,
+        ProblemError,
+        ContractValidationError,
+        MissingSourceMetadataError,
         psycopg.Error,
         OSError,
         ValueError,

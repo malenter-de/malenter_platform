@@ -1,0 +1,220 @@
+"""Unit tests for ``bevoelkerung.answers`` against ``spec/api/bevoelkerung.openapi.yaml``."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from bevoelkerung.answers import (
+    MissingSourceMetadataError,
+    PopulationRow,
+    PublishedPopulationRelease,
+    get_population,
+    list_population_areas,
+    load_release,
+)
+from bevoelkerung.freeze import load_contract_validator
+from bevoelkerung.release import SourceInfo
+from malenter.freeze import ProblemError, ReleaseRow
+
+pytestmark = pytest.mark.unit
+
+OPENAPI_SPEC = Path(__file__).resolve().parents[4] / "spec" / "api" / "bevoelkerung.openapi.yaml"
+
+SAMPLE_SOURCE = SourceInfo(
+    title="Bevölkerung der Gemeinden im Musterland",
+    publisher="Statistisches Landesamt Musterland",
+    address="https://opendata.example.invalid",
+    licence="DL-DE-BY-2.0",
+)
+
+
+def _sample_release() -> PublishedPopulationRelease:
+    return PublishedPopulationRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="bevoelkerung",
+            label="2026-12-17.1",
+            released_at=datetime(2026, 12, 17, 14, 30, tzinfo=UTC),
+            licence="DL-DE-BY-2.0",
+            ars="990550028028",
+            area_name="Musterstadt",
+            note="Initial release",
+        ),
+        source=SAMPLE_SOURCE,
+        rows=(
+            # Deliberately unsorted in input to prove answers sort deterministically.
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+            ),
+            PopulationRow(
+                ars="990550001001",
+                area_name="Altdorf",
+                reference_date=date(2022, 12, 31),
+                residents=500,
+                male=None,
+                female=None,
+                basis=None,
+                official_url="https://stats.example.invalid/pop_2022.xlsx",
+                sha256="b" * 64,
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2021, 12, 31),
+                residents=1000,
+                male=490,
+                female=510,
+                basis="Zensus 2011",
+                official_url="https://stats.example.invalid/pop_2021.xlsx",
+                sha256="a" * 64,
+            ),
+        ),
+    )
+
+
+def test_list_population_areas_sorts_by_ars_and_validates_against_contract() -> None:
+    validator = load_contract_validator(OPENAPI_SPEC)
+    sample = _sample_release()
+    payload = list_population_areas(sample)
+    validator.validate("listPopulationAreas", "/v1/population", payload)
+
+    assert payload == {
+        "release": {
+            "label": "2026-12-17.1",
+            "released_at": "2026-12-17T14:30:00Z",
+            "licence": "DL-DE-BY-2.0",
+        },
+        "source": SAMPLE_SOURCE.to_dict(),
+        "areas": [
+            {
+                "ars": "990550001001",
+                "name": "Altdorf",
+                "first_date": "2022-12-31",
+                "last_date": "2022-12-31",
+            },
+            {
+                "ars": "990550028028",
+                "name": "Musterstadt",
+                "first_date": "2021-12-31",
+                "last_date": "2025-12-31",
+            },
+        ],
+    }
+
+
+def test_get_population_orders_oldest_first_preserves_nulls_and_rejects_unknown_area() -> None:
+    validator = load_contract_validator(OPENAPI_SPEC)
+    sample = _sample_release()
+
+    musterstadt = get_population(sample, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", musterstadt)
+    assert musterstadt["area"] == {"ars": "990550028028", "name": "Musterstadt"}
+    assert [f["reference_date"] for f in musterstadt["figures"]] == ["2021-12-31", "2025-12-31"]
+    assert musterstadt["figures"][0]["basis"] == "Zensus 2011"
+    assert musterstadt["figures"][1]["basis"] == "Zensus 2022"
+
+    altdorf = get_population(sample, "990550001001")
+    validator.validate("getPopulation", "/v1/population/990550001001", altdorf)
+    assert altdorf["figures"] == [
+        {
+            "reference_date": "2022-12-31",
+            "residents": 500,
+            "male": None,
+            "female": None,
+            "basis": None,
+            "official_url": "https://stats.example.invalid/pop_2022.xlsx",
+            "sha256": "b" * 64,
+        }
+    ]
+
+    with pytest.raises(ProblemError) as err_info:
+        get_population(sample, "999999999999")
+    assert err_info.value.code == "unknown_area"
+    assert err_info.value.status == 404
+    assert err_info.value.allowed == ("990550001001", "990550028028")
+
+
+def test_load_release_reads_only_published_strips_char_padding_and_requires_source() -> None:
+    cet = timezone(timedelta(hours=2))
+    rel_ts = datetime(2026, 12, 17, 16, 30, tzinfo=cet)
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self.queries: list[str] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            self.queries.append(q)
+            if "FROM published.release" in q:
+                self._one = (
+                    1,
+                    "bevoelkerung",
+                    "2026-12-17.1",
+                    rel_ts,
+                    "DL-DE-BY-2.0",
+                    "990550028028  ",
+                    "Musterstadt",
+                    None,
+                )
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [
+                    (
+                        "990550028028  ",
+                        "Musterstadt",
+                        date(2025, 12, 31),
+                        1050,
+                        500,
+                        550,
+                        "Zensus 2022",
+                        "https://stats.example.invalid/pop_2025.xlsx",
+                        f"{'c' * 64}  ",
+                    )
+                ]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.cur = _FakeCur()
+
+        def cursor(self) -> _FakeCur:
+            return self.cur
+
+    conn: Any = _FakeConn()
+    with pytest.raises(MissingSourceMetadataError, match=r"published"):
+        load_release(conn, release="latest")
+    # Must never touch any schema outside published.
+    assert all("core." not in q and "bevoelkerung." not in q for q in conn.cur.queries)
+
+    conn2: Any = _FakeConn()
+    loaded = load_release(conn2, release="latest", source=SAMPLE_SOURCE)
+    assert all("published." in q for q in conn2.cur.queries)
+    assert all("core." not in q and "bevoelkerung." not in q for q in conn2.cur.queries)
+    assert loaded.release.ars == "990550028028"
+    assert loaded.rows[0].ars == "990550028028"
+    assert loaded.rows[0].sha256 == "c" * 64

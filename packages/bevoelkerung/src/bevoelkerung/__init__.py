@@ -2,6 +2,18 @@
 
 from __future__ import annotations
 
+from bevoelkerung.answers import (
+    MissingSourceMetadataError,
+    PopulationRow,
+    PublishedPopulationRelease,
+    get_population,
+    list_population_areas,
+    load_release,
+)
+from bevoelkerung.freeze import (
+    build_frozen_answers,
+    freeze_release,
+)
 from bevoelkerung.instance import (
     AreaConfig,
     InstanceConfig,
@@ -43,18 +55,26 @@ __all__ = [
     "InstanceConfig",
     "InstanceConfigError",
     "LoadError",
+    "MissingSourceMetadataError",
     "MunicipalityPopulation",
     "PopulationLoadResult",
     "PopulationReleaseResult",
+    "PopulationRow",
     "PopulationWorkbook",
+    "PublishedPopulationRelease",
     "SourceConfig",
     "SourceInfo",
     "WorkbookError",
     "ars_to_ags",
+    "build_frozen_answers",
     "format_release_summary",
+    "freeze_release",
+    "get_population",
+    "list_population_areas",
     "load_files",
     "load_instance",
     "load_population",
+    "load_release",
     "load_source",
     "match_area_record",
     "read_workbook",
