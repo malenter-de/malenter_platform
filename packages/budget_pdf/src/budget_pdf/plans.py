@@ -1,30 +1,47 @@
-"""The partial result and financial plans of a budget, read from its pages.
+"""The partial and supplementary plans of a budget, read from its pages.
 
-A partial plan (Teilergebnisplan, Teilfinanzplan) is one table per budget
-unit on one page or more. Its layout follows the state's model forms:
+A partial plan (`Teilergebnisplan`, `Teilfinanzplan`) is one table per budget
+unit on one page or more. A supplementary budget (`- <n>.Nachtrag`) prints
+partial plans and overall plans (`Ergebnisplan`, `Finanzplan`, with an empty
+unit) in two forms. Yearly overall plans stay unread. The layouts follow the
+state's model forms:
 
-- a title, the plan's kind and year (`Teilfinanzplan 2026`);
-- the budget unit, one line or more from the general to the specific: a
-  level word, a key, a product code, a name (`Produktbudget 120101
-  1.1.1.20 Haupt- und Personalamt`, or `Sachgebietsbudget 12 Hauptamt`
+- a title: `<plan> <year>` for a yearly partial plan, or
+  `<plan> <year> - <n>.Nachtrag` (with or without blanks after the dash or full
+  stop) for a supplementary plan;
+- the budget unit (omitted on overall plans), one line or more from the general
+  to the specific: a level word, a key, a product code, a name (`Produktbudget
+  120101 1.1.1.20 Haupt- und Personalamt`, or `Sachgebietsbudget 12 Hauptamt`
   over `Produktgruppe 111 Verwaltungssteuerung`); department and whole-budget
   totals (`Sachbereichs- / Sonderbudget`, `Gesamtbudget`) are units too;
-- column headings, a kind word over a year (`Ansatz` over `2026`);
-- a line numbering the columns 1 to N: 1 the account groups, 2 the row
-  number, 3 the label, 4 to N the amounts;
-- the rows, each with its number, its account groups and label, which may
-  wrap onto following lines, and one amount per column;
-- items below a row, each opening its label with a number of five digits
-  or more: the accounts a detailed plan breaks a row into (`4012000
-  Grundsteuer B`), or the products of a department's plan (`11184 KiTa`).
-  Items below a total row are no breakdown of it: the general finance
-  product lists its loans and repayments after its last total.
+- column headings and a column-number line:
+  - yearly plans: a kind word over a year (`Ansatz` over `2026`), columns 1 to N
+    (1 account groups, 2 row number, 3 label, 4 to N amounts);
+  - four-column supplementary form: `bisheriger Ansatz`, `mehr`, `weniger`,
+    `neuer Gesamtansatz` with the year over 4 and 7, columns 1 to 7 (`part`
+    `previous`, `more`, `less`, `new`; empty `more`/`less` cells give no
+    amount);
+  - three-line supplementary form: printed columns (`Ansatz`, `Verpfl.Erm.`,
+    `Planung` with years) each split vertically into `a)` (`previous`), `b)`
+    (`change`, signed, optional), `c)` (`new`), numbered `1 2 3 4, 5, 6 ...`;
+- the rows, each with its number, its account groups and label (which may wrap
+  onto following lines, including `b)`/`c)` lines in the three-line form), and
+  its amounts;
+- items below a row, each opening its label with a number of five digits or
+  more: the accounts a detailed plan breaks a row into (`4012000 Grundsteuer
+  B`), or the products of a department's plan (`11184 KiTa`). Items below a
+  total row are no breakdown of it: the general finance product lists its loans
+  and repayments after its last total.
+
+Pages whose text is drawn as Bézier curves with next to no characters (see
+`Page.outlined`) are collected by page number in `Reading.outlined` without
+text recognition.
 
 The column-number line is the anchor: every position on the page is read
-against it, so the reader needs no coordinates of its own. An amount
-belongs to the column whose number stands at or left of its right edge,
-within one column's width, because amounts are set flush right. Whatever
-does not fit is reported as a problem of its table, never guessed.
+against it, so the reader needs no coordinates of its own. An amount belongs to
+the column whose number stands at or left of its right edge, within one
+column's width, because amounts are set flush right. Whatever does not fit is
+reported as a problem of its table, never guessed.
 """
 
 from __future__ import annotations
@@ -575,14 +592,15 @@ class Reading:
 
 
 def read_tables(pages: Iterable[Page]) -> Reading:
-    """Read every partial plan from a document's pages.
+    """Read every yearly partial plan and supplementary plan from a document's pages.
 
-    A page continues a table of the last three with the same statement, year
-    and unit, so a page printed out of order still finds its table; a page
-    that starts again at row 1 begins a table of its own, as a detailed
-    plan does after its summary. A page whose title names a partial plan but
-    whose unit or columns cannot be found is listed in `skipped` with the
-    reason, never dropped silently.
+    A page continues a table of the last three with the same identity
+    (statement, year, unit, supplement and overall flag), so a page printed
+    out of order still finds its table; a page that starts again at row 1
+    begins a table of its own, as a detailed plan does after its summary. A
+    page whose title names a plan but whose unit or columns cannot be found is
+    listed in `skipped` with the reason, never dropped silently. Outlined
+    pages (`Page.outlined`) are collected by number in `Reading.outlined`.
     """
     reading = Reading()
     tables = reading.tables

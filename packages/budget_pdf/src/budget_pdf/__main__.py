@@ -1,12 +1,14 @@
-"""Read budget PDFs, check every partial plan, write the tables and amounts as CSV.
+"""Read budget PDFs, check every plan table, write tables, amounts and outlined pages as CSV.
 
 Run as `python -m budget_pdf <pdf>... --out <dir>`. For each document it
-prints how many tables were read and how they fared, then every table that
-failed its check or could not be read whole, with the reason and its pages.
+prints how many tables were read (with any supplement number), how their check
+fared, repaired and unknown character counts and any outlined pages, then every
+table that failed its check or could not be read whole, with the reason and its
+pages, and any skipped plan page.
 
 Exit status: 0 when every table was read and every printed total holds (to
-the euro or within rounding), 1 when a table needs a person, 2 on a usage
-error.
+the euro or within rounding) and no plan page was skipped, 1 when a table
+needs a person or a plan page was skipped, 2 on a usage error.
 """
 
 from __future__ import annotations

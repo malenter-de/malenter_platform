@@ -81,7 +81,10 @@ unread.
   bare page number) and at least 100 Bézier curves (excluding straight table
   lines and rectangles) is recorded in `Reading.outlined`, reported with its
   count and page numbers in the command's summary line, and written to
-  `<name>.outlined.csv`. The reader performs no text recognition (OCR).
+  `<name>.outlined.csv`. Pages drawn as curves that also carry a longer text
+  footer or header (more than 5 non-whitespace characters, such as
+  `Seite 4 von 89` or `583 / 621`, as on annexed enterprise plans) are not
+  counted under this threshold. The reader performs no text recognition (OCR).
 - **Not read:** outlined pages, the list of individual investment measures
   (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`), yearly
   overall plans, and non-integer memo or third-party rows (`35a`–`35f`,
