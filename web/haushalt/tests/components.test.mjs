@@ -860,6 +860,96 @@ test("Review 1 L1: ring centre box corners stay geometrically inscribed inside t
 	);
 });
 
+test("Review 2 L2: every outer-ring slice (.ring-rest and .ring-hl) in LevelExplorer carries a <title>", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	const rendered = render(LevelExplorer, {
+		props: {
+			centreAmountShort: "5,0 Mio. €",
+			centreAmountExact: "5.000.000 €",
+			centreLabel: "Steuerung",
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "5,0 Mio. €",
+			sumSummaryDetail: "(genau 5.000.000 €)",
+			rows: [
+				{
+					id: "u1",
+					label: "Verwaltung",
+					amountShort: "5,0 Mio. €",
+					amountExact: "5.000.000 €",
+					shareLabel: "100,0 %",
+					share: 1,
+					colorSlot: "1",
+					segmentKey: "0",
+				},
+			],
+			segments: [
+				{
+					key: "0",
+					label: "Verwaltung",
+					isOther: false,
+					amountShort: "5,0 Mio. €",
+					amountExact: "5.000.000 €",
+					shareLabel: "100,0 %",
+					shareDirectLabel: "100 %",
+					share: 1,
+					value: 5_000_000,
+					colorSlot: "1",
+				},
+			],
+			outerRing: {
+				slices: [
+					{
+						startAngle: 0,
+						endAngle: Math.PI,
+						title: "Innere Verwaltung: 10.000.000 € (50,0 %)",
+						titleLang: "de",
+					},
+					{
+						startAngle: Math.PI,
+						endAngle: Math.PI * 2,
+						title: "Schule und Kultur: 10.000.000 € (50,0 %)",
+						titleLang: "de",
+					},
+				],
+				highlight: {
+					startAngle: 0,
+					endAngle: Math.PI / 2,
+					title: "Steuerung: 5.000.000 € (25,0 %)",
+					titleLang: "de",
+				},
+				colorSlot: "1",
+				nodeName: "Steuerung",
+				nodeNameLang: "de",
+				shareNoteAfter: ": 25,0 % des Gesamthaushalts",
+			},
+		},
+	});
+
+	const outerRestPaths = [...rendered.body.matchAll(/<path\b[^>]*class="ring-rest\b/gi)];
+	const outerHlPaths = [...rendered.body.matchAll(/<path\b[^>]*class="ring-hl\b/gi)];
+	assert.equal(outerRestPaths.length, 2, "expected 2 .ring-rest paths");
+	assert.equal(outerHlPaths.length, 1, "expected 1 .ring-hl path");
+
+	const outerTitles = [
+		...rendered.body.matchAll(
+			/<g\b[^>]*class="ring-(?:rest|hl)-slice\b[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/gi,
+		),
+	].map((m) => m[1].trim());
+	assert.equal(
+		outerTitles.length,
+		outerRestPaths.length + outerHlPaths.length,
+		`Review 2 L2: every outer-ring slice and highlight must carry a <title> (got ${outerTitles.length} titles for ${outerRestPaths.length + outerHlPaths.length} paths)`,
+	);
+	assert.ok(
+		outerTitles.some((t) => t.includes("Innere Verwaltung") && t.includes("10.000.000 €") && t.includes("50,0 %")),
+		"Review 2 L2: outer rest title must carry name, exact amount and share",
+	);
+	assert.ok(
+		outerTitles.some((t) => t.includes("Steuerung") && t.includes("5.000.000 €") && t.includes("25,0 %")),
+		"Review 2 L2: outer highlight title must carry name, exact amount and share",
+	);
+});
+
 test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item and PDF page columns, and marks breakdown === false", async () => {
 	const BudgetTable = await loadSvelteComponent("BudgetTable.svelte");
 	const { body } = render(BudgetTable, {
