@@ -9,9 +9,10 @@ import type { TermNoteItem } from "../lib/view-helpers.ts";
 interface Props {
 	items: readonly TermNoteItem[];
 	heading?: string;
+	ariaLabel?: string;
 }
 
-const { items, heading } = Astro.props;
+const { items, heading, ariaLabel } = Astro.props;
 ---
 
 {items.length > 0 && heading && (
@@ -33,7 +34,7 @@ const { items, heading } = Astro.props;
 	</details>
 )}
 {items.length > 0 && !heading && (
-	<aside class="term-notes">
+	<aside class="term-notes" aria-label={ariaLabel}>
 		<dl class="term-notes-list">
 			{items.map((item) => (
 				<div class="term-note-item">

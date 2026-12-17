@@ -94,6 +94,7 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 						</div>
 					</dl>
 					<SourceNotice
+						ariaLabel={fill(t.source.docNoticeLabel, { title: doc.title })}
 						documentTitle={doc.title}
 						documentTitleLang={dataLang}
 						pagesText={fill(t.source.pagesTotal, { pages: doc.pages })}

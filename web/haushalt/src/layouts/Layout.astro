@@ -260,8 +260,8 @@ const footerGroups: FooterGroup[] = [
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
-/* One column that may shrink below its content: a row that scrolls
-   inside itself must not widen the header past the screen. */
+/* One column that may shrink below its content, so a long brand or
+   year bar wraps instead of widening the page. */
 .site-header {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

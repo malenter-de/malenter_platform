@@ -178,6 +178,7 @@ export const de = {
 	},
 	source: {
 		heading: "Quelle",
+		docNoticeLabel: "Quelle: {title}",
 		pagesSingle: "Seite {page}",
 		pagesRange: "Seiten {from}–{to}",
 		pagesList: "Seiten {pages}",

@@ -163,6 +163,7 @@ export const en: Copy = {
 	},
 	source: {
 		heading: "Source",
+		docNoticeLabel: "Source: {title}",
 		pagesSingle: "Page {page}",
 		pagesRange: "Pages {from}–{to}",
 		pagesList: "Pages {pages}",

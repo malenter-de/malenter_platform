@@ -4,6 +4,7 @@
 // notice. Never links or embeds a copy of the original document.
 interface Props {
 	heading?: string;
+	ariaLabel?: string;
 	documentTitle: string;
 	documentTitleLang?: string;
 	pagesText?: string;
@@ -19,6 +20,7 @@ interface Props {
 
 const {
 	heading,
+	ariaLabel,
 	documentTitle,
 	documentTitleLang,
 	pagesText,
@@ -33,7 +35,7 @@ const {
 } = Astro.props;
 ---
 
-<aside class="source-box arbo-surface" data-source-notice>
+<aside class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
 	{heading && <h2 class="source-heading">{heading}</h2>}
 	<p class="source-doc">
 		<strong lang={documentTitleLang}>{documentTitle}</strong>
