@@ -106,6 +106,35 @@ class ReleaseError(ValueError):
     """Raised when a release cannot be created or written validly."""
 
 
+def _is_plan_year_column(column: ColumnKey, plan_year: int) -> bool:
+    return column.kind == "plan" and column.fiscal_year == plan_year
+
+
+def _split_structure_mismatches(
+    mismatches: Sequence[UnitMismatch],
+    plan_year: int,
+) -> tuple[tuple[UnitMismatch, ...], tuple[UnitMismatch, ...]]:
+    """Split unit mismatches into blocking plan-year mismatches and other-year differences."""
+    blocking: list[UnitMismatch] = []
+    other_year: list[UnitMismatch] = []
+    for unit_err in mismatches:
+        plan_cols = tuple(
+            col_err
+            for col_err in unit_err.mismatches
+            if _is_plan_year_column(col_err.column, plan_year)
+        )
+        other_cols = tuple(
+            col_err
+            for col_err in unit_err.mismatches
+            if not _is_plan_year_column(col_err.column, plan_year)
+        )
+        if plan_cols:
+            blocking.append(UnitMismatch(unit=unit_err.unit, mismatches=plan_cols))
+        if other_cols:
+            other_year.append(UnitMismatch(unit=unit_err.unit, mismatches=other_cols))
+    return tuple(blocking), tuple(other_year)
+
+
 def blocks_release(
     mismatches: tuple[UnitMismatch, ...], plan_year: int
 ) -> tuple[UnitMismatch, ...]:
@@ -120,10 +149,7 @@ def blocks_release(
     return tuple(
         mismatch
         for mismatch in mismatches
-        if any(
-            column.column.kind == "plan" and column.column.fiscal_year == plan_year
-            for column in mismatch.mismatches
-        )
+        if any(_is_plan_year_column(column.column, plan_year) for column in mismatch.mismatches)
     )
 
 
@@ -1099,6 +1125,28 @@ def release(
     )
 
 
+def _format_mismatch_lines(mismatches: Sequence[UnitMismatch]) -> list[str]:
+    lines: list[str] = []
+    for unit_err in mismatches:
+        key_part = f" {unit_err.unit.key}" if unit_err.unit.key else ""
+        for col_err in unit_err.mismatches:
+            col_year = (
+                "" if col_err.column.fiscal_year is None else f" {col_err.column.fiscal_year}"
+            )
+            lines.append(
+                f"    - {unit_err.unit.level}{key_part} ({unit_err.unit.slug}) "
+                f"[{col_err.column.kind}{col_year}]: "
+                f"printed (income={col_err.printed.income}, "
+                f"expenses={col_err.printed.expenses}, "
+                f"result={col_err.printed.result}), "
+                f"leaves (income={col_err.computed.income}, "
+                f"expenses={col_err.computed.expenses}, "
+                f"result={col_err.computed.result}), "
+                f"tolerance {col_err.tolerance} EUR ({col_err.leaf_count} leaves)"
+            )
+    return lines
+
+
 def format_release_summary(result: ReleaseResult) -> str:
     """Format a human-readable operator summary of one release run."""
     lines: list[str] = []
@@ -1114,11 +1162,10 @@ def format_release_summary(result: ReleaseResult) -> str:
 
     for plan in result.plans:
         status = "released" if plan.released else f"not released ({plan.rejection_reason})"
-        verdict = (
-            "ok"
-            if not blocks_release(plan.structure_mismatches, plan.plan_year)
-            else f"failed ({len(blocks_release(plan.structure_mismatches, plan.plan_year))} unit(s) off)"
+        blocking, other_year = _split_structure_mismatches(
+            plan.structure_mismatches, plan.plan_year
         )
+        verdict = "ok" if not blocking else f"failed ({len(blocking)} unit(s) off)"
         lines.append(
             f"plan {plan.plan_year} [{status}]: {plan.units} units, "
             f"{plan.tables_released} tables released, {len(plan.held_back_tables)} held back, "
@@ -1142,27 +1189,15 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"{held.reason}"
                 )
 
-        if plan.structure_mismatches:
-            lines.append("  structure differences (only the plan year's column decides):")
-            for unit_err in plan.structure_mismatches:
-                key_part = f" {unit_err.unit.key}" if unit_err.unit.key else ""
-                for col_err in unit_err.mismatches:
-                    col_year = (
-                        ""
-                        if col_err.column.fiscal_year is None
-                        else f" {col_err.column.fiscal_year}"
-                    )
-                    lines.append(
-                        f"    - {unit_err.unit.level}{key_part} ({unit_err.unit.slug}) "
-                        f"[{col_err.column.kind}{col_year}]: "
-                        f"printed (income={col_err.printed.income}, "
-                        f"expenses={col_err.printed.expenses}, "
-                        f"result={col_err.printed.result}), "
-                        f"leaves (income={col_err.computed.income}, "
-                        f"expenses={col_err.computed.expenses}, "
-                        f"result={col_err.computed.result}), "
-                        f"tolerance {col_err.tolerance} EUR ({col_err.leaf_count} leaves)"
-                    )
+        if blocking:
+            lines.append(f"  blocking structure mismatches ({len(blocking)} unit(s)):")
+            lines.extend(_format_mismatch_lines(blocking))
+
+        if other_year:
+            lines.append(
+                f"  other-year structure differences ({len(other_year)} unit(s), not blocking):"
+            )
+            lines.extend(_format_mismatch_lines(other_year))
 
     return "\n".join(lines)
 
