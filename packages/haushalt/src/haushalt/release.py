@@ -27,6 +27,15 @@ from typing import Any
 import psycopg
 from psycopg.pq import TransactionStatus
 
+from haushalt.export import (
+    PUBLISHED_TABLES,
+    TableSpec,
+    build_datapackage,
+    load_table_spec,
+    resolve_spec_tables_dir,
+    write_amounts_parquet,
+    write_datapackage,
+)
 from haushalt.instance import (
     CorrectionsError,
     HoldBack,
@@ -307,6 +316,12 @@ def _file_digest_and_size(path: Path) -> tuple[int, str]:
     return size, digest.hexdigest()
 
 
+def _license_title_and_url(licence: str) -> tuple[str, str | None]:
+    if licence == "CC-BY-4.0":
+        return "Creative Commons Attribution 4.0 International (CC BY 4.0)", CC_BY_4_0_URL
+    return licence, None
+
+
 def render_license_text(
     *,
     label: str,
@@ -317,12 +332,8 @@ def render_license_text(
 ) -> str:
     """Render ``LICENSE.txt`` with CC BY 4.0 terms and two-part attribution guidance."""
     project_label = project_name or DEFAULT_PROJECT_NAME
-    licence_line = (
-        "Creative Commons Attribution 4.0 International (CC BY 4.0)"
-        if licence == "CC-BY-4.0"
-        else licence
-    )
-    url_line = f"URL: {CC_BY_4_0_URL}\n" if licence == "CC-BY-4.0" else ""
+    licence_line, licence_url = _license_title_and_url(licence)
+    url_line = f"URL: {licence_url}\n" if licence_url is not None else ""
     return (
         f"Dataset: {DATASET_ID} (release {label})\n"
         f"Licence: {licence_line}\n"
@@ -342,6 +353,35 @@ def render_license_text(
     )
 
 
+def _load_published_table_specs(
+    spec_tables_dir: Path | None,
+) -> dict[str, TableSpec]:
+    expected_columns_by_resource: dict[str, tuple[str, ...]] = {
+        "amounts": AMOUNTS_COLUMNS,
+        "units": UNITS_COLUMNS,
+        "documents": DOCUMENTS_COLUMNS,
+    }
+    try:
+        tables_dir = resolve_spec_tables_dir(spec_tables_dir)
+        specs: dict[str, TableSpec] = {}
+        for resource_name, _csv_name, spec_filename in PUBLISHED_TABLES:
+            spec = load_table_spec(tables_dir / spec_filename)
+            spec_columns = tuple(col.name for col in spec.columns)
+            expected = expected_columns_by_resource[resource_name]
+            if spec_columns != expected:
+                msg = (
+                    f"Table declaration {spec_filename} columns {spec_columns} "
+                    f"do not match export columns {expected}"
+                )
+                raise ReleaseError(msg)
+            specs[resource_name] = spec
+    except ReleaseError:
+        raise
+    except (FileNotFoundError, OSError, ValueError) as exc:
+        raise ReleaseError(str(exc)) from exc
+    return specs
+
+
 def _populate_release_dir(
     target_dir: Path,
     *,
@@ -356,10 +396,21 @@ def _populate_release_dir(
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
+    spec_tables_dir: Path | None = None,
 ) -> None:
+    table_specs = _load_published_table_specs(spec_tables_dir)
+    released_utc = _ensure_utc(released_at)
+
     _write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
     _write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
     _write_csv(target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
+
+    write_amounts_parquet(
+        target_dir / "amounts.parquet",
+        table_specs["amounts"],
+        AMOUNTS_COLUMNS,
+        amounts_rows,
+    )
 
     license_text = render_license_text(
         label=label,
@@ -370,8 +421,36 @@ def _populate_release_dir(
     )
     (target_dir / "LICENSE.txt").write_text(license_text, encoding="utf-8", newline="\n")
 
+    csv_resources: list[tuple[str, str, TableSpec, int, str]] = []
+    for resource_name, csv_filename, _spec_filename in PUBLISHED_TABLES:
+        csv_bytes, csv_digest = _file_digest_and_size(target_dir / csv_filename)
+        csv_resources.append(
+            (resource_name, csv_filename, table_specs[resource_name], csv_bytes, csv_digest)
+        )
+
+    licence_title, licence_url = _license_title_and_url(licence)
+    datapackage = build_datapackage(
+        dataset_name=DATASET_ID,
+        version=label,
+        released_at=released_utc,
+        licence_id=licence,
+        licence_title=licence_title,
+        licence_url=licence_url,
+        resources=csv_resources,
+    )
+    write_datapackage(target_dir / "datapackage.json", datapackage)
+
     file_entries: list[dict[str, Any]] = []
-    for filename in sorted(("LICENSE.txt", "amounts.csv", "documents.csv", "units.csv")):
+    for filename in sorted(
+        (
+            "LICENSE.txt",
+            "amounts.csv",
+            "amounts.parquet",
+            "datapackage.json",
+            "documents.csv",
+            "units.csv",
+        )
+    ):
         file_bytes, digest = _file_digest_and_size(target_dir / filename)
         file_entries.append({"path": filename, "bytes": file_bytes, "sha256": digest})
 
@@ -382,7 +461,7 @@ def _populate_release_dir(
     manifest = {
         "dataset": DATASET_ID,
         "release": label,
-        "released_at": _ensure_utc(released_at).isoformat(),
+        "released_at": released_utc.isoformat(),
         "licence": licence,
         "area": {"ars": ars, "name": area_name},
         "note": note,
@@ -410,6 +489,7 @@ def _stage_release_files(
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
+    spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     dataset_dir = out_dir / DATASET_ID
     release_dir = dataset_dir / label
@@ -433,6 +513,7 @@ def _stage_release_files(
             documents_rows=documents_rows,
             project_name=project_name,
             held_back=held_back,
+            spec_tables_dir=spec_tables_dir,
         )
     except Exception:
         shutil.rmtree(staging_dir, ignore_errors=True)
@@ -454,12 +535,15 @@ def write_release_files(
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
+    spec_tables_dir: Path | None = None,
 ) -> Path:
-    """Write ``amounts.csv``, ``units.csv``, ``documents.csv``, ``LICENSE.txt`` and ``manifest.json``.
+    """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``.
 
-    Stages all files into a temporary directory under ``<out_dir>/haushalt/`` and
-    atomically renames it to ``<out_dir>/haushalt/<label>/``, refusing to overwrite
-    an existing release directory.
+    Writes ``amounts.csv``, ``amounts.parquet``, ``units.csv``, ``documents.csv``,
+    ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json`` into a temporary
+    staging directory under ``<out_dir>/haushalt/`` and atomically renames it to
+    ``<out_dir>/haushalt/<label>/``, refusing to overwrite an existing release
+    directory.
 
     Returns:
         Path to the created release directory ``<out_dir>/haushalt/<label>``.
@@ -477,6 +561,7 @@ def write_release_files(
         documents_rows=documents_rows,
         project_name=project_name,
         held_back=held_back,
+        spec_tables_dir=spec_tables_dir,
     )
     try:
         staging_dir.rename(release_dir)
@@ -988,6 +1073,7 @@ def release(
     note: str | None = None,
     released_at: datetime | None = None,
     corrections: Sequence[HoldBack] | None = None,
+    spec_tables_dir: Path | None = None,
 ) -> ReleaseResult:
     """Release checked budget plans into ``published.*`` and optionally write dataset files.
 
@@ -1129,6 +1215,7 @@ def release(
                     documents_rows=documents_rows,
                     project_name=instance.project_name,
                     held_back=released_held_back,
+                    spec_tables_dir=spec_tables_dir,
                 )
     except Exception:
         if staging_dir is not None:

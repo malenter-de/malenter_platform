@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 import psycopg
 import pytest
 
@@ -655,7 +656,14 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     )
     assert "failed" in manifest_held_by_key[(2026, "produktbudget-990101", "result", 1)]["reason"]
     manifest_files = {entry["path"]: entry for entry in manifest["files"]}
-    assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
+    assert [entry["path"] for entry in manifest["files"]] == [
+        "LICENSE.txt",
+        "amounts.csv",
+        "amounts.parquet",
+        "datapackage.json",
+        "documents.csv",
+        "units.csv",
+    ]
     for filename, entry in manifest_files.items():
         raw = (release_dir / filename).read_bytes()
         assert entry["bytes"] == len(raw)
@@ -675,6 +683,57 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
         amount_csv_rows = list(csv.reader(fh))
     assert tuple(amount_csv_rows[0]) == AMOUNTS_COLUMNS
     assert len(amount_csv_rows) == 1 + len(published_amounts)
+
+    # Verify amounts.parquet matches amounts.csv cell by cell with declared types and zstd compression.
+    parquet_bytes = (release_dir / "amounts.parquet").read_bytes()
+    assert parquet_bytes[:4] == b"PAR1"
+    assert parquet_bytes[-4:] == b"PAR1"
+    assert b"\x28\xb5\x2f\xfd" in parquet_bytes
+    amounts_df = pl.read_parquet(release_dir / "amounts.parquet")
+    assert tuple(amounts_df.columns) == AMOUNTS_COLUMNS
+    assert amounts_df.height == len(published_amounts)
+    assert amounts_df.schema["plan_year"] == pl.Int32
+    assert amounts_df.schema["page"] == pl.Int32
+    assert amounts_df.schema["amount_eur"] == pl.Int64
+    assert amounts_df.schema["ars"] == pl.String
+    assert amounts_df.schema["account_groups"] == pl.List(pl.String)
+    for pq_row, csv_row in zip(amounts_df.iter_rows(), amount_csv_rows[1:], strict=True):
+        formatted = [
+            ""
+            if val is None
+            else (" ".join(val) if isinstance(val, list) else ("true" if val else "false"))
+            if isinstance(val, (list, bool))
+            else str(val)
+            for val in pq_row
+        ]
+        assert formatted == csv_row
+
+    # Verify datapackage.json describes all three CSV files with exact hashes and header fields in order.
+    datapackage = json.loads((release_dir / "datapackage.json").read_text(encoding="utf-8"))
+    assert datapackage["profile"] == "tabular-data-package"
+    assert datapackage["name"] == "haushalt"
+    assert datapackage["version"] == "2026-12-17.1"
+    assert datapackage["created"] == ts.isoformat()
+    assert datapackage["licenses"][0]["name"] == "CC-BY-4.0"
+    headers_by_path = {
+        "amounts.csv": amount_csv_rows[0],
+        "units.csv": unit_csv_rows[0],
+        "documents.csv": doc_csv_rows[0],
+    }
+    assert [res["path"] for res in datapackage["resources"]] == [
+        "amounts.csv",
+        "units.csv",
+        "documents.csv",
+    ]
+    for res_entry in datapackage["resources"]:
+        csv_raw = (release_dir / res_entry["path"]).read_bytes()
+        assert res_entry["mediatype"] == "text/csv"
+        assert res_entry["encoding"] == "utf-8"
+        assert res_entry["bytes"] == len(csv_raw)
+        assert res_entry["hash"] == f"sha256:{hashlib.sha256(csv_raw).hexdigest()}"
+        assert [f["name"] for f in res_entry["schema"]["fields"]] == headers_by_path[
+            res_entry["path"]
+        ]
 
 
 @pytest.mark.system
@@ -869,6 +928,9 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
         out_dir / "haushalt" / "2026-12-17.1" / "manifest.json"
     ).read_bytes() == first_manifest_bytes
     assert (out_dir / "haushalt" / "2026-12-17.2" / "manifest.json").is_file()
+    assert (out_dir / "haushalt" / "2026-12-17.1" / "amounts.parquet").read_bytes() == (
+        out_dir / "haushalt" / "2026-12-17.2" / "amounts.parquet"
+    ).read_bytes()
 
 
 @pytest.mark.system
@@ -927,6 +989,10 @@ def test_release_cli_command_end_to_end(
     assert "structure check: ok" in run.stdout
     assert "totals 2026:" in run.stdout
     assert "held back:" in run.stdout
+    cli_release_dirs = list((out_dir / "haushalt").iterdir())
+    assert len(cli_release_dirs) == 1
+    assert (cli_release_dirs[0] / "amounts.parquet").is_file()
+    assert (cli_release_dirs[0] / "datapackage.json").is_file()
 
 
 @pytest.mark.system
