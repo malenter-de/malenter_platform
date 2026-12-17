@@ -10,7 +10,9 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -803,3 +805,30 @@ def test_cli_upgrade_and_current(cli_database_env: dict[str, str]) -> None:
     )
     assert current.returncode == 0, current.stderr
     assert "(head)" in current.stdout
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_concurrent_first_migrations_do_not_collide(
+    database_url: str,
+    second_database_url: str,
+) -> None:
+    """Two simultaneous first upgrades on one cluster must not collide on ``CREATE ROLE``."""
+    barrier = threading.Barrier(2)
+
+    def _run_upgrade(url: str) -> None:
+        barrier.wait(timeout=10)
+        db.upgrade(url, "head")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [
+            pool.submit(_run_upgrade, database_url),
+            pool.submit(_run_upgrade, second_database_url),
+        ]
+        for future in futures:
+            future.result()
+
+    for url in (database_url, second_database_url):
+        with psycopg.connect(url) as conn:
+            row = conn.execute("SELECT to_regclass('core.area')").fetchone()
+            assert row is not None and row[0] == "core.area"

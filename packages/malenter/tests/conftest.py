@@ -26,13 +26,8 @@ def spec_tables_dir() -> Path:
     return SPEC_TABLES_DIR
 
 
-@pytest.fixture
-def database_url() -> Iterator[str]:
-    """Create a throwaway PostgreSQL database for one test and drop it afterwards.
-
-    Reads ``MALENTER_TEST_DATABASE_URL`` (superuser connection URL). Skips the
-    test when the variable is unset or blank.
-    """
+def _throwaway_database() -> Iterator[str]:
+    """Create a throwaway PostgreSQL database for one test and drop it afterwards."""
     admin_url = os.environ.get(TEST_DATABASE_URL_ENV, "").strip()
     if not admin_url:
         pytest.skip(f"{TEST_DATABASE_URL_ENV} is not set")
@@ -52,6 +47,22 @@ def database_url() -> Iterator[str]:
             conn.execute(
                 sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(db_name))
             )
+
+
+@pytest.fixture
+def database_url() -> Iterator[str]:
+    """Create a throwaway PostgreSQL database for one test and drop it afterwards.
+
+    Reads ``MALENTER_TEST_DATABASE_URL`` (superuser connection URL). Skips the
+    test when the variable is unset or blank.
+    """
+    yield from _throwaway_database()
+
+
+@pytest.fixture
+def second_database_url() -> Iterator[str]:
+    """Create a second throwaway PostgreSQL database on the same test cluster."""
+    yield from _throwaway_database()
 
 
 @pytest.fixture
