@@ -1,0 +1,196 @@
+// Unit tests for bilingual route builders, budget tree indexing, 7+"other"
+// segment grouping, outer-ring context arcs, lens-switch target resolution,
+// and RFC 4180 CSV table serialization.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	glossaryAnchor,
+	lensAlternates,
+	lensRoute,
+	tableCsvRoute,
+	unitAlternates,
+	unitRoute,
+} from "../src/i18n/routes.ts";
+import {
+	computeOuterRingContext,
+	getBranchNodes,
+	getTrail,
+	groupLevelChildren,
+	indexLensTree,
+	resolveLensSwitchHref,
+	serializeTableCsv,
+} from "../src/lib/budget.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureRoot = path.join(pkgRoot, "tests/fixture/api/v1/budget/999990000000/plans/2026");
+
+async function loadJson(rel) {
+	return JSON.parse(await readFile(path.join(fixtureRoot, rel), "utf8"));
+}
+
+test("route builders emit plain German paths and /en/ English paths", () => {
+	assert.equal(lensRoute("de", 2026, "task"), "/2026/aufgabe/");
+	assert.equal(lensRoute("en", 2026, "task"), "/en/2026/task/");
+	assert.equal(lensRoute("de", 2026, "task", "root"), "/2026/aufgabe/");
+	assert.equal(lensRoute("de", 2026, "task", "area-1"), "/2026/aufgabe/area-1/");
+	assert.equal(lensRoute("en", 2026, "department", "unit-1"), "/en/2026/department/unit-1/");
+	assert.deepEqual(lensAlternates(2026, "department"), {
+		de: "/2026/amt/",
+		en: "/en/2026/department/",
+	});
+	assert.equal(unitRoute("de", 2026, "produktbudget-11101"), "/2026/einheit/produktbudget-11101/");
+	assert.equal(unitRoute("en", 2026, "produktbudget-11101"), "/en/2026/unit/produktbudget-11101/");
+	assert.deepEqual(unitAlternates(2026, "produktbudget-11101"), {
+		de: "/2026/einheit/produktbudget-11101/",
+		en: "/en/2026/unit/produktbudget-11101/",
+	});
+	assert.equal(
+		tableCsvRoute("de", 2026, "produktbudget-11101", "result", 1),
+		"/2026/einheit/produktbudget-11101/result-1.csv",
+	);
+	assert.equal(
+		tableCsvRoute("en", 2026, "produktbudget-11101", "financial", 1),
+		"/en/2026/unit/produktbudget-11101/financial-1.csv",
+	);
+	assert.equal(glossaryAnchor("de", "ergebnisplan"), "/glossar/#ergebnisplan");
+	assert.equal(glossaryAnchor("en", "ergebnisplan"), "/en/glossary/#ergebnisplan");
+});
+
+test("groupLevelChildren keeps all rows and combines children past 7 into one Other segment", async () => {
+	const taskTree = await loadJson("lenses/task.json");
+	const index = indexLensTree(taskTree);
+
+	// Root has 3 children -> 3 rows, 3 individual segments.
+	const rootChildren = index.childrenByParent.get("root") ?? [];
+	const rootGrouped = groupLevelChildren(rootChildren, index, "de", 2026, "task", "Übrige");
+	assert.equal(rootGrouped.rows.length, 3);
+	assert.equal(rootGrouped.segments.length, 3);
+	assert.equal(
+		rootGrouped.segments.some((s) => s.isOther),
+		false,
+	);
+	assert.equal(rootGrouped.rows[0].href, "/2026/aufgabe/area-2/");
+
+	// group-2-1 has 9 children -> 9 rows, 7 individual segments + 1 "Übrige" segment.
+	const groupChildren = index.childrenByParent.get("group-2-1") ?? [];
+	const grouped = groupLevelChildren(groupChildren, index, "de", 2026, "task", "Übrige");
+	assert.equal(grouped.rows.length, 9);
+	assert.equal(grouped.segments.length, 8);
+	assert.equal(grouped.segments[7].isOther, true);
+	assert.equal(grouped.segments[7].label, "Übrige");
+	assert.equal(grouped.segments[7].colorSlot, "other");
+	assert.equal(grouped.segments[7].expenses, 400_000);
+	assert.equal(grouped.rows[7].colorSlot, "other");
+	assert.equal(grouped.rows[8].colorSlot, "other");
+	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/");
+
+	const totalShare = grouped.segments.reduce((sum, seg) => sum + seg.share, 0);
+	assert.ok(Math.abs(totalShare - 1) < 1e-9);
+});
+
+test("resolveLensSwitchHref keeps units on the same unit and falls back to the other lens root", async () => {
+	const taskIndex = indexLensTree(await loadJson("lenses/task.json"));
+	const deptIndex = indexLensTree(await loadJson("lenses/department.json"));
+
+	// Non-unit area switches to the other lens root.
+	const area1 = taskIndex.byId.get("area-1");
+	assert.equal(resolveLensSwitchHref(area1, "department", deptIndex, "de", 2026), "/2026/amt/");
+	assert.equal(resolveLensSwitchHref(area1, "department", deptIndex, "en", 2026), "/en/2026/department/");
+
+	// Branch unit in task switches to the same branch unit in department.
+	const branchUnit = taskIndex.byId.get("unit-produktbudget-11201");
+	assert.equal(
+		resolveLensSwitchHref(branchUnit, "department", deptIndex, "de", 2026),
+		"/2026/amt/unit-produktbudget-11201/",
+	);
+
+	// Leaf unit switches to its unit detail page.
+	const leafUnit = taskIndex.byId.get("unit-produktbudget-11101");
+	assert.equal(
+		resolveLensSwitchHref(leafUnit, "department", deptIndex, "en", 2026),
+		"/en/2026/unit/produktbudget-11101/",
+	);
+});
+
+test("computeOuterRingContext returns null on root and nested proportional arcs below root", async () => {
+	const taskIndex = indexLensTree(await loadJson("lenses/task.json"));
+	assert.equal(computeOuterRingContext(taskIndex, "root"), null);
+
+	const area1Ctx = computeOuterRingContext(taskIndex, "area-1");
+	assert.ok(area1Ctx);
+	assert.equal(area1Ctx.slices.length, 3);
+	assert.ok(Math.abs(area1Ctx.shareOfWhole - 0.35) < 1e-9);
+
+	const group11Ctx = computeOuterRingContext(taskIndex, "group-1-1");
+	assert.ok(group11Ctx);
+	assert.ok(group11Ctx.highlight.startAngle >= area1Ctx.highlight.startAngle - 1e-9);
+	assert.ok(group11Ctx.highlight.endAngle <= area1Ctx.highlight.endAngle + 1e-9);
+	assert.ok(Math.abs(group11Ctx.shareOfWhole - 0.225) < 1e-9);
+	assert.equal(group11Ctx.colorSlot, area1Ctx.colorSlot);
+
+	const branches = getBranchNodes(taskIndex).map((n) => n.id);
+	assert.ok(branches.includes("root"));
+	assert.ok(branches.includes("unit-produktbudget-11201"));
+	assert.equal(branches.includes("unit-produktbudget-11101"), false);
+
+	const trail = getTrail(taskIndex, "unit-produktbudget-11201");
+	assert.deepEqual(
+		trail.map((n) => n.id),
+		["root", "area-1", "group-1-1", "unit-produktbudget-11201"],
+	);
+});
+
+test("serializeTableCsv writes header plus one line per table line with blank nulls and RFC 4180 escaping", async () => {
+	const unit = await loadJson("units/produktbudget-11201.json");
+	const detailedTable = unit.tables[1];
+	const csv = serializeTableCsv(detailedTable, {
+		row: "Zeile",
+		item: "Konto",
+		groups: "Kontengruppe",
+		label: "Bezeichnung",
+		page: "Seite",
+		columns: ["Ist-Ergebnis 2024", "Vorjahresansatz 2025", "Ansatz 2026", "Finanzplanung 2027"],
+	});
+
+	const lines = csv.trimEnd().split("\n");
+	assert.equal(lines.length, detailedTable.lines.length + 1);
+	assert.equal(
+		lines[0],
+		"Zeile,Konto,Kontengruppe,Bezeichnung,Seite,Ist-Ergebnis 2024,Vorjahresansatz 2025,Ansatz 2026,Finanzplanung 2027",
+	);
+	// Indented item line includes item code and exact integer amounts.
+	assert.ok(lines.includes("4,4311000,43,Verwaltungsgebühren Meldewesen,25,300000,300000,300000,300000"));
+	// Null amounts stay empty.
+	assert.ok(lines.includes("15,,53,Transferaufwendungen,26,,,,"));
+	// Escapes commas and quotes when present.
+	const quotedCsv = serializeTableCsv(
+		{
+			...detailedTable,
+			lines: [
+				{
+					row: 1,
+					item: null,
+					breakdown: null,
+					total: false,
+					groups: ["40", "41"],
+					label: 'Steuern, "Abgaben"',
+					page: 5,
+					amounts: [100, null, 200, 300],
+				},
+			],
+		},
+		{
+			row: "Row",
+			item: "Item",
+			groups: "Groups",
+			label: "Label",
+			page: "Page",
+			columns: ["2024", "2025", "2026", "2027"],
+		},
+	);
+	assert.equal(quotedCsv.trimEnd().split("\n")[1], '1,,40 41,"Steuern, ""Abgaben""",5,100,,200,300');
+});

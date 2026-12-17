@@ -17,8 +17,10 @@ import { fill, tokenize } from "../lib/text.ts";
 
 interface Props {
 	locale: Locale;
-	/** Active route key for navigation, language switch and hreflang tags. */
-	page: PageKey;
+	/** Active static route key for navigation, language switch and hreflang tags. */
+	page?: PageKey;
+	/** Per-locale addresses for dynamic pages (lens and unit views); overrides `page` for alternates. */
+	alternates?: Record<Locale, string>;
 	/** Page title; omitted on the start page so the portal title stands alone. */
 	title?: string;
 	description: string;
@@ -30,9 +32,10 @@ interface Props {
 	bleed?: boolean;
 }
 
-const { locale, page, title, description, municipality, release, bleed = false } = Astro.props;
+const { locale, page, alternates, title, description, municipality, release, bleed = false } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const altUrls = alternates ?? (page ? routes[page] : routes.home);
 
 const fullTitle = title
 	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
@@ -57,8 +60,8 @@ const navItems = navOrder.map((key) => ({
 		<meta name="robots" content="noindex, nofollow">
 		<meta name="description" content={description}>
 		<title>{fullTitle}</title>
-		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(routes[page][code])} />)}
-		<link rel="alternate" hreflang="x-default" href={absolute(routes[page][defaultLocale])}>
+		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(altUrls[code])} />)}
+		<link rel="alternate" hreflang="x-default" href={absolute(altUrls[defaultLocale])}>
 		<ThemeScript />
 	</head>
 	<body>
@@ -78,7 +81,7 @@ const navItems = navOrder.map((key) => ({
 					))}
 				</nav>
 				<div class="nav-tools">
-					<LanguageLinks locale={locale} page={page} label={t.ui.languageNav} />
+					<LanguageLinks locale={locale} page={page} alternates={altUrls} label={t.ui.languageNav} />
 					<ThemeToggle
 						label={t.ui.themeToggle}
 						labelDark={t.ui.themeToggleToDark}
