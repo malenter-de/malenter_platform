@@ -229,7 +229,7 @@ const ringArcs = $derived.by(() => {
 
 .ring-centre {
 	position: absolute;
-	inset: 31% 30%;
+	inset: 33% 32%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

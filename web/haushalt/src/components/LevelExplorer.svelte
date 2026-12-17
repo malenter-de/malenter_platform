@@ -310,7 +310,7 @@ const outerPaths = $derived.by(() => {
 
 .ring-centre {
 	position: absolute;
-	inset: 31% 30%;
+	inset: 33% 32%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -321,7 +321,7 @@ const outerPaths = $derived.by(() => {
 }
 
 .ring-box-outer .ring-centre {
-	inset: 32% 31%;
+	inset: 34% 33%;
 }
 
 .rc-amt {
