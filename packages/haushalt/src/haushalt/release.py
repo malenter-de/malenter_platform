@@ -12,20 +12,15 @@ using only the privileges of ``malenter_release``.
 from __future__ import annotations
 
 import argparse
-import csv
-import hashlib
-import json
 import shutil
 import sys
-import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import psycopg
-from psycopg.pq import TransactionStatus
 
 from haushalt.export import (
     PUBLISHED_TABLES,
@@ -58,13 +53,33 @@ from haushalt.structure import (
     plan_totals,
 )
 from malenter import config, db
+from malenter.export import file_digest_and_size, write_csv
+from malenter.release import (
+    CC_BY_4_0_URL as CC_BY_4_0_URL,
+)
+from malenter.release import (
+    DEFAULT_PROJECT_NAME,
+    ReleaseError,
+    build_manifest_files,
+    commit_staged_dir,
+    ensure_utc,
+    fetch_area_name,
+    fetch_dataset_licence,
+    insert_release_rows,
+    insert_release_sources_for_documents,
+    license_title_and_url,
+    next_release_label,
+    require_idle_connection,
+    stage_release_dir,
+    validate_released_by,
+    write_manifest,
+)
+from malenter.release import (
+    render_license_text as _render_shared_license_text,
+)
 
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
-CC_BY_4_0_URL = "https://creativecommons.org/licenses/by/4.0/"
-# Neutral fallback when an instance omits [project] name in instance.toml;
-# package code names neither a municipality nor a specific deployment.
-DEFAULT_PROJECT_NAME = "this open data platform"
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -109,10 +124,6 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
     "tables",
     "held_back",
 )
-
-
-class ReleaseError(ValueError):
-    """Raised when a release cannot be created or written validly."""
 
 
 def _is_plan_year_column(column: ColumnKey, plan_year: int) -> bool:
@@ -279,49 +290,6 @@ def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> froz
     return frozenset(selected)
 
 
-def _ensure_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
-
-
-def _format_csv_cell(value: Any) -> str:
-    """Format one value according to ``spec/release/haushalt/README.md``."""
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (list, tuple)):
-        return " ".join(str(item) for item in value)
-    if isinstance(value, datetime):
-        return _ensure_utc(value).isoformat()
-    return str(value)
-
-
-def _write_csv(path: Path, columns: Sequence[str], rows: Sequence[Sequence[Any]]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle, delimiter=",", lineterminator="\n")
-        writer.writerow(columns)
-        for row in rows:
-            writer.writerow([_format_csv_cell(value) for value in row])
-
-
-def _file_digest_and_size(path: Path) -> tuple[int, str]:
-    digest = hashlib.sha256()
-    size = 0
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            size += len(chunk)
-            digest.update(chunk)
-    return size, digest.hexdigest()
-
-
-def _license_title_and_url(licence: str) -> tuple[str, str | None]:
-    if licence == "CC-BY-4.0":
-        return "Creative Commons Attribution 4.0 International (CC BY 4.0)", CC_BY_4_0_URL
-    return licence, None
-
-
 def render_license_text(
     *,
     label: str,
@@ -332,24 +300,24 @@ def render_license_text(
 ) -> str:
     """Render ``LICENSE.txt`` with CC BY 4.0 terms and two-part attribution guidance."""
     project_label = project_name or DEFAULT_PROJECT_NAME
-    licence_line, licence_url = _license_title_and_url(licence)
-    url_line = f"URL: {licence_url}\n" if licence_url is not None else ""
-    return (
-        f"Dataset: {DATASET_ID} (release {label})\n"
-        f"Licence: {licence_line}\n"
-        f"SPDX: {licence}\n"
-        f"{url_line}\n"
-        "You may share and adapt this structured dataset under the licence above,\n"
-        "provided you give appropriate credit to both:\n\n"
-        f"1. Source of the figures: {area_name} (ARS {ars}), publisher of the official\n"
-        "   budget documents listed in documents.csv (each entry names the publisher's\n"
-        "   official URL and the SHA-256 of the file that was read; original documents\n"
-        "   are not redistributed in this release).\n"
-        f"2. Read and checked by: {project_label}, which extracted the structured\n"
-        "   tables from the official budget plans and verified their totals.\n\n"
-        "Suggested attribution:\n"
-        f'"Budget figures: {area_name} (official budget plans); structured dataset\n'
-        f'read and checked by {project_label}, release {label}, {licence}."\n'
+    return _render_shared_license_text(
+        dataset_id=DATASET_ID,
+        label=label,
+        licence=licence,
+        source_credit=(
+            f"Source of the figures: {area_name} (ARS {ars}), publisher of the official\n"
+            "   budget documents listed in documents.csv (each entry names the publisher's\n"
+            "   official URL and the SHA-256 of the file that was read; original documents\n"
+            "   are not redistributed in this release)."
+        ),
+        processor_credit=(
+            f"Read and checked by: {project_label}, which extracted the structured\n"
+            "   tables from the official budget plans and verified their totals."
+        ),
+        suggested_attribution=(
+            f"Budget figures: {area_name} (official budget plans); structured dataset\n"
+            f"read and checked by {project_label}, release {label}, {licence}."
+        ),
     )
 
 
@@ -399,11 +367,11 @@ def _populate_release_dir(
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
-    released_utc = _ensure_utc(released_at)
+    released_utc = ensure_utc(released_at)
 
-    _write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
-    _write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
-    _write_csv(target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
+    write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
+    write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
+    write_csv(target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
 
     write_amounts_parquet(
         target_dir / "amounts.parquet",
@@ -423,12 +391,12 @@ def _populate_release_dir(
 
     csv_resources: list[tuple[str, str, TableSpec, int, str]] = []
     for resource_name, csv_filename, _spec_filename in PUBLISHED_TABLES:
-        csv_bytes, csv_digest = _file_digest_and_size(target_dir / csv_filename)
+        csv_bytes, csv_digest = file_digest_and_size(target_dir / csv_filename)
         csv_resources.append(
             (resource_name, csv_filename, table_specs[resource_name], csv_bytes, csv_digest)
         )
 
-    licence_title, licence_url = _license_title_and_url(licence)
+    licence_title, licence_url = license_title_and_url(licence)
     datapackage = build_datapackage(
         dataset_name=DATASET_ID,
         version=label,
@@ -440,8 +408,8 @@ def _populate_release_dir(
     )
     write_datapackage(target_dir / "datapackage.json", datapackage)
 
-    file_entries: list[dict[str, Any]] = []
-    for filename in sorted(
+    file_entries = build_manifest_files(
+        target_dir,
         (
             "LICENSE.txt",
             "amounts.csv",
@@ -449,29 +417,24 @@ def _populate_release_dir(
             "datapackage.json",
             "documents.csv",
             "units.csv",
-        )
-    ):
-        file_bytes, digest = _file_digest_and_size(target_dir / filename)
-        file_entries.append({"path": filename, "bytes": file_bytes, "sha256": digest})
+        ),
+    )
 
     ordered_held_back = sorted(
         held_back,
         key=lambda item: (item.plan_year or 0, item.unit_slug, item.statement, item.part),
     )
-    manifest = {
-        "dataset": DATASET_ID,
-        "release": label,
-        "released_at": released_utc.isoformat(),
-        "licence": licence,
-        "area": {"ars": ars, "name": area_name},
-        "note": note,
-        "files": file_entries,
-        "held_back": [item.to_manifest_dict() for item in ordered_held_back],
-    }
-    (target_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
+    write_manifest(
+        target_dir / "manifest.json",
+        dataset_id=DATASET_ID,
+        label=label,
+        released_at=released_utc,
+        licence=licence,
+        ars=ars,
+        area_name=area_name,
+        note=note,
+        files=file_entries,
+        extra={"held_back": [item.to_manifest_dict() for item in ordered_held_back]},
     )
 
 
@@ -491,16 +454,11 @@ def _stage_release_files(
     held_back: Sequence[HeldBackTable] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
-    dataset_dir = out_dir / DATASET_ID
-    release_dir = dataset_dir / label
-    if release_dir.exists():
-        msg = f"Release output directory already exists: {release_dir}"
-        raise ReleaseError(msg)
-
-    dataset_dir.mkdir(parents=True, exist_ok=True)
-    staging_dir = Path(tempfile.mkdtemp(prefix=f".{label}.tmp-", dir=dataset_dir))
-    try:
-        _populate_release_dir(
+    return stage_release_dir(
+        out_dir,
+        DATASET_ID,
+        label,
+        lambda staging_dir: _populate_release_dir(
             staging_dir,
             label=label,
             released_at=released_at,
@@ -514,11 +472,8 @@ def _stage_release_files(
             project_name=project_name,
             held_back=held_back,
             spec_tables_dir=spec_tables_dir,
-        )
-    except Exception:
-        shutil.rmtree(staging_dir, ignore_errors=True)
-        raise
-    return staging_dir, release_dir
+        ),
+    )
 
 
 def write_release_files(
@@ -572,53 +527,20 @@ def write_release_files(
 
 
 def _next_release_label(cur: psycopg.Cursor[Any], release_date: str) -> str:
-    prefix = f"{release_date}."
-    rows = cur.execute(
-        """
-        SELECT label
-        FROM core.release
-        WHERE dataset_id = %s AND label LIKE %s
-        """,
-        (DATASET_ID, f"{prefix}%"),
-    ).fetchall()
-    counters: list[int] = []
-    for (label_value,) in rows:
-        label_str = str(label_value)
-        if label_str.startswith(prefix):
-            suffix = label_str[len(prefix) :]
-            if suffix.isascii() and suffix.isdigit():
-                counters.append(int(suffix))
-    next_counter = max(counters, default=0) + 1
-    return f"{prefix}{next_counter}"
+    return next_release_label(cur, DATASET_ID, release_date)
 
 
 def _fetch_dataset_licence(cur: psycopg.Cursor[Any], instance_root: Path) -> str:
-    row = cur.execute(
-        "SELECT licence FROM core.dataset WHERE id = %s",
-        (DATASET_ID,),
-    ).fetchone()
-    if row is None:
-        msg = (
-            f"Dataset {DATASET_ID!r} is not registered in core.dataset; "
-            f"register it first with `python -m haushalt.register --instance {instance_root}` "
-            "(requires the database owner's rights)."
-        )
-        raise ReleaseError(msg)
-    return str(row[0])
+    return fetch_dataset_licence(
+        cur,
+        DATASET_ID,
+        instance_root,
+        register_command="python -m haushalt.register",
+    )
 
 
 def _fetch_area_name(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> str:
-    row = cur.execute(
-        """
-        SELECT name
-        FROM core.area
-        WHERE ars = %s
-        ORDER BY valid_to IS NULL DESC, id ASC
-        LIMIT 1
-        """,
-        (instance.area.ars,),
-    ).fetchone()
-    return str(row[0]) if row is not None else instance.area.name
+    return fetch_area_name(cur, instance.area.ars, instance.area.name)
 
 
 def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan]:
@@ -654,7 +576,7 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             official_url=str(row[6]),
             sha256=str(row[7]).strip(),
             pages=None if row[8] is None else int(row[8]),
-            fetched_at=_ensure_utc(row[9]),
+            fetched_at=ensure_utc(row[9]),
         )
         for row in rows
     ]
@@ -1106,27 +1028,12 @@ def release(
         ReleaseError: If ``core.dataset`` lacks ``'haushalt'``, an output folder
             already exists, or required release metadata is invalid.
     """
-    if not isinstance(released_by, str) or not released_by.strip():
-        msg = "released_by must be a non-empty string"
-        raise ReleaseError(msg)
-    actor = released_by.strip()
-
-    conn_info = getattr(connection, "info", None)
-    if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
-        status_name = getattr(
-            conn_info.transaction_status,
-            "name",
-            str(conn_info.transaction_status),
-        )
-        msg = (
-            "release() requires an idle connection outside an open transaction "
-            f"(got transaction status {status_name}); commit or roll back before calling release()"
-        )
-        raise ReleaseError(msg)
+    actor = validate_released_by(released_by)
+    require_idle_connection(connection)
 
     local_timestamp = datetime.now().astimezone() if released_at is None else released_at
     label_date = local_timestamp.date().isoformat()
-    timestamp = _ensure_utc(local_timestamp)
+    timestamp = ensure_utc(local_timestamp)
     hold_backs = load_corrections(instance.root) if corrections is None else tuple(corrections)
 
     staging_dir: Path | None = None
@@ -1155,35 +1062,21 @@ def release(
                 )
 
             label = _next_release_label(cur, label_date)
-            rel_row = cur.execute(
-                """
-                INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id
-                """,
-                (DATASET_ID, label, timestamp, actor, note),
-            ).fetchone()
-            if rel_row is None:
-                msg = "INSERT INTO core.release did not return an id"
-                raise RuntimeError(msg)
-            release_id = int(rel_row[0])
-
-            cur.execute(
-                """
-                INSERT INTO published.release
-                    (release_id, dataset_id, label, released_at, licence, ars, area_name, note)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    release_id,
-                    DATASET_ID,
-                    label,
-                    timestamp,
-                    licence,
-                    instance.area.ars,
-                    area_name,
-                    note,
-                ),
+            release_id = insert_release_rows(
+                cur,
+                dataset_id=DATASET_ID,
+                label=label,
+                released_at=timestamp,
+                released_by=actor,
+                licence=licence,
+                ars=instance.area.ars,
+                area_name=area_name,
+                note=note,
+            )
+            insert_release_sources_for_documents(
+                cur,
+                release_id,
+                [item.loaded.document_id for item in passing],
             )
 
             for item in passing:
@@ -1224,16 +1117,12 @@ def release(
 
     written_dir: Path | None = None
     if staging_dir is not None and target_dir is not None:
-        try:
-            staging_dir.rename(target_dir)
-        except OSError as exc:
-            msg = (
-                f"Release {label} committed to the database (id {release_id}), "
-                f"but moving staged files from {staging_dir} to {target_dir} failed: {exc}. "
-                f"Staged files were kept at {staging_dir}."
-            )
-            raise ReleaseError(msg) from exc
-        written_dir = target_dir
+        written_dir = commit_staged_dir(
+            staging_dir,
+            target_dir,
+            label=label,
+            release_id=release_id,
+        )
 
     return ReleaseResult(
         released=True,

@@ -82,8 +82,8 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 |---|---|---|---|
 | The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual` | `hh-web-context` | `hh-web-overview`, `hh-web-compare`, then `hh-web-ux2` |
 | The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines` | | the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader"); from the review of `hh-supplement-outlines`: a yearly plan with outlined annex pages reads about 75 s longer because every such page is decoded (skip a page that carries no column line), and the grouping of shapes uses absolute points, so a form set at another size is untested |
-| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api` | (touched by `hh-residents-release`, which moves what is no budget's into the core) | the open low findings of this lane's reviews, as one package |
-| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db` | `hh-residents-release` | the roles' open findings |
+| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api` | | the open low findings of this lane's reviews, as one package |
+| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
 | Deploy, `.github/` and `scripts/` | | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run, so it is merged, tried and followed by the frozen answers as static files after the presentation of 2026-12-17 |
 
 Live is what was merged up to `hh-web-nav`, with the data release

@@ -75,6 +75,18 @@ glyph-maps:
 population-load *args:
     uv run --locked python -m bevoelkerung load "$@"
 
+# Release loaded population figures into published and write the dataset files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+population-release *args:
+    uv run --locked python -m bevoelkerung release "$@"
+
+# Write frozen read-API answers for a population release as JSON files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+population-freeze *args:
+    uv run --locked python -m bevoelkerung freeze "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)

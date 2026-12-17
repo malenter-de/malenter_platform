@@ -2,6 +2,17 @@
 
 from __future__ import annotations
 
+from bevoelkerung.answers import (
+    PopulationRow,
+    PublishedPopulationRelease,
+    get_population,
+    list_population_areas,
+    load_release,
+)
+from bevoelkerung.freeze import (
+    build_frozen_answers,
+    freeze_release,
+)
 from bevoelkerung.instance import (
     AreaConfig,
     InstanceConfig,
@@ -25,23 +36,46 @@ from bevoelkerung.reader import (
     WorkbookError,
     read_workbook,
 )
+from bevoelkerung.release import (
+    DATASET_ID,
+    POPULATION_COLUMNS,
+    PopulationReleaseResult,
+    SourceInfo,
+    format_release_summary,
+    render_license_text,
+    write_release_files,
+)
 
 __all__ = [
+    "DATASET_ID",
     "DOCUMENT_KIND",
+    "POPULATION_COLUMNS",
     "AreaConfig",
     "InstanceConfig",
     "InstanceConfigError",
     "LoadError",
     "MunicipalityPopulation",
     "PopulationLoadResult",
+    "PopulationReleaseResult",
+    "PopulationRow",
     "PopulationWorkbook",
+    "PublishedPopulationRelease",
     "SourceConfig",
+    "SourceInfo",
     "WorkbookError",
     "ars_to_ags",
+    "build_frozen_answers",
+    "format_release_summary",
+    "freeze_release",
+    "get_population",
+    "list_population_areas",
     "load_files",
     "load_instance",
     "load_population",
+    "load_release",
     "load_source",
     "match_area_record",
     "read_workbook",
+    "render_license_text",
+    "write_release_files",
 ]

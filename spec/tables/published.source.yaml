@@ -1,0 +1,29 @@
+table: published.source
+description: >-
+  The sources a release drew from, copied from `core.source` when the
+  release is written, so that an answer can name whom the figures are
+  from without reading anything but `published`. One row per release
+  and source. A release written before this table existed has no rows
+  here.
+primary_key: [release_id, source_id]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: source_id
+    type: text
+    description: "The source's id, as in `core.source.id`."
+  - name: title
+    type: text
+    description: What the source is.
+  - name: publisher
+    type: text
+    description: Who publishes it.
+  - name: address
+    type: text
+    description: Where it is read from.
+  - name: licence
+    type: text
+    nullable: true
+    description: The licence the publisher names; null when none is named.

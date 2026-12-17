@@ -129,3 +129,33 @@ def test_declared_instance_population_sources_validate() -> None:
         src = load_source(inst_dir, "population")
         assert inst.area.ars
         assert src.files
+        bevoelkerung_datasets = [d for d in inst.datasets if d.id == "bevoelkerung"]
+        assert len(bevoelkerung_datasets) == 1, (
+            f"{inst_dir / 'instance.toml'} must declare [datasets.bevoelkerung]"
+        )
+        ds = bevoelkerung_datasets[0]
+        assert ds.licence == "DL-DE-BY-2.0"
+        assert ds.cadence == "yearly"
+        assert ds.title
+        assert ds.description
+
+
+@pytest.mark.unit
+def test_load_instance_reads_optional_project_name_and_datasets(tmp_path: Path) -> None:
+    (tmp_path / "instance.toml").write_text(
+        (
+            '[area]\nars = "990550028028"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+            '[project]\nname = "Musterstadt Open Data"\n\n'
+            "[datasets.bevoelkerung]\n"
+            'title = "Bevölkerung der Gemeinde Musterstadt"\n'
+            'description = "Amtliche Einwohnerzahlen"\n'
+            'licence = "DL-DE-BY-2.0"\n'
+            'cadence = "yearly"\n'
+        ),
+        encoding="utf-8",
+    )
+    inst = load_instance(tmp_path)
+    assert inst.project_name == "Musterstadt Open Data"
+    assert len(inst.datasets) == 1
+    assert inst.datasets[0].id == "bevoelkerung"
+    assert inst.datasets[0].licence == "DL-DE-BY-2.0"
