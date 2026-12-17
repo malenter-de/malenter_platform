@@ -512,6 +512,8 @@ export const en: Copy = {
 				"These files are frozen per release and no API server runs yet. Each address serves a static JSON file with the same structure a running interface would return.",
 			apiSearchNote:
 				"Searching and filtering come with a running interface; until then amounts.csv holds every released amount in this release.",
+			apiStabilityNote:
+				"A release's label and the files under it never change and every release stays at its address; the read API's paths begin with /v1/, and a change that breaks a client gets /v2/ beside it, never in place of it.",
 			apiEndpointDescriptions: {
 				budgets: "Lists every municipality in this release together with its released budget plan years.",
 				budget:

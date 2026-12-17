@@ -563,6 +563,8 @@ export const de = {
 				"Diese Dateien werden je Veröffentlichung eingefroren bereitgestellt; ein eigener API-Server läuft derzeit noch nicht. Jede Adresse liefert eine statische JSON-Datei derselben Struktur, wie sie eine laufende Schnittstelle ausgeben würde.",
 			apiSearchNote:
 				"Suche und Filterung folgen, sobald eine laufende Schnittstelle betrieben wird. Bis dahin enthält amounts.csv jeden freigegebenen Betrag dieser Veröffentlichung.",
+			apiStabilityNote:
+				"Jede Veröffentlichung und ihre Dateien bleiben unverändert unter ihrer Adresse stehen; die Adressen der Lese-Schnittstelle beginnen mit /v1/, und eine Änderung, die Programme brechen würde, erhält /v2/ daneben statt an ihrer Stelle.",
 			apiEndpointDescriptions: {
 				budgets: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
 				budget:

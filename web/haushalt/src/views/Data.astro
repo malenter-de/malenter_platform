@@ -289,6 +289,7 @@ if (samplePlanYear !== undefined) {
 		<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
 		<p>{t.pages.data.apiIntro}</p>
 		<p class="api-search-note" data-api-search-note>{t.pages.data.apiSearchNote}</p>
+		<p class="api-search-note" data-api-stability-note>{t.pages.data.apiStabilityNote}</p>
 		<dl class="api-list">
 			{apiEndpoints.map((ep) => {
 				const epUrl = frozenApiUrl(Astro.site, docList.release.label, ep.path);
