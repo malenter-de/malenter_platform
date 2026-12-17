@@ -56,6 +56,19 @@ first screen is simple, and nothing is hidden behind it.
    year it shows and whether the figures are planned or actual, as every
    card in Silvasonic says which time range it follows; the way to the
    other years is there too, on every page.
+   **A year shows what was really spent, as far as that is known**
+   (Kyell, 2026-12-17). The year in the header is the fiscal year, not
+   the plan's year, and what a page shows for it by default is the best
+   figure there is: the actual result where a released document holds
+   one, otherwise the plan in force, which is the supplementary budget
+   once it is read and the plan before that. What residents ask first
+   is what was spent; what was planned is the second question, one
+   switch away on every page of a year that has both, and the
+   comparison of the two is a view of its own. The start page opens on
+   the newest year that has an actual result. An actual result here is
+   the one a later plan prints for the year, two years on; the page
+   says which document it is from, and that it is no audited annual
+   account until those are read.
    **The change over time is read over a period the reader chooses:**
    from one year to another, by default from the year before to the
    plan year. Per entry it shows the first year, the last year, the

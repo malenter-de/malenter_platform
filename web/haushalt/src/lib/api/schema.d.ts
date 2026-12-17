@@ -284,6 +284,26 @@ export interface components {
 			area: components["schemas"]["Area"];
 			/** @description Newest plan year first. */
 			plans: components["schemas"]["PlanSummary"][];
+			/** @description The fiscal years the released plans hold a figure for, oldest first, each with the best figure there is for it. A plan prints more than its own year: the result of the year two before it, the plan of the year before, and the financial planning of the years after. So one fiscal year stands in several plans, and a client that wants "the year 2024" asks here which plan and which column to read. In answers from release 2026-12-17.4 on. */
+			years?: components["schemas"]["FiscalYear"][];
+		};
+		/** @description One fiscal year and where its figures stand. `best` is the figure to show first, by this order: the actual result, from the newest released plan that prints one for the year; otherwise the year's own plan (`role` `plan` of the plan of that year); otherwise the plan of the year as the newest plan repeats it (`previous_plan`); otherwise the financial planning of the newest plan that reaches the year. `planned` is the year's plan as it was decided, by the same order without the actual result and without the financial planning, and null where no released plan holds it; where `best` is itself a plan, `planned` equals it. The units and lenses of a figure are those of the plan it is read from, so a year's actual result is ordered as the plan two years later orders the budget. */
+		FiscalYear: {
+			fiscal_year: number;
+			/**
+			 * @description What `best` is: `actual` a result, `plan` a plan in force (`role` `plan` or `previous_plan`), `planning` a later year of a financial planning, which nobody has decided as a budget.
+			 * @enum {string}
+			 */
+			status: "actual" | "plan" | "planning";
+			best: components["schemas"]["YearSource"];
+			planned: components["schemas"]["YearSource"] | null;
+		};
+		/** @description Where a fiscal year's figures are read: a released plan and the column of it, with that column's totals of the whole budget. */
+		YearSource: {
+			/** @description The released plan to ask for. */
+			plan_year: number;
+			role: components["schemas"]["Role"];
+			totals: components["schemas"]["ResultFigures"];
 		};
 		PlanSummary: {
 			plan_year: number;

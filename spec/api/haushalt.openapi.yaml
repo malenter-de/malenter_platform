@@ -477,6 +477,60 @@ components:
           type: array
           description: Newest plan year first.
           items: {$ref: "#/components/schemas/PlanSummary"}
+        years:
+          type: array
+          description: >-
+            The fiscal years the released plans hold a figure for, oldest
+            first, each with the best figure there is for it. A plan
+            prints more than its own year: the result of the year two
+            before it, the plan of the year before, and the financial
+            planning of the years after. So one fiscal year stands in
+            several plans, and a client that wants "the year 2024" asks
+            here which plan and which column to read. In answers from
+            release 2026-12-17.4 on.
+          items: {$ref: "#/components/schemas/FiscalYear"}
+    FiscalYear:
+      type: object
+      description: >-
+        One fiscal year and where its figures stand. `best` is the figure
+        to show first, by this order: the actual result, from the newest
+        released plan that prints one for the year; otherwise the year's
+        own plan (`role` `plan` of the plan of that year); otherwise the
+        plan of the year as the newest plan repeats it (`previous_plan`);
+        otherwise the financial planning of the newest plan that reaches
+        the year. `planned` is the year's plan as it was decided, by the
+        same order without the actual result and without the financial
+        planning, and null where no released plan holds it; where `best`
+        is itself a plan, `planned` equals it. The units and lenses of a
+        figure are those of the plan it is read from, so a year's actual
+        result is ordered as the plan two years later orders the budget.
+      additionalProperties: false
+      required: [fiscal_year, status, best, planned]
+      properties:
+        fiscal_year: {type: integer}
+        status:
+          type: string
+          enum: [actual, plan, planning]
+          description: >-
+            What `best` is: `actual` a result, `plan` a plan in force
+            (`role` `plan` or `previous_plan`), `planning` a later year of
+            a financial planning, which nobody has decided as a budget.
+        best: {$ref: "#/components/schemas/YearSource"}
+        planned:
+          oneOf:
+            - {$ref: "#/components/schemas/YearSource"}
+            - {type: "null"}
+    YearSource:
+      type: object
+      description: >-
+        Where a fiscal year's figures are read: a released plan and the
+        column of it, with that column's totals of the whole budget.
+      additionalProperties: false
+      required: [plan_year, role, totals]
+      properties:
+        plan_year: {type: integer, description: The released plan to ask for.}
+        role: {$ref: "#/components/schemas/Role"}
+        totals: {$ref: "#/components/schemas/ResultFigures"}
     PlanSummary:
       type: object
       additionalProperties: false
