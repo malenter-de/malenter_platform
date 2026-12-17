@@ -173,11 +173,6 @@ none = ["**/*.md"]
 [tool.tiers.unit]
 workers = "auto"
 
-# Database system tests create a fresh database with PostGIS and run migrations,
-# which can exceed the 5 s unit default on a cold container.
-[tool.tiers.system]
-timeout = 30
-
 [tool.coverage.run]
 source = ["packages"]
 omit = ["*/tests/*"]

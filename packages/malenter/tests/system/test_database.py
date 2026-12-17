@@ -56,6 +56,7 @@ def _expected_format_type(declared_type: str) -> str:
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_upgrade_head_matches_every_table_declaration(
     database_url: str,
     spec_tables_dir: Path,
@@ -219,6 +220,7 @@ def test_upgrade_head_matches_every_table_declaration(
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_current_load_view_returns_latest_load_per_document(database_url: str) -> None:
     """View ``haushalt.current_load`` selects only the latest load per ``document_id``."""
     db.upgrade(database_url, "head")
@@ -292,6 +294,7 @@ def test_current_load_view_returns_latest_load_per_document(database_url: str) -
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_codes_columns_accept_declared_values_and_refuse_invalid(
     database_url: str,
     spec_tables_dir: Path,
@@ -493,6 +496,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_malenter_api_role_privileges(
     database_url: str,
     spec_tables_dir: Path,
@@ -551,6 +555,7 @@ def test_malenter_api_role_privileges(
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_loader_and_release_role_privileges(database_url: str) -> None:
     """Requirement 8d: ``malenter_loader`` cannot write ``published``; ``malenter_release`` can."""
     db.upgrade(database_url, "head")
@@ -645,6 +650,7 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_downgrade_base_and_reupgrade_head(
     database_url: str,
     spec_tables_dir: Path,
@@ -692,6 +698,7 @@ def test_downgrade_base_and_reupgrade_head(
 
 
 @pytest.mark.system
+@pytest.mark.timeout(30)
 def test_cli_upgrade_and_current(cli_database_env: dict[str, str]) -> None:
     """``python -m malenter db upgrade`` and ``db current`` work end-to-end."""
     upgrade = subprocess.run(
