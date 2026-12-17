@@ -3,6 +3,7 @@
 // /{plan}/aufgabe/, /{plan}/aufgabe/{node}/, /{plan}/amt/, /{plan}/amt/{node}/
 // and their English counterparts under /en/.
 import Explain from "../components/Explain.svelte";
+import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
@@ -11,7 +12,7 @@ import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, glossaryAnchor, lensAlternates, unitRoute } from "../i18n/routes.ts";
+import { type GlossaryTermId, glossaryAnchor, lensAlternates, routes, unitRoute, urlHost } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, getTrail, indexLensTree, resolveLensSwitchHref } from "../lib/budget.ts";
@@ -129,9 +130,7 @@ const columnTermNotes = buildTermNotes(
 
 <Layout
 	locale={locale}
-	navCurrent="explore"
 	alternates={alternates}
-	explorePlanYear={planYear}
 	planHeader={planHeader}
 	title={pageTitle}
 	description={description}
@@ -175,20 +174,13 @@ const columnTermNotes = buildTermNotes(
 						)}
 			</h1>
 
-			<div class="lens-bar arbo-surface">
-				<span class="ctl-label">{t.lensView.lensControlLabel}</span>
-				<div class="lens-seg">
-					{lensSwitchItems.map((item) => (
-						<a href={item.href} aria-current={item.isCurrent ? "true" : undefined}>
-							{item.label}
-						</a>
-					))}
-				</div>
-				<p class="lens-explainer">
-					{t.lenses[lens].explainer}{" "}
-					{lens === "task" && <a href={glossaryAnchor(locale, "produktbereich-produktgruppe")}>{t.ui.glossaryLink}</a>}
-				</p>
-			</div>
+			<LensSwitch
+				label={t.lensView.lensControlLabel}
+				items={lensSwitchItems}
+				explainer={t.lenses[lens].explainer}
+				glossaryHref={lens === "task" ? glossaryAnchor(locale, "produktbereich-produktgruppe") : undefined}
+				glossaryLinkLabel={lens === "task" ? t.ui.glossaryLink : undefined}
+			/>
 
 			{hasPlanFigures ? (
 				<>
@@ -343,8 +335,10 @@ const columnTermNotes = buildTermNotes(
 				documentTitleLang={dataLang}
 				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 				officialUrl={plan.document.official_url}
-				linkLabel={t.source.linkLabel}
+				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
 				leavingNotice={t.source.leavingNotice}
+				methodHref={routes.method[locale]}
+				methodLabel={t.source.methodLinkLabel}
 				extraNote={isRoot ? t.source.partialPlansNote : undefined}
 				apiLabel={t.source.apiLabel}
 				apiPath={`/v1/budget/${plan.area.ars}/plans/${planYear}/lenses/${lens}`}
@@ -366,70 +360,6 @@ const columnTermNotes = buildTermNotes(
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
-}
-
-.lens-bar {
-	padding: 1rem 1.2rem;
-	display: grid;
-	gap: 0.55rem;
-	max-width: 52rem;
-}
-
-.ctl-label {
-	font-size: 0.78rem;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--muted);
-}
-
-.lens-seg {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4rem;
-}
-
-.lens-seg a {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-height: var(--arbo-target);
-	padding: 0 1rem;
-	border-radius: 999px;
-	border: 1px solid var(--arbo-border-strong);
-	background: var(--surface);
-	color: var(--ink);
-	text-decoration: none;
-	font-size: 0.92rem;
-	font-weight: 560;
-}
-
-.lens-seg a:hover {
-	background: var(--surface-2);
-}
-
-.lens-seg a[aria-current] {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: var(--on-blue);
-}
-
-.lens-seg a[aria-current]::before {
-	content: "✓ ";
-	white-space: pre;
-}
-
-.lens-explainer {
-	margin: 0;
-	font-size: 0.88rem;
-	color: var(--muted);
-	max-width: 64ch;
-}
-
-.lens-explainer a {
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
 }
 
 .fig-strip {

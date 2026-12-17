@@ -117,6 +117,24 @@ first screen is simple, and nothing is hidden behind it.
     is marked as German on an English page; explanations and the
     glossary exist in both. In German both forms are written out. A
     version in easy language is a later step.
+14. **A header that says where you are, a footer that holds the rest**
+    (2026-12-17): the header tells a reader on every page where they are
+    (portal, municipality, budget year, planned or actual) and holds
+    what is needed from every page — back to the year's overview,
+    another year, language and theme, the figures as data, and what they
+    rest on. Its main navigation carries three entries in order: Start
+    (Home), Data, Method. There is no separate Explore entry (the start
+    page is the entry point, with the lens switch at its ring) and no
+    top-level Glossary entry (terms are explained and linked where they
+    stand). On narrow screens (at most 48 rem) the header shows no
+    navigation row — only the brand row (brand, the other language,
+    theme switch) and a wrapping year bar — and every page the header
+    links stands in the footer as well. One footer navigation, directly
+    reachable via a second skip link, arranges the rest in three groups:
+    understanding the budget (start, glossary, method), using the data
+    (data and downloads, source documents, data licence, source code),
+    and project and legal (project site, legal notice and contact,
+    privacy statement).
 
 ## Three ways through one budget
 

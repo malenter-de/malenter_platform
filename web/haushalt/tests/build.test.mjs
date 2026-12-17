@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
-import { legalLinks, routes } from "../src/i18n/routes.ts";
+import { externalLinks, routes } from "../src/i18n/routes.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -295,8 +295,8 @@ test("build from fixture renders all four pages in both languages with full shel
 			const footerMatch = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i);
 			assert.ok(footerMatch, `${pageLabel}: missing <footer>`);
 			const footerHtml = footerMatch[1];
-			assert.ok(footerHtml.includes(legalLinks.imprint[locale]), `${pageLabel}: imprint link`);
-			assert.ok(footerHtml.includes(legalLinks.privacy[locale]), `${pageLabel}: privacy link`);
+			assert.ok(footerHtml.includes(externalLinks.imprint[locale]), `${pageLabel}: imprint link`);
+			assert.ok(footerHtml.includes(externalLinks.privacy[locale]), `${pageLabel}: privacy link`);
 			assert.ok(footerHtml.includes("2026-01-15.1"), `${pageLabel}: release label`);
 			assert.ok(footerHtml.includes("CC-BY-4.0"), `${pageLabel}: data licence`);
 			const expectedDate = locale === "de" ? "15. Januar 2026" : "15 January 2026";

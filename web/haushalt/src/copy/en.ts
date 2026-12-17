@@ -8,7 +8,9 @@ export const en: Copy = {
 	portalName: "Open budget",
 	ui: {
 		skip: "Skip to content",
-		mainNav: "Main navigation",
+		skipFooter: "Skip to the list of all pages at the end of the page",
+		mainNav: "Main",
+		footerNav: "Footer",
 		languageNav: "Language",
 		breadcrumb: "Path in budget",
 		planYears: "Budget year",
@@ -25,10 +27,8 @@ export const en: Copy = {
 	},
 	nav: {
 		home: "Home",
-		explore: "Explore",
 		data: "Data",
 		method: "Method",
-		glossary: "Glossary",
 	},
 	format: {
 		billion: "billion",
@@ -52,9 +52,23 @@ export const en: Copy = {
 		independence: "Independent project – this is not an official site of {municipality}.",
 		germanDataNote:
 			"Names of municipalities, budget units, row labels and official documents are shown in German as the official document prints them.",
-		meta: "As of {releaseDate} (release {releaseLabel}) · Data licence: {licence}",
-		imprint: "Legal notice (malenter.de)",
-		privacy: "Privacy statement (malenter.de)",
+		meta: "As of {releaseDate} (release {releaseLabel})",
+		groups: {
+			understand: "Understanding the budget",
+			data: "Using the data",
+			project: "Project and legal",
+		},
+		links: {
+			glossary: "Glossary: terms in one sentence",
+			method: "Method: how the figures are read and checked",
+			data: "Data and downloads",
+			documents: "Source documents",
+			licence: "Data licence: {licence}",
+			sourceCode: "Source code ({host})",
+			project: "Malenter, the project behind the portal ({host})",
+			imprint: "Legal notice and contact ({host})",
+			privacy: "Privacy statement ({host})",
+		},
 	},
 	roles: {
 		actual: "Actual result",
@@ -149,12 +163,14 @@ export const en: Copy = {
 	},
 	source: {
 		heading: "Source",
+		docNoticeLabel: "Source: {title}",
 		pagesSingle: "Page {page}",
 		pagesRange: "Pages {from}–{to}",
 		pagesList: "Pages {pages}",
 		pagesTotal: "{pages} pages",
-		linkLabel: "Open official document at the publisher",
+		linkLabel: "Open official document at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
+		methodLinkLabel: "How these figures are read and checked",
 		partialPlansNote:
 			"Note: The totals shown for the whole budget are the sum of the released partial plans, not the printed overall budget.",
 		apiLabel: "API endpoint:",
@@ -182,7 +198,7 @@ export const en: Copy = {
 		onwardTaskDesc: "From product area and product group down to every line of a partial plan.",
 		onwardDeptTitle: "Explore by department",
 		onwardDeptDesc: "The municipality's own budgets as printed in the official plan.",
-		onwardDataTitle: "Data and API",
+		onwardDataTitle: "Data and downloads",
 		onwardDataDesc: "Release details, official documents, licence and all frozen API endpoints.",
 		onwardMethodTitle: "Method and checks",
 		onwardMethodDesc: "How figures are read from the PDF, recomputed and released.",

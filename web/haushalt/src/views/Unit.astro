@@ -12,10 +12,12 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	type GlossaryTermId,
 	glossaryAnchor,
+	routes,
 	tableCsvDataHref,
 	tableCsvFileName,
 	unitAlternates,
 	unitRoute,
+	urlHost,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
@@ -186,9 +188,7 @@ const description = fill(t.meta.unitDescription, {
 
 <Layout
 	locale={locale}
-	navCurrent="explore"
 	alternates={alternates}
-	explorePlanYear={planYear}
 	planHeader={planHeader}
 	title={`${detail.unit.name} (${planYear})`}
 	description={description}
@@ -450,8 +450,10 @@ const description = fill(t.meta.unitDescription, {
 					documentTitleLang={dataLang}
 					pagesText={unitPagesText}
 					officialUrl={detail.document.official_url}
-					linkLabel={t.source.linkLabel}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
 					apiPath={`/v1/budget/${detail.area.ars}/plans/${planYear}/units/${slug}`}
 				/>
