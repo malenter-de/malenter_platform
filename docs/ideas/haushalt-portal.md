@@ -64,8 +64,10 @@ first screen is simple, and nothing is hidden behind it.
    once it is read and the plan before that. What residents ask first
    is what was spent; what was planned is the second question, one
    switch away on every page of a year that has both, and the
-   comparison of the two is a view of its own. The start page opens on
-   the newest year that has an actual result. An actual result here is
+   comparison of the two is a view of its own. The start page stays on
+   the newest budget year, the one being decided and spent now, which
+   has a plan and no result yet (Kyell, 2026-12-17); every earlier year
+   is one step away in the header. An actual result here is
    the one a later plan prints for the year, two years on; the page
    says which document it is from, and that it is no audited annual
    account until those are read.
