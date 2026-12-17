@@ -304,9 +304,11 @@ function resolveTaskAncestorFallback(
 
 /**
  * Resolve a lens page (`/{year}/{lens}/[{node}/]`) in a target year and view:
- * keep the same node id under the same lens if the target view holds a built
- * page for it; otherwise walk the node's trail by task to the nearest ancestor
- * held by the target view; otherwise fall back to the year's root.
+ * keep the same node id under the same lens if the target view holds a branch
+ * page for it; or, for a unit node held as a leaf in the target view, keep the
+ * same unit slug at its unit page without fallback; otherwise walk the node's
+ * trail by task to the nearest ancestor held by the target view; otherwise fall
+ * back to the year's root.
  */
 export function resolveLensTarget(
 	currentNode: Node,
@@ -317,6 +319,7 @@ export function resolveLensTarget(
 	locale: Locale,
 	targetYear: number,
 	targetView: YearViewMode = "default",
+	targetUnitSlugs?: ReadonlySet<string>,
 ): ResolvedPlaceTarget {
 	if (currentNode.kind === "root") {
 		if (targetLensIndex) {
@@ -338,6 +341,20 @@ export function resolveLensTarget(
 			isFallback: false,
 			fallbackTargetLabel: null,
 		};
+	}
+	if (currentNode.kind === "unit" && currentNode.unit) {
+		const slug = currentNode.unit.slug;
+		const targetHoldsUnit =
+			targetUnitSlugs !== undefined
+				? targetUnitSlugs.has(slug)
+				: Boolean(targetLensIndex?.unitNodeBySlug.has(slug) || targetTaskIndex?.unitNodeBySlug.has(slug));
+		if (targetHoldsUnit) {
+			return {
+				href: unitRoute(locale, targetYear, slug, targetView),
+				isFallback: false,
+				fallbackTargetLabel: null,
+			};
+		}
 	}
 	const ancestorsNearestFirst = currentTaskTrail
 		.filter((step) => step.id !== currentNode.id && step.id !== "root")

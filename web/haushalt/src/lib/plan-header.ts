@@ -365,6 +365,7 @@ export async function buildLensContext(
 				locale,
 				entry.fiscal_year,
 				targetView,
+				targetLoaded.unitSlugs,
 			);
 			return buildMenuItem(entry, resolved.href, false, resolved.isFallback, locale);
 		}),
@@ -385,6 +386,7 @@ export async function buildLensContext(
 			locale,
 			ctx.fiscalYear,
 			otherView,
+			otherLoaded.unitSlugs,
 		);
 	}
 
