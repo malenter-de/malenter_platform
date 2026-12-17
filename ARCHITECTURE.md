@@ -193,7 +193,7 @@ platform connects to it:
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
 | `haushalt`, `bevoelkerung`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
-| `published` | The released versions only, written by the release and nothing else; the one schema the API reads |
+| `published` | The released versions and their sources (`published.source`), written by the release and nothing else; the one schema the API reads |
 
 **The joins come from shared keys, not from the shared database.** The
 `core` tables are the most important decision of the platform:
@@ -332,9 +332,9 @@ the domain schemas (`haushalt`, `bevoelkerung`, `intake`) as well as
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
 domain schemas (`haushalt`, `bevoelkerung`, plus `public` for PostGIS) and writes
-`core.release` and `published` (including `published.bevoelkerung_population`);
+`core.release` and `published` (including `published.source` and `published.bevoelkerung_population`);
 and `malenter_api`, which has `USAGE` on `published` and `SELECT` on its tables
-(including `published.bevoelkerung_population`) and nothing elsewhere. There is no
+(including `published.source` and `published.bevoelkerung_population`) and nothing elsewhere. There is no
 public role: no reader outside the platform reaches the database, agents
 included (Kyell, 2026-12-16). **Why a schema, not a second database:**
 the separation the release needs is who may read what, which roles give;
