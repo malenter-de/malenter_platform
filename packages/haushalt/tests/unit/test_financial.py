@@ -1563,10 +1563,10 @@ def test_task_lens_handles_financial_child_under_result_leaf_and_unmatched_area(
     assert task_by_id["root"]["financial_kinds"] == dept_by_id["root"]["financial_kinds"]
 
 
-def test_result_and_financial_share_shifted_column_ordering(
+def test_shifted_layouts_preserve_base_result_plan_and_keep_financial_columns(
     haushalt_openapi_spec: Path,
 ) -> None:
-    """L3: result and financial plans must follow the same printed-column ordering on shifted layouts."""
+    """M1: result-plan columns/totals/figures/kinds stay byte-identical to base on shifted layouts."""
     ars = "999990000000"
     sha = "a" * 64
     units = (
@@ -1653,11 +1653,32 @@ def test_result_and_financial_share_shifted_column_ordering(
         amounts=amounts,
     )
 
+    validator = load_contract_validator(haushalt_openapi_spec)
+    plan = get_plan(rel, ars, 2026)
     tree = get_lens(rel, ars, 2026, "task")
-    load_contract_validator(haushalt_openapi_spec).validate(
-        "getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", tree
-    )
+    validator.validate("getPlan", f"/v1/budget/{ars}/plans/2026", plan)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", tree)
     root = tree["nodes"][0]
-    expected_cols = [(2024, "actual"), (2025, "previous_plan"), (2026, "plan")]
-    assert [(f["fiscal_year"], f["role"]) for f in root["financial"]] == expected_cols
-    assert [(f["fiscal_year"], f["role"]) for f in root["figures"]] == expected_cols
+
+    # Result plan preserves the base first-seen-by-column_no rule (Requirement 3, Plan.totals out of scope).
+    assert [(c["column"], c["fiscal_year"], c["role"]) for c in plan["columns"]] == [
+        (4, 2024, "actual"),
+        (5, 2026, "plan"),
+        (6, 2026, "plan"),
+    ]
+    assert [(t["fiscal_year"], t["role"]) for t in plan["totals"]] == [
+        (2024, "actual"),
+        (2026, "plan"),
+    ]
+    assert [(f["fiscal_year"], f["role"]) for f in root["figures"]] == [
+        (2024, "actual"),
+        (2026, "plan"),
+    ]
+    assert [len(k["amounts"]) for k in root["kinds"]] == [2, 2]
+
+    # Financial plan uses per-key max column_no so shifted layouts keep every column in printed order.
+    assert [(f["fiscal_year"], f["role"]) for f in root["financial"]] == [
+        (2024, "actual"),
+        (2025, "previous_plan"),
+        (2026, "plan"),
+    ]
