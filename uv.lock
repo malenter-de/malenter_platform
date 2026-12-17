@@ -538,15 +538,19 @@ version = "0.1.0"
 source = { editable = "packages/haushalt" }
 dependencies = [
     { name = "budget-pdf" },
+    { name = "jsonschema" },
     { name = "malenter-platform" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "budget-pdf", editable = "packages/budget_pdf" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "malenter-platform", editable = "packages/malenter" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 
 [[package]]
