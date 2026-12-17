@@ -652,3 +652,84 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("lens page where parent expenses exceed sum of sub-units keeps 100% shares and states undistributed difference (F2)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-f2-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(tmpApi, `v1/budget/${ars}/plans/${planYear}/lenses/${lens}.json`);
+			const lensData = JSON.parse(await readFile(lensPath, "utf8"));
+			const byId = new Map(lensData.nodes.map((n) => [n.id, n]));
+			// Add 100,000 € of expenses directly on parent unit 11201 (not on its sub-units 11202/11203)
+			// and propagate to its ancestors so the rest of the tree remains consistent.
+			let cur = byId.get("unit-produktbudget-11201");
+			assert.ok(cur, `Expected unit-produktbudget-11201 in ${lens}.json`);
+			while (cur) {
+				const planFig = cur.figures.find((f) => f.role === "plan");
+				if (planFig && planFig.expenses !== null) {
+					planFig.expenses += 100_000;
+					if (planFig.result !== null) planFig.result -= 100_000;
+				}
+				cur = cur.parent ? byId.get(cur.parent) : null;
+			}
+			await writeFile(lensPath, JSON.stringify(lensData, null, 2), "utf8");
+		}
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with parent > children sum failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, rowsExact, nodeExact, diffExact, falseClaim] of [
+			[
+				"de",
+				"/2026/aufgabe/unit-produktbudget-11201/",
+				`1.500.000${NBSP}€`,
+				`1.600.000${NBSP}€`,
+				`100.000${NBSP}€`,
+				"die Zeilen ergeben zusammen diesen Betrag",
+			],
+			[
+				"en",
+				"/en/2026/task/unit-produktbudget-11201/",
+				"€1,500,000",
+				"€1,600,000",
+				"€100,000",
+				"the rows add up to this total",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			const shares = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)].map((m) =>
+				Number.parseFloat(m[1].replace(",", ".").replace(/[^\d.-]/g, "")),
+			);
+			assert.equal(shares.length, 2, `${locale}: expected 2 sub-unit rows`);
+			const shareSum = shares.reduce((a, b) => a + b, 0);
+			assert.ok(
+				Math.abs(shareSum - 100) <= 0.5,
+				`${locale}: sub-unit shares must sum to 100% matching the ring (got ${shareSum.toFixed(1)}%) (F2)`,
+			);
+
+			const sumMatch = html.match(/<p\b[^>]*class="rank-sum[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(sumMatch, `${locale}: missing rank-sum paragraph`);
+			const sumText = sumMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+			assert.equal(
+				sumText.includes(falseClaim),
+				false,
+				`${locale}: rank-sum must not falsely claim "${falseClaim}" when parent > children sum (F2)`,
+			);
+			assert.ok(sumText.includes(rowsExact), `${locale}: rank-sum must state rows sum ${rowsExact} (F2)`);
+			assert.ok(sumText.includes(nodeExact), `${locale}: rank-sum must state parent figure ${nodeExact} (F2)`);
+			assert.ok(sumText.includes(diffExact), `${locale}: rank-sum must state difference ${diffExact} (F2)`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
