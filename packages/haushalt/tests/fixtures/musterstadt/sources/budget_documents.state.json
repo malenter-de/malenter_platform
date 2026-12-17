@@ -1,0 +1,16 @@
+{
+  "source": "musterstadt_budget_documents",
+  "checked": "2026-12-16T12:00:00+00:00",
+  "documents": [
+    {
+      "url": "https://example.invalid/finanzen/Haushaltsplan_2026.pdf",
+      "title": "Haushaltsplan 2026 der Stadt Musterstadt",
+      "found_on": "https://example.invalid/finanzen",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": 12345,
+      "last_modified": "Wed, 16 Dec 2026 12:00:00 GMT",
+      "etag": null
+    }
+  ]
+}

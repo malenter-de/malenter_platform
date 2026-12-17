@@ -1,0 +1,342 @@
+"""Unit tests for slug assignment and reading-to-row mapping without a database."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, date, datetime
+
+import pytest
+
+from budget_pdf.export import amount_lines
+from budget_pdf.forms import RULES, totals
+from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
+from haushalt.load import (
+    LoadError,
+    assign_slugs,
+    map_reading,
+    parse_fetched_at,
+    unit_base_slug,
+)
+
+pytestmark = pytest.mark.unit
+
+SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def _columns(statement: str, year: int = 2026) -> list[Column]:
+    if statement == "result":
+        return [
+            Column(4, "result", year - 2, 274.0),
+            Column(5, "plan", year - 1, 327.0),
+            Column(6, "plan", year, 380.0),
+        ]
+    return [
+        Column(4, "result", year - 2, 222.0),
+        Column(5, "plan", year, 275.0),
+        Column(6, "commitment", None, 328.0),
+    ]
+
+
+def _exact_rows(statement: str, columns: list[Column], *, page: int = 1) -> dict[int, Row]:
+    rules = [r for r in RULES[statement] if not r.optional]
+    last = max(r.total for r in rules)
+    total_nos = {r.total for r in rules}
+    rows: dict[int, Row] = {}
+    for num in range(1, last + 1):
+        if num not in total_nos:
+            rows[num] = Row(
+                number=num,
+                page=page,
+                groups=["40"] if num == 1 else [],
+                words=[f"Row {num}"],
+                amounts={col.number: num * 100 + col.number for col in columns},
+            )
+    for rule in rules:
+        rows[rule.total] = Row(
+            number=rule.total,
+            page=page,
+            groups=[],
+            words=[f"Total {rule.total}"],
+            amounts={
+                col.number: sum(rows[n].amounts[col.number] for n in rule.plus)
+                - sum(rows[n].amounts[col.number] for n in rule.minus)
+                for col in columns
+            },
+        )
+    return dict(sorted(rows.items()))
+
+
+def test_slug_rule_plain_and_with_punctuation() -> None:
+    plain = Unit("Produktbudget", "120101", "1.1.1.20", "Haupt- und Personalamt")
+    punct = Unit("Sachbereichs- / Sonderbudget", "12", None, "Hauptamt")
+    no_key = Unit("Gesamtbudget", None, None, "Gesamthaushalt")
+
+    assert unit_base_slug(plain) == "produktbudget-120101"
+    assert unit_base_slug(punct) == "sachbereichs-sonderbudget-12"
+    assert unit_base_slug(no_key) == "gesamtbudget"
+
+    for slug in (unit_base_slug(plain), unit_base_slug(punct), unit_base_slug(no_key)):
+        assert SLUG_PATTERN.fullmatch(slug)
+
+
+def test_slug_disambiguates_two_units_sharing_level_and_key_by_parent_key() -> None:
+    parent_a = Unit("Budgetgruppe", "1203", None, "Bauen")
+    parent_b = Unit("Budgetgruppe", "1204", None, "Schulen")
+    shared = Unit("Produktgruppe", "551", None, "Gruenflaechen")
+
+    paths = [
+        (parent_a,),
+        (parent_a, shared),
+        (parent_b,),
+        (parent_b, shared),
+    ]
+    slugs = assign_slugs(paths)
+
+    assert slugs[(parent_a,)] == "budgetgruppe-1203"
+    assert slugs[(parent_b,)] == "budgetgruppe-1204"
+    assert slugs[(parent_a, shared)] == "1203-produktgruppe-551"
+    assert slugs[(parent_b, shared)] == "1204-produktgruppe-551"
+    assert len(set(slugs.values())) == len(paths)
+    assert all(SLUG_PATTERN.fullmatch(s) for s in slugs.values())
+
+
+def test_slug_disambiguates_deeper_collisions_and_same_level_top_units() -> None:
+    gp1 = Unit("Sachgebietsbudget", "10", None, "Amt A")
+    gp2 = Unit("Sachgebietsbudget", "20", None, "Amt B")
+    mid = Unit("Budgetgruppe", "100", None, "Gruppe")
+    leaf = Unit("Produktgruppe", "551", None, "Produkt")
+
+    deep_paths = [
+        (gp1,),
+        (gp1, mid),
+        (gp1, mid, leaf),
+        (gp2,),
+        (gp2, mid),
+        (gp2, mid, leaf),
+    ]
+    deep_slugs = assign_slugs(deep_paths)
+    assert deep_slugs[(gp1, mid)] == "10-budgetgruppe-100"
+    assert deep_slugs[(gp2, mid)] == "20-budgetgruppe-100"
+    assert deep_slugs[(gp1, mid, leaf)] == "10-100-produktgruppe-551"
+    assert deep_slugs[(gp2, mid, leaf)] == "20-100-produktgruppe-551"
+
+    top_a = Unit("Produktbudget", "500", "1.1.1", "Alpha")
+    top_b = Unit("Produktbudget", "500", "1.1.2", "Beta")
+    top_slugs = assign_slugs([(top_a,), (top_b,)])
+    assert len(set(top_slugs.values())) == 2
+    assert all(SLUG_PATTERN.fullmatch(s) for s in top_slugs.values())
+
+
+def test_map_reading_builds_units_parts_statuses_lines_and_amounts() -> None:
+    parent_a = Unit("Budgetgruppe", "1203", None, "Bauen")
+    parent_b = Unit("Budgetgruppe", "1204", None, "Schulen")
+    shared_a = Unit("Produktgruppe", "551", "5.5.1", "Gruen A")
+    shared_b = Unit("Produktgruppe", "551", "5.5.1", "Gruen B")
+
+    res_cols = _columns("result")
+    fin_cols = _columns("financial")
+
+    # Table 1 (page 5): detailed result table for shared_a (intentionally placed before page 2
+    # summary table so we prove `part` is assigned in page order).
+    detailed_rows = _exact_rows("result", res_cols, page=5)
+    detailed_rows[1].items = [
+        Item(
+            number="4012000",
+            row=1,
+            page=5,
+            groups=["40"],
+            words=["Grundsteuer", "B"],
+            amounts={4: 60, 5: 60, 6: 60},
+        ),
+        Item(
+            number="4013000",
+            row=1,
+            page=5,
+            groups=["40"],
+            words=["Gewerbesteuer"],
+            amounts={4: 44, 5: 45, 6: 46},
+        ),
+    ]
+    extra_item = Item(
+        number="3161000",
+        row=26,
+        page=6,
+        groups=[],
+        words=["Kreditaufnahme"],
+        amounts={6: 5000},
+    )
+    table_detailed = Table(
+        statement="result",
+        year=2026,
+        unit=shared_a,
+        parents=[parent_a],
+        columns=res_cols,
+        rows=detailed_rows,
+        pages=[5, 6],
+        extra=[extra_item],
+    )
+
+    # Table 2 (page 2): summary result table for the same unit -> must get part=1, detailed gets part=2.
+    table_summary = Table(
+        statement="result",
+        year=2026,
+        unit=shared_a,
+        parents=[parent_a],
+        columns=res_cols,
+        rows=_exact_rows("result", res_cols, page=2),
+        pages=[2],
+    )
+
+    # Table 3 (page 8): incomplete financial table for shared_b (missing total row 36).
+    incomplete_rows = _exact_rows("financial", fin_cols, page=8)
+    del incomplete_rows[36]
+    table_incomplete = Table(
+        statement="financial",
+        year=2026,
+        unit=shared_b,
+        parents=[parent_b],
+        columns=fin_cols,
+        rows=incomplete_rows,
+        pages=[8],
+        problems=["page 8: synthetic problem"],
+    )
+
+    # Table 4 (page 9): failed result table (wrong total in row 10).
+    failed_rows = _exact_rows("result", res_cols, page=9)
+    failed_rows[10].amounts[6] += 999
+    table_failed = Table(
+        statement="result",
+        year=2026,
+        unit=shared_b,
+        parents=[parent_b],
+        columns=res_cols,
+        rows=failed_rows,
+        pages=[9],
+    )
+
+    reading = Reading(
+        tables=[table_detailed, table_summary, table_incomplete, table_failed],
+        pages=9,
+    )
+    mapped = map_reading(reading)
+
+    # Units: parent_a (parent-only), shared_a, parent_b (parent-only), shared_b.
+    assert len(mapped.units) == 4
+    by_slug = {u.slug: (idx, u) for idx, u in enumerate(mapped.units)}
+    assert set(by_slug) == {
+        "budgetgruppe-1203",
+        "1203-produktgruppe-551",
+        "budgetgruppe-1204",
+        "1204-produktgruppe-551",
+    }
+    assert by_slug["budgetgruppe-1203"][1].parent_index is None
+    assert by_slug["1203-produktgruppe-551"][1].parent_index == by_slug["budgetgruppe-1203"][0]
+    assert by_slug["budgetgruppe-1204"][1].parent_index is None
+    assert by_slug["1204-produktgruppe-551"][1].parent_index == by_slug["budgetgruppe-1204"][0]
+
+    # Tables: part ordering, detailed flag, statuses, notes.
+    assert len(mapped.tables) == 4
+    mt_detailed, mt_summary, mt_incomplete, mt_failed = mapped.tables
+    assert mt_summary.part == 1
+    assert mt_detailed.part == 2
+    assert mt_detailed.detailed is True
+    assert mt_summary.detailed is False
+    assert mt_detailed.check_status == "exact"
+    assert mt_detailed.check_notes is None
+    assert mt_summary.check_status == "exact"
+    assert mt_incomplete.check_status == "incomplete"
+    assert mt_incomplete.check_notes is not None
+    assert "synthetic problem" in mt_incomplete.check_notes
+    assert "row 36" in mt_incomplete.check_notes
+    assert mt_failed.check_status == "failed"
+    assert mt_failed.check_notes is not None
+    assert "row 10 column 6" in mt_failed.check_notes
+    assert mapped.status_counts == {"exact": 2, "rounding": 0, "failed": 1, "incomplete": 1}
+
+    # Detailed table lines: row 1 followed by its 2 breakdown items, then rows 2..26, then extra item.
+    result_totals = totals("result")
+    assert mt_detailed.lines[0].row_no == 1
+    assert mt_detailed.lines[0].item_no is None
+    assert mt_detailed.lines[0].breakdown is None
+    assert mt_detailed.lines[0].is_total is False
+    assert mt_detailed.lines[1].item_no == "4012000"
+    assert mt_detailed.lines[1].breakdown is True
+    assert mt_detailed.lines[1].is_total is False
+    assert mt_detailed.lines[2].item_no == "4013000"
+    assert mt_detailed.lines[2].breakdown is True
+    assert mt_detailed.lines[-1].row_no == 26
+    assert mt_detailed.lines[-1].item_no == "3161000"
+    assert mt_detailed.lines[-1].breakdown is False
+    assert mt_detailed.lines[-1].is_total is False
+    for line in mt_detailed.lines:
+        if line.item_no is None:
+            assert line.is_total is (line.row_no in result_totals)
+            assert line.breakdown is None
+        else:
+            assert line.is_total is False
+
+    # Nothing lost or invented: compare every amount against budget_pdf.export.amount_lines.
+    expected_amounts: list[tuple[int, int, str, str, int, str, int | None, int]] = []
+    for idx, table in enumerate(reading.tables, start=1):
+        for entry in amount_lines(idx, table):
+            expected_amounts.append(
+                (
+                    int(str(entry["table"])),
+                    int(str(entry["row"])),
+                    str(entry["item"]),
+                    str(entry["breakdown"]),
+                    int(str(entry["column"])),
+                    str(entry["kind"]),
+                    None if entry["year"] == "" else int(str(entry["year"])),
+                    int(str(entry["amount"])),
+                )
+            )
+
+    actual_amounts: list[tuple[int, int, str, str, int, str, int | None, int]] = []
+    for idx, mtable in enumerate(mapped.tables, start=1):
+        assert [line.position for line in mtable.lines] == list(range(1, len(mtable.lines) + 1))
+        for line in mtable.lines:
+            bd = "" if line.breakdown is None else ("yes" if line.breakdown else "no")
+            for amt in line.amounts:
+                actual_amounts.append(
+                    (
+                        idx,
+                        line.row_no,
+                        line.item_no or "",
+                        bd,
+                        amt.column_no,
+                        amt.kind,
+                        amt.fiscal_year,
+                        amt.amount_eur,
+                    )
+                )
+
+    assert actual_amounts == expected_amounts
+    assert mapped.amount_count == len(expected_amounts)
+
+
+def test_map_reading_rejects_unknown_column_kind_with_amounts() -> None:
+    cols = [Column(4, None, 2026, 274.0)]
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produktbudget", "120101", None, "Verwaltung"),
+        parents=[],
+        columns=cols,
+        rows={1: Row(number=1, page=1, words=["Steuern"], amounts={4: 100})},
+        pages=[1],
+    )
+    with pytest.raises(LoadError, match="unsupported kind"):
+        map_reading(Reading(tables=[table], pages=1))
+
+
+def test_parse_fetched_at_handles_dates_timestamps_and_rejects_invalid() -> None:
+    assert parse_fetched_at("2026-12-16") == datetime(2026, 12, 16, 0, 0, tzinfo=UTC)
+    assert parse_fetched_at(date(2026, 12, 16)) == datetime(2026, 12, 16, 0, 0, tzinfo=UTC)
+    assert parse_fetched_at("2026-12-16T21:47:24Z") == datetime(
+        2026, 12, 16, 21, 47, 24, tzinfo=UTC
+    )
+    assert parse_fetched_at("2026-12-16T10:00:00") == datetime(2026, 12, 16, 10, 0, 0, tzinfo=UTC)
+
+    with pytest.raises(LoadError, match="fetched_at"):
+        parse_fetched_at("not-a-date")

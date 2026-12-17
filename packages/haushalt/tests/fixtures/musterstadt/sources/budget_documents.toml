@@ -1,0 +1,8 @@
+id = "musterstadt_budget_documents"
+title = "Budget documents of Musterstadt"
+publisher = "Stadt Musterstadt"
+base = "https://example.invalid"
+address = "https://example.invalid/finanzen"
+licence = "CC-BY-4.0"
+terms = "Synthetic test fixture"
+user_agent = "malenter.de test (+https://example.invalid)"
