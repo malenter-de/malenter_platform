@@ -568,3 +568,168 @@ test("lens node with empty or null figures shows a missing-figures note instead 
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("unit page with one null plan-year figure shows other figures and not-reported instead of no-result-plan note (F1)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-f1-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(tmpApi, `v1/budget/${ars}/plans/${planYear}/lenses/${lens}.json`);
+			const lensData = JSON.parse(await readFile(lensPath, "utf8"));
+			const unitNode = lensData.nodes.find((n) => n.id === "unit-produktbudget-12101");
+			assert.ok(unitNode, `Expected unit-produktbudget-12101 in ${lens}.json`);
+			const planFig = unitNode.figures.find((f) => f.role === "plan");
+			assert.ok(planFig, `Expected plan figure on unit-produktbudget-12101 in ${lens}.json`);
+			planFig.income = null;
+
+			// Also verify a unit with truly empty figures still renders noResultPlanNote.
+			const emptyUnit = lensData.nodes.find((n) => n.id === "unit-produktbudget-90001");
+			assert.ok(emptyUnit, `Expected unit-produktbudget-90001 in ${lens}.json`);
+			emptyUnit.figures = [];
+			await writeFile(lensPath, JSON.stringify(lensData, null, 2), "utf8");
+		}
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with partial null unit figure failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, emptyRoute, notReportedText, noResultNote, expectedExpenses, expectedResult] of [
+			[
+				"de",
+				"/2026/einheit/produktbudget-12101/",
+				"/2026/einheit/produktbudget-90001/",
+				de.lensView.notReported,
+				de.unitView.noResultPlanNote,
+				`2.500.000${NBSP}€`,
+				`-2.100.000${NBSP}€`,
+			],
+			[
+				"en",
+				"/en/2026/unit/produktbudget-12101/",
+				"/en/2026/unit/produktbudget-90001/",
+				en.lensView.notReported,
+				en.unitView.noResultPlanNote,
+				"€2,500,000",
+				"-€2,100,000",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			assert.equal(
+				html.includes(noResultNote),
+				false,
+				`${locale} unit page with partial null figure must not claim there is no result plan (F1)`,
+			);
+			const figStripMatch = html.match(/<dl\b[^>]*class="fig-strip[^"]*"[^>]*>([\s\S]*?)<\/dl>/i);
+			assert.ok(figStripMatch, `${locale} unit page with partial null figure must render figures strip (F1)`);
+			assert.ok(
+				figStripMatch[1].includes(notReportedText),
+				`${locale} unit page must show "${notReportedText}" for null income (F1)`,
+			);
+			assert.ok(
+				figStripMatch[1].includes(expectedExpenses),
+				`${locale} unit page must still show non-null expenses (${expectedExpenses}) (F1)`,
+			);
+			assert.ok(
+				figStripMatch[1].includes(expectedResult),
+				`${locale} unit page must still show non-null result (${expectedResult}) (F1)`,
+			);
+
+			const emptyHtml = await readFile(routeToDistFile(emptyRoute, tmpOut), "utf8");
+			assert.ok(
+				emptyHtml.includes(noResultNote),
+				`${locale} unit page with figures:[] must still show no-result-plan note`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("lens page where parent expenses exceed sum of sub-units keeps 100% shares and states undistributed difference (F2)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-f2-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(tmpApi, `v1/budget/${ars}/plans/${planYear}/lenses/${lens}.json`);
+			const lensData = JSON.parse(await readFile(lensPath, "utf8"));
+			const byId = new Map(lensData.nodes.map((n) => [n.id, n]));
+			// Add 100,000 € of expenses directly on parent unit 11201 (not on its sub-units 11202/11203)
+			// and propagate to its ancestors so the rest of the tree remains consistent.
+			let cur = byId.get("unit-produktbudget-11201");
+			assert.ok(cur, `Expected unit-produktbudget-11201 in ${lens}.json`);
+			while (cur) {
+				const planFig = cur.figures.find((f) => f.role === "plan");
+				if (planFig && planFig.expenses !== null) {
+					planFig.expenses += 100_000;
+					if (planFig.result !== null) planFig.result -= 100_000;
+				}
+				cur = cur.parent ? byId.get(cur.parent) : null;
+			}
+			await writeFile(lensPath, JSON.stringify(lensData, null, 2), "utf8");
+		}
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with parent > children sum failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, rowsExact, nodeExact, diffExact, falseClaim] of [
+			[
+				"de",
+				"/2026/aufgabe/unit-produktbudget-11201/",
+				`1.500.000${NBSP}€`,
+				`1.600.000${NBSP}€`,
+				`100.000${NBSP}€`,
+				"die Zeilen ergeben zusammen diesen Betrag",
+			],
+			[
+				"en",
+				"/en/2026/task/unit-produktbudget-11201/",
+				"€1,500,000",
+				"€1,600,000",
+				"€100,000",
+				"the rows add up to this total",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			const shares = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)].map((m) =>
+				Number.parseFloat(m[1].replace(",", ".").replace(/[^\d.-]/g, "")),
+			);
+			assert.equal(shares.length, 2, `${locale}: expected 2 sub-unit rows`);
+			const shareSum = shares.reduce((a, b) => a + b, 0);
+			assert.ok(
+				Math.abs(shareSum - 100) <= 0.5,
+				`${locale}: sub-unit shares must sum to 100% matching the ring (got ${shareSum.toFixed(1)}%) (F2)`,
+			);
+
+			const sumMatch = html.match(/<p\b[^>]*class="rank-sum[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(sumMatch, `${locale}: missing rank-sum paragraph`);
+			const sumText = sumMatch[1].replace(/<[^>]+>/g, " ").replace(/[ \t\r\n]+/g, " ");
+			assert.equal(
+				sumText.includes(falseClaim),
+				false,
+				`${locale}: rank-sum must not falsely claim "${falseClaim}" when parent > children sum (F2)`,
+			);
+			assert.ok(sumText.includes(rowsExact), `${locale}: rank-sum must state rows sum ${rowsExact} (F2)`);
+			assert.ok(sumText.includes(nodeExact), `${locale}: rank-sum must state parent figure ${nodeExact} (F2)`);
+			assert.ok(sumText.includes(diffExact), `${locale}: rank-sum must state difference ${diffExact} (F2)`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

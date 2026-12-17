@@ -146,39 +146,36 @@ const outerPaths = $derived.by(() => {
 // Compact horizontal bars for the "Bars" option (each bar = share of the whole level).
 const barWidthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 
-// Small multiples for the "Comparison of years" option.
-const YEARS_W = 360;
-const YEARS_H = 224;
-const YEARS_TOP = 16;
-const YEARS_BASE_Y = 170;
+// Small multiples for the "Comparison of years" option: every group shares the
+// same y-scale so bar heights compare directly across segments, while HTML text
+// labels wrap cleanly beside each group's colour mark and delta.
+const YR_W = 84;
+const YR_H = 68;
+const YR_TOP = 6;
+const YR_BASE_Y = 64;
 
 const yearsLayout = $derived.by(() => {
 	const allVals = segments.flatMap((seg) => seg.yearValues.map((v) => (v.value !== null && v.value > 0 ? v.value : 0)));
 	const maxVal = Math.max(1, ...allVals);
-	const yScale = scaleLinear().domain([0, maxVal]).range([YEARS_BASE_Y, YEARS_TOP]);
-	const groupBand = scaleBand<string>()
-		.domain(segments.map((s) => s.key))
-		.range([4, YEARS_W - 4])
-		.paddingInner(0.18)
-		.paddingOuter(0.06);
+	const yScale = scaleLinear().domain([0, maxVal]).range([YR_BASE_Y, YR_TOP]);
 
 	return segments.map((seg) => {
-		const gx = groupBand(seg.key) ?? 0;
-		const gw = groupBand.bandwidth();
 		const cols = seg.yearValues;
 		const colBand = scaleBand<number>()
 			.domain(cols.map((_, idx) => idx))
-			.range([0, gw])
-			.paddingInner(0.14);
+			.range([4, YR_W - 4])
+			.paddingInner(0.18)
+			.paddingOuter(0.08);
 		const bw = Math.min(18, colBand.bandwidth());
-		const totalBarsWidth = cols.length > 0 ? cols.length * bw + (cols.length - 1) * Math.max(2, bw * 0.14) : 0;
-		const startOffset = gx + Math.max(0, (gw - totalBarsWidth) / 2);
-		const step = bw + Math.max(2, bw * 0.14);
+		const gap = Math.max(2, bw * 0.18);
+		const totalBarsWidth = cols.length > 0 ? cols.length * bw + (cols.length - 1) * gap : 0;
+		const startOffset = Math.max(4, (YR_W - totalBarsWidth) / 2);
+		const step = bw + gap;
 
 		const bars = cols.map((col, idx) => {
 			const val = col.value !== null && col.value > 0 ? col.value : 0;
 			const y = yScale(val);
-			const height = Math.max(val > 0 ? 2 : 0, YEARS_BASE_Y - y);
+			const height = Math.max(val > 0 ? 2 : 0, YR_BASE_Y - y);
 			return {
 				x: Math.round((startOffset + idx * step) * 10) / 10,
 				y: Math.round(y * 10) / 10,
@@ -191,13 +188,11 @@ const yearsLayout = $derived.by(() => {
 
 		return {
 			segment: seg,
-			centerX: Math.round((gx + gw / 2) * 10) / 10,
 			bars,
 		};
 	});
 });
 
-const usedSlots = $derived([...new Set(segments.map((s) => s.colorSlot))]);
 const radioName = $derived(`${idPrefix}-picture`);
 </script>
 
@@ -340,55 +335,53 @@ const radioName = $derived(`${idPrefix}-picture`);
 
 			<div class="pic pic-years" data-pic="years">
 				<p class="years-legend">{yearsLegend}</p>
-				<svg class="years-svg" viewBox={`0 0 ${YEARS_W} ${YEARS_H}`} aria-hidden="true" focusable="false">
-					<defs>
-						{#each usedSlots as slot (slot)}
-							<pattern
-								id={`${idPrefix}-hatch-${slot}`}
-								width="6"
-								height="6"
-								patternUnits="userSpaceOnUse"
-								patternTransform="rotate(45)"
-							>
-								<line x1="0" y1="0" x2="0" y2="6" class={`hatch-line slot-${slot}`} />
-							</pattern>
-						{/each}
-					</defs>
-
-					<line x1="0" x2={YEARS_W} y1={YEARS_BASE_Y} y2={YEARS_BASE_Y} class="years-axis" />
-
+				<div class="years-grid">
 					{#each yearsLayout as group (group.segment.key)}
-						<g
-							class={`slot-${group.segment.colorSlot}`}
+						<div
+							class={`yr-group slot-${group.segment.colorSlot}`}
 							data-seg={group.segment.key}
 							data-year-group={group.segment.key}
 						>
-							{#each group.bars as bar, idx (idx)}
-								{#if bar.role === "actual"}
-									<rect class="yr-bar yr-actual" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
-								{:else if bar.role === "previous_plan"}
-									<rect class="yr-bar yr-prev" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
-								{:else if bar.role === "plan"}
-									<rect
-										class="yr-bar yr-plan"
-										x={bar.x}
-										y={bar.y}
-										width={bar.width}
-										height={bar.height}
-										fill={`url(#${idPrefix}-hatch-${group.segment.colorSlot})`}
-									/>
-								{:else}
-									<rect class="yr-bar yr-planning" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
-								{/if}
-							{/each}
-
-							<rect class="yr-swatch" x={group.centerX - 6} y={YEARS_BASE_Y + 8} width="12" height="12" rx="2" />
-							<text class="yr-lbl tnum" x={group.centerX} y={YEARS_BASE_Y + 38} text-anchor="middle">
-								{group.segment.deltaLabel ?? group.segment.shareDirectLabel}
-							</text>
-						</g>
+							<svg class="yr-svg" viewBox={`0 0 ${YR_W} ${YR_H}`} aria-hidden="true" focusable="false">
+								<defs>
+									<pattern
+										id={`${idPrefix}-hatch-${group.segment.key}`}
+										width="6"
+										height="6"
+										patternUnits="userSpaceOnUse"
+										patternTransform="rotate(45)"
+									>
+										<line x1="0" y1="0" x2="0" y2="6" class={`hatch-line slot-${group.segment.colorSlot}`} />
+									</pattern>
+								</defs>
+								<line x1="2" x2={YR_W - 2} y1={YR_BASE_Y} y2={YR_BASE_Y} class="years-axis" />
+								{#each group.bars as bar, idx (idx)}
+									{#if bar.role === "actual"}
+										<rect class="yr-bar yr-actual" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
+									{:else if bar.role === "previous_plan"}
+										<rect class="yr-bar yr-prev" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
+									{:else if bar.role === "plan"}
+										<rect
+											class="yr-bar yr-plan"
+											x={bar.x}
+											y={bar.y}
+											width={bar.width}
+											height={bar.height}
+											fill={`url(#${idPrefix}-hatch-${group.segment.key})`}
+										/>
+									{:else}
+										<rect class="yr-bar yr-planning" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
+									{/if}
+								{/each}
+							</svg>
+							<span class="yr-head">
+								<span class="pb-mark" aria-hidden="true"></span>
+								<span class="yr-name" lang={group.segment.labelLang}>{group.segment.label}</span>
+							</span>
+							<span class="yr-delta tnum">{group.segment.deltaLabel ?? group.segment.shareDirectLabel}</span>
+						</div>
 					{/each}
-				</svg>
+				</div>
 			</div>
 		</div>
 
@@ -679,10 +672,49 @@ const radioName = $derived(`${idPrefix}-picture`);
 	color: var(--muted);
 }
 
-.years-svg {
+.years-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+	gap: 0.75rem 0.65rem;
+}
+
+.yr-group {
+	display: grid;
+	align-content: start;
+	gap: 0.3rem;
+	padding: 0.5rem 0.55rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--arbo-hairline);
+	background: var(--surface);
+}
+
+.yr-svg {
 	display: block;
 	width: 100%;
 	height: auto;
+}
+
+.yr-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.35rem;
+}
+
+.yr-head .pb-mark {
+	margin-top: 0.2rem;
+}
+
+.yr-name {
+	font-size: 0.78rem;
+	line-height: 1.3;
+	font-weight: 560;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+
+.yr-delta {
+	font-size: 0.78rem;
+	color: var(--muted);
 }
 
 .years-axis {
@@ -713,8 +745,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-1,
 .ring-hl.slot-1,
 .slot-1 .pb-fill,
-.slot-1 .yr-actual,
-.slot-1 .yr-swatch {
+.slot-1 .yr-actual {
 	fill: var(--arbo-chart-1);
 }
 .slot-1 .pb-mark {
@@ -730,8 +761,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-2,
 .ring-hl.slot-2,
 .slot-2 .pb-fill,
-.slot-2 .yr-actual,
-.slot-2 .yr-swatch {
+.slot-2 .yr-actual {
 	fill: var(--arbo-chart-2);
 }
 .slot-2 .pb-mark {
@@ -747,8 +777,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-3,
 .ring-hl.slot-3,
 .slot-3 .pb-fill,
-.slot-3 .yr-actual,
-.slot-3 .yr-swatch {
+.slot-3 .yr-actual {
 	fill: var(--arbo-chart-3);
 }
 .slot-3 .pb-mark {
@@ -764,8 +793,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-4,
 .ring-hl.slot-4,
 .slot-4 .pb-fill,
-.slot-4 .yr-actual,
-.slot-4 .yr-swatch {
+.slot-4 .yr-actual {
 	fill: var(--arbo-chart-4);
 }
 .slot-4 .pb-mark {
@@ -781,8 +809,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-5,
 .ring-hl.slot-5,
 .slot-5 .pb-fill,
-.slot-5 .yr-actual,
-.slot-5 .yr-swatch {
+.slot-5 .yr-actual {
 	fill: var(--arbo-chart-5);
 }
 .slot-5 .pb-mark {
@@ -798,8 +825,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-6,
 .ring-hl.slot-6,
 .slot-6 .pb-fill,
-.slot-6 .yr-actual,
-.slot-6 .yr-swatch {
+.slot-6 .yr-actual {
 	fill: var(--arbo-chart-6);
 }
 .slot-6 .pb-mark {
@@ -815,8 +841,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-7,
 .ring-hl.slot-7,
 .slot-7 .pb-fill,
-.slot-7 .yr-actual,
-.slot-7 .yr-swatch {
+.slot-7 .yr-actual {
 	fill: var(--arbo-chart-7);
 }
 .slot-7 .pb-mark {
@@ -832,8 +857,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-8,
 .ring-hl.slot-8,
 .slot-8 .pb-fill,
-.slot-8 .yr-actual,
-.slot-8 .yr-swatch {
+.slot-8 .yr-actual {
 	fill: var(--arbo-chart-8);
 }
 .slot-8 .pb-mark {
@@ -849,8 +873,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 .ring-seg.slot-other,
 .ring-hl.slot-other,
 .slot-other .pb-fill,
-.slot-other .yr-actual,
-.slot-other .yr-swatch {
+.slot-other .yr-actual {
 	fill: var(--arbo-chart-other);
 }
 .slot-other .pb-mark {
@@ -861,12 +884,6 @@ const radioName = $derived(`${idPrefix}-picture`);
 .slot-other .yr-plan,
 .slot-other .yr-planning {
 	stroke: var(--arbo-chart-other);
-}
-
-.yr-lbl {
-	fill: var(--ink);
-	font-size: 13px;
-	font-family: var(--body);
 }
 
 .explorer-list {

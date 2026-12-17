@@ -237,15 +237,9 @@ export function prepareLevelExplorer(
 	const nodeExpenses = getPlannedExpenses(node);
 	const isRoot = node.kind === "root";
 
-	const grouped = groupLevelChildren(
-		children,
-		index,
-		locale,
-		planYear,
-		lens,
-		t.explorer.otherSegment,
-		nodeExpenses > 0 ? nodeExpenses : undefined,
-	);
+	// Normalize row and segment shares to the sum of listed children so the
+	// printed percentages always add up to 100% and match the ring arcs.
+	const grouped = groupLevelChildren(children, index, locale, planYear, lens, t.explorer.otherSegment);
 	const otherCount = Math.max(0, grouped.rows.length - MAX_INDIVIDUAL_SEGMENTS);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
@@ -349,6 +343,15 @@ export function prepareLevelExplorer(
 	const levelTotal = grouped.totalExpenses;
 	const exactAmount = formatEuroExact(levelTotal, locale);
 	const shortAmount = formatEuroShort(levelTotal, locale);
+	const diff = nodeExpenses - levelTotal;
+	const sumSummaryDetail =
+		nodeExpenses > 0 && diff !== 0
+			? fill(diff > 0 ? t.explorer.sumDetailUndistributed : t.explorer.sumDetailMismatch, {
+					rowsExact: exactAmount,
+					nodeExact: formatEuroExact(nodeExpenses, locale),
+					diffExact: formatEuroExact(Math.abs(diff), locale),
+				})
+			: fill(t.explorer.sumDetail, { exactAmount });
 
 	return {
 		rows,
@@ -362,6 +365,6 @@ export function prepareLevelExplorer(
 		yearsLegend,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
-		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
+		sumSummaryDetail,
 	};
 }
