@@ -275,8 +275,8 @@ class ContractValidator:
         """Validate ``payload`` against the 200 JSON schema of ``operation_id``.
 
         Args:
-            operation_id: OpenAPI ``operationId`` (for example ``"getPlan"``).
-            address: Logical API path (for example ``"/v1/budget/999990000000/plans/2026"``).
+            operation_id: OpenAPI ``operationId`` (for example ``"getItem"``).
+            address: Logical API path (for example ``"/v1/items/999990000000"``).
             payload: Plain JSON-compatible mapping to validate.
 
         Raises:
@@ -439,7 +439,7 @@ def write_frozen_answers(
         out_dir: Output root directory (files land at ``<out_dir>/<address>.json``).
         validator: Loaded :class:`ContractValidator`.
         prune_subdir: Optional subdirectory under ``out_dir`` (for example
-            ``Path("v1/budget")``) from which stale ``*.json`` files and empty
+            ``Path("v1/items")``) from which stale ``*.json`` files and empty
             subdirectories are removed after writing.
 
     Returns:
