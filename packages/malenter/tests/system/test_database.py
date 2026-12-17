@@ -507,17 +507,21 @@ def test_malenter_api_role_privileges(
     assert published_tables
 
     with psycopg.connect(database_url) as conn:
-        for schema in ("core", "haushalt", "intake"):
-            row = conn.execute(
-                "SELECT has_schema_privilege('malenter_api', %s, 'USAGE')", (schema,)
-            ).fetchone()
-            assert row is not None and row[0] is False, (
-                f"malenter_api must not have USAGE on {schema}"
-            )
-        pub_priv = conn.execute(
-            "SELECT has_schema_privilege('malenter_api', 'published', 'USAGE')"
-        ).fetchone()
-        assert pub_priv is not None and pub_priv[0] is True
+        usable_schemas = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT nspname::text
+                FROM pg_namespace
+                WHERE has_schema_privilege('malenter_api', oid, 'USAGE')
+                  AND nspname NOT IN ('pg_catalog', 'information_schema')
+                  AND left(nspname, 3) <> 'pg_'
+                """
+            ).fetchall()
+        }
+        assert usable_schemas == {"published"}, (
+            f"malenter_api must have USAGE only on published, got {sorted(usable_schemas)}"
+        )
 
         conn.execute("SET ROLE malenter_api")
         for table in published_tables:
@@ -526,6 +530,9 @@ def test_malenter_api_role_privileges(
                 sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(schema_name, table_name))
             ).fetchone()
             assert row == (0,)
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("CREATE TEMP TABLE _api_probe (x integer)")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM haushalt.amount")

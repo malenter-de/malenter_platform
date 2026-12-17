@@ -222,3 +222,18 @@ def test_sql_literals_have_no_trailing_commas_before_closing_paren() -> None:
             assert not trailing_comma.search(cleaned), (
                 f"{db_test_path.name}:{node.lineno} execute() SQL contains a trailing comma before ')'"
             )
+
+
+@pytest.mark.unit
+def test_initial_revision_revokes_public_rights_across_non_system_schemas_and_temp() -> None:
+    """``malenter_api`` must not inherit USAGE on ``public``/PostGIS schemas or TEMP rights."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    assert "FROM pg_namespace" in upgrade_sql
+    assert "REVOKE TEMPORARY ON DATABASE" in upgrade_sql
+    assert "GRANT USAGE ON SCHEMA public TO malenter_loader" in upgrade_sql
+    assert "GRANT USAGE ON SCHEMA public TO malenter_release" in upgrade_sql
+    assert "GRANT USAGE ON SCHEMA public TO malenter_api" not in upgrade_sql
