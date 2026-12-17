@@ -1,0 +1,641 @@
+"""Unit tests for ``haushalt.answers`` on in-memory rows (no database)."""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from haushalt.answers import (
+    AmountRow,
+    ProblemError,
+    PublishedRelease,
+    UnitRow,
+    column_role,
+    get_budget,
+    get_lens,
+    get_plan,
+    get_unit,
+    list_budgets,
+    list_documents,
+    load_product_areas,
+    load_release,
+)
+from haushalt.freeze import load_contract_validator
+
+pytestmark = pytest.mark.unit
+
+NODE_ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def _assert_tree_invariants(nodes: list[dict[str, Any]], plan_year: int) -> None:
+    """Assert root-first, parents-before-children, unique valid ids, and child sums."""
+    assert nodes, "Lens tree must contain at least the root node"
+    assert nodes[0]["id"] == "root"
+    assert nodes[0]["parent"] is None
+    assert nodes[0]["kind"] == "root"
+
+    seen_ids: set[str] = set()
+    index_by_id: dict[str, int] = {}
+    children_by_parent: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    for idx, node in enumerate(nodes):
+        node_id = node["id"]
+        assert NODE_ID_PATTERN.fullmatch(node_id), f"Invalid node id {node_id!r}"
+        assert node_id not in seen_ids, f"Duplicate node id {node_id!r}"
+        seen_ids.add(node_id)
+        index_by_id[node_id] = idx
+        parent_id = node["parent"]
+        if parent_id is not None:
+            assert parent_id in index_by_id, f"Parent {parent_id!r} must appear before {node_id!r}"
+            children_by_parent[parent_id].append(node)
+
+    # Every sibling list is ordered by plan-year expenses descending, then label.
+    for parent_id, children in children_by_parent.items():
+        keys = []
+        for child in children:
+            plan_exp = next(
+                (
+                    entry["expenses"]
+                    for entry in child["figures"]
+                    if entry["role"] == "plan" and entry["fiscal_year"] == plan_year
+                ),
+                None,
+            )
+            keys.append(
+                (1, 0, child["label"].casefold())
+                if plan_exp is None
+                else (0, -plan_exp, child["label"].casefold())
+            )
+        assert keys == sorted(keys), f"Siblings of {parent_id!r} out of order"
+
+    # Every node with children has figures equal to the sum of its children's figures.
+    nodes_by_id = {node["id"]: node for node in nodes}
+    for parent_id, children in children_by_parent.items():
+        parent_figures = nodes_by_id[parent_id]["figures"]
+        child_maps = [
+            {(f["fiscal_year"], f["role"]): f for f in child["figures"]}
+            for child in children
+            if child["figures"]
+        ]
+        for entry in parent_figures:
+            key = (entry["fiscal_year"], entry["role"])
+            for field in ("income", "expenses", "result"):
+                expected = sum(
+                    child_map[key][field]
+                    for child_map in child_maps
+                    if key in child_map and child_map[key][field] is not None
+                )
+                assert entry[field] == expected, (
+                    f"Node {parent_id!r} {key} {field}={entry[field]} != sum(children)={expected}"
+                )
+
+
+def test_column_role_mapping() -> None:
+    assert column_role("result", 2024, 2026) == "actual"
+    assert column_role("plan", 2025, 2026) == "previous_plan"
+    assert column_role("plan", 2026, 2026) == "plan"
+    assert column_role("plan", 2027, 2026) == "planning"
+    assert column_role("commitment", None, 2026) == "commitment"
+
+    with pytest.raises(ValueError, match="fiscal_year"):
+        column_role("plan", None, 2026)
+    with pytest.raises(ValueError, match="Unsupported"):
+        column_role("other", 2026, 2026)
+
+
+def test_list_budgets_get_budget_and_list_documents(sample_release: PublishedRelease) -> None:
+    ars = sample_release.release.ars
+
+    budgets = list_budgets(sample_release)
+    assert budgets["release"]["label"] == "2026-12-17.1"
+    assert budgets["release"]["licence"] == "CC-BY-4.0"
+    assert budgets["budgets"] == [
+        {"area": {"ars": ars, "name": "Musterstadt"}, "plan_years": [2026, 2025]}
+    ]
+
+    budget = get_budget(sample_release, ars)
+    assert [plan["plan_year"] for plan in budget["plans"]] == [2026, 2025]
+    assert budget["plans"][0]["units"] == 9
+    assert budget["plans"][1]["units"] == 1
+
+    docs = list_documents(sample_release, ars)
+    assert [doc["plan_year"] for doc in docs["documents"]] == [2026, 2025]
+    assert docs["documents"][0]["held_back"] == 1
+
+
+def test_plan_totals_and_figures_rules(sample_release: PublishedRelease) -> None:
+    ars = sample_release.release.ars
+    plan = get_plan(sample_release, ars, 2026)
+
+    assert plan["units"] == 9
+    assert plan["lenses"] == ["task", "department"]
+    assert [(col["column"], col["role"], col["fiscal_year"]) for col in plan["columns"]] == [
+        (1, "actual", 2024),
+        (2, "previous_plan", 2025),
+        (3, "plan", 2026),
+        (4, "planning", 2027),
+    ]
+    # Sum of the 5 leaves only (budgetgruppe-500 has its own result table above leaf 55101
+    # and must not be double-counted; extra item on row 26 of 11110 must not overwrite row 26).
+    assert plan["totals"] == [
+        {"fiscal_year": 2024, "role": "actual", "income": 1390, "expenses": 1050, "result": 340},
+        {
+            "fiscal_year": 2025,
+            "role": "previous_plan",
+            "income": 1470,
+            "expenses": 1120,
+            "result": 350,
+        },
+        {"fiscal_year": 2026, "role": "plan", "income": 1550, "expenses": 1670, "result": -120},
+        {
+            "fiscal_year": 2027,
+            "role": "planning",
+            "income": 1630,
+            "expenses": 1730,
+            "result": -100,
+        },
+    ]
+
+
+def test_department_lens_structure_ordering_and_sums(sample_release: PublishedRelease) -> None:
+    ars = sample_release.release.ars
+    tree = get_lens(sample_release, ars, 2026, "department")
+    nodes = tree["nodes"]
+
+    _assert_tree_invariants(nodes, plan_year=2026)
+
+    # Top-level units ordered by 2026 expenses: 100 (950), 500 (600), 900 (120).
+    top_children = [n["id"] for n in nodes if n["parent"] == "root"]
+    assert top_children == ["budgetgruppe-100", "budgetgruppe-500", "sonderbudget-900"]
+
+    # Inside budgetgruppe-100 (no result table): produktgruppe-111 (800) before 12101 (150).
+    bg100_children = [n["id"] for n in nodes if n["parent"] == "budgetgruppe-100"]
+    assert bg100_children == ["produktgruppe-111", "produktbudget-12101"]
+
+    # Inside produktgruppe-111 (no result table): 11120 (500) before 11110 (300).
+    pg111_children = [n["id"] for n in nodes if n["parent"] == "produktgruppe-111"]
+    assert pg111_children == ["produktbudget-11120", "produktbudget-11110"]
+
+    # Financial-only unit has empty figures and appears after siblings with result figures.
+    by_id = {node["id"]: node for node in nodes}
+    assert by_id["finanz-55199"]["figures"] == []
+    assert [n["id"] for n in nodes if n["parent"] == "budgetgruppe-500"] == [
+        "produktbudget-55101",
+        "finanz-55199",
+    ]
+    # Parent without result table sums its descendant leaves.
+    assert by_id["budgetgruppe-100"]["figures"][2] == {
+        "fiscal_year": 2026,
+        "role": "plan",
+        "income": 400,
+        "expenses": 950,
+        "result": -550,
+    }
+
+
+def test_task_lens_areas_groups_unassigned_labels_and_sums(
+    sample_release: PublishedRelease,
+) -> None:
+    ars = sample_release.release.ars
+    plan = get_plan(sample_release, ars, 2026)
+
+    # Default empty product_areas.toml -> fallback "Produktbereich <digit>".
+    tree = get_lens(sample_release, ars, 2026, "task")
+    nodes = tree["nodes"]
+    _assert_tree_invariants(nodes, plan_year=2026)
+
+    by_id = {node["id"]: node for node in nodes}
+    assert by_id["root"]["figures"] == plan["totals"]
+
+    # Only leaves appear as unit nodes (5 leaves, not container units or financial-only unit).
+    unit_nodes = [node for node in nodes if node["kind"] == "unit"]
+    assert {node["id"] for node in unit_nodes} == {
+        "produktbudget-11110",
+        "produktbudget-11120",
+        "produktbudget-12101",
+        "produktbudget-55101",
+        "sonderbudget-900",
+    }
+
+    # Top level under root: area-1 (950), area-5 (600), unassigned (120).
+    assert [n["id"] for n in nodes if n["parent"] == "root"] == [
+        "area-1",
+        "area-5",
+        "unassigned",
+    ]
+    assert by_id["area-1"]["label"] == "Produktbereich 1"
+    assert by_id["area-1"]["code"] == "1"
+    assert by_id["area-5"]["label"] == "Produktbereich 5"
+    assert by_id["area-5"]["code"] == "5"
+    assert by_id["unassigned"]["kind"] == "unassigned"
+    assert by_id["unassigned"]["code"] is None
+
+    # Group 1.1.1 inherits the single matching unit's name ("Innere Verwaltung"),
+    # holds two leaves ordered by 2026 expenses descending (11120: 500, 11110: 300).
+    assert by_id["group-1-1-1"]["label"] == "Innere Verwaltung"
+    assert by_id["group-1-1-1"]["code"] == "1.1.1"
+    assert [n["id"] for n in nodes if n["parent"] == "group-1-1-1"] == [
+        "produktbudget-11120",
+        "produktbudget-11110",
+    ]
+    # Group 1.2.1 has no unit with exact code "1.2.1" -> fallback "Produktgruppe 1.2.1".
+    assert by_id["group-1-2-1"]["label"] == "Produktgruppe 1.2.1"
+    # Leaf without code hangs below unassigned.
+    assert [n["id"] for n in nodes if n["parent"] == "unassigned"] == ["sonderbudget-900"]
+
+    # Custom product_areas table overrides matching digits while keeping fallback for others.
+    labelled = get_lens(sample_release, ars, 2026, "task", product_areas={"1": "Innere Verwaltung"})
+    labelled_by_id = {node["id"]: node for node in labelled["nodes"]}
+    assert labelled_by_id["area-1"]["label"] == "Innere Verwaltung"
+    assert labelled_by_id["area-5"]["label"] == "Produktbereich 5"
+
+
+def test_task_lens_ambiguous_group_code_falls_back(sample_release: PublishedRelease) -> None:
+    """When two units share a group code with different names, fall back to Produktgruppe <code>."""
+    extra_unit = UnitRow(
+        plan_year=2026,
+        slug="produktgruppe-111-alt",
+        level="Produktgruppe",
+        key="111-alt",
+        code="1.1.1",
+        name="Andere Bezeichnung",
+        parent_slug="budgetgruppe-100",
+    )
+    ambiguous = replace(sample_release, units=(*sample_release.units, extra_unit))
+    tree = get_lens(ambiguous, ambiguous.release.ars, 2026, "task")
+    by_id = {node["id"]: node for node in tree["nodes"]}
+    assert by_id["group-1-1-1"]["label"] == "Produktgruppe 1.1.1"
+
+
+def test_get_unit_trails_children_and_tables(sample_release: PublishedRelease) -> None:
+    ars = sample_release.release.ars
+
+    # Coded leaf: full task trail (root -> area -> group -> unit) and department trail.
+    leaf = get_unit(sample_release, ars, 2026, "produktbudget-11110")
+    assert [node["id"] for node in leaf["trails"]["task"]] == [
+        "root",
+        "area-1",
+        "group-1-1-1",
+        "produktbudget-11110",
+    ]
+    assert [node["id"] for node in leaf["trails"]["department"]] == [
+        "root",
+        "budgetgruppe-100",
+        "produktgruppe-111",
+        "produktbudget-11110",
+    ]
+    assert leaf["children"] == []
+
+    # Tables: result part 1 (summary), result part 2 (detailed), financial part 1 (with VE + null).
+    assert [(t["statement"], t["part"], t["detailed"], t["check"]) for t in leaf["tables"]] == [
+        ("result", 1, False, "exact"),
+        ("result", 2, True, "exact"),
+        ("financial", 1, False, "rounding"),
+    ]
+    fin_table = leaf["tables"][2]
+    assert [
+        (c["column"], c["kind"], c["role"], c["fiscal_year"]) for c in fin_table["columns"]
+    ] == [
+        (3, "plan", "plan", 2026),
+        (5, "commitment", "commitment", None),
+    ]
+    # Row 1 has no commitment amount -> null in the commitment column.
+    assert fin_table["lines"][0]["amounts"] == [120, None]
+    assert fin_table["lines"][1]["amounts"] == [-180, 5000]
+
+    # Result part 1 extra item has null for blank cells in columns 1, 2, 4.
+    extra_line = leaf["tables"][0]["lines"][-1]
+    assert extra_line["item"] == "3161000"
+    assert extra_line["breakdown"] is False
+    assert extra_line["amounts"] == [None, None, 9999, None]
+
+    # Unassigned leaf: task trail is root -> unassigned -> unit.
+    unassigned = get_unit(sample_release, ars, 2026, "sonderbudget-900")
+    assert [node["id"] for node in unassigned["trails"]["task"]] == [
+        "root",
+        "unassigned",
+        "sonderbudget-900",
+    ]
+
+    # Non-leaf container unit: task trail is root -> unit; children ordered by 2026 expenses.
+    container = get_unit(sample_release, ars, 2026, "budgetgruppe-100")
+    assert [node["id"] for node in container["trails"]["task"]] == ["root", "budgetgruppe-100"]
+    assert [child["slug"] for child in container["children"]] == [
+        "produktgruppe-111",
+        "produktbudget-12101",
+    ]
+    assert container["tables"] == []
+
+    # Financial-only unit (not a leaf): task trail is root -> unit.
+    fin_only = get_unit(sample_release, ars, 2026, "finanz-55199")
+    assert [node["id"] for node in fin_only["trails"]["task"]] == ["root", "finanz-55199"]
+
+
+def test_problem_errors_carry_code_allowed_and_validate(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    ars = sample_release.release.ars
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    with pytest.raises(ProblemError) as area_err:
+        get_budget(sample_release, "000000000000")
+    assert area_err.value.code == "unknown_area"
+    assert area_err.value.status == 404
+    assert area_err.value.allowed == (ars,)
+    validator.validate_component("Problem", "/v1/budget/000000000000", area_err.value.to_dict())
+
+    with pytest.raises(ProblemError) as year_err:
+        get_plan(sample_release, ars, 2019)
+    assert year_err.value.code == "unknown_plan_year"
+    assert year_err.value.allowed == ("2026", "2025")
+    validator.validate_component(
+        "Problem", f"/v1/budget/{ars}/plans/2019", year_err.value.to_dict()
+    )
+
+    with pytest.raises(ProblemError) as lens_err:
+        get_lens(sample_release, ars, 2026, "other")
+    assert lens_err.value.code == "unknown_lens"
+    assert lens_err.value.allowed == ("task", "department")
+    validator.validate_component(
+        "Problem", f"/v1/budget/{ars}/plans/2026/lenses/other", lens_err.value.to_dict()
+    )
+
+    with pytest.raises(ProblemError) as unit_err:
+        get_unit(sample_release, ars, 2026, "does-not-exist")
+    assert unit_err.value.code == "unknown_unit"
+    assert "produktbudget-11110" in unit_err.value.allowed
+    validator.validate_component(
+        "Problem",
+        f"/v1/budget/{ars}/plans/2026/units/does-not-exist",
+        unit_err.value.to_dict(),
+    )
+
+
+def test_load_product_areas_ships_empty_and_reads_tables(tmp_path: Path) -> None:
+    assert load_product_areas() == {}
+
+    sectioned = tmp_path / "sectioned.toml"
+    sectioned.write_text('[areas]\n"1" = "Innere Verwaltung"\n', encoding="utf-8")
+    assert load_product_areas(sectioned) == {"1": "Innere Verwaltung"}
+
+    flat = tmp_path / "flat.toml"
+    flat.write_text('"5" = "Gestaltung der Umwelt"\n', encoding="utf-8")
+    assert load_product_areas(flat) == {"5": "Gestaltung der Umwelt"}
+
+
+def test_task_lens_omits_unassigned_when_every_leaf_has_a_code(
+    sample_release: PublishedRelease,
+) -> None:
+    tree = get_lens(sample_release, sample_release.release.ars, 2025, "task")
+    _assert_tree_invariants(tree["nodes"], plan_year=2025)
+    assert all(node["kind"] != "unassigned" for node in tree["nodes"])
+
+
+def test_sibling_tie_break_by_label_and_result_commitment_column_exclusion(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    ars = sample_release.release.ars
+    # Add a commitment column on a result table and a second 2025 leaf with equal expenses (200)
+    # whose label ("Abfallwirtschaft") sorts before "Steuerung".
+    extra_unit = UnitRow(
+        plan_year=2025,
+        slug="produktbudget-11105",
+        level="Produktbudget",
+        key="11105",
+        code="1.1.1.05",
+        name="Abfallwirtschaft",
+        parent_slug=None,
+    )
+    extra_amounts = [
+        AmountRow(
+            ars=ars,
+            plan_year=2025,
+            statement="result",
+            unit_slug="produktbudget-11105",
+            part=1,
+            position=3,
+            row_no=26,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Jahresergebnis",
+            column_no=3,
+            kind="plan",
+            fiscal_year=2025,
+            amount_eur=-100,
+            check_status="exact",
+            document_sha256="b" * 64,
+            page=3,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2025,
+            statement="result",
+            unit_slug="produktbudget-11105",
+            part=1,
+            position=1,
+            row_no=10,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Summe der Ertraege",
+            column_no=3,
+            kind="plan",
+            fiscal_year=2025,
+            amount_eur=100,
+            check_status="exact",
+            document_sha256="b" * 64,
+            page=3,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2025,
+            statement="result",
+            unit_slug="produktbudget-11105",
+            part=1,
+            position=2,
+            row_no=18,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Summe der Aufwendungen",
+            column_no=3,
+            kind="plan",
+            fiscal_year=2025,
+            amount_eur=200,
+            check_status="exact",
+            document_sha256="b" * 64,
+            page=3,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2025,
+            statement="result",
+            unit_slug="produktbudget-11105",
+            part=1,
+            position=2,
+            row_no=18,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Summe der Aufwendungen",
+            column_no=5,
+            kind="commitment",
+            fiscal_year=None,
+            amount_eur=500,
+            check_status="exact",
+            document_sha256="b" * 64,
+            page=3,
+        ),
+    ]
+    extended = replace(
+        sample_release,
+        units=(*sample_release.units, extra_unit),
+        amounts=(*sample_release.amounts, *extra_amounts),
+    )
+
+    plan = get_plan(extended, ars, 2025)
+    # Commitment column is in Plan.columns, excluded from ResultFigures totals.
+    assert any(
+        col["role"] == "commitment" and col["fiscal_year"] is None for col in plan["columns"]
+    )
+    assert all(fig["role"] != "commitment" for fig in plan["totals"])
+
+    # Siblings with equal 2025 expenses (200) sort by label: Abfallwirtschaft before Steuerung.
+    dept = get_lens(extended, ars, 2025, "department")
+    assert [n["id"] for n in dept["nodes"] if n["parent"] == "root"] == [
+        "produktbudget-11105",
+        "produktbudget-11110",
+    ]
+
+    # Lines of produktbudget-11105 are sorted by position (1, 2, 3) despite out-of-order input.
+    unit_detail = get_unit(extended, ars, 2025, "produktbudget-11105")
+    assert [line["row"] for line in unit_detail["tables"][0]["lines"]] == [10, 18, 26]
+    assert unit_detail["tables"][0]["lines"][0]["amounts"] == [100, None]
+    assert unit_detail["tables"][0]["lines"][1]["amounts"] == [200, 500]
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getPlan", f"/v1/budget/{ars}/plans/2025", plan)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2025/lenses/department", dept)
+    validator.validate(
+        "getUnit", f"/v1/budget/{ars}/plans/2025/units/produktbudget-11105", unit_detail
+    )
+
+
+def test_load_release_queries_only_published_and_raises_unknown_release(
+    sample_release: PublishedRelease,
+) -> None:
+    """Verify ``load_release`` queries only ``published.*`` tables and handles missing labels."""
+    executed_sql: list[str] = []
+
+    class FakeCursor:
+        def __init__(self, responses: list[Any]) -> None:
+            self._responses = list(responses)
+            self._current: Any = None
+
+        def __enter__(self) -> FakeCursor:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> FakeCursor:
+            executed_sql.append(query)
+            self._current = self._responses.pop(0)
+            return self
+
+        def fetchone(self) -> Any:
+            return self._current
+
+        def fetchall(self) -> Any:
+            return self._current
+
+    class FakeConnection:
+        def __init__(self, responses: list[Any]) -> None:
+            self._responses = responses
+
+        def cursor(self) -> FakeCursor:
+            return FakeCursor(self._responses)
+
+    rel = sample_release.release
+    conn_ok: Any = FakeConnection(
+        [
+            (
+                rel.release_id,
+                rel.dataset_id,
+                rel.label,
+                rel.released_at,
+                rel.licence,
+                f"{rel.ars}   ",  # padded char(12)
+                rel.area_name,
+                rel.note,
+            ),
+            [
+                (
+                    d.plan_year,
+                    d.kind,
+                    d.title,
+                    d.official_url,
+                    d.sha256,
+                    d.pages,
+                    d.fetched_at,
+                    d.tables,
+                    d.held_back,
+                )
+                for d in sample_release.documents
+            ],
+            [
+                (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+                for u in sample_release.units
+            ],
+            [
+                (
+                    a.ars,
+                    a.plan_year,
+                    a.statement,
+                    a.unit_slug,
+                    a.part,
+                    a.position,
+                    a.row_no,
+                    a.item_no,
+                    a.breakdown,
+                    a.is_total,
+                    list(a.account_groups),
+                    a.label,
+                    a.column_no,
+                    a.kind,
+                    a.fiscal_year,
+                    a.amount_eur,
+                    a.check_status,
+                    a.document_sha256,
+                    a.page,
+                )
+                for a in sample_release.amounts
+            ],
+        ]
+    )
+    loaded = load_release(conn_ok, release="latest")
+    assert loaded == sample_release
+    assert len(executed_sql) == 4
+    for query in executed_sql:
+        assert "FROM published." in query
+        assert "core." not in query
+        assert "haushalt." not in query
+
+    # Missing release label raises ProblemError with available labels.
+    conn_missing: Any = FakeConnection([None, [("2026-12-17.1",), ("2026-12-10.1",)]])
+    with pytest.raises(ProblemError) as err:
+        load_release(conn_missing, release="2099-01-01.1")
+    assert err.value.code == "unknown_release"
+    assert err.value.allowed == ("2026-12-17.1", "2026-12-10.1")
