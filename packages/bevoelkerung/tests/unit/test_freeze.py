@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -21,7 +22,8 @@ from bevoelkerung.freeze import (
     freeze_release,
     load_contract_validator,
 )
-from bevoelkerung.release import SourceInfo, write_release_files
+from bevoelkerung.instance import load_instance
+from bevoelkerung.release import SourceInfo, release, write_release_files
 from malenter.freeze import ContractValidationError, ReleaseRow
 
 pytestmark = pytest.mark.unit
@@ -595,3 +597,196 @@ def test_freeze_rejects_substring_spoofed_manifest_source_against_license_txt(
     manifest_path.write_text(json.dumps(spoofed_lic, indent=2) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"LICENSE\.txt"):
         freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+
+
+def test_release_to_freeze_roundtrip_handles_multiline_project_name_and_padded_source(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """Multiline ``[project].name`` and whitespace-padded ``core.source`` fields round-trip cleanly (L2)."""
+    sample = _sample_release()
+    rel = sample.release
+
+    # Case 1: multiline [project].name in LICENSE.txt.
+    multi_dir = write_release_files(
+        tmp_path / "multiline",
+        label=rel.label,
+        released_at=rel.released_at if isinstance(rel.released_at, datetime) else datetime.now(UTC),
+        licence=rel.licence,
+        ars=rel.ars,
+        area_name=rel.area_name,
+        source=SAMPLE_SOURCE,
+        note=rel.note,
+        population_rows=[
+            (
+                r.ars,
+                r.area_name,
+                r.reference_date,
+                r.residents,
+                r.male,
+                r.female,
+                r.basis,
+                r.official_url,
+                r.sha256,
+            )
+            for r in sample.rows
+        ],
+        project_name="Musterstadt\nOpen Data",
+    )
+
+    class _FreezeCur:
+        def __init__(self, target_rel: ReleaseRow, rows: tuple[PopulationRow, ...]) -> None:
+            self._rel = target_rel
+            self._rows = rows
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FreezeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FreezeCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._one = (
+                    self._rel.release_id,
+                    self._rel.dataset_id,
+                    self._rel.label,
+                    self._rel.released_at,
+                    self._rel.licence,
+                    self._rel.ars,
+                    self._rel.area_name,
+                    self._rel.note,
+                )
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [
+                    (
+                        r.ars,
+                        r.area_name,
+                        r.reference_date,
+                        r.residents,
+                        r.male,
+                        r.female,
+                        r.basis,
+                        r.official_url,
+                        r.sha256,
+                    )
+                    for r in self._rows
+                ]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FreezeConn:
+        def __init__(self, target_rel: ReleaseRow, rows: tuple[PopulationRow, ...]) -> None:
+            self._rel = target_rel
+            self._rows = rows
+
+        def cursor(self) -> _FreezeCur:
+            return _FreezeCur(self._rel, self._rows)
+
+    written_multi = freeze_release(
+        _FreezeConn(rel, sample.rows),  # type: ignore[arg-type]
+        multi_dir / "api",
+        release=rel.label,
+        spec_path=OPENAPI_SPEC,
+    )
+    assert len(written_multi) == 2
+
+    # Case 2: core.source fields with surrounding whitespace released via release() and then frozen.
+    instance = load_instance(musterstadt_dir)
+    padded_loaded = [
+        (
+            r.ars,
+            r.area_name,
+            r.reference_date,
+            r.residents,
+            r.male,
+            r.female,
+            r.basis,
+            r.official_url,
+            r.sha256,
+            "musterland_population",
+            f"  {SAMPLE_SOURCE.title}  ",
+            f" {SAMPLE_SOURCE.publisher} ",
+            f" {SAMPLE_SOURCE.address} ",
+            f" {SAMPLE_SOURCE.licence} ",
+        )
+        for r in sample.rows
+    ]
+
+    class _ReleaseCur:
+        def __init__(self) -> None:
+            self.inserted: list[tuple[Any, ...]] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _ReleaseCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _ReleaseCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM bevoelkerung.population" in q:
+                self._all = list(padded_loaded)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [row[1:] for row in self.inserted]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "INSERT INTO published.bevoelkerung_population" in " ".join(query.split()):
+                self.inserted = [tuple(row) for row in params]
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _ReleaseConn:
+        def __init__(self) -> None:
+            self.cur = _ReleaseCur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _ReleaseCur:
+            return self.cur
+
+    padded_out = tmp_path / "padded"
+    rel_res = release(
+        _ReleaseConn(),  # type: ignore[arg-type]
+        instance,
+        out_dir=padded_out,
+        released_by="releaser",
+        released_at=rel.released_at if isinstance(rel.released_at, datetime) else datetime.now(UTC),
+    )
+    assert rel_res.out_dir is not None
+    written_padded = freeze_release(
+        _FreezeConn(rel, sample.rows),  # type: ignore[arg-type]
+        rel_res.out_dir / "api",
+        release=rel.label,
+        spec_path=OPENAPI_SPEC,
+    )
+    assert len(written_padded) == 2
+    frozen_list = json.loads(
+        (rel_res.out_dir / "api" / "v1" / "population.json").read_text("utf-8")
+    )
+    assert frozen_list["source"] == SAMPLE_SOURCE.to_dict()
