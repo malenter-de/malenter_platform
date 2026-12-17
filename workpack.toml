@@ -12,5 +12,6 @@ briefs = ".tmp/work"
 # spent. A clone has no environment of its own, so `just setup` builds it first.
 gate = "sh -c 'just setup && just check --full && just test'"
 # What a sandboxed agent needs to run the tests itself: uv's cache and its
-# interpreters.
-read = ["~/.cache/uv", "~/.local/share/uv/python"]
+# interpreters; for the web packages Homebrew's node and pnpm, and pnpm's
+# store, from which `pnpm install --offline` works without network.
+read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store"]
