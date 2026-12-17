@@ -167,15 +167,17 @@ released and `1` otherwise.
 
 `just test-db` starts a throwaway container on a free loopback port, waits
 until it accepts connections, runs
-`just test-system packages/malenter packages/haushalt` against it and removes
-the container afterwards whether the tests pass or fail.
+`just test-system packages/malenter packages/haushalt packages/bevoelkerung`
+against it and removes the container afterwards whether the tests pass or fail.
+Loading population workbooks is documented in
+[population-pipeline.md](population-pipeline.md).
 
 To run the same tests against an existing server, pass a superuser connection
 URL in `MALENTER_TEST_DATABASE_URL`:
 
 ```sh
 MALENTER_TEST_DATABASE_URL="postgresql://malenter:<password>@127.0.0.1:5433/postgres" \
-  just test-system packages/malenter packages/haushalt
+  just test-system packages/malenter packages/haushalt packages/bevoelkerung
 ```
 
 Each test creates a fresh database with a random name and drops it on

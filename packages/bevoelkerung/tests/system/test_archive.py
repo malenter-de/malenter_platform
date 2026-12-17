@@ -14,11 +14,12 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from bevoelkerung.instance import ars_to_ags, load_instance, load_source
+from bevoelkerung.load import prepare_files
 from bevoelkerung.reader import read_workbook
 from malenter import db
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-MALENTE_INSTANCE_DIR = REPO_ROOT / "instances" / "malente"
 EXPECTED_TARGET_AGS = "01055028"
 EXPECTED_ARCHIVE_FIGURES: dict[date, tuple[int, str]] = {
     date(2018, 12, 31): (10773, "Zensus 2011"),
@@ -32,12 +33,24 @@ EXPECTED_ARCHIVE_FIGURES: dict[date, tuple[int, str]] = {
 }
 
 
+def _find_instance_for_ags(target_ags: str) -> Path:
+    instances_root = REPO_ROOT / "instances"
+    matches = [
+        inst_dir
+        for inst_dir in sorted(instances_root.iterdir())
+        if (inst_dir / "instance.toml").is_file()
+        and ars_to_ags(load_instance(inst_dir).area.ars) == target_ags
+    ]
+    assert len(matches) == 1, f"Expected 1 instance matching AGS {target_ags}, got {matches}"
+    return matches[0]
+
+
 @pytest.mark.system
 @pytest.mark.timeout(30)
 def test_archive_workbooks_parse_all_eight_years_and_match_expected_figures(
     population_archive: Path,
 ) -> None:
-    """Every archived A I 2 workbook (2018-2025) parses cleanly and yields the expected figures."""
+    """Every archived A I 2 workbook (2018-2025) parses cleanly and prepares against the instance."""
     xlsx_files = sorted(population_archive.glob("*-12-31/*.xlsx"))
     assert len(xlsx_files) == 8, (
         f"Expected 8 workbooks under {population_archive}, found {len(xlsx_files)}"
@@ -53,6 +66,14 @@ def test_archive_workbooks_parse_all_eight_years_and_match_expected_figures(
 
     assert observed == EXPECTED_ARCHIVE_FIGURES
 
+    instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "population")
+    prepared = prepare_files(xlsx_files, instance=instance, source=source)
+    assert {p.workbook.reference_date: (p.record.total, p.workbook.basis) for p in prepared} == (
+        EXPECTED_ARCHIVE_FIGURES
+    )
+
 
 @pytest.mark.system
 @pytest.mark.timeout(60)
@@ -65,6 +86,7 @@ def test_archive_loads_all_eight_years_into_database(
     db.upgrade(database_url, "head")
     xlsx_files = sorted(population_archive.glob("*-12-31/*.xlsx"))
     assert len(xlsx_files) == 8
+    instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
 
     cmd = [
         sys.executable,
@@ -72,7 +94,7 @@ def test_archive_loads_all_eight_years_into_database(
         "bevoelkerung",
         "load",
         "--instance",
-        str(MALENTE_INSTANCE_DIR),
+        str(instance_dir),
         "--source",
         "population",
         "--fetched-at",

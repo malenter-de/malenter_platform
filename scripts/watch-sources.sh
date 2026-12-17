@@ -21,6 +21,9 @@ if [ "$mode" = issue ]; then
 fi
 
 for toml in instances/*/sources/*.toml; do
+  # Only sources declaring [match] are web-discovered by malenter.discover;
+  # catalogue-managed sources with fixed per-date URLs (such as population.toml) are skipped.
+  grep -q '^\[match\]' "$toml" || continue
   state=${toml%.toml}.state.json
   report=$(mktemp)
   set +e

@@ -1,0 +1,23 @@
+# Official municipal population statistics (Statistischer Bericht A I 2,
+# 4. Quartal) published via Open Data Schleswig-Holstein.
+# The originals are archived in the dataset catalogue as
+# OPENDATA_SH/BEVOELKERUNG_GEMEINDEN (~/code/infra/datasets).
+id = "sh_population_municipalities"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself and the statistical report.
+title = "Bevölkerung der Gemeinden in Schleswig-Holstein (Statistischer Bericht A I 2)"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+address = "https://opendata.schleswig-holstein.de"
+licence = "DL-DE-BY-2.0"
+
+# Per reference date (ISO 8601), the publisher's own address of the workbook
+# recorded in core.document.official_url.
+[files]
+"2018-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/bevoelkerung/A_I_2_S/A_I_2_vj_184_Zensus_SH.xlsx"
+"2019-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/bevoelkerung/A_I_2_S/A_I_2_vj_194_Zensus_SH.xlsx"
+"2020-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/bevoelkerung/A_I_2_S/A_I_2_vj_204_Zensus_SH.xlsx"
+"2021-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/bevoelkerung/A_I_2_S/A_I_2_vj_21-4_Zensus_SH.xlsx"
+"2022-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/bevoelkerung/A_I_2_S/A_I_2_vj_22-4_Zensus_SH_2022.xlsx"
+"2023-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/A_I_2_vj_23-4_Zensus22_SH_Korrektur.xlsx"
+"2024-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/A_I_2_vj_24-4_Zensus22_SH.xlsx"
+"2025-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/A_I_2_vj_25-4_Zensus22_SH.xlsx"

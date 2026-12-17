@@ -115,3 +115,17 @@ def test_package_source_code_names_no_municipality_or_real_ars() -> None:
         text = py_file.read_text(encoding="utf-8")
         assert municipality.search(text) is None, f"{py_file.name} must not name a municipality"
         assert real_ars.search(text) is None, f"{py_file.name} must not hardcode a real-state ARS"
+
+
+@pytest.mark.unit
+def test_declared_instance_population_sources_validate() -> None:
+    """Every checked-in instance's ``sources/population.toml`` loads cleanly."""
+    instances_root = Path(__file__).resolve().parents[4] / "instances"
+    population_sources = sorted(instances_root.glob("*/sources/population.toml"))
+    assert population_sources, f"No sources/population.toml found under {instances_root}"
+    for toml_path in population_sources:
+        inst_dir = toml_path.parents[1]
+        inst = load_instance(inst_dir)
+        src = load_source(inst_dir, "population")
+        assert inst.area.ars
+        assert src.files

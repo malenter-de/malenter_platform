@@ -17,5 +17,6 @@
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
 - [development/](development/): commits, tests,
   [the local database](development/database.md),
-  [the budget pipeline](development/budget-pipeline.md), and
+  [the budget pipeline](development/budget-pipeline.md),
+  [the population pipeline](development/population-pipeline.md), and
   [handling a new source document](development/sources.md)
