@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -178,3 +180,45 @@ def test_initial_revision_covers_every_declared_table_and_needs_no_root_ini(
 
     assert "CREATE VIEW haushalt.current_load AS" in upgrade_sql
     assert "DROP VIEW IF EXISTS haushalt.current_load;" in downgrade_sql
+
+
+def _strip_sql_strings(sql_text: str) -> str:
+    """Replace single-quoted SQL string literals so prose commas do not false-positive."""
+    return re.sub(r"'(?:''|[^'])*'", "''", sql_text)
+
+
+@pytest.mark.unit
+def test_sql_literals_have_no_trailing_commas_before_closing_paren() -> None:
+    """PostgreSQL rejects trailing commas before ')' anywhere in its grammar."""
+    trailing_comma = re.compile(r",\s*\)")
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+
+    for label, sql_text in (
+        ("upgrade SQL", upgrade_buf.getvalue()),
+        ("downgrade SQL", downgrade_buf.getvalue()),
+    ):
+        assert not trailing_comma.search(_strip_sql_strings(sql_text)), (
+            f"{label} contains a trailing comma before ')'"
+        )
+
+    db_test_path = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
+    tree = ast.parse(db_test_path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "execute"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            cleaned = _strip_sql_strings(node.args[0].value)
+            assert not trailing_comma.search(cleaned), (
+                f"{db_test_path.name}:{node.lineno} execute() SQL contains a trailing comma before ')'"
+            )
