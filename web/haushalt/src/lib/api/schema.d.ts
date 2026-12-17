@@ -355,8 +355,26 @@ export interface components {
 			figures: components["schemas"]["ResultFigures"][];
 			/** @description The node's result plan by kind of income and expense: one entry per row of the model form that is no total and that a total adds or subtracts, in the form's order. For a unit as printed, for a node above units the sum of the leaves below it, so the kinds of a node add up to its `figures` and explain them: what an amount is made of, and which kind moved when it changed. Empty for a unit without a result plan. */
 			kinds?: components["schemas"]["KindFigures"][];
+			/** @description The node's financial plan, what is paid in and out, one entry per column of the plan's financial plans in printed order: for a unit as printed, for a node above units the sum of the leaves below it. It is where investments and borrowing stand, which a result plan does not show. Empty for a unit without a financial plan. In answers from release 2026-12-17.4 on. */
+			financial?: components["schemas"]["FinancialFigures"][];
+			/** @description The node's financial plan by kind of payment: one entry per row of the financial plan's model form that is no total and that a total adds or subtracts, in the form's order, with `amounts` in the order of `financial`. `feeds` is 9 for payments received in running the administration, 16 for payments made in it, 26 for payments received for investments, 34 for payments made for investments, 43 for borrowing and repayment; `sign` is 1 for a row that brings money in and -1 for one that pays it out. Empty for a unit without a financial plan. */
+			financial_kinds?: components["schemas"]["KindFigures"][];
 		};
-		/** @description One kind of income or expense across a node's columns: a row of the result plan's model form, such as taxes, staff or depreciation. */
+		/** @description The totals of a financial plan in one column, in whole euros, by the rows of the model form: `operating_in` row 9 and `operating_out` row 16, payments received and made in running the administration, and `operating` row 17, their balance; `investing_in` row 26 and `investing_out` row 34, payments received and made for investments, and `investing` row 35, their balance; `balance` row 36, the surplus or shortfall of both. `borrowing` is row 37, loans taken up for investments, and `repayment` row 40, their repayment: rows only the general finance product prints, and null elsewhere and above it only where no unit below prints them. A column without a year is an authorisation to commit to payments of later years (`role` `commitment`). */
+		FinancialFigures: {
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			operating_in: number | null;
+			operating_out: number | null;
+			operating: number | null;
+			investing_in: number | null;
+			investing_out: number | null;
+			investing: number | null;
+			balance: number | null;
+			borrowing: number | null;
+			repayment: number | null;
+		};
+		/** @description One kind of income or expense, or of payment, across a node's columns: a row of a model form, such as taxes, staff or depreciation in the result plan, or the purchase of land in the financial plan. What `feeds` and `sign` mean, and which list of figures `amounts` follows, says the property that holds the entry. */
 		KindFigures: {
 			/** @description The row's number in the model form. */
 			row: number;
