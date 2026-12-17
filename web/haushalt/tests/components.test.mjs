@@ -220,6 +220,196 @@ test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bar
 	assert.ok(body.includes("3,0 Mio. €"));
 });
 
+test("UnitColumnsChart direct labels never overlap within or across 6 groups when income ≈ expenses (M3)", async () => {
+	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
+
+	function checkNoLabelOverlaps(svgHtml, caseName) {
+		const vbMatch = svgHtml.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+		assert.ok(vbMatch, `${caseName}: missing SVG viewBox`);
+		const vbW = Number.parseFloat(vbMatch[1]);
+		const vbH = Number.parseFloat(vbMatch[2]);
+
+		const labels = [];
+		for (const m of svgHtml.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/gi)) {
+			const attrs = m[1];
+			if (!/\bclass="[^"]*\bbar-val\b/.test(attrs)) continue;
+			const xMatch = attrs.match(/\bx="(-?[\d.]+)"/);
+			const yMatch = attrs.match(/\by="(-?[\d.]+)"/);
+			const anchorMatch = attrs.match(/\btext-anchor="([^"]+)"/);
+			assert.ok(xMatch && yMatch, `${caseName}: bar-val missing x/y`);
+			const x = Number.parseFloat(xMatch[1]);
+			const y = Number.parseFloat(yMatch[1]);
+			const anchor = anchorMatch ? anchorMatch[1] : "start";
+			const text = m[2].replace(/<[^>]+>/g, "").trim();
+			// Conservative glyph box at 11px font size (0.60em width, 12px height).
+			const width = text.length * 11 * 0.6;
+			const height = 12;
+			const left = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width : x;
+			const right = left + width;
+			const top = y - height + 2;
+			const bottom = y + 2;
+			assert.ok(
+				left >= -1 && right <= vbW + 1,
+				`${caseName}: label "${text}" [${left.toFixed(1)}, ${right.toFixed(1)}] outside viewBox width ${vbW}`,
+			);
+			assert.ok(
+				top >= -1 && bottom <= vbH + 1,
+				`${caseName}: label "${text}" [${top.toFixed(1)}, ${bottom.toFixed(1)}] outside viewBox height ${vbH}`,
+			);
+			labels.push({ text, x, y, left, right, top, bottom });
+		}
+
+		assert.ok(labels.length >= 12, `${caseName}: expected at least 12 bar-val labels, got ${labels.length}`);
+		for (let i = 0; i < labels.length; i++) {
+			for (let j = i + 1; j < labels.length; j++) {
+				const a = labels[i];
+				const b = labels[j];
+				const hGap = Math.max(b.left - a.right, a.left - b.right);
+				const vGap = Math.max(b.top - a.bottom, a.top - b.bottom);
+				assert.ok(
+					hGap >= 2 || vGap >= 2,
+					`${caseName}: labels "${a.text}" @(${a.x},${a.y}) and "${b.text}" @(${b.x},${b.y}) overlap (hGap=${hGap.toFixed(1)}, vGap=${vGap.toFixed(1)})`,
+				);
+			}
+		}
+	}
+
+	const sixColsEn = [
+		{
+			fiscalYear: 2024,
+			role: "actual",
+			roleLabel: "Actual",
+			income: 400_000,
+			incomeShort: "€400 thousand",
+			expenses: 410_000,
+			expensesShort: "€410 thousand",
+		},
+		{
+			fiscalYear: 2025,
+			role: "previous_plan",
+			roleLabel: "Prev. plan",
+			income: 405_000,
+			incomeShort: "€405 thousand",
+			expenses: 415_000,
+			expensesShort: "€415 thousand",
+		},
+		{
+			fiscalYear: 2026,
+			role: "plan",
+			roleLabel: "Plan",
+			income: 420_000,
+			incomeShort: "€420 thousand",
+			expenses: 420_000,
+			expensesShort: "€420 thousand",
+		},
+		{
+			fiscalYear: 2027,
+			role: "planning",
+			roleLabel: "Planning",
+			income: 425_000,
+			incomeShort: "€425 thousand",
+			expenses: 430_000,
+			expensesShort: "€430 thousand",
+		},
+		{
+			fiscalYear: 2028,
+			role: "planning",
+			roleLabel: "Planning",
+			income: 430_000,
+			incomeShort: "€430 thousand",
+			expenses: 435_000,
+			expensesShort: "€435 thousand",
+		},
+		{
+			fiscalYear: 2029,
+			role: "planning",
+			roleLabel: "Planning",
+			income: 440_000,
+			incomeShort: "€440 thousand",
+			expenses: 445_000,
+			expensesShort: "€445 thousand",
+		},
+	];
+
+	const sixColsDe = [
+		{
+			fiscalYear: 2024,
+			role: "actual",
+			roleLabel: "Ist-Ergebnis",
+			income: 400_000,
+			incomeShort: "400 Tsd. €",
+			expenses: 410_000,
+			expensesShort: "410 Tsd. €",
+		},
+		{
+			fiscalYear: 2025,
+			role: "previous_plan",
+			roleLabel: "Vorjahresansatz",
+			income: 405_000,
+			incomeShort: "405 Tsd. €",
+			expenses: 415_000,
+			expensesShort: "415 Tsd. €",
+		},
+		{
+			fiscalYear: 2026,
+			role: "plan",
+			roleLabel: "Ansatz",
+			income: 420_000,
+			incomeShort: "420 Tsd. €",
+			expenses: 420_000,
+			expensesShort: "420 Tsd. €",
+		},
+		{
+			fiscalYear: 2027,
+			role: "planning",
+			roleLabel: "Finanzplanung",
+			income: 425_000,
+			incomeShort: "425 Tsd. €",
+			expenses: 430_000,
+			expensesShort: "430 Tsd. €",
+		},
+		{
+			fiscalYear: 2028,
+			role: "planning",
+			roleLabel: "Finanzplanung",
+			income: 430_000,
+			incomeShort: "430 Tsd. €",
+			expenses: 435_000,
+			expensesShort: "435 Tsd. €",
+		},
+		{
+			fiscalYear: 2029,
+			role: "planning",
+			roleLabel: "Finanzplanung",
+			income: 440_000,
+			incomeShort: "440 Tsd. €",
+			expenses: 445_000,
+			expensesShort: "445 Tsd. €",
+		},
+	];
+
+	for (const [caseName, columns] of [
+		["en-6-cols", sixColsEn],
+		["de-6-cols", sixColsDe],
+	]) {
+		const { body } = render(UnitColumnsChart, {
+			props: {
+				idPrefix: `overlap-${caseName}`,
+				captionHeading: "Income and expenses by column",
+				captionLegend: "Legend",
+				altSentence: "Chart summary sentence.",
+				incomeLegend: "Income",
+				expensesLegend: "Expenses",
+				actualLegend: "Actual",
+				plannedLegend: "Plan",
+				planningLegend: "Planning",
+				columns,
+			},
+		});
+		checkNoLabelOverlaps(body, caseName);
+	}
+});
+
 test("BudgetTable SSR renders caption, indented items, total sr-only prefix, blank nulls, lang=de, verdict and CSV link", async () => {
 	const BudgetTable = await loadSvelteComponent("BudgetTable.svelte");
 	const { body } = render(BudgetTable, {
