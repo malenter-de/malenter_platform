@@ -72,7 +72,7 @@ uv run --locked python -m haushalt.register --instance instances/<name>
   and cadence before the first release, and re-run whenever those metadata
   change.
 
-### 2. Load a budget PDF
+### 2. Load a budget PDF or annual accounts PDF
 
 ```sh
 uv run --locked python -m haushalt load \
@@ -83,16 +83,37 @@ uv run --locked python -m haushalt load \
   /path/to/Haushaltsplan_<year>.pdf
 ```
 
+For an annual accounts PDF (`Jahresabschluss_<year>_ohne_Teilrechnungen.pdf`),
+pass the closing year with `--fiscal-year <year>` (an alias of `--plan-year`):
+
+```sh
+uv run --locked python -m haushalt load \
+  --instance instances/<name> \
+  --source <id> \
+  --fiscal-year <year> \
+  --fetched-at <ISO date or timestamp> \
+  /path/to/Jahresabschluss_<year>_ohne_Teilrechnungen.pdf
+```
+
 - **Needs:** `MALENTER_DATABASE_URL` as a role with `malenter_loader` rights,
   the archived PDF whose filename is recorded in `sources/<stem>.state.json`,
   and `title`/`publisher` set in `sources/<id>.toml`.
+- **Cents and rounding (annual accounts):** every printed total, item sum,
+  financial sub-row (`35a`–`35c`), and comparison column (`Ansatz - Ist` on
+  `Ergebnisrechnung`, `Ist - Ansatz` on `Finanzrechnung`) is checked in exact
+  cents with zero tolerance **before** rounding. Passing amounts are then
+  stored in `haushalt.amount.amount_eur` rounded half away from zero to whole
+  euros, while the exact printed cent value is kept in
+  `haushalt.amount.amount_cents` for cross-document release checks. The
+  comparison column is checked and never stored as amounts. All tables of an
+  annual accounts document attach to one overall unit (`slug = jahresabschluss`).
 - **Prints / exits:** one summary line with the new load id, unit count, table
   count broken down across `exact`, `rounding`, `failed` and `incomplete`, line
   count and amount count. Exits `0` when committed, `1` with `error: <reason>`
   on stderr otherwise (leaving the database unchanged).
 - **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
   a PDF after a reader fix or correction creates a new load without overwriting
-  earlier ones; the release picks the latest load per plan year.
+  earlier ones; the release picks the latest load per `(plan_year, kind)`.
 
 ### 3. Release checked plans
 
@@ -116,7 +137,13 @@ uv run --locked python -m haushalt.release \
   - blocking structure mismatches in the plan's own year column (with unit
     count);
   - other-year structure differences under their own non-blocking heading (with
-    unit count).
+    unit count);
+  - for annual accounts: per-year release status, table counts, held-back
+    tables, and two non-blocking cross-document checks persisted in
+    `published.haushalt_accounts_check` — the previous-year chain in exact
+    cents against earlier released accounts, and whole-euro differences
+    (income, expenses, result) against every released budget plan printing a
+    previous-year result column for that closing year.
   Writes `amounts.csv`, `units.csv`, `documents.csv`, `LICENSE.txt` and
   `manifest.json` (including `held_back` entries for every table held back in
   released plans) under `<out>/haushalt/<label>/`
@@ -169,8 +196,17 @@ which plan and column to read for each fiscal year:
   2. `plan` from the year's own released plan;
   3. `previous_plan` from the newest later plan that repeats the year's plan;
   4. `planning` from the newest plan whose financial planning reaches the year.
-- **`status`** states what `best` is: `actual`, `plan` (for either `plan` or
-  `previous_plan`), or `planning`.
+- **`status`** states what the year holds: `actual` whenever annual accounts
+  are released for the year or `best` is a plan's `actual` column; otherwise
+  `plan` (for either `plan` or `previous_plan`), or `planning`. Where annual
+  accounts exist for a year whose released plans print no result column,
+  `status` is `actual`, `accounts` carries the closing result, and `best` stays
+  the plan column whose units and lenses exist.
+- **`accounts`** is `null` where no annual accounts are released for the year,
+  or an `AccountsSummary` (`sha256`, `totals` with `role: "actual"`,
+  `updated_plan` with `role: "plan"`, and `financial` or `null`). Detailed
+  statement kinds and cross-document checks live at `getAccounts`
+  (`v1/budget/<ars>/accounts/<fiscal_year>.json`).
 - **`planned`** follows the same order without `actual` and without `planning`,
   and is `null` when neither exists (where `best` is itself a plan, `planned`
   equals it).

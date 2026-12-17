@@ -27,3 +27,18 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   bytes, so the OpenAPI document is the one contract of both
   ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces").
 - Only tables whose check is `exact` or `rounding` are in a release.
+- **Annual accounts (`annual_accounts`):** released alongside budget plans in
+  the same files, with unchanged columns:
+  - In `documents.csv`, each annual accounts PDF is a row with
+    `kind = annual_accounts` and `plan_year` set to the fiscal year it closes
+    (for example `2024`).
+  - In `units.csv`, each annual accounts document carries one overall unit
+    (`slug = jahresabschluss`, `level = Jahresabschluss`, `parent_slug` empty).
+  - In `amounts.csv` (and `amounts.parquet`), its passing `result` and
+    `financial` tables appear with `plan_year` set to the closing year,
+    `unit_slug = jahresabschluss`, `document_sha256` pointing to the accounts
+    row in `documents.csv`, `amount_eur` rounded half away from zero from the
+    cents verified in the PDF, and `kind` holding `result` (previous-year and
+    closing-year actuals), `plan` (updated plan / *fortgeschriebener Ansatz*),
+    or `carryover` (authorisations carried over into `closing_year + 1`). The
+    printed comparison column is checked during reading and not emitted.
