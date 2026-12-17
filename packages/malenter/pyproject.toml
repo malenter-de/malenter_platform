@@ -15,8 +15,12 @@ requires-python = ">=3.15"
 # license-files cannot reach; the SPDX id is the declaration.
 license = "MIT"
 dependencies = [
+    "alembic>=1.16",
     "beautifulsoup4>=4.13",
     "httpx>=0.28",
+    "psycopg[binary]>=3.2",
+    "pyyaml>=6.0.5",
+    "sqlalchemy>=2.0.40",
 ]
 
 [build-system]
@@ -26,3 +30,8 @@ build-backend = "hatchling.build"
 # Named, so the package is found whatever the distribution is called.
 [tool.hatch.build.targets.wheel]
 packages = ["src/malenter"]
+
+[tool.deptry.per_rule_ignores]
+# psycopg is loaded by name through SQLAlchemy's postgresql+psycopg:// dialect;
+# pyyaml is used by the table-declaration tests (migrations never read spec/ at run time).
+DEP002 = ["psycopg", "pyyaml"]
