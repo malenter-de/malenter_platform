@@ -297,6 +297,11 @@ export const de = {
 		detailAreaNone:
 			"{label}: {expensesShort} Aufwendungen ({share}), keine eigenen Erträge ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln.",
 		detailAreaUnreportedIncome: "{label}: {expensesShort} Aufwendungen ({share}); eigene Erträge nicht ausgewiesen.",
+		fundingPartial: "davon {ownIncomeShort} eigene Erträge, {generalFundsShort} aus allgemeinen Mitteln",
+		fundingCovered:
+			"vollständig durch eigene Erträge ({ownIncomeShort}) gedeckt, {generalFundsShort} aus allgemeinen Mitteln",
+		fundingNone: "keine eigenen Erträge ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln",
+		fundingUnreported: "eigene Erträge nicht ausgewiesen",
 		unavailableNoKinds:
 			"Für dieses Jahr enthält diese Veröffentlichung keine Aufschlüsselung der Erträge nach Arten — daher wird hier kein Flussbild gezeigt.",
 		unavailableNoFigures:

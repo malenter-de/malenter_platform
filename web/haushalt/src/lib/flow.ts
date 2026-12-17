@@ -133,6 +133,10 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 		leftItems.push({ row: kind.row, label: kind.label, amount: amt });
 	}
 
+	if (unreportedIncomeItems.length === incomeKinds.length) {
+		return { ok: false, reason: "no_kinds" };
+	}
+
 	if (incomeKindsSum !== rootIncome) {
 		return { ok: false, reason: "mismatch" };
 	}
@@ -212,6 +216,7 @@ export interface FlowBandView {
 	shareLabel: string;
 	title: string;
 	detailText: string;
+	fundingNote?: string;
 	href?: string;
 }
 
@@ -292,6 +297,27 @@ export type PreparedFlowSection =
 			tableTotalLabel: string;
 			footnote: FlowFootnoteModel;
 	  };
+
+function formatAreaFunding(
+	expenses: number,
+	ownIncome: number | null,
+	generalFunds: number | null,
+	locale: Locale,
+): string {
+	const fl = copy[locale].flow;
+	if (ownIncome === null || generalFunds === null) {
+		return fl.fundingUnreported;
+	}
+	const ownIncomeShort = formatEuroShort(ownIncome, locale);
+	const generalFundsShort = formatEuroShort(generalFunds, locale);
+	if (ownIncome <= 0) {
+		return fill(fl.fundingNone, { ownIncomeShort, generalFundsShort });
+	}
+	if (ownIncome >= expenses) {
+		return fill(fl.fundingCovered, { ownIncomeShort, generalFundsShort });
+	}
+	return fill(fl.fundingPartial, { ownIncomeShort, generalFundsShort });
+}
 
 function formatAreaDetail(
 	label: string,
@@ -471,6 +497,7 @@ export function prepareFlowModel(
 		const amountExact = formatEuroExact(item.amount, locale);
 		const share = item.amount / sideTotal;
 		const shareLabel = formatShare(share, locale);
+		const fundingNote = formatAreaFunding(item.amount, item.ownIncome, item.generalFunds, locale);
 		return {
 			id: item.id,
 			key: nextKey(),
@@ -482,8 +509,9 @@ export function prepareFlowModel(
 			amountExact,
 			share,
 			shareLabel,
-			title: `${disp.label}: ${amountExact} (${shareLabel})`,
+			title: `${disp.label}: ${amountExact} (${shareLabel}) – ${fundingNote}`,
 			detailText: formatAreaDetail(disp.label, item.amount, item.ownIncome, item.generalFunds, shareLabel, locale),
+			fundingNote,
 			href: getChildTargetHref(item.node, index, locale, year, "task", ctx.view),
 		};
 	});

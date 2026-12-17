@@ -50,8 +50,10 @@
 			armedId = lastPtr === "touch" && hit && activeId === hit.dataset.flowId ? activeId : null;
 		});
 		wrap.addEventListener("pointerover", (ev) => {
-			const hit = ev.pointerType === "touch" ? null : hitOf(ev);
+			if (ev.pointerType === "touch") return;
+			const hit = hitOf(ev);
 			if (hit) activate(hit.dataset.flowId, hit, { x: ev.clientX, y: ev.clientY });
+			else if (activeId) clear();
 		});
 		wrap.addEventListener("pointermove", (ev) => {
 			if (ev.pointerType !== "touch" && activeId && hitOf(ev)) place(ev.clientX, ev.clientY);

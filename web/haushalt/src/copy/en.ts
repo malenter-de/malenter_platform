@@ -273,6 +273,10 @@ export const en: Copy = {
 		detailAreaNone:
 			"{label}: {expensesShort} expenses ({share}), no own income ({ownIncomeShort}), {generalFundsShort} from general funds.",
 		detailAreaUnreportedIncome: "{label}: {expensesShort} expenses ({share}); own income not reported.",
+		fundingPartial: "{ownIncomeShort} own income, {generalFundsShort} from general funds",
+		fundingCovered: "fully covered by own income ({ownIncomeShort}), {generalFundsShort} from general funds",
+		fundingNone: "no own income ({ownIncomeShort}), {generalFundsShort} from general funds",
+		fundingUnreported: "own income not reported",
 		unavailableNoKinds:
 			"This release holds no breakdown of income by kind for this year — so no flow picture is shown here.",
 		unavailableNoFigures:
