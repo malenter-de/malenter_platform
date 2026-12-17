@@ -618,3 +618,68 @@ def test_release_reads_loaded_population_rows_only_once(
     assert conn.cur.population_reads == 1
     assert len(conn.cur.inserted_rows) == len(SAMPLE_ROWS)
     assert result.rows == len(SAMPLE_ROWS)
+
+
+def test_write_release_files_orders_rows_by_ars_then_reference_date_ascending(
+    tmp_path: Path,
+) -> None:
+    """``population.csv`` and ``population.parquet`` are always ordered by ``(ars, reference_date)`` ascending (L5)."""
+    unsorted_rows = [
+        (
+            "990550028028",
+            "Musterstadt",
+            date(2025, 12, 31),
+            1050,
+            500,
+            550,
+            "Zensus 2022",
+            "https://stats.example.invalid/pop_2025.xlsx",
+            "c" * 64,
+        ),
+        (
+            "990550001001",
+            "Altdorf",
+            date(2022, 12, 31),
+            500,
+            240,
+            260,
+            "Zensus 2022",
+            "https://stats.example.invalid/pop_2022.xlsx",
+            "b" * 64,
+        ),
+        (
+            "990550028028",
+            "Musterstadt",
+            date(2021, 12, 31),
+            1000,
+            490,
+            510,
+            "Zensus 2011",
+            "https://stats.example.invalid/pop_2021.xlsx",
+            "a" * 64,
+        ),
+    ]
+    release_dir = write_release_files(
+        tmp_path,
+        label="2026-12-17.1",
+        released_at=datetime(2026, 12, 17, 14, 30, tzinfo=UTC),
+        licence="DL-DE-BY-2.0",
+        ars="990550028028",
+        area_name="Musterstadt",
+        source=SAMPLE_SOURCE,
+        note=None,
+        population_rows=unsorted_rows,
+    )
+    with (release_dir / "population.csv").open("r", encoding="utf-8", newline="") as fh:
+        csv_rows = list(csv.reader(fh))[1:]
+    assert [(r[0], r[2]) for r in csv_rows] == [
+        ("990550001001", "2022-12-31"),
+        ("990550028028", "2021-12-31"),
+        ("990550028028", "2025-12-31"),
+    ]
+    df = pl.read_parquet(release_dir / "population.parquet")
+    assert list(zip(df["ars"].to_list(), df["reference_date"].to_list(), strict=True)) == [
+        ("990550001001", date(2022, 12, 31)),
+        ("990550028028", date(2021, 12, 31)),
+        ("990550028028", date(2025, 12, 31)),
+    ]
