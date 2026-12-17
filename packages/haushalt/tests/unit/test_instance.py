@@ -604,41 +604,47 @@ def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -
 
 
 @pytest.mark.parametrize(
-    ("tail_toml", "expected_field"),
+    ("top_toml", "tail_toml", "expected_field"),
     [
-        ('datasets = "bad"\n', "datasets"),
-        ('[datasets]\nhaushalt = "bad"\n', "datasets.haushalt"),
+        ('datasets = "bad"\n', "", "datasets"),
+        ("", '[datasets]\nhaushalt = "bad"\n', "datasets.haushalt"),
         (
+            "",
             '[datasets.haushalt]\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "yearly"\n',
             "datasets.haushalt.title",
         ),
         (
+            "",
             '[datasets.haushalt]\ntitle = "T"\ndescription = " "\nlicence = "CC-BY-4.0"\ncadence = "yearly"\n',
             "datasets.haushalt.description",
         ),
         (
+            "",
             '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\ncadence = "yearly"\n',
             "datasets.haushalt.licence",
         ),
         (
+            "",
             '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "Creative Commons 4.0"\ncadence = "yearly"\n',
             "datasets.haushalt.licence",
         ),
         (
+            "",
             '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "weekly"\n',
             "datasets.haushalt.cadence",
         ),
         (
+            "",
             '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "yearly"\nlicense = "MIT"\n',
             "datasets.haushalt.license",
         ),
     ],
 )
 def test_load_instance_rejects_invalid_datasets_entries(
-    tmp_path: Path, tail_toml: str, expected_field: str
+    tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
 ) -> None:
     area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
-    path = _write_instance(tmp_path, area + tail_toml)
+    path = _write_instance(tmp_path, top_toml + area + tail_toml)
     with pytest.raises(InstanceConfigError) as exc_info:
         load_instance(tmp_path)
     message = str(exc_info.value)

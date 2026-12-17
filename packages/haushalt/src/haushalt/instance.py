@@ -23,6 +23,9 @@ AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
+DATASET_CADENCES = frozenset({"yearly", "daily", "hourly", "realtime"})
+SPDX_LICENCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+_DATASET_FIELDS = frozenset({"title", "description", "licence", "cadence"})
 _HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
 
 
@@ -55,6 +58,17 @@ class FrameworkConfig:
 
 
 @dataclass(frozen=True)
+class DatasetConfig:
+    """Validated ``[datasets.<id>]`` section of an instance's ``instance.toml``."""
+
+    id: str
+    title: str
+    description: str
+    licence: str
+    cadence: str
+
+
+@dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
 
@@ -63,6 +77,7 @@ class InstanceConfig:
     framework: FrameworkConfig = FrameworkConfig()
     root_levels: tuple[str, ...] = DEFAULT_ROOT_LEVELS
     project_name: str | None = None
+    datasets: tuple[DatasetConfig, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -326,12 +341,61 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             raise _field_error(path, "project", "must be a table")
         project_name = _optional_non_empty_str(project_raw, "name", path, "project.name")
 
+    datasets: list[DatasetConfig] = []
+    if "datasets" in raw:
+        datasets_raw = raw["datasets"]
+        if not isinstance(datasets_raw, Mapping):
+            raise _field_error(path, "datasets", "must be a table")
+        for dataset_id in sorted(datasets_raw):
+            if not isinstance(dataset_id, str) or not dataset_id.strip():
+                raise _field_error(path, "datasets", "keys must be non-empty strings")
+            entry_raw = datasets_raw[dataset_id]
+            prefix = f"datasets.{dataset_id}"
+            if not isinstance(entry_raw, Mapping):
+                raise _field_error(path, prefix, "must be a table")
+            unknown_fields = sorted(set(entry_raw) - _DATASET_FIELDS)
+            if unknown_fields:
+                raise _field_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_DATASET_FIELDS))})",
+                )
+            title = _require_non_empty_str(entry_raw, "title", path, f"{prefix}.title")
+            description = _require_non_empty_str(
+                entry_raw, "description", path, f"{prefix}.description"
+            )
+            licence = _require_non_empty_str(entry_raw, "licence", path, f"{prefix}.licence")
+            if not SPDX_LICENCE_PATTERN.fullmatch(licence):
+                raise _field_error(
+                    path,
+                    f"{prefix}.licence",
+                    f"must be an SPDX identifier (for example 'CC-BY-4.0'), got {licence!r}",
+                )
+            cadence = _require_non_empty_str(entry_raw, "cadence", path, f"{prefix}.cadence")
+            if cadence not in DATASET_CADENCES:
+                allowed = ", ".join(sorted(DATASET_CADENCES))
+                raise _field_error(
+                    path,
+                    f"{prefix}.cadence",
+                    f"must be one of ({allowed}), got {cadence!r}",
+                )
+            datasets.append(
+                DatasetConfig(
+                    id=dataset_id.strip(),
+                    title=title,
+                    description=description,
+                    licence=licence,
+                    cadence=cadence,
+                )
+            )
+
     return InstanceConfig(
         root=instance_dir,
         area=AreaConfig(ars=ars, name=name, level=level),
         framework=FrameworkConfig(key_levels=key_levels),
         root_levels=root_levels,
         project_name=project_name,
+        datasets=tuple(datasets),
     )
 
 

@@ -462,7 +462,7 @@ def _next_release_label(cur: psycopg.Cursor[Any], release_date: str) -> str:
     return f"{prefix}{next_counter}"
 
 
-def _fetch_dataset_licence(cur: psycopg.Cursor[Any]) -> str:
+def _fetch_dataset_licence(cur: psycopg.Cursor[Any], instance_root: Path) -> str:
     row = cur.execute(
         "SELECT licence FROM core.dataset WHERE id = %s",
         (DATASET_ID,),
@@ -470,7 +470,8 @@ def _fetch_dataset_licence(cur: psycopg.Cursor[Any]) -> str:
     if row is None:
         msg = (
             f"Dataset {DATASET_ID!r} is not registered in core.dataset; "
-            "seed it as the database owner before releasing."
+            f"register it first with `python -m haushalt.register --instance {instance_root}` "
+            "(requires the database owner's rights)."
         )
         raise ReleaseError(msg)
     return str(row[0])
@@ -998,7 +999,7 @@ def release(
     try:
         with connection.transaction(), connection.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_release")
-            licence = _fetch_dataset_licence(cur)
+            licence = _fetch_dataset_licence(cur, instance.root)
             area_name = _fetch_area_name(cur, instance)
             loaded_plans = _fetch_current_plans(cur, instance.area.ars)
             evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs)
