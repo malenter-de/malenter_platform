@@ -205,6 +205,7 @@ if (!detail.tables.some((tbl) => tbl.statement === "result")) {
 	unitHeroTermIds.push("ergebnisplan");
 }
 const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
+const hasTableActualColumn = detail.tables.some((tbl) => tbl.columns.some((col) => col.role === "actual"));
 const unitColumnTermNotes = buildTermNotes(
 	collectRoleGlossaryIds([
 		ctx.column.role,
@@ -499,6 +500,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
+					extraNote={!ctx.isActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined}
 					apiLabel={t.source.apiLabel}
 					apiPath={`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`}
 				/>

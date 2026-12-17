@@ -216,6 +216,8 @@ export const en: Copy = {
 		},
 		noAuditedAccount: "no audited annual account",
 		actualCaveat: "This is the actual result as a later budget plan prints it – no audited annual account.",
+		tableActualColumnCaveat:
+			"The table's actual-result column is printed in this budget plan – no audited annual account.",
 		linkLabel: "Open official document at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
 		methodLinkLabel: "How these figures are read and checked",

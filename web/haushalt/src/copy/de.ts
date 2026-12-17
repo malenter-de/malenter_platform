@@ -237,6 +237,8 @@ export const de = {
 		noAuditedAccount: "kein geprüfter Jahresabschluss",
 		actualCaveat:
 			"Dies ist das Ist-Ergebnis, wie es ein späterer Haushaltsplan abdruckt – kein geprüfter Jahresabschluss.",
+		tableActualColumnCaveat:
+			"Die Ergebnis-Spalte der Tabelle stammt aus diesem Haushaltsplan – kein geprüfter Jahresabschluss.",
 		linkLabel: "Originaldokument beim Herausgeber öffnen ({host})",
 		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
 		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
