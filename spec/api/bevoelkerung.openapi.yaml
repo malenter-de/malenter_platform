@@ -1,0 +1,151 @@
+openapi: 3.1.0
+info:
+  title: Population, read API
+  version: 0.1.0
+  summary: The released population figures of a municipality, for portals, programs and agents.
+  description: |
+    Every answer comes from a released version of the dataset
+    `bevoelkerung` and names that release. Released data never changes,
+    so an answer can be cached for good under its release.
+
+    A figure is the number of residents of an area on a reference date,
+    as the official statistics publish it. Every figure can be traced:
+    it names the publisher's own address and the SHA-256 of the file it
+    was read from. The platform does not hand out the files themselves.
+
+    This dataset stands alone. It knows nothing of budgets, and a
+    figure per resident is worked out by whoever reads both datasets,
+    joined by the regional key and the date.
+
+    Operations marked `x-frozen: true` take no query parameters. A
+    release writes every answer of theirs as a file, under the path of
+    its address with `.json` appended, and a client may read those files
+    instead of asking a running server: the bytes are the same.
+
+    Licence of the data: see `licence` in every answer (SPDX id).
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+    description: Wherever this document is served from.
+tags:
+  - name: population
+    description: Residents per area and reference date.
+paths:
+  /v1/population:
+    get:
+      operationId: listPopulationAreas
+      tags: [population]
+      summary: The areas the release holds figures for.
+      x-frozen: true
+      responses:
+        "200":
+          description: The areas, by regional key.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PopulationAreaList"}
+  /v1/population/{ars}:
+    get:
+      operationId: getPopulation
+      tags: [population]
+      summary: The residents of one area, one figure per reference date.
+      x-frozen: true
+      parameters:
+        - name: ars
+          in: path
+          required: true
+          description: The official 12-digit regional key of the area.
+          schema: {type: string, pattern: "^[0-9]{12}$"}
+      responses:
+        "200":
+          description: The area's figures, oldest first.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Population"}
+        "404":
+          description: The release holds no figure for this area.
+components:
+  schemas:
+    Release:
+      type: object
+      additionalProperties: false
+      required: [label, released_at, licence]
+      properties:
+        label:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+$"
+          description: The release's name, the date and a counter.
+        released_at: {type: string, format: date-time}
+        licence:
+          type: string
+          description: SPDX id of the licence the data is released under.
+          examples: [DL-DE-BY-2.0]
+    Area:
+      type: object
+      additionalProperties: false
+      required: [ars, name]
+      properties:
+        ars: {type: string, pattern: "^[0-9]{12}$"}
+        name: {type: string, description: The official name.}
+    Source:
+      type: object
+      description: Where the figures come from and how they are to be cited.
+      additionalProperties: false
+      required: [title, publisher, address, licence]
+      properties:
+        title: {type: string}
+        publisher: {type: string}
+        address: {type: string, format: uri, description: "The publisher's page for the source."}
+        licence: {type: string, description: SPDX id.}
+    PopulationAreaList:
+      type: object
+      additionalProperties: false
+      required: [release, source, areas]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        source: {$ref: "#/components/schemas/Source"}
+        areas:
+          type: array
+          description: By regional key, ascending.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ars, name, first_date, last_date]
+            properties:
+              ars: {type: string, pattern: "^[0-9]{12}$"}
+              name: {type: string}
+              first_date: {type: string, format: date}
+              last_date: {type: string, format: date}
+    Population:
+      type: object
+      additionalProperties: false
+      required: [release, source, area, figures]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        source: {$ref: "#/components/schemas/Source"}
+        area: {$ref: "#/components/schemas/Area"}
+        figures:
+          type: array
+          description: One entry per reference date, oldest first.
+          items: {$ref: "#/components/schemas/PopulationFigure"}
+    PopulationFigure:
+      type: object
+      additionalProperties: false
+      required: [reference_date, residents, male, female, basis, official_url, sha256]
+      properties:
+        reference_date: {type: string, format: date, description: The day the figure is of.}
+        residents: {type: integer, description: Residents in total.}
+        male: {type: [integer, "null"]}
+        female: {type: [integer, "null"]}
+        basis:
+          type: [string, "null"]
+          description: >-
+            The census the figure is continued from, as the source states
+            it. Figures on different censuses are not one series: a
+            reader who draws a line through them says so.
+        official_url:
+          type: string
+          format: uri
+          description: "The publisher's own address of the file the figure was read from."
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$", description: SHA-256 of that file.}
