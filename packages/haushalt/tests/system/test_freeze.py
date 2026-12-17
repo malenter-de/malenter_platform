@@ -195,31 +195,47 @@ def test_answers_and_freeze_against_published_under_malenter_api(
     validator = load_contract_validator(haushalt_openapi_spec)
     expected_answers = build_frozen_answers(sample_release)
     expected_by_path = {
-        address.lstrip("/") + ".json": (op_id, address)
-        for op_id, address, _payload in expected_answers
+        address.lstrip("/") + ".json": (op_id, address, payload)
+        for op_id, address, payload in expected_answers
     }
 
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
 
-        validator.validate("listBudgets", "/v1/budget", list_budgets(conn))
-        validator.validate("getBudget", f"/v1/budget/{ars}", get_budget(conn, ars))
-        validator.validate(
-            "listDocuments", f"/v1/budget/{ars}/documents", list_documents(conn, ars)
-        )
-        validator.validate("getPlan", f"/v1/budget/{ars}/plans/2026", get_plan(conn, ars, 2026))
-        for lens in ("task", "department"):
+        budgets_db = list_budgets(conn)
+        assert budgets_db == list_budgets(sample_release)
+        validator.validate("listBudgets", "/v1/budget", budgets_db)
+
+        budget_db = get_budget(conn, ars)
+        assert budget_db == get_budget(sample_release, ars)
+        validator.validate("getBudget", f"/v1/budget/{ars}", budget_db)
+
+        docs_db = list_documents(conn, ars)
+        assert docs_db == list_documents(sample_release, ars)
+        validator.validate("listDocuments", f"/v1/budget/{ars}/documents", docs_db)
+
+        for plan_year in (2026, 2025):
+            plan_db = get_plan(conn, ars, plan_year)
+            assert plan_db == get_plan(sample_release, ars, plan_year)
+            validator.validate("getPlan", f"/v1/budget/{ars}/plans/{plan_year}", plan_db)
+            for lens in ("task", "department"):
+                lens_db = get_lens(conn, ars, plan_year, lens)
+                assert lens_db == get_lens(sample_release, ars, plan_year, lens)
+                validator.validate(
+                    "getLens",
+                    f"/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
+                    lens_db,
+                )
+
+        for unit in sample_release.units:
+            unit_db = get_unit(conn, ars, unit.plan_year, unit.slug)
+            assert unit_db == get_unit(sample_release, ars, unit.plan_year, unit.slug)
             validator.validate(
-                "getLens",
-                f"/v1/budget/{ars}/plans/2026/lenses/{lens}",
-                get_lens(conn, ars, 2026, lens),
+                "getUnit",
+                f"/v1/budget/{ars}/plans/{unit.plan_year}/units/{unit.slug}",
+                unit_db,
             )
-        validator.validate(
-            "getUnit",
-            f"/v1/budget/{ars}/plans/2026/units/produktbudget-11110",
-            get_unit(conn, ars, 2026, "produktbudget-11110"),
-        )
 
         # Unknown plan year raises ProblemError with its code and allowed values.
         with pytest.raises(ProblemError) as err_info:
@@ -230,14 +246,20 @@ def test_answers_and_freeze_against_published_under_malenter_api(
             "Problem", f"/v1/budget/{ars}/plans/2019", err_info.value.to_dict()
         )
 
-        # Freezing directly via the malenter_api connection writes every expected file.
+        # Freezing directly via the malenter_api connection writes bytes identical to in-memory answers.
         api_dir = tmp_path / "api_from_role"
         written = freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
         assert {p.relative_to(api_dir).as_posix() for p in written} == set(expected_by_path)
         for path in written:
             rel_path = path.relative_to(api_dir).as_posix()
-            parsed = json.loads(path.read_text(encoding="utf-8"))
-            op_id, address = expected_by_path[rel_path]
+            raw_text = path.read_text(encoding="utf-8")
+            parsed = json.loads(raw_text)
+            op_id, address, expected_payload = expected_by_path[rel_path]
+            assert parsed == expected_payload
+            assert (
+                raw_text
+                == json.dumps(expected_payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+            )
             validator.validate(op_id, address, parsed)
 
     # Freezing via ``python -m haushalt.freeze`` CLI produces the exact same validated files.
@@ -265,8 +287,12 @@ def test_answers_and_freeze_against_published_under_malenter_api(
 
     actual_files = {p.relative_to(cli_dir).as_posix() for p in cli_dir.rglob("*.json")}
     assert actual_files == set(expected_by_path)
-    for rel_path, (op_id, address) in expected_by_path.items():
+    for rel_path, (op_id, address, expected_payload) in expected_by_path.items():
         text = (cli_dir / rel_path).read_text(encoding="utf-8")
         parsed = json.loads(text)
-        assert text == json.dumps(parsed, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        assert parsed == expected_payload
+        assert (
+            text
+            == json.dumps(expected_payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        )
         validator.validate(op_id, address, parsed)
