@@ -1,8 +1,15 @@
-# Product area labels (Produktbereiche) of the state's product framework.
-# Maps the first digit of a framework code to its German display name
-# (German because these labels are shown to readers in the budget's task lens).
-#
-# Example:
-# "1" = "Innere Verwaltung"
+# The product areas of the municipal product framework, the first digit of
+# a product code, as Schleswig-Holstein's rules print them: annex
+# "Produktrahmen mit Zuordnungsvorschriften" of the Verwaltungsvorschriften
+# über den Produktrahmen für die Haushalte der Gemeinden (VV-Produktrahmen),
+# circular of 6 August 2024, Amtsbl. Schl.-H. 2024 Nr. 36, p. 1371; read on
+# 2026-12-17. German because the rules are, and because the labels are
+# shown to readers in the budget's task lens.
 
 [areas]
+"1" = "Zentrale Verwaltung"
+"2" = "Schule und Kultur"
+"3" = "Soziales und Jugend"
+"4" = "Gesundheit und Sport"
+"5" = "Gestaltung der Umwelt"
+"6" = "Zentrale Finanzleistungen"

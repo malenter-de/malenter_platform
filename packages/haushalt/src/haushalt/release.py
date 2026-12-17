@@ -102,6 +102,27 @@ class ReleaseError(ValueError):
     """Raised when a release cannot be created or written validly."""
 
 
+def blocks_release(
+    mismatches: tuple[UnitMismatch, ...], plan_year: int
+) -> tuple[UnitMismatch, ...]:
+    """Return the mismatches that keep a plan out of a release.
+
+    Only the column of the plan's own year decides. In the columns of other
+    years a parent may differ from its leaves without a fault: the
+    municipality moves units between departments, and a plan prints its
+    earlier years under the structure of its own year for the units but not
+    always for their totals. Those differences are reported, not judged.
+    """
+    return tuple(
+        mismatch
+        for mismatch in mismatches
+        if any(
+            column.column.kind == "plan" and column.column.fiscal_year == plan_year
+            for column in mismatch.mismatches
+        )
+    )
+
+
 @dataclass(frozen=True)
 class HeldBackTable:
     """One loaded table omitted from a release together with its reason."""
@@ -622,7 +643,7 @@ def _evaluate_plans(
         if not candidate_tables:
             plan_released = False
             rejection_reason: str | None = "no releasable tables"
-        elif mismatches:
+        elif blocks_release(mismatches, plan.plan_year):
             plan_released = False
             rejection_reason = "structure check failed"
         else:
@@ -979,8 +1000,8 @@ def format_release_summary(result: ReleaseResult) -> str:
         status = "released" if plan.released else f"not released ({plan.rejection_reason})"
         verdict = (
             "ok"
-            if not plan.structure_mismatches
-            else f"failed ({len(plan.structure_mismatches)} unit(s) off)"
+            if not blocks_release(plan.structure_mismatches, plan.plan_year)
+            else f"failed ({len(blocks_release(plan.structure_mismatches, plan.plan_year))} unit(s) off)"
         )
         lines.append(
             f"plan {plan.plan_year} [{status}]: {plan.units} units, "
@@ -1006,7 +1027,7 @@ def format_release_summary(result: ReleaseResult) -> str:
                 )
 
         if plan.structure_mismatches:
-            lines.append("  structure mismatches:")
+            lines.append("  structure differences (only the plan year's column decides):")
             for unit_err in plan.structure_mismatches:
                 key_part = f" {unit_err.unit.key}" if unit_err.unit.key else ""
                 for col_err in unit_err.mismatches:

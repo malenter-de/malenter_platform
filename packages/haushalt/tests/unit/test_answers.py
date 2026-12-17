@@ -228,9 +228,9 @@ def test_task_lens_areas_groups_unassigned_labels_and_sums(
         "area-5",
         "unassigned",
     ]
-    assert by_id["area-1"]["label"] == "Produktbereich 1"
+    assert by_id["area-1"]["label"] == "Zentrale Verwaltung"
     assert by_id["area-1"]["code"] == "1"
-    assert by_id["area-5"]["label"] == "Produktbereich 5"
+    assert by_id["area-5"]["label"] == "Gestaltung der Umwelt"
     assert by_id["area-5"]["code"] == "5"
     assert by_id["unassigned"]["kind"] == "unassigned"
     assert by_id["unassigned"]["code"] is None
@@ -377,8 +377,10 @@ def test_problem_errors_carry_code_allowed_and_validate(
     )
 
 
-def test_load_product_areas_ships_empty_and_reads_tables(tmp_path: Path) -> None:
-    assert load_product_areas() == {}
+def test_load_product_areas_ships_the_six_areas_and_reads_tables(tmp_path: Path) -> None:
+    shipped = load_product_areas()
+    assert sorted(shipped) == ["1", "2", "3", "4", "5", "6"]
+    assert shipped["6"] == "Zentrale Finanzleistungen"
 
     sectioned = tmp_path / "sectioned.toml"
     sectioned.write_text('[areas]\n"1" = "Innere Verwaltung"\n', encoding="utf-8")

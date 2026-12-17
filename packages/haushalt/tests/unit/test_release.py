@@ -583,3 +583,26 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
     assert res.plans[0].tables_released == 2
     assert len(res.plans[0].held_back_tables) == 1
     assert res.plans[0].plan_year_totals == ResultTotals(income=500, expenses=400, result=100)
+
+
+@pytest.mark.unit
+def test_only_the_plan_years_column_keeps_a_plan_out() -> None:
+    """A difference in another year's column is reported and does not block a release."""
+    from haushalt.release import blocks_release
+    from haushalt.structure import ColumnKey, ColumnMismatch, ResultTotals, UnitMismatch
+
+    def off(kind: str, year: int) -> ColumnMismatch:
+        return ColumnMismatch(
+            column=ColumnKey(kind=kind, fiscal_year=year),
+            printed=ResultTotals(income=100, expenses=80, result=20),
+            computed=ResultTotals(income=90, expenses=80, result=10),
+            tolerance=0,
+            leaf_count=2,
+        )
+
+    unit = object()
+    earlier = UnitMismatch(unit=unit, mismatches=(off("result", 2024), off("plan", 2025)))  # type: ignore[arg-type]
+    own_year = UnitMismatch(unit=unit, mismatches=(off("plan", 2026),))  # type: ignore[arg-type]
+
+    assert blocks_release((earlier,), 2026) == ()
+    assert blocks_release((earlier, own_year), 2026) == (own_year,)
