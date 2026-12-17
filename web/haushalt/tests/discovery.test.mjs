@@ -238,6 +238,7 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 			const dataset = JSON.parse(jsonLdMatch[1]);
 
 			const filePrefix = `/daten/${releaseLabel}/`;
+			const apiPrefix = `/daten/${releaseLabel}/api/`;
 			for (const entry of dataset.distribution) {
 				const parsed = new URL(entry.contentUrl);
 				const relFile = parsed.pathname.slice(filePrefix.length);
@@ -250,8 +251,45 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 				llmsTxt.includes(`${siteOrigin}${filePrefix}amounts.parquet`),
 				"synthetic build: llms.txt must link amounts.parquet listed in manifest.json",
 			);
+
+			// Review 2 L3: resolve every URL printed in /llms.txt to an actual file on disk.
+			const llmsUrls = [...llmsTxt.matchAll(/https:\/\/[^\s)>]+/g)].map((m) => m[0]);
+			assert.ok(
+				llmsUrls.length >= 9,
+				`synthetic build: expected release files + API + openapi URLs in llms.txt (got ${llmsUrls.length})`,
+			);
+			let resolvedReleaseFiles = 0;
+			for (const rawUrl of llmsUrls) {
+				const parsed = new URL(rawUrl);
+				assert.equal(parsed.origin, siteOrigin, `synthetic llms.txt URL origin: ${rawUrl}`);
+				if (parsed.pathname === "/openapi.yaml") {
+					await access(path.join(synDistDir, "openapi.yaml"));
+				} else if (parsed.pathname.startsWith(apiPrefix)) {
+					await access(path.join(synApiDir, parsed.pathname.slice(apiPrefix.length)));
+				} else if (parsed.pathname.startsWith(filePrefix)) {
+					await access(path.join(releaseDir, parsed.pathname.slice(filePrefix.length)));
+					resolvedReleaseFiles += 1;
+				} else {
+					assert.fail(`synthetic llms.txt unexpected URL: ${rawUrl}`);
+				}
+			}
+			assert.equal(
+				resolvedReleaseFiles,
+				6,
+				"synthetic build: all 5 manifest files + manifest.json must resolve in llms.txt",
+			);
 		} finally {
 			await rm(workRoot, { recursive: true, force: true });
 		}
+	});
+
+	it("keeps llms.txt prose inside the src/copy/ catalogues (Review 2 L3)", async () => {
+		const src = await readFile(path.join(pkgRoot, "src/pages/llms.txt.ts"), "utf8");
+		assert.match(src, /from\s+["']\.\.\/copy\/index\.ts["']/, "llms.txt.ts must read prose from src/copy/");
+		assert.doesNotMatch(
+			src,
+			/Open, machine-verified|no live query server runs yet|Each row of amounts\.csv/i,
+			"llms.txt.ts must not hardcode prose sentences outside src/copy/",
+		);
 	});
 });
