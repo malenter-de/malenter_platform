@@ -183,3 +183,44 @@ is wired into `get_budget` in
 [packages/haushalt/src/haushalt/answers.py](../../packages/haushalt/src/haushalt/answers.py),
 and matches the `Budget.years`, `FiscalYear` and `YearSource` schemas in
 [spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml).
+
+## A node's financial plan
+
+Every node returned by `getLens`
+(`v1/budget/<ars>/plans/<plan_year>/lenses/<lens>.json`) carries its financial
+plan alongside its result plan, in two properties: `financial` (one
+`FinancialFigures` entry per column of the plan's financial plans in printed
+order, keeping commitment columns with `fiscal_year: null` and
+`role: "commitment"` in their printed place) and `financial_kinds` (one
+`KindFigures` entry per non-total row that feeds a total of the financial model
+form, with `amounts` in the order of `financial`).
+
+Each field of `FinancialFigures` corresponds to one row of the financial model
+form ([packages/budget_pdf/src/budget_pdf/forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
+
+| Field | Row | Meaning |
+|---|---|---|
+| `operating_in` | 9 | Payments received in running the administration (sum of rows 1 to 8) |
+| `operating_out` | 16 | Payments made in running the administration (sum of rows 10 to 15) |
+| `operating` | 17 | Operating cash balance (row 9 minus row 16) |
+| `investing_in` | 26 | Payments received for investments (sum of rows 18 to 25) |
+| `investing_out` | 34 | Payments made for investments (sum of rows 27 to 33) |
+| `investing` | 35 | Investing cash balance (row 26 minus row 34) |
+| `balance` | 36 | Combined surplus or shortfall (row 17 plus row 35) |
+| `borrowing` | 37 | Loans taken up for investments (optional financing block; `null` where no unit below prints it) |
+| `repayment` | 40 | Loan repayments (optional financing block; `null` where no unit below prints it) |
+
+Aggregation follows the same rules as `figures` and `kinds`: a unit with its
+own financial plan carries its first financial table (smallest `part`, ignoring
+item breakdowns); a node above units (root, area, group, unassigned, or a
+container unit without its own financial plan) sums the financial leaves below
+it; a unit without a financial plan and a node with none below carry empty
+lists (`[]`). `financial_kinds` is derived from `RULES["financial"]` through
+the shared mechanism in
+[packages/haushalt/src/haushalt/kinds.py](../../packages/haushalt/src/haushalt/kinds.py)
+(`feeds` is `9`, `16`, `26`, `34` or `43`; `sign` is `1` for inflows and `-1`
+for outflows), wired into `get_lens` in
+[packages/haushalt/src/haushalt/answers.py](../../packages/haushalt/src/haushalt/answers.py)
+and validated against `Node.financial`, `Node.financial_kinds` and
+`FinancialFigures` in
+[spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml).
