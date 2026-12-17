@@ -797,3 +797,141 @@ def test_task_lens_places_one_and_two_part_codes_directly_under_their_area(
     validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", tree)
     validator.validate("getUnit", f"/v1/budget/{ars}/plans/2026/units/bereich-12", unit_12)
     validator.validate("getUnit", f"/v1/budget/{ars}/plans/2026/units/bereich-3", unit_3)
+
+
+def test_build_frozen_answers_reuses_plan_context_once_per_plan_year(
+    sample_release: PublishedRelease,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Freezing all answers for a release must build each plan's context only once, not per unit."""
+    from haushalt import answers as answers_mod
+    from haushalt.freeze import build_frozen_answers
+
+    calls: list[int] = []
+    original = answers_mod._build_plan_context
+
+    def counting_build(data: PublishedRelease, plan_year: int) -> Any:
+        calls.append(plan_year)
+        return original(data, plan_year)
+
+    monkeypatch.setattr(answers_mod, "_build_plan_context", counting_build)
+    answers = build_frozen_answers(sample_release)
+
+    assert len(answers) == 19
+    assert sorted(calls) == [2025, 2026]
+
+
+def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_year(
+    sample_release: PublishedRelease,
+) -> None:
+    """Per-request connection calls avoid reading unused tables or other plan years' amounts."""
+    ars = sample_release.release.ars
+    rel = sample_release.release
+    rel_row = (
+        rel.release_id,
+        rel.dataset_id,
+        rel.label,
+        rel.released_at,
+        rel.licence,
+        rel.ars,
+        rel.area_name,
+        rel.note,
+    )
+    doc_rows = [
+        (
+            d.plan_year,
+            d.kind,
+            d.title,
+            d.official_url,
+            d.sha256,
+            d.pages,
+            d.fetched_at,
+            d.tables,
+            d.held_back,
+        )
+        for d in sample_release.documents
+    ]
+    unit_rows = [
+        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        for u in sample_release.units
+    ]
+    amount_rows_2026 = [
+        (
+            a.ars,
+            a.plan_year,
+            a.statement,
+            a.unit_slug,
+            a.part,
+            a.position,
+            a.row_no,
+            a.item_no,
+            a.breakdown,
+            a.is_total,
+            list(a.account_groups),
+            a.label,
+            a.column_no,
+            a.kind,
+            a.fiscal_year,
+            a.amount_eur,
+            a.check_status,
+            a.document_sha256,
+            a.page,
+        )
+        for a in sample_release.amounts
+        if a.plan_year == 2026
+    ]
+
+    class _RecordingCursor:
+        def __init__(self, log: list[tuple[str, tuple[Any, ...]]]) -> None:
+            self._log = log
+            self._one: Any = None
+            self._all: Any = []
+
+        def __enter__(self) -> _RecordingCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _RecordingCursor:
+            compact = " ".join(query.split())
+            self._log.append((compact, params))
+            if "FROM published.release" in compact:
+                self._one = rel_row
+            elif "FROM published.haushalt_document" in compact:
+                self._all = doc_rows
+            elif "FROM published.haushalt_unit" in compact:
+                self._all = unit_rows
+            elif "FROM published.haushalt_amount" in compact:
+                self._all = amount_rows_2026
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> Any:
+            return self._all
+
+    class _RecordingConn:
+        def __init__(self) -> None:
+            self.log: list[tuple[str, tuple[Any, ...]]] = []
+
+        def cursor(self) -> _RecordingCursor:
+            return _RecordingCursor(self.log)
+
+    conn_list: Any = _RecordingConn()
+    assert list_budgets(conn_list) == list_budgets(sample_release)
+    assert all("haushalt_amount" not in q and "haushalt_unit" not in q for q, _ in conn_list.log)
+
+    conn_docs: Any = _RecordingConn()
+    assert list_documents(conn_docs, ars) == list_documents(sample_release, ars)
+    assert all("haushalt_amount" not in q and "haushalt_unit" not in q for q, _ in conn_docs.log)
+
+    conn_unit: Any = _RecordingConn()
+    assert get_unit(conn_unit, ars, 2026, "produktbudget-11110") == get_unit(
+        sample_release, ars, 2026, "produktbudget-11110"
+    )
+    amount_queries = [(q, p) for q, p in conn_unit.log if "published.haushalt_amount" in q]
+    assert len(amount_queries) == 1
+    assert "plan_year = %s" in amount_queries[0][0]
+    assert 2026 in amount_queries[0][1]
