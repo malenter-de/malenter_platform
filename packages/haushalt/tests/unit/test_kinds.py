@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -25,7 +26,7 @@ from haushalt.answers import (
     list_documents,
 )
 from haushalt.freeze import build_frozen_answers, load_contract_validator
-from haushalt.kinds import KindSpec, form_kinds, sum_kinds, unit_kinds
+from haushalt.kinds import KindSpec, attach_kinds, form_kinds, sum_kinds, unit_kinds
 
 pytestmark = pytest.mark.unit
 
@@ -951,3 +952,54 @@ def test_identity_helper_rejects_error_beyond_half_euro_per_summed_cell() -> Non
     sparse_group["figures"][1]["income"] += 2
     with pytest.raises(AssertionError, match="income kinds sum"):
         _assert_kinds_identity(sparse_nodes, sparse_rel, 2026)
+
+
+def test_attach_kinds_is_pure_and_does_not_mutate_input_nodes() -> None:
+    nodes: list[dict[str, Any]] = [
+        {
+            "id": "root",
+            "parent": None,
+            "kind": "root",
+            "label": "Musterstadt",
+            "code": None,
+            "unit": None,
+            "figures": [
+                {"fiscal_year": 2026, "role": "plan", "income": 100, "expenses": 40, "result": 60}
+            ],
+        },
+        {
+            "id": "produktbudget-11110",
+            "parent": "root",
+            "kind": "unit",
+            "label": "Amt A",
+            "code": "1.1.1.10",
+            "unit": {
+                "slug": "produktbudget-11110",
+                "level": "Produktbudget",
+                "key": "11110",
+                "code": "1.1.1.10",
+                "name": "Amt A",
+            },
+            "figures": [
+                {"fiscal_year": 2026, "role": "plan", "income": 100, "expenses": 40, "result": 60}
+            ],
+        },
+    ]
+    original = copy.deepcopy(nodes)
+    amounts = [
+        _make_amount(position=1, row_no=1, label="Steuern", amount_eur=100),
+        _make_amount(position=2, row_no=10, is_total=True, label="Summe Ertraege", amount_eur=100),
+        _make_amount(position=3, row_no=11, label="Personal", amount_eur=40),
+        _make_amount(
+            position=4, row_no=18, is_total=True, label="Summe Aufwendungen", amount_eur=40
+        ),
+        _make_amount(position=5, row_no=26, is_total=True, label="Jahresergebnis", amount_eur=60),
+    ]
+
+    result = attach_kinds(nodes, amounts, ars="999990000000", plan_year=2026)
+    assert nodes == original
+    assert all("kinds" not in node for node in nodes)
+    assert isinstance(result, list)
+    assert [n["id"] for n in result] == ["root", "produktbudget-11110"]
+    assert result[0]["kinds"] == result[1]["kinds"]
+    assert [k["amounts"] for k in result[1]["kinds"]] == [[100], [40]]
