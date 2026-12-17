@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg.pq import TransactionStatus
 
 from haushalt.instance import (
     CorrectionsError,
@@ -950,6 +951,19 @@ def release(
     actor = _default_released_by() if released_by is None else released_by.strip()
     if not actor:
         msg = "released_by must be a non-empty string"
+        raise ReleaseError(msg)
+
+    conn_info = getattr(connection, "info", None)
+    if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
+        status_name = getattr(
+            conn_info.transaction_status,
+            "name",
+            str(conn_info.transaction_status),
+        )
+        msg = (
+            "release() requires an idle connection outside an open transaction "
+            f"(got transaction status {status_name}); commit or roll back before calling release()"
+        )
         raise ReleaseError(msg)
 
     local_timestamp = datetime.now().astimezone() if released_at is None else released_at
