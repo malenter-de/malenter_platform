@@ -424,7 +424,6 @@ export const de = {
 	unitView: {
 		eyebrowKey: "Schlüssel {key}",
 		eyebrowCode: "Produktrahmen {code}",
-		trailsHeading: "Einordnung im Haushalt",
 		trailTaskPrefix: "Nach Aufgabe:",
 		trailDepartmentPrefix: "Nach Amt:",
 		noResultPlanNote: "Für diese Einheit liegt im freigegebenen Datensatz kein Teilergebnisplan vor.",

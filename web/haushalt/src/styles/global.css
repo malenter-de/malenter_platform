@@ -84,17 +84,6 @@ code,
 	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
 }
 
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme]) {
-		--arbo-hairline: var(--arbo-border);
-		--arbo-hairline-strong: var(--arbo-border-strong);
-		--arbo-glass-bg: var(--arbo-surface);
-		--arbo-glass-border: var(--arbo-border);
-		--arbo-glass-highlight: inset 0 1px 0 var(--arbo-surface-2);
-		--arbo-shadow-soft: 0 1px 2px var(--arbo-bg);
-	}
-}
-
 @media (prefers-reduced-transparency: reduce) {
 	.arbo-glass {
 		background: var(--surface);

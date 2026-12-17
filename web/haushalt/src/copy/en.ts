@@ -387,7 +387,6 @@ export const en: Copy = {
 	unitView: {
 		eyebrowKey: "Key {key}",
 		eyebrowCode: "Framework code {code}",
-		trailsHeading: "Place in the budget",
 		trailTaskPrefix: "By task:",
 		trailDepartmentPrefix: "By department:",
 		noResultPlanNote: "No partial result plan is included for this unit in the released dataset.",
