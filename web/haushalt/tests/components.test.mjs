@@ -807,6 +807,59 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 	assert.match(explorerRender.body, /ring-box-outer/, "LevelExplorer with outerRing must apply .ring-box-outer");
 });
 
+test("Review 1 L1: ring centre box corners stay geometrically inscribed inside the inner hole", async () => {
+	function parseInsetHalfAxes(cssText, selectorPattern) {
+		const m = cssText.match(selectorPattern);
+		assert.ok(m, `Missing CSS rule matching ${selectorPattern}`);
+		const parts = m[1]
+			.trim()
+			.split(/\s+/)
+			.map((tok) => {
+				const pct = tok.match(/^(\d+(?:\.\d+)?)%$/);
+				assert.ok(pct, `Expected percentage inset value, got "${tok}"`);
+				return Number(pct[1]);
+			});
+		const vPct = parts[0];
+		const hPct = parts.length === 1 ? parts[0] : parts[1];
+		return {
+			halfH: (100 - 2 * vPct) / 200,
+			halfW: (100 - 2 * hPct) / 200,
+		};
+	}
+
+	const listSrc = await readFile(path.join(pkgRoot, "src/components/BudgetRingList.svelte"), "utf8");
+	const listSize = Number(listSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
+	const listInnerR = Number(listSrc.match(/\.innerRadius\((\d+)\)/)?.[1]);
+	assert.ok(listSize > 0 && listInnerR > 0, "BudgetRingList must declare numeric RING_SIZE and innerRadius");
+	const listBox = parseInsetHalfAxes(listSrc, /\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
+	const listCornerR = Math.hypot(listBox.halfW, listBox.halfH);
+	assert.ok(
+		listCornerR <= listInnerR / listSize,
+		`BudgetRingList .ring-centre corner radius (${listCornerR.toFixed(4)}) exceeds inner hole radius (${(listInnerR / listSize).toFixed(4)})`,
+	);
+
+	const expSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
+	const expSize = Number(expSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
+	const expRMatch = expSrc.match(/innerRadius\s*=\s*\$derived\(\s*outerRing\s*\?\s*(\d+)\s*:\s*(\d+)\s*\)/);
+	assert.ok(expSize > 0 && expRMatch, "LevelExplorer must declare RING_SIZE and single/outer innerRadius");
+	const outerModeR = Number(expRMatch[1]);
+	const singleModeR = Number(expRMatch[2]);
+
+	const singleBox = parseInsetHalfAxes(expSrc, /(?:^|\n)\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
+	const singleCornerR = Math.hypot(singleBox.halfW, singleBox.halfH);
+	assert.ok(
+		singleCornerR <= singleModeR / expSize,
+		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(4)}) exceeds inner hole radius (${(singleModeR / expSize).toFixed(4)})`,
+	);
+
+	const outerBox = parseInsetHalfAxes(expSrc, /\.ring-box-outer\s+\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
+	const outerCornerR = Math.hypot(outerBox.halfW, outerBox.halfH);
+	assert.ok(
+		outerCornerR <= outerModeR / expSize,
+		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(4)}) exceeds inner hole radius (${(outerModeR / expSize).toFixed(4)})`,
+	);
+});
+
 test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item and PDF page columns, and marks breakdown === false", async () => {
 	const BudgetTable = await loadSvelteComponent("BudgetTable.svelte");
 	const { body } = render(BudgetTable, {
