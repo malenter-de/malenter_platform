@@ -10,7 +10,9 @@
 - [spec/](../spec/README.md): the contracts between the components
 - Research: [the budget PDFs, December 2026](research/budget-2026-12.md),
   [budget data model and presentation](research/budget-data-model-2026-12.md),
-  [open sources for Malente and its villages](research/sources-2026-12.md)
+  [open sources for Malente and its villages](research/sources-2026-12.md),
+  [how budget portals present their data](research/budget-portals-2026-12.md),
+  [charting libraries](research/chart-libraries-2026-12.md)
 - [STRUCTURE.md](STRUCTURE.md): where documentation belongs
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
 - [development/](development/): commits, tests, and

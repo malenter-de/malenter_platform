@@ -469,7 +469,7 @@ goes live") ends at launch.
 | Frontends | In `web/`, one pnpm workspace, a package per subdomain; reading portals static at All-Inkl, built on release. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
 | Types in the frontend | Generated from the OpenAPI document (`openapi-typescript`), never written by hand |
 | Hosting | Static portals and their files at All-Inkl; everything dynamic in containers on the platform host, behind a caching reverse proxy with rate limits (Caddy or nginx), which also serves the fast-cadence JSON (`data.malenter.de`); which machines carry them today is "Where it runs" |
-| Charts and search | Observable Plot rendered to SVG at build time; D3 (`d3-hierarchy`) in small islands for drill-downs; Pagefind for search without a server ([budget-data-model-2026-12.md](docs/research/budget-data-model-2026-12.md)) |
+| Charts and search | Svelte components that render SVG, on Layer Cake and D3's modules: plain HTML at build time, an island where a chart reacts ([chart-libraries-2026-12.md](docs/research/chart-libraries-2026-12.md)); Pagefind for search without a server |
 | Repository | See "Repository layout" |
 
 Rust has no part yet. It enters only where a measured hot path in Python

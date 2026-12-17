@@ -1,13 +1,118 @@
 # Idea: the budget portal at haushalt.malenter.de
 
-> **Status: idea, 2026-12-17 (Kyell).** Not built. What the portal shows
-> and how; its order of work is in [ROADMAP.md](../../ROADMAP.md), "The
-> open budget", its place in the platform in
-> [ARCHITECTURE.md](../../ARCHITECTURE.md), "Components and their
-> contracts".
+> **Status: concept, 2026-12-17 (Kyell).** Not built. What the portal
+> shows and how. Its order of work is in
+> [ROADMAP.md](../../ROADMAP.md), "The open budget"; its place in the
+> platform in [ARCHITECTURE.md](../../ARCHITECTURE.md), "Components and
+> their contracts"; the portals it learned from in
+> [budget-portals-2026-12.md](../research/budget-portals-2026-12.md),
+> the choice of its charts in
+> [chart-libraries-2026-12.md](../research/chart-libraries-2026-12.md).
 
-The concept is being written from a review of current budget portals
-and of charting libraries; until it stands here, the earlier notes on
-presentation are in
-[budget-data-model-2026-12.md](../research/budget-data-model-2026-12.md),
-"Presentation".
+## What it is for
+
+A resident who has never read a budget should understand in a minute
+how much the municipality plans to take in and to spend, and on what;
+and should be able to follow any number down to the line of the official
+document it was read from. Neither end is given up for the other: the
+first screen is simple, and nothing is hidden behind it.
+
+## Rules of the presentation
+
+1. **A sentence and one number first, then its parts.** Headlines are
+   questions ("Wofür gibt die Gemeinde Geld aus?").
+2. **Simple at the top, complete below.** Every aggregate opens: task
+   area, product group, product, the rows of its plan, the printed line
+   with its page. A simplification is a level one can leave, never a
+   number that replaces the real one.
+3. **The list is the chart.** The main form is a ranked list whose rows
+   carry a bar, the amount and the share; a row is a link one level
+   deeper, and a trail leads back. It reads without JavaScript, on a
+   phone and with a screen reader, and it is the table the accessibility
+   rules ask for. An overview picture (an icicle of the whole budget) is
+   an addition, never the only way.
+4. **Every view has an address.** Year, lens and unit are in the path,
+   so a view can be linked, shared and cited.
+5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
+   in every heading and legend, never by colour alone.
+6. **Time is a view of its own:** a unit over the years, plan beside
+   actual, the gap as the story. It is not mixed into the hierarchy.
+7. **Figures a person can hold:** euros per resident beside every large
+   amount, and amounts written out ("31,2 Mio. €"), with the exact
+   figure in the table.
+8. **A term is explained where it stands,** in one sentence
+   ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet und
+   einbringt"), and again in a glossary.
+9. **Every number shows where it comes from:** the document, the page,
+   the date of the release, and a link to the publisher's own file with
+   the notice that it leaves malenter.de. What a check found is said
+   beside the table, and what is missing is said on the page.
+10. **The download is next to the figure,** the same data as CSV, and
+    the page names the address of the API that answers the same
+    question.
+11. **The look is `arbo_design`:** neutrals, one colour for what can be
+    clicked, the area's colour for where one is, data colours only
+    inside charts; text at 7:1 contrast, marks at 3:1, touch targets of
+    44 px, a layout that works at 360 px. Nothing may look like an
+    official page of the municipality.
+12. **German on the page, both forms written out;** a version in easy
+    language is a later step.
+
+## Three ways through one budget
+
+The same amounts, sorted three ways, like the lenses of the federal
+portal and USAspending:
+
+| Lens | Sorts by | Why |
+|---|---|---|
+| **By task** (the default) | The state's product framework: six product areas, their product groups, the municipality's products | The same in every municipality of the state, stable across a municipality's reorganisations, and so the key for comparing years and neighbours |
+| **By department** | The municipality's own budgets, as the plan prints them | How the administration and the council read it |
+| **By kind** | The rows of the plan: taxes, grants, staff, goods and services, interest | "Where does the money come from", "what is it spent on", across all tasks |
+
+The framework's product areas are, from the state's rules *(from
+memory, to be checked against the rules before they are written into a
+code list)*: central administration; schools and culture; social
+affairs and youth; health and sport; shaping the environment; central
+finance.
+
+## The views
+
+| View | Shows | Milestone |
+|---|---|---|
+| **Start** | One sentence with the year's total, planned income against spending and the result; the six task areas as a ranked list with euros and euros per resident; later the largest changes against the year before; ways on to data, method and glossary | 1, per resident and changes with 2 |
+| **Explore** | The list one level at a time, with trail, lens and the switch between result plan and financial plan, each named in words | 1 |
+| **A unit** (area, group, product) | Its income, spending and result; the rows of its plans with every column the plan prints (the actual result two years back, the year before, the plan, the planning years); the source page; the check's verdict | 1 |
+| **Over the years** | A unit's amounts through every year, plan beside actual | 2 |
+| **Data** | Downloads of every release, the API, the licence, how to cite | 1 |
+| **Method** | Where the numbers come from, how they are checked, what is missing, what was corrected | 1 |
+| **Glossary** | Every term used, in a sentence | 1, grows |
+
+## What keeps it free of Malente
+
+- The hierarchy is the state's product framework, a code list of the
+  platform, not a list kept for one municipality.
+- Every name, amount, year and document comes from the API; the portal
+  holds no municipality's data and no municipality's text.
+- What is particular is the instance's configuration: its name, its
+  legal notice, its explanatory texts.
+- A second municipality is a second set of data behind the same API and
+  the same portal, and both in one database make comparing them a view.
+
+## How it is built
+
+The portal is a client of the read API and nothing else, in three
+layers that can be replaced one at a time (ARCHITECTURE.md, "Components
+and their contracts"): a data module generated from the OpenAPI
+document; chart and navigation components in Svelte that know nothing of
+Astro; pages. Pages are rendered at build time from the frozen answers
+of a release. If the portal one day needs to answer live, the pages
+become a SvelteKit application and the other two layers stay.
+
+**Charts are Svelte components that render SVG,** on Layer Cake with
+D3's scales and shapes. A chart that does not react is plain HTML in the
+page, with no JavaScript sent; one that does is an island; both are the
+same component. The way down the hierarchy is a component of the
+portal's own on `d3-hierarchy`, with real buttons and a trail, because
+no library offers one a keyboard can use. Colours come from
+`arbo_design`'s custom properties; numbers are formatted for German
+readers by the browser's own `Intl`.
