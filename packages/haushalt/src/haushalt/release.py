@@ -644,6 +644,7 @@ def _evaluate_plans(
                     level=unit.level,
                     key=unit.key,
                     statement=table.statement,
+                    slug=unit.slug,
                 )
             )
 

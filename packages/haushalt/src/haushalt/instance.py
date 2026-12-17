@@ -23,7 +23,7 @@ AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
-_HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "statement", "reason"})
+_HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
 
 
 class InstanceConfigError(ValueError):
@@ -70,16 +70,24 @@ class HoldBack:
     """One reviewed ``[[hold_back]]`` entry from ``corrections.toml``."""
 
     plan_year: int
-    level: str
-    key: str | None
     reason: str
+    level: str | None = None
+    key: str | None = None
+    slug: str | None = None
     statement: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
-        key_part = f", key={self.key!r}" if self.key is not None else ", key=None"
-        stmt = f", statement={self.statement!r}" if self.statement is not None else ""
-        return f"plan_year={self.plan_year}, level={self.level!r}{key_part}{stmt}"
+        parts = [f"plan_year={self.plan_year}"]
+        if self.slug is not None:
+            parts.append(f"slug={self.slug!r}")
+        if self.level is not None:
+            parts.append(f"level={self.level!r}")
+        if self.key is not None or self.slug is None:
+            parts.append(f"key={self.key!r}")
+        if self.statement is not None:
+            parts.append(f"statement={self.statement!r}")
+        return ", ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -383,12 +391,21 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...
                 f"must be a positive integer, got {plan_year!r}",
             )
 
-        if "level" not in entry:
+        slug: str | None = None
+        if "slug" in entry:
+            slug_raw = entry["slug"]
+            if not isinstance(slug_raw, str) or not slug_raw.strip():
+                raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+            slug = slug_raw.strip()
+
+        level: str | None = None
+        if "level" in entry:
+            level_raw = entry["level"]
+            if not isinstance(level_raw, str) or not level_raw.strip():
+                raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+            level = level_raw.strip()
+        elif slug is None:
             raise _corrections_error(path, f"{prefix}.level", "is missing")
-        level_raw = entry["level"]
-        if not isinstance(level_raw, str) or not level_raw.strip():
-            raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
-        level = level_raw.strip()
 
         key: str | None = None
         if "key" in entry:
@@ -421,6 +438,7 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...
                 plan_year=plan_year,
                 level=level,
                 key=key,
+                slug=slug,
                 reason=reason,
                 statement=statement,
             )

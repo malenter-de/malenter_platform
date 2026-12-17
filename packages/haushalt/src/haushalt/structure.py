@@ -97,6 +97,7 @@ class TableRef:
     level: str
     key: str | None
     statement: str
+    slug: str | None = None
 
 
 def _resolve_root_slug(units: Sequence[PlanUnit], root_levels: Collection[str]) -> str | None:
@@ -401,14 +402,21 @@ def match_hold_backs(
     for entry in hold_backs:
         found = False
         for index, table in enumerate(tables):
-            if (
-                table.plan_year == entry.plan_year
-                and table.level == entry.level
-                and table.key == entry.key
-                and (entry.statement is None or table.statement == entry.statement)
-            ):
-                matched_by_index.setdefault(index, []).append(entry)
-                found = True
+            if table.plan_year != entry.plan_year:
+                continue
+            if entry.statement is not None and table.statement != entry.statement:
+                continue
+            if entry.slug is not None:
+                if table.slug != entry.slug:
+                    continue
+                if entry.level is not None and table.level != entry.level:
+                    continue
+                if entry.key is not None and table.key != entry.key:
+                    continue
+            elif table.level != entry.level or table.key != entry.key:
+                continue
+            matched_by_index.setdefault(index, []).append(entry)
+            found = True
         if not found:
             unmatched.append(entry)
 
