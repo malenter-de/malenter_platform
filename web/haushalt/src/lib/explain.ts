@@ -679,7 +679,7 @@ export interface InternalCharges {
  * Extract internal charges (`feeds === 26`) for a node in the requested column
  * (defaults to the plan's own `plan` column).
  * Returns null when the node carries no `kinds`, has no matching column figure,
- * or carries no non-zero internal charges in that column.
+ * or has no `feeds === 26` rows with a printed amount in that column.
  */
 export function extractInternalCharges(node: Node | null | undefined, col?: ColumnRef): InternalCharges | null {
 	if (!node) return null;
@@ -696,7 +696,6 @@ export function extractInternalCharges(node: Node | null | undefined, col?: Colu
 
 	const chargedInternally = sumKindsBySign(internalRows, FEEDS_INTERNAL, -1, targetIndex);
 	const chargedToOthers = sumKindsBySign(internalRows, FEEDS_INTERNAL, 1, targetIndex);
-	if (chargedInternally === 0 && chargedToOthers === 0) return null;
 
 	return { chargedInternally, chargedToOthers };
 }
