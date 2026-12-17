@@ -366,6 +366,25 @@ def test_map_reading_marks_table_incomplete_when_column_kind_is_unknown() -> Non
         map_reading(Reading(tables=[bogus_table], pages=1))
 
 
+def test_map_reading_keeps_the_readers_notes_without_changing_the_status() -> None:
+    cols = _columns("financial")
+    table = Table(
+        statement="financial",
+        year=2021,
+        unit=Unit("Produktgruppe", "612", None, "Sonstige allgemeine Finanzwirtschaft"),
+        parents=[],
+        columns=cols,
+        rows=_exact_rows("financial", cols, page=305),
+        pages=[305],
+        notes=["page 305: row 39 printed as 38"],
+    )
+
+    [mapped] = map_reading(Reading(tables=[table], pages=1)).tables
+
+    assert mapped.check_status == "exact"
+    assert mapped.check_notes == "page 305: row 39 printed as 38"
+
+
 def test_parse_fetched_at_handles_dates_timestamps_and_rejects_invalid() -> None:
     assert parse_fetched_at("2026-12-16") == datetime(2026, 12, 16, 0, 0, tzinfo=UTC)
     assert parse_fetched_at(date(2026, 12, 16)) == datetime(2026, 12, 16, 0, 0, tzinfo=UTC)
