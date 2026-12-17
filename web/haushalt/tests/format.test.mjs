@@ -1,7 +1,10 @@
 // Unit tests for German (de-DE) and English (en-GB) euro, share, signed change and date formatting.
 
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	formatDate,
 	formatEuroExact,
@@ -11,6 +14,9 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareChange,
 } from "../src/lib/format.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const srcDir = path.join(pkgRoot, "src");
 
 const NBSP = "\u00A0";
 
@@ -113,4 +119,35 @@ test("formatDate formats ISO dates in German and English and rejects invalid tim
 	assert.equal(formatDate("2026-01-15T10:00:00Z", "en"), "15 January 2026");
 	assert.throws(() => formatDate("not-a-date", "de"), /Invalid ISO timestamp/);
 	assert.throws(() => formatDate("not-a-date", "en"), /Invalid ISO timestamp/);
+});
+
+async function collectSourceFiles(dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const fullPath = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectSourceFiles(fullPath)));
+		} else if (entry.isFile() && /\.(ts|js|mjs|astro|svelte)$/.test(entry.name)) {
+			files.push(fullPath);
+		}
+	}
+	return files;
+}
+
+test("short-number unit words live only in src/copy/ catalogues (L4)", async () => {
+	const copyDir = path.join(srcDir, "copy");
+	const files = await collectSourceFiles(srcDir);
+	// Refuse short-amount scale words in string literals outside src/copy/.
+	const forbiddenUnitLiteral = /["'](?:Mio\.|Tsd\.|Mrd\.|million|thousand|billion)["']/;
+	for (const filePath of files) {
+		if (filePath.startsWith(`${copyDir}${path.sep}`)) continue;
+		const content = await readFile(filePath, "utf8");
+		const rel = path.relative(pkgRoot, filePath);
+		assert.equal(
+			forbiddenUnitLiteral.test(content),
+			false,
+			`Short-number unit word literal found outside src/copy/ in ${rel}`,
+		);
+	}
 });

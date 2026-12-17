@@ -19,6 +19,11 @@ export const en: Copy = {
 		method: "Method",
 		glossary: "Glossary",
 	},
+	format: {
+		billion: "billion",
+		million: "million",
+		thousand: "thousand",
+	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		pageTitle: "{title} – {portalName} {municipality}",

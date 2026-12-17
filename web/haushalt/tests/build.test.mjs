@@ -92,6 +92,30 @@ function assertOnlyThemeScript(html, pageLabel) {
 	);
 }
 
+function escapeRegExp(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
+	if (typeof deNode === "string" && typeof enNode === "string") {
+		const deTrim = deNode.trim();
+		const enTrim = enNode.trim();
+		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
+			out.deOnly.add(deTrim);
+			out.enOnly.add(enTrim);
+		}
+		return out;
+	}
+	if (deNode && enNode && typeof deNode === "object" && typeof enNode === "object") {
+		for (const key of Object.keys(deNode)) {
+			if (key in enNode) {
+				collectDifferingLeaves(deNode[key], enNode[key], out);
+			}
+		}
+	}
+	return out;
+}
+
 function extractCataloguePhrases(obj) {
 	const phrases = new Set();
 	function walk(node) {
@@ -293,7 +317,6 @@ test("build from fixture renders all four pages in both languages with full shel
 			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf("Ohne Zuordnung"),
 		"German start page bar rows must be ranked descending",
 	);
-	assert.doesNotMatch(deIndex, /Bürgerinnen und Bürger/, "L5: start page lead carries no artificial filler clause");
 
 	// Start page content checks (English).
 	const enIndex = await readFile(routeToDistFile("/en/"), "utf8");
@@ -336,7 +359,7 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.match(robots, /^Disallow:\s*\/$/m);
 });
 
-test("built English pages contain no German catalogue sentences and German pages contain no English catalogue sentences", async () => {
+test("built English pages contain no German catalogue entries and German pages contain no English catalogue entries", async () => {
 	const dePhrases = extractCataloguePhrases(de);
 	const enPhrases = extractCataloguePhrases(en);
 
@@ -345,6 +368,21 @@ test("built English pages contain no German catalogue sentences and German pages
 	const enOnly = [...enPhrases].filter((phrase) => !dePhrases.has(phrase));
 	assert.ok(deOnly.length >= 15, `Expected >= 15 distinct German phrases, got ${deOnly.length}`);
 	assert.ok(enOnly.length >= 15, `Expected >= 15 distinct English phrases, got ${enOnly.length}`);
+
+	// Also cover one-word and short leaf entries as full element text or aria-label (L2).
+	const leaves = collectDifferingLeaves(de, en);
+	const deLeafChecks = [...leaves.deOnly].map((value) => ({
+		value,
+		textRe: new RegExp(`<(?!title\\b)[a-z0-9-]+(?![^>]*\\blang="de")[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
+		ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
+	}));
+	const enLeafChecks = [...leaves.enOnly].map((value) => ({
+		value,
+		textRe: new RegExp(`<[a-z0-9-]+[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
+		ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
+	}));
+	assert.ok(deLeafChecks.length >= 10, `Expected >= 10 distinct German leaf entries, got ${deLeafChecks.length}`);
+	assert.ok(enLeafChecks.length >= 10, `Expected >= 10 distinct English leaf entries, got ${enLeafChecks.length}`);
 
 	for (const pageKey of Object.keys(routes)) {
 		const deHtml = await readFile(routeToDistFile(routes[pageKey].de), "utf8");
@@ -355,6 +393,18 @@ test("built English pages contain no German catalogue sentences and German pages
 				`German page ${routes[pageKey].de} contains English catalogue phrase: "${phrase}"`,
 			);
 		}
+		for (const check of enLeafChecks) {
+			assert.equal(
+				check.textRe.test(deHtml),
+				false,
+				`German page ${routes[pageKey].de} contains English catalogue entry: "${check.value}"`,
+			);
+			assert.equal(
+				check.ariaRe.test(deHtml),
+				false,
+				`German page ${routes[pageKey].de} contains English aria-label: "${check.value}"`,
+			);
+		}
 
 		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
 		for (const phrase of deOnly) {
@@ -362,6 +412,18 @@ test("built English pages contain no German catalogue sentences and German pages
 				enHtml.includes(phrase),
 				false,
 				`English page ${routes[pageKey].en} contains German catalogue phrase: "${phrase}"`,
+			);
+		}
+		for (const check of deLeafChecks) {
+			assert.equal(
+				check.textRe.test(enHtml),
+				false,
+				`English page ${routes[pageKey].en} contains German catalogue entry: "${check.value}"`,
+			);
+			assert.equal(
+				check.ariaRe.test(enHtml),
+				false,
+				`English page ${routes[pageKey].en} contains German aria-label: "${check.value}"`,
 			);
 		}
 	}

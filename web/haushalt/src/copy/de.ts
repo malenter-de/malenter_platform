@@ -18,6 +18,11 @@ export const de = {
 		method: "Methode",
 		glossary: "Glossar",
 	},
+	format: {
+		billion: "Mrd.",
+		million: "Mio.",
+		thousand: "Tsd.",
+	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		pageTitle: "{title} – {portalName} {municipality}",

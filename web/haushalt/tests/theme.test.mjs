@@ -90,6 +90,11 @@ function selectorMatchesMode(selector, media, mode) {
 		);
 	}
 
+	if (mode === "dark-no-js") {
+		if (!isPrefersDark) return false;
+		return parts.some((s) => s === ":root:not([data-theme])" || s === ":root");
+	}
+
 	return false;
 }
 
@@ -115,7 +120,7 @@ function extractVarRefs(text) {
 	return refs;
 }
 
-test("every CSS custom property used by components, layouts and pages is defined in both light and dark themes", async () => {
+test("every CSS custom property used by components, layouts and pages is defined in light, dark, and no-JS dark themes", async () => {
 	const stylesheetPaths = [
 		path.join(srcDir, "styles/arbo/tokens.css"),
 		path.join(srcDir, "styles/arbo/site.css"),
@@ -125,6 +130,7 @@ test("every CSS custom property used by components, layouts and pages is defined
 
 	const lightDefs = new Map();
 	const darkDefs = new Map();
+	const noJsDarkOverrides = new Map();
 
 	for (const sheetPath of stylesheetPaths) {
 		const css = await readFile(sheetPath, "utf8");
@@ -140,8 +146,16 @@ test("every CSS custom property used by components, layouts and pages is defined
 					darkDefs.set(prop, val);
 				}
 			}
+			if (selectorMatchesMode(block.selector, block.media, "dark-no-js")) {
+				for (const [prop, val] of block.declarations) {
+					noJsDarkOverrides.set(prop, val);
+				}
+			}
 		}
 	}
+
+	// In dark mode without JS, :root inherits light defaults unless overridden in @media (prefers-color-scheme: dark).
+	const noJsDarkDefs = new Map([...lightDefs, ...noJsDarkOverrides]);
 
 	// Recursively verify a property and all var(--...) dependencies resolve in the given map.
 	function assertDefinedIn(prop, defs, themeName, origin, seen = new Set()) {
@@ -150,6 +164,22 @@ test("every CSS custom property used by components, layouts and pages is defined
 		seen.add(prop);
 		for (const dep of extractVarRefs(defs.get(prop))) {
 			assertDefinedIn(dep, defs, themeName, `${origin} -> ${prop}`, seen);
+		}
+	}
+
+	// Verify that any property whose light and dark values differ is also redeclared for dark-without-script.
+	function assertNoJsDarkCovered(prop, origin, seen = new Set()) {
+		assert.ok(noJsDarkDefs.has(prop), `${origin}: custom property "${prop}" is not defined for dark without script`);
+		if (seen.has(prop)) return;
+		seen.add(prop);
+		if (lightDefs.get(prop) !== darkDefs.get(prop)) {
+			assert.ok(
+				noJsDarkOverrides.has(prop),
+				`${origin}: custom property "${prop}" differs between light and dark but is not redeclared under @media (prefers-color-scheme: dark) :root:not([data-theme])`,
+			);
+		}
+		for (const dep of extractVarRefs(noJsDarkDefs.get(prop))) {
+			assertNoJsDarkCovered(dep, `${origin} -> ${prop}`, seen);
 		}
 	}
 
@@ -165,6 +195,7 @@ test("every CSS custom property used by components, layouts and pages is defined
 		for (const prop of extractVarRefs(content)) {
 			assertDefinedIn(prop, lightDefs, "light", rel);
 			assertDefinedIn(prop, darkDefs, "dark", rel);
+			assertNoJsDarkCovered(prop, rel);
 			checkedRefs += 1;
 		}
 	}
