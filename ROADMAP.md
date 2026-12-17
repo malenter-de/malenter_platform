@@ -75,20 +75,24 @@ assumes, and by shortcuts that are now debts:
 
 ### Where the work stands
 
-*(2026-12-17, 16:40. Each lane holds the packages that change the same
+*(2026-12-17, 21:15. Each lane holds the packages that change the same
 files; a lane runs one package at a time, the lanes run side by side.)*
 
 | Lane | Merged today | Running | Waiting, in order |
 |---|---|---|---|
-| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual` | `hh-web-context` | `hh-web-overview`, `hh-web-compare`, then `hh-web-ux2` |
+| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual`, `hh-web-context`, `hh-web-overview`, `hh-web-compare` | `hh-web-ux2` | `hh-web-ux3`, a directory per year, a browser test |
 | The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines` | | the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader"); from the review of `hh-supplement-outlines`: a yearly plan with outlined annex pages reads about 75 s longer because every such page is decoded (skip a page that carries no column line), and the grouping of shapes uses absolute points, so a form set at another size is untested |
 | Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api` | | the open low findings of this lane's reviews, as one package |
 | Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
-| Deploy, `.github/` and `scripts/` | | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run, so it is merged, tried and followed by the frozen answers as static files after the presentation of 2026-12-17 |
+| Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers go out under `/daten/<label>/api/`; `daten/` is only added to, so an earlier release keeps its files | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run. An upload of the 5,140 pages takes about 35 minutes whenever every page changes, one connection per file; the hardened upload does not change that |
 
-Live is what was merged up to `hh-web-nav`, with the data release
-`2026-12-17.3`. Not live: `Budget.years` and everything after it; the
-release `2026-12-17.4` is cut and waits with it.
+Live since 2026-12-17, 21:09, is everything merged up to
+`hh-web-compare`, with the data release `2026-12-17.5`: a year shows
+its result where one is known, the header holds one year, the start
+page is an overview of all years, and a level states its comparison.
+Not live: the frozen answers as files (the next upload is the first
+that carries them) and the dataset `bevoelkerung`, which is released
+on the local database and published nowhere yet.
 
 The portal's structure of year, result and plan, order and comparison
 was worked out on 2026-12-17 after the owner rejected a header that
