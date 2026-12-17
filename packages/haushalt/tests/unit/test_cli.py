@@ -158,3 +158,35 @@ def test_cli_rejects_database_url_flag(tmp_path: Path, musterstadt_dir: Path) ->
             ]
         )
     assert exc_info.value.code == 2
+
+
+def test_cli_prints_one_line_error_without_traceback_on_corrupt_pdf(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pdf = tmp_path / "Haushaltsplan_2026.pdf"
+    pdf.write_bytes(b"not a valid pdf at all")
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
+
+    code = main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "2026-12-16",
+            str(pdf),
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("error:")
+    assert "Traceback" not in captured.err
