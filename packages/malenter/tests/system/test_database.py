@@ -259,17 +259,20 @@ def test_current_load_view_returns_latest_load_per_document(database_url: str) -
         assert doc1_row is not None and doc2_row is not None
         doc1_id, doc2_id = doc1_row[0], doc2_row[0]
 
-        conn.execute(
-            """
-            INSERT INTO haushalt.load (document_id, area_id, plan_year, loaded_at, parser, parser_version)
-            VALUES (%s, %s, 2025, '2026-01-01T00:00:00Z', 'budget_pdf', '0.1.0')
-            """,
-            (doc1_id, area_id),
-        )
+        # Insert the newer loaded_at first (lower id) and the older loaded_at second (higher id)
+        # so a view ordered by id alone cannot pass.
         doc1_latest_row = conn.execute(
             """
             INSERT INTO haushalt.load (document_id, area_id, plan_year, loaded_at, parser, parser_version)
             VALUES (%s, %s, 2025, '2026-06-01T00:00:00Z', 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc1_id, area_id),
+        ).fetchone()
+        doc1_earlier_row = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, loaded_at, parser, parser_version)
+            VALUES (%s, %s, 2025, '2026-01-01T00:00:00Z', 'budget_pdf', '0.1.0')
             RETURNING id
             """,
             (doc1_id, area_id),
@@ -282,7 +285,9 @@ def test_current_load_view_returns_latest_load_per_document(database_url: str) -
             """,
             (doc2_id, area_id),
         ).fetchone()
-        assert doc1_latest_row is not None and doc2_latest_row is not None
+        assert doc1_latest_row is not None and doc1_earlier_row is not None
+        assert doc2_latest_row is not None
+        assert doc1_latest_row[0] < doc1_earlier_row[0]
 
         current_rows = conn.execute(
             "SELECT document_id, id FROM haushalt.current_load ORDER BY document_id"
