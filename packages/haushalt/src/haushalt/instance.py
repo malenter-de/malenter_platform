@@ -71,14 +71,15 @@ class HoldBack:
 
     plan_year: int
     level: str
-    key: str
+    key: str | None
     reason: str
     statement: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
+        key_part = f", key={self.key!r}" if self.key is not None else ", key=None"
         stmt = f", statement={self.statement!r}" if self.statement is not None else ""
-        return f"plan_year={self.plan_year}, level={self.level!r}, key={self.key!r}{stmt}"
+        return f"plan_year={self.plan_year}, level={self.level!r}{key_part}{stmt}"
 
 
 @dataclass(frozen=True)
@@ -389,12 +390,12 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...
             raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
         level = level_raw.strip()
 
-        if "key" not in entry:
-            raise _corrections_error(path, f"{prefix}.key", "is missing")
-        key_raw = entry["key"]
-        if not isinstance(key_raw, str) or not key_raw.strip():
-            raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
-        key = key_raw.strip()
+        key: str | None = None
+        if "key" in entry:
+            key_raw = entry["key"]
+            if not isinstance(key_raw, str) or not key_raw.strip():
+                raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+            key = key_raw.strip()
 
         if "reason" not in entry:
             raise _corrections_error(path, f"{prefix}.reason", "is missing")
