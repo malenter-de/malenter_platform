@@ -651,6 +651,81 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
+def test_role_privileges_match_contract_for_every_relation_and_future_tables(
+    database_url: str,
+) -> None:
+    """Requirement 5 + default privileges: check every relation in ``pg_class`` and future tables."""
+    db.upgrade(database_url, "head")
+
+    def expected_privs(role: str, schema: str, name: str) -> set[str]:
+        write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
+        if role == "malenter_loader":
+            if schema in {"haushalt", "intake"}:
+                return write
+            if schema == "core":
+                return write if name in {"source", "document"} else {"SELECT"}
+            return set()
+        if role == "malenter_release":
+            if schema == "published":
+                return write
+            if schema == "core":
+                return write if name == "release" else {"SELECT"}
+            if schema == "haushalt":
+                return {"SELECT"}
+            return set()
+        if role == "malenter_api":
+            return {"SELECT"} if schema == "published" else set()
+        return set()
+
+    with psycopg.connect(database_url) as conn:
+        relations = conn.execute(
+            """
+            SELECT c.oid, n.nspname::text, c.relname::text
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ANY(%s) AND c.relkind IN ('r', 'v')
+            ORDER BY n.nspname, c.relname
+            """,
+            (list(PLATFORM_SCHEMAS),),
+        ).fetchall()
+        assert relations
+
+        for oid, schema, name in relations:
+            for role in PLATFORM_ROLES:
+                want = expected_privs(role, schema, name)
+                for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                    row = conn.execute(
+                        "SELECT has_table_privilege(%s, %s::oid, %s)",
+                        (role, oid, priv),
+                    ).fetchone()
+                    assert row is not None
+                    assert row[0] is (priv in want), (
+                        f"{role} {priv} on {schema}.{name}: expected {priv in want}, got {row[0]}"
+                    )
+
+        # Verify ALTER DEFAULT PRIVILEGES applies to tables created in later revisions.
+        with pytest.raises(_RollbackSavepoint), conn.transaction():
+            conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
+            conn.execute("CREATE TABLE published._future_probe (id integer PRIMARY KEY)")
+
+            for role in PLATFORM_ROLES:
+                for schema, name in (("intake", "_future_probe"), ("published", "_future_probe")):
+                    want = expected_privs(role, schema, name)
+                    for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                        row = conn.execute(
+                            "SELECT has_table_privilege(%s, %s, %s)",
+                            (role, f"{schema}.{name}", priv),
+                        ).fetchone()
+                        assert row is not None
+                        assert row[0] is (priv in want), (
+                            f"default privilege {role} {priv} on {schema}.{name}: "
+                            f"expected {priv in want}, got {row[0]}"
+                        )
+            raise _RollbackSavepoint
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
 def test_downgrade_base_and_reupgrade_head(
     database_url: str,
     spec_tables_dir: Path,

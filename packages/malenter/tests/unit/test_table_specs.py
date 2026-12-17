@@ -279,3 +279,24 @@ def test_database_system_timeout_is_scoped_to_database_tests(spec_tables_dir: Pa
             for dec in func.decorator_list
         )
         assert has_timeout, f"{func.name} must carry @pytest.mark.timeout(...)"
+
+
+@pytest.mark.unit
+def test_initial_revision_sets_and_revokes_default_privileges_for_future_tables() -> None:
+    """Future tables in core, haushalt, intake and published inherit role grants automatically."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    for schema in ("core", "haushalt", "intake", "published"):
+        assert f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema}" in upgrade_sql
+        assert f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema}" in downgrade_sql
+        assert downgrade_sql.index(f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema}") < (
+            downgrade_sql.index(f"DROP SCHEMA IF EXISTS {schema};")
+        )
