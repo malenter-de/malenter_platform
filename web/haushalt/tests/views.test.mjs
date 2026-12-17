@@ -505,6 +505,25 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				}
 			}
 
+			// Years picture (F3): every group carries its segment's label in text, not colour/position alone.
+			const yearGroups = [...html.matchAll(/<([a-z0-9-]+)\b[^>]*\bdata-year-group="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi)];
+			assert.equal(yearGroups.length, expectedSegments, `${label}: year-group count`);
+			const sortedChildren = [...page.children].sort((a, b) => getPlannedExpenses(b) - getPlannedExpenses(a));
+			for (const grpMatch of yearGroups) {
+				const segKey = grpMatch[2];
+				const grpBody = decodeHtmlEntities(grpMatch[3]);
+				const expectedName =
+					segKey === "other"
+						? page.locale === "de"
+							? "Übrige"
+							: "Other"
+						: sortedChildren[Number.parseInt(segKey, 10)].label;
+				assert.ok(
+					grpBody.includes(expectedName),
+					`${label}: data-year-group="${segKey}" must name "${expectedName}" in text, not only by colour (F3)`,
+				);
+			}
+
 			// Outer context ring present below root, absent on root/Start.
 			if (page.isRoot) {
 				assert.doesNotMatch(html, /class="ring-hl\b/, `${label}: root should not render outer highlight ring`);
