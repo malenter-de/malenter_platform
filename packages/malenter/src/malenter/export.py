@@ -12,7 +12,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -218,6 +218,8 @@ def format_csv_cell(value: Any) -> str:
         return " ".join(str(item) for item in value)
     if isinstance(value, datetime):
         return _ensure_utc(value).isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
     return str(value)
 
 
@@ -256,6 +258,8 @@ def polars_dtype_for_pg_type(pg_type: str) -> pl.DataType:
         return pl.Boolean()
     if normalized == "text[]":
         return pl.List(pl.String())
+    if normalized == "date":
+        return pl.Date()
     if normalized == "timestamptz":
         return pl.Datetime("us", "UTC")
     msg = f"Unsupported PostgreSQL column type for Parquet export: {pg_type!r}"
@@ -299,6 +303,17 @@ def _coerce_parquet_column(col: ColumnSpec, values: Sequence[Any]) -> list[Any]:
             else:
                 out_bool.append(value)
         return out_bool
+    if normalized == "date":
+        out_date: list[date | None] = []
+        for value in values:
+            if value is None:
+                out_date.append(None)
+            elif isinstance(value, datetime) or not isinstance(value, date):
+                msg = f"Column {col.name!r} expects a date, got {value!r}"
+                raise ValueError(msg)
+            else:
+                out_date.append(value)
+        return out_date
     if normalized == "text" or _CHAR_TYPE_RE.fullmatch(normalized):
         return [None if value is None else str(value) for value in values]
     return list(values)
@@ -378,6 +393,8 @@ def frictionless_field_from_column(col: ColumnSpec) -> dict[str, Any]:
         field["type"] = "boolean"
         field["trueValues"] = ["true"]
         field["falseValues"] = ["false"]
+    elif normalized == "date":
+        field["type"] = "date"
     elif normalized == "timestamptz":
         field["type"] = "datetime"
         field["format"] = "any"

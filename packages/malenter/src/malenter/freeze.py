@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -191,6 +191,18 @@ class ContractValidationError(ValueError):
 
 def _build_format_checker() -> jsonschema.FormatChecker:
     checker = jsonschema.FormatChecker()
+
+    @checker.checks("date")
+    def _check_date(value: object) -> bool:
+        if not isinstance(value, str):
+            return True
+        if len(value) != 10 or value[4] != "-" or value[7] != "-":
+            return False
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
 
     @checker.checks("date-time")
     def _check_datetime(value: object) -> bool:

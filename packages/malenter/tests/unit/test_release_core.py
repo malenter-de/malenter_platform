@@ -6,7 +6,7 @@ import csv
 import hashlib
 import json
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -467,3 +467,113 @@ def test_freeze_helpers_validate_and_write_answers_and_load_release_row(tmp_path
         )
     assert bad_exc.value.address == "/v1/sample"
     assert not (tmp_path / "bad_api").exists()
+
+
+def test_export_supports_date_columns_in_csv_parquet_and_datapackage(tmp_path: Path) -> None:
+    """PostgreSQL ``date`` columns map to ISO CSV dates, ``pl.Date`` Parquet and Frictionless ``date``."""
+    spec_path = tmp_path / "published.dates.yaml"
+    spec_path.write_text(
+        yaml.safe_dump(
+            {
+                "table": "published.dates",
+                "description": "Date series.",
+                "primary_key": ["release_id", "reference_date"],
+                "columns": [
+                    {"name": "release_id", "type": "integer", "description": "Release id."},
+                    {"name": "reference_date", "type": "date", "description": "Reference date."},
+                    {
+                        "name": "optional_date",
+                        "type": "date",
+                        "nullable": True,
+                        "description": "Optional date.",
+                    },
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    table_spec = load_table_spec(spec_path)
+    assert polars_dtype_for_pg_type("date") == pl.Date()
+    assert frictionless_field_from_column(table_spec.columns[0]) == {
+        "name": "reference_date",
+        "type": "date",
+        "title": "Reference date",
+        "description": "Reference date.",
+        "constraints": {"required": True},
+    }
+
+    rows = [(date(2025, 12, 31), None), (date(2024, 12, 31), date(2024, 6, 30))]
+    csv_path = tmp_path / "dates.csv"
+    pq_path = tmp_path / "dates.parquet"
+    write_csv(csv_path, ("reference_date", "optional_date"), rows)
+    write_parquet(pq_path, table_spec, ("reference_date", "optional_date"), rows)
+
+    with csv_path.open("r", encoding="utf-8", newline="") as fh:
+        assert list(csv.reader(fh)) == [
+            ["reference_date", "optional_date"],
+            ["2025-12-31", ""],
+            ["2024-12-31", "2024-06-30"],
+        ]
+
+    df = pl.read_parquet(pq_path)
+    assert dict(df.schema) == {"reference_date": pl.Date, "optional_date": pl.Date}
+    assert df["reference_date"].to_list() == [date(2025, 12, 31), date(2024, 12, 31)]
+    assert df["optional_date"].to_list() == [None, date(2024, 6, 30)]
+
+    # Rejects datetime passed for a date column.
+    with pytest.raises(ValueError, match="date"):
+        write_parquet(
+            tmp_path / "bad.parquet",
+            table_spec,
+            ("reference_date", "optional_date"),
+            [(datetime(2025, 12, 31, 0, 0, tzinfo=UTC), None)],
+        )
+
+
+def test_license_title_and_url_recognises_dl_de_by_2_0() -> None:
+    title, url = license_title_and_url("DL-DE-BY-2.0")
+    assert "Datenlizenz Deutschland" in title
+    assert url == "https://www.govdata.de/dl-de/by-2-0"
+
+
+def test_contract_validator_checks_iso_date_format(tmp_path: Path) -> None:
+    spec_path = tmp_path / "date.openapi.yaml"
+    spec_path.write_text(
+        yaml.safe_dump(
+            {
+                "openapi": "3.1.0",
+                "paths": {
+                    "/v1/dated": {
+                        "get": {
+                            "operationId": "getDated",
+                            "x-frozen": True,
+                            "responses": {
+                                "200": {
+                                    "content": {
+                                        "application/json": {
+                                            "schema": {
+                                                "type": "object",
+                                                "required": ["day"],
+                                                "properties": {
+                                                    "day": {"type": "string", "format": "date"}
+                                                },
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        }
+                    }
+                },
+                "components": {"schemas": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    validator = load_contract_validator(spec_path)
+    validator.validate("getDated", "/v1/dated", {"day": "2025-12-31"})
+
+    for bad_day in ("2025-02-30", "31.12.2025", "20251231", "2025-12-31T00:00:00Z", "not-a-date"):
+        with pytest.raises(ContractValidationError, match="day"):
+            validator.validate("getDated", "/v1/dated", {"day": bad_day})

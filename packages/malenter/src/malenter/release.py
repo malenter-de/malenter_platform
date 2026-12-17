@@ -21,6 +21,7 @@ from psycopg.pq import TransactionStatus
 from malenter.export import file_digest_and_size
 
 CC_BY_4_0_URL = "https://creativecommons.org/licenses/by/4.0/"
+DL_DE_BY_2_0_URL = "https://www.govdata.de/dl-de/by-2-0"
 # Neutral fallback when an instance omits [project] name in instance.toml;
 # package code names neither a municipality nor a specific deployment.
 DEFAULT_PROJECT_NAME = "this open data platform"
@@ -65,6 +66,11 @@ def license_title_and_url(licence: str) -> tuple[str, str | None]:
     """Return ``(human_title, canonical_url)`` for an SPDX licence identifier."""
     if licence == "CC-BY-4.0":
         return "Creative Commons Attribution 4.0 International (CC BY 4.0)", CC_BY_4_0_URL
+    if licence == "DL-DE-BY-2.0":
+        return (
+            "Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0)",
+            DL_DE_BY_2_0_URL,
+        )
     return licence, None
 
 
