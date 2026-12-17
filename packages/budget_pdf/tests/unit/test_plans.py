@@ -463,7 +463,8 @@ def test_a_stray_word_in_the_three_line_amount_area_is_reported(
     plan = three_line_sheet(2025).rows(rows, wrap=False)
     page = plan.page(29)
     # Insert a detached minus sign between the first b) mark and its amount on row 1.
-    row1_b = next(line for line in page.lines if line.words[0].text == "b)")
+    col_line = next(i for i, line in enumerate(page.lines) if line.words[0].text == "1")
+    row1_b = next(line for line in page.lines[col_line + 1 :] if line.words[0].text == "b)")
     centre = plan.slot_centre(0)
     row1_b.words.insert(1, plan.word(centre - 15.0, "-", row1_b.y0))
 

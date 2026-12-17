@@ -144,6 +144,14 @@ def test_four_column_vertical_mismatch_on_previous_or_new_fails(four_column_rows
     assert [(f.row, f.column, f.source) for f in verdict.findings] == [(25, 7, "rows")]
 
 
+def test_overall_result_row_25_subtracts_row_23_and_adds_row_24(four_column_rows) -> None:
+    rows = four_column_rows("result", overall=True, variant=25)
+    # Verify non-zero row 23 (account group 59, subtracted) and row 24 (account group 49, added).
+    assert rows[23][0] != 0 and rows[24][0] != 0
+    assert rows[25][0] == (rows[22][0] or 0) - (rows[23][0] or 0) + (rows[24][0] or 0)
+    assert check(four_column_table("result", rows, overall=True)).status == "exact"
+
+
 def test_four_column_unchanged_row_off_by_one_fails(four_column_rows) -> None:
     rows = four_column_rows("result", overall=False)
     # Row 3 has neither `more` nor `less`; a 1-euro difference cannot be rounding.

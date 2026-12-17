@@ -69,8 +69,11 @@ RULES = {
 # The overall plans (Muster 1 and 2 of Schleswig-Holstein).
 # The overall result plan omits row 17 ("davon Verfügungsmittel"), shifting
 # rows 17 to 22 up by one. Depending on the year it closes at row 24 (reserve
-# drawdown in 23) or at row 25 (global expense reduction in 23, reserve
-# drawdown in 24).
+# drawdown in 23: "Zeilen 22 und 23") or at row 25 (global expense reduction
+# in 23, account group 59, and reserve drawdown in 24, account group 49:
+# "Zeile 22 abzgl. Zeile 23 und 24", i.e. 22 - 23 + 24; row 23 is 0 in the
+# 2026 archived supplement, so this sign follows the printed formula and has
+# not yet been observed on a non-zero real document).
 OVERALL_RESULT_BASE = (
     Rule(10, span(1, 9)),
     Rule(17, span(11, 16)),

@@ -41,7 +41,7 @@ OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
 ALL_TITLES = {**TITLES, **OVERALL_TITLES}
 TITLE = re.compile(
     r"^(Teilergebnisplan|Teilfinanzplan|Ergebnisplan|Finanzplan)\s+"
-    r"((?:19|20)\d{2})(?:\s*[-–]\s*([1-9]\d*)\.\s*Nachtrag\b)?"
+    r"((?:19|20)\d{2})(?:\s*[-–]\s*([1-9]\d*)\.\s*Nachtrag)?$"
 )
 KINDS = {
     "Ergebnis": "result",
@@ -392,6 +392,7 @@ class Parsed:
     marks: dict[int, str] = field(default_factory=dict)
     unmarked_amounts: bool = False
     bad_marks: bool = False
+    stray: list[str] = field(default_factory=list)
 
 
 def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
@@ -439,6 +440,8 @@ def parse(line: Line, layout: Grid) -> Parsed:
                 parsed.amounts[column.number] = int(word.text.replace(".", ""))
         elif word.x0 < left_edge:
             _parse_left(word, layout, parsed)
+        else:
+            parsed.stray.append(word.text)
     return parsed
 
 
@@ -487,6 +490,10 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 table.problems.append(f"row {parsed.row}: two amounts in column {parsed.twice}")
             if parsed.bad_marks or parsed.unmarked_amounts:
                 table.problems.append(f"row {parsed.row}: unmarked amount on page {page.number}")
+            if parsed.stray:
+                table.problems.append(
+                    f"row {parsed.row}: unexpected text {parsed.stray} in amount area on page {page.number}"
+                )
             if not layout.three_line:
                 missing = [c.number for c in required if c.number not in parsed.amounts]
                 if missing:
@@ -507,6 +514,10 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 continue
             if parsed.twice:
                 table.problems.append(f"item {parsed.item}: two amounts in column {parsed.twice}")
+            if parsed.stray:
+                table.problems.append(
+                    f"item {parsed.item}: unexpected text {parsed.stray} in amount area on page {page.number}"
+                )
             current = Item(
                 parsed.item,
                 table.row.number,
@@ -527,6 +538,10 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             if parsed.bad_marks or parsed.unmarked_amounts:
                 table.problems.append(
                     f"page {page.number}: unmarked amount on row {current.number}"
+                )
+            if parsed.stray:
+                table.problems.append(
+                    f"row {current.number}: unexpected text {parsed.stray} in amount area on page {page.number}"
                 )
             duplicates = list(parsed.twice)
             for col_no, amount in parsed.amounts.items():
