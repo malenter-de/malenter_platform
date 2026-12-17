@@ -32,9 +32,9 @@ export const en: Copy = {
 		basisNoteUnitMissingInActual:
 			"Planned. This unit stands under another key in the {year} result; actual figures for the level above: {link}.",
 		basisNoteLevelMissingInPlan:
-			"Actual. This level stands under another key in the {year} plan; planned figures for the level above: {link}.",
+			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInActual:
-			"Planned. This level stands under another key in the {year} result; actual figures for the level above: {link}.",
+			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",

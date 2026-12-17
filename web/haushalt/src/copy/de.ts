@@ -42,9 +42,9 @@ export const de = {
 		basisNoteUnitMissingInActual:
 			"Geplant. Im Ergebnis {year} steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInPlan:
-			"Tatsächlich. Im Plan {year} steht diese Ebene unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
+			"Tatsächlich. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInActual:
-			"Geplant. Im Ergebnis {year} steht diese Ebene unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
