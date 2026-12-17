@@ -237,3 +237,17 @@ def test_initial_revision_revokes_public_rights_across_non_system_schemas_and_te
     assert "GRANT USAGE ON SCHEMA public TO malenter_loader" in upgrade_sql
     assert "GRANT USAGE ON SCHEMA public TO malenter_release" in upgrade_sql
     assert "GRANT USAGE ON SCHEMA public TO malenter_api" not in upgrade_sql
+
+
+@pytest.mark.unit
+def test_package_code_and_tests_use_no_real_municipality_ars() -> None:
+    """Package code and tests must not hardcode a real municipality's 12-digit ARS."""
+    real_state_ars = re.compile(r"['\"](?:0[1-9]|1[0-6])\d{10}['\"]")
+    package_root = Path(__file__).resolve().parents[2]
+    for py_path in sorted(package_root.rglob("*.py")):
+        text = py_path.read_text(encoding="utf-8")
+        match = real_state_ars.search(text)
+        assert match is None, (
+            f"{py_path.relative_to(package_root)} contains a real-state ARS literal {match.group(0)}; "
+            "use a synthetic key (for example '999990000001')"
+        )
