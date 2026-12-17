@@ -145,9 +145,11 @@ uv run --locked python -m haushalt.freeze \
   contract ([spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml);
   override with `--spec <path>` if needed).
 - **Prints / exits:** validates every frozen answer against the OpenAPI
-  contract before writing, removes stale files from `--out` on re-freeze, and
+  contract before writing, prunes stale `*.json` answers under
+  `<out>/v1/budget/` on re-freeze (leaving all other files untouched), and
   prints `wrote <N> files to <out>`. Exits `0` on success, `1` with
   `error: <reason>` on stderr if validation or database access fails (leaving
   `--out` untouched on validation failure).
 - **Person decides:** choose the release label to publish and hand the release
-  folder (`<out>/haushalt/<label>/`) to the portal build.
+  folder (`_workspace/releases/haushalt/<label>/`, containing the CSVs,
+  `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
