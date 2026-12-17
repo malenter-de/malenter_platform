@@ -466,7 +466,22 @@ def release(
                 note=note,
             )
 
-            cur.execute(
+            rows_to_insert = [
+                (
+                    release_id,
+                    str(row[0]).strip(),
+                    str(row[1]),
+                    row[2],
+                    int(row[3]),
+                    None if row[4] is None else int(row[4]),
+                    None if row[5] is None else int(row[5]),
+                    None if row[6] is None else str(row[6]),
+                    str(row[7]),
+                    str(row[8]).strip(),
+                )
+                for row in loaded_rows
+            ]
+            cur.executemany(
                 """
                 INSERT INTO published.bevoelkerung_population (
                     release_id,
@@ -480,24 +495,9 @@ def release(
                     official_url,
                     sha256
                 )
-                SELECT
-                    %s,
-                    a.ars,
-                    a.name,
-                    p.reference_date,
-                    p.residents,
-                    p.male,
-                    p.female,
-                    p.basis,
-                    d.official_url,
-                    d.sha256
-                FROM bevoelkerung.population p
-                JOIN core.area a ON a.id = p.area_id
-                JOIN core.document d ON d.id = p.document_id
-                WHERE a.ars = %s
-                ORDER BY p.reference_date ASC
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (release_id, instance.area.ars),
+                rows_to_insert,
             )
 
             if out_dir is not None:
