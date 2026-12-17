@@ -31,7 +31,7 @@ def test_tables_and_amounts_are_written_with_their_source(tmp_path, sheet, table
     reading = read_tables([plan.page(584)])
     verdicts = [check(t) for t in reading.tables]
 
-    tables_path, amounts_path = write(tmp_path, "plan", "ab" * 32, reading.tables, verdicts)
+    tables_path, amounts_path, _ = write(tmp_path, "plan", "ab" * 32, reading.tables, verdicts)
 
     [line] = read(tables_path)
     assert line["document_sha256"] == "ab" * 32
@@ -62,3 +62,17 @@ def test_tables_and_amounts_are_written_with_their_source(tmp_path, sheet, table
     )
     extra = amounts[-1]
     assert (extra["row"], extra["item"], extra["breakdown"]) == ("26", "6927000", "no")
+
+
+def test_outlined_pages_are_written_to_their_own_file(tmp_path) -> None:
+    tables_path, amounts_path, outlined_path = write(
+        tmp_path, "plan", "ab" * 32, [], [], outlined=[33, 34, 137]
+    )
+
+    assert tables_path.is_file()
+    assert amounts_path.is_file()
+    assert read(outlined_path) == [
+        {"document_sha256": "ab" * 32, "page": "33"},
+        {"document_sha256": "ab" * 32, "page": "34"},
+        {"document_sha256": "ab" * 32, "page": "137"},
+    ]

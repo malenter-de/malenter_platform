@@ -246,3 +246,18 @@ def test_pages_that_are_no_partial_plan_are_passed_over(sheet) -> None:
     reading = read_tables([page])
 
     assert (reading.pages, reading.tables, reading.skipped) == (1, [], [])
+
+
+def test_outlined_pages_are_counted_and_listed_by_number(sheet, table_rows) -> None:
+    normal = sheet("result").rows(table_rows("result")).page(1)
+    outlined_a = sheet("result").page(2)
+    outlined_a.lines = []
+    outlined_a.curves = 250
+    outlined_b = sheet("result").page(5)
+    outlined_b.lines = []
+    outlined_b.curves = 120
+
+    reading = read_tables([normal, outlined_a, outlined_b])
+
+    assert len(reading.tables) == 1
+    assert reading.outlined == [2, 5]

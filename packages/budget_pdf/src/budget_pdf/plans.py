@@ -372,6 +372,7 @@ class Reading:
 
     tables: list[Table] = field(default_factory=list)
     skipped: list[tuple[int, str]] = field(default_factory=list)
+    outlined: list[int] = field(default_factory=list)
     pages: int = 0
     repaired: int = 0
     unknown: int = 0
@@ -393,6 +394,9 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         reading.pages += 1
         reading.repaired += page.repaired
         reading.unknown += page.unknown
+        if page.outlined:
+            reading.outlined.append(page.number)
+            continue
         named = title(page.lines)
         if named is None:
             continue

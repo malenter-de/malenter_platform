@@ -88,3 +88,23 @@ def test_the_command_names_a_table_whose_totals_do_not_hold(
     report = capsys.readouterr().out
     assert "failed: result Produktbudget 120101 1.1.1.20, pages [1]" in report
     assert "row 18 column 5" in report
+
+
+def test_outlined_pages_in_a_pdf_are_reported_and_exported(tmp_path, pdf, capsys) -> None:
+    path = pdf(
+        tmp_path / "outlined.pdf",
+        [
+            [(74, 700, "Inhaltsverzeichnis", "plain")],
+            [(292, 6, "2", "plain")],
+            [(292, 6, "3", "plain")],
+        ],
+        curves=[0, 150, 200],
+    )
+
+    status = main([str(path), "--out", str(tmp_path / "out")])
+
+    assert status == 0
+    report = capsys.readouterr().out
+    assert "2 outlined (pages 2-3)" in report
+    with (tmp_path / "out" / "outlined.outlined.csv").open(encoding="utf-8") as handle:
+        assert [row["page"] for row in csv.DictReader(handle)] == ["2", "3"]

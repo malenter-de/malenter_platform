@@ -34,6 +34,22 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def format_pages(pages: list[int]) -> str:
+    """Format sorted page numbers as compact ranges, e.g. `33-137, 182-187`."""
+    if not pages:
+        return ""
+    ranges: list[str] = []
+    start = end = pages[0]
+    for page in pages[1:]:
+        if page == end + 1:
+            end = page
+        else:
+            ranges.append(f"{start}-{end}" if start != end else str(start))
+            start = end = page
+    ranges.append(f"{start}-{end}" if start != end else str(start))
+    return ", ".join(ranges)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Read every document given and report it; see the module docstring."""
     parser = argparse.ArgumentParser(
@@ -48,14 +64,22 @@ def main(argv: list[str] | None = None) -> int:
     for pdf in args.pdfs:
         reading = read_tables(read_pages(pdf))
         verdicts = [check(table) for table in reading.tables]
-        tables_path, _ = write(args.out, pdf.stem, sha256(pdf), reading.tables, verdicts)
+        tables_path, _, _ = write(
+            args.out, pdf.stem, sha256(pdf), reading.tables, verdicts, reading.outlined
+        )
         counts = Counter(v.status for v in verdicts)
         summary = ", ".join(
             f"{counts[s]} {s}" for s in ("exact", "rounding", "failed", "incomplete")
         )
+        outlined = (
+            f"{len(reading.outlined)} outlined (pages {format_pages(reading.outlined)})"
+            if reading.outlined
+            else "0 outlined"
+        )
         sys.stdout.write(
             f"{pdf.name}: {reading.pages} pages, {len(reading.tables)} tables ({summary}); "
-            f"{reading.repaired} characters repaired, {reading.unknown} unknown -> {tables_path}\n"
+            f"{reading.repaired} characters repaired, {reading.unknown} unknown, {outlined} "
+            f"-> {tables_path}\n"
         )
         for table, verdict in zip(reading.tables, verdicts, strict=True):
             if verdict.status not in NEEDS_A_PERSON:

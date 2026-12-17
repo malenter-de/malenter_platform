@@ -21,10 +21,17 @@ from importlib.resources import files
 from pathlib import Path
 
 from pdfminer.high_level import extract_pages
-from pdfminer.layout import LTChar, LTComponent, LTContainer
+from pdfminer.layout import LTChar, LTComponent, LTContainer, LTCurve
 
 CID = re.compile(r"^\(cid:(\d+)\)$")
 SUBSET = re.compile(r"^[A-Z]{6}\+")
+# A page with at most five non-whitespace characters (a bare page number) and at
+# least a hundred Bézier curves holds text drawn as vector outlines rather than
+# characters. Measured on the archived budgets: outlined partial plans carry
+# 2-3 characters and 510-3,066 curves; yearly plans have no page below 7
+# non-whitespace characters with curves.
+OUTLINED_MAX_CHARS = 5
+OUTLINED_MIN_CURVES = 100
 UNKNOWN = "�"
 
 
@@ -91,6 +98,13 @@ class Page:
     unknown: int = 0
     repaired: int = 0
     fonts: set[str] = field(default_factory=set)
+    curves: int = 0
+
+    @property
+    def outlined(self) -> bool:
+        """Whether the page holds drawn curves and next to no characters."""
+        characters = sum(len(word.text) for line in self.lines for word in line.words)
+        return characters <= OUTLINED_MAX_CHARS and self.curves >= OUTLINED_MIN_CURVES
 
 
 def family(fontname: str) -> str:
@@ -140,6 +154,15 @@ def chars(component: LTComponent) -> Iterator[LTChar]:
     elif isinstance(component, LTContainer):
         for child in component:
             yield from chars(child)
+
+
+def curve_count(component: LTComponent) -> int:
+    """Count Bézier curves in a layout object, excluding straight lines and rectangles."""
+    if type(component) is LTCurve:
+        return 1
+    if isinstance(component, LTContainer):
+        return sum(curve_count(child) for child in component)
+    return 0
 
 
 def lines(page_chars: Iterable[Char]) -> list[Line]:
@@ -200,5 +223,6 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
             page.repaired += repaired
             page.unknown += text == UNKNOWN
             found.append(Char(text, raw.x0, raw.x1, raw.y0, raw.y1))
+        page.curves = curve_count(layout)
         page.lines = lines(found)
         yield page

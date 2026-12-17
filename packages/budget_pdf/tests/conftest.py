@@ -198,13 +198,18 @@ def glyph_string(text: str) -> bytes:
     return b"<" + "".join(f"{inverse[c]:04X}" for c in text).encode() + b">"
 
 
-def write_pdf(path: Path, pages: list[list[tuple[float, float, str, str]]]) -> Path:
+def write_pdf(
+    path: Path,
+    pages: list[list[tuple[float, float, str, str]]],
+    curves: list[int] | None = None,
+) -> Path:
     """Write a small PDF: each page a list of (x, y, text, font) runs.
 
     Font `plain` is Helvetica with WinAnsi, which any reader decodes; font
     `glyphs` is a subset of Liberation Sans named as LibreOffice names it,
     Identity-H, with no ToUnicode map and no embedded file, so a reader sees
-    glyph numbers only, as in the 2026 plan.
+    glyph numbers only, as in the 2026 plan. When `curves` is given, page i
+    gets that many filled Bézier curves, modelling outlined text.
     """
     objects: list[bytes] = []
 
@@ -231,13 +236,17 @@ def write_pdf(path: Path, pages: list[list[tuple[float, float, str, str]]]) -> P
     )
     pages_id = len(objects) + 2 * len(pages) + 1
     kids = []
-    for runs in pages:
+    for page_index, runs in enumerate(pages):
         stream = b""
         for x, y, text, font in runs:
             name, data = (
                 (b"/F1", pdf_string(text)) if font == "plain" else (b"/F2", glyph_string(text))
             )
             stream += b"BT " + name + b" 8 Tf 1 0 0 1 %.2f %.2f Tm " % (x, y) + data + b" Tj ET\n"
+        if curves is not None:
+            for k in range(curves[page_index]):
+                y = 100.0 + (k % 50)
+                stream += b"10 %.1f m 12 %.1f 14 %.1f 16 %.1f c f\n" % (y, y + 4, y - 4, y)
         content = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream")
         kids.append(
             add(
@@ -270,8 +279,8 @@ def write_pdf(path: Path, pages: list[list[tuple[float, float, str, str]]]) -> P
 
 
 @pytest.fixture
-def pdf() -> Callable[[Path, list[list[tuple[float, float, str, str]]]], Path]:
-    """The PDF writer: `pdf(path, [[(x, y, text, font), ...], ...])`."""
+def pdf() -> Callable[..., Path]:
+    """The PDF writer: `pdf(path, [[(x, y, text, font), ...], ...], curves=...)`."""
     return write_pdf
 
 

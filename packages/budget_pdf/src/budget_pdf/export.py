@@ -11,6 +11,7 @@ document's SHA-256 and each amount's page say where every number came from.
 from __future__ import annotations
 
 import csv
+from collections.abc import Sequence
 from pathlib import Path
 
 from budget_pdf.checks import Verdict
@@ -44,6 +45,7 @@ AMOUNT_FIELDS = [
     "amount",
     "page",
 ]
+OUTLINED_FIELDS = ["document_sha256", "page"]
 
 
 def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[str, object]:
@@ -105,12 +107,18 @@ def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
 
 
 def write(
-    out: Path, stem: str, sha256: str, tables: list[Table], verdicts: list[Verdict]
-) -> tuple[Path, Path]:
-    """Write both files of one document and return their paths."""
+    out: Path,
+    stem: str,
+    sha256: str,
+    tables: list[Table],
+    verdicts: list[Verdict],
+    outlined: Sequence[int] = (),
+) -> tuple[Path, Path, Path]:
+    """Write the CSV files of one document (tables, amounts, outlined) and return their paths."""
     out.mkdir(parents=True, exist_ok=True)
     tables_path = out / f"{stem}.tables.csv"
     amounts_path = out / f"{stem}.amounts.csv"
+    outlined_path = out / f"{stem}.outlined.csv"
     with tables_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, TABLE_FIELDS)
         writer.writeheader()
@@ -121,4 +129,9 @@ def write(
         writer.writeheader()
         for index, table in enumerate(tables, 1):
             writer.writerows(amount_lines(index, table))
-    return tables_path, amounts_path
+    with outlined_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, OUTLINED_FIELDS)
+        writer.writeheader()
+        for page in outlined:
+            writer.writerow({"document_sha256": sha256, "page": page})
+    return tables_path, amounts_path, outlined_path
