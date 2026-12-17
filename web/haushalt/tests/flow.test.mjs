@@ -1,14 +1,14 @@
-// Tests for hh-web-flow (rules 1–11 and picture invariants):
+// Tests for hh-web-flow (rules 1–11 and picture invariants, plus Review 1 M1–M3 & L1–L6):
 // - Picture sums to the euro (left = root.income + shortfall, right = root.expenses + surplus, both equal)
-// - Order: left by row number (feeds 10, sign 1), right by expenses descending; zeros omitted from SVG & named in table
+// - Order: left by row number (feeds 10, sign 1), right by expenses descending; zeros & nulls omitted from SVG & named in table
 // - Mismatch or missing kinds -> no SVG drawn, catalogue sentence says why
 // - Rule 1: static build-time SVG complete without script, every band & middle node has <title> (name, exact amount, share)
-// - Rule 2 & 4: hover/focus raising, dimming, middle node raises all bands, area detail with own income & general funds (>= 0), table<->band pairing
-// - Rule 3: Tab order left-to-right top-to-bottom, focus visible in both themes, Escape clears, touch two-tap on area links
-// - Rule 5: table below picture with Woher/Where from & Wohin/Where to, caption, scoped headers, rounded+exact amounts, shares, gap/surplus & zero rows
-// - Rule 6: one inline script <= 80 lines, no dependency, no request, page holds same text without script
-// - Rule 7: phone (< 48 rem) vertical flow (top->middle->bottom), number keys at 320 px, no horizontal scroll
-// - Rule 8: contrast >= 4.5:1 text & >= 3:1 bands in both themes, shortfall warning colour + hatch/label
+// - Rule 2 & 4: hover/focus raising, dimming, middle node raises all bands, area detail sentence with own income & general funds (>= 0), table<->band pairing
+// - Rule 3: Tab order left-to-right top-to-bottom, focus visible in both themes, Escape clears, touch pointerdown->focusin->click two-tap on area links
+// - Rule 5: table below picture with Woher/Where from & Wohin/Where to, caption, scoped headers, rounded+exact amounts, shares, gap/surplus, zero & unreported rows
+// - Rule 6: one inline script <= 80 lines, no dependency, no request, no DOM text injection outside tip, static HTML holds all data without script
+// - Rule 7: phone (< 48 rem) vertical flow (top->middle->bottom), labels beside wide bars & number keys for narrow bars, >= 11.5 px rendered text at 320 px, CSS rules bound inside @media (max-width: 47.99rem)
+// - Rule 8: contrast >= 4.5:1 text & >= 3:1 bands (including hatched shortfall/surplus effective fill contrast) in both themes
 // - Rule 9: on /{year}/, /{year}/plan/ and /en/ equivalents only, after LeadCompare and before breakdown, footnote names result
 // - Rule 10: held-back mark & plan/table count when source plan held tables back
 // - Rule 11: docs/ideas/haushalt-portal.md carries rule for the picture (one middle node, no direct income-to-task band)
@@ -27,6 +27,8 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
 import { extractFlowData, prepareFlowModel } from "../src/lib/flow.ts";
+import { formatEuroExact, formatEuroShort, formatShare } from "../src/lib/format.ts";
+import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -77,15 +79,6 @@ function routeToDistFile(distDir, routePath) {
 	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
 }
 
-function stripTagsAndScripts(html) {
-	return html
-		.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-		.replace(/<[^>]+>/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
 function oklchToLinearRgb(L, C, hDeg) {
 	const h = (hDeg * Math.PI) / 180;
 	const a = C * Math.cos(h);
@@ -104,11 +97,16 @@ function oklchToLinearRgb(L, C, hDeg) {
 	];
 }
 
-function contrastRatio(c1, c2) {
-	const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-	const l1 = lum(c1);
-	const l2 = lum(c2);
+function luminance([r, g, b]) {
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatioLum(l1, l2) {
 	return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function contrastRatio(c1, c2) {
+	return contrastRatioLum(luminance(c1), luminance(c2));
 }
 
 function parseOklchTokens(cssBlock) {
@@ -119,6 +117,26 @@ function parseOklchTokens(cssBlock) {
 		tokens.set(m[1], oklchToLinearRgb(L, Number.parseFloat(m[3]), Number.parseFloat(m[4])));
 	}
 	return tokens;
+}
+
+/** Extract the body of a @media block matching `mediaPattern` using brace depth. */
+function extractMediaBlock(css, mediaPattern) {
+	const match = css.match(mediaPattern);
+	if (!match || match.index === undefined) return null;
+	const openIdx = css.indexOf("{", match.index);
+	if (openIdx === -1) return null;
+	let depth = 1;
+	let i = openIdx + 1;
+	while (i < css.length && depth > 0) {
+		if (css[i] === "{") depth += 1;
+		else if (css[i] === "}") depth -= 1;
+		i += 1;
+	}
+	return {
+		fullStart: match.index,
+		fullEnd: i,
+		body: css.slice(openIdx + 1, i - 1),
+	};
 }
 
 test("Fixture sums to the euro: left side adds up to root income (+ shortfall), right side to root expenses (+ surplus), both sides equal", async () => {
@@ -181,113 +199,82 @@ test("Fixture sums to the euro: left side adds up to root income (+ shortfall), 
 	}
 });
 
-test("extractFlowData handles shortfall, surplus, balanced, zero income rows, and refuses mismatched sums", async () => {
-	const makeTree = ({ income, expenses, kinds, childExpenses, childIncomes }) => ({
-		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
-		area: { ars: "999990000000", name: "Musterstadt" },
-		plan_year: 2026,
-		lens: "task",
-		nodes: [
-			{
-				id: "root",
-				parent: null,
-				kind: "root",
-				label: "Gesamthaushalt",
-				code: null,
-				unit: null,
-				figures: [{ fiscal_year: 2026, role: "plan", income, expenses, result: income - expenses - 10 }],
-				kinds,
-			},
-			...childExpenses.map((exp, idx) => ({
-				id: `area-${idx + 1}`,
-				parent: "root",
-				kind: "area",
-				label: `Bereich ${idx + 1}`,
-				code: String(idx + 1),
-				unit: null,
-				figures: [
-					{
-						fiscal_year: 2026,
-						role: "plan",
-						income: childIncomes[idx],
-						expenses: exp,
-						result: (childIncomes[idx] ?? 0) - exp,
-					},
-				],
-			})),
-		],
-	});
-
+test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanced, zero/null income rows, row ordering, and refuses 1-euro mismatches", async () => {
+	const baseTree = await loadJson("v1/budget/999990000000/plans/2026/lenses/task.json");
 	const col = { fiscalYear: 2026, role: "plan" };
+	const planColIdx = baseTree.nodes[0].figures.findIndex((f) => f.fiscal_year === 2026 && f.role === "plan");
+	assert.ok(planColIdx >= 0, "Expected 2026 plan column in fixture");
 
-	// Shortfall with zero row (row 2 = 0) and unsorted input kinds (row 5 before row 1).
-	const shortfallTree = makeTree({
-		income: 700,
-		expenses: 1000,
-		kinds: [
-			{ row: 5, label: "Entgelte", sign: 1, feeds: 10, amounts: [200] },
-			{ row: 2, label: "Sonstige Transfererträge", sign: 1, feeds: 10, amounts: [0] },
-			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [500] },
-			{ row: 11, label: "Personal", sign: -1, feeds: 18, amounts: [1000] },
-		],
-		childExpenses: [300, 700],
-		childIncomes: [500, 200],
+	// 1. Shortfall derived directly from fixture: drop the second income kind (Zuwendungen) so expenses > income,
+	//    mark row 3 as 0 and row 8 as null (L6), and reverse kind order to verify sorting by row number.
+	const shortfallTree = structuredClone(baseTree);
+	const sfRoot = shortfallTree.nodes.find((n) => n.kind === "root");
+	const droppedAmount = sfRoot.kinds[1].amounts[planColIdx];
+	sfRoot.kinds[1].amounts[planColIdx] = 0;
+	sfRoot.figures[planColIdx].income -= droppedAmount;
+	const expectedShortfall = sfRoot.figures[planColIdx].expenses - sfRoot.figures[planColIdx].income;
+	assert.ok(expectedShortfall > 0, "Dropping fixture row 2 must produce a shortfall");
+	sfRoot.kinds.push({
+		row: 8,
+		label: "Aktivierte Eigenleistungen",
+		sign: 1,
+		feeds: 10,
+		amounts: [null, null, null, null],
 	});
+	sfRoot.kinds.reverse();
+
 	const sf = extractFlowData(indexLensTree(shortfallTree), col);
 	assert.equal(sf.ok, true);
 	assert.deepEqual(
 		sf.data.leftItems.map((i) => i.row),
-		[1, 5],
-		"zero row omitted from bands, remaining in row order",
+		[1, 4, 5, 6, 7],
+		"zero and null rows omitted from bands, remaining sorted by row number ascending",
 	);
 	assert.deepEqual(
 		sf.data.zeroIncomeItems.map((i) => i.label),
-		["Sonstige Transfererträge"],
+		[baseTree.nodes[0].kinds[1].label],
 		"zero row kept for table",
 	);
-	assert.equal(sf.data.shortfall, 300);
-	assert.equal(sf.data.surplus, 0);
-	assert.equal(sf.data.sideTotal, 1000);
 	assert.deepEqual(
-		sf.data.rightAreaItems.map((a) => a.id),
-		["area-2", "area-1"],
-		"right side sorted largest first",
+		sf.data.unreportedIncomeItems.map((i) => i.label),
+		["Aktivierte Eigenleistungen"],
+		"L6: null kind amount recorded for table naming",
 	);
-	// area-1 has ownIncome 500 > expenses 300 -> generalFunds clamped to 0.
-	const area1 = sf.data.rightAreaItems.find((a) => a.id === "area-1");
-	assert.equal(area1.generalFunds, 0);
-	const area2 = sf.data.rightAreaItems.find((a) => a.id === "area-2");
-	assert.equal(area2.generalFunds, 500);
+	assert.equal(sf.data.shortfall, expectedShortfall);
+	assert.equal(sf.data.surplus, 0);
+	assert.equal(sf.data.sideTotal, sfRoot.figures[planColIdx].expenses);
+	// Unassigned in fixture has ownIncome > expenses -> generalFunds clamped to 0.
+	const unassigned = sf.data.rightAreaItems.find((a) => a.id === "unassigned");
+	assert.equal(unassigned.generalFunds, 0);
 
-	// Mismatch on left by 1 euro -> refused.
-	const badLeft = makeTree({
-		income: 701,
-		expenses: 1000,
-		kinds: [
-			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [500] },
-			{ row: 5, label: "Entgelte", sign: 1, feeds: 10, amounts: [200] },
-		],
-		childExpenses: [300, 700],
-		childIncomes: [500, 200],
-	});
-	const resBadLeft = extractFlowData(indexLensTree(badLeft), col);
+	// 2. Balanced case derived from fixture: subtract exact surplus from row 1 so income === expenses.
+	const balancedTree = structuredClone(baseTree);
+	const balRoot = balancedTree.nodes.find((n) => n.kind === "root");
+	const fixtureSurplus = balRoot.figures[planColIdx].income - balRoot.figures[planColIdx].expenses;
+	balRoot.kinds[0].amounts[planColIdx] -= fixtureSurplus;
+	balRoot.figures[planColIdx].income -= fixtureSurplus;
+	const bal = extractFlowData(indexLensTree(balancedTree), col);
+	assert.equal(bal.ok, true);
+	assert.equal(bal.data.shortfall, 0);
+	assert.equal(bal.data.surplus, 0);
+	assert.equal(bal.data.sideTotal, balRoot.figures[planColIdx].expenses);
+
+	// 3. Mismatch on left by 1 euro -> refused.
+	const badLeftTree = structuredClone(baseTree);
+	badLeftTree.nodes.find((n) => n.kind === "root").kinds[0].amounts[planColIdx] += 1;
+	const resBadLeft = extractFlowData(indexLensTree(badLeftTree), col);
 	assert.equal(resBadLeft.ok, false);
 	assert.equal(resBadLeft.reason, "mismatch");
 
-	// Mismatch on right by 1 euro -> refused.
-	const badRight = makeTree({
-		income: 700,
-		expenses: 1000,
-		kinds: [{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [700] }],
-		childExpenses: [300, 699],
-		childIncomes: [500, 200],
-	});
-	const resBadRight = extractFlowData(indexLensTree(badRight), col);
+	// 4. Mismatch on right by 1 euro -> refused.
+	const badRightTree = structuredClone(baseTree);
+	badRightTree.nodes.find((n) => n.id === "area-1").figures[planColIdx].expenses -= 1;
+	const resBadRight = extractFlowData(indexLensTree(badRightTree), col);
 	assert.equal(resBadRight.ok, false);
 	assert.equal(resBadRight.reason, "mismatch");
 });
 
-test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobile SVG & CSS, shortfall hatch, contrast", async () => {
+test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): titles, area detail sentences, tab order, table, mobile labels & font size, bound media query, hatched contrast", async () => {
 	const budget = await loadJson("v1/budget/999990000000.json");
 	const tree2026 = await loadJson("v1/budget/999990000000/plans/2026/lenses/task.json");
 	const index2026 = indexLensTree(tree2026);
@@ -297,6 +284,53 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 
 	assert.equal(modelDe.available, true);
 	assert.equal(modelEn.available, true);
+
+	// L5: assert exact area box sentences on the real fixture model (catches swapping ownIncomeShort and generalFundsShort).
+	const area2Node = index2026.byId.get("area-2");
+	const area2Fig = area2Node.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	const sideTotal = Math.max(
+		index2026.root.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan").income,
+		index2026.root.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan").expenses,
+	);
+	const area2ShareDe = formatShare(area2Fig.expenses / sideTotal, "de");
+	const area2ShareEn = formatShare(area2Fig.expenses / sideTotal, "en");
+	const area2General = Math.max(0, area2Fig.expenses - area2Fig.income);
+	assert.equal(
+		modelDe.rightBands.find((b) => b.id === "area-2").detailText,
+		fill(de.flow.detailAreaPartial, {
+			label: area2Node.label,
+			expensesShort: formatEuroShort(area2Fig.expenses, "de"),
+			share: area2ShareDe,
+			ownIncomeShort: formatEuroShort(area2Fig.income, "de"),
+			generalFundsShort: formatEuroShort(area2General, "de"),
+		}),
+		"L5: German area detail sentence must pair own income and general funds in order",
+	);
+	assert.equal(
+		modelEn.rightBands.find((b) => b.id === "area-2").detailText,
+		fill(en.flow.detailAreaPartial, {
+			label: area2Node.label,
+			expensesShort: formatEuroShort(area2Fig.expenses, "en"),
+			share: area2ShareEn,
+			ownIncomeShort: formatEuroShort(area2Fig.income, "en"),
+			generalFundsShort: formatEuroShort(area2General, "en"),
+		}),
+		"L5: English area detail sentence must pair own income and general funds in order",
+	);
+	// Unassigned has ownIncome > expenses -> covered sentence with 0 € general funds.
+	const unNode = index2026.byId.get("unassigned");
+	const unFig = unNode.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	assert.equal(
+		modelDe.rightBands.find((b) => b.id === "unassigned").detailText,
+		fill(de.flow.detailAreaCovered, {
+			label: unNode.label,
+			expensesShort: formatEuroShort(unFig.expenses, "de"),
+			share: formatShare(unFig.expenses / sideTotal, "de"),
+			ownIncomeShort: formatEuroShort(unFig.income, "de"),
+			generalFundsShort: formatEuroShort(0, "de"),
+		}),
+		"L5: area with ownIncome >= expenses uses covered sentence with 0 € general funds",
+	);
 
 	const BudgetFlow = await loadSvelteComponent("BudgetFlow.svelte");
 	const { body, head } = render(BudgetFlow, { props: { model: modelDe } });
@@ -327,7 +361,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 		assert.match(titleMatch[1], /%/, "Rule 1: <title> must hold share of its side");
 	}
 
-	// Proportional band widths on ONE scale across left and right sides (desktop height & mobile width).
+	// Proportional band widths on ONE scale across left and right sides (desktop height).
 	const allBands = [...modelDe.leftBands, ...modelDe.rightBands];
 	const deskMidHMatch = deskSvg.match(/<rect\b[^>]*class="flow-middle-bar[^"]*"[^>]*\bheight="([\d.]+)"/i);
 	assert.ok(deskMidHMatch, "Desktop middle bar height missing");
@@ -347,21 +381,47 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 		);
 	}
 
-	// Mobile number keys sit inside 0..320 without overlapping.
+	// Rule 7 & Review 1 M3: mobile SVG shows readable labels beside wide bars, number keys for narrow bars,
+	// no overlaps, and rendered font size >= 11.5 px at a 320 px screen (~260 px SVG width).
+	const mobVbMatch = mobMatch[0].match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/i);
+	assert.ok(mobVbMatch, "Mobile SVG viewBox missing");
+	const mobVbW = Number.parseFloat(mobVbMatch[1]);
+	assert.ok(mobVbW <= 320, `Mobile viewBox width ${mobVbW} must be <= 320`);
 	const mobSvg = mobMatch[1];
-	const mobKeyMatches = [
-		...mobSvg.matchAll(/<text\b[^>]*class="mob-key[^"]*"[^>]*\bx="([\d.]+)"[^>]*\by="([\d.]+)"/gi),
-	];
-	const topKeyXs = mobKeyMatches.filter((m) => Number.parseFloat(m[2]) < 100).map((m) => Number.parseFloat(m[1]));
-	const botKeyXs = mobKeyMatches.filter((m) => Number.parseFloat(m[2]) > 200).map((m) => Number.parseFloat(m[1]));
-	for (const rowXs of [topKeyXs, botKeyXs]) {
-		assert.ok(rowXs.length > 0, "Mobile SVG must render number keys");
-		for (let i = 0; i < rowXs.length; i++) {
-			assert.ok(rowXs[i] >= 8 && rowXs[i] <= 312, `Mobile key x=${rowXs[i]} outside 320px bounds`);
-			if (i > 0) {
-				assert.ok(rowXs[i] - rowXs[i - 1] >= 12, `Mobile keys overlap at x=${rowXs[i - 1]} and ${rowXs[i]}`);
-			}
-		}
+	const mobRenderScaleAt320 = 260 / mobVbW;
+
+	// Wide bars (e.g. Steuern 60%, Schule und Kultur 48.8%, Innere Verwaltung 34.1%) must carry direct text labels beside the bars.
+	assert.match(
+		mobSvg,
+		/data-flow-id="inc-1"[^>]*>[\s\S]*?<text\b[^>]*class="mob-lbl[^"]*"[^>]*>[\s\S]*Steuern/,
+		"M3: wide top bar (Steuern) must show its label directly beside the bar in mobile SVG",
+	);
+	assert.match(
+		mobSvg,
+		/data-flow-id="area-2"[^>]*>[\s\S]*?<text\b[^>]*class="mob-lbl[^"]*"[^>]*>[\s\S]*Schule/,
+		"M3: wide bottom bar (Schule und Kultur) must show its label directly beside the bar in mobile SVG",
+	);
+	// Narrow bars (e.g. Sonstige ordentliche Erträge 0.5%, Überschuss 2.4%) fall back to number keys in the mobile SVG.
+	assert.match(
+		mobSvg,
+		/data-flow-id="inc-7"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key[^"]*"[^>]*>\s*6\s*<\/text>/,
+		"M3: narrow bar must fall back to its number key in mobile SVG",
+	);
+	assert.match(
+		mobSvg,
+		/data-flow-id="surplus"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key[^"]*"[^>]*>\s*10\s*<\/text>/,
+		"M3: narrow surplus bar must fall back to its number key in mobile SVG",
+	);
+
+	// Check rendered font sizes of mobile SVG text classes at a 320 px viewport (~260 px inner SVG width).
+	for (const cls of ["mob-lbl", "mob-key", "mob-mid-lbl", "mob-mid-amt"]) {
+		const sizeMatch = head.match(new RegExp(`\\.${cls}[^{]*\\{[^}]*font-size\\s*:\\s*([\\d.]+)px`, "s"));
+		assert.ok(sizeMatch, `M3: missing font-size rule for .${cls}`);
+		const renderedPx = Number.parseFloat(sizeMatch[1]) * mobRenderScaleAt320;
+		assert.ok(
+			renderedPx >= 11.5,
+			`M3: .${cls} renders at ${renderedPx.toFixed(1)}px on a 320px phone (must be >= 11.5px)`,
+		);
 	}
 
 	// Footnote places result inside parentheses (verifies slot tokenization).
@@ -369,7 +429,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 	assert.ok(modelDe.footnote.afterResult.startsWith(")"), "Footnote afterResult must start with ')'");
 
 	// Rule 4: every band id (excluding middle) has a matching row in the table.
-	for (const b of [...modelDe.leftBands, ...modelDe.rightBands]) {
+	for (const b of allBands) {
 		assert.match(
 			body,
 			new RegExp(`<tr\\b[^>]*data-flow-id="${b.id}"`),
@@ -378,6 +438,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 	}
 
 	// Rule 5: table below picture with Woher and Wohin, caption, scoped headers, exact sr-only amounts.
+	const taxExactDe = formatEuroExact(tree2026.nodes[0].kinds[0].amounts[2], "de");
 	assert.ok(
 		body.indexOf("data-flow-tables") > body.indexOf('data-flow-svg="desktop"'),
 		"Table must stand below picture",
@@ -388,15 +449,38 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 	assert.match(body, /<caption\b[^>]*>[\s\S]*Wohin[\s\S]*<\/caption>/);
 	assert.match(body, /<th\b[^>]*scope="col"/);
 	assert.match(body, /<th\b[^>]*scope="row"/);
-	assert.match(body, /title="12\.300\.000\u00A0€"[\s\S]*<span class="sr-only">12\.300\.000\u00A0€<\/span>/);
+	assert.ok(
+		body.includes(`title="${taxExactDe}"`) && body.includes(`<span class="sr-only">${taxExactDe}</span>`),
+		"Rule 5: rounded amount carries exact euro amount in title and sr-only",
+	);
 
-	// Rule 7: phone media query (< 48 rem) turns picture (hides desktop SVG, shows mobile SVG), mobile viewBox width <= 320.
-	assert.match(mobMatch[0], /viewBox="0 0 320 /);
-	assert.match(head, /@media\s*\(\s*max-width\s*:\s*47\.99rem\s*\)/, "Rule 7: phone breakpoint at 48 rem");
-	assert.match(head, /\.flow-svg-desktop[^{]*\{[^}]*display\s*:\s*none/s, "Rule 7: hides horizontal SVG on phone");
-	assert.match(head, /\.flow-svg-mobile[^{]*\{[^}]*display\s*:\s*block/s, "Rule 7: shows vertical SVG on phone");
+	// Rule 7 & Review 1 L2: desktop/mobile SVG switch rules MUST live strictly inside @media (max-width: 47.99rem),
+	// and outside the media query .flow-svg-mobile must stay display:none.
+	const phoneMedia = extractMediaBlock(head, /@media\s*\(\s*max-width\s*:\s*47\.99rem\s*\)/);
+	assert.ok(phoneMedia, "Rule 7 / L2: missing @media (max-width: 47.99rem) block");
+	assert.match(
+		phoneMedia.body,
+		/\.flow-svg-desktop[^{]*\{[^}]*display\s*:\s*none/s,
+		"L2: .flow-svg-desktop display:none must live inside @media (max-width: 47.99rem)",
+	);
+	assert.match(
+		phoneMedia.body,
+		/\.flow-svg-mobile[^{]*\{[^}]*display\s*:\s*block/s,
+		"L2: .flow-svg-mobile display:block must live inside @media (max-width: 47.99rem)",
+	);
+	const outsidePhoneCss = head.slice(0, phoneMedia.fullStart) + head.slice(phoneMedia.fullEnd);
+	assert.match(
+		outsidePhoneCss,
+		/\.flow-svg-mobile[^{]*\{[^}]*display\s*:\s*none/s,
+		"L2: .flow-svg-mobile must default to display:none outside phone media query",
+	);
+	assert.doesNotMatch(
+		outsidePhoneCss,
+		/\.flow-svg-mobile[^{]*\{[^}]*display\s*:\s*block/s,
+		"L2: .flow-svg-mobile must not be display:block outside phone media query",
+	);
 
-	// Rule 8: contrast of flow tokens in light and dark themes & focus-visible rule.
+	// Rule 8 & Review 1 L4: verify solid band tokens, text tokens, AND effective hatched fill contrast (>= 3:1) in both themes.
 	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
 	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
 	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
@@ -404,6 +488,26 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 	const sharedIdx = tokensCss.indexOf("[data-theme] {");
 	const lightTok = parseOklchTokens(tokensCss.slice(lightIdx, mediaDarkIdx));
 	const darkTok = parseOklchTokens(tokensCss.slice(darkIdx, sharedIdx));
+
+	// Read actual hatch pattern geometry (tile width & stripe stroke-width) and token classes from rendered SVG/CSS.
+	const sfPatMatch = deskSvg.match(/<pattern\b[^>]*flow-hatch-shortfall[^>]*width="([\d.]+)"/i);
+	const spPatMatch = deskSvg.match(/<pattern\b[^>]*flow-hatch-surplus[^>]*width="([\d.]+)"/i);
+	assert.ok(sfPatMatch && spPatMatch, "Rule 8 / L4: shortfall and surplus hatch patterns must exist");
+	const sfTileW = Number.parseFloat(sfPatMatch[1]);
+	const spTileW = Number.parseFloat(spPatMatch[1]);
+	const sfBgTok = head.match(/\.pat-shortfall-bg[^{]*\{[^}]*fill\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	const sfLineTok = head.match(/\.pat-shortfall-line[^{]*\{[^}]*stroke\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	const sfLineW = Number.parseFloat(
+		head.match(/\.pat-shortfall-line[^{]*\{[^}]*stroke-width\s*:\s*([\d.]+)/s)?.[1] ?? "0",
+	);
+	const spBgTok = head.match(/\.pat-surplus-bg[^{]*\{[^}]*fill\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	const spLineTok = head.match(/\.pat-surplus-line[^{]*\{[^}]*stroke\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	const spLineW = Number.parseFloat(
+		head.match(/\.pat-surplus-line[^{]*\{[^}]*stroke-width\s*:\s*([\d.]+)/s)?.[1] ?? "0",
+	);
+	assert.ok(sfBgTok && sfLineTok && sfLineW > 0, "L4: shortfall hatch CSS tokens/width missing");
+	assert.ok(spBgTok && spLineTok && spLineW > 0, "L4: surplus hatch CSS tokens/width missing");
+	const resolveAlias = (name) => (name === "--surface" ? "--arbo-surface" : name);
 
 	for (const [themeName, tok] of [
 		["light", lightTok],
@@ -421,11 +525,45 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 				assert.ok(ratio >= 4.5, `Rule 8 (${themeName}): ${textToken} vs ${ground} = ${ratio.toFixed(2)}:1 < 4.5:1`);
 			}
 		}
+		// L4: check hatched shortfall & surplus area-weighted luminance contrast against bg & surface AND stripe contrast.
+		for (const [label, bgTok, lineTok, tileW, lineW] of [
+			["shortfall hatch", resolveAlias(sfBgTok), resolveAlias(sfLineTok), sfTileW, sfLineW],
+			["surplus hatch", resolveAlias(spBgTok), resolveAlias(spLineTok), spTileW, spLineW],
+		]) {
+			const bgC = tok.get(bgTok);
+			const lineC = tok.get(lineTok);
+			assert.ok(bgC && lineC, `L4 (${themeName}): missing token for ${label} (${bgTok}, ${lineTok})`);
+			const stripeContrast = contrastRatio(bgC, lineC);
+			assert.ok(
+				stripeContrast >= 3.0,
+				`L4 (${themeName}): ${label} stripe contrast ${stripeContrast.toFixed(2)}:1 must be >= 3:1`,
+			);
+			const stripeFrac = Math.min(1, lineW / tileW);
+			const effLum = (1 - stripeFrac) * luminance(bgC) + stripeFrac * luminance(lineC);
+			for (const ground of ["--arbo-bg", "--arbo-surface"]) {
+				const effRatio = contrastRatioLum(effLum, luminance(tok.get(ground)));
+				assert.ok(
+					effRatio >= 3.0,
+					`L4 (${themeName}): ${label} effective fill vs ${ground} = ${effRatio.toFixed(2)}:1 < 3:1`,
+				);
+			}
+		}
 	}
 
-	// Shortfall hatch pattern present in SVG defs (Rule 8: colour never the only cue).
-	assert.match(deskSvg, /<pattern\b[^>]*flow-hatch-shortfall/, "Rule 8: shortfall band must have a hatch pattern");
 	assert.match(head, /:focus-visible/, "Rule 3: visible focus styling in component CSS");
+
+	// L6: SSR with a null-amount kind names it in the Woher table as "nicht ausgewiesen" / "not reported" (never 0 €).
+	const nullKindTree = structuredClone(tree2026);
+	nullKindTree.nodes
+		.find((n) => n.kind === "root")
+		.kinds.push({ row: 8, label: "Aktivierte Eigenleistungen", sign: 1, feeds: 10, amounts: [null, null, null, null] });
+	const modelWithNullDe = prepareFlowModel(indexLensTree(nullKindTree), ctx, 2026, 1, "de");
+	const { body: nullBody } = render(BudgetFlow, { props: { model: modelWithNullDe } });
+	assert.match(
+		nullBody,
+		/<tr\b[^>]*data-flow-unreported="true"[^>]*>[\s\S]*Aktivierte Eigenleistungen[\s\S]*nicht ausgewiesen/,
+		"L6: null-amount kind must be named in table as nicht ausgewiesen",
+	);
 
 	// English render uses English headings/labels and marks German API labels lang="de".
 	const { body: enBody } = render(BudgetFlow, { props: { model: modelEn } });
@@ -435,7 +573,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 	assert.match(enBody, /lang="de">Steuern und ähnliche Abgaben</);
 });
 
-test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, hover/focus/Escape/touch two-tap and middle-node highlighting work", async () => {
+test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dependency/request/DOM injection, hover/focus/Escape, and pointerdown->focusin->click two-tap work", async () => {
 	const src = await readFile(path.join(pkgRoot, "src/components/BudgetFlowScript.astro"), "utf8");
 	const scriptMatch = src.match(/<script\b([^>]*)>([\s\S]*?)<\/script>/i);
 	assert.ok(scriptMatch, "BudgetFlowScript.astro must contain an inline <script>");
@@ -449,7 +587,19 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, h
 		"Rule 6: no dependency or network request",
 	);
 
-	// Simulate minimal DOM in vm to verify interactive rules 2, 3, 4.
+	// M2: verify script never injects DOM content outside tip.textContent.
+	assert.doesNotMatch(
+		code,
+		/\b(?:innerHTML|outerHTML|insertAdjacentHTML|insertAdjacentText|createElement|appendChild)\b/,
+		"Rule 6 / M2: script must only toggle classes and fill the tip box",
+	);
+	const textWrites = [...code.matchAll(/([a-zA-Z0-9_$.]+)\.textContent\s*=/g)].map((m) => m[1]);
+	assert.ok(textWrites.length > 0, "Expected tip.textContent write");
+	for (const target of textWrites) {
+		assert.equal(target, "tip", `Rule 6 / M2: textContent write must only target tip, got ${target}`);
+	}
+
+	// Simulate minimal DOM in vm to verify interactive rules 2, 3, 4 and M1.
 	function makeClassList() {
 		const set = new Set();
 		return {
@@ -484,19 +634,15 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, h
 		};
 	}
 
-	const bandInc = makeEl("g", { flowId: "inc-1", flowDetail: "Steuern: 12,3 Mio. €" }, { isBand: true });
+	const bandInc = makeEl("g", { flowId: "inc-1", flowDetail: "Steuern" }, { isBand: true });
 	const bandArea = makeEl(
 		"a",
-		{ flowId: "area-2", flowDetail: "Schule: 10,0 Mio. €", flowLink: "true" },
+		{ flowId: "area-2", flowDetail: "Schule", flowLink: "true" },
 		{ isBand: true, isLink: true },
 	);
-	const nodeMid = makeEl("g", {
-		flowId: "middle",
-		flowNode: "middle",
-		flowDetail: "Laufende Aufwendungen 2026: 20,0 Mio. €",
-	});
-	const rowInc = makeEl("tr", { flowId: "inc-1", flowDetail: "Steuern: 12,3 Mio. €" });
-	const rowArea = makeEl("tr", { flowId: "area-2", flowDetail: "Schule: 10,0 Mio. €" });
+	const nodeMid = makeEl("g", { flowId: "middle", flowNode: "middle", flowDetail: "Mitte" });
+	const rowInc = makeEl("tr", { flowId: "inc-1", flowDetail: "Steuern" });
+	const rowArea = makeEl("tr", { flowId: "area-2", flowDetail: "Schule" });
 	const tip = makeEl("div", { flowTip: "" });
 	const allFlowEls = [bandInc, bandArea, nodeMid, rowInc, rowArea];
 	const wrapListeners = new Map();
@@ -547,14 +693,14 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, h
 	assert.equal(rowInc.classList.contains("is-active"), true);
 	assert.equal(bandArea.classList.contains("is-active"), false);
 	assert.equal(tip.hidden, false);
-	assert.equal(tip.textContent, "Steuern: 12,3 Mio. €");
+	assert.equal(tip.textContent, "Steuern");
 
 	// Rule 2: hovering middle node raises ALL bands.
 	fire(wrapListeners, "pointerover", { target: nodeMid, pointerType: "mouse", clientX: 400, clientY: 150 });
 	assert.equal(nodeMid.classList.contains("is-active"), true);
 	assert.equal(bandInc.classList.contains("is-active"), true);
 	assert.equal(bandArea.classList.contains("is-active"), true);
-	assert.equal(tip.textContent, "Laufende Aufwendungen 2026: 20,0 Mio. €");
+	assert.equal(tip.textContent, "Mitte");
 
 	// Rule 3: Escape clears everything.
 	fire(docListeners, "keydown", { key: "Escape" });
@@ -566,11 +712,12 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, h
 	fire(wrapListeners, "focusin", { target: rowArea });
 	assert.equal(bandArea.classList.contains("is-active"), true);
 	assert.equal(rowArea.classList.contains("is-active"), true);
-	assert.equal(tip.textContent, "Schule: 10,0 Mio. €");
+	assert.equal(tip.textContent, "Schule");
 	fire(docListeners, "keydown", { key: "Escape" });
 
-	// Rule 3: Touch two-tap on an area band link.
+	// Rule 3 & Review 1 M1: real browser touch sequence pointerdown -> focusin -> click on <a tabindex="0">.
 	fire(wrapListeners, "pointerdown", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "focusin", { target: bandArea });
 	let prevented1 = false;
 	fire(wrapListeners, "click", {
 		target: bandArea,
@@ -578,12 +725,17 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, h
 			prevented1 = true;
 		},
 	});
-	assert.equal(prevented1, true, "First touch tap on area link must show box instead of navigating");
+	assert.equal(
+		prevented1,
+		true,
+		"M1: first touch tap (pointerdown -> focusin -> click) on area link must show box instead of following link",
+	);
 	assert.equal(bandArea.classList.contains("is-active"), true);
 	assert.equal(tip.hidden, false);
 
-	// Second tap on already-shown area link follows link (does not preventDefault).
+	// Second touch tap on the already-shown area link follows its link (does not preventDefault).
 	fire(wrapListeners, "pointerdown", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "focusin", { target: bandArea });
 	let prevented2 = false;
 	fire(wrapListeners, "click", {
 		target: bandArea,
@@ -591,32 +743,36 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6): <= 80 lines, no dependency/request, h
 			prevented2 = true;
 		},
 	});
-	assert.equal(prevented2, false, "Second touch tap on already-shown area link must follow its link");
+	assert.equal(prevented2, false, "M1: second touch tap on already-shown area link must follow its link");
 });
 
-test("Built site (Rules 1, 5, 6, 9, 10 & out of scope): fixture build and synthetic shortfall/zero/mismatch/no-held-back builds", async () => {
+test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and synthetic shortfall/zero/mismatch/no-held-back builds", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-flow-"));
 	const distFixture = path.join(tmpBase, "dist-fixture");
+	const fixtureTask2026 = await loadJson("v1/budget/999990000000/plans/2026/lenses/task.json");
+	const fixtureRootNode = fixtureTask2026.nodes.find((n) => n.kind === "root");
+	const fixtureChildren = fixtureTask2026.nodes.filter((n) => n.parent === fixtureRootNode.id);
 
 	try {
 		runAstroBuild(fixtureApiRoot, distFixture);
 
 		// Rule 9 & 10: present on /{year}/, /{year}/plan/ and /en/ equivalents.
-		for (const [route, locale, expectedHeading, expectedAreaHref, expectedHeldBack] of [
-			["/2026/", "de", de.flow.heading, "/2026/aufgabe/area-2/", "Haushaltsplan 2026: 1 Tabelle zurückgehalten"],
+		for (const [route, locale, expectedHeading, expectedAreaHref, expectedHeldBack, colIdx] of [
+			["/2026/", "de", de.flow.heading, "/2026/aufgabe/area-2/", "Haushaltsplan 2026: 1 Tabelle zurückgehalten", 2],
 			[
 				"/2026/plan/",
 				"de",
 				de.flow.heading,
 				"/2026/plan/aufgabe/area-2/",
 				"Haushaltsplan 2026: 1 Tabelle zurückgehalten",
+				2,
 			],
-			["/2024/", "de", de.flow.heading, "/2024/aufgabe/area-2/", "Haushaltsplan 2026: 1 Tabelle zurückgehalten"],
-			["/en/2026/", "en", en.flow.heading, "/en/2026/task/area-2/", "Budget plan 2026: 1 table held back"],
-			["/en/2026/plan/", "en", en.flow.heading, "/en/2026/plan/task/area-2/", "Budget plan 2026: 1 table held back"],
-			["/en/2024/", "en", en.flow.heading, "/en/2024/task/area-2/", "Budget plan 2026: 1 table held back"],
+			["/2024/", "de", de.flow.heading, "/2024/aufgabe/area-2/", "Haushaltsplan 2026: 1 Tabelle zurückgehalten", 0],
+			["/en/2026/", "en", en.flow.heading, "/en/2026/task/area-2/", "Budget plan 2026: 1 table held back", 2],
+			["/en/2026/plan/", "en", en.flow.heading, "/en/2026/plan/task/area-2/", "Budget plan 2026: 1 table held back", 2],
+			["/en/2024/", "en", en.flow.heading, "/en/2024/task/area-2/", "Budget plan 2026: 1 table held back", 0],
 		]) {
 			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
 			assert.match(html, /data-flow-section/, `${route}: missing flow section`);
@@ -651,17 +807,35 @@ test("Built site (Rules 1, 5, 6, 9, 10 & out of scope): fixture build and synthe
 			);
 
 			// Rule 10: held-back mark and plan/table count in the flow section.
-			const flowSection = html.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const staticHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+			const flowSection = staticHtml.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
 			assert.match(flowSection, /data-held-back-mark/, `${route}: missing held-back mark`);
 			assert.ok(flowSection.includes(expectedHeldBack), `${route}: missing held-back plan detail`);
 
-			// Rule 6: stripping <script> leaves the exact same visible text of the page.
-			const withoutScript = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
-			assert.equal(
-				stripTagsAndScripts(html),
-				stripTagsAndScripts(withoutScript),
-				`${route}: page must hold the exact same text without script`,
-			);
+			// Rule 6 / M2 (non-vacuous): static HTML WITHOUT any <script> contains every income kind, every area,
+			// their exact whole-euro amounts in both SVG and tables, and an empty hidden tip box.
+			const tipMatch = flowSection.match(/<div\b([^>]*data-flow-tip[^>]*)>([\s\S]*?)<\/div>/i);
+			assert.ok(tipMatch, `${route}: missing tip container`);
+			assert.match(tipMatch[1], /\bhidden\b/, `${route}: M2 — tip must start hidden without script`);
+			assert.equal(tipMatch[2].trim(), "", `${route}: M2 — tip must start empty without script`);
+
+			const fromTable = flowSection.match(/<table\b[^>]*data-flow-table="from"[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const toTable = flowSection.match(/<table\b[^>]*data-flow-table="to"[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const deskSvg = flowSection.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			for (const kind of fixtureRootNode.kinds.filter((k) => k.feeds === 10 && k.sign === 1)) {
+				const exact = formatEuroExact(kind.amounts[colIdx], locale);
+				assert.ok(deskSvg.includes(kind.label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${kind.label}`);
+				assert.ok(
+					fromTable.includes(kind.label) && fromTable.includes(exact),
+					`${route}: M2 — from-table missing ${kind.label}`,
+				);
+			}
+			for (const child of fixtureChildren) {
+				const exact = formatEuroExact(child.figures[colIdx].expenses, locale);
+				const label = child.kind === "unassigned" && locale === "en" ? en.nodeKinds.unassigned : child.label;
+				assert.ok(deskSvg.includes(label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${label}`);
+				assert.ok(toTable.includes(label) && toTable.includes(exact), `${route}: M2 — to-table missing ${label}`);
+			}
 		}
 
 		// Plan 2025 lacks kinds -> section renders unavailable sentence, no SVG, no flow script.
@@ -684,7 +858,8 @@ test("Built site (Rules 1, 5, 6, 9, 10 & out of scope): fixture build and synthe
 			assert.doesNotMatch(html, /data-flow-section/, `${excluded}: out-of-scope page must not render flow section`);
 		}
 
-		// Synthetic build 1: shortfall (expenses > income), zero income row, held_back = 0 -> shortfall band + zero row in table, NO held-back mark.
+		// Synthetic build 1 (L3: derived from fixture values only): drop fixture row 2 (Zuwendungen) to 0 so expenses > income,
+		// set held_back = 0 -> shortfall band + zero row in table, NO held-back mark.
 		const apiShortfall = path.join(tmpBase, "api-shortfall");
 		const distShortfall = path.join(tmpBase, "dist-shortfall");
 		await cp(fixtureApiRoot, apiShortfall, { recursive: true });
@@ -698,15 +873,15 @@ test("Built site (Rules 1, 5, 6, 9, 10 & out of scope): fixture build and synthe
 		pData.document.held_back = 0;
 		bData.plans[0].document.held_back = 0;
 		const root = tData.nodes.find((n) => n.kind === "root");
-		// Reduce 2026 tax income by 2,000,000 so expenses (20,000,000) > income (18,500,000) -> shortfall 1,500,000; add zero row 3.
-		root.kinds[0].amounts[2] -= 2_000_000;
-		root.kinds.push({ row: 3, label: "Sonstige Transfererträge", sign: 1, feeds: 10, amounts: [0, 0, 0, 0] });
-		root.figures[2].income = 18_500_000;
-		root.figures[2].result = -1_500_000;
-		pData.totals[2].income = 18_500_000;
-		pData.totals[2].result = -1_500_000;
-		bData.plans[0].totals[2].income = 18_500_000;
-		bData.plans[0].totals[2].result = -1_500_000;
+		const zeroedKind = root.kinds[1];
+		const droppedAmt = zeroedKind.amounts[2];
+		zeroedKind.amounts[2] = 0;
+		root.figures[2].income -= droppedAmt;
+		root.figures[2].result -= droppedAmt;
+		pData.totals[2].income -= droppedAmt;
+		pData.totals[2].result -= droppedAmt;
+		bData.plans[0].totals[2].income -= droppedAmt;
+		bData.plans[0].totals[2].result -= droppedAmt;
 		bData.years = computeFiscalYears(bData.plans);
 
 		await writeFile(budgetPath, JSON.stringify(bData, null, 2));
@@ -725,10 +900,10 @@ test("Built site (Rules 1, 5, 6, 9, 10 & out of scope): fixture build and synthe
 		assert.doesNotMatch(deSfSec, /data-held-back-mark/, "No held-back mark when held_back === 0");
 		// Zero row is omitted from SVG bands and named in the table.
 		const deSfSvg = deSfSec.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
-		assert.equal(deSfSvg.includes("Sonstige Transfererträge"), false, "Zero income row omitted from SVG");
+		assert.equal(deSfSvg.includes(zeroedKind.label), false, "Zero income row omitted from SVG");
 		assert.match(
 			deSfSec,
-			/<tr\b[^>]*data-flow-zero="true"[^>]*>[\s\S]*Sonstige Transfererträge/,
+			new RegExp(`<tr\\b[^>]*data-flow-zero="true"[^>]*>[\\s\\S]*${zeroedKind.label}`),
 			"Zero row named in table",
 		);
 

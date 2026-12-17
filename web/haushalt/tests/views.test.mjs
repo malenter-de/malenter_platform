@@ -720,21 +720,27 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Every <figure> has a <figcaption> and accessible text alternative; every <svg> is accessible or aria-hidden.
+			// Non-flow SVGs must keep role="img"; interactive flow SVGs (data-flow-svg) use native SVG graphics-document semantics.
 			for (const figMatch of html.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)) {
 				const figBody = figMatch[1];
 				assert.match(figBody, /<figcaption\b[^>]*>[\s\S]+?<\/figcaption>/i, `${label}: <figure> missing <figcaption>`);
 				const hasSvgAlt =
-					/<svg\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(figBody) ||
+					/<svg\b[^>]*role="img"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(figBody) ||
+					/<svg\b[^>]*data-flow-svg="[^"]+"[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(
+						figBody,
+					) ||
 					/<img\b[^>]*\balt="[^"]+"/i.test(figBody);
 				assert.ok(hasSvgAlt, `${label}: <figure> lacks a text alternative`);
 			}
 			for (const svgMatch of html.matchAll(/<svg\b([^>]*)>([\s\S]*?)<\/svg>/gi)) {
-				const isHidden = /\baria-hidden="true"/i.test(svgMatch[1]);
-				const hasAccessibleLabel = /\baria-labelledby="[^"]+"/i.test(svgMatch[1]);
+				const attrs = svgMatch[1];
+				const isHidden = /\baria-hidden="true"/i.test(attrs);
+				const hasRoleImg = /\brole="img"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
+				const isAccessibleFlowSvg = /\bdata-flow-svg="[^"]+"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
 				const hasTitle = /<title\b[^>]*>[\s\S]+?<\/title>/i.test(svgMatch[2]);
 				assert.ok(
-					isHidden || (hasAccessibleLabel && hasTitle),
-					`${label}: <svg> lacks aria-hidden or accessible label/title`,
+					isHidden || ((hasRoleImg || isAccessibleFlowSvg) && hasTitle),
+					`${label}: <svg> lacks aria-hidden or accessible role/title`,
 				);
 			}
 
