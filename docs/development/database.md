@@ -67,6 +67,38 @@ creates a new `haushalt.load` row while leaving earlier loads untouched;
 regardless of its check status (`exact`, `rounding`, `failed`, `incomplete`);
 the release decides what is published.
 
+## Releasing budget plans
+
+With `MALENTER_DATABASE_URL` set (pointing at the database as a login role that
+may `SET LOCAL ROLE malenter_release` — for example the database owner or a
+member of `malenter_release`) and `haushalt` registered in `core.dataset`,
+release the checked current loads of an instance with:
+
+```sh
+just budget-release \
+  --instance instances/<name> \
+  --out _workspace/releases \
+  --note "Initial release"
+```
+
+This runs `uv run --locked python -m haushalt.release ...` inside a single
+transaction after switching to `SET LOCAL ROLE malenter_release` so the release
+cannot write to `haushalt.*` or `core.*` beyond `core.release`. For each loaded
+plan year it takes the latest current load, leaves out tables whose check is
+`failed` or `incomplete` as well as any reviewed `[[hold_back]]` entries in
+`instances/<name>/corrections.toml`, checks that every parent unit's result
+totals equal the sum of its leaves, and writes `core.release` and `published.*`
+for every passing plan. Plans that do not add up stay out and are reported with
+their offending units.
+
+Once the database transaction commits, the dataset files (`amounts.csv`,
+`units.csv`, `documents.csv`, `LICENSE.txt` and `manifest.json`) are placed
+under `<out>/haushalt/<label>/` (see
+[spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)). A
+second release creates a new release label (`YYYY-MM-DD.<counter>`) and leaves
+earlier releases untouched. The command exits `0` when at least one plan was
+released and `1` otherwise.
+
 ## Running the database tests
 
 `just test-db` starts a throwaway container on a free loopback port, waits
