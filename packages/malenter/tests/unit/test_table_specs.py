@@ -1,0 +1,180 @@
+"""Unit tests validating ``spec/tables/*.yaml`` and the packaged migration history."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from alembic.script import ScriptDirectory
+
+from malenter import db
+
+TABLE_ALLOWED_KEYS = frozenset({"table", "description", "primary_key", "unique", "columns"})
+TABLE_REQUIRED_KEYS = frozenset({"table", "description", "primary_key", "columns"})
+COLUMN_ALLOWED_KEYS = frozenset(
+    {"name", "type", "nullable", "description", "unit", "codes", "references"}
+)
+COLUMN_REQUIRED_KEYS = frozenset({"name", "type", "description"})
+
+
+def _load_specs(spec_tables_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
+    paths = sorted(spec_tables_dir.glob("*.yaml"))
+    assert paths, f"No table declarations found in {spec_tables_dir}"
+    result: list[tuple[Path, dict[str, Any]]] = []
+    for path in paths:
+        parsed = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert isinstance(parsed, dict), f"{path.name}: top-level document must be a mapping"
+        result.append((path, parsed))
+    return result
+
+
+@pytest.mark.unit
+def test_every_table_declaration_parses_and_uses_only_documented_keys(
+    spec_tables_dir: Path,
+) -> None:
+    for path, spec in _load_specs(spec_tables_dir):
+        keys = set(spec)
+        unknown = keys - TABLE_ALLOWED_KEYS
+        missing = TABLE_REQUIRED_KEYS - keys
+        assert not unknown, f"{path.name}: unexpected top-level keys {sorted(unknown)}"
+        assert not missing, f"{path.name}: missing required keys {sorted(missing)}"
+
+        table_name = spec["table"]
+        assert isinstance(table_name, str) and table_name.count(".") == 1, (
+            f"{path.name}: table must be '<schema>.<table>', got {table_name!r}"
+        )
+        assert path.stem == table_name, f"{path.name}: filename stem does not match {table_name!r}"
+        assert isinstance(spec["description"], str) and spec["description"].strip(), (
+            f"{path.name}: description must be a non-empty string"
+        )
+
+        columns = spec["columns"]
+        assert isinstance(columns, list) and columns, (
+            f"{path.name}: columns must be a non-empty list"
+        )
+        seen_names: set[str] = set()
+        for idx, col in enumerate(columns):
+            assert isinstance(col, dict), f"{path.name}: column #{idx} must be a mapping"
+            col_keys = set(col)
+            col_unknown = col_keys - COLUMN_ALLOWED_KEYS
+            col_missing = COLUMN_REQUIRED_KEYS - col_keys
+            assert not col_unknown, (
+                f"{path.name}: column #{idx} has unexpected keys {sorted(col_unknown)}"
+            )
+            assert not col_missing, (
+                f"{path.name}: column #{idx} misses required keys {sorted(col_missing)}"
+            )
+
+            name = col["name"]
+            assert isinstance(name, str) and name, f"{path.name}: column #{idx} has invalid name"
+            assert name not in seen_names, f"{path.name}: duplicate column {name!r}"
+            seen_names.add(name)
+
+            assert isinstance(col["type"], str) and col["type"].strip()
+            assert isinstance(col["description"], str) and col["description"].strip()
+            if "nullable" in col:
+                assert isinstance(col["nullable"], bool), (
+                    f"{path.name}.{name}: nullable must be bool"
+                )
+            if "unit" in col:
+                assert isinstance(col["unit"], str) and col["unit"].strip()
+            if "codes" in col:
+                codes = col["codes"]
+                assert (
+                    isinstance(codes, list)
+                    and codes
+                    and all(isinstance(c, str) and c for c in codes)
+                ), f"{path.name}.{name}: codes must be a non-empty list of strings"
+
+
+@pytest.mark.unit
+def test_keys_and_references_name_existing_columns_and_tables(spec_tables_dir: Path) -> None:
+    specs = _load_specs(spec_tables_dir)
+    columns_by_table: dict[str, set[str]] = {
+        spec["table"]: {col["name"] for col in spec["columns"]} for _, spec in specs
+    }
+
+    for path, spec in specs:
+        table = spec["table"]
+        table_cols = columns_by_table[table]
+
+        pk = spec["primary_key"]
+        assert isinstance(pk, list) and pk, f"{path.name}: primary_key must be non-empty"
+        assert len(pk) == len(set(pk)), f"{path.name}: duplicate columns in primary_key"
+        for col_name in pk:
+            assert col_name in table_cols, (
+                f"{path.name}: primary_key column {col_name!r} does not exist in {table}"
+            )
+
+        for unique_key in spec.get("unique", []):
+            assert isinstance(unique_key, list) and unique_key, (
+                f"{path.name}: each unique key must be a non-empty list"
+            )
+            assert len(unique_key) == len(set(unique_key)), (
+                f"{path.name}: duplicate columns in unique key {unique_key!r}"
+            )
+            for col_name in unique_key:
+                assert col_name in table_cols, (
+                    f"{path.name}: unique key column {col_name!r} does not exist in {table}"
+                )
+
+        for col in spec["columns"]:
+            ref = col.get("references")
+            if ref is None:
+                continue
+            assert isinstance(ref, str) and ref.count(".") == 2, (
+                f"{path.name}.{col['name']}: references must be '<schema>.<table>.<column>'"
+            )
+            ref_schema, ref_table, ref_col = ref.split(".")
+            target_table = f"{ref_schema}.{ref_table}"
+            assert target_table in columns_by_table, (
+                f"{path.name}.{col['name']}: referenced table {target_table!r} is not declared"
+            )
+            assert ref_col in columns_by_table[target_table], (
+                f"{path.name}.{col['name']}: referenced column {ref!r} does not exist"
+            )
+
+
+@pytest.mark.unit
+def test_initial_revision_covers_every_declared_table_and_needs_no_root_ini(
+    spec_tables_dir: Path,
+) -> None:
+    repo_root = spec_tables_dir.parents[1]
+    assert not (repo_root / "alembic.ini").exists(), "alembic.ini must not exist at repository root"
+
+    cfg = db.alembic_config("postgresql://user:pass@127.0.0.1:5433/malenter")
+    script = ScriptDirectory.from_config(cfg)
+    heads = script.get_heads()
+    assert len(heads) == 1
+
+    # Confirm the revision never reads spec/ at run time.
+    rev_path = Path(script.get_revision(heads[0]).path)
+    rev_source = rev_path.read_text(encoding="utf-8")
+    assert "import yaml" not in rev_source
+    assert "spec/tables" not in rev_source
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    for _, spec in _load_specs(spec_tables_dir):
+        table = spec["table"]
+        assert f"CREATE TABLE {table} (" in upgrade_sql, (
+            f"Initial revision does not create declared table {table}"
+        )
+        assert f"DROP TABLE IF EXISTS {table};" in downgrade_sql, (
+            f"Initial revision downgrade does not drop declared table {table}"
+        )
+
+    assert "CREATE VIEW haushalt.current_load AS" in upgrade_sql
+    assert "DROP VIEW IF EXISTS haushalt.current_load;" in downgrade_sql
