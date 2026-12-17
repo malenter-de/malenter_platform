@@ -429,3 +429,66 @@ def test_match_hold_backs_singles_out_one_of_two_units_sharing_level_and_key_by_
     with pytest.raises(CorrectionsError) as exc_info:
         match_hold_backs(tables, (unknown,))
     assert unknown.describe() in str(exc_info.value)
+
+
+def test_structure_check_tolerance_counts_only_leaves_that_print_the_column() -> None:
+    """Only leaves that actually print a column contribute to its half-euro-per-leaf tolerance."""
+    with_actual = {
+        COL_ACTUAL: ResultTotals(income=100, expenses=60, result=40),
+        COL_PLAN: ResultTotals(income=120, expenses=80, result=40),
+    }
+    plan_only = {
+        COL_PLAN: ResultTotals(income=120, expenses=80, result=40),
+    }
+
+    def build_units(actual_income: int) -> list[PlanUnit]:
+        units = [
+            PlanUnit(
+                "gesamtbudget",
+                "Gesamtbudget",
+                None,
+                None,
+                "Gesamt",
+                None,
+                {
+                    COL_ACTUAL: ResultTotals(income=actual_income, expenses=240, result=160),
+                    COL_PLAN: ResultTotals(income=1200, expenses=800, result=400),
+                },
+            )
+        ]
+        for idx in range(1, 5):
+            units.append(
+                PlanUnit(
+                    f"pg-old-{idx}",
+                    "Produktgruppe",
+                    f"10{idx}",
+                    None,
+                    f"Old {idx}",
+                    None,
+                    with_actual,
+                )
+            )
+        for idx in range(1, 7):
+            units.append(
+                PlanUnit(
+                    f"pg-new-{idx}",
+                    "Produktgruppe",
+                    f"20{idx}",
+                    None,
+                    f"New {idx}",
+                    None,
+                    plan_only,
+                )
+            )
+        return units
+
+    # 4 contributing leaves -> tolerance is 4 // 2 == 2 EUR: +2 passes, +3 fails.
+    assert check_structure(build_plan_tree(build_units(402)), 2026) == ()
+
+    mismatches = check_structure(build_plan_tree(build_units(403)), 2026)
+    assert len(mismatches) == 1
+    assert len(mismatches[0].mismatches) == 1
+    col_err = mismatches[0].mismatches[0]
+    assert col_err.column == COL_ACTUAL
+    assert col_err.tolerance == 2
+    assert col_err.leaf_count == 4
