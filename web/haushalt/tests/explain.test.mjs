@@ -863,3 +863,232 @@ test("built pages omit the Explain section for nodes without kinds in both langu
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("coverage status, sentences and list stay truthful when interest or internal charges shift the result (H1)", async () => {
+	const makeTreeIndex = (node) =>
+		indexLensTree({
+			release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			plan_year: 2026,
+			lens: "task",
+			nodes: [
+				node.kind === "root"
+					? node
+					: makeNode({ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null }),
+				...(node.kind === "root" ? [] : [{ ...node, parent: "root" }]),
+			],
+		});
+
+	const joinSegments = (segments) => segments.map((s) => (s.kind === "text" ? s.value : s.short)).join("");
+
+	// Case 1: works yard financed by internal charges (fees 50k, expenses 1M, internal +950k, result 0).
+	const worksYard = makeNode({
+		id: "unit-yard",
+		figures: [{ fiscal_year: 2026, role: "plan", income: 50_000, expenses: 1_000_000, result: 0 }],
+		kinds: [
+			{ row: 4, label: "Öffentlich-rechtliche Leistungsentgelte", sign: 1, feeds: 10, amounts: [50_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [1_000_000] },
+			{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [950_000] },
+		],
+	});
+	const yardExp = explainNode(worksYard);
+	assert.ok(yardExp);
+	assert.equal(yardExp.coverage.ordinaryStatus, "deficit");
+	assert.equal(yardExp.coverage.resultStatus, "balanced");
+	assert.equal(
+		yardExp.coverage.entries.reduce((s, e) => s + e.amount, 0),
+		1_000_000,
+		"works yard coverage list must add up to expenses",
+	);
+	const yardDe = joinSegments(
+		prepareExplainProps(worksYard, makeTreeIndex(worksYard), "de", 2026, "task").coverage.summarySegments,
+	);
+	const yardEn = joinSegments(
+		prepareExplainProps(worksYard, makeTreeIndex(worksYard), "en", 2026, "task").coverage.summarySegments,
+	);
+	assert.equal(
+		yardDe.includes("vollständig"),
+		false,
+		`works yard DE must not claim own income covers in full: ${yardDe}`,
+	);
+	assert.equal(yardEn.includes("in full"), false, `works yard EN must not claim own income covers in full: ${yardEn}`);
+
+	// Case 2: internal charges push result above zero (income 100k, expenses 1M, internal +1M, result +100k).
+	const internalSurplus = makeNode({
+		id: "unit-int-surplus",
+		figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 1_000_000, result: 100_000 }],
+		kinds: [
+			{ row: 4, label: "Öffentlich-rechtliche Leistungsentgelte", sign: 1, feeds: 10, amounts: [100_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [1_000_000] },
+			{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [1_000_000] },
+		],
+	});
+	const intSurpExp = explainNode(internalSurplus);
+	assert.ok(intSurpExp);
+	assert.equal(intSurpExp.coverage.ordinaryStatus, "deficit");
+	assert.equal(intSurpExp.coverage.resultStatus, "surplus");
+	const intSurpDe = joinSegments(
+		prepareExplainProps(internalSurplus, makeTreeIndex(internalSurplus), "de", 2026, "task").coverage.summarySegments,
+	);
+	assert.ok(intSurpDe.includes("10,0"), `internal surplus DE must show 10,0 % ordinary coverage: ${intSurpDe}`);
+
+	// Case 3: whole budget with ordinary surplus turned into deficit by interest.
+	const rootInterestDeficit = makeNode({
+		id: "root",
+		parent: null,
+		kind: "root",
+		label: "Gesamthaushalt",
+		code: null,
+		unit: null,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 20_500_000, expenses: 20_000_000, result: -200_000 }],
+		kinds: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [20_500_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [20_000_000] },
+			{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [700_000] },
+		],
+	});
+	const rootDefExp = explainNode(rootInterestDeficit);
+	assert.ok(rootDefExp);
+	assert.equal(rootDefExp.coverage.ordinaryStatus, "surplus");
+	assert.equal(rootDefExp.coverage.resultStatus, "deficit");
+	const rootDefDe = joinSegments(
+		prepareExplainProps(rootInterestDeficit, makeTreeIndex(rootInterestDeficit), "de", 2026, "task").coverage
+			.summarySegments,
+	);
+	const rootDefEn = joinSegments(
+		prepareExplainProps(rootInterestDeficit, makeTreeIndex(rootInterestDeficit), "en", 2026, "task").coverage
+			.summarySegments,
+	);
+	assert.equal(
+		rootDefDe.includes("nicht aus"),
+		false,
+		`root with ordinary surplus must not say income falls short of expenses (DE): ${rootDefDe}`,
+	);
+	assert.equal(
+		rootDefEn.includes("falls short"),
+		false,
+		`root with ordinary surplus must not say income falls short of expenses (EN): ${rootDefEn}`,
+	);
+
+	// Case 4a & 4b: deficit units with internal charges paid — list sums to expenses and never says 120 % coverage.
+	const paidInternal = makeNode({
+		id: "unit-paid-int",
+		figures: [{ fiscal_year: 2026, role: "plan", income: 200_000, expenses: 1_000_000, result: -840_000 }],
+		kinds: [
+			{ row: 4, label: "Gebühren", sign: 1, feeds: 10, amounts: [200_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [1_000_000] },
+			{ row: 25, label: "Interne Aufwendungen", sign: -1, feeds: 26, amounts: [40_000] },
+		],
+	});
+	const paidIntExp = explainNode(paidInternal);
+	assert.ok(paidIntExp);
+	assert.equal(
+		paidIntExp.coverage.entries.reduce((s, e) => s + e.amount, 0),
+		1_000_000,
+		"deficit unit with internal charges paid: coverage list must add up to expenses",
+	);
+
+	const flippedDeficit = makeNode({
+		id: "unit-flipped",
+		figures: [{ fiscal_year: 2026, role: "plan", income: 1_200_000, expenses: 1_000_000, result: -100_000 }],
+		kinds: [
+			{ row: 4, label: "Gebühren", sign: 1, feeds: 10, amounts: [1_200_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [1_000_000] },
+			{ row: 25, label: "Interne Aufwendungen", sign: -1, feeds: 26, amounts: [300_000] },
+		],
+	});
+	const flippedExp = explainNode(flippedDeficit);
+	assert.ok(flippedExp);
+	assert.equal(flippedExp.coverage.ordinaryStatus, "surplus");
+	assert.equal(flippedExp.coverage.resultStatus, "deficit");
+	assert.equal(flippedExp.coverage.coverageShare, null);
+	assert.equal(
+		flippedExp.coverage.entries.reduce((s, e) => s + e.amount, 0),
+		1_000_000,
+		"flipped deficit unit coverage list must add up to expenses",
+	);
+	const flippedDe = joinSegments(
+		prepareExplainProps(flippedDeficit, makeTreeIndex(flippedDeficit), "de", 2026, "task").coverage.summarySegments,
+	);
+	assert.equal(flippedDe.includes("120"), false, `must not claim 120% coverage: ${flippedDe}`);
+});
+
+test("composition omits unprinted null kinds without counting them as 0 EUR (L2)", () => {
+	const node = makeNode({
+		figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 1_000_000, result: -900_000 }],
+		kinds: [
+			{ row: 4, label: "Gebühren", sign: 1, feeds: 10, amounts: [100_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [600_000] },
+			{ row: 12, label: "Versorgungsaufwendungen", sign: -1, feeds: 18, amounts: [0] },
+			{ row: 13, label: "Sach- und Dienstleistungen", sign: -1, feeds: 18, amounts: [400_000] },
+			{ row: 14, label: "Bilanzielle Abschreibungen", sign: -1, feeds: 18, amounts: [null] },
+		],
+	});
+	const exp = explainNode(node);
+	assert.ok(exp);
+	assert.equal(exp.composition.omittedZeroCount, 1, "only explicit 0 counts as omitted zero");
+	assert.equal(exp.composition.omittedUnprintedCount, 1, "null kind counts separately as unprinted");
+});
+
+test("explain.ts decides percentage rounding: 100.0% shares and non-zero tiny change never prints 0,0 % (L3)", () => {
+	const node = makeNode({
+		figures: [
+			{ fiscal_year: 2025, role: "previous_plan", income: 20_000_000, expenses: 20_000_000, result: 0 },
+			{ fiscal_year: 2026, role: "plan", income: 20_001_500, expenses: 20_001_500, result: 0 },
+		],
+		kinds: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [20_000_000, 20_001_500] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [9_875_000, 9_875_000] },
+			{ row: 12, label: "Versorgungsaufwendungen", sign: -1, feeds: 18, amounts: [120_000, 120_000] },
+			{ row: 13, label: "Sach- und Dienstleistungen", sign: -1, feeds: 18, amounts: [5_450_000, 5_451_500] },
+			{ row: 14, label: "Bilanzielle Abschreibungen", sign: -1, feeds: 18, amounts: [1_230_000, 1_230_000] },
+			{ row: 15, label: "Transferaufwendungen", sign: -1, feeds: 18, amounts: [3_005_000, 3_005_000] },
+			{ row: 16, label: "Sonstiges", sign: -1, feeds: 18, amounts: [320_000, 320_000] },
+		],
+	});
+	const exp = explainNode(node);
+	assert.ok(exp?.change.available);
+
+	// Composition rounded shares add up to exactly 100.0% (1000 tenths of a percent).
+	const roundedTenthsSum = exp.composition.items.reduce(
+		(s, item) => s + Math.round((item.shareRounded ?? 0) * 1000),
+		0,
+	);
+	assert.equal(roundedTenthsSum, 1000, "composition rounded shares must sum to exactly 100.0%");
+
+	// Change of +1,500 EUR on 20,000,000 EUR (+0.0075%) is "up" and must not round to 0,0 % / 0.0%.
+	assert.equal(exp.change.direction, "up");
+	assert.deepEqual(exp.change.percentDisplay, { kind: "below_min", minFraction: 0.001 });
+
+	const idx = indexLensTree({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [{ ...node, id: "root", parent: null, kind: "root" }],
+	});
+	for (const locale of ["de", "en"]) {
+		const props = prepareExplainProps(idx.root, idx, locale, 2026, "task");
+		const text = props.change.summarySegments.map((s) => (s.kind === "text" ? s.value : s.short)).join("");
+		assert.doesNotMatch(text, /[+-]?0[.,]0\s*%/, `${locale}: non-zero up change must not render 0.0%: ${text}`);
+	}
+});
+
+test("Explain.svelte renders no visible space between short amount and sr-only exact amount (L6)", async () => {
+	const Explain = await loadExplainComponent();
+	const root = makeNode({ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null });
+	const idx = indexLensTree({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [root],
+	});
+	const props = prepareExplainProps(root, idx, "de", 2026, "task");
+	const { body } = render(Explain, { props });
+	assert.doesNotMatch(
+		body,
+		/<span\b[^>]*aria-hidden="true"[^>]*>[^<]+<\/span>\s+<span\b[^>]*class="sr-only"/,
+		"Explain.svelte must not put whitespace between aria-hidden short amount and sr-only exact amount",
+	);
+});
