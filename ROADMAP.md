@@ -80,7 +80,7 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 
 | Lane | Merged today | Running | Waiting, in order |
 |---|---|---|---|
-| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual` | | The structure of year, result and plan, order and comparison is being worked out and reviewed (Kyell, 2026-12-17: one year in the header, result and plan chosen on the page, both comparable, for twenty years and more); `hh-web-years` and `hh-web-ux2` follow it |
+| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual` | `hh-web-context` | `hh-web-overview`, `hh-web-compare`, then `hh-web-ux2` |
 | The reader, `packages/budget_pdf/` | `hh-supplement-reader` | `hh-supplement-outlines` | the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader") |
 | Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api` | (touched by `hh-residents-release`, which moves what is no budget's into the core) | the open low findings of this lane's reviews, as one package |
 | Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db` | `hh-residents-release` | the roles' open findings |
@@ -89,6 +89,14 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 Live is what was merged up to `hh-web-nav`, with the data release
 `2026-12-17.3`. Not live: `Budget.years` and everything after it; the
 release `2026-12-17.4` is cut and waits with it.
+
+The portal's structure of year, result and plan, order and comparison
+was worked out on 2026-12-17 after the owner rejected a header that
+listed every year: a study of eight products, three models, and an
+adversarial review by a model of the other family, whose findings
+replaced two parts of the first draft. The three packages
+`hh-web-context`, `hh-web-overview` and `hh-web-compare` build it; the
+study lies with their briefs.
 
 ### The platform strand: work packages
 
@@ -116,6 +124,9 @@ wording and tests.
 | `hh-web-nav` | Three header entries (Start, Daten, Methode), no navigation row on a phone, one footer navigation in three groups that holds glossary, sources, licence, source code, project and legal links | `hh-explain-web` | default | No entry is cut off at 360 px, and every page reaches every other through header or footer |
 | `hh-years-api` | `Budget.years`: per fiscal year the best figure there is (the actual result, else the plan) and the plan as decided, each with the plan and column to read | the contract | default | The frozen answers of the real release name the source of every year from 2019 to 2029 |
 | `hh-web-actual` | The portal around the fiscal year: a year shows its actual result where one is known and its plan otherwise, the plan is a second view one switch away, the start page stays on the newest budget year | `hh-years-api`, `hh-web-nav` | default | [haushalt-portal.md](docs/ideas/haushalt-portal.md), rule 6: no page of an actual year shows a planned figure as its own |
+| `hh-web-context` | One year in the header with its neighbours and a list of all years that opens on demand; result or plan chosen on the page, under the headline | `hh-web-actual` | default | The header has the same height with two years and with twenty-five |
+| `hh-web-overview` | `/` stands above the years: the newest plan and the newest result side by side, every year as a picture and a table, then what the newest year's money is for; a year's start is its root level | `hh-web-context` | default | A reader sees at a glance which years are results and which are plans, and reaches any of them in one step |
+| `hh-web-compare` | A level names its plan and the year before in two lines and for its parts in a table; a thing over all years is a page of its own under `/verlauf/`; the free period and the picture switch go | `hh-web-overview` | default | From "what was spent in 2024" to "against the plan", "against 2023" and "over the years" in at most one step each |
 | `hh-supplement-reader` | `budget_pdf` reads a supplementary budget's two forms and names pages drawn as outlines | | default | The three archived files give checked tables; the five yearly plans read as before |
 | `hh-supplement-outlines` | The pages a supplementary budget draws as outlines, read from the shapes themselves with no text recognition and no new dependency | `hh-supplement-reader` | default | The partial result plans of the 2026 supplementary budget are read and pass the form's arithmetic |
 | `hh-finance-api` | `Node.financial` and `Node.financial_kinds`: a node's financial plan, where investments and borrowing stand | the contract | default | Every node of the real release says what is paid for investments, and the general finance product what is borrowed |
