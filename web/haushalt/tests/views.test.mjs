@@ -421,6 +421,17 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
 		if (page.children.length > 7) {
 			assert.equal(ringSegments[7], "other", `${label}: 8th segment must be "other"`);
+			const otherWord = page.locale === "de" ? "Übrige" : "Other";
+			assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
+			// Every row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
+			const otherRows = barRows.slice(7);
+			assert.ok(otherRows.length === page.children.length - 7);
+			for (const rowMatch of otherRows) {
+				assert.ok(
+					rowMatch[0].includes(otherWord),
+					`${label}: row past 7th must name "${otherWord}" in text, not only by colour`,
+				);
+			}
 		}
 
 		// Outer context ring present below root, absent on root/Start.
