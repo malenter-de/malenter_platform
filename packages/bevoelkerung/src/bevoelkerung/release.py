@@ -334,20 +334,18 @@ def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
     )
 
 
-def _resolve_single_source(
-    loaded_rows: Sequence[Sequence[Any]],
-    *,
-    dataset_licence: str,
-) -> SourceInfo:
+def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> SourceInfo:
     sources_by_id: dict[str, SourceInfo] = {}
     for row in loaded_rows:
         source_id = str(row[9])
         if source_id not in sources_by_id:
-            source_licence = (
-                str(row[13]).strip()
-                if row[13] is not None and str(row[13]).strip()
-                else dataset_licence
-            )
+            source_licence = "" if row[13] is None else str(row[13]).strip()
+            if not source_licence:
+                msg = (
+                    f"Source {source_id!r} has no licence in core.source; "
+                    "declare 'licence' on the source before releasing."
+                )
+                raise ReleaseError(msg)
             title = str(row[10]).strip()
             publisher = str(row[11]).strip()
             address = str(row[12]).strip()
@@ -480,7 +478,7 @@ def release(
                 )
                 raise ReleaseError(msg)
 
-            source = _resolve_single_source(loaded_rows, dataset_licence=licence)
+            source = _resolve_single_source(loaded_rows)
             dates = [row[2] for row in loaded_rows]
             first_date: date = min(dates)
             last_date: date = max(dates)

@@ -47,7 +47,7 @@ reference date:
 | `title` | yes | Official source title. |
 | `publisher` | yes | Publishing office (credited in `LICENSE.txt` and API answers). |
 | `address` | yes | Portal or source landing page URL (`base` is accepted as fallback). |
-| `licence` | no | Publisher licence identifier (for example `DL-DE-BY-2.0`). |
+| `licence` | no for load; required before release | Publisher licence identifier (for example `DL-DE-BY-2.0`). |
 | `terms` | no | Terms-of-use note. |
 | `[files]` `"YYYY-MM-DD" = "<url>"` | yes | Publisher's own file address per reference date, recorded in `core.document.official_url`. |
 
