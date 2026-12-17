@@ -65,12 +65,12 @@ def upgrade(database_url: str, revision: str = "head", *, sql: bool = False) -> 
     command.upgrade(alembic_config(database_url), revision, sql=sql)
 
 
-def downgrade(database_url: str, revision: str = "base", *, sql: bool = False) -> None:
+def downgrade(database_url: str, revision: str, *, sql: bool = False) -> None:
     """Downgrade the database schema to ``revision``.
 
     Args:
         database_url: PostgreSQL connection URL for the target database.
-        revision: Target Alembic revision identifier (default ``"base"``).
+        revision: Target Alembic revision identifier (explicit; no default).
         sql: Emit DDL to stdout without connecting (Alembic offline mode).
     """
     command.downgrade(alembic_config(database_url), revision, sql=sql)
