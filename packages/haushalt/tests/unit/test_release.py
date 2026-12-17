@@ -1209,3 +1209,62 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
         ]
     )
     assert [m.unit.slug for m in check_structure(broken_tree, 2025)] == ["gesamtbudget"]
+
+
+def test_budget_release_recipe_preserves_quoted_arguments(tmp_path: Path) -> None:
+    """``just budget-release`` must preserve multi-word ``--note`` and paths with spaces."""
+    import shutil
+    import subprocess
+    import sys
+
+    just_bin = shutil.which("just")
+    assert just_bin is not None, "just binary must be available"
+
+    repo_root = Path(__file__).resolve().parents[4]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    argv_file = tmp_path / "uv_argv.json"
+    stub_uv = bin_dir / "uv"
+    stub_uv.write_text(
+        (
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            f"pathlib.Path({str(argv_file)!r}).write_text("
+            "json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+        ),
+        encoding="utf-8",
+    )
+    stub_uv.chmod(0o755)
+
+    run = subprocess.run(
+        [
+            just_bin,
+            "budget-release",
+            "--instance",
+            "/tmp/my instance",
+            "--out",
+            "/tmp/out dir",
+            "--note",
+            "Initial release",
+        ],
+        cwd=repo_root,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    recorded_argv = json.loads(argv_file.read_text(encoding="utf-8"))
+    assert recorded_argv == [
+        "run",
+        "--locked",
+        "python",
+        "-m",
+        "haushalt.release",
+        "--instance",
+        "/tmp/my instance",
+        "--out",
+        "/tmp/out dir",
+        "--note",
+        "Initial release",
+    ]
