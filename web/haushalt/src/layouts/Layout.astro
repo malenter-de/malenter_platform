@@ -51,6 +51,7 @@ const {
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const altUrls = alternates ?? (page ? routes[page] : routes.home);
+const currentPath = altUrls[locale];
 const activeNav = navCurrent ?? page;
 
 const fullTitle = title
@@ -92,7 +93,10 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 				</a>
 				<nav class="nav-links" aria-label={t.ui.mainNav}>
 					{navItems.map((item) => (
-						<a href={item.href} aria-current={activeNav === item.key ? "page" : undefined}>
+						<a
+							href={item.href}
+							aria-current={activeNav === item.key ? (item.href === currentPath ? "page" : "true") : undefined}
+						>
 							{item.label}
 						</a>
 					))}
@@ -218,7 +222,7 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	background: var(--surface-2);
 }
 
-.nav-links a[aria-current="page"] {
+.nav-links a[aria-current] {
 	color: var(--area-text);
 	background: var(--area-soft);
 	font-weight: 600;

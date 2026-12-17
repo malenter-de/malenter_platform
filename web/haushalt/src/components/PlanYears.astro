@@ -21,7 +21,7 @@ const { label, items } = Astro.props;
 	<ul>
 		{items.map((item) => (
 			<li>
-				<a href={item.href} aria-current={item.isCurrent ? "page" : undefined} class="tnum">
+				<a href={item.href} aria-current={item.isCurrent ? "true" : undefined} class="tnum">
 					{item.year}
 				</a>
 			</li>
@@ -75,13 +75,13 @@ const { label, items } = Astro.props;
 	background: var(--surface-2);
 }
 
-.plan-years a[aria-current="page"] {
+.plan-years a[aria-current] {
 	background: var(--blue);
 	border-color: var(--blue);
 	color: var(--on-blue);
 }
 
-.plan-years a[aria-current="page"]::before {
+.plan-years a[aria-current]::before {
 	content: "✓ ";
 	white-space: pre;
 }
