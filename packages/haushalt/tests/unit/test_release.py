@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
+import shutil
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -2431,6 +2433,7 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
     released = datetime(2026, 12, 17, 13, 0, tzinfo=UTC)
     sha_acc_2023 = "a" * 64
     sha_acc_2024 = "b" * 64
+    sha_plan_2024 = "d" * 64
     sha_plan_2025 = "c" * 64
 
     class _FakeCursor:
@@ -2458,9 +2461,8 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
             elif q.startswith("INSERT INTO published.haushalt_document"):
                 self.doc_rows.append(tuple(params))
             elif "FROM haushalt.current_load" in q:
-                # Verify query distinguishes documents by (plan_year, kind).
-                assert "DISTINCT ON (cl.plan_year, d.kind)" in q
-                self._all = [
+                # Apply the query's DISTINCT ON columns to a rowset where 2024 has both kinds.
+                raw_rows = [
                     (
                         1,
                         10,
@@ -2486,6 +2488,18 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                         fetched,
                     ),
                     (
+                        4,
+                        13,
+                        1,
+                        2024,
+                        "budget_plan",
+                        "Haushaltsplan 2024",
+                        "https://example.invalid/plan-2024.pdf",
+                        sha_plan_2024,
+                        115,
+                        fetched,
+                    ),
+                    (
                         3,
                         12,
                         1,
@@ -2498,6 +2512,20 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                         fetched,
                     ),
                 ]
+                m = re.search(r"DISTINCT ON \(([^)]+)\)", q, re.IGNORECASE)
+                if m is not None:
+                    cols = [c.strip().split(".")[-1] for c in m.group(1).split(",")]
+                    col_idx = {"plan_year": 3, "kind": 4}
+                    seen_keys: set[tuple[Any, ...]] = set()
+                    filtered: list[Any] = []
+                    for row in raw_rows:
+                        key = tuple(row[col_idx[c]] for c in cols if c in col_idx)
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            filtered.append(row)
+                    self._all = filtered
+                else:
+                    self._all = raw_rows
             elif "FROM haushalt.unit" in q:
                 load_id = params[0]
                 if load_id in (1, 2):
@@ -2511,6 +2539,11 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                             "Jahresabschluss",
                             None,
                         )
+                    ]
+                elif load_id == 4:
+                    self._all = [
+                        (40, "gesamtbudget", "Gesamtbudget", None, None, "Gesamthaushalt", None),
+                        (41, "produktbudget-100", "Produktbudget", "100", "1.1.1", "Amt", 40),
                     ]
                 else:
                     self._all = [
@@ -2529,6 +2562,11 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                         (201, 20, "result", 1, "exact", None),
                         # Hold back failing financial table on 2024 accounts.
                         (202, 20, "financial", 1, "failed", "row 36 off"),
+                    ]
+                elif load_id == 4:
+                    self._all = [
+                        (401, 40, "result", 1, "exact", None),
+                        (402, 41, "result", 1, "exact", None),
                     ]
                 else:
                     self._all = [
@@ -2559,20 +2597,37 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                     )
                 self._all = out
             elif "FROM haushalt.line" in q:
-                self._all = [
-                    (301, 10, "result", 2023, 1004),
-                    (301, 18, "result", 2023, 901),
-                    (301, 26, "result", 2023, 103),
-                    (301, 10, "plan", 2025, 1300),
-                    (301, 18, "plan", 2025, 1250),
-                    (301, 26, "plan", 2025, 50),
-                    (302, 10, "result", 2023, 1004),
-                    (302, 18, "result", 2023, 901),
-                    (302, 26, "result", 2023, 103),
-                    (302, 10, "plan", 2025, 1300),
-                    (302, 18, "plan", 2025, 1250),
-                    (302, 26, "plan", 2025, 50),
-                ]
+                table_ids = set(params[0])
+                out_plan: list[Any] = []
+                if 301 in table_ids:
+                    out_plan.extend(
+                        [
+                            (301, 10, "result", 2023, 1004),
+                            (301, 18, "result", 2023, 901),
+                            (301, 26, "result", 2023, 103),
+                            (301, 10, "plan", 2025, 1300),
+                            (301, 18, "plan", 2025, 1250),
+                            (301, 26, "plan", 2025, 50),
+                            (302, 10, "result", 2023, 1004),
+                            (302, 18, "result", 2023, 901),
+                            (302, 26, "result", 2023, 103),
+                            (302, 10, "plan", 2025, 1300),
+                            (302, 18, "plan", 2025, 1250),
+                            (302, 26, "plan", 2025, 50),
+                        ]
+                    )
+                if 401 in table_ids:
+                    out_plan.extend(
+                        [
+                            (401, 10, "plan", 2024, 1190),
+                            (401, 18, "plan", 2024, 1110),
+                            (401, 26, "plan", 2024, 80),
+                            (402, 10, "plan", 2024, 1190),
+                            (402, 18, "plan", 2024, 1110),
+                            (402, 26, "plan", 2024, 80),
+                        ]
+                    )
+                self._all = out_plan
             elif "FROM core.release" in q:
                 self._all = []
             return self
@@ -2610,8 +2665,14 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
     )
 
     assert res.released is True
-    assert len(res.plans) == 3
-    assert len(conn.cur.doc_rows) == 3
+    assert len(res.plans) == 4
+    assert {(p.plan_year, p.kind) for p in res.plans} == {
+        (2023, "annual_accounts"),
+        (2024, "annual_accounts"),
+        (2024, "budget_plan"),
+        (2025, "budget_plan"),
+    }
+    assert len(conn.cur.doc_rows) == 4
     assert len(conn.cur.held_back_rows) == 1
     assert conn.cur.held_back_rows[0][1:4] == (sha_acc_2024, "jahresabschluss", "Jahresabschluss")
     # Persisted checks: 1 previous_year (2024 vs 2023 in cents) + 1 plan_comparison (2023 vs plan 2025 in eur).
@@ -2645,3 +2706,106 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
     assert "accounts 2024 [released]" in summary
     assert "previous-year" in summary
     assert "plan 2025" in summary
+
+
+def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_diff(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+) -> None:
+    """Pin all 7 release files for a plan-only release against pre-accounts table specs.
+
+    The 5 data and licence files (``amounts.csv``, ``amounts.parquet``,
+    ``units.csv``, ``documents.csv``, ``LICENSE.txt``) are byte-for-byte
+    identical; ``datapackage.json`` and ``manifest.json`` differ solely on the
+    Requirement 2 widened descriptions and ``carryover`` enum.
+    """
+    baseline_specs = tmp_path / "baseline_specs"
+    shutil.copytree(SPEC_TABLES_DIR, baseline_specs)
+
+    # Restore the three published table specs to their pre-accounts descriptions and kind enum.
+    amt_spec = yaml.safe_load((baseline_specs / "published.haushalt_amount.yaml").read_text())
+    for col in amt_spec["columns"]:
+        if col["name"] == "plan_year":
+            col["description"] = "The budget year of the plan the amount is printed in."
+        elif col["name"] == "statement":
+            col["description"] = "Result plan or financial plan."
+        elif col["name"] == "kind":
+            col["description"] = "Actual result, planned amount or commitment authorisation."
+            col["codes"] = ["result", "plan", "commitment"]
+        elif col["name"] == "amount_eur":
+            col["description"] = "The amount in whole euros, as printed."
+    (baseline_specs / "published.haushalt_amount.yaml").write_text(
+        yaml.safe_dump(amt_spec, sort_keys=False), encoding="utf-8"
+    )
+
+    doc_spec = yaml.safe_load((baseline_specs / "published.haushalt_document.yaml").read_text())
+    for col in doc_spec["columns"]:
+        if col["name"] == "plan_year":
+            col["description"] = "The budget year the document plans."
+    (baseline_specs / "published.haushalt_document.yaml").write_text(
+        yaml.safe_dump(doc_spec, sort_keys=False), encoding="utf-8"
+    )
+
+    unit_spec = yaml.safe_load((baseline_specs / "published.haushalt_unit.yaml").read_text())
+    unit_spec["description"] = (
+        "The budget units of each released plan, with their place in its structure."
+    )
+    for col in unit_spec["columns"]:
+        if col["name"] == "plan_year":
+            col["description"] = "The budget year of the plan."
+    (baseline_specs / "published.haushalt_unit.yaml").write_text(
+        yaml.safe_dump(unit_spec, sort_keys=False), encoding="utf-8"
+    )
+
+    baseline_dir = _write_sample_release(
+        tmp_path / "baseline", sample_release, spec_tables_dir=baseline_specs
+    )
+    current_dir = _write_sample_release(tmp_path / "current", sample_release)
+
+    expected_files = {
+        "LICENSE.txt",
+        "amounts.csv",
+        "amounts.parquet",
+        "datapackage.json",
+        "documents.csv",
+        "manifest.json",
+        "units.csv",
+    }
+    assert {p.name for p in baseline_dir.iterdir()} == expected_files
+    assert {p.name for p in current_dir.iterdir()} == expected_files
+
+    # Five data and licence files are byte-for-byte identical.
+    for name in ("LICENSE.txt", "amounts.csv", "amounts.parquet", "documents.csv", "units.csv"):
+        assert (current_dir / name).read_bytes() == (baseline_dir / name).read_bytes(), name
+
+    # datapackage.json differs only on the widened descriptions and carryover enum.
+    dp_base = json.loads((baseline_dir / "datapackage.json").read_text(encoding="utf-8"))
+    dp_curr = json.loads((current_dir / "datapackage.json").read_text(encoding="utf-8"))
+    assert [r["path"] for r in dp_curr["resources"]] == [r["path"] for r in dp_base["resources"]]
+    for r_base, r_curr in zip(dp_base["resources"], dp_curr["resources"], strict=True):
+        assert r_curr["hash"] == r_base["hash"]
+        assert r_curr["bytes"] == r_base["bytes"]
+        assert [f["name"] for f in r_curr["schema"]["fields"]] == [
+            f["name"] for f in r_base["schema"]["fields"]
+        ]
+        for f_base, f_curr in zip(
+            r_base["schema"]["fields"], r_curr["schema"]["fields"], strict=True
+        ):
+            if r_curr["name"] == "amounts" and f_curr["name"] == "kind":
+                assert f_curr["constraints"]["enum"] == [
+                    *f_base["constraints"]["enum"],
+                    "carryover",
+                ]
+            else:
+                assert f_curr.get("constraints") == f_base.get("constraints")
+
+    # manifest.json matches everywhere except the datapackage.json hash and byte size.
+    man_base = json.loads((baseline_dir / "manifest.json").read_text(encoding="utf-8"))
+    man_curr = json.loads((current_dir / "manifest.json").read_text(encoding="utf-8"))
+    files_base = {entry["path"]: entry for entry in man_base.pop("files")}
+    files_curr = {entry["path"]: entry for entry in man_curr.pop("files")}
+    assert man_curr == man_base
+    assert set(files_curr) == set(files_base)
+    for name in ("LICENSE.txt", "amounts.csv", "amounts.parquet", "documents.csv", "units.csv"):
+        assert files_curr[name] == files_base[name]
+    assert files_curr["datapackage.json"]["sha256"] != files_base["datapackage.json"]["sha256"]

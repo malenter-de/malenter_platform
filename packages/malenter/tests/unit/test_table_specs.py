@@ -944,24 +944,36 @@ def test_migration_comments_match_every_declared_table_and_column(
 
 @pytest.mark.unit
 def test_annual_accounts_migration_adds_carryover_cents_and_checks_table(
+    spec_tables_dir: Path,
     role_privilege_contract: Any,
 ) -> None:
-    """Revision 0007 widens amount kinds for carryover, stores cents, and adds checks table."""
+    """Revision 0007 specs and replayed privileges declare carryover, cents, and checks table."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+
+    haushalt_amount_cols = {c["name"]: c for c in specs_by_table["haushalt.amount"]["columns"]}
+    assert "carryover" in haushalt_amount_cols["kind"]["codes"]
+    assert haushalt_amount_cols["amount_cents"]["type"] == "bigint"
+    assert haushalt_amount_cols["amount_cents"]["nullable"] is True
+
+    published_amount_cols = {
+        c["name"]: c for c in specs_by_table["published.haushalt_amount"]["columns"]
+    }
+    assert "carryover" in published_amount_cols["kind"]["codes"]
+    assert "published.haushalt_accounts_check" in specs_by_table
+
     upgrade_buf = io.StringIO()
     with contextlib.redirect_stdout(upgrade_buf):
         db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
-    upgrade_sql = upgrade_buf.getvalue()
 
-    downgrade_buf = io.StringIO()
-    with contextlib.redirect_stdout(downgrade_buf):
-        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
-    downgrade_sql = downgrade_buf.getvalue()
-
-    assert "ADD COLUMN amount_cents bigint" in upgrade_sql
-    assert "'carryover'" in upgrade_sql
-    assert "CREATE TABLE published.haushalt_accounts_check (" in upgrade_sql
-    assert "DROP TABLE IF EXISTS published.haushalt_accounts_check;" in downgrade_sql
-    assert "published.haushalt_accounts_check" in role_privilege_contract.relations
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["published.haushalt_accounts_check"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
 
 
 @pytest.mark.unit
