@@ -111,6 +111,7 @@ export const en: Copy = {
 		plan: "Estimate (planned)",
 		planning: "Financial planning",
 		commitment: "Commitment authorisation",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Updated plan",
 		carryover: "Carried-over authorisations",
 	},
@@ -120,6 +121,7 @@ export const en: Copy = {
 		plan: "Estimate (planned)",
 		planning: "Financial planning (planned)",
 		commitment: "Commitment authorisation",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Updated plan",
 		carryover: "Carried-over authorisations",
 	},

@@ -120,6 +120,7 @@ export const de = {
 		plan: "Ansatz (geplant)",
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungsermächtigung",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Fortgeschriebener Ansatz",
 		carryover: "Übertragene Ermächtigungen",
 	} satisfies Record<Role, string>,
