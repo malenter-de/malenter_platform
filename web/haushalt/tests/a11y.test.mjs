@@ -206,6 +206,62 @@ test("Requirement 7 (contrast): BarRow tracks and LevelExplorer .ring-rest meet 
 	}
 });
 
+test("Requirement 7 & Review 1 L2 (text contrast): every text colour meets >= 4.5:1 against bg, surface and surface-2 in both themes", async () => {
+	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
+	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
+	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
+	const darkIdx = tokensCss.indexOf('[data-theme$="dark"]');
+	const sharedIdx = tokensCss.indexOf("[data-theme] {");
+	const lightTokens = parseOklchTokens(tokensCss.slice(lightIdx, mediaDarkIdx > lightIdx ? mediaDarkIdx : darkIdx));
+	const darkTokens = parseOklchTokens(tokensCss.slice(darkIdx, sharedIdx > darkIdx ? sharedIdx : undefined));
+
+	// Self-test: a dimmed muted colour fails the 4.5:1 gate.
+	const lightBg = lightTokens.get("--arbo-bg");
+	assert.ok(lightBg, "missing light --arbo-bg");
+	assert.ok(
+		contrastRatio(oklchToLinearRgb(0.68, 0.02, 255), lightBg) < 4.5,
+		"contrastRatio must flag a lightened muted colour below 4.5:1",
+	);
+
+	const textTokens = [
+		"--arbo-text",
+		"--arbo-text-muted",
+		"--arbo-primary",
+		"--arbo-primary-hover",
+		"--arbo-primary-text",
+		"--arbo-cat-emerald-text",
+		"--arbo-success-text",
+		"--arbo-warning-text",
+		"--arbo-danger-text",
+	];
+	const groundTokens = ["--arbo-bg", "--arbo-surface", "--arbo-surface-2"];
+
+	for (const [themeName, tok] of [
+		["light", lightTokens],
+		["dark", darkTokens],
+	]) {
+		for (const fgName of textTokens) {
+			const fg = tok.get(fgName);
+			assert.ok(fg, `${themeName}: missing ${fgName}`);
+			for (const bgName of groundTokens) {
+				const bg = tok.get(bgName);
+				assert.ok(bg, `${themeName}: missing ${bgName}`);
+				const ratio = contrastRatio(fg, bg);
+				assert.ok(ratio >= 4.5, `${themeName}: ${fgName} vs ${bgName} contrast ${ratio.toFixed(2)}:1 must be >= 4.5:1`);
+			}
+		}
+
+		const primaryInk = tok.get("--arbo-primary-ink");
+		const primaryBg = tok.get("--arbo-primary");
+		assert.ok(primaryInk && primaryBg, `${themeName}: missing primary button tokens`);
+		const btnRatio = contrastRatio(primaryInk, primaryBg);
+		assert.ok(
+			btnRatio >= 4.5,
+			`${themeName}: --arbo-primary-ink vs --arbo-primary contrast ${btnRatio.toFixed(2)}:1 must be >= 4.5:1`,
+		);
+	}
+});
+
 test("Requirement 7, nav L1-L3, actual L2: all built pages have unique landmarks and unique link names per href, PlanYears marks current year with ✓, urlHost handles invalid URLs, and rule 14 exists", async () => {
 	// nav L2: urlHost does not throw on malformed URLs.
 	assert.equal(urlHost("https://example.invalid/doc.pdf"), "example.invalid");
