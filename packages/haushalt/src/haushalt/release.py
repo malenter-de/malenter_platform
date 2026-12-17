@@ -185,8 +185,20 @@ class _LoadedTable:
 class _EvaluatedPlan:
     loaded: _LoadedPlan
     tree: PlanTree
+    published_unit_slugs: frozenset[str]
     candidate_table_ids: tuple[int, ...]
     summary: PlanReleaseSummary
+
+
+def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
+    """Return every unit slug to publish: units with figures, units with any released table, and their tree ancestors."""
+    selected = set(tree.has_figures) | released_unit_slugs
+    for slug in list(selected):
+        ancestor = tree.parent[slug]
+        while ancestor is not None and ancestor not in selected:
+            selected.add(ancestor)
+            ancestor = tree.parent[ancestor]
+    return frozenset(selected)
 
 
 def _default_released_by() -> str:
@@ -618,6 +630,8 @@ def _evaluate_plans(
         mismatches = check_structure(tree, plan.plan_year)
         totals = plan_totals(tree)
         plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
+        released_table_unit_slugs = {slug_by_id[table.unit_id] for table in candidate_tables}
+        published_slugs = _published_unit_slugs(tree, released_table_unit_slugs)
 
         if not candidate_tables:
             plan_released = False
@@ -634,7 +648,7 @@ def _evaluate_plans(
             load_id=plan.load_id,
             document_sha256=plan.sha256,
             released=plan_released,
-            units=len(tree.has_figures),
+            units=len(published_slugs),
             tables_released=len(candidate_tables) if plan_released else 0,
             held_back_tables=tuple(held_back_records),
             structure_mismatches=mismatches,
@@ -646,6 +660,7 @@ def _evaluate_plans(
             _EvaluatedPlan(
                 loaded=plan,
                 tree=tree,
+                published_unit_slugs=published_slugs,
                 candidate_table_ids=tuple(table.table_id for table in candidate_tables),
                 summary=summary,
             )
@@ -706,7 +721,7 @@ def _insert_published_plan(
             evaluated.tree.parent[unit.slug],
         )
         for unit in evaluated.tree.units.values()
-        if unit.slug in evaluated.tree.has_figures
+        if unit.slug in evaluated.published_unit_slugs
     ]
     if unit_rows:
         cur.executemany(
