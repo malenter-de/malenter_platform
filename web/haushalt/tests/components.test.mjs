@@ -258,6 +258,160 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 	);
 });
 
+test("LevelExplorer change table renders period selects, column role headings, build-time sparklines with filled/open points and missing-value words", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	const periodColumns = [
+		{ fiscalYear: 2024, role: "actual", heading: "Ist 2024", isActual: true },
+		{ fiscalYear: 2025, role: "previous_plan", heading: "Plan 2025", isActual: false },
+		{ fiscalYear: 2026, role: "plan", heading: "Plan 2026", isActual: false },
+		{ fiscalYear: 2027, role: "planning", heading: "Planung 2027", isActual: false },
+	];
+	const segments = [
+		{
+			key: "0",
+			label: "Schule und Kultur",
+			isOther: false,
+			amountShort: "10,0 Mio. €",
+			amountExact: "10.000.000 €",
+			shareLabel: "70,0 %",
+			shareDirectLabel: "70 %",
+			share: 0.7,
+			value: 10_000_000,
+			colorSlot: "1",
+			href: "/2026/aufgabe/area-2/",
+			yearValues: [
+				{ fiscalYear: 2024, role: "actual", value: 9_200_000 },
+				{ fiscalYear: 2025, role: "previous_plan", value: 9_600_000 },
+				{ fiscalYear: 2026, role: "plan", value: 10_000_000 },
+				{ fiscalYear: 2027, role: "planning", value: 10_400_000 },
+			],
+			fromAmountShort: "9,2 Mio. €",
+			fromAmountExact: "9.200.000 €",
+			toAmountShort: "10,0 Mio. €",
+			toAmountExact: "10.000.000 €",
+			changeShort: "+800 Tsd. €",
+			changeExact: "+800.000 €",
+			deltaLabel: "+9 %",
+			change: 800_000,
+			sparkPaths: ["M8 22 L48 14 L88 6"],
+			sparkPoints: [
+				{ fiscalYear: 2024, role: "actual", isActual: true, x: 8, y: 22 },
+				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 48, y: 14 },
+				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
+			],
+			sparkAlt: "Verlauf für Schule und Kultur: Ist 2024 9,2 Mio. €, Plan 2025 9,6 Mio. €, Plan 2026 10,0 Mio. €.",
+		},
+		{
+			key: "1",
+			label: "Neuer Bereich",
+			isOther: false,
+			amountShort: "500 Tsd. €",
+			amountExact: "500.000 €",
+			shareLabel: "30,0 %",
+			shareDirectLabel: "30 %",
+			share: 0.3,
+			value: 500_000,
+			colorSlot: "2",
+			href: "/2026/aufgabe/area-3/",
+			yearValues: [
+				{ fiscalYear: 2024, role: "actual", value: null },
+				{ fiscalYear: 2025, role: "previous_plan", value: null },
+				{ fiscalYear: 2026, role: "plan", value: 500_000 },
+				{ fiscalYear: 2027, role: "planning", value: 550_000 },
+			],
+			fromAmountShort: undefined,
+			fromAmountExact: undefined,
+			toAmountShort: "500 Tsd. €",
+			toAmountExact: "500.000 €",
+			changeShort: undefined,
+			changeExact: undefined,
+			deltaLabel: undefined,
+			change: null,
+			sparkPaths: [],
+			sparkPoints: [{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 14 }],
+			sparkAlt:
+				"Verlauf für Neuer Bereich: Ist 2024 nicht ausgewiesen, Plan 2025 nicht ausgewiesen, Plan 2026 500 Tsd. €.",
+		},
+	];
+	const rows = segments.map((s, i) => ({
+		id: `r-${i}`,
+		label: s.label,
+		amountShort: s.amountShort,
+		amountExact: s.amountExact,
+		shareLabel: s.shareLabel,
+		share: s.share,
+		colorSlot: s.colorSlot,
+		segmentKey: s.key,
+		href: s.href,
+	}));
+
+	const { body } = render(LevelExplorer, {
+		props: {
+			idPrefix: "test-period",
+			switchLegend: "Darstellung",
+			labelRing: "Ring",
+			labelYears: "Veränderung",
+			centreAmountShort: "10,5 Mio. €",
+			centreAmountExact: "10.500.000 €",
+			centreLabel: "Gesamthaushalt",
+			periodLegend: "Zeitraum",
+			periodFromLabel: "Von",
+			periodToLabel: "Bis",
+			periodColumns,
+			defaultFromIdx: 0,
+			defaultToIdx: 2,
+			changeCaption:
+				"Veränderung von Ist 2024 bis Plan 2026. Gefüllte Punkte zeigen Ist-Ergebnisse, offene geplante Werte.",
+			changeHeadName: "Bereich",
+			changeHeadCourse: "Verlauf",
+			changeHeadDelta: "Veränderung",
+			changeNone: "kein Wert für diesen Zeitraum",
+			notReportedLabel: "nicht ausgewiesen",
+			periodDataJson: JSON.stringify({ columns: periodColumns, rows: [] }),
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "10,5 Mio. €",
+			sumSummaryDetail: "(genau 10.500.000 €)",
+			rows,
+			segments,
+		},
+	});
+
+	// Period selects labelled "Von" and "Bis" with every fiscal-year column heading.
+	assert.match(body, /<label\b[^>]*for="test-period-from"[^>]*>Von<\/label>/);
+	assert.match(body, /<select\b[^>]*id="test-period-from"[^>]*data-period-from/);
+	assert.match(body, /<label\b[^>]*for="test-period-to"[^>]*>Bis<\/label>/);
+	assert.match(body, /<select\b[^>]*id="test-period-to"[^>]*data-period-to/);
+	for (const col of periodColumns) {
+		assert.ok(body.includes(col.heading), `Period select must include option "${col.heading}"`);
+	}
+
+	// Table caption and column headers name role + year.
+	assert.match(body, /<caption\b[^>]*data-chg-caption[^>]*>[\s\S]*Ist 2024[\s\S]*Plan 2026[\s\S]*<\/caption>/);
+	assert.match(body, /<th\b[^>]*data-chg-head-from[^>]*>Ist 2024<\/th>/);
+	assert.match(body, /<th\b[^>]*data-chg-head-to[^>]*>Plan 2026<\/th>/);
+
+	// Row 0 sparkline has 3 points (1 filled actual, 2 open planned) and ONE <title> sentence.
+	const row0 = body.match(/<tr\b[^>]*data-change-row="0"[^>]*>([\s\S]*?)<\/tr>/i);
+	assert.ok(row0, "Expected row 0");
+	const r0Spark = row0[1].match(/<svg\b[^>]*data-chg-spark[^>]*>([\s\S]*?)<\/svg>/i);
+	assert.ok(r0Spark, "Expected sparkline SVG in row 0");
+	assert.equal([...r0Spark[1].matchAll(/<title\b/gi)].length, 1, "One <title> per row sparkline, not per point");
+	assert.equal([...r0Spark[1].matchAll(/<circle\b/gi)].length, 3, "Three points for 2024..2026 period");
+	assert.equal([...r0Spark[1].matchAll(/class="spark-pt is-actual"/g)].length, 1, "One filled actual point (2024)");
+	assert.equal(
+		[...r0Spark[1].matchAll(/class="spark-pt is-planned"/g)].length,
+		2,
+		"Two open planned points (2025, 2026)",
+	);
+
+	// Row 1 missing first-year figure says so in words and has NO bar rect.
+	const row1 = body.match(/<tr\b[^>]*data-change-row="1"[^>]*>([\s\S]*?)<\/tr>/i);
+	assert.ok(row1, "Expected row 1");
+	assert.ok(row1[1].includes("nicht ausgewiesen"), "Missing first-year figure must say so in words");
+	assert.ok(row1[1].includes("kein Wert für diesen Zeitraum"), "Missing change must say so in words");
+	assert.doesNotMatch(row1[1], /data-chg-bar-rect/, "Row without first-year figure must have no bar");
+});
+
 test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bars, patterns and roles", async () => {
 	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
 	const { body } = render(UnitColumnsChart, {

@@ -15,7 +15,7 @@ import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvFileName, unitRoute } from "../src/i18n/routes.ts";
 import { getBranchNodes, getPlannedExpenses, getTrail, indexLensTree } from "../src/lib/budget.ts";
-import { formatEuroExact } from "../src/lib/format.ts";
+import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedShareRounded } from "../src/lib/format.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -330,13 +330,14 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js files`);
 			const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 			const hasExplorer = html.includes("data-level-explorer");
-			assert.equal(scripts.length, hasExplorer ? 2 : 1, `${label}: inline script count`);
+			assert.equal(scripts.length, hasExplorer ? 3 : 1, `${label}: inline script count`);
 			for (const s of scripts) {
 				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
 			}
 			assert.match(scripts[0][2], /prefers-color-scheme/, `${label}: first script is ThemeScript`);
 			if (hasExplorer) {
 				assert.match(scripts[1][2], /haushalt-picture/, `${label}: second script is PictureSwitchScript`);
+				assert.match(scripts[2][2], /data-period-from|periodFrom/, `${label}: third script is PeriodScript`);
 			}
 
 			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).
@@ -662,7 +663,18 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				}
 			}
 
-			// Years picture (F3): every group carries its segment's label in text, matching the ranked list (not colour/position alone).
+			// Years picture (Requirement 3 & 7): period selects, caption, column headings,
+			// default figures matching the fixture, and build-time sparklines with filled/open points.
+			assert.match(html, /<select\b[^>]*data-period-from/, `${label}: missing period from select`);
+			assert.match(html, /<select\b[^>]*data-period-to/, `${label}: missing period to select`);
+			assert.match(
+				html,
+				/<caption\b[^>]*data-chg-caption[^>]*>[\s\S]+?<\/caption>/,
+				`${label}: missing change caption`,
+			);
+			assert.match(html, /data-chg-head-from/, `${label}: missing from column heading`);
+			assert.match(html, /data-chg-head-to/, `${label}: missing to column heading`);
+
 			const yearGroups = [...html.matchAll(/<(tr)\b[^>]*\bdata-change-row="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi)];
 			assert.equal(yearGroups.length, expectedSegments, `${label}: change-row count`);
 			const rowLabels = barRows.map((rowMatch) => {
@@ -672,6 +684,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.ok(lbl, `${label}: BarRow missing .bar-link/.bar-name`);
 				return decodeHtmlEntities(lbl[1].replace(/<[^>]+>/g, "").trim());
 			});
+			const sortedChildren = [...page.children].sort(
+				(a, b) => getPlannedExpenses(b) - getPlannedExpenses(a) || a.label.localeCompare(b.label, "de-DE"),
+			);
 			for (const grpMatch of yearGroups) {
 				const segKey = grpMatch[2];
 				const grpBody = decodeHtmlEntities(grpMatch[3]);
@@ -681,6 +696,48 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					grpBody.includes(expectedName),
 					`${label}: data-change-row="${segKey}" must name "${expectedName}" in text, not only by colour (F3)`,
 				);
+
+				// Verify default change figures match fixture (previous_plan -> plan) and sparkline has 2 open points.
+				const sparkMatch = grpBody.match(/<svg\b[^>]*data-chg-spark[^>]*>([\s\S]*?)<\/svg>/i);
+				assert.ok(sparkMatch, `${label}: row ${segKey} missing sparkline SVG`);
+				assert.equal(
+					[...sparkMatch[1].matchAll(/<title\b/gi)].length,
+					1,
+					`${label}: row ${segKey} sparkline must have one <title> sentence`,
+				);
+				const circles = [...sparkMatch[1].matchAll(/<circle\b([^>]*)>/gi)];
+				assert.equal(circles.length, 2, `${label}: row ${segKey} default period (prev_plan..plan) has 2 points`);
+				for (const circle of circles) {
+					assert.match(
+						circle[1],
+						/\bis-planned\b/,
+						`${label}: row ${segKey} default plan/prev_plan points must be open`,
+					);
+				}
+
+				if (segKey !== "other") {
+					const child = sortedChildren[Number.parseInt(segKey, 10)];
+					const prevFig = child.figures.find((f) => f.role === "previous_plan");
+					const planFig = child.figures.find((f) => f.role === "plan");
+					if (
+						prevFig?.expenses !== null &&
+						prevFig?.expenses !== undefined &&
+						planFig?.expenses !== null &&
+						planFig?.expenses !== undefined
+					) {
+						const expectedFrom = formatEuroShort(prevFig.expenses, page.locale);
+						const expectedTo = formatEuroShort(planFig.expenses, page.locale);
+						const diff = planFig.expenses - prevFig.expenses;
+						const expectedDiff = formatSignedChange(diff, page.locale);
+						assert.ok(grpBody.includes(expectedFrom), `${label}: row ${segKey} expected from ${expectedFrom}`);
+						assert.ok(grpBody.includes(expectedTo), `${label}: row ${segKey} expected to ${expectedTo}`);
+						assert.ok(grpBody.includes(expectedDiff), `${label}: row ${segKey} expected change ${expectedDiff}`);
+						if (prevFig.expenses > 0) {
+							const expectedPct = formatSignedShareRounded(diff / prevFig.expenses, page.locale);
+							assert.ok(grpBody.includes(expectedPct), `${label}: row ${segKey} expected pct ${expectedPct}`);
+						}
+					}
+				}
 			}
 
 			// Outer context ring present below root, absent on root/Start.

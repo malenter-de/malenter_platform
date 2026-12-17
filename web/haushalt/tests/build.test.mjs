@@ -72,11 +72,11 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 
 function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = false } = {}) {
 	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	const expectedCount = expectSwitchScript ? 2 : 1;
+	const expectedCount = expectSwitchScript ? 3 : 1;
 	assert.equal(
 		scripts.length,
 		expectedCount,
-		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch" : ""})`,
+		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch + period" : ""})`,
 	);
 	for (const match of scripts) {
 		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
@@ -92,6 +92,8 @@ function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = fals
 		const switchBody = scripts[1][2];
 		assert.match(switchBody, /haushalt-picture/, `${pageLabel}: switch script must persist haushalt-picture`);
 		assert.match(switchBody, /data-pic-choice/, `${pageLabel}: switch script must sync data-pic-choice`);
+		const periodBody = scripts[2][2];
+		assert.match(periodBody, /periodFrom|data-period-from/, `${pageLabel}: period script must wire period selector`);
 	}
 
 	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
