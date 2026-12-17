@@ -150,7 +150,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
 )
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
+    "SET LOCAL ROLE malenter_owner",
     "DROP TABLE IF EXISTS published.haushalt_accounts_check",
+    "DELETE FROM published.haushalt_amount WHERE kind = 'carryover'",
     "ALTER TABLE published.haushalt_amount DROP CONSTRAINT ck_haushalt_amount_kind",
     """
     ALTER TABLE published.haushalt_amount
@@ -158,6 +160,7 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
         kind IN ('result', 'plan', 'commitment')
     )
     """,
+    "DELETE FROM haushalt.amount WHERE kind = 'carryover'",
     "ALTER TABLE haushalt.amount DROP COLUMN IF EXISTS amount_cents",
     "ALTER TABLE haushalt.amount DROP CONSTRAINT ck_amount_kind",
     """
@@ -166,6 +169,7 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
         kind IN ('result', 'plan', 'commitment')
     )
     """,
+    "RESET ROLE",
 )
 
 
