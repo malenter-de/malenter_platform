@@ -31,6 +31,22 @@ from haushalt.years import fiscal_years
 
 pytestmark = pytest.mark.unit
 
+
+def _without_held_back_tables(value: Any) -> Any:
+    """The answer as it was before ``Document.held_back_tables``: the key removed wherever it stands."""
+    if isinstance(value, dict):
+        return {
+            k: _without_held_back_tables(v) for k, v in value.items() if k != "held_back_tables"
+        }
+    if isinstance(value, list):
+        return [_without_held_back_tables(v) for v in value]
+    return value
+
+
+def _encode(value: Any) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+
+
 # Exact SHA-256 digests of every frozen file produced from ``sample_release``
 # before ``Budget.years`` was added (Requirement 2 byte-for-byte baseline).
 _BASELINE_FROZEN_SHA256: dict[str, str] = {
@@ -499,7 +515,8 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        raw_bytes = path.read_bytes()
+        # Documents later gained held_back_tables; every other key must still match.
+        raw_bytes = _encode(_without_held_back_tables(json.loads(path.read_bytes())))
         if rel == budget_rel:
             parsed = json.loads(raw_bytes.decode("utf-8"))
             assert "years" in parsed

@@ -81,6 +81,19 @@ _STATEMENT_ORDER = {"result": 0, "financial": 1}
 
 
 @dataclass(frozen=True)
+class HeldBackRow:
+    """One row of ``published.haushalt_held_back``: a table read but not released."""
+
+    unit_slug: str
+    level: str
+    key: str | None
+    unit_name: str
+    statement: str
+    part: int
+    reason: str
+
+
+@dataclass(frozen=True)
 class DocumentRow:
     """One row of ``published.haushalt_document``."""
 
@@ -93,6 +106,7 @@ class DocumentRow:
     fetched_at: datetime | str
     tables: int
     held_back: int
+    held_back_tables: tuple[HeldBackRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -316,6 +330,28 @@ def _load_release_scoped(
             """,
             (release_obj.release_id,),
         ).fetchall()
+        held_rows = cur.execute(
+            """
+            SELECT sha256, unit_slug, level, key, unit_name, statement, part, reason
+            FROM published.haushalt_held_back
+            WHERE release_id = %s
+            ORDER BY sha256 ASC, unit_slug ASC, statement ASC, part ASC
+            """,
+            (release_obj.release_id,),
+        ).fetchall()
+        held_by_sha: dict[str, list[HeldBackRow]] = {}
+        for h in held_rows:
+            held_by_sha.setdefault(str(h[0]).strip(), []).append(
+                HeldBackRow(
+                    unit_slug=str(h[1]),
+                    level=str(h[2]),
+                    key=None if h[3] is None else str(h[3]),
+                    unit_name=str(h[4]),
+                    statement=str(h[5]),
+                    part=int(h[6]),
+                    reason=str(h[7]),
+                )
+            )
         documents = tuple(
             DocumentRow(
                 plan_year=int(r[0]),
@@ -327,6 +363,7 @@ def _load_release_scoped(
                 fetched_at=r[6],
                 tables=int(r[7]),
                 held_back=int(r[8]),
+                held_back_tables=tuple(held_by_sha.get(str(r[4]).strip(), ())),
             )
             for r in doc_rows
         )
@@ -520,6 +557,20 @@ def _document_dict(doc: DocumentRow) -> dict[str, Any]:
         "fetched_at": _format_datetime(doc.fetched_at),
         "tables": doc.tables,
         "held_back": doc.held_back,
+        "held_back_tables": [
+            {
+                "unit": {
+                    "slug": held.unit_slug,
+                    "level": held.level,
+                    "key": held.key,
+                    "name": held.unit_name,
+                },
+                "statement": held.statement,
+                "part": held.part,
+                "reason": held.reason,
+            }
+            for held in doc.held_back_tables
+        ],
     }
 
 

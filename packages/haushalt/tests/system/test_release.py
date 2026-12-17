@@ -542,6 +542,20 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
         ).fetchall()
         assert pub_docs == [(2026, "1" * 64, 7, 4)]
 
+        pub_held = conn.execute(
+            "SELECT sha256, unit_slug, statement, part, reason "
+            "FROM published.haushalt_held_back WHERE release_id = %s "
+            "ORDER BY unit_slug, statement, part",
+            (res.release_id,),
+        ).fetchall()
+        assert [(row[0], row[1], row[2], row[3]) for row in pub_held] == [
+            ("1" * 64, "produkt-71100", "result", 1),
+            ("1" * 64, "produktbudget-880101", "financial", 1),
+            ("1" * 64, "produktbudget-990101", "result", 1),
+            ("1" * 64, "produktgruppe-111", "financial", 1),
+        ]
+        assert {(row[1], row[2]): row[4] for row in pub_held} == reasons
+
         # Exercises root fallback (gesamtbudget), key-prefix parent (budgetgruppe-11),
         # printed parent (budgetgruppe-21), derived codes, preserved printed code and
         # financial-only unit (produkt-71100).

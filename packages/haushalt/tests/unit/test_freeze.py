@@ -251,6 +251,20 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             for d in sample_release.documents
         ],
         [
+            (
+                f"{d.sha256} ",
+                h.unit_slug,
+                h.level,
+                h.key,
+                h.unit_name,
+                h.statement,
+                h.part,
+                h.reason,
+            )
+            for d in sample_release.documents
+            for h in d.held_back_tables
+        ],
+        [
             (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
             for u in sample_release.units
         ],

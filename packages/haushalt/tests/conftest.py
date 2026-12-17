@@ -14,7 +14,14 @@ from types import ModuleType
 
 import pytest
 
-from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, ReleaseRow, UnitRow
+from haushalt.answers import (
+    AmountRow,
+    DocumentRow,
+    HeldBackRow,
+    PublishedRelease,
+    ReleaseRow,
+    UnitRow,
+)
 
 PACKAGES_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = PACKAGES_DIR.parent
@@ -236,6 +243,17 @@ def build_sample_release() -> PublishedRelease:
             fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
             tables=8,
             held_back=1,
+            held_back_tables=(
+                HeldBackRow(
+                    unit_slug="produkt-99901",
+                    level="Produkt",
+                    key="99901",
+                    unit_name="Sonderposten",
+                    statement="financial",
+                    part=1,
+                    reason="check incomplete (row 43 could not be checked)",
+                ),
+            ),
         ),
         DocumentRow(
             plan_year=2025,

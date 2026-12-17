@@ -511,6 +511,8 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                 self.inserts.append("published.release")
             elif q.startswith("INSERT INTO published.haushalt_document"):
                 self.inserts.append("published.haushalt_document")
+            elif q.startswith("INSERT INTO published.haushalt_held_back"):
+                self.inserts.append("published.haushalt_held_back")
             elif q.startswith("INSERT INTO published.haushalt_amount"):
                 self.inserts.append("published.haushalt_amount")
             elif q.startswith("SELECT licence FROM core.dataset"):
@@ -591,6 +593,8 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                         "gesamtbudget",
                     ),
                 ]
+            elif "FROM published.haushalt_held_back" in q:
+                self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
                     (
@@ -1032,6 +1036,8 @@ def test_release_leaves_no_output_directory_if_commit_fails(
                 self._all = []
             elif "FROM published.haushalt_unit" in q:
                 self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM published.haushalt_held_back" in q:
+                self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
                     (
@@ -1144,6 +1150,8 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
                 self._all = []
             elif "FROM published.haushalt_unit" in q:
                 self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM published.haushalt_held_back" in q:
+                self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
                     (
@@ -1488,6 +1496,8 @@ def test_release_keeps_staged_files_and_names_path_when_post_commit_rename_fails
                 self._all = []
             elif "FROM published.haushalt_unit" in q:
                 self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM published.haushalt_held_back" in q:
+                self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
                     (

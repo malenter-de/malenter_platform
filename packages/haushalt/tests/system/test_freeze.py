@@ -95,6 +95,30 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 for doc in sample.documents
             ],
         )
+        held_back_rows = [
+            (
+                rel.release_id,
+                doc.sha256,
+                held.unit_slug,
+                held.level,
+                held.key,
+                held.unit_name,
+                held.statement,
+                held.part,
+                held.reason,
+            )
+            for doc in sample.documents
+            for held in doc.held_back_tables
+        ]
+        if held_back_rows:
+            cur.executemany(
+                """
+                INSERT INTO published.haushalt_held_back
+                    (release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                held_back_rows,
+            )
         cur.executemany(
             """
             INSERT INTO published.haushalt_unit

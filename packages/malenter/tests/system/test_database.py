@@ -1131,31 +1131,31 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
 
     migrations_copy = tmp_path / "migrations"
     shutil.copytree(db.migrations_dir(), migrations_copy)
-    probe_rev = migrations_copy / "versions" / "0006_probe_owner_switch.py"
+    probe_rev = migrations_copy / "versions" / "0007_probe_owner_switch.py"
     probe_rev.write_text(
         '''"""Throwaway probe revision testing SET LOCAL ROLE malenter_owner and RESET ROLE."""
 from __future__ import annotations
 
 from alembic import op
 
-revision = "0006"
-down_revision = "0005"
+revision = "0007"
+down_revision = "0006"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
     op.execute("SET LOCAL ROLE malenter_owner")
-    op.execute("CREATE TABLE published._probe_0006 (id serial PRIMARY KEY)")
-    op.execute("CREATE TABLE bevoelkerung._probe_0006 (id serial PRIMARY KEY)")
-    op.execute("CREATE TABLE intake._probe_0006 (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE published._probe_0007 (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE bevoelkerung._probe_0007 (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE intake._probe_0007 (id serial PRIMARY KEY)")
     op.execute("RESET ROLE")
 
 
 def downgrade() -> None:
-    op.execute("DROP TABLE IF EXISTS intake._probe_0006")
-    op.execute("DROP TABLE IF EXISTS bevoelkerung._probe_0006")
-    op.execute("DROP TABLE IF EXISTS published._probe_0006")
+    op.execute("DROP TABLE IF EXISTS intake._probe_0007")
+    op.execute("DROP TABLE IF EXISTS bevoelkerung._probe_0007")
+    op.execute("DROP TABLE IF EXISTS published._probe_0007")
 ''',
         encoding="utf-8",
     )
@@ -1183,7 +1183,7 @@ def downgrade() -> None:
 
         with psycopg.connect(database_url) as conn:
             ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-            assert ver == ("0006",)
+            assert ver == ("0007",)
 
             owners = {
                 f"{r[0]}.{r[1]}": r[2]
@@ -1192,54 +1192,54 @@ def downgrade() -> None:
                     SELECT n.nspname::text, c.relname::text, pg_get_userbyid(c.relowner)::text
                     FROM pg_class c
                     JOIN pg_namespace n ON n.oid = c.relnamespace
-                    WHERE c.relname = '_probe_0006' AND c.relkind = 'r'
+                    WHERE c.relname = '_probe_0007' AND c.relkind = 'r'
                     """
                 ).fetchall()
             }
             assert owners == {
-                "published._probe_0006": OWNER_ROLE,
-                "bevoelkerung._probe_0006": OWNER_ROLE,
-                "intake._probe_0006": OWNER_ROLE,
+                "published._probe_0007": OWNER_ROLE,
+                "bevoelkerung._probe_0007": OWNER_ROLE,
+                "intake._probe_0007": OWNER_ROLE,
             }
 
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'published._probe_0006', 'SELECT')"
+                "SELECT has_table_privilege('malenter_api', 'published._probe_0007', 'SELECT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'published._probe_0006', 'INSERT')"
+                "SELECT has_table_privilege('malenter_api', 'published._probe_0007', 'INSERT')"
             ).fetchone() == (False,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'bevoelkerung._probe_0006', 'SELECT')"
+                "SELECT has_table_privilege('malenter_api', 'bevoelkerung._probe_0007', 'SELECT')"
             ).fetchone() == (False,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'intake._probe_0006', 'SELECT')"
+                "SELECT has_table_privilege('malenter_api', 'intake._probe_0007', 'SELECT')"
             ).fetchone() == (False,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_release', 'published._probe_0006', 'INSERT')"
+                "SELECT has_table_privilege('malenter_release', 'published._probe_0007', 'INSERT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_sequence_privilege('malenter_release', 'published._probe_0006_id_seq', 'USAGE')"
+                "SELECT has_sequence_privilege('malenter_release', 'published._probe_0007_id_seq', 'USAGE')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_release', 'bevoelkerung._probe_0006', 'SELECT')"
+                "SELECT has_table_privilege('malenter_release', 'bevoelkerung._probe_0007', 'SELECT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_release', 'bevoelkerung._probe_0006', 'INSERT')"
+                "SELECT has_table_privilege('malenter_release', 'bevoelkerung._probe_0007', 'INSERT')"
             ).fetchone() == (False,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_loader', 'bevoelkerung._probe_0006', 'INSERT')"
+                "SELECT has_table_privilege('malenter_loader', 'bevoelkerung._probe_0007', 'INSERT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_sequence_privilege('malenter_loader', 'bevoelkerung._probe_0006_id_seq', 'USAGE')"
+                "SELECT has_sequence_privilege('malenter_loader', 'bevoelkerung._probe_0007_id_seq', 'USAGE')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_loader', 'intake._probe_0006', 'INSERT')"
+                "SELECT has_table_privilege('malenter_loader', 'intake._probe_0007', 'INSERT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_sequence_privilege('malenter_loader', 'intake._probe_0006_id_seq', 'USAGE')"
+                "SELECT has_sequence_privilege('malenter_loader', 'intake._probe_0007_id_seq', 'USAGE')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_loader', 'published._probe_0006', 'SELECT')"
+                "SELECT has_table_privilege('malenter_loader', 'published._probe_0007', 'SELECT')"
             ).fetchone() == (False,)
 
             # Creating a table as the migrating superuser without switching to malenter_owner
@@ -1251,7 +1251,7 @@ def downgrade() -> None:
                 ).fetchone() == (False,)
                 raise _RollbackSavepoint
 
-        command.downgrade(cfg, "0005")
+        command.downgrade(cfg, "0006")
     finally:
         with psycopg.connect(database_url, autocommit=True) as conn:
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(second_su)))

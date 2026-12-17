@@ -853,6 +853,36 @@ def _insert_published_plan(
             len(evaluated.summary.held_back_tables),
         ),
     )
+    held_rows = sorted(
+        {
+            (held.unit_slug, held.statement, held.part): held
+            for held in evaluated.summary.held_back_tables
+        }.values(),
+        key=lambda held: (held.unit_slug, held.statement, held.part),
+    )
+    if held_rows:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_held_back (
+                release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    loaded.sha256,
+                    held.unit_slug,
+                    held.level,
+                    held.key,
+                    held.unit_name,
+                    held.statement,
+                    held.part,
+                    held.reason,
+                )
+                for held in held_rows
+            ],
+        )
 
     unit_rows = [
         (

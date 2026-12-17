@@ -1,0 +1,36 @@
+table: published.haushalt_held_back
+description: >-
+  The tables read from a document but not released, one row each, with the
+  unit they belong to and the reason, copied when the release is written,
+  so that an answer can name them without reading anything but `published`.
+primary_key: [release_id, sha256, unit_slug, statement, part]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of the document the table was read from.
+  - name: unit_slug
+    type: text
+    description: "The unit's slug in the release, `budgetgruppe-3103`."
+  - name: level
+    type: text
+    description: The unit's level word as printed.
+  - name: key
+    type: text
+    nullable: true
+    description: "The unit's own key as printed; null where it prints none."
+  - name: unit_name
+    type: text
+    description: The unit's name as printed.
+  - name: statement
+    type: text
+    description: "Which statement the table is: `result` or `financial`."
+  - name: part
+    type: integer
+    description: "The table's part, 1 unless the unit prints its statement in parts."
+  - name: reason
+    type: text
+    description: Why the table was not released.

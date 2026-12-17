@@ -397,6 +397,33 @@ components:
         held_back:
           type: integer
           description: Tables read from it but not released, because their totals could not be confirmed.
+        held_back_tables:
+          type: array
+          description: >-
+            The tables counted in `held_back`, each with its unit and the reason,
+            so that a reader can tell which figures they leave out: a held-back
+            result table leaves its unit out of the totals the answers add up
+            from units, a held-back financial table only its unit's financial
+            plan. Answered from release 2026-12-17.7 on; older frozen answers
+            lack it.
+          items: {$ref: "#/components/schemas/HeldBackTable"}
+    HeldBackTable:
+      type: object
+      additionalProperties: false
+      required: [unit, statement, part, reason]
+      properties:
+        unit:
+          type: object
+          additionalProperties: false
+          required: [slug, level, key, name]
+          properties:
+            slug: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+            level: {type: string, description: "The level word as printed, `Budgetgruppe`."}
+            key: {type: [string, "null"], description: The unit's own key as printed.}
+            name: {type: string, description: Its name as printed.}
+        statement: {$ref: "#/components/schemas/Statement"}
+        part: {type: integer, description: "The table's part, 1 unless the unit prints its statement in parts."}
+        reason: {type: string, description: Why the table was not released.}
     Column:
       type: object
       additionalProperties: false

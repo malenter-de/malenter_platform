@@ -237,6 +237,24 @@ export interface components {
 			tables: number;
 			/** @description Tables read from it but not released, because their totals could not be confirmed. */
 			held_back: number;
+			/** @description The tables counted in `held_back`, each with its unit and the reason, so that a reader can tell which figures they leave out: a held-back result table leaves its unit out of the totals the answers add up from units, a held-back financial table only its unit's financial plan. Answered from release 2026-12-17.7 on; older frozen answers lack it. */
+			held_back_tables?: components["schemas"]["HeldBackTable"][];
+		};
+		HeldBackTable: {
+			unit: {
+				slug: string;
+				/** @description The level word as printed, `Budgetgruppe`. */
+				level: string;
+				/** @description The unit's own key as printed. */
+				key: string | null;
+				/** @description Its name as printed. */
+				name: string;
+			};
+			statement: components["schemas"]["Statement"];
+			/** @description The table's part, 1 unless the unit prints its statement in parts. */
+			part: number;
+			/** @description Why the table was not released. */
+			reason: string;
 		};
 		Column: {
 			/** @description The column's printed number. */

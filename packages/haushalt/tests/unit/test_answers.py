@@ -108,6 +108,14 @@ def test_column_role_mapping() -> None:
         column_role("other", 2026, 2026)
 
 
+def _held_back_tuples(release: PublishedRelease) -> list[tuple[Any, ...]]:
+    return [
+        (d.sha256, h.unit_slug, h.level, h.key, h.unit_name, h.statement, h.part, h.reason)
+        for d in release.documents
+        for h in d.held_back_tables
+    ]
+
+
 def test_list_budgets_get_budget_and_list_documents(sample_release: PublishedRelease) -> None:
     ars = sample_release.release.ars
 
@@ -126,6 +134,20 @@ def test_list_budgets_get_budget_and_list_documents(sample_release: PublishedRel
     docs = list_documents(sample_release, ars)
     assert [doc["plan_year"] for doc in docs["documents"]] == [2026, 2025]
     assert docs["documents"][0]["held_back"] == 1
+    assert docs["documents"][0]["held_back_tables"] == [
+        {
+            "unit": {
+                "slug": "produkt-99901",
+                "level": "Produkt",
+                "key": "99901",
+                "name": "Sonderposten",
+            },
+            "statement": "financial",
+            "part": 1,
+            "reason": "check incomplete (row 43 could not be checked)",
+        }
+    ]
+    assert docs["documents"][1]["held_back_tables"] == []
 
 
 def test_plan_totals_and_figures_rules(sample_release: PublishedRelease) -> None:
@@ -597,6 +619,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for d in sample_release.documents
             ],
+            _held_back_tuples(sample_release),
             [
                 (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
                 for u in sample_release.units
@@ -629,7 +652,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 4
+    assert len(executed_sql) == 5
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -900,6 +923,8 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
                 self._one = rel_row
             elif "FROM published.haushalt_document" in compact:
                 self._all = doc_rows
+            elif "FROM published.haushalt_held_back" in compact:
+                self._all = _held_back_tuples(sample_release)
             elif "FROM published.haushalt_unit" in compact:
                 self._all = unit_rows
             elif "FROM published.haushalt_amount" in compact:
@@ -1040,6 +1065,8 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
                 self._one = rel_row
             elif "FROM published.haushalt_document" in compact:
                 self._all = doc_rows
+            elif "FROM published.haushalt_held_back" in compact:
+                self._all = _held_back_tuples(sample_release)
             elif "FROM published.haushalt_unit" in compact:
                 self._all = unit_rows
             elif "FROM published.haushalt_amount" in compact:
