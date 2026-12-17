@@ -64,7 +64,8 @@ first screen is simple, and nothing is hidden behind it.
    one, otherwise the plan in force, which is the supplementary budget
    once it is read and the plan before that. What residents ask first
    is what was spent; what was planned is the second question, one
-   switch away on every page of a year that has both, and the
+   switch away on every page of a year that holds the place in both
+   bases (and otherwise a note linking to the level above), and the
    comparison of the two is a view of its own. The start page stays on
    the newest budget year, the one being decided and spent now, which
    has a plan and no result yet (Kyell, 2026-12-17); on any page of a
@@ -122,13 +123,14 @@ first screen is simple, and nothing is hidden behind it.
     (2026-12-17): the header tells a reader on every page where they are
     (portal, municipality, and on year pages the budget year and, from
     48 rem, whether the figures are planned or actual) and holds what is
-    needed from every page — back to the year's overview, another year,
-    language and theme, the figures as data, and what they rest on. On
-    every page of a year the header holds one year with its neighbours
-    and the list of all years (closed until opened); whether the figures
-    are planned or actual is said as text in the header from 48 rem
-    (hidden below 48 rem) and chosen on the page, never as a control in
-    the header. Pages outside a year hold no year control in the header.
+    needed from every page — back to the overview, language and theme,
+    the figures as data, and what they rest on — plus, on year pages,
+    the way to another year. On every page of a year the header holds
+    one year with its neighbours and the list of all years (closed until
+    opened); whether the figures are planned or actual is said as text
+    in the header from 48 rem (hidden below 48 rem) and chosen on the
+    page, never as a control in the header. Pages outside a year hold no
+    year control in the header.
     Its main navigation carries three entries in order: Start (Home),
     Data, Method. There is no separate Explore entry (the start page is
     the entry point, with the lens switch at its ring) and no top-level
