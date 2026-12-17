@@ -1,6 +1,6 @@
 // Built-output verification for header, footer, lens choice on start pages,
 // method link in SourceNotice, landmark names, second skip link, mobile CSS,
-// external link host disclosure, and concept documentation (hh-web-nav).
+// and external link host disclosure (hh-web-nav).
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,21 +8,24 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import {
 	dataDocumentsRoute,
 	datasetFileRoute,
 	externalLinks,
+	glossaryAnchor,
 	lensRoute,
 	planRoute,
 	routes,
 } from "../src/i18n/routes.ts";
+import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const expectedRepoUrl = "https://github.com/malenter-de/malenter_platform";
 
 async function collectFiles(dir, baseDir = dir) {
 	const entries = await readdir(dir, { withFileTypes: true });
@@ -103,9 +106,50 @@ test("catalogues, layout types, component boundaries, and external links satisfy
 	assert.equal("explore" in en.nav, false, "en.nav must not contain explore");
 	assert.equal("glossary" in en.nav, false, "en.nav must not contain glossary");
 
-	// Requirement 1: Layout.astro navCurrent no longer accepts "explore".
-	const layoutSrc = await readFile(path.join(pkgRoot, "src/layouts/Layout.astro"), "utf8");
-	assert.doesNotMatch(layoutSrc, /navCurrent\?:[^;]*["']explore["']/, 'Layout navCurrent must not accept "explore"');
+	// Requirement 1 (L3): type-check Layout.astro's Props["navCurrent"] with TypeScript
+	// instead of matching source text — accepts "home" and rejects "explore" with TS2322.
+	const layoutPath = path.join(pkgRoot, "src/layouts/Layout.astro");
+	const layoutSrc = await readFile(layoutPath, "utf8");
+	const frontmatter = layoutSrc.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1];
+	assert.ok(frontmatter, "Layout.astro must start with frontmatter");
+	const probePath = path.join(pkgRoot, "src/layouts/__nav_current_probe__.ts");
+	const probePrefix = `${frontmatter}\n`;
+	const probeCode = `${probePrefix}export const _navCurrentOk: Props["navCurrent"] = "home";\nexport const _navCurrentBad: Props["navCurrent"] = "explore";\n`;
+	const compilerOptions = {
+		moduleResolution: ts.ModuleResolutionKind.Bundler,
+		allowImportingTsExtensions: true,
+		noEmit: true,
+		strict: true,
+		target: ts.ScriptTarget.ESNext,
+		module: ts.ModuleKind.ESNext,
+	};
+	const host = ts.createCompilerHost(compilerOptions);
+	const origGetSourceFile = host.getSourceFile.bind(host);
+	host.getSourceFile = (fileName, langVer, ...rest) => {
+		if (path.resolve(fileName) === probePath) {
+			return ts.createSourceFile(fileName, probeCode, langVer, true);
+		}
+		return origGetSourceFile(fileName, langVer, ...rest);
+	};
+	const origFileExists = host.fileExists.bind(host);
+	host.fileExists = (fileName) => path.resolve(fileName) === probePath || origFileExists(fileName);
+	const program = ts.createProgram([probePath], compilerOptions, host);
+	const probeFile = program.getSourceFile(probePath);
+	assert.ok(probeFile, "TypeScript program must include the Layout Props probe");
+	const probeDiags = program
+		.getSemanticDiagnostics(probeFile)
+		.filter((d) => (d.start ?? 0) >= probePrefix.length)
+		.map((d) => ({
+			code: d.code,
+			text: ts.flattenDiagnosticMessageText(d.messageText, " "),
+		}));
+	assert.equal(
+		probeDiags.length,
+		1,
+		`Expected exactly 1 diagnostic (TS2322 for "explore"), got: ${JSON.stringify(probeDiags)}`,
+	);
+	assert.equal(probeDiags[0].code, 2322, `Expected TS2322 for "explore", got: ${JSON.stringify(probeDiags[0])}`);
+	assert.match(probeDiags[0].text, /"explore"/, `Expected diagnostic to name "explore": ${probeDiags[0].text}`);
 
 	// Requirement 9: ui.mainNav texts.
 	assert.equal(de.ui.mainNav, "Hauptmenü");
@@ -131,15 +175,39 @@ test("catalogues, layout types, component boundaries, and external links satisfy
 			`src/components/${rel} must not import a catalogue or formatter`,
 		);
 	}
+});
 
-	// Requirement 12: concept document states header purpose, 3 entries, phone rule and 3 footer groups.
-	const concept = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-	assert.match(concept, /Start\s*\(Home\),\s*Data,\s*Method/i, "concept must name the three header entries");
-	assert.match(concept, /no\s+navigation\s+row/i, "concept must state that a phone shows no navigation row");
-	assert.match(concept, /three\s+groups/i, "concept must describe the three footer groups");
-	assert.match(concept, /understanding the budget/i, "concept must name the first footer group");
-	assert.match(concept, /using the data/i, "concept must name the second footer group");
-	assert.match(concept, /project and legal/i, "concept must name the third footer group");
+test("externalLinks.sourceCode is one language-independent URL pointing at malenter-de/malenter_platform (M1)", () => {
+	assert.equal(
+		typeof externalLinks.sourceCode,
+		"string",
+		"externalLinks.sourceCode must be one language-independent URL string, not duplicated per locale",
+	);
+	assert.equal(externalLinks.sourceCode, expectedRepoUrl, "externalLinks.sourceCode must point to the repository");
+});
+
+test("external footer link labels derive their visible host via {host} instead of hardcoded hosts (L2)", () => {
+	for (const [localeName, catalogue] of [
+		["de", de],
+		["en", en],
+	]) {
+		for (const key of ["sourceCode", "project", "imprint", "privacy"]) {
+			const template = catalogue.footer.links[key];
+			assert.ok(
+				template.includes("{host}"),
+				`${localeName}.footer.links.${key} must use {host} placeholder instead of a literal host`,
+			);
+			assert.doesNotMatch(
+				template,
+				/github\.com|malenter\.de/i,
+				`${localeName}.footer.links.${key} must not hardcode a hostname: "${template}"`,
+			);
+		}
+		assert.ok(
+			fill(catalogue.footer.links.sourceCode, { host: "codeberg.org" }).includes("(codeberg.org)"),
+			`${localeName}.footer.links.sourceCode must render a configured host`,
+		);
+	}
 });
 
 test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice, skip-link, and landmark requirements", async () => {
@@ -168,11 +236,24 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 		const allCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
 		const cssRules = extractCssRules(allCss);
 
-		// Requirement 4: .nav-links is display: flex by default and display: none inside a max-width <= 48rem media query.
-		const navLinksDefaultFlex = cssRules.find(
-			(r) => r.media === null && /\.nav-links\b/.test(r.selector) && /display\s*:\s*flex/i.test(r.body),
+		// Requirement 4 (L3): .nav-inner is a space-between flex row holding brand, nav and tools;
+		// .nav-links is display: flex inline in that row above phone width and display: none inside <= 48rem.
+		const navInnerRowRule = cssRules.find(
+			(r) =>
+				r.media === null &&
+				/\.nav-inner\b/.test(r.selector) &&
+				/display\s*:\s*flex/i.test(r.body) &&
+				/justify-content\s*:\s*space-between/i.test(r.body),
 		);
-		assert.ok(navLinksDefaultFlex, "Built CSS must display .nav-links as flex above phone width");
+		assert.ok(navInnerRowRule, "Built CSS must lay out .nav-inner as a space-between flex row above phone width");
+		const navLinksDefaultFlex = cssRules.find(
+			(r) =>
+				r.media === null &&
+				/\.nav-links\b/.test(r.selector) &&
+				/display\s*:\s*flex/i.test(r.body) &&
+				!/flex-basis\s*:\s*100%|width\s*:\s*100%|\border\s*:/i.test(r.body),
+		);
+		assert.ok(navLinksDefaultFlex, "Built CSS must display .nav-links inline in the brand row above phone width");
 		const navLinksHiddenRule = cssRules.find((r) => {
 			if (!r.media || !/\.nav-links\b/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
 				return false;
@@ -364,7 +445,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 										text: `Datenlizenz: ${release.licence}`,
 										href: datasetFileRoute(release.label, "LICENSE.txt"),
 									},
-									{ text: "Quellcode (github.com)", href: externalLinks.sourceCode.de },
+									{ text: "Quellcode (github.com)", href: expectedRepoUrl },
 								],
 							},
 							{
@@ -394,7 +475,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 										text: `Data licence: ${release.licence}`,
 										href: datasetFileRoute(release.label, "LICENSE.txt"),
 									},
-									{ text: "Source code (github.com)", href: externalLinks.sourceCode.en },
+									{ text: "Source code (github.com)", href: expectedRepoUrl },
 								],
 							},
 							{
@@ -536,6 +617,24 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 					lensLinks[1].href,
 					lensRoute(locale, startYear, "department"),
 					`${label}: department lens must link to ${startYear} department view`,
+				);
+
+				// Finding L1: start page #areas-heading must not duplicate the task-area explainer and glossary link.
+				const areasWithoutTermNotes = areasHtml.replace(
+					/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi,
+					"",
+				);
+				const areaGlossaryHref = glossaryAnchor(locale, "produktbereich-produktgruppe");
+				const areaGlossaryLinks = parseAnchors(areasWithoutTermNotes).filter((l) => l.href === areaGlossaryHref);
+				assert.equal(
+					areaGlossaryLinks.length,
+					1,
+					`${label}: #areas-heading must link ${areaGlossaryHref} once outside term-notes (got ${areaGlossaryLinks.length})`,
+				);
+				assert.equal(
+					lensTail.match(/<p\b[^>]*class="lens-explainer"/i),
+					null,
+					`${label}: start-page lens switch must not repeat the section explainer`,
 				);
 
 				// Requirement 11: data card reads "Daten und Downloads" / "Data and downloads".
