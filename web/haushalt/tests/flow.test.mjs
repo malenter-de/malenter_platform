@@ -272,6 +272,18 @@ test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanc
 	const resBadRight = extractFlowData(indexLensTree(badRightTree), col);
 	assert.equal(resBadRight.ok, false);
 	assert.equal(resBadRight.reason, "mismatch");
+
+	// 5. Review 3 L2: a column whose income kinds are all null (unprinted) returns "no_kinds", never "mismatch".
+	const allNullTree = structuredClone(baseTree);
+	const allNullRoot = allNullTree.nodes.find((n) => n.kind === "root");
+	for (const k of allNullRoot.kinds) k.amounts[0] = null;
+	const resAllNull = extractFlowData(indexLensTree(allNullTree), { fiscalYear: 2024, role: "actual" });
+	assert.equal(resAllNull.ok, false);
+	assert.equal(
+		resAllNull.reason,
+		"no_kinds",
+		`L2: all-null kinds column must yield no_kinds, got ${resAllNull.reason}`,
+	);
 });
 
 test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): titles, area detail sentences, tab order, table, mobile labels & font size, bound media query, hatched contrast", async () => {
@@ -424,18 +436,25 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	const mobSvg = mobMatch[1];
 	const mobRenderScaleAt320 = 260 / mobVbW;
 
-	// L1 on mobile too: middle expenses bar width matches rootExpenses * mobile scale.
-	const mobBandWidths = allBands.map((band) => {
+	// Review 2 L1 & Review 3 M1 on mobile: vertical bars beside right-hand labels, middle bar on the same scale.
+	const mobBandHeights = allBands.map((band) => {
 		const barRe = new RegExp(
-			`data-flow-id="${band.id}"[^>]*>[\\s\\S]*?<rect\\b[^>]*class="flow-bar[^"]*"[^>]*\\bwidth="([\\d.]+)"`,
+			`data-flow-id="${band.id}"[^>]*>[\\s\\S]*?<rect\\b[^>]*class="flow-bar[^"]*"[^>]*\\bheight="([\\d.]+)"`,
 			"i",
 		);
 		const m = mobSvg.match(barRe);
-		assert.ok(m, `Mobile bar width missing for ${band.id}`);
-		return { band, actualW: Number.parseFloat(m[1]) };
+		assert.ok(m, `Mobile bar height missing for ${band.id}`);
+		return { band, actualH: Number.parseFloat(m[1]) };
 	});
-	const mobRef = mobBandWidths.reduce((best, cur) => (cur.band.amount > best.band.amount ? cur : best));
-	const mobScale = mobRef.actualW / mobRef.band.amount;
+	const mobRef = mobBandHeights.reduce((best, cur) => (cur.band.amount > best.band.amount ? cur : best));
+	const mobScale = mobRef.actualH / mobRef.band.amount;
+	for (const { band, actualH } of mobBandHeights) {
+		const expectedH = band.amount * mobScale;
+		assert.ok(
+			Math.abs(actualH - expectedH) <= 0.2,
+			`Mobile band ${band.id}: height ${actualH} not proportional to amount (expected ${expectedH.toFixed(2)})`,
+		);
+	}
 	const mobMidWMatch = mobSvg.match(/<rect\b[^>]*class="flow-middle-bar[^"]*"[^>]*\bwidth="([\d.]+)"/i);
 	assert.ok(mobMidWMatch, "L1: Mobile middle expenses bar missing");
 	const actualMobMidW = Number.parseFloat(mobMidWMatch[1]);
@@ -449,23 +468,23 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	assert.match(
 		mobSvg,
 		/data-flow-id="inc-1"[^>]*>[\s\S]*?<text\b[^>]*class="mob-lbl[^"]*"[^>]*>[\s\S]*Steuern/,
-		"M3: wide top bar (Steuern) must show its label directly beside the bar in mobile SVG",
+		"M1/M3: wide top bar (Steuern) must show its label directly beside the bar in mobile SVG",
 	);
 	assert.match(
 		mobSvg,
 		/data-flow-id="area-2"[^>]*>[\s\S]*?<text\b[^>]*class="mob-lbl[^"]*"[^>]*>[\s\S]*Schule/,
-		"M3: wide bottom bar (Schule und Kultur) must show its label directly beside the bar in mobile SVG",
+		"M1/M3: wide bottom bar (Schule und Kultur) must show its label directly beside the bar in mobile SVG",
 	);
 	// Narrow bars (e.g. Sonstige ordentliche Erträge 0.5%, Überschuss 2.4%) fall back to number keys in the mobile SVG.
 	assert.match(
 		mobSvg,
 		/data-flow-id="inc-7"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key[^"]*"[^>]*>\s*6\s*<\/text>/,
-		"M3: narrow bar must fall back to its number key in mobile SVG",
+		"M1/M3: narrow bar must fall back to its number key in mobile SVG",
 	);
 	assert.match(
 		mobSvg,
 		/data-flow-id="surplus"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key[^"]*"[^>]*>\s*10\s*<\/text>/,
-		"M3: narrow surplus bar must fall back to its number key in mobile SVG",
+		"M1/M3: narrow surplus bar must fall back to its number key in mobile SVG",
 	);
 
 	// Check rendered font sizes of mobile SVG text classes at a 320 px viewport (~260 px inner SVG width).
@@ -564,11 +583,27 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	assert.ok(spBgTok && spLineTok && spLineW > 0, "L4: surplus hatch CSS tokens/width missing");
 	const resolveAlias = (name) => (name === "--surface" ? "--arbo-surface" : name);
 
+	// Rule 8 / Review 3 L5: middle node takes the expenses hue (--arbo-chart-2), matching the legend swatch.
+	const legExpTok = head.match(/\.leg-expense[^{]*\{[^}]*background\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	const midBarTok = head.match(/\.flow-middle-bar[^{]*\{[^}]*fill\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	const midBoxTok = head.match(/\.flow-middle-box[^{]*\{[^}]*stroke\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
+	assert.equal(legExpTok, "--arbo-chart-2", "L5: expenses legend swatch must use --arbo-chart-2");
+	assert.equal(
+		midBarTok,
+		legExpTok,
+		`L5: .flow-middle-bar fill must match expenses hue (${legExpTok}), got ${midBarTok}`,
+	);
+	assert.equal(
+		midBoxTok,
+		legExpTok,
+		`L5: .flow-middle-box stroke must match expenses hue (${legExpTok}), got ${midBoxTok}`,
+	);
+
 	for (const [themeName, tok] of [
 		["light", lightTok],
 		["dark", darkTok],
 	]) {
-		for (const bandToken of ["--arbo-chart-1", "--arbo-chart-2", "--arbo-warning-text", "--arbo-cat-slate"]) {
+		for (const bandToken of ["--arbo-chart-1", "--arbo-chart-2", "--arbo-warning-text"]) {
 			for (const ground of ["--arbo-bg", "--arbo-surface"]) {
 				const ratio = contrastRatio(tok.get(bandToken), tok.get(ground));
 				assert.ok(ratio >= 3.0, `Rule 8 (${themeName}): ${bandToken} vs ${ground} = ${ratio.toFixed(2)}:1 < 3:1`);
@@ -668,6 +703,140 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	assert.match(enBody, /<caption\b[^>]*>[\s\S]*Where to[\s\S]*<\/caption>/);
 	assert.match(enBody, /Ordinary expenses 2026/);
 	assert.match(enBody, /lang="de">Steuern und ähnliche Abgaben</);
+});
+
+test("Review 3 M1: phone layout labels every >= 5% band beside its bar on a realistic 7+7 multi-band budget", async () => {
+	const budget = await loadJson("v1/budget/999990000000.json");
+	const tree = await loadJson("v1/budget/999990000000/plans/2026/lenses/task.json");
+	const ctx = resolveYearContext(budget, 2026, "default");
+	const ci = tree.nodes[0].figures.findIndex((f) => f.fiscal_year === 2026 && f.role === "plan");
+	const root = tree.nodes.find((n) => n.kind === "root");
+	const totalExp = root.figures[ci].expenses;
+
+	// Build a realistic 7-left (6 income kinds + shortfall) and 7-right (7 task areas) distribution derived
+	// arithmetically from the fixture's total expenses so no non-fixture monetary figures are hardcoded.
+	const incSpec = [
+		[1, "Steuern und ähnliche Abgaben", 0.4106],
+		[2, "Zuwendungen und allgemeine Umlagen", 0.3524],
+		[3, "sonstige Transfererträge", 0],
+		[4, "öffentlich-rechtliche Leistungsentgelte", 0.0647],
+		[5, "privatrechtliche Leistungsentgelte", 0.0875],
+		[6, "Kostenerstattungen und Kostenumlagen", 0.0017],
+		[7, "sonstige Erträge", 0.0271],
+		[8, "aktivierte Eigenleistungen", 0],
+		[9, "Bestandsveränderungen", 0],
+	];
+	const incRows = incSpec.map(([row, label, share]) => ({
+		row,
+		label,
+		sign: 1,
+		feeds: 10,
+		amounts: [null, null, Math.round(totalExp * share), null],
+	}));
+	const incSum = incRows.reduce((s, r) => s + r.amounts[ci], 0);
+	assert.ok(totalExp > incSum && (totalExp - incSum) / totalExp >= 0.05, "Derived shortfall must be >= 5%");
+
+	const areaShares = [
+		["Soziales und Jugend", 0.2479],
+		["Zentrale Verwaltung", 0.2377],
+		["Gestaltung der Umwelt", 0.2014],
+		["Zentrale Finanzleistungen", 0.1523],
+		["Schule und Kultur", 0.1043],
+		["Nicht zugeordnet", 0.0284],
+	];
+	let areaAcc = 0;
+	const areaRows = areaShares.map(([label, share]) => {
+		const exp = Math.round(totalExp * share);
+		areaAcc += exp;
+		return [label, exp];
+	});
+	areaRows.push(["Gesundheit und Sport", totalExp - areaAcc]);
+
+	root.kinds = incRows;
+	root.figures[ci] = { ...root.figures[ci], income: incSum, expenses: totalExp };
+	const tmpl = tree.nodes.find((n) => n.parent === root.id);
+	tree.nodes = [
+		root,
+		...areaRows.map(([label, exp], k) => ({
+			...structuredClone(tmpl),
+			id: `a${k}`,
+			label,
+			figures: tmpl.figures.map((f, j) =>
+				j === ci ? { ...f, income: Math.round(exp * 0.4), expenses: exp } : { ...f, income: null, expenses: null },
+			),
+		})),
+	];
+
+	const model = prepareFlowModel(indexLensTree(tree), ctx, 2026, 0, "de");
+	assert.equal(model.available, true);
+	const BudgetFlow = await loadSvelteComponent("BudgetFlow.svelte");
+	const { body, head } = render(BudgetFlow, { props: { model } });
+	const mobMatch = body.match(/<svg\b[^>]*data-flow-svg="mobile"[^>]*>([\s\S]*?)<\/svg>/i);
+	assert.ok(mobMatch, "M1: mobile SVG must render");
+	const mobVbMatch = mobMatch[0].match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/i);
+	assert.ok(mobVbMatch, "M1: mobile SVG viewBox missing");
+	const mobVbW = Number.parseFloat(mobVbMatch[1]);
+	const mobSvg = mobMatch[1];
+
+	// At 320 px (~260 px SVG width) and 390 px (~330 px SVG width), mobile label font must render >= 12 px.
+	const mobLblSize = Number.parseFloat(head.match(/\.mob-lbl[^{]*\{[^}]*font-size\s*:\s*([\d.]+)px/s)?.[1] ?? "0");
+	assert.ok(mobLblSize * (260 / mobVbW) >= 12.0, `M1: .mob-lbl must render >= 12px at 320px`);
+	assert.ok(mobLblSize * (330 / mobVbW) >= 12.0, `M1: .mob-lbl must render >= 12px at 390px`);
+
+	// Every band >= 5% of its side (5 of 7 on left, 5 of 7 on right) MUST carry its full name beside its bar (up to 3 lines);
+	// thinner bands (< 5%) fall back to number keys.
+	const allBands = [...model.leftBands, ...model.rightBands];
+	const midYMatch = mobSvg.match(/<rect\b[^>]*class="flow-middle-box[^"]*"[^>]*\by="([\d.]+)"/i);
+	assert.ok(midYMatch, "M1: mobile middle box y missing");
+	const midY = Number.parseFloat(midYMatch[1]);
+
+	for (const band of allBands) {
+		const gRe = new RegExp(`<(?:g|a)\\b[^>]*data-flow-id="${band.id}"[^>]*>([\\s\\S]*?)<\\/(?:g|a)>`, "i");
+		const gm = mobSvg.match(gRe);
+		assert.ok(gm, `M1: missing mobile band element for ${band.id}`);
+		const inner = gm[1];
+		const barMatch = inner.match(/<rect\b[^>]*class="flow-bar[^"]*"[^>]*\bx="([\d.]+)"[^>]*\bwidth="([\d.]+)"/i);
+		assert.ok(barMatch, `M1: missing mobile bar rect for ${band.id}`);
+		const barRightX = Number.parseFloat(barMatch[1]) + Number.parseFloat(barMatch[2]);
+
+		if (band.share >= 0.05) {
+			const textMatch = inner.match(
+				/<text\b[^>]*class="mob-lbl[^"]*"[^>]*\bx="([\d.]+)"[^>]*\by="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/i,
+			);
+			assert.ok(
+				textMatch,
+				`M1: band ${band.id} (${band.label}, ${(band.share * 100).toFixed(1)}%) must show full label beside its bar on phone`,
+			);
+			const lblX = Number.parseFloat(textMatch[1]);
+			const lblY = Number.parseFloat(textMatch[2]);
+			assert.ok(
+				lblX > barRightX,
+				`M1: label for ${band.id} must stand beside its bar (x=${lblX} > barRight=${barRightX})`,
+			);
+			if (model.leftBands.some((b) => b.id === band.id)) {
+				assert.ok(lblY < midY, `M1: top label for ${band.id} (y=${lblY}) must clear middle node (midY=${midY})`);
+			}
+			const nameTspans = [...textMatch[3].matchAll(/<tspan(?![^>]*mob-lbl-amt)[^>]*>([^<]*)<\/tspan>/gi)].map((m) =>
+				m[1].trim(),
+			);
+			assert.ok(
+				nameTspans.length >= 1 && nameTspans.length <= 3,
+				`M1: ${band.id} name must wrap in 1–3 lines, got ${nameTspans.length}`,
+			);
+			const renderedName = nameTspans.join(" ").replace(/\s+/g, " ");
+			assert.equal(
+				renderedName,
+				band.label,
+				`M1: ${band.id} must render full name "${band.label}", got "${renderedName}"`,
+			);
+		} else {
+			assert.match(
+				inner,
+				new RegExp(`<text\\b[^>]*class="mob-key[^"]*"[^>]*>\\s*${band.key}\\s*<\\/text>`),
+				`M1: thin band ${band.id} (${(band.share * 100).toFixed(1)}%) should fall back to number key ${band.key}`,
+			);
+		}
+	}
 });
 
 test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dependency/request/DOM injection, hover/focus/Escape, and pointerdown->focusin->click two-tap work", async () => {
@@ -857,6 +1026,22 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dep
 	fire(wrapListeners, "pointerleave", { target: wrap, pointerType: "mouse" });
 	assert.equal(wrap.classList.contains("has-active"), false, "Mouse pointerleave must still clear highlight");
 	assert.equal(tip.hidden, true);
+
+	// Review 3 L1: moving the mouse onto any element inside wrap that is not a band or node (e.g. gap, legend, footnote)
+	// must clear the highlight and hide the box immediately.
+	const nonBandEl = makeEl("div");
+	fire(wrapListeners, "pointerover", { target: bandArea, pointerType: "mouse", clientX: 250, clientY: 160 });
+	assert.equal(wrap.classList.contains("has-active"), true);
+	assert.equal(tip.hidden, false);
+	fire(wrapListeners, "pointerover", { target: nonBandEl, pointerType: "mouse", clientX: 50, clientY: 20 });
+	assert.equal(
+		wrap.classList.contains("has-active"),
+		false,
+		"L1: pointerover on non-band inside wrap must clear highlight",
+	);
+	assert.equal(bandArea.classList.contains("is-active"), false, "L1: previously active band must be cleared");
+	assert.equal(tip.hidden, true, "L1: tip box must hide when pointer leaves bands/nodes");
+	assert.equal(tip.textContent, "", "L1: tip box text must clear when pointer leaves bands/nodes");
 });
 
 test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and synthetic shortfall/zero/mismatch/no-held-back builds", async () => {
@@ -948,6 +1133,29 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 				const label = child.kind === "unassigned" && locale === "en" ? en.nodeKinds.unassigned : child.label;
 				assert.ok(deskSvg.includes(label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${label}`);
 				assert.ok(toTable.includes(label) && toTable.includes(exact), `${route}: M2 — to-table missing ${label}`);
+
+				// Review 3 L3: each area's own income and general-funds share must stand in static text (table row and SVG <title>)
+				// so the page reads the same without script.
+				const ownIncome = child.figures[colIdx].income;
+				const generalFunds = Math.max(0, child.figures[colIdx].expenses - ownIncome);
+				const ownShort = formatEuroShort(ownIncome, locale);
+				const genShort = formatEuroShort(generalFunds, locale);
+				const rowMatch = toTable.match(
+					new RegExp(`<tr\\b[^>]*data-flow-id="${child.id}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"),
+				);
+				assert.ok(rowMatch, `${route}: L3 — missing table row for ${child.id}`);
+				assert.ok(
+					rowMatch[1].includes(ownShort) && rowMatch[1].includes(genShort),
+					`${route}: L3 — static table row for ${child.id} must name own income (${ownShort}) and general funds (${genShort})`,
+				);
+				const bandTitleMatch = deskSvg.match(
+					new RegExp(`data-flow-id="${child.id}"[^>]*>[\\s\\S]*?<title\\b[^>]*>([\\s\\S]*?)<\\/title>`, "i"),
+				);
+				assert.ok(bandTitleMatch, `${route}: L3 — missing SVG <title> for ${child.id}`);
+				assert.ok(
+					bandTitleMatch[1].includes(ownShort) && bandTitleMatch[1].includes(genShort),
+					`${route}: L3 — SVG <title> for ${child.id} must name own income (${ownShort}) and general funds (${genShort})`,
+				);
 			}
 		}
 
