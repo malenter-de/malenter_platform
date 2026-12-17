@@ -316,3 +316,54 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
     assert db_files == mem_files
     for rel_path in mem_files:
         assert (db_dir / rel_path).read_bytes() == (mem_dir / rel_path).read_bytes()
+
+
+def test_freeze_release_keeps_unrelated_files_when_pruning_stale_answers(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Re-freezing must prune only stale frozen JSON answers under v1/budget/, never foreign files."""
+    ars = sample_release.release.ars
+    out_dir = tmp_path / "release_dir"
+    out_dir.mkdir()
+
+    # Simulate release files, repository metadata and non-JSON files sharing --out.
+    foreign_files = {
+        out_dir / "manifest.json": b'{"release": "2026-12-17.1"}\n',
+        out_dir / "amounts.csv": b"ars,plan_year\n",
+        out_dir / "LICENSE.txt": b"CC-BY-4.0\n",
+        out_dir / "README.md": b"Keep me\n",
+        out_dir / ".git" / "config": b"[core]\n",
+        out_dir / "v1" / "budget" / ".gitkeep": b"",
+    }
+    for path, content in foreign_files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+    freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
+
+    # Re-freeze a trimmed release with sonderbudget-900 and plan 2025 removed.
+    trimmed = replace(
+        sample_release,
+        release=replace(sample_release.release, label="2026-12-17.2"),
+        documents=tuple(d for d in sample_release.documents if d.plan_year == 2026),
+        units=tuple(
+            u for u in sample_release.units if u.plan_year == 2026 and u.slug != "sonderbudget-900"
+        ),
+        amounts=tuple(
+            a
+            for a in sample_release.amounts
+            if a.plan_year == 2026 and a.unit_slug != "sonderbudget-900"
+        ),
+    )
+    freeze_release(trimmed, out_dir, spec_path=haushalt_openapi_spec)
+
+    # Stale frozen answers under v1/budget/ were pruned.
+    assert not (out_dir / f"v1/budget/{ars}/plans/2026/units/sonderbudget-900.json").exists()
+    assert not (out_dir / f"v1/budget/{ars}/plans/2025").exists()
+
+    # Every unrelated file survived completely untouched.
+    for path, expected_bytes in foreign_files.items():
+        assert path.is_file(), f"Foreign file was deleted: {path}"
+        assert path.read_bytes() == expected_bytes
