@@ -50,6 +50,11 @@ budget-load *args:
 budget-release *args:
     uv run --locked python -m haushalt.release {{args}}
 
+# Write frozen read-API answers for a budget release as JSON files (reads MALENTER_DATABASE_URL)
+[group('data')]
+budget-freeze *args:
+    uv run --locked python -m haushalt.freeze {{args}}
+
 # Write the glyph maps budget_pdf repairs fonts with, from the fonts installed here
 [group('data')]
 glyph-maps:

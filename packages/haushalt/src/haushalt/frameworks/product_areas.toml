@@ -1,0 +1,8 @@
+# Product area labels (Produktbereiche) of the state's product framework.
+# Maps the first digit of a framework code to its German display name
+# (German because these labels are shown to readers in the budget's task lens).
+#
+# Example:
+# "1" = "Innere Verwaltung"
+
+[areas]
