@@ -390,3 +390,42 @@ def test_match_hold_backs_matches_keyless_unit_only_when_key_is_none() -> None:
         reason="Misread overall budget table",
     )
     assert match_hold_backs(tables, (hb,)) == {0: (hb,)}
+
+
+def test_match_hold_backs_singles_out_one_of_two_units_sharing_level_and_key_by_slug() -> None:
+    tables = [
+        TableRef(
+            plan_year=2026,
+            level="Produktgruppe",
+            key="551",
+            statement="result",
+            slug="1203-produktgruppe-551",
+        ),
+        TableRef(
+            plan_year=2026,
+            level="Produktgruppe",
+            key="551",
+            statement="result",
+            slug="1204-produktgruppe-551",
+        ),
+    ]
+    hb_slug_only = HoldBack(
+        plan_year=2026,
+        slug="1203-produktgruppe-551",
+        reason="Only 1203 table is wrong",
+    )
+    assert match_hold_backs(tables, (hb_slug_only,)) == {0: (hb_slug_only,)}
+
+    hb_with_level_key = HoldBack(
+        plan_year=2026,
+        level="Produktgruppe",
+        key="551",
+        slug="1204-produktgruppe-551",
+        reason="Only 1204 table is wrong",
+    )
+    assert match_hold_backs(tables, (hb_with_level_key,)) == {1: (hb_with_level_key,)}
+
+    unknown = HoldBack(plan_year=2026, slug="9999-produktgruppe-551", reason="missing")
+    with pytest.raises(CorrectionsError) as exc_info:
+        match_hold_backs(tables, (unknown,))
+    assert unknown.describe() in str(exc_info.value)

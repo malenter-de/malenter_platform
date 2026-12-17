@@ -528,3 +528,47 @@ def test_load_corrections_allows_omitting_key_for_keyless_unit(tmp_path: Path) -
             reason="Misread total page",
         ),
     )
+
+
+def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'slug = "1203-produktgruppe-551"\n'
+            'reason = "Only 1203 is misprinted"\n\n'
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'level = "Produktgruppe"\n'
+            'key = "551"\n'
+            'slug = "1204-produktgruppe-551"\n'
+            'statement = "result"\n'
+            'reason = "Only 1204 result is misprinted"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2026,
+            slug="1203-produktgruppe-551",
+            reason="Only 1203 is misprinted",
+        ),
+        HoldBack(
+            plan_year=2026,
+            level="Produktgruppe",
+            key="551",
+            slug="1204-produktgruppe-551",
+            statement="result",
+            reason="Only 1204 result is misprinted",
+        ),
+    )
+
+    path.write_text(
+        '[[hold_back]]\nplan_year = 2026\nslug = "  "\nreason = "blank slug"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    assert "field 'hold_back[0].slug'" in str(exc_info.value)
