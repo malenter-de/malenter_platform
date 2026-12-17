@@ -62,26 +62,23 @@ const {
 }: Props = $props();
 
 const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
-const headingId = $derived(`${id}-heading`);
 </script>
 
-<section class="table-block" aria-labelledby={headingId} data-budget-table>
-	<div class="table-head">
-		<h2 id={headingId} class="display-md">{captionTitle}</h2>
-		<p class="table-explainer">
-			{captionExplainer}
-			{#if glossaryHref && glossaryLinkLabel}
-				{" "}
-				<a href={glossaryHref}>{glossaryLinkLabel}</a>
-			{/if}
-		</p>
-	</div>
-
+<div class="table-block" {id} data-budget-table>
 	<div class="table-wrap">
 		<table class="budget-table tnum">
 			<caption>
-				<span class="cap-title">{captionTitle}</span>
-				<span class="cap-meta">{captionMeta}</span>
+				<span class="cap-head">
+					<span class="cap-title">{captionTitle}</span>
+					<span class="cap-meta">{captionMeta}</span>
+				</span>
+				<span class="cap-explainer">
+					{captionExplainer}
+					{#if glossaryHref && glossaryLinkLabel}
+						{" "}
+						<a href={glossaryHref}>{glossaryLinkLabel}</a>
+					{/if}
+				</span>
 			</caption>
 			<thead>
 				<tr>
@@ -144,30 +141,13 @@ const headingId = $derived(`${id}-heading`);
 			<span class="csv-meta">{csvMeta}</span>
 		</p>
 	</div>
-</section>
+</div>
 
 <style>
 .table-block {
 	display: grid;
 	gap: 0.9rem;
 	min-width: 0;
-}
-
-.table-head {
-	display: grid;
-	gap: 0.35rem;
-}
-
-.table-explainer {
-	margin: 0;
-	color: var(--muted);
-	max-width: 68ch;
-	font-size: 0.94rem;
-}
-
-.table-explainer a {
-	color: var(--blue);
-	text-underline-offset: 0.2em;
 }
 
 .table-wrap {
@@ -186,19 +166,40 @@ const headingId = $derived(`${id}-heading`);
 
 .budget-table caption {
 	text-align: left;
-	padding: 0.75rem 0.85rem 0.55rem;
+	padding: 0.85rem 0.95rem 0.7rem;
 	color: var(--ink);
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
+.cap-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.65rem;
+}
+
 .cap-title {
-	font-weight: 620;
-	margin-inline-end: 0.6rem;
+	font-size: 1.05rem;
+	font-weight: 650;
 }
 
 .cap-meta {
 	font-size: 0.84rem;
 	color: var(--muted);
+}
+
+.cap-explainer {
+	display: block;
+	margin-top: 0.3rem;
+	font-size: 0.88rem;
+	font-weight: 420;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.cap-explainer a {
+	color: var(--blue);
+	text-underline-offset: 0.2em;
 }
 
 .budget-table th,
