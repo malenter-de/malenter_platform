@@ -156,40 +156,64 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		const budgetList = await loadFixtureJson("v1/budget.json");
 		const ars = budgetList.budgets[0].area.ars;
-		const planYear = budgetList.budgets[0].plan_years[0];
-		const plan = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}.json`);
+		const planYears = budgetList.budgets[0].plan_years;
+		const newestPlanYear = Math.max(...planYears);
 		const docs = await loadFixtureJson(`v1/budget/${ars}/documents.json`);
-		const taskTree = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}/lenses/task.json`);
-		const deptTree = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}/lenses/department.json`);
-		const taskIndex = indexLensTree(taskTree);
-		const deptIndex = indexLensTree(deptTree);
-		const lensIndices = { task: taskIndex, department: deptIndex };
 
-		// 1. Enumerate every expected route in both languages and verify existence.
+		const plansByYear = new Map();
+		const lensIndicesByYear = new Map();
+		for (const py of planYears) {
+			const plan = await loadFixtureJson(`v1/budget/${ars}/plans/${py}.json`);
+			const taskTree = await loadFixtureJson(`v1/budget/${ars}/plans/${py}/lenses/task.json`);
+			const deptTree = await loadFixtureJson(`v1/budget/${ars}/plans/${py}/lenses/department.json`);
+			plansByYear.set(py, plan);
+			lensIndicesByYear.set(py, { task: indexLensTree(taskTree), department: indexLensTree(deptTree) });
+		}
+
+		const planHomeRoute = (locale, py) => (locale === "de" ? `/${py}/` : `/en/${py}/`);
+
+		// 1. Enumerate every expected route in both languages across all released plan years.
 		const expectedHtmlRoutes = [];
 		for (const locale of locales) {
 			for (const key of Object.keys(routes)) {
-				expectedHtmlRoutes.push({ route: routes[key][locale], locale, kind: key });
+				expectedHtmlRoutes.push({
+					route: routes[key][locale],
+					locale,
+					kind: key,
+					planYear: key === "home" ? newestPlanYear : null,
+				});
 			}
-			for (const lens of plan.lenses) {
-				const idx = lensIndices[lens];
-				for (const node of getBranchNodes(idx)) {
+			for (const py of planYears) {
+				const plan = plansByYear.get(py);
+				const indices = lensIndicesByYear.get(py);
+				expectedHtmlRoutes.push({
+					route: planHomeRoute(locale, py),
+					locale,
+					kind: "planHome",
+					planYear: py,
+				});
+				for (const lens of plan.lenses) {
+					const idx = indices[lens];
+					for (const node of getBranchNodes(idx)) {
+						expectedHtmlRoutes.push({
+							route: lensRoute(locale, py, lens, node.kind === "root" ? undefined : node.id),
+							locale,
+							kind: "lens",
+							planYear: py,
+							lens,
+							node,
+						});
+					}
+				}
+				for (const slug of indices.task.unitNodeBySlug.keys()) {
 					expectedHtmlRoutes.push({
-						route: lensRoute(locale, planYear, lens, node.kind === "root" ? undefined : node.id),
+						route: unitRoute(locale, py, slug),
 						locale,
-						kind: "lens",
-						lens,
-						node,
+						kind: "unit",
+						planYear: py,
+						slug,
 					});
 				}
-			}
-			for (const slug of taskIndex.unitNodeBySlug.keys()) {
-				expectedHtmlRoutes.push({
-					route: unitRoute(locale, planYear, slug),
-					locale,
-					kind: "unit",
-					slug,
-				});
 			}
 		}
 
@@ -213,6 +237,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		// wrong localized path segment (e.g. /aufgabe/ on English pages) cannot slip through.
 		const literalExpectedHtmlRoutes = [
 			"/",
+			"/2026/",
+			"/2025/",
 			"/daten/",
 			"/methode/",
 			"/glossar/",
@@ -223,7 +249,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/2026/amt/",
 			"/2026/amt/unit-produktbudget-11201/",
 			"/2026/einheit/produktbudget-11101/",
+			"/2025/aufgabe/",
+			"/2025/aufgabe/area-1/",
+			"/2025/einheit/produktbudget-21199/",
 			"/en/",
+			"/en/2026/",
+			"/en/2025/",
 			"/en/data/",
 			"/en/method/",
 			"/en/glossary/",
@@ -234,6 +265,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/en/2026/department/",
 			"/en/2026/department/unit-produktbudget-11201/",
 			"/en/2026/unit/produktbudget-11101/",
+			"/en/2025/task/",
+			"/en/2025/unit/produktbudget-21199/",
 		];
 		for (const literalRoute of literalExpectedHtmlRoutes) {
 			await access(routeToDistFile(literalRoute));
@@ -318,6 +351,108 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			// No embedded document or local PDF link.
 			assert.doesNotMatch(html, /<(?:iframe|embed|object)\b/i, `${label}: no embedded documents`);
 			assert.doesNotMatch(html, /\bhref\s*=\s*["']\/[^"']*\.pdf(?:[?#][^"']*)?["']/i, `${label}: no local PDF link`);
+
+			// Requirement 1: year, planned status word, and single year switch in <header>
+			// on every plan page; absent on non-plan pages (data, method, glossary); never in <main>.
+			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
+			assert.ok(headerMatch, `${label}: missing <header>`);
+			const headerHtml = headerMatch[1];
+			const mainBlockMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+			assert.ok(mainBlockMatch, `${label}: missing <main>`);
+			assert.doesNotMatch(
+				mainBlockMatch[1],
+				/class="plan-years\b/,
+				`${label}: year switch must live in the header, not in <main>`,
+			);
+
+			if (entry.planYear !== null) {
+				assert.match(headerHtml, /data-header-plan\b/, `${label}: plan page header must render year bar`);
+				const plannedWord = entry.locale === "de" ? "geplant" : "planned";
+				assert.ok(
+					headerHtml.includes(String(entry.planYear)),
+					`${label}: header must show budget year ${entry.planYear}`,
+				);
+				assert.ok(
+					headerHtml.toLowerCase().includes(plannedWord),
+					`${label}: header must name figure status "${plannedWord}"`,
+				);
+				const yearSwitches = [...headerHtml.matchAll(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/gi)];
+				assert.equal(yearSwitches.length, 1, `${label}: header must contain exactly one year switch`);
+				const yearSwitchHtml = yearSwitches[0][1];
+				const currentMarks = [...yearSwitchHtml.matchAll(/\baria-current="[^"]+"/gi)];
+				assert.equal(currentMarks.length, 1, `${label}: year switch must have exactly one aria-current`);
+
+				const yearLinks = [...yearSwitchHtml.matchAll(/<a\b([^>]*)>\s*(\d{4})\s*<\/a>/gi)];
+				assert.deepEqual(
+					yearLinks.map((m) => Number.parseInt(m[2], 10)),
+					planYears,
+					`${label}: year switch must list every released year`,
+				);
+				for (const [, attrs, yearStr] of yearLinks) {
+					const targetYear = Number.parseInt(yearStr, 10);
+					const hrefMatch = attrs.match(/\bhref="([^"]+)"/);
+					assert.ok(hrefMatch, `${label}: year switch link for ${targetYear} missing href`);
+					const targetHref = hrefMatch[1];
+					await access(routeToDistFile(targetHref));
+
+					if (targetYear === entry.planYear) {
+						assert.match(
+							attrs,
+							/\baria-current="true"/,
+							`${label}: current year ${targetYear} must carry aria-current`,
+						);
+					} else {
+						assert.doesNotMatch(
+							attrs,
+							/\baria-current=/,
+							`${label}: other year ${targetYear} must not carry aria-current`,
+						);
+					}
+
+					// Exact target resolution checks for other years (Requirement 1 & 7).
+					if (entry.kind === "home" || entry.kind === "planHome") {
+						const expected =
+							entry.kind === "home" && targetYear === entry.planYear
+								? routes.home[entry.locale]
+								: planHomeRoute(entry.locale, targetYear);
+						assert.equal(targetHref, expected, `${label}: year switch to ${targetYear} target`);
+					} else if (entry.kind === "lens") {
+						const otherIndices = lensIndicesByYear.get(targetYear);
+						const otherIndex = otherIndices[entry.lens];
+						let expected;
+						if (entry.node.kind === "root") {
+							expected = lensRoute(entry.locale, targetYear, entry.lens);
+						} else if (
+							otherIndex.byId.has(entry.node.id) &&
+							(otherIndex.childrenByParent.get(entry.node.id)?.length ?? 0) > 0
+						) {
+							expected = lensRoute(entry.locale, targetYear, entry.lens, entry.node.id);
+						} else {
+							expected = lensRoute(entry.locale, targetYear, entry.lens);
+						}
+						assert.equal(targetHref, expected, `${label}: lens year switch to ${targetYear} target`);
+					} else if (entry.kind === "unit") {
+						const otherIndices = lensIndicesByYear.get(targetYear);
+						const hasUnit =
+							otherIndices.task.unitNodeBySlug.has(entry.slug) ||
+							otherIndices.department.unitNodeBySlug.has(entry.slug);
+						const expected = hasUnit
+							? unitRoute(entry.locale, targetYear, entry.slug)
+							: lensRoute(entry.locale, targetYear, "task");
+						assert.equal(targetHref, expected, `${label}: unit year switch to ${targetYear} target`);
+					}
+				}
+			} else {
+				assert.doesNotMatch(headerHtml, /data-header-plan\b/, `${label}: non-plan page must show no header year bar`);
+				assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: non-plan page must show no year switch`);
+				for (const py of planYears) {
+					assert.doesNotMatch(
+						headerHtml,
+						new RegExp(`>${py}<`),
+						`${label}: non-plan page header must not display year ${py}`,
+					);
+				}
+			}
 
 			// No link to another page may carry aria-current="page" (L3).
 			for (const currentMatch of html.matchAll(/<a\b([^>]*\baria-current="page"[^>]*)>/gi)) {
@@ -445,26 +580,39 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			);
 		}
 
-		// 3. Way-down pages (Start + every lens branch page): rows, segments, shares, sums, switch, trail.
+		// 3. Way-down pages (Start + per-year Start + every lens branch page): rows, segments, shares, sums, switch, trail.
 		const explorerPages = [
 			...locales.map((locale) => ({
 				route: routes.home[locale],
 				locale,
+				planYear: newestPlanYear,
 				isLensPage: false,
 				isRoot: true,
-				node: taskIndex.root,
-				children: taskIndex.childrenByParent.get(taskIndex.root.id) ?? [],
+				node: lensIndicesByYear.get(newestPlanYear).task.root,
+				children: lensIndicesByYear.get(newestPlanYear).task.childrenByParent.get("root") ?? [],
 			})),
+			...expectedHtmlRoutes
+				.filter((e) => e.kind === "planHome")
+				.map((e) => ({
+					route: e.route,
+					locale: e.locale,
+					planYear: e.planYear,
+					isLensPage: false,
+					isRoot: true,
+					node: lensIndicesByYear.get(e.planYear).task.root,
+					children: lensIndicesByYear.get(e.planYear).task.childrenByParent.get("root") ?? [],
+				})),
 			...expectedHtmlRoutes
 				.filter((e) => e.kind === "lens")
 				.map((e) => ({
 					route: e.route,
 					locale: e.locale,
+					planYear: e.planYear,
 					isLensPage: true,
 					isRoot: e.node.kind === "root",
 					lens: e.lens,
 					node: e.node,
-					children: lensIndices[e.lens].childrenByParent.get(e.node.id) ?? [],
+					children: lensIndicesByYear.get(e.planYear)[e.lens].childrenByParent.get(e.node.id) ?? [],
 				})),
 		];
 
@@ -564,11 +712,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				const trailMatch = html.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i);
 				assert.ok(trailMatch, `${label}: missing breadcrumb trail`);
 				const trailLinks = [...trailMatch[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
-				const expectedTrailNodes = getTrail(lensIndices[page.lens], page.node.id);
+				const expectedTrailNodes = getTrail(lensIndicesByYear.get(page.planYear)[page.lens], page.node.id);
 				const expectedHrefs = [
-					routes.home[page.locale],
+					planHomeRoute(page.locale, page.planYear),
 					...expectedTrailNodes.map((n) =>
-						lensRoute(page.locale, planYear, page.lens, n.kind === "root" ? undefined : n.id),
+						lensRoute(page.locale, page.planYear, page.lens, n.kind === "root" ? undefined : n.id),
 					),
 				];
 				const actualHrefs = trailLinks.map((m) => {
@@ -593,72 +741,75 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const enTaskArea1 = htmlByFile.get(routeToDistFile("/en/2026/task/area-1/"));
 		assert.match(enTaskArea1, /href="\/en\/2026\/department\/"/);
 
-		// 4. Every unit page shows every line & amount of every fixture table, and the built CSV matches identically.
-		for (const slug of taskIndex.unitNodeBySlug.keys()) {
-			const unitDetail = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}/units/${slug}.json`);
-			for (const locale of locales) {
-				const route = unitRoute(locale, planYear, slug);
-				const html = htmlByFile.get(routeToDistFile(route));
-				const label = `${locale}:${route}`;
+		// 4. Every unit page across all plan years shows every line & amount of every fixture table, and the built CSV matches identically.
+		for (const py of planYears) {
+			const pyTaskIndex = lensIndicesByYear.get(py).task;
+			for (const slug of pyTaskIndex.unitNodeBySlug.keys()) {
+				const unitDetail = await loadFixtureJson(`v1/budget/${ars}/plans/${py}/units/${slug}.json`);
+				for (const locale of locales) {
+					const route = unitRoute(locale, py, slug);
+					const html = htmlByFile.get(routeToDistFile(route));
+					const label = `${locale}:${route}`;
 
-				// Unit name, level, key/code, both trails, chart.
-				assert.ok(html.includes(unitDetail.unit.name), `${label}: unit name`);
-				assert.ok(html.includes(unitDetail.unit.level), `${label}: unit level`);
-				if (unitDetail.unit.key) assert.ok(html.includes(unitDetail.unit.key), `${label}: unit key`);
-				if (unitDetail.unit.code) assert.ok(html.includes(unitDetail.unit.code), `${label}: unit code`);
-				assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 2, `${label}: both lens trails`);
-				assert.match(html, /data-unit-chart/, `${label}: unit columns chart`);
+					// Unit name, level, key/code, both trails, chart.
+					assert.ok(html.includes(unitDetail.unit.name), `${label}: unit name`);
+					assert.ok(html.includes(unitDetail.unit.level), `${label}: unit level`);
+					if (unitDetail.unit.key) assert.ok(html.includes(unitDetail.unit.key), `${label}: unit key`);
+					if (unitDetail.unit.code) assert.ok(html.includes(unitDetail.unit.code), `${label}: unit code`);
+					assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 2, `${label}: both lens trails`);
+					assert.match(html, /data-unit-chart/, `${label}: unit columns chart`);
 
-				// Child units listed if present.
-				for (const child of unitDetail.children) {
-					assert.ok(
-						html.includes(unitRoute(locale, planYear, child.slug)),
-						`${label}: must link to child unit ${child.slug}`,
-					);
-				}
-
-				// Every table line & amount in HTML and CSV.
-				for (const table of unitDetail.tables) {
-					for (const line of table.lines) {
-						assert.ok(html.includes(line.label), `${label}: missing line label "${line.label}"`);
-						if (locale === "en") {
-							assert.match(
-								html,
-								new RegExp(`<span\\b[^>]*lang="de"[^>]*>${escapeRegExp(line.label)}<\\/span>`),
-								`${label}: English unit page must mark printed line "${line.label}" with lang="de"`,
-							);
-						}
-						for (const amt of line.amounts) {
-							if (amt !== null) {
-								const formatted = formatEuroExact(amt, locale);
-								assert.ok(html.includes(formatted), `${label}: missing exact amount "${formatted}"`);
-							}
-						}
+					// Child units listed if present.
+					for (const child of unitDetail.children) {
+						assert.ok(
+							html.includes(unitRoute(locale, py, child.slug)),
+							`${label}: must link to child unit ${child.slug}`,
+						);
 					}
 
-					// The download link carries the table's CSV, and it matches every row & amount.
-					const csvUrl = tableCsvFileName(planYear, slug, table.statement, table.part);
-					const csvLink = html.match(
-						new RegExp(`href="data:text/csv;charset=utf-8,([^"]*)"[^>]*download="${csvUrl.replaceAll(".", "\\.")}"`),
-					);
-					assert.ok(csvLink, `${label}: page must carry the download link ${csvUrl}`);
-					const csvText = decodeURIComponent(csvLink[1].replaceAll("&#39;", "'").replaceAll("&amp;", "&"));
-					const csvLines = csvText.trimEnd().split("\n");
-					assert.equal(
-						csvLines.length,
-						table.lines.length + 1,
-						`${csvUrl}: CSV must have 1 header line + ${table.lines.length} data lines`,
-					);
-					for (let i = 0; i < table.lines.length; i++) {
-						const line = table.lines[i];
-						const cells = parseCsvLine(csvLines[i + 1]);
-						assert.equal(cells[0], String(line.row), `${csvUrl} row ${i + 1}: row number`);
-						assert.equal(cells[1], line.item ?? "", `${csvUrl} row ${i + 1}: item`);
-						assert.equal(cells[2], line.groups.join(" "), `${csvUrl} row ${i + 1}: groups`);
-						assert.equal(cells[3], line.label, `${csvUrl} row ${i + 1}: label`);
-						assert.equal(cells[4], String(line.page), `${csvUrl} row ${i + 1}: page`);
-						const expectedAmounts = line.amounts.map((a) => (a === null ? "" : String(a)));
-						assert.deepEqual(cells.slice(5), expectedAmounts, `${csvUrl} row ${i + 1}: amounts`);
+					// Every table line & amount in HTML and CSV.
+					for (const table of unitDetail.tables) {
+						for (const line of table.lines) {
+							assert.ok(html.includes(line.label), `${label}: missing line label "${line.label}"`);
+							if (locale === "en") {
+								assert.match(
+									html,
+									new RegExp(`<span\\b[^>]*lang="de"[^>]*>${escapeRegExp(line.label)}<\\/span>`),
+									`${label}: English unit page must mark printed line "${line.label}" with lang="de"`,
+								);
+							}
+							for (const amt of line.amounts) {
+								if (amt !== null) {
+									const formatted = formatEuroExact(amt, locale);
+									assert.ok(html.includes(formatted), `${label}: missing exact amount "${formatted}"`);
+								}
+							}
+						}
+
+						// The download link carries the table's CSV, and it matches every row & amount.
+						const csvUrl = tableCsvFileName(py, slug, table.statement, table.part);
+						const csvLink = html.match(
+							new RegExp(`href="data:text/csv;charset=utf-8,([^"]*)"[^>]*download="${csvUrl.replaceAll(".", "\\.")}"`),
+						);
+						assert.ok(csvLink, `${label}: page must carry the download link ${csvUrl}`);
+						const csvText = decodeURIComponent(csvLink[1].replaceAll("&#39;", "'").replaceAll("&amp;", "&"));
+						const csvLines = csvText.trimEnd().split("\n");
+						assert.equal(
+							csvLines.length,
+							table.lines.length + 1,
+							`${csvUrl}: CSV must have 1 header line + ${table.lines.length} data lines`,
+						);
+						for (let i = 0; i < table.lines.length; i++) {
+							const line = table.lines[i];
+							const cells = parseCsvLine(csvLines[i + 1]);
+							assert.equal(cells[0], String(line.row), `${csvUrl} row ${i + 1}: row number`);
+							assert.equal(cells[1], line.item ?? "", `${csvUrl} row ${i + 1}: item`);
+							assert.equal(cells[2], line.groups.join(" "), `${csvUrl} row ${i + 1}: groups`);
+							assert.equal(cells[3], line.label, `${csvUrl} row ${i + 1}: label`);
+							assert.equal(cells[4], String(line.page), `${csvUrl} row ${i + 1}: page`);
+							const expectedAmounts = line.amounts.map((a) => (a === null ? "" : String(a)));
+							assert.deepEqual(cells.slice(5), expectedAmounts, `${csvUrl} row ${i + 1}: amounts`);
+						}
 					}
 				}
 			}

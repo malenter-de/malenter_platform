@@ -58,8 +58,9 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		assert.equal(budget.plans[0].plan_year, 2026);
 
 		const docs = await listDocuments("999990000000");
-		assert.equal(docs.documents.length, 1);
+		assert.equal(docs.documents.length, 2);
 		assert.equal(docs.documents[0].plan_year, 2026);
+		assert.equal(docs.documents[1].plan_year, 2025);
 
 		const plan = await getPlan("999990000000", 2026);
 		assert.equal(plan.units, 15);
