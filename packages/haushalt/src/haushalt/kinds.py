@@ -84,7 +84,8 @@ class StatementLeaves:
         has_own: Mapping from node id to whether that node is a unit with its
             own table of the statement.
         descendant_leaves: Mapping from node id to the tuple of descendant leaf
-            node ids that contribute to its aggregate (itself when it is a leaf).
+            unit slugs that contribute to its aggregate (its own unit slug when
+            it is a leaf).
     """
 
     has_own: Mapping[str, bool]
