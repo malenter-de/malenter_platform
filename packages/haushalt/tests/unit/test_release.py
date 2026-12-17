@@ -553,10 +553,12 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
         def cursor(self) -> _FakeCursor:
             return self.cur
 
-    # Missing core.dataset row raises a clear ReleaseError.
+    # Missing core.dataset row raises a clear ReleaseError naming python -m haushalt.register.
     missing_conn: Any = _FakeConn(has_dataset=False)
-    with pytest.raises(ReleaseError, match=r"core\.dataset"):
+    with pytest.raises(ReleaseError) as missing_exc:
         release_mod.release(missing_conn, instance, released_at=released)
+    assert "core.dataset" in str(missing_exc.value)
+    assert "python -m haushalt.register --instance" in str(missing_exc.value)
 
     # Happy path writes core.release, all published.* tables and the release directory.
     conn: Any = _FakeConn(has_dataset=True)

@@ -10,6 +10,7 @@ import pytest
 from haushalt.instance import (
     DEFAULT_ROOT_LEVELS,
     CorrectionsError,
+    DatasetConfig,
     DocumentNotInStateError,
     HoldBack,
     InstanceConfigError,
@@ -572,3 +573,74 @@ def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path
     with pytest.raises(CorrectionsError) as exc_info:
         load_corrections(tmp_path)
     assert "field 'hold_back[0].slug'" in str(exc_info.value)
+
+
+def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    _write_instance(tmp_path, area)
+    assert load_instance(tmp_path).datasets == ()
+
+    _write_instance(
+        tmp_path,
+        area
+        + (
+            "\n[datasets.haushalt]\n"
+            'title = "Haushalt Musterstadt"\n'
+            'description = "Municipal budget plans of Musterstadt"\n'
+            'licence = "CC-BY-4.0"\n'
+            'cadence = "yearly"\n'
+        ),
+    )
+    cfg = load_instance(tmp_path)
+    assert cfg.datasets == (
+        DatasetConfig(
+            id="haushalt",
+            title="Haushalt Musterstadt",
+            description="Municipal budget plans of Musterstadt",
+            licence="CC-BY-4.0",
+            cadence="yearly",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("tail_toml", "expected_field"),
+    [
+        ('datasets = "bad"\n', "datasets"),
+        ('[datasets]\nhaushalt = "bad"\n', "datasets.haushalt"),
+        (
+            '[datasets.haushalt]\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "yearly"\n',
+            "datasets.haushalt.title",
+        ),
+        (
+            '[datasets.haushalt]\ntitle = "T"\ndescription = " "\nlicence = "CC-BY-4.0"\ncadence = "yearly"\n',
+            "datasets.haushalt.description",
+        ),
+        (
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\ncadence = "yearly"\n',
+            "datasets.haushalt.licence",
+        ),
+        (
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "Creative Commons 4.0"\ncadence = "yearly"\n',
+            "datasets.haushalt.licence",
+        ),
+        (
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "weekly"\n',
+            "datasets.haushalt.cadence",
+        ),
+        (
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "yearly"\nlicense = "MIT"\n',
+            "datasets.haushalt.license",
+        ),
+    ],
+)
+def test_load_instance_rejects_invalid_datasets_entries(
+    tmp_path: Path, tail_toml: str, expected_field: str
+) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    path = _write_instance(tmp_path, area + tail_toml)
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_instance(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_field}'" in message
