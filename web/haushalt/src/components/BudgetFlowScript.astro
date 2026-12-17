@@ -1,0 +1,78 @@
+---
+// Progressive enhancement for BudgetFlow (rules 2–4, 6): no deps, no requests, <= 80 lines.
+---
+
+<script is:inline>
+(() => {
+	for (const wrap of document.querySelectorAll("[data-flow-wrap]")) {
+		const tip = wrap.querySelector("[data-flow-tip]");
+		const stage = wrap.querySelector("[data-flow-stage]");
+		if (!tip || !stage) continue;
+		let activeId = null;
+		let lastPtr = "";
+		const clear = () => {
+			activeId = null;
+			wrap.classList.remove("has-active");
+			for (const el of wrap.querySelectorAll(".is-active")) el.classList.remove("is-active");
+			tip.hidden = true;
+			tip.textContent = "";
+		};
+		const place = (x, y) => {
+			const box = stage.getBoundingClientRect();
+			tip.style.left = `${Math.round(Math.max(8, Math.min(x - box.left + 12, Math.max(8, box.width - 240))))}px`;
+			tip.style.top = `${Math.round(Math.max(8, Math.min(y - box.top + 12, Math.max(8, box.height - 64))))}px`;
+		};
+		const activate = (id, source, pt) => {
+			if (activeId !== id) {
+				clear();
+				activeId = id;
+				wrap.classList.add("has-active");
+				for (const el of wrap.querySelectorAll(`[data-flow-id="${id}"]`)) el.classList.add("is-active");
+				if (id === "middle") {
+					for (const b of wrap.querySelectorAll("[data-flow-band]")) b.classList.add("is-active");
+				}
+			}
+			const detail = source.dataset.flowDetail || "";
+			if (!detail) return;
+			tip.textContent = detail;
+			tip.hidden = false;
+			const r = pt ? null : source.getBoundingClientRect();
+			place(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.bottom);
+		};
+		const hitOf = (ev) => {
+			const el = ev.target && ev.target.nodeType === 3 ? ev.target.parentElement : ev.target;
+			return el && typeof el.closest === "function" ? el.closest("[data-flow-id]") : null;
+		};
+		wrap.addEventListener("pointerdown", (ev) => {
+			lastPtr = ev.pointerType || "";
+		});
+		wrap.addEventListener("pointerover", (ev) => {
+			if (ev.pointerType === "touch") return;
+			const hit = hitOf(ev);
+			if (hit) activate(hit.dataset.flowId, hit, { x: ev.clientX, y: ev.clientY });
+		});
+		wrap.addEventListener("pointermove", (ev) => {
+			if (ev.pointerType !== "touch" && activeId && hitOf(ev)) place(ev.clientX, ev.clientY);
+		});
+		wrap.addEventListener("pointerleave", clear);
+		wrap.addEventListener("focusin", (ev) => {
+			const hit = hitOf(ev);
+			if (hit) activate(hit.dataset.flowId, hit, null);
+		});
+		wrap.addEventListener("focusout", (ev) => {
+			if (!wrap.contains(ev.relatedTarget)) clear();
+		});
+		wrap.addEventListener("click", (ev) => {
+			const hit = hitOf(ev);
+			if (!hit) return clear();
+			if (lastPtr === "touch") {
+				if (hit.closest("a[data-flow-link]") && activeId !== hit.dataset.flowId) ev.preventDefault();
+				activate(hit.dataset.flowId, hit, null);
+			}
+		});
+		document.addEventListener("keydown", (ev) => {
+			if (ev.key === "Escape" && activeId) clear();
+		});
+	}
+})();
+</script>

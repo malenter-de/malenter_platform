@@ -256,6 +256,54 @@ export const de = {
 		sameYearByTaskLink: "Jahr {year} nach Aufgabe ansehen",
 		sameYearByTaskLinkPlanned: "Jahr {year} (geplant) nach Aufgabe ansehen",
 	},
+	flow: {
+		sectionId: "geldfluss",
+		heading: "Woher kommt das Geld, wohin geht es?",
+		middleLabel: "Laufende Aufwendungen {year}",
+		sideFrom: "Woher",
+		sideTo: "Wohin",
+		shortfallLabel: "Nicht gedeckt",
+		surplusLabel: "Überschuss",
+		legendIncome: "Ordentliche Erträge",
+		legendExpenses: "Ordentliche Aufwendungen",
+		legendShortfall: "Nicht gedeckt (schraffiert)",
+		legendSurplus: "Überschuss (schraffiert)",
+		svgTitle: "Geldfluss im Haushalt {year}: ordentliche Erträge und Aufwendungen",
+		svgDesc:
+			"Flussbild des Haushalts {year}: links die ordentlichen Erträge nach Art ({income}), in der Mitte die laufenden Aufwendungen ({expenses}) und rechts die Aufgabenbereiche.",
+		footnoteWithResult:
+			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen; das Ergebnis des Jahres ({result}) umfasst zusätzlich Zinsen und interne Leistungsbeziehungen.",
+		footnoteWithoutResult:
+			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen; das Ergebnis des Jahres umfasst zusätzlich Zinsen und interne Leistungsbeziehungen (Ergebnis nicht ausgewiesen).",
+		tableFromCaption: "Woher: ordentliche Erträge {year} nach Art und etwaiger Fehlbetrag (Beträge in Euro).",
+		tableToCaption:
+			"Wohin: ordentliche Aufwendungen {year} nach Aufgabenbereich und etwaiger Überschuss (Beträge in Euro).",
+		tableColItem: "Ertragsart",
+		tableColArea: "Aufgabenbereich",
+		tableColAmount: "Betrag",
+		tableColShare: "Anteil",
+		tableTotalLabel: "Zusammen",
+		zeroRowNote: "0 €, nicht im Bild",
+		detailIncome: "{label}: {amountShort} ({share}, genau {amountExact}).",
+		detailShortfall:
+			"{label}: {amountShort} ({share}, genau {amountExact}) – ordentliche Aufwendungen übersteigen die ordentlichen Erträge.",
+		detailSurplus:
+			"{label}: {amountShort} ({share}, genau {amountExact}) – ordentliche Erträge übersteigen die ordentlichen Aufwendungen.",
+		detailMiddle: "{label}: {amountShort} (genau {amountExact}).",
+		detailAreaPartial:
+			"{label}: {expensesShort} Aufwendungen ({share}), davon {ownIncomeShort} durch eigene Erträge gedeckt, {generalFundsShort} aus allgemeinen Mitteln.",
+		detailAreaCovered:
+			"{label}: {expensesShort} Aufwendungen ({share}), vollständig durch eigene Erträge ({ownIncomeShort}) gedeckt, {generalFundsShort} aus allgemeinen Mitteln.",
+		detailAreaNone:
+			"{label}: {expensesShort} Aufwendungen ({share}), keine eigenen Erträge ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln.",
+		detailAreaUnreportedIncome: "{label}: {expensesShort} Aufwendungen ({share}); eigene Erträge nicht ausgewiesen.",
+		unavailableNoKinds:
+			"Für dieses Jahr enthält diese Veröffentlichung keine Aufschlüsselung der Erträge nach Arten — daher wird hier kein Flussbild gezeigt.",
+		unavailableNoFigures:
+			"Für dieses Jahr sind in dieser Veröffentlichung keine vollständigen Summen der ordentlichen Erträge und Aufwendungen ausgewiesen — daher wird hier kein Flussbild gezeigt.",
+		unavailableMismatch:
+			"Die einzelnen Ertragsarten oder Aufgabenbereiche ergeben in dieser Veröffentlichung nicht genau die Gesamtsummen des Jahres — daher wird hier kein Flussbild gezeigt.",
+	},
 	trend: {
 		metaTitleRoot: "Über die Jahre",
 		metaTitleNode: "{nodeName} – Über die Jahre",

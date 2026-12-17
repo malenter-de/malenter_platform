@@ -3,6 +3,8 @@
 // default (`best`) and explicit `/plan/` views:
 // /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
 import BasisControl from "../components/BasisControl.astro";
+import BudgetFlow from "../components/BudgetFlow.svelte";
+import BudgetFlowScript from "../components/BudgetFlowScript.astro";
 import CompareTable from "../components/CompareTable.svelte";
 import Explain from "../components/Explain.svelte";
 import InternalChargesNote from "../components/InternalChargesNote.astro";
@@ -48,6 +50,7 @@ import {
 } from "../lib/compare.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
+import { prepareFlowModel } from "../lib/flow.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -140,6 +143,8 @@ const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / 
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
 const explorer = prepareLevelExplorer(index, currentNode, locale, fiscalYear, lens, ctx.column, ctx.view, ctx.isActual);
+const flowModel =
+	isRoot && lens === "task" ? prepareFlowModel(index, ctx, sourcePlanYear, plan.document.held_back, locale) : null;
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
 const leadCompareEntries = prepareLeadCompare(currentNode, ctx, budget, snapshots, locale);
 const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
@@ -437,6 +442,18 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			)}
 		</div>
 	</section>
+
+	{flowModel && (
+		<section id={flowModel.sectionId} class="section rule-top" aria-labelledby="flow-heading" data-flow-section>
+			<div class="wrap section-stack">
+				<h2 id="flow-heading" class="display-md">
+					{flowModel.heading}
+				</h2>
+				<BudgetFlow model={flowModel} />
+			</div>
+			{flowModel.available && <BudgetFlowScript />}
+		</section>
+	)}
 
 	<section class="section rule-top" aria-labelledby="children-heading">
 		<div class="wrap section-stack">

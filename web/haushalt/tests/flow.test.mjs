@@ -327,6 +327,47 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 		assert.match(titleMatch[1], /%/, "Rule 1: <title> must hold share of its side");
 	}
 
+	// Proportional band widths on ONE scale across left and right sides (desktop height & mobile width).
+	const allBands = [...modelDe.leftBands, ...modelDe.rightBands];
+	const deskMidHMatch = deskSvg.match(/<rect\b[^>]*class="flow-middle-bar[^"]*"[^>]*\bheight="([\d.]+)"/i);
+	assert.ok(deskMidHMatch, "Desktop middle bar height missing");
+	const deskScale = Number.parseFloat(deskMidHMatch[1]) / modelDe.sideTotal;
+	for (const band of allBands) {
+		const barRe = new RegExp(
+			`data-flow-id="${band.id}"[^>]*>[\\s\\S]*?<rect\\b[^>]*class="flow-bar[^"]*"[^>]*\\bheight="([\\d.]+)"`,
+			"i",
+		);
+		const m = deskSvg.match(barRe);
+		assert.ok(m, `Desktop bar height missing for ${band.id}`);
+		const actualH = Number.parseFloat(m[1]);
+		const expectedH = band.amount * deskScale;
+		assert.ok(
+			Math.abs(actualH - expectedH) <= 0.15,
+			`Desktop band ${band.id}: height ${actualH} not proportional to amount (expected ${expectedH.toFixed(2)})`,
+		);
+	}
+
+	// Mobile number keys sit inside 0..320 without overlapping.
+	const mobSvg = mobMatch[1];
+	const mobKeyMatches = [
+		...mobSvg.matchAll(/<text\b[^>]*class="mob-key[^"]*"[^>]*\bx="([\d.]+)"[^>]*\by="([\d.]+)"/gi),
+	];
+	const topKeyXs = mobKeyMatches.filter((m) => Number.parseFloat(m[2]) < 100).map((m) => Number.parseFloat(m[1]));
+	const botKeyXs = mobKeyMatches.filter((m) => Number.parseFloat(m[2]) > 200).map((m) => Number.parseFloat(m[1]));
+	for (const rowXs of [topKeyXs, botKeyXs]) {
+		assert.ok(rowXs.length > 0, "Mobile SVG must render number keys");
+		for (let i = 0; i < rowXs.length; i++) {
+			assert.ok(rowXs[i] >= 8 && rowXs[i] <= 312, `Mobile key x=${rowXs[i]} outside 320px bounds`);
+			if (i > 0) {
+				assert.ok(rowXs[i] - rowXs[i - 1] >= 12, `Mobile keys overlap at x=${rowXs[i - 1]} and ${rowXs[i]}`);
+			}
+		}
+	}
+
+	// Footnote places result inside parentheses (verifies slot tokenization).
+	assert.ok(modelDe.footnote.beforeResult.endsWith("("), "Footnote beforeResult must end with '('");
+	assert.ok(modelDe.footnote.afterResult.startsWith(")"), "Footnote afterResult must start with ')'");
+
 	// Rule 4: every band id (excluding middle) has a matching row in the table.
 	for (const b of [...modelDe.leftBands, ...modelDe.rightBands]) {
 		assert.match(
@@ -352,8 +393,8 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8): titles, tab order, table, mobi
 	// Rule 7: phone media query (< 48 rem) turns picture (hides desktop SVG, shows mobile SVG), mobile viewBox width <= 320.
 	assert.match(mobMatch[0], /viewBox="0 0 320 /);
 	assert.match(head, /@media\s*\(\s*max-width\s*:\s*47\.99rem\s*\)/, "Rule 7: phone breakpoint at 48 rem");
-	assert.match(head, /\.flow-svg-desktop\s*\{[^}]*display\s*:\s*none/s, "Rule 7: hides horizontal SVG on phone");
-	assert.match(head, /\.flow-svg-mobile\s*\{[^}]*display\s*:\s*block/s, "Rule 7: shows vertical SVG on phone");
+	assert.match(head, /\.flow-svg-desktop[^{]*\{[^}]*display\s*:\s*none/s, "Rule 7: hides horizontal SVG on phone");
+	assert.match(head, /\.flow-svg-mobile[^{]*\{[^}]*display\s*:\s*block/s, "Rule 7: shows vertical SVG on phone");
 
 	// Rule 8: contrast of flow tokens in light and dark themes & focus-visible rule.
 	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
