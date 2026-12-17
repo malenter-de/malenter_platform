@@ -1268,3 +1268,45 @@ def test_budget_release_recipe_preserves_quoted_arguments(tmp_path: Path) -> Non
         "--note",
         "Initial release",
     ]
+
+
+def test_release_rejects_connection_with_open_transaction(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """``release()`` must refuse a connection that is already inside an open transaction."""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from psycopg.pq import TransactionStatus
+
+    from haushalt.instance import load_instance
+
+    instance = load_instance(musterstadt_dir)
+    entered_transaction = False
+
+    class _InTransConn:
+        info = SimpleNamespace(transaction_status=TransactionStatus.INTRANS)
+
+        @contextmanager
+        def transaction(self) -> Any:
+            nonlocal entered_transaction
+            entered_transaction = True
+            yield None
+
+        def cursor(self) -> Any:
+            msg = "cursor() must not be called when transaction_status is INTRANS"
+            raise AssertionError(msg)
+
+    conn: Any = _InTransConn()
+    with pytest.raises(ReleaseError, match="INTRANS"):
+        release_mod.release(
+            conn,
+            instance,
+            out_dir=tmp_path,
+            released_by="tester",
+            released_at=datetime(2026, 12, 17, 13, 0, tzinfo=UTC),
+            corrections=(),
+        )
+    assert entered_transaction is False
+    assert not (tmp_path / "haushalt").exists()
