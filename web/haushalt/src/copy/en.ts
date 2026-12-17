@@ -444,7 +444,7 @@ export const en: Copy = {
 			sections: [
 				{
 					heading: "Which figure a year shows – actual result before plan",
-					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result once a later budget plan prints one, otherwise the adopted estimate. Residents ask first what was spent; what was originally planned remains one switch away on the page below the heading whenever a year has both. An actual result is read from the result column of a later budget plan and follows that plan's structure; it is no audited annual account. Years that appear only in financial planning have not been adopted as a budget and have no page of their own. The start page always shows the newest year with an actual result or an adopted plan.",
+					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result once a later budget plan prints one, otherwise the adopted estimate. Residents ask first what was spent; what was originally planned remains one switch away on the page below the heading whenever a year has both. An actual result is read from the result column of a later budget plan and follows that plan's structure – no audited annual account. Years that appear only in financial planning have not been adopted as a budget and have no page of their own. The start page always shows the newest year with an actual result or an adopted plan.",
 				},
 				{
 					heading: "Read automatically from the official PDF",
