@@ -37,8 +37,20 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   - In `amounts.csv` (and `amounts.parquet`), its passing `result` and
     `financial` tables appear with `plan_year` set to the closing year,
     `unit_slug = jahresabschluss`, `document_sha256` pointing to the accounts
-    row in `documents.csv`, `amount_eur` rounded half away from zero from the
-    cents verified in the PDF, and `kind` holding `result` (previous-year and
-    closing-year actuals), `plan` (updated plan / *fortgeschriebener Ansatz*),
-    or `carryover` (authorisations carried over into `closing_year + 1`). The
-    printed comparison column is checked during reading and not emitted.
+    row in `documents.csv`, `amount_eur` rounded independently half away from
+    zero from the exact cents checked in the PDF (so rounded euro cells of an
+    `exact` accounts table may differ from the sum of rounded component rows
+    by rounding; exact cents stay in internal `haushalt.amount.amount_cents`),
+    and `kind` holding `result` (previous-year and closing-year actuals),
+    `plan` (updated plan / *fortgeschriebener Ansatz*), or `carryover`
+    (authorisations carried over into `closing_year + 1`). The printed
+    comparison column is checked during reading and not emitted.
+  - Annual accounts preserve the PDF's printed signs (outflow rows printed
+    negative in the overall forms — result row 20 and financial rows `35b`,
+    40–42, 46 — stay negative in `amounts.csv`) and use the overall-form row
+    numbers (`10` ordinary income, `17` ordinary expenses, `22` annual result,
+    rather than partial-plan rows `10`, `18`, `26`).
+  - Financial third-party cash-flow sub-rows (`35a` inflows, `35b` outflows,
+    `35c` balance, which enters row `36`) appear right after row `35` with
+    `row_no = 35`, `item_no = 35a` / `35b` / `35c`, `breakdown = false`, and
+    `is_total = true` on `35c`.

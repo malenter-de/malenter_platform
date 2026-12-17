@@ -180,6 +180,13 @@ uv run --locked python -m haushalt.freeze \
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/releases/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
+  **Rollout ordering for annual accounts:** do not publish a release containing
+  `annual_accounts` to a portal built from the current `web/haushalt` before
+  the portal package is updated to read `FiscalYear.accounts`. The current
+  portal pairs `FiscalYear.status === "actual"` with `FiscalYear.best` (not
+  `FiscalYear.accounts`), so any year that has released annual accounts while
+  no released plan prints a result column for it (such as 2020 or 2025) would
+  otherwise display `best`'s planned figures under an "Ist-Ergebnis" label.
 
 ## A fiscal year's best figure
 
@@ -197,11 +204,14 @@ which plan and column to read for each fiscal year:
   3. `previous_plan` from the newest later plan that repeats the year's plan;
   4. `planning` from the newest plan whose financial planning reaches the year.
 - **`status`** states what the year holds: `actual` whenever annual accounts
-  are released for the year or `best` is a plan's `actual` column; otherwise
-  `plan` (for either `plan` or `previous_plan`), or `planning`. Where annual
-  accounts exist for a year whose released plans print no result column,
-  `status` is `actual`, `accounts` carries the closing result, and `best` stays
-  the plan column whose units and lenses exist.
+  carry a released result statement for the year (at least one non-null figure
+  in `accounts.totals`) or `best` is a plan's `actual` column; otherwise `plan`
+  (for either `plan` or `previous_plan`), or `planning`. Where annual accounts
+  with a released result statement exist for a year whose released plans print
+  no result column, `status` is `actual`, `accounts` carries the closing
+  result, and `best` stays the plan column whose units and lenses exist; if
+  only the financial statement of annual accounts was released (result
+  statement held back), `status` follows `best`.
 - **`accounts`** is `null` where no annual accounts are released for the year,
   or an `AccountsSummary` (`sha256`, `totals` with `role: "actual"`,
   `updated_plan` with `role: "plan"`, and `financial` or `null`). Detailed

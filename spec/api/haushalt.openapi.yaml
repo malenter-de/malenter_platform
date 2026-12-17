@@ -374,7 +374,11 @@ components:
       description: >-
         What recomputing a table's printed totals found: `exact` every
         total equals the sum of its rows, `rounding` some differ by no more
-        than rounding of cents to euros explains.
+        than rounding of cents to euros explains. For annual accounts,
+        totals are checked to the exact cent before each cell is rounded
+        independently half away from zero to whole euros, so rounded euro
+        cells of an `exact` accounts table may differ from the sum of its
+        rounded rows by rounding.
     LensId:
       type: string
       enum: [task, department]
@@ -555,8 +559,11 @@ components:
             before it, the plan of the year before, and the financial
             planning of the years after. So one fiscal year stands in
             several plans, and a client that wants "the year 2024" asks
-            here which plan and which column to read. In answers from
-            release 2026-12-17.4 on.
+            here which plan and which column to read. Years covered only
+            by annual accounts outside the released plans are listed in
+            `listDocuments` and addressable directly via `getAccounts`
+            (keeping `best` non-null here). In answers from release
+            2026-12-17.4 on.
           items: {$ref: "#/components/schemas/FiscalYear"}
     FiscalYear:
       type: object
@@ -572,10 +579,13 @@ components:
         financial planning, and null where no released plan holds it; where
         `best` is itself a plan, `planned` equals it. `accounts` holds the
         year's released annual accounts (Jahresabschluss), or null where none
-        are released. `status` is `actual` whenever `accounts` is released,
-        even where no plan prints a result for the year — in that case `best`
-        still points at the year's plan (whose units and lenses exist) while
-        `accounts` holds its actual result. The units and lenses of a plan
+        are released. `status` is `actual` whenever `accounts` carries a
+        released result statement (at least one non-null figure in
+        `accounts.totals`), even where no plan prints a result for the year —
+        in that case `best` still points at the year's plan (whose units and
+        lenses exist) while `accounts` holds its actual result; if only the
+        financial statement of annual accounts was released (result statement
+        held back), `status` follows `best`. The units and lenses of a plan
         figure are those of the plan it is read from, so a year's actual
         result in `best` is ordered as the plan two years later orders the
         budget.
@@ -587,10 +597,11 @@ components:
           type: string
           enum: [actual, plan, planning]
           description: >-
-            `actual` when annual accounts are released for the year or `best`
-            is a plan's actual-result column; otherwise `plan` for a plan in
-            force (`role` `plan` or `previous_plan`) or `planning` for a later
-            year of a financial planning, which nobody has decided as a budget.
+            `actual` when annual accounts carry a released result statement
+            for the year or `best` is a plan's actual-result column; otherwise
+            `plan` for a plan in force (`role` `plan` or `previous_plan`) or
+            `planning` for a later year of a financial planning, which nobody
+            has decided as a budget.
         best: {$ref: "#/components/schemas/YearSource"}
         planned:
           oneOf:
@@ -883,10 +894,12 @@ components:
         administration, and `operating` row 17, their balance;
         `investing_in` row 26 and `investing_out` row 34, payments received
         and made for investments, and `investing` row 35, their balance;
-        `balance` row 36, the surplus or shortfall of both. `borrowing` is
-        row 37, loans taken up for investments, and `repayment` row 40,
-        their repayment: rows only the general finance product prints, and
-        null elsewhere and above it only where no unit below prints them.
+        `balance` row 36, the surplus or shortfall of both (in annual accounts,
+        row 36 also includes third-party cash flows, sub-row `35c` / Saldo aus
+        fremden Finanzmitteln, so `balance` equals `operating + investing + 35c`).
+        `borrowing` is row 37, loans taken up for investments, and `repayment`
+        row 40, their repayment: rows only the general finance product prints,
+        and null elsewhere and above it only where no unit below prints them.
         A column without a year is an authorisation to commit to payments
         of later years (`role` `commitment`).
       additionalProperties: false
