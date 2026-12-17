@@ -1,9 +1,11 @@
-"""Instance and source configuration reader for budget loading.
+"""Instance, source and corrections configuration reader for budget workflows.
 
-Reads an instance's ``instance.toml`` (its area declaration) and a source's
-``sources/<id>.toml`` together with its discovery state file
+Reads an instance's ``instance.toml`` (its area, optional framework and root
+level declarations), optional ``corrections.toml`` (reviewed hold-back entries),
+and a source's ``sources/<id>.toml`` together with its discovery state file
 ``sources/<id>.state.json``. Every missing or malformed field raises
-:class:`InstanceConfigError` naming both the file and the field.
+:class:`InstanceConfigError` (or :class:`CorrectionsError`) naming both the file
+and the field.
 """
 
 from __future__ import annotations
@@ -19,10 +21,17 @@ from urllib.parse import unquote, urlsplit
 
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
+DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
+ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
+_HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "statement", "reason"})
 
 
 class InstanceConfigError(ValueError):
     """Raised when an instance, source or state file is missing or invalid."""
+
+
+class CorrectionsError(InstanceConfigError):
+    """Raised when ``corrections.toml`` is malformed or names an unknown entry."""
 
 
 class DocumentNotInStateError(ValueError):
@@ -39,11 +48,37 @@ class AreaConfig:
 
 
 @dataclass(frozen=True)
+class FrameworkConfig:
+    """Validated optional ``[framework]`` section of ``instance.toml``."""
+
+    key_levels: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
 
     root: Path
     area: AreaConfig
+    framework: FrameworkConfig = FrameworkConfig()
+    root_levels: tuple[str, ...] = DEFAULT_ROOT_LEVELS
+    project_name: str | None = None
+
+
+@dataclass(frozen=True)
+class HoldBack:
+    """One reviewed ``[[hold_back]]`` entry from ``corrections.toml``."""
+
+    plan_year: int
+    level: str
+    key: str
+    reason: str
+    statement: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        stmt = f", statement={self.statement!r}" if self.statement is not None else ""
+        return f"plan_year={self.plan_year}, level={self.level!r}, key={self.key!r}{stmt}"
 
 
 @dataclass(frozen=True)
@@ -195,8 +230,29 @@ def _read_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def _optional_str_list(
+    mapping: Mapping[str, Any], key: str, path: Path, field: str
+) -> tuple[str, ...] | None:
+    if key not in mapping:
+        return None
+    value = mapping[key]
+    if not isinstance(value, list):
+        raise _field_error(path, field, "must be a list of non-empty strings")
+    items: list[str] = []
+    for index, entry in enumerate(value):
+        if not isinstance(entry, str) or not entry.strip():
+            raise _field_error(path, f"{field}[{index}]", "must be a non-empty string")
+        items.append(entry.strip())
+    return tuple(items)
+
+
 def load_instance(instance_dir: Path) -> InstanceConfig:
     """Read and validate ``<instance_dir>/instance.toml``.
+
+    Reads the required ``[area]`` table, optional ``[framework]`` settings
+    (``key_levels`` and optionally ``root_levels``), optional top-level
+    ``root_levels`` (defaulting to :data:`DEFAULT_ROOT_LEVELS`), and optional
+    ``[project]`` metadata (``name``).
 
     Args:
         instance_dir: Path to the instance directory (for example ``instances/<name>``).
@@ -205,8 +261,8 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         The validated :class:`InstanceConfig`.
 
     Raises:
-        InstanceConfigError: If ``instance.toml`` is missing or any required field
-            is missing or invalid.
+        InstanceConfigError: If ``instance.toml`` is missing or any required or
+            provided optional field is invalid.
     """
     path = instance_dir / "instance.toml"
     raw = _read_toml(path)
@@ -225,7 +281,183 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         allowed = ", ".join(sorted(AREA_LEVELS))
         raise _field_error(path, "area.level", f"must be one of ({allowed}), got {level!r}")
 
-    return InstanceConfig(root=instance_dir, area=AreaConfig(ars=ars, name=name, level=level))
+    key_levels: tuple[str, ...] = ()
+    framework_root_levels: tuple[str, ...] | None = None
+    if "framework" in raw:
+        framework_raw = raw["framework"]
+        if not isinstance(framework_raw, Mapping):
+            raise _field_error(path, "framework", "must be a table")
+        parsed_key_levels = _optional_str_list(
+            framework_raw, "key_levels", path, "framework.key_levels"
+        )
+        if parsed_key_levels is not None:
+            key_levels = parsed_key_levels
+        framework_root_levels = _optional_str_list(
+            framework_raw, "root_levels", path, "framework.root_levels"
+        )
+
+    top_root_levels = _optional_str_list(raw, "root_levels", path, "root_levels")
+    if top_root_levels is not None and framework_root_levels is not None:
+        raise _field_error(
+            path,
+            "root_levels",
+            "cannot be set both at top level and under [framework]",
+        )
+    if top_root_levels is not None:
+        root_levels = top_root_levels
+    elif framework_root_levels is not None:
+        root_levels = framework_root_levels
+    else:
+        root_levels = DEFAULT_ROOT_LEVELS
+
+    project_name: str | None = None
+    if "project" in raw:
+        project_raw = raw["project"]
+        if not isinstance(project_raw, Mapping):
+            raise _field_error(path, "project", "must be a table")
+        project_name = _optional_non_empty_str(project_raw, "name", path, "project.name")
+
+    return InstanceConfig(
+        root=instance_dir,
+        area=AreaConfig(ars=ars, name=name, level=level),
+        framework=FrameworkConfig(key_levels=key_levels),
+        root_levels=root_levels,
+        project_name=project_name,
+    )
+
+
+def _corrections_error(path: Path, field: str, reason: str) -> CorrectionsError:
+    return CorrectionsError(f"{path}: field {field!r} {reason}")
+
+
+def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...]:
+    """Validate a parsed ``corrections.toml`` mapping into :class:`HoldBack` entries.
+
+    Args:
+        raw: Top-level TOML mapping parsed from ``corrections.toml``.
+        path: File path used in error messages.
+
+    Returns:
+        Validated tuple of :class:`HoldBack` entries.
+
+    Raises:
+        CorrectionsError: If any top-level key, entry or field is invalid or unknown.
+    """
+    unknown_top = sorted(set(raw) - {"hold_back"})
+    if unknown_top:
+        raise _corrections_error(
+            path,
+            unknown_top[0],
+            f"is unknown (only 'hold_back' is allowed; found {', '.join(unknown_top)})",
+        )
+
+    if "hold_back" not in raw:
+        return ()
+
+    entries_raw = raw["hold_back"]
+    if not isinstance(entries_raw, list):
+        raise _corrections_error(path, "hold_back", "must be a list of tables ([[hold_back]])")
+
+    entries: list[HoldBack] = []
+    for index, entry in enumerate(entries_raw):
+        prefix = f"hold_back[{index}]"
+        if not isinstance(entry, Mapping):
+            raise _corrections_error(path, prefix, "must be a table")
+
+        unknown_fields = sorted(set(entry) - _HOLD_BACK_FIELDS)
+        if unknown_fields:
+            raise _corrections_error(
+                path,
+                f"{prefix}.{unknown_fields[0]}",
+                f"is unknown (allowed: {', '.join(sorted(_HOLD_BACK_FIELDS))})",
+            )
+
+        if "plan_year" not in entry:
+            raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+        plan_year = entry["plan_year"]
+        if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+            raise _corrections_error(
+                path,
+                f"{prefix}.plan_year",
+                f"must be a positive integer, got {plan_year!r}",
+            )
+
+        if "level" not in entry:
+            raise _corrections_error(path, f"{prefix}.level", "is missing")
+        level_raw = entry["level"]
+        if not isinstance(level_raw, str) or not level_raw.strip():
+            raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+        level = level_raw.strip()
+
+        if "key" not in entry:
+            raise _corrections_error(path, f"{prefix}.key", "is missing")
+        key_raw = entry["key"]
+        if not isinstance(key_raw, str) or not key_raw.strip():
+            raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+        key = key_raw.strip()
+
+        if "reason" not in entry:
+            raise _corrections_error(path, f"{prefix}.reason", "is missing")
+        reason_raw = entry["reason"]
+        if not isinstance(reason_raw, str) or not reason_raw.strip():
+            raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+        reason = reason_raw.strip()
+
+        statement: str | None = None
+        if "statement" in entry:
+            stmt_raw = entry["statement"]
+            if not isinstance(stmt_raw, str) or stmt_raw not in ALLOWED_CORRECTION_STATEMENTS:
+                allowed = ", ".join(sorted(ALLOWED_CORRECTION_STATEMENTS))
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.statement",
+                    f"must be one of ({allowed}), got {stmt_raw!r}",
+                )
+            statement = stmt_raw
+
+        entries.append(
+            HoldBack(
+                plan_year=plan_year,
+                level=level,
+                key=key,
+                reason=reason,
+                statement=statement,
+            )
+        )
+
+    return tuple(entries)
+
+
+def load_corrections(instance_dir: Path) -> tuple[HoldBack, ...]:
+    """Read and validate ``<instance_dir>/corrections.toml`` if it exists.
+
+    When ``corrections.toml`` is absent, returns an empty tuple.
+
+    Args:
+        instance_dir: Path to the instance directory.
+
+    Returns:
+        Validated tuple of :class:`HoldBack` entries.
+
+    Raises:
+        CorrectionsError: If ``corrections.toml`` exists but cannot be parsed
+            or contains any invalid or unknown entry.
+    """
+    path = instance_dir / "corrections.toml"
+    if not path.exists():
+        return ()
+    if not path.is_file():
+        msg = f"{path}: expected a regular file"
+        raise CorrectionsError(msg)
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        msg = f"{path}: failed to parse TOML: {exc}"
+        raise CorrectionsError(msg) from exc
+    if not isinstance(data, dict):
+        msg = f"{path}: expected a TOML table at top level"
+        raise CorrectionsError(msg)
+    return parse_corrections(data, path)
 
 
 def _resolve_source_toml(instance_dir: Path, source_id: str) -> Path:

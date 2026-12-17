@@ -1,0 +1,585 @@
+"""Unit tests for ``haushalt.release`` file export, summary formatting and CLI."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from haushalt import release as release_mod
+from haushalt.release import (
+    AMOUNTS_COLUMNS,
+    DOCUMENTS_COLUMNS,
+    UNITS_COLUMNS,
+    HeldBackTable,
+    PlanReleaseSummary,
+    ReleaseError,
+    ReleaseResult,
+    format_release_summary,
+    main,
+    write_release_files,
+)
+from haushalt.structure import ColumnKey, ColumnMismatch, PlanUnit, ResultTotals, UnitMismatch
+from malenter import config
+
+pytestmark = pytest.mark.unit
+
+SPEC_TABLES_DIR = Path(__file__).resolve().parents[4] / "spec" / "tables"
+
+
+def _spec_columns_without_release_id(filename: str) -> tuple[str, ...]:
+    """Read column names from a ``spec/tables/*.yaml`` file without external YAML deps."""
+    lines = (SPEC_TABLES_DIR / filename).read_text(encoding="utf-8").splitlines()
+    columns: list[str] = []
+    for line in lines:
+        if line.startswith("  - name: "):
+            name = line.removeprefix("  - name: ").strip().strip('"').strip("'")
+            if name != "release_id":
+                columns.append(name)
+    return tuple(columns)
+
+
+def test_csv_column_lists_match_published_table_specs() -> None:
+    assert _spec_columns_without_release_id("published.haushalt_amount.yaml") == AMOUNTS_COLUMNS
+    assert _spec_columns_without_release_id("published.haushalt_unit.yaml") == UNITS_COLUMNS
+    assert _spec_columns_without_release_id("published.haushalt_document.yaml") == DOCUMENTS_COLUMNS
+
+
+def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: Path) -> None:
+    released_at = datetime(2026, 12, 17, 14, 30, 0, tzinfo=UTC)
+    fetched_at = datetime(2026, 12, 16, 12, 0, 0, tzinfo=UTC)
+    sha = "a" * 64
+
+    amounts_rows = [
+        (
+            "999990000000",
+            2026,
+            "result",
+            "produktgruppe-111",
+            1,
+            1,
+            1,
+            None,
+            None,
+            False,
+            ["40", "41"],
+            "Steuern, allgemein",
+            6,
+            "plan",
+            2026,
+            125000,
+            "exact",
+            sha,
+            12,
+        ),
+        (
+            "999990000000",
+            2026,
+            "result",
+            "produktgruppe-111",
+            1,
+            2,
+            1,
+            "4012000",
+            True,
+            False,
+            [],
+            "Grundsteuer B",
+            6,
+            "plan",
+            None,
+            125000,
+            "rounding",
+            sha,
+            12,
+        ),
+    ]
+    units_rows = [
+        (2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamthaushalt", None),
+        (2026, "produktgruppe-111", "Produktgruppe", "111", "1.1.1", "Verwaltung", "gesamtbudget"),
+    ]
+    documents_rows = [
+        (
+            2026,
+            "budget_plan",
+            "Haushaltsplan 2026 der Stadt Musterstadt",
+            "https://example.invalid/Haushaltsplan_2026.pdf",
+            sha,
+            42,
+            fetched_at,
+            5,
+            1,
+        )
+    ]
+
+    release_dir = write_release_files(
+        tmp_path,
+        label="2026-12-17.1",
+        released_at=released_at,
+        licence="CC-BY-4.0",
+        ars="999990000000",
+        area_name="Musterstadt",
+        note="Initial release",
+        amounts_rows=amounts_rows,
+        units_rows=units_rows,
+        documents_rows=documents_rows,
+        project_name="Open Budget Test",
+    )
+
+    assert release_dir == tmp_path / "haushalt" / "2026-12-17.1"
+    expected_files = {"amounts.csv", "units.csv", "documents.csv", "LICENSE.txt", "manifest.json"}
+    assert {p.name for p in release_dir.iterdir()} == expected_files
+
+    # Check LF-only line endings and exact CSV formatting rules.
+    for csv_name in ("amounts.csv", "units.csv", "documents.csv"):
+        raw_bytes = (release_dir / csv_name).read_bytes()
+        assert b"\r\n" not in raw_bytes
+        assert raw_bytes.endswith(b"\n")
+
+    with (release_dir / "amounts.csv").open("r", encoding="utf-8", newline="") as fh:
+        parsed_amounts = list(csv.reader(fh))
+    assert tuple(parsed_amounts[0]) == AMOUNTS_COLUMNS
+    assert parsed_amounts[1] == [
+        "999990000000",
+        "2026",
+        "result",
+        "produktgruppe-111",
+        "1",
+        "1",
+        "1",
+        "",
+        "",
+        "false",
+        "40 41",
+        "Steuern, allgemein",
+        "6",
+        "plan",
+        "2026",
+        "125000",
+        "exact",
+        sha,
+        "12",
+    ]
+    assert parsed_amounts[2][7:11] == ["4012000", "true", "false", ""]
+    assert parsed_amounts[2][14] == ""
+
+    with (release_dir / "units.csv").open("r", encoding="utf-8", newline="") as fh:
+        parsed_units = list(csv.reader(fh))
+    assert tuple(parsed_units[0]) == UNITS_COLUMNS
+    assert parsed_units[1] == ["2026", "gesamtbudget", "Gesamtbudget", "", "", "Gesamthaushalt", ""]
+    assert parsed_units[2] == [
+        "2026",
+        "produktgruppe-111",
+        "Produktgruppe",
+        "111",
+        "1.1.1",
+        "Verwaltung",
+        "gesamtbudget",
+    ]
+
+    with (release_dir / "documents.csv").open("r", encoding="utf-8", newline="") as fh:
+        parsed_docs = list(csv.reader(fh))
+    assert tuple(parsed_docs[0]) == DOCUMENTS_COLUMNS
+    assert parsed_docs[1][6] == "2026-12-16T12:00:00+00:00"
+    assert parsed_docs[1][7:9] == ["5", "1"]
+
+    # LICENSE.txt names CC BY 4.0, municipality as figure source, and project as reader.
+    license_text = (release_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    assert "CC BY 4.0" in license_text
+    assert "CC-BY-4.0" in license_text
+    assert "Musterstadt" in license_text
+    assert "999990000000" in license_text
+    assert "Open Budget Test" in license_text
+
+    # manifest.json holds release metadata and exact byte size + SHA-256 of every file.
+    manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["dataset"] == "haushalt"
+    assert manifest["release"] == "2026-12-17.1"
+    assert manifest["released_at"] == "2026-12-17T14:30:00+00:00"
+    assert manifest["licence"] == "CC-BY-4.0"
+    assert manifest["area"] == {"ars": "999990000000", "name": "Musterstadt"}
+    assert manifest["note"] == "Initial release"
+    manifest_files = {entry["path"]: entry for entry in manifest["files"]}
+    assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
+    for filename, entry in manifest_files.items():
+        content = (release_dir / filename).read_bytes()
+        assert entry["bytes"] == len(content)
+        assert entry["sha256"] == hashlib.sha256(content).hexdigest()
+
+    # Refuses to overwrite an existing release folder.
+    with pytest.raises(ReleaseError, match="already exists"):
+        write_release_files(
+            tmp_path,
+            label="2026-12-17.1",
+            released_at=released_at,
+            licence="CC-BY-4.0",
+            ars="999990000000",
+            area_name="Musterstadt",
+            note=None,
+            amounts_rows=[],
+            units_rows=[],
+            documents_rows=[],
+        )
+
+
+def test_format_release_summary_includes_units_held_back_verdict_and_totals() -> None:
+    bad_unit = PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt")
+    mismatch = UnitMismatch(
+        unit=bad_unit,
+        mismatches=(
+            ColumnMismatch(
+                column=ColumnKey("plan", 2025),
+                printed=ResultTotals(1000, 900, 100),
+                computed=ResultTotals(950, 900, 50),
+                tolerance=0,
+                leaf_count=2,
+            ),
+        ),
+    )
+    result = ReleaseResult(
+        released=True,
+        release_id=3,
+        label="2026-12-17.1",
+        released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+        released_by="tester",
+        licence="CC-BY-4.0",
+        note="check",
+        out_dir=Path("/tmp/out/haushalt/2026-12-17.1"),
+        plans=(
+            PlanReleaseSummary(
+                plan_year=2025,
+                load_id=1,
+                document_sha256="a" * 64,
+                released=False,
+                units=3,
+                tables_released=0,
+                held_back_tables=(),
+                structure_mismatches=(mismatch,),
+                totals={ColumnKey("plan", 2025): ResultTotals(950, 900, 50)},
+                plan_year_totals=ResultTotals(950, 900, 50),
+                rejection_reason="structure check failed",
+            ),
+            PlanReleaseSummary(
+                plan_year=2026,
+                load_id=2,
+                document_sha256="b" * 64,
+                released=True,
+                units=5,
+                tables_released=4,
+                held_back_tables=(
+                    HeldBackTable(
+                        unit_slug="produktbudget-120101",
+                        level="Produktbudget",
+                        key="120101",
+                        statement="financial",
+                        part=1,
+                        reason="check incomplete",
+                    ),
+                ),
+                structure_mismatches=(),
+                totals={ColumnKey("plan", 2026): ResultTotals(2000, 1800, 200)},
+                plan_year_totals=ResultTotals(2000, 1800, 200),
+            ),
+        ),
+    )
+
+    text = format_release_summary(result)
+    assert "release 2026-12-17.1 (id 3): 1 of 2 plan(s) released" in text
+    assert "plan 2025 [not released (structure check failed)]: 3 units" in text
+    assert "structure check: failed (1 unit(s) off)" in text
+    assert "printed (income=1000, expenses=900, result=100)" in text
+    assert "leaves (income=950, expenses=900, result=50)" in text
+    assert "plan 2026 [released]: 5 units, 4 tables released, 1 held back" in text
+    assert "structure check: ok" in text
+    assert "totals 2026: income 2000 EUR, expenses 1800 EUR, result 200 EUR" in text
+    assert "Produktbudget 120101 (financial part 1): check incomplete" in text
+
+
+def test_cli_exit_codes_and_error_handling(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Missing MALENTER_DATABASE_URL exits 1.
+    def fail_db_url() -> str:
+        msg = "MALENTER_DATABASE_URL is not set"
+        raise config.ConfigError(msg)
+
+    monkeypatch.setattr(config, "database_url", fail_db_url)
+    rc = main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)])
+    assert rc == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "MALENTER_DATABASE_URL" in captured.err
+
+    # Mock DB connection and release() to verify exit 0 when released and 1 when not.
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql://u:p@127.0.0.1:5433/db")
+
+    class _DummyConn:
+        def __enter__(self) -> _DummyConn:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(release_mod.psycopg, "connect", lambda _url: _DummyConn())
+
+    def fake_release(*_args: Any, **_kwargs: Any) -> ReleaseResult:
+        return ReleaseResult(
+            released=False,
+            release_id=None,
+            label=None,
+            released_at=None,
+            released_by="tester",
+            licence="CC-BY-4.0",
+            note=None,
+            out_dir=None,
+            plans=(),
+        )
+
+    monkeypatch.setattr(release_mod, "release", fake_release)
+    assert main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)]) == 1
+    assert "no release written" in capsys.readouterr().out
+
+    def fake_release_ok(*_args: Any, **_kwargs: Any) -> ReleaseResult:
+        return ReleaseResult(
+            released=True,
+            release_id=1,
+            label="2026-12-17.1",
+            released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+            released_by="tester",
+            licence="CC-BY-4.0",
+            note="ok",
+            out_dir=tmp_path / "haushalt" / "2026-12-17.1",
+            plans=(
+                PlanReleaseSummary(
+                    plan_year=2026,
+                    load_id=1,
+                    document_sha256="a" * 64,
+                    released=True,
+                    units=2,
+                    tables_released=2,
+                    held_back_tables=(),
+                    structure_mismatches=(),
+                    totals={ColumnKey("plan", 2026): ResultTotals(100, 80, 20)},
+                    plan_year_totals=ResultTotals(100, 80, 20),
+                ),
+            ),
+        )
+
+    monkeypatch.setattr(release_mod, "release", fake_release_ok)
+    assert main(["--instance", str(musterstadt_dir), "--out", str(tmp_path), "--note", "ok"]) == 0
+    out_ok = capsys.readouterr().out
+    assert "release 2026-12-17.1 (id 1)" in out_ok
+    assert "totals 2026: income 100 EUR, expenses 80 EUR, result 20 EUR" in out_ok
+
+
+def test_next_release_label_increments_numerically_past_nine() -> None:
+    class _FakeCursor:
+        def __init__(self, labels: list[tuple[str]]) -> None:
+            self._labels = labels
+
+        def execute(self, _query: str, _params: tuple[Any, ...]) -> _FakeCursor:
+            return self
+
+        def fetchall(self) -> list[tuple[str]]:
+            return self._labels
+
+    cur_empty: Any = _FakeCursor([])
+    assert release_mod._next_release_label(cur_empty, "2026-12-17") == "2026-12-17.1"
+
+    cur_many: Any = _FakeCursor(
+        [("2026-12-17.1",), ("2026-12-17.2",), ("2026-12-17.9",), ("2026-12-17.draft",)]
+    )
+    assert release_mod._next_release_label(cur_many, "2026-12-17") == "2026-12-17.10"
+
+
+def test_release_orchestration_missing_dataset_and_happy_path_without_db(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """Exercise ``release()`` orchestration, label increment and file export with a fake cursor."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 17, 13, 0, tzinfo=UTC)
+    sha = "a" * 64
+
+    class _FakeCursor:
+        def __init__(self, *, has_dataset: bool) -> None:
+            self.has_dataset = has_dataset
+            self.inserts: list[str] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("INSERT INTO core.release"):
+                self.inserts.append("core.release")
+                self._one = (2,)
+            elif q.startswith("INSERT INTO published.release"):
+                self.inserts.append("published.release")
+            elif q.startswith("INSERT INTO published.haushalt_document"):
+                self.inserts.append("published.haushalt_document")
+            elif q.startswith("INSERT INTO published.haushalt_amount"):
+                self.inserts.append("published.haushalt_amount")
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",) if self.has_dataset else None
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        12,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None),
+                    (2, "produktgruppe-111", "Produktgruppe", "111", None, "Steuerung", None),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (100, 1, "result", 1, "exact", None),
+                    (101, 2, "result", 1, "exact", None),
+                    (102, 2, "financial", 1, "failed", "row 36 off"),
+                ]
+            elif "FROM haushalt.line" in q:
+                self._all = [
+                    (100, 10, "plan", 2026, 500),
+                    (100, 18, "plan", 2026, 400),
+                    (100, 26, "plan", 2026, 100),
+                    (101, 10, "plan", 2026, 500),
+                    (101, 18, "plan", 2026, 400),
+                    (101, 26, "plan", 2026, 100),
+                ]
+            elif "FROM core.release" in q:
+                self._all = [("2026-12-17.1",)]
+            elif "FROM published.haushalt_amount" in q:
+                self._all = [
+                    (
+                        "999990000000",
+                        2026,
+                        "result",
+                        "produktgruppe-111",
+                        1,
+                        1,
+                        10,
+                        None,
+                        None,
+                        True,
+                        [],
+                        "Summe Ertraege",
+                        6,
+                        "plan",
+                        2026,
+                        500,
+                        "exact",
+                        sha,
+                        2,
+                    )
+                ]
+            elif "FROM published.haushalt_unit" in q:
+                self._all = [
+                    (2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None),
+                    (
+                        2026,
+                        "produktgruppe-111",
+                        "Produktgruppe",
+                        "111",
+                        None,
+                        "Steuerung",
+                        "gesamtbudget",
+                    ),
+                ]
+            elif "FROM published.haushalt_document" in q:
+                self._all = [
+                    (
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        12,
+                        fetched,
+                        2,
+                        1,
+                    )
+                ]
+            return self
+
+        def executemany(self, query: str, _params: Any) -> None:
+            if "published.haushalt_unit" in query:
+                self.inserts.append("published.haushalt_unit")
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self, *, has_dataset: bool) -> None:
+            self.cur = _FakeCursor(has_dataset=has_dataset)
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return self.cur
+
+    # Missing core.dataset row raises a clear ReleaseError.
+    missing_conn: Any = _FakeConn(has_dataset=False)
+    with pytest.raises(ReleaseError, match=r"core\.dataset"):
+        release_mod.release(missing_conn, instance, released_at=released)
+
+    # Happy path writes core.release, all published.* tables and the release directory.
+    conn: Any = _FakeConn(has_dataset=True)
+    res = release_mod.release(
+        conn,
+        instance,
+        out_dir=tmp_path,
+        note="Second today",
+        released_by="tester",
+        released_at=released,
+    )
+    assert res.released is True
+    assert res.release_id == 2
+    assert res.label == "2026-12-17.2"
+    assert conn.cur.inserts == [
+        "core.release",
+        "published.release",
+        "published.haushalt_document",
+        "published.haushalt_unit",
+        "published.haushalt_amount",
+    ]
+    assert res.out_dir == tmp_path / "haushalt" / "2026-12-17.2"
+    assert (res.out_dir / "manifest.json").is_file()
+    assert res.plans[0].tables_released == 2
+    assert len(res.plans[0].held_back_tables) == 1
+    assert res.plans[0].plan_year_totals == ResultTotals(income=500, expenses=400, result=100)
