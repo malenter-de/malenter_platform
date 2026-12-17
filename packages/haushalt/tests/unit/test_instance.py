@@ -8,8 +8,12 @@ from pathlib import Path
 import pytest
 
 from haushalt.instance import (
+    DEFAULT_ROOT_LEVELS,
+    CorrectionsError,
     DocumentNotInStateError,
+    HoldBack,
     InstanceConfigError,
+    load_corrections,
     load_instance,
     load_source,
 )
@@ -297,3 +301,169 @@ def test_find_document_rejects_unknown_and_ambiguous_files(tmp_path: Path) -> No
 
     # File size disambiguates when two URLs share a filename with different sizes.
     assert src.find_document("plan.pdf", file_bytes=200).url == "https://example.invalid/b/plan.pdf"
+
+
+def test_load_instance_defaults_and_optional_framework_root_levels(tmp_path: Path) -> None:
+    _write_instance(
+        tmp_path,
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
+    )
+    cfg = load_instance(tmp_path)
+    assert cfg.framework.key_levels == ()
+    assert cfg.root_levels == DEFAULT_ROOT_LEVELS == ("Gesamtbudget",)
+    assert cfg.project_name is None
+
+    _write_instance(
+        tmp_path,
+        (
+            'root_levels = ["Kernhaushalt"]\n'
+            '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+            '[framework]\nkey_levels = ["Produktgruppe", "Produkt"]\n'
+            '[project]\nname = "Open Budget Demo"\n'
+        ),
+    )
+    cfg2 = load_instance(tmp_path)
+    assert cfg2.framework.key_levels == ("Produktgruppe", "Produkt")
+    assert cfg2.root_levels == ("Kernhaushalt",)
+    assert cfg2.project_name == "Open Budget Demo"
+
+    # Also accepts root_levels inside [framework] when omitted at top level.
+    _write_instance(
+        tmp_path,
+        (
+            '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+            '[framework]\nkey_levels = ["Produkt"]\nroot_levels = ["Gesamtplan"]\n'
+        ),
+    )
+    cfg3 = load_instance(tmp_path)
+    assert cfg3.root_levels == ("Gesamtplan",)
+    assert cfg3.framework.key_levels == ("Produkt",)
+
+
+@pytest.mark.parametrize(
+    ("top_toml", "tail_toml", "expected_field"),
+    [
+        ('framework = "bad"\n', "", "framework"),
+        ("", '[framework]\nkey_levels = "Produkt"\n', "framework.key_levels"),
+        ("", '[framework]\nkey_levels = [""]\n', "framework.key_levels[0]"),
+        ("", "[framework]\nkey_levels = [123]\n", "framework.key_levels[0]"),
+        ('root_levels = "Gesamtbudget"\n', "", "root_levels"),
+        ('root_levels = ["  "]\n', "", "root_levels[0]"),
+        ('root_levels = ["A"]\n', '[framework]\nroot_levels = ["B"]\n', "root_levels"),
+        ('project = "bad"\n', "", "project"),
+        ("", '[project]\nname = ""\n', "project.name"),
+    ],
+)
+def test_load_instance_optional_section_errors(
+    tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
+) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    path = _write_instance(tmp_path, top_toml + area + tail_toml)
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_instance(tmp_path)
+    assert str(path) in str(exc_info.value)
+    assert expected_field in str(exc_info.value)
+
+
+def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
+    assert load_corrections(tmp_path) == ()
+
+    corrections_path = tmp_path / "corrections.toml"
+    corrections_path.write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'level = "Produktgruppe"\n'
+            'key = "551"\n'
+            'statement = "result"\n'
+            'reason = "Wrong unit attributed in source PDF"\n\n'
+            "[[hold_back]]\n"
+            "plan_year = 2025\n"
+            'level = "Produktbudget"\n'
+            'key = "120101"\n'
+            'reason = "Duplicate print on page 99"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2026,
+            level="Produktgruppe",
+            key="551",
+            statement="result",
+            reason="Wrong unit attributed in source PDF",
+        ),
+        HoldBack(
+            plan_year=2025,
+            level="Produktbudget",
+            key="120101",
+            statement=None,
+            reason="Duplicate print on page 99",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_fragment"),
+    [
+        ("not valid toml === [", "failed to parse TOML"),
+        ("unknown_key = 1\n", "unknown_key"),
+        ('hold_back = "not-a-list"\n', "hold_back"),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "1"\nreason = "r"\nextra = 1\n',
+            "hold_back[0].extra",
+        ),
+        (
+            '[[hold_back]]\nlevel = "A"\nkey = "1"\nreason = "r"\n',
+            "hold_back[0].plan_year",
+        ),
+        (
+            '[[hold_back]]\nplan_year = true\nlevel = "A"\nkey = "1"\nreason = "r"\n',
+            "hold_back[0].plan_year",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 0\nlevel = "A"\nkey = "1"\nreason = "r"\n',
+            "hold_back[0].plan_year",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nkey = "1"\nreason = "r"\n',
+            "hold_back[0].level",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = ""\nkey = "1"\nreason = "r"\n',
+            "hold_back[0].level",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nreason = "r"\n',
+            "hold_back[0].key",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "  "\nreason = "r"\n',
+            "hold_back[0].key",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "1"\n',
+            "hold_back[0].reason",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "1"\nreason = ""\n',
+            "hold_back[0].reason",
+        ),
+        (
+            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "1"\n'
+            'statement = "other"\nreason = "r"\n',
+            "hold_back[0].statement",
+        ),
+    ],
+)
+def test_load_corrections_rejects_invalid_entries(
+    tmp_path: Path, toml_text: str, expected_fragment: str
+) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(toml_text, encoding="utf-8")
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert expected_fragment in message
