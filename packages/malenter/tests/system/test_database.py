@@ -225,7 +225,7 @@ def test_current_load_view_returns_latest_load_per_document(database_url: str) -
 
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
-            "INSERT INTO core.area (level, ars, name) VALUES ('municipality', '010550028028', 'Test') RETURNING id"
+            "INSERT INTO core.area (level, ars, name) VALUES ('municipality', '999990000001', 'Test') RETURNING id"
         ).fetchone()
         assert area_row is not None
         area_id = area_row[0]
@@ -310,7 +310,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         # Seed minimal parent rows for foreign keys.
         area_id = conn.execute(
             "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '010550028028', 'Seed Area') RETURNING id"
+            "VALUES ('municipality', '999990000001', 'Seed Area') RETURNING id"
         ).fetchone()
         assert area_id is not None
 
@@ -433,7 +433,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                         row_no, is_total, account_groups, label, column_no, kind,
                         amount_eur, check_status, document_sha256, page
                     ) VALUES (
-                        %s, '010550028028', 2026, %s, 'unit-1', 1, 1,
+                        %s, '999990000001', 2026, %s, 'unit-1', 1, 1,
                         1, false, ARRAY['40']::text[], 'Row', 1, 'plan',
                         100, 'exact', %s, 1
                     )
@@ -450,7 +450,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                         row_no, is_total, account_groups, label, column_no, kind,
                         amount_eur, check_status, document_sha256, page
                     ) VALUES (
-                        %s, '010550028028', 2026, 'result', 'unit-1', 1, 1,
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 1,
                         1, false, ARRAY['40']::text[], 'Row', 1, %s,
                         100, 'exact', %s, 1
                     )
@@ -467,7 +467,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                         row_no, is_total, account_groups, label, column_no, kind,
                         amount_eur, check_status, document_sha256, page
                     ) VALUES (
-                        %s, '010550028028', 2026, 'result', 'unit-1', 1, 1,
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 1,
                         1, false, ARRAY['40']::text[], 'Row', 1, 'plan',
                         100, %s, %s, 1
                     )
@@ -545,7 +545,7 @@ def test_malenter_api_role_privileges(
                 """
                 INSERT INTO published.release
                     (release_id, dataset_id, label, released_at, licence, ars, area_name)
-                VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '010550028028', 'Test')
+                VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test')
                 """
             )
 
@@ -558,7 +558,7 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '010550028028', 'Test Area') RETURNING id"
+            "VALUES ('municipality', '999990000001', 'Test Area') RETURNING id"
         ).fetchone()
         conn.execute(
             "INSERT INTO core.dataset (id, title, description, licence, cadence) "
@@ -573,7 +573,7 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
                 """
                 INSERT INTO published.release
                     (release_id, dataset_id, label, released_at, licence, ars, area_name)
-                VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '010550028028', 'Test')
+                VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test')
                 """
             )
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
@@ -621,7 +621,7 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             """
             INSERT INTO published.release
                 (release_id, dataset_id, label, released_at, licence, ars, area_name)
-            VALUES (%s, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '010550028028', 'Test Area')
+            VALUES (%s, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test Area')
             """,
             (rel_id,),
         )
