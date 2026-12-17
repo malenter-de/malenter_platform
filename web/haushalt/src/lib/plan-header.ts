@@ -6,7 +6,16 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
-import { type Budget, type FiscalYear, getLens, getPlan, type LensId, type Node, type NodeRef } from "./api/index.ts";
+import {
+	type Budget,
+	type FiscalYear,
+	getLens,
+	getPlan,
+	type LensId,
+	type Node,
+	type NodeRef,
+	resolveApiDir,
+} from "./api/index.ts";
 import {
 	getNavigableYears,
 	indexLensTree,
@@ -105,7 +114,7 @@ interface LoadedPlanIndices {
 	unitSlugs: Set<string>;
 }
 
-/** Per-call cache of loaded plans and lens trees so multi-year builds avoid redundant reads. */
+/** Build-scoped cache of loaded plans and lens trees so pages share one parse per (apiDir, ars, planYear). */
 class PlanCache {
 	private readonly ars: string;
 	private readonly cache = new Map<number, Promise<LoadedPlanIndices>>();
@@ -117,7 +126,10 @@ class PlanCache {
 	get(planYear: number): Promise<LoadedPlanIndices> {
 		let pending = this.cache.get(planYear);
 		if (!pending) {
-			pending = this.load(planYear);
+			pending = this.load(planYear).catch((error) => {
+				this.cache.delete(planYear);
+				throw error;
+			});
 			this.cache.set(planYear, pending);
 		}
 		return pending;
@@ -140,6 +152,23 @@ class PlanCache {
 		}
 		return { lenses: plan.lenses, task, department, unitSlugs };
 	}
+}
+
+let cachedApiDir: string | null = null;
+const planCachesByArs = new Map<string, PlanCache>();
+
+function getPlanCache(ars: string): PlanCache {
+	const apiDir = resolveApiDir();
+	if (apiDir !== cachedApiDir) {
+		planCachesByArs.clear();
+		cachedApiDir = apiDir;
+	}
+	let cache = planCachesByArs.get(ars);
+	if (!cache) {
+		cache = new PlanCache(ars);
+		planCachesByArs.set(ars, cache);
+	}
+	return cache;
 }
 
 function entryStatus(entry: FiscalYear, locale: Locale): { status: "actual" | "plan"; statusLabel: string } {
@@ -346,7 +375,7 @@ export async function buildLensContext(
 		currentNode.kind === "root" ? undefined : currentNode.id,
 		ctx.view,
 	);
-	const cache = new PlanCache(ars);
+	const cache = getPlanCache(ars);
 
 	const items: YearMenuItem[] = await Promise.all(
 		navigable.map(async (entry) => {
@@ -407,7 +436,7 @@ export async function buildUnitContext(
 ): Promise<YearPageContext> {
 	const navigable = getNavigableYears(budget);
 	const currentHref = unitRoute(locale, ctx.fiscalYear, slug, ctx.view);
-	const cache = new PlanCache(ars);
+	const cache = getPlanCache(ars);
 
 	const items: YearMenuItem[] = await Promise.all(
 		navigable.map(async (entry) => {

@@ -36,5 +36,6 @@ export {
 	getUnit,
 	listBudgets,
 	listDocuments,
+	resolveApiDir,
 	resolveMunicipality,
 } from "./client.ts";

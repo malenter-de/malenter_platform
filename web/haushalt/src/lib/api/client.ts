@@ -44,7 +44,8 @@ const ARS_PATTERN = /^[0-9]{12}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ALLOWED_LENSES: ReadonlySet<string> = new Set<LensId>(["task", "department"]);
 
-function resolveApiDir(): string {
+/** Resolve the active frozen-API directory from HAUSHALT_API_DIR. */
+export function resolveApiDir(): string {
 	const raw = process.env.HAUSHALT_API_DIR;
 	if (!raw || raw.trim() === "") {
 		throw new Error(
