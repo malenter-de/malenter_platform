@@ -29,10 +29,27 @@ const heldBackByPlan = [...docList.documents]
 	}, new Map<number, { planYear: number; heldBack: number; tables: number }>())
 	.values();
 const planHeldBackRows = [...heldBackByPlan].sort((a, b) => b.planYear - a.planYear);
+// The tables a plan holds back, by unit, where the release names them
+// (Document.held_back_tables; releases before 2026-12-17.7 name none).
+const heldBackUnitsByPlan = new Map<number, { name: string; statements: string[] }[]>();
+for (const doc of docList.documents) {
+	for (const held of doc.held_back_tables ?? []) {
+		const units = heldBackUnitsByPlan.get(doc.plan_year) ?? [];
+		let entry = units.find((u) => u.name === held.unit.name);
+		if (!entry) {
+			entry = { name: held.unit.name, statements: [] };
+			units.push(entry);
+		}
+		const word = t.statements[held.statement];
+		if (!entry.statements.includes(word)) entry.statements.push(word);
+		heldBackUnitsByPlan.set(doc.plan_year, units);
+	}
+}
 const methodTermNotes = buildTermNotes(
 	[
 		"haushaltsplan",
 		"ergebnisplan",
+		"finanzplan",
 		"ertraege",
 		"aufwendungen",
 		"ergebnis",
@@ -79,6 +96,15 @@ const methodTermNotes = buildTermNotes(
 									? t.pages.method.heldBackPlanOne
 									: t.pages.method.heldBackPlanMany,
 							{ planYear: row.planYear, count: row.heldBack, tables: row.tables },
+						)}
+						{(heldBackUnitsByPlan.get(row.planYear) ?? []).length > 0 && (
+							<ul class="held-back-units" data-method-held-back-units>
+								{(heldBackUnitsByPlan.get(row.planYear) ?? []).map((unit) => (
+									<li>
+										<span lang={locale === "de" ? undefined : "de"}>{unit.name}</span>: {unit.statements.join(", ")}
+									</li>
+								))}
+							</ul>
 						)}
 					</li>
 				))}

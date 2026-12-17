@@ -146,6 +146,14 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 				),
 				`${rel}: must show dynamic held_back=0 for plan 2025`,
 			);
+			// The held-back tables are named by unit and statement, where the release names them.
+			const unitsList = html.match(/data-method-held-back-units[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+			assert.ok(unitsList.includes("Wahlen und Statistik"), `${rel}: must name the held-back unit`);
+			assert.ok(
+				unitsList.includes(locale === "de" ? "Teilfinanzplan" : "Partial financial plan"),
+				`${rel}: must name the held-back statement`,
+			);
+			assert.ok(!html.includes("[[hold_back]]"), `${rel}: no configuration syntax on a page for readers`);
 		}
 
 		// 4. F12: held-back notice on level & unit pages when plan has held_back > 0, absent when held_back === 0.

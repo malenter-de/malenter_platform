@@ -521,26 +521,26 @@ export const en: Copy = {
 			lead: "How published municipal budget PDFs become verified, traceable figures on this portal.",
 			heldBackHeading: "Tables held back in this release",
 			heldBackIntro:
-				"Tables whose totals check fails when reading are left out of a release automatically. In addition, [[hold_back]] entries in corrections.toml hold back individual tables with known discrepancies until reviewed. Total tables held back per plan in this release:",
+				"A table is held back when its totals do not add up on reading, or when the document was found to print something wrong there, such as the whole budget's totals under a single unit. Such findings stand with their pages in a public list of corrections in the source code (corrections.toml); a person reviews every entry. A held-back table is missing from every total that would be built from it, and years whose figures come from such a plan carry a warning mark. Per plan in this release:",
 			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
 			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
 			heldBackPlanMany: "Budget plan {planYear}: {count} tables held back ({tables} tables released).",
 			sections: [
 				{
 					heading: "Which figure a year shows – actual result before plan",
-					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result from a later budget plan, or otherwise the adopted estimate. Residents ask first what was spent. Whenever a year has both figures, the original plan remains one switch away below the heading. An actual result comes from the result column of a later budget plan and follows its structure; it is no audited annual account. Years that appear only in financial planning are not an adopted budget and have no page of their own. The start page stands above the years: it shows the newest budget year, the newest actual result and an overview of all years.",
+					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result from a later budget plan, or otherwise the adopted estimate. Residents ask first what was spent. Whenever a year has both figures, the original plan remains one switch away below the heading. An actual result comes from the result column of a later budget plan and follows its structure. That column is provisional and no audited annual account: it is written before the year's annual accounts are finished. Where the annual accounts exist, they differ from it in the years compared so far by a few hundred to a few thousand euros in the annual result. The annual accounts are not read yet. Years that appear only in financial planning are not an adopted budget and have no page of their own. The start page stands above the years: it shows the newest budget year, the newest actual result and an overview of all years.",
 				},
 				{
 					heading: "Read automatically from the official PDF",
-					body: "A program reads table rows and amounts directly from the official budget plan PDF. Every line keeps its PDF page number so readers can check any figure in the original file.",
+					body: "A program reads table rows and amounts from the official PDF's text layer, the characters the document itself contains. No text recognition (OCR) and no language model guess along. Where a document uses a font without a mapping to letters, that mapping is restored from the document itself. Pages that hold only drawn shapes are read by learning the shapes of the characters from known places in the same document. An unknown shape in an amount makes the table incomplete, and it is held back. Where a document misprints a row number and the other numbers and the totals leave only one reading, the program puts the row in its place and notes it on the table. Every line keeps its PDF page number so readers can check any figure in the original file.",
 				},
 				{
 					heading: "Every printed total is recomputed",
-					body: "Every printed total in every table is recomputed independently. A table is published only when all totals match exactly or within cent-to-euro rounding. Tables whose totals cannot be confirmed are held back.",
+					body: "Every printed total in every table is recomputed independently. A table is published only when all totals match exactly or within cent-to-euro rounding. Tables whose totals cannot be confirmed are held back. The check confirms that the reading is right, not that the municipality's figures are: where a document itself prints something contradictory, it stays visible or the table is held back.",
 				},
 				{
 					heading: "Sum of the partial plans, not the printed overall plan",
-					body: "The whole-budget totals shown here are the sum of the released partial plans, not the separately printed overall budget plan. In the plan year column, the units add up to this exact total. In earlier columns, an upper level may differ when the municipality moved units between areas.",
+					body: "The whole-budget totals shown here are the sum of the released partial plans, not the separately printed overall budget plan. In the plan year column, the units add up to this exact total. In earlier columns, an upper level may differ when the municipality moved units between areas or a document prints other totals for a level than for its parts.",
 				},
 				{
 					heading: "Names and labels as printed",
@@ -549,7 +549,7 @@ export const en: Copy = {
 				explainMethodEn,
 				{
 					heading: "What is not here yet",
-					body: "Earlier budget plans are not yet linked for individual units or under “By department”. Trend pages and cross-plan comparisons currently cover the whole budget, product areas and product groups by task. Also not yet included are figures per resident, the printed overall plan, and audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan mid-year, the original plan stays shown. A task's expenses do not include internal charges billed between parts of the administration. Those amounts appear in each unit's tables; an overview in the budget plan that includes them therefore prints higher expenses.",
+					body: "Earlier budget plans are not yet linked for individual units or under “By department”. Trend pages and cross-plan comparisons currently cover the whole budget, product areas and product groups by task. The budget plans 2020 and 2022 are not read yet, because they are laid out differently from the later ones; for 2020 there is therefore only the plan as the plan 2021 repeats it. Also not yet included are the annual accounts, figures per resident, an overview of investments and loans, and the printed overall plan. Supplementary budgets are read but not yet taken over: when the municipality amends a plan mid-year, the original plan stays shown. A task's expenses do not include internal charges billed between parts of the administration. Those amounts appear in each unit's tables; an overview in the budget plan that includes them therefore prints higher expenses.",
 				},
 				{
 					heading: "Independent of the municipality",
