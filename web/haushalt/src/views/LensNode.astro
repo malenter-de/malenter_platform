@@ -16,6 +16,9 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentsRoute,
+	frozenApiRoute,
+	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
 	lensAlternates,
@@ -473,8 +476,23 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				extraNote={isRoot ? t.source.partialPlansNote : undefined}
+				heldBackNote={plan.document.held_back > 0
+					? fill(plan.document.held_back === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
+							count: plan.document.held_back,
+						})
+					: undefined}
+				heldBackHref={plan.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
+				heldBackLinkLabel={plan.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
 				apiLabel={t.source.apiLabel}
-				apiPath={`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`}
+				apiHref={frozenApiRoute(
+					plan.release.label,
+					`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
+				)}
+				apiUrl={frozenApiUrl(
+					Astro.site,
+					plan.release.label,
+					`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
+				)}
 			/>
 		</div>
 	</section>

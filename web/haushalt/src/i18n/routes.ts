@@ -174,8 +174,21 @@ export const datasetFileNames = ["amounts.csv", "units.csv", "documents.csv", "m
 export type DatasetFileName = (typeof datasetFileNames)[number];
 
 /** Address of a released dataset file deployed beside the portal. */
-export function datasetFileRoute(releaseLabel: string, fileName: DatasetFileName): string {
+export function datasetFileRoute(releaseLabel: string, fileName: string): string {
 	return `/daten/${releaseLabel}/${fileName}`;
+}
+
+/** Root-relative address of a frozen read-API JSON file deployed beside the portal. */
+export function frozenApiRoute(releaseLabel: string, apiPath: string): string {
+	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
+	return `/daten/${releaseLabel}/api${withJson}`;
+}
+
+/** Full absolute address of a frozen read-API JSON file when site origin is known. */
+export function frozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
+	const route = frozenApiRoute(releaseLabel, apiPath);
+	return site ? new URL(route, site).toString() : route;
 }
 
 /** Address of the data page's official source documents section. */

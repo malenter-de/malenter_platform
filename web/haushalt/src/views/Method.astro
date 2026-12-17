@@ -4,7 +4,7 @@ import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import Layout from "../layouts/Layout.astro";
-import { resolveMunicipality } from "../lib/api/index.ts";
+import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -15,6 +15,7 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
+const docList = await listDocuments(selected.area.ars);
 const methodTermNotes = buildTermNotes(
 	[
 		"haushaltsplan",
@@ -51,6 +52,24 @@ const methodTermNotes = buildTermNotes(
 				<p>{section.body}</p>
 			</section>
 		))}
+		<section class="method-item" data-method-held-back>
+			<h2 class="display-md">{t.pages.method.heldBackHeading}</h2>
+			<p>{t.pages.method.heldBackIntro}</p>
+			<ul class="held-back-list tnum">
+				{docList.documents.map((doc) => (
+					<li>
+						{fill(
+							doc.held_back === 0
+								? t.pages.method.heldBackPlanZero
+								: doc.held_back === 1
+									? t.pages.method.heldBackPlanOne
+									: t.pages.method.heldBackPlanMany,
+							{ planYear: doc.plan_year, count: doc.held_back, tables: doc.tables },
+						)}
+					</li>
+				))}
+			</ul>
+		</section>
 	</div>
 
 	<div class="method-terms">
@@ -74,6 +93,13 @@ const methodTermNotes = buildTermNotes(
 
 .method-item p {
 	margin: 0;
+}
+
+.held-back-list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: grid;
+	gap: 0.35rem;
 }
 
 .method-terms {

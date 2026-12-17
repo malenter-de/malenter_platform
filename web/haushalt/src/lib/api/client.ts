@@ -207,3 +207,48 @@ export async function fingerprintPlanFiles(
 	}
 	return parts.join("|");
 }
+
+export interface ReleaseManifestFile {
+	path: string;
+	bytes?: number;
+	sha256?: string;
+}
+
+export interface ReleaseManifest {
+	files: ReleaseManifestFile[];
+}
+
+/**
+ * Read `manifest.json` from the release directory beside HAUSHALT_API_DIR when
+ * present, returning null for bare API-only fixtures that carry no manifest.
+ */
+export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
+	const manifestPath = path.join(path.dirname(resolveApiDir()), "manifest.json");
+	let raw: string;
+	try {
+		raw = await readFile(manifestPath, "utf8");
+	} catch {
+		return null;
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { files?: unknown }).files)) {
+		return null;
+	}
+	const files: ReleaseManifestFile[] = [];
+	for (const entry of (parsed as { files: unknown[] }).files) {
+		if (typeof entry === "object" && entry !== null && typeof (entry as { path?: unknown }).path === "string") {
+			const item = entry as { path: string; bytes?: unknown; sha256?: unknown };
+			files.push({
+				path: item.path,
+				bytes: typeof item.bytes === "number" ? item.bytes : undefined,
+				sha256: typeof item.sha256 === "string" ? item.sha256 : undefined,
+			});
+		}
+	}
+	return { files };
+}

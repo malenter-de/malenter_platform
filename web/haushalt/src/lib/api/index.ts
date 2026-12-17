@@ -20,6 +20,8 @@ export type {
 	Plan,
 	PlanSummary,
 	Release,
+	ReleaseManifest,
+	ReleaseManifestFile,
 	ResultFigures,
 	Role,
 	SelectedMunicipality,
@@ -37,6 +39,7 @@ export {
 	getUnit,
 	listBudgets,
 	listDocuments,
+	readReleaseManifest,
 	resolveApiDir,
 	resolveMunicipality,
 } from "./client.ts";

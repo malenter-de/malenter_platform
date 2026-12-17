@@ -8,9 +8,24 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { datasetFileNames, datasetFileRoute, routes, urlHost, yearRoute } from "../i18n/routes.ts";
+import {
+	datasetFileNames,
+	datasetFileRoute,
+	frozenApiRoute,
+	frozenApiUrl,
+	routes,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getBudget,
+	getLens,
+	getPlan,
+	listDocuments,
+	readReleaseManifest,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds } from "../lib/view-helpers.ts";
@@ -24,13 +39,68 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, docList] = await Promise.all([getBudget(selected.area.ars), listDocuments(selected.area.ars)]);
+const [budget, docList, manifest] = await Promise.all([
+	getBudget(selected.area.ars),
+	listDocuments(selected.area.ars),
+	readReleaseManifest(),
+]);
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
 const dataTermNotes = buildTermNotes(
 	["haushaltsplan", ...collectRoleGlossaryIds(fiscalYears.map((fy) => fy.best.role))],
 	locale,
 );
+
+const RELEASE_FILE_ORDER = [
+	"amounts.csv",
+	"amounts.parquet",
+	"units.csv",
+	"documents.csv",
+	"datapackage.json",
+	"manifest.json",
+	"LICENSE.txt",
+];
+const releaseFiles: string[] = manifest
+	? [...new Set([...manifest.files.map((f) => f.path).filter((p) => !p.includes("/")), "manifest.json"])].sort(
+			(a, b) => {
+				const ia = RELEASE_FILE_ORDER.indexOf(a);
+				const ib = RELEASE_FILE_ORDER.indexOf(b);
+				if (ia !== -1 && ib !== -1) return ia - ib;
+				if (ia !== -1) return -1;
+				if (ib !== -1) return 1;
+				return a.localeCompare(b);
+			},
+		)
+	: [...datasetFileNames];
+
+const samplePlanYear = selected.plan_years[0];
+const samplePlan = samplePlanYear !== undefined ? await getPlan(selected.area.ars, samplePlanYear) : null;
+const sampleLens = samplePlan?.lenses[0] ?? "task";
+const sampleLensTree =
+	samplePlanYear !== undefined ? await getLens(selected.area.ars, samplePlanYear, sampleLens) : null;
+const sampleSlug = sampleLensTree?.nodes.find((n) => n.unit?.slug)?.unit?.slug ?? null;
+
+const apiEndpoints: { path: string; description: string }[] = [
+	{ path: "/v1/budget", description: t.pages.data.apiEndpointDescriptions.budgets },
+	{ path: `/v1/budget/${selected.area.ars}`, description: t.pages.data.apiEndpointDescriptions.budget },
+	{ path: `/v1/budget/${selected.area.ars}/documents`, description: t.pages.data.apiEndpointDescriptions.documents },
+];
+if (samplePlanYear !== undefined) {
+	apiEndpoints.push({
+		path: `/v1/budget/${selected.area.ars}/plans/${samplePlanYear}`,
+		description: t.pages.data.apiEndpointDescriptions.plan,
+	});
+	apiEndpoints.push({
+		path: `/v1/budget/${selected.area.ars}/plans/${samplePlanYear}/lenses/${sampleLens}`,
+		description: t.pages.data.apiEndpointDescriptions.lens,
+	});
+	if (sampleSlug) {
+		apiEndpoints.push({
+			path: `/v1/budget/${selected.area.ars}/plans/${samplePlanYear}/units/${sampleSlug}`,
+			description: t.pages.data.apiEndpointDescriptions.unit,
+		});
+	}
+}
 ---
 
 <Layout
@@ -58,6 +128,10 @@ const dataTermNotes = buildTermNotes(
 			<div>
 				<dt>{t.pages.data.releaseLicence}</dt>
 				<dd class="mono">{docList.release.licence}</dd>
+			</div>
+			<div>
+				<dt>{t.pages.data.releaseArs}</dt>
+				<dd class="mono" data-ars>{selected.area.ars}</dd>
 			</div>
 		</dl>
 	</section>
@@ -160,12 +234,16 @@ const dataTermNotes = buildTermNotes(
 		<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
 		<p class="downloads-intro">{fill(t.pages.data.downloadsIntro, { licence: docList.release.licence })}</p>
 		<ul class="dataset-list">
-			{datasetFileNames.map((fileName) => (
+			{releaseFiles.map((fileName) => (
 				<li class="dataset-item arbo-surface">
-					<a class="dataset-link mono" href={datasetFileRoute(docList.release.label, fileName)}>
+					<a class="dataset-link mono" href={datasetFileRoute(docList.release.label, fileName)} data-dataset-file-link>
 						{fileName}
 					</a>
-					<p class="dataset-desc">{fill(t.pages.data.datasetFiles[fileName], { licence: docList.release.licence })}</p>
+					<p class="dataset-desc">
+						{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+							licence: docList.release.licence,
+						})}
+					</p>
 				</li>
 			))}
 		</ul>
@@ -174,11 +252,14 @@ const dataTermNotes = buildTermNotes(
 	<section class="data-section" aria-labelledby="api-heading">
 		<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
 		<p>{t.pages.data.apiIntro}</p>
+		<p class="api-search-note" data-api-search-note>{t.pages.data.apiSearchNote}</p>
 		<dl class="api-list">
-			{t.pages.data.apiEndpoints.map((ep) => (
+			{apiEndpoints.map((ep) => (
 				<div class="api-item arbo-surface">
 					<dt>
-						<code>{ep.path}</code>
+						<a class="api-link" href={frozenApiRoute(docList.release.label, ep.path)} data-frozen-api-link>
+							<code>{frozenApiUrl(Astro.site, docList.release.label, ep.path)}</code>
+						</a>
 					</dt>
 					<dd>{ep.description}</dd>
 				</div>
@@ -330,12 +411,29 @@ const dataTermNotes = buildTermNotes(
 	font-size: 0.92rem;
 	font-weight: 600;
 	color: var(--blue);
+	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 	overflow-wrap: anywhere;
 }
 
-.dataset-link:hover {
+.dataset-link:hover,
+.api-link:hover {
 	color: var(--blue-hover);
+}
+
+.api-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+.api-search-note {
+	margin: 0;
+	color: var(--muted);
 }
 
 .dataset-desc {

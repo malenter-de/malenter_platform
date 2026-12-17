@@ -2,7 +2,7 @@
 // language catalogue must fill (en.ts): a missing key fails the type check.
 // Visitor-facing texts are German because the portal serves German pages (AGENTS.md).
 
-import type { DatasetFileName, GlossaryTermId } from "../i18n/routes.ts";
+import type { GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
 import { explainDe, explainMethodDe, type FigureMode } from "./explain-de.ts";
 
@@ -302,7 +302,10 @@ export const de = {
 		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
 		partialPlansNote:
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
-		apiLabel: "Antwort der Schnittstelle:",
+		heldBackOne: "Hinweis: Aus diesem Haushaltsplan ist 1 Tabelle zurückgehalten.",
+		heldBackMany: "Hinweis: Aus diesem Haushaltsplan sind {count} Tabellen zurückgehalten.",
+		heldBackLinkLabel: "Dokumentdetails auf der Datenseite ansehen",
+		apiLabel: "Eingefrorene Antwort:",
 	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
@@ -497,6 +500,7 @@ export const de = {
 			releaseLabel: "Release",
 			releaseDate: "Veröffentlicht am",
 			releaseLicence: "Datenlizenz",
+			releaseArs: "Amtlicher Regionalschlüssel (ARS)",
 			yearsHeading: "Haushaltsjahre im Überblick",
 			yearsCaption:
 				"Für jedes Haushaltsjahr nennt diese Tabelle den besten verfügbaren Wert und den Haushaltsplan, aus dem er gelesen wird.",
@@ -519,52 +523,43 @@ export const de = {
 			datasetFiles: {
 				"amounts.csv":
 					"Alle freigegebenen Beträge als flache Tabelle mit einer Zeile je abgedrucktem Betrag in ganzen Euro (Lizenz: {licence}).",
+				"amounts.parquet":
+					"Alle freigegebenen Beträge im spaltenorientierten Parquet-Format für die direkte Auswertung in Datenwerkzeugen (Lizenz: {licence}).",
 				"units.csv":
 					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
 				"documents.csv":
 					"Alle eingelesenen Originaldokumente mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
+				"datapackage.json":
+					"Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien (Lizenz: {licence}).",
 				"manifest.json":
 					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
-				"LICENSE.txt":
-					"Vollständiger Lizenztext ({licence}) für die Nutzung und Weitergabe der veröffentlichten Daten.",
-			} satisfies Record<DatasetFileName, string>,
+				"LICENSE.txt": "Lizenzhinweis ({licence}) mit Verweis auf den Lizenztext und der erbetenen Quellenangabe.",
+			} as Record<string, string>,
+			datasetFileFallback: "Datei dieser Veröffentlichung (Lizenz: {licence}).",
 			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
 			apiIntro:
-				"Jede eingefrorene Antwort der Schnittstelle ist ohne Abfrageparameter abrufbar und liefert unter diesem Pfad (als JSON-Datei mit angehängtem .json) dieselben Daten wie ein laufender Server:",
-			apiEndpoints: [
-				{
-					path: "/v1/budget",
-					description: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
-				},
-				{
-					path: "/v1/budget/{ars}",
-					description:
-						"Liefert alle freigegebenen Haushaltspläne einer Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
-				},
-				{
-					path: "/v1/budget/{ars}/documents",
-					description:
-						"Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}",
-					description:
-						"Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
-					description: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/units/{slug}",
-					description:
-						"Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
-				},
-			],
+				"Diese Dateien werden je Veröffentlichung eingefroren bereitgestellt; ein eigener API-Server läuft derzeit noch nicht. Jede Adresse liefert eine statische JSON-Datei derselben Struktur, wie sie eine laufende Schnittstelle ausgeben würde.",
+			apiSearchNote:
+				"Suche und Filterung folgen, sobald eine laufende Schnittstelle betrieben wird. Bis dahin enthält amounts.csv jeden freigegebenen Betrag dieser Veröffentlichung.",
+			apiEndpointDescriptions: {
+				budgets: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
+				budget:
+					"Liefert alle freigegebenen Haushaltspläne dieser Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
+				documents: "Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
+				plan: "Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
+				lens: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
+				unit: "Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
+			},
 		},
 		method: {
 			heading: "Methode",
 			lead: "Wie aus einem veröffentlichten Haushaltsplan-PDF geprüfte, nachvollziehbare Zahlen auf diesem Portal entstehen.",
+			heldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
+			heldBackIntro:
+				"Tabellen, deren Summen beim Einlesen nicht bestätigt werden können oder die eine bekannte Unstimmigkeit enthalten, werden über Einträge in corrections.toml zurückgehalten und erst nach Prüfung freigegeben. Stand dieser Veröffentlichung:",
+			heldBackPlanZero: "Haushaltsplan {planYear}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackPlanOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackPlanMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
 			sections: [
 				{
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",

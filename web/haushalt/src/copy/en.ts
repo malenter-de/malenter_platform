@@ -279,7 +279,10 @@ export const en: Copy = {
 		methodLinkLabel: "How these figures are read and checked",
 		partialPlansNote:
 			"Note: The totals shown for the whole budget are the sum of the released partial plans, not the printed overall budget.",
-		apiLabel: "API endpoint:",
+		heldBackOne: "Note: 1 table from this budget plan is held back.",
+		heldBackMany: "Note: {count} tables from this budget plan are held back.",
+		heldBackLinkLabel: "View document details on the data page",
+		apiLabel: "Frozen API answer:",
 	},
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",
@@ -447,6 +450,7 @@ export const en: Copy = {
 			releaseLabel: "Release",
 			releaseDate: "Released on",
 			releaseLicence: "Data licence",
+			releaseArs: "Municipality key (ARS)",
 			yearsHeading: "Fiscal years at a glance",
 			yearsCaption:
 				"For each fiscal year, this table names the best available figure and the budget plan it is read from.",
@@ -469,49 +473,43 @@ export const en: Copy = {
 			datasetFiles: {
 				"amounts.csv":
 					"Every released amount as a flat table with one row per printed figure in whole euros (licence: {licence}).",
+				"amounts.parquet":
+					"Every released amount in columnar Parquet format for direct analysis in data tools (licence: {licence}).",
 				"units.csv":
 					"Every budget unit in this release with its key, framework code, printed name and hierarchy (licence: {licence}).",
 				"documents.csv":
 					"Every official source document read, with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
+				"datapackage.json":
+					"Frictionless Data package descriptor with column types and links to the CSV files (licence: {licence}).",
 				"manifest.json":
 					"Machine-readable release metadata with timestamp, licence, file list and checksums (licence: {licence}).",
-				"LICENSE.txt":
-					"Full text of the data licence ({licence}) governing reuse and redistribution of the released files.",
-			},
+				"LICENSE.txt": "Licence notice ({licence}) with a link to the licence text and attribution guidance.",
+			} as Record<string, string>,
+			datasetFileFallback: "File included in this release (licence: {licence}).",
 			apiHeading: "Frozen read API addresses",
 			apiIntro:
-				"Each frozen API operation takes no query parameters and returns the same JSON response under this path (with .json appended for static files) as a running server:",
-			apiEndpoints: [
-				{
-					path: "/v1/budget",
-					description: "Lists every municipality in this release together with its released budget plan years.",
-				},
-				{
-					path: "/v1/budget/{ars}",
-					description:
-						"Returns every released budget plan of one municipality with its documents, overall totals and fiscal-year mapping.",
-				},
-				{
-					path: "/v1/budget/{ars}/documents",
-					description: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}",
-					description: "Returns a single budget plan with its columns, overall totals and available lenses.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
-					description: "Returns the full tree of one budget plan sorted by a lens (task or department).",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/units/{slug}",
-					description: "Returns one budget unit with both trails, child units and every line of its tables.",
-				},
-			],
+				"These files are frozen per release and no API server runs yet. Each address serves a static JSON file with the same structure a running interface would return.",
+			apiSearchNote:
+				"Searching and filtering come with a running interface; until then amounts.csv holds every released amount in this release.",
+			apiEndpointDescriptions: {
+				budgets: "Lists every municipality in this release together with its released budget plan years.",
+				budget:
+					"Returns every released budget plan of this municipality with its documents, overall totals and fiscal-year mapping.",
+				documents: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
+				plan: "Returns a single budget plan with its columns, overall totals and available lenses.",
+				lens: "Returns the full tree of one budget plan sorted by a lens (task or department).",
+				unit: "Returns one budget unit with both trails, child units and every line of its tables.",
+			},
 		},
 		method: {
 			heading: "Method",
 			lead: "How published municipal budget PDFs become verified, traceable figures on this portal.",
+			heldBackHeading: "Tables held back in this release",
+			heldBackIntro:
+				"Tables whose totals cannot be confirmed when reading or that carry a known discrepancy are held back via entries in corrections.toml until reviewed. Counts in this release:",
+			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
+			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
+			heldBackPlanMany: "Budget plan {planYear}: {count} tables held back ({tables} tables released).",
 			sections: [
 				{
 					heading: "Which figure a year shows – actual result before plan",

@@ -14,6 +14,9 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentsRoute,
+	frozenApiRoute,
+	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
 	routes,
@@ -567,8 +570,23 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					extraNote={!ctx.isActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined}
+					heldBackNote={detail.document.held_back > 0
+						? fill(detail.document.held_back === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
+								count: detail.document.held_back,
+							})
+						: undefined}
+					heldBackHref={detail.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
+					heldBackLinkLabel={detail.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
-					apiPath={`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`}
+					apiHref={frozenApiRoute(
+						detail.release.label,
+						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
+					)}
+					apiUrl={frozenApiUrl(
+						Astro.site,
+						detail.release.label,
+						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
+					)}
 				/>
 			</div>
 		</div>
