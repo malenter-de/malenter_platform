@@ -1,0 +1,184 @@
+// Validates every frozen API fixture file against spec/api/haushalt.openapi.yaml
+// using AJV (JSON Schema Draft 2020-12) and verifies tree summation invariants.
+
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+import YAML from "yaml";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
+const specPath = path.resolve(pkgRoot, "../../spec/api/haushalt.openapi.yaml");
+
+const OPENAPI_DOC_ID = "https://malenter.de/spec/haushalt.openapi.json";
+
+const ROUTE_SCHEMAS = [
+	{ pattern: /^v1\/budget\.json$/, schema: "BudgetList" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\.json$/, schema: "Budget" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/documents\.json$/, schema: "DocumentList" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\.json$/, schema: "Plan" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\/lenses\/(task|department)\.json$/, schema: "LensTree" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\/units\/[a-z0-9]+(-[a-z0-9]+)*\.json$/, schema: "UnitDetail" },
+];
+
+async function collectJsonFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const fullPath = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectJsonFiles(fullPath, baseDir)));
+		} else if (entry.isFile() && entry.name.endsWith(".json")) {
+			files.push(path.relative(baseDir, fullPath).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
+}
+
+async function buildValidator() {
+	const specText = await readFile(specPath, "utf8");
+	const spec = YAML.parse(specText);
+	const ajv = new Ajv2020({ allErrors: true, strict: true });
+	addFormats(ajv);
+	ajv.addKeyword("components");
+	ajv.addSchema({
+		$id: OPENAPI_DOC_ID,
+		components: { schemas: spec.components.schemas },
+	});
+	return (schemaName) => {
+		const validate = ajv.getSchema(`${OPENAPI_DOC_ID}#/components/schemas/${schemaName}`);
+		assert.ok(validate, `Expected OpenAPI schema "${schemaName}" to compile`);
+		return validate;
+	};
+}
+
+test("every fixture file matches its OpenAPI schema (draft 2020-12)", async () => {
+	const getValidator = await buildValidator();
+	const files = await collectJsonFiles(fixtureRoot);
+	assert.ok(files.length > 0, "Fixture directory must not be empty");
+
+	for (const relPath of files) {
+		const match = ROUTE_SCHEMAS.find((route) => route.pattern.test(relPath));
+		assert.ok(match, `Unexpected fixture file path without matching frozen OpenAPI route: ${relPath}`);
+		const payload = JSON.parse(await readFile(path.join(fixtureRoot, relPath), "utf8"));
+		const validate = getValidator(match.schema);
+		const valid = validate(payload);
+		assert.equal(
+			valid,
+			true,
+			`Schema validation failed for ${relPath} (${match.schema}): ${JSON.stringify(validate.errors, null, 2)}`,
+		);
+	}
+
+	// Confirm additionalProperties: false from the OpenAPI contract is enforced.
+	const budgetList = JSON.parse(await readFile(path.join(fixtureRoot, "v1/budget.json"), "utf8"));
+	const validateBudgetList = getValidator("BudgetList");
+	assert.equal(validateBudgetList({ ...budgetList, unexpected_extra_field: true }), false);
+});
+
+test("fixture meets structural requirements and every lens tree sums to its parents", async () => {
+	const budgetList = JSON.parse(await readFile(path.join(fixtureRoot, "v1/budget.json"), "utf8"));
+	assert.equal(budgetList.budgets.length, 1);
+	const { area, plan_years: planYears } = budgetList.budgets[0];
+	assert.equal(area.ars, "999990000000");
+	assert.equal(area.name, "Musterstadt");
+	assert.deepEqual(planYears, [2026]);
+
+	const budget = JSON.parse(await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}.json`), "utf8"));
+	const plan = JSON.parse(await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}/plans/2026.json`), "utf8"));
+	assert.deepEqual(plan.lenses, ["task", "department"]);
+
+	for (const lens of plan.lenses) {
+		const tree = JSON.parse(
+			await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}/plans/2026/lenses/${lens}.json`), "utf8"),
+		);
+		assert.ok(tree.nodes.length > 0);
+		assert.equal(tree.nodes[0].kind, "root");
+		assert.equal(tree.nodes[0].parent, null);
+
+		const byId = new Map();
+		const childrenByParent = new Map();
+		for (const node of tree.nodes) {
+			if (node.parent !== null) {
+				assert.ok(byId.has(node.parent), `${lens}: parent "${node.parent}" must appear before "${node.id}"`);
+				const siblings = childrenByParent.get(node.parent) ?? [];
+				siblings.push(node);
+				childrenByParent.set(node.parent, siblings);
+			}
+			byId.set(node.id, node);
+		}
+
+		// Every parent node's figures must equal the sum of its direct children's figures.
+		for (const [parentId, children] of childrenByParent.entries()) {
+			const parent = byId.get(parentId);
+			for (let colIdx = 0; colIdx < parent.figures.length; colIdx++) {
+				const expected = parent.figures[colIdx];
+				let incomeSum = 0;
+				let expensesSum = 0;
+				let resultSum = 0;
+				for (const child of children) {
+					const fig = child.figures[colIdx];
+					assert.equal(fig.fiscal_year, expected.fiscal_year);
+					assert.equal(fig.role, expected.role);
+					incomeSum += fig.income ?? 0;
+					expensesSum += fig.expenses ?? 0;
+					resultSum += fig.result ?? 0;
+				}
+				assert.equal(
+					expected.income,
+					incomeSum,
+					`${lens}: node "${parentId}" income mismatch for ${expected.fiscal_year}`,
+				);
+				assert.equal(
+					expected.expenses,
+					expensesSum,
+					`${lens}: node "${parentId}" expenses mismatch for ${expected.fiscal_year}`,
+				);
+				assert.equal(
+					expected.result,
+					resultSum,
+					`${lens}: node "${parentId}" result mismatch for ${expected.fiscal_year}`,
+				);
+				assert.equal(
+					expected.result,
+					expected.income - expected.expenses,
+					`${lens}: node "${parentId}" result != income - expenses for ${expected.fiscal_year}`,
+				);
+			}
+		}
+
+		assert.deepEqual(tree.nodes[0].figures, plan.totals, `${lens}: root figures must match plan.totals`);
+		assert.deepEqual(tree.nodes[0].figures, budget.plans[0].totals, `${lens}: root figures must match budget totals`);
+
+		if (lens === "task") {
+			const areas = tree.nodes.filter((n) => n.kind === "area");
+			const groups = tree.nodes.filter((n) => n.kind === "group");
+			const units = tree.nodes.filter((n) => n.kind === "unit");
+			const unassigned = tree.nodes.filter((n) => n.kind === "unassigned");
+			assert.ok(areas.length >= 2, "task lens must have at least 2 product areas");
+			assert.ok(groups.length >= 3, "task lens must have at least 3 product groups");
+			assert.ok(units.length >= 5, "task lens must have at least 5 units");
+			assert.equal(unassigned.length, 1, "task lens must have an unassigned node");
+
+			let unitWithBothTables = 0;
+			for (const unitNode of units) {
+				assert.ok(unitNode.unit, `unit node "${unitNode.id}" must carry unit metadata`);
+				const detail = JSON.parse(
+					await readFile(
+						path.join(fixtureRoot, `v1/budget/${area.ars}/plans/2026/units/${unitNode.unit.slug}.json`),
+						"utf8",
+					),
+				);
+				const statements = new Set(detail.tables.map((t) => t.statement));
+				if (statements.has("result") && statements.has("financial")) {
+					unitWithBothTables += 1;
+				}
+			}
+			assert.ok(unitWithBothTables >= 1, "at least one unit must carry both result and financial tables");
+		}
+	}
+});
