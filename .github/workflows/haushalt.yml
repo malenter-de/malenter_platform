@@ -93,6 +93,11 @@ jobs:
           # names their release, so a link to them never changes meaning.
           mkdir -p "web/haushalt/dist/daten/$LABEL"
           find "$RUNNER_TEMP/release" -maxdepth 1 -type f -exec cp {} "web/haushalt/dist/daten/$LABEL/" \;
+          # The frozen answers of the read API go out with them, as files
+          # under the paths of their addresses: until a server answers, a
+          # reader fetches /daten/<label>/api/v1/... as it stands.
+          cp -r "$RUNNER_TEMP/release/api" "web/haushalt/dist/daten/$LABEL/api"
+          test -f "web/haushalt/dist/daten/$LABEL/api/v1/budget.json"
           test -f web/haushalt/dist/index.html
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
       - name: Upload dist/
@@ -139,7 +144,11 @@ jobs:
             exit 1
           fi
           cd web/haushalt
-          ftp "mirror --reverse --delete --ignore-time --parallel=8 --verbose dist/ ./"
+          # The pages are mirrored: what dist/ no longer has is deleted.
+          # daten/ is left out of that and only added to, so the files of an
+          # earlier release stay at the address that names them.
+          ftp "mirror --reverse --delete --ignore-time --parallel=8 --verbose --exclude ^daten/ dist/ ./"
+          ftp "mirror --reverse --ignore-time --parallel=8 --verbose dist/daten/ ./daten/"
       # The upload is not the end: does the address serve this build, by
       # https, with this release's label on the page?
       - name: Smoke test
@@ -149,3 +158,5 @@ jobs:
           page="$(curl -fsS --max-time 30 https://haushalt.malenter.de/)"
           grep -q "$LABEL" <<<"$page"
           curl -fsS --max-time 30 -o /dev/null "https://haushalt.malenter.de/daten/$LABEL/manifest.json"
+          answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/$LABEL/api/v1/budget.json")"
+          grep -q "$LABEL" <<<"$answer"
