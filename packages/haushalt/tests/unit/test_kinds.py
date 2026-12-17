@@ -1003,3 +1003,117 @@ def test_attach_kinds_is_pure_and_does_not_mutate_input_nodes() -> None:
     assert [n["id"] for n in result] == ["root", "produktbudget-11110"]
     assert result[0]["kinds"] == result[1]["kinds"]
     assert [k["amounts"] for k in result[1]["kinds"]] == [[100], [40]]
+
+
+def test_get_lens_uses_first_result_table_and_container_own_table(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    def _single_col_table(
+        slug: str,
+        part: int,
+        inc: int,
+        exp: int,
+        *,
+        inc_label: str = "Steuern und aehnliche Abgaben",
+        exp_label: str = "Personalaufwendungen",
+    ) -> list[AmountRow]:
+        return [
+            _make_amount(
+                unit_slug=slug, part=part, position=1, row_no=1, label=inc_label, amount_eur=inc
+            ),
+            _make_amount(
+                unit_slug=slug,
+                part=part,
+                position=2,
+                row_no=10,
+                is_total=True,
+                label="Summe der Ertraege",
+                amount_eur=inc,
+            ),
+            _make_amount(
+                unit_slug=slug, part=part, position=3, row_no=11, label=exp_label, amount_eur=exp
+            ),
+            _make_amount(
+                unit_slug=slug,
+                part=part,
+                position=4,
+                row_no=18,
+                is_total=True,
+                label="Summe der Aufwendungen",
+                amount_eur=exp,
+            ),
+            _make_amount(
+                unit_slug=slug,
+                part=part,
+                position=5,
+                row_no=26,
+                is_total=True,
+                label="Jahresergebnis",
+                amount_eur=inc - exp,
+            ),
+        ]
+
+    ars = sample_release.release.ars
+    baseline_root = next(
+        n for n in get_lens(sample_release, ars, 2026, "department")["nodes"] if n["id"] == "root"
+    )
+    baseline_2026_inc = baseline_root["kinds"][0]["amounts"][2]
+    baseline_2026_exp = baseline_root["kinds"][1]["amounts"][2]
+
+    extra_units = (
+        UnitRow(2026, "budgetgruppe-700", "Budgetgruppe", "700", None, "Container", None),
+        UnitRow(
+            2026,
+            "produktbudget-70001",
+            "Produktbudget",
+            "70001",
+            "1.1.1.70",
+            "Kind",
+            "budgetgruppe-700",
+        ),
+    )
+    extra_amounts = (
+        # Container's own table deliberately differs from its child's table.
+        *_single_col_table("budgetgruppe-700", 1, 1000, 400),
+        # Child's first result table (part=1) vs a different detailed second table (part=2).
+        *_single_col_table("produktbudget-70001", 1, 10, 4),
+        *_single_col_table(
+            "produktbudget-70001",
+            2,
+            77,
+            33,
+            inc_label="Part 2 Steuern",
+            exp_label="Part 2 Personal",
+        ),
+    )
+    extended = replace(
+        sample_release,
+        units=(*sample_release.units, *extra_units),
+        amounts=(*sample_release.amounts, *extra_amounts),
+    )
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    dept_tree = get_lens(extended, ars, 2026, "department")
+    task_tree = get_lens(extended, ars, 2026, "task")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", dept_tree)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", task_tree)
+    _assert_kinds_identity(dept_tree["nodes"], extended, 2026)
+    _assert_kinds_identity(task_tree["nodes"], extended, 2026)
+
+    dept_by_id = {n["id"]: n for n in dept_tree["nodes"]}
+    task_by_id = {n["id"]: n for n in task_tree["nodes"]}
+
+    # Container with its own table carries its own table's kinds, not its child's.
+    assert [k["amounts"] for k in dept_by_id["budgetgruppe-700"]["kinds"]] == [[1000], [400]]
+    # Child carries part 1 (not part 2) in both lenses.
+    assert [k["amounts"] for k in dept_by_id["produktbudget-70001"]["kinds"]] == [[10], [4]]
+    assert [k["label"] for k in dept_by_id["produktbudget-70001"]["kinds"]] == [
+        "Steuern und aehnliche Abgaben",
+        "Personalaufwendungen",
+    ]
+    assert task_by_id["produktbudget-70001"]["kinds"] == dept_by_id["produktbudget-70001"]["kinds"]
+    # Root sums the child leaf (+10 / +4), not the container (+1000 / +400).
+    assert dept_by_id["root"]["kinds"] == task_by_id["root"]["kinds"]
+    assert dept_by_id["root"]["kinds"][0]["amounts"][2] == baseline_2026_inc + 10
+    assert dept_by_id["root"]["kinds"][1]["amounts"][2] == baseline_2026_exp + 4
