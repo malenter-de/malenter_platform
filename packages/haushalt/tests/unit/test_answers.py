@@ -935,3 +935,31 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
     assert len(amount_queries) == 1
     assert "plan_year = %s" in amount_queries[0][0]
     assert 2026 in amount_queries[0][1]
+
+
+def test_answers_do_not_share_mutable_state_between_calls(
+    sample_release: PublishedRelease,
+) -> None:
+    """Mutating a returned answer dict must never affect subsequent calls on the same release."""
+    import copy
+
+    ars = sample_release.release.ars
+    plan_before = copy.deepcopy(get_plan(sample_release, ars, 2026))
+    dept_before = copy.deepcopy(get_lens(sample_release, ars, 2026, "department"))
+    task_before = copy.deepcopy(get_lens(sample_release, ars, 2026, "task"))
+    budget_before = copy.deepcopy(get_budget(sample_release, ars))
+
+    plan_mutated = get_plan(sample_release, ars, 2026)
+    plan_mutated["totals"][0]["expenses"] = 999_999
+    plan_mutated["totals"][0]["injected"] = True
+
+    dept_mutated = get_lens(sample_release, ars, 2026, "department")
+    sonder = next(node for node in dept_mutated["nodes"] if node["id"] == "sonderbudget-900")
+    for fig in sonder["figures"]:
+        if fig["fiscal_year"] == 2026:
+            fig["expenses"] = 999_999
+
+    assert get_plan(sample_release, ars, 2026) == plan_before
+    assert get_lens(sample_release, ars, 2026, "department") == dept_before
+    assert get_lens(sample_release, ars, 2026, "task") == task_before
+    assert get_budget(sample_release, ars) == budget_before
