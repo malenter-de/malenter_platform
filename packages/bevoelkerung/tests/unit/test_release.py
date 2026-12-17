@@ -189,8 +189,13 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
     for name in expected_files:
         assert (release_dir / name).read_bytes() == (release_dir_2 / name).read_bytes()
 
-    # LICENSE.txt names publisher, source title, licence and project.
+    # LICENSE.txt names publisher, source title, licence and project in line 1 of the credit block.
     lic = (release_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    expected_credit_line = (
+        f"1. Source of the figures: {SAMPLE_SOURCE.publisher}, {SAMPLE_SOURCE.title} "
+        f"({SAMPLE_SOURCE.address}, {SAMPLE_SOURCE.licence})."
+    )
+    assert expected_credit_line in lic.splitlines()
     assert "DL-DE-BY-2.0" in lic
     assert DL_DE_BY_2_0_URL in lic
     assert SAMPLE_SOURCE.publisher in lic

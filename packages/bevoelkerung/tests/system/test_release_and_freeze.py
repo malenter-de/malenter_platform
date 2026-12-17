@@ -12,7 +12,7 @@ import hashlib
 import json
 import subprocess
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -179,8 +179,11 @@ def _verify_release_folder(
             assert field["unit"] == spec_col["unit"]
 
     lic = (release_dir / "LICENSE.txt").read_text(encoding="utf-8")
-    assert expected_source.publisher in lic
-    assert expected_source.title in lic
+    expected_credit_line = (
+        f"1. Source of the figures: {expected_source.publisher}, {expected_source.title} "
+        f"({expected_source.address}, {expected_source.licence})."
+    )
+    assert expected_credit_line in lic.splitlines()
     assert "DL-DE-BY-2.0" in lic
     assert DL_DE_BY_2_0_URL in lic
 
@@ -317,6 +320,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
     with psycopg.connect(database_url) as conn:
         assert conn.execute("SELECT count(*) FROM core.release").fetchone() == (0,)
         assert conn.execute("SELECT count(*) FROM published.release").fetchone() == (0,)
+        assert conn.execute("SELECT count(*) FROM published.source").fetchone() == (0,)
         assert conn.execute(
             "SELECT count(*) FROM published.bevoelkerung_population"
         ).fetchone() == (0,)
@@ -417,8 +421,10 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         ),
     ]
 
-    # 4. Release #1 under SET ROLE malenter_release (verify role cannot write bevoelkerung.*).
-    ts_1 = datetime(2026, 12, 17, 11, 0, tzinfo=UTC)
+    # 4. Release #1 under SET ROLE malenter_release (stamped 2 days before wall clock so
+    # Release #2 via CLI is always strictly newer regardless of host clock — L4).
+    ts_1 = datetime.now(UTC) - timedelta(days=2)
+    expected_rel_1_label = f"{ts_1.date().isoformat()}.1"
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_release")
         conn.commit()
@@ -434,14 +440,14 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             released_at=ts_1,
         )
 
-    assert rel_1.label == "2026-12-17.1"
+    assert rel_1.label == expected_rel_1_label
     assert rel_1.rows == 2
     assert rel_1.first_date == date(2021, 12, 31)
     assert rel_1.last_date == date(2025, 12, 31)
-    assert rel_1.out_dir == releases_out / "bevoelkerung" / "2026-12-17.1"
+    assert rel_1.out_dir == releases_out / "bevoelkerung" / expected_rel_1_label
     _verify_release_folder(
         rel_1.out_dir,
-        expected_label="2026-12-17.1",
+        expected_label=expected_rel_1_label,
         expected_rows=expected_rel_1_rows,
         expected_source=expected_source,
     )
