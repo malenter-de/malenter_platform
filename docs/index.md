@@ -5,7 +5,9 @@
 - [ARCHITECTURE.md](../ARCHITECTURE.md): how the platform is built
 - Ideas, one per part:
   [the open data portals](ideas/open-data-portals.md),
+  [the budget portal](ideas/haushalt-portal.md),
   [the calendar](ideas/calendar.md)
+- [spec/](../spec/README.md): the contracts between the components
 - Research: [the budget PDFs, December 2026](research/budget-2026-12.md),
   [budget data model and presentation](research/budget-data-model-2026-12.md),
   [open sources for Malente and its villages](research/sources-2026-12.md)

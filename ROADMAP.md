@@ -1,8 +1,8 @@
 # Malenter — Roadmap
 
-> **Status:** 2026-12-16. The landing page is online but hidden from
-> search engines and AI crawlers until launch; nothing behind it is
-> built.
+> **Status:** 2026-12-17. The landing page is online but hidden from
+> search engines and AI crawlers until launch. Behind it the open budget
+> is being built; its steps are below.
 
 ## The parts
 
@@ -12,7 +12,7 @@ Each part is an application with a subdomain of its own
 | Part | Subdomain | Idea | Status |
 |---|---|---|---|
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online, prelaunch |
-| Open budget | `haushalt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | Next: built first |
+| Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below |
 | Council meetings and minutes | to be named | the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea |
 | Calendar | to be named | [calendar.md](docs/ideas/calendar.md) | Idea |
 | Election results | `wahlen.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
@@ -22,9 +22,94 @@ Each part is an application with a subdomain of its own
 
 ## Order
 
-**The open budget comes first** (Kyell, 2026-12-16). Its next steps are
-at the end of the [PDF analysis](docs/research/budget-2026-12.md).
-Participation is deferred.
+**The open budget comes first** (Kyell, 2026-12-16). Participation is
+deferred.
+
+## The open budget
+
+Two strands run side by side from the first day (Kyell, 2026-12-17):
+the platform, from database to portal, and the data, until every year
+is usable. The platform is built on the one plan that is whole today,
+so it can go online before the data strand is done.
+
+**Where the data stands** *(measured 2026-12-17 on the parser's
+output)*:
+
+| | Plan 2026 | Plans 2021, 2023 to 2025 | Plans 2020, 2022 |
+|---|---|---|---|
+| Every table read, every printed total holds | yes | yes, but one table each in 2021 and 2023, where the source misnumbers a row | not read: layouts of their own |
+| The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
+| The departments add up to the printed overall plan | not checked: the overall plans are not read yet | not checked | |
+| Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
+
+So a number of the plan 2026 can be shown today; a series across the
+years cannot, until the steps of the data strand are done.
+
+### Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| **1** | **The plan 2026 online** at `haushalt.malenter.de`, hidden from search engines like the landing page | A resident can open the portal, go from the whole budget down to a product, see each number's page in the official document, and download the data |
+| **2** | **Every year usable** | Every plan from 2020 on passes three checks (totals in a table, tables up to the overall plan, units linked to the year before), and the portal shows plan and actual across the years |
+| **3** | **Open to programs and agents** | The read API and the MCP server answer in public ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it runs": with the home server) |
+| **4** | **Explained** | Every product area has a text in plain language, written and reviewed by people |
+
+### The platform strand: work packages
+
+Built by `workpack`, one package per row, each against a contract in
+[`spec/`](spec/README.md) so that packages without a common file run at
+the same time. Profile `deep` where a defect could open a way into a
+machine or leak a credential; otherwise the default, `light` for
+wording and tests.
+
+| Package | Builds | Needs | Profile | Done when |
+|---|---|---|---|---|
+| `hh-db` | The compose file with Postgres and PostGIS, reachable from the host only; configuration; the migration history for `spec/tables/`; the roles | | deep | A fresh database migrates, matches every declaration, and the API's role can read `published` and nothing else |
+| `hh-load` | The loader: a reading of `budget_pdf` into `haushalt.*` as a new version | `hh-db` | default | Loading the plan 2026 twice leaves two versions and one current one; every amount of the reader is in the database |
+| `hh-release` | The release: `published.*`, the data files, the manifest | `hh-load` | default | A release folder matches `spec/release/haushalt/`, and a second release leaves the first untouched |
+| `hh-api` | The read API over `published`, its frozen answers in the release folder | `hh-release`, the API contract | default | Code and OpenAPI document agree; every address the portal uses is in the frozen set |
+| `hh-web-base` | The portal's frame: layout and tokens from `arbo_design`, the data module generated from the OpenAPI document, navigation, legal pages | the API contract | default | The frame builds from a fixture of frozen answers and passes the accessibility checks |
+| `hh-web-views` | The views of [haushalt-portal.md](docs/ideas/haushalt-portal.md): start page, drill-down, unit page, downloads, method | `hh-web-base` | default | Each view is built from the fixture and tested in a browser |
+| `hh-deploy` | The workflow: build from a release, upload to All-Inkl, smoke test | `hh-web-base` | deep | A run started by hand puts the portal online and verifies it; no secret is readable by a pull request |
+| `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
+| `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
+
+In the directing session, not a package, because they are decisions:
+the API contract (the OpenAPI document, written before `hh-api` and
+`hh-web-base` start), the portal's concept, and bringing each package
+home.
+
+### The data strand
+
+Worked in a session with the documents open, because each step starts
+as a question about what the plans print:
+
+1. **Close the structure of 2021 and 2023 to 2025:** tell repeated
+   tables from distinct ones, attribute every table to its unit, and add
+   the check that children add up to their parent.
+2. **Read the overall plans** (Gesamtergebnisplan, Gesamtfinanzplan) and
+   check every plan's departments against them.
+3. **Link the years:** the product framework's code as the key, and a
+   reviewed list in the instance's configuration for what was
+   reorganised.
+4. **Corrections of the source:** a reviewed file in the instance's
+   configuration for what the document itself gets wrong (row 39
+   printed as 38), applied visibly, never silently.
+5. **Adapters for the plans 2022 and 2020,** which also bring the
+   actual results of 2020 and 2018.
+6. **The annual accounts 2019 to 2025:** the actual totals, and the
+   balance sheet with the debt.
+7. **Residents per year** from the official statistics, as a source of
+   its own, for figures per resident.
+
+### By hand (Kyell)
+
+- The subdomain `haushalt.malenter.de` at All-Inkl with an FTP user of
+  its own, and its three secrets in the GitHub repository.
+- The check of the source before the first release: licence, terms of
+  use, database right ([ARCHITECTURE.md](ARCHITECTURE.md), "Release").
+- The privacy statement of the subdomain (the landing page's
+  `AGENTS.md`, "The platform").
 
 ## Before the public launch
 

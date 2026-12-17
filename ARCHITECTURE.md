@@ -22,8 +22,9 @@ Inside this repository, a uv workspace under `packages/`:
 
 | Package | Holds |
 |---|---|
-| `malenter` | The core: the `core` schema and the column declarations, the loader, versions, snapshots, the job table |
-| one per application (`haushalt`, `rat`, `termine`, `wahlen`, `umwelt`) | Its domain schema, its API routes, its review views; added when the application is built |
+| `malenter` | The core: configuration, the database's one migration history (every schema, so the shared database has one owner), versions, the release, the job table |
+| one per application (`haushalt`, `rat`, `termine`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its API routes, its review views; added when the application is built |
+| one per kind of document (`budget_pdf`) | A reader: documents in, tables out; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
 Sources are directories `sources/<id>/` (see "Sources as plugins").
@@ -134,6 +135,50 @@ Postgres + PostGIS        internal only: one schema per domain + `core`
   ▼
 frontends in web/, one per subdomain
 ```
+
+## Components and their contracts
+
+Every application is a chain of components, and each talks to the next
+only through a contract written down in [`spec/`](spec/README.md). The
+chain runs one way; nothing reaches back or around.
+
+| Component | Does | Its contract to the next |
+|---|---|---|
+| **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into tables and checks them | Its documented output: tables, lines and amounts with their page |
+| **Loader** (in the application package) | Writes a reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
+| **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next | The same tables, with the result of each check beside the data |
+| **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
+| **Read API** (in the application package) | Answers from `published` and nothing else | The application's OpenAPI document, committed and checked against the code |
+| **MCP server** | Serves agents | A client of the read API |
+| **Portal** (`web/<subdomain>/`) | Shows it to residents | A client of the read API |
+
+What makes a component replaceable on its own:
+
+- **A component knows its contract, not its neighbour.** The portal
+  never reads the database, a CSV file or Python; the API never reads
+  an internal schema, and its database role could not. A reader for a
+  new layout, a database behind the same `published` tables, an API in
+  another language, a portal in another framework: each change stops
+  at the contract.
+- **Each contract is tested from both sides:** the migrations against
+  the table declarations, the API against its OpenAPI document, the
+  portal against types generated from that document.
+- **The read API is delivered twice, from one piece of code:** running,
+  for agents and programs, and frozen, as one JSON file per address in
+  the release folder (`api/`). The portal is built from the frozen
+  answers today and may ask the running API tomorrow; one module of the
+  portal knows which, and no page or chart does. So every address a
+  page needs is a plain path without parameters: a finite list that can
+  be written out. Filtering and paging exist only in the running API.
+- **The portal's own layers are separate too:** the data module (the
+  generated client), the chart and navigation components (Svelte, no
+  knowledge of Astro), and the pages. Moving from a static Astro site
+  to a SvelteKit application replaces the pages and keeps the other
+  two.
+- **Nothing in a component names a municipality.** What differs
+  between municipalities is data: the instance's configuration, the
+  state's product framework and chart of accounts as code lists, the
+  explanatory texts.
 
 ## The data store
 

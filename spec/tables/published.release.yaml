@@ -1,0 +1,32 @@
+table: published.release
+description: >-
+  The releases the API can answer from, copied from `core.release` when a
+  release is written, so that the API reads `published` and nothing else.
+primary_key: [release_id]
+unique: [[dataset_id, label]]
+columns:
+  - name: release_id
+    type: integer
+    description: "The release's key, as in `core.release.id`."
+  - name: dataset_id
+    type: text
+    description: "The dataset released (`haushalt`)."
+  - name: label
+    type: text
+    description: "The release's name in paths and addresses, `2026-12-17.1`."
+  - name: released_at
+    type: timestamptz
+    description: When it was released.
+  - name: licence
+    type: text
+    description: SPDX id of the licence the data is released under.
+  - name: ars
+    type: char(12)
+    description: The regional key of the municipality the release is about.
+  - name: area_name
+    type: text
+    description: That municipality's official name.
+  - name: note
+    type: text
+    nullable: true
+    description: What changed against the release before.
