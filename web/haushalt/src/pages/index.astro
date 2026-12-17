@@ -7,7 +7,13 @@
 import BarRow from "../components/BarRow.svelte";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
-import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
+import {
+	formatEuroExact,
+	formatEuroShort,
+	formatShare,
+	formatSignedChange,
+	formatSignedChangeExact,
+} from "../lib/format.ts";
 
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
@@ -59,7 +65,7 @@ const resultLabel =
 			? "geplantes Defizit"
 			: "geplant ausgeglichen";
 
-const description = `Offener Haushalt ${budget.area.name}: geplante Erträge, geplante Aufwendungen (${formatEuroShort(totalExpenses)}) und Aufgabenbereiche für ${planYear}.`;
+const description = `Offener Haushalt ${budget.area.name}: geplante Erträge, geplante Aufwendungen (${formatEuroShort(totalExpenses, "de")}) und Aufgabenbereiche für ${planYear}.`;
 ---
 
 <Layout description={description} municipality={budget.area.name} release={budget.release} currentPath="/" bleed={true}>
@@ -72,9 +78,9 @@ const description = `Offener Haushalt ${budget.area.name}: geplante Erträge, ge
 			<h1 class="display-xl">Wofür gibt {budget.area.name} {planYear} Geld aus?</h1>
 			<p class="lead">
 				Im Haushaltsjahr {planYear} plant {budget.area.name} laufende Ausgaben (geplante Aufwendungen) von
-				<strong class="tnum" title={formatEuroExact(totalExpenses)}>
-					<span aria-hidden="true">{formatEuroShort(totalExpenses)}</span>
-					<span class="sr-only">{formatEuroExact(totalExpenses)}</span>
+				<strong class="tnum" title={formatEuroExact(totalExpenses, "de")}>
+					<span aria-hidden="true">{formatEuroShort(totalExpenses, "de")}</span>
+					<span class="sr-only">{formatEuroExact(totalExpenses, "de")}</span>
 				</strong>
 				für die Aufgaben der Gemeinde und die Bürgerinnen und Bürger.
 			</p>
@@ -91,30 +97,30 @@ const description = `Offener Haushalt ${budget.area.name}: geplante Erträge, ge
 			<dl class="summary-grid">
 				<div class="summary-card arbo-surface">
 					<dt>Geplante Erträge ({planYear})</dt>
-					<dd class="summary-value tnum" title={formatEuroExact(planFigures.income)}>
-						<span aria-hidden="true">{formatEuroShort(planFigures.income)}</span>
-						<span class="sr-only">{formatEuroExact(planFigures.income)}</span>
+					<dd class="summary-value tnum" title={formatEuroExact(planFigures.income, "de")}>
+						<span aria-hidden="true">{formatEuroShort(planFigures.income, "de")}</span>
+						<span class="sr-only">{formatEuroExact(planFigures.income, "de")}</span>
 					</dd>
-					<dd class="summary-exact mono" aria-hidden="true">{formatEuroExact(planFigures.income)}</dd>
+					<dd class="summary-exact mono" aria-hidden="true">{formatEuroExact(planFigures.income, "de")}</dd>
 				</div>
 
 				<div class="summary-card arbo-surface">
 					<dt>Geplante Aufwendungen ({planYear})</dt>
-					<dd class="summary-value tnum" title={formatEuroExact(planFigures.expenses)}>
-						<span aria-hidden="true">{formatEuroShort(planFigures.expenses)}</span>
-						<span class="sr-only">{formatEuroExact(planFigures.expenses)}</span>
+					<dd class="summary-value tnum" title={formatEuroExact(planFigures.expenses, "de")}>
+						<span aria-hidden="true">{formatEuroShort(planFigures.expenses, "de")}</span>
+						<span class="sr-only">{formatEuroExact(planFigures.expenses, "de")}</span>
 					</dd>
-					<dd class="summary-exact mono" aria-hidden="true">{formatEuroExact(planFigures.expenses)}</dd>
+					<dd class="summary-exact mono" aria-hidden="true">{formatEuroExact(planFigures.expenses, "de")}</dd>
 				</div>
 
 				<div class="summary-card arbo-surface">
 					<dt>Geplantes Ergebnis ({planYear})</dt>
-					<dd class="summary-value tnum" title={formatSignedChangeExact(planFigures.result)}>
-						<span aria-hidden="true">{formatSignedChange(planFigures.result)}</span>
-						<span class="sr-only">{formatSignedChangeExact(planFigures.result)}</span>
+					<dd class="summary-value tnum" title={formatSignedChangeExact(planFigures.result, "de")}>
+						<span aria-hidden="true">{formatSignedChange(planFigures.result, "de")}</span>
+						<span class="sr-only">{formatSignedChangeExact(planFigures.result, "de")}</span>
 					</dd>
 					<dd class="summary-exact">
-						<span class="mono" aria-hidden="true">{formatSignedChangeExact(planFigures.result)} · </span>
+						<span class="mono" aria-hidden="true">{formatSignedChangeExact(planFigures.result, "de")} · </span>
 						{resultLabel}
 					</dd>
 				</div>
@@ -132,7 +138,13 @@ const description = `Offener Haushalt ${budget.area.name}: geplante Erträge, ge
 			<ol class="ranked-list">
 				{rankedAreas.map((area) => (
 					<li>
-						<BarRow label={area.label} amount={area.expenses} share={area.share} />
+						<BarRow
+							label={area.label}
+							amountShort={formatEuroShort(area.expenses, "de")}
+							amountExact={formatEuroExact(area.expenses, "de")}
+							shareLabel={formatShare(area.share, "de")}
+							share={area.share}
+						/>
 					</li>
 				))}
 			</ol>

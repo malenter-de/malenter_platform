@@ -26,7 +26,7 @@ const { title, description, municipality, release, currentPath, bleed = false } 
 
 const portalName = "Offener Haushalt";
 const fullTitle = title ? `${title} – ${portalName} ${municipality}` : `${portalName} – ${municipality}`;
-const releaseDate = formatDate(release.released_at);
+const releaseDate = formatDate(release.released_at, "de");
 
 const navItems = [
 	{ href: "/", label: "Start" },
