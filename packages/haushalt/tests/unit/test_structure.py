@@ -1,0 +1,377 @@
+"""Unit tests for ``haushalt.structure`` on small hand-made budget plans."""
+
+from __future__ import annotations
+
+import pytest
+
+from haushalt.instance import CorrectionsError, HoldBack
+from haushalt.structure import (
+    ColumnKey,
+    PlanUnit,
+    ResultTotals,
+    TableRef,
+    build_plan_tree,
+    check_structure,
+    derive_framework_code,
+    match_hold_backs,
+    plan_totals,
+)
+
+pytestmark = pytest.mark.unit
+
+COL_ACTUAL = ColumnKey("result", 2024)
+COL_PREV = ColumnKey("plan", 2025)
+COL_PLAN = ColumnKey("plan", 2026)
+COL_NEXT = ColumnKey("plan", 2027)
+
+
+def _figs(
+    income: int,
+    expenses: int,
+    *,
+    col: ColumnKey = COL_PLAN,
+) -> dict[ColumnKey, ResultTotals]:
+    return {col: ResultTotals(income=income, expenses=expenses, result=income - expenses)}
+
+
+def test_printed_parents_take_precedence_and_build_multi_level_chain() -> None:
+    units = [
+        PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None, _figs(300, 200)),
+        PlanUnit("amt-12", "Sachgebietsbudget", "12", None, "Hauptamt", None, None),
+        PlanUnit(
+            "gruppe-1201",
+            "Budgetgruppe",
+            "1201",
+            None,
+            "Steuerung",
+            printed_parent_slug="amt-12",
+            result_figures=_figs(300, 200),
+        ),
+        # Even though key "120101" starts with "12", printed parent is "gruppe-1201".
+        PlanUnit(
+            "produkt-120101",
+            "Produktbudget",
+            "120101",
+            "1.1.1.20",
+            "Personal",
+            printed_parent_slug="gruppe-1201",
+            result_figures=_figs(100, 80),
+        ),
+        # Printed parent overrides an unrelated key prefix ("12").
+        PlanUnit(
+            "produkt-129999",
+            "Produktbudget",
+            "129999",
+            None,
+            "IT",
+            printed_parent_slug="gruppe-1201",
+            result_figures=_figs(200, 120),
+        ),
+    ]
+
+    tree = build_plan_tree(units)
+    assert tree.root_slug == "gesamtbudget"
+    assert tree.parent == {
+        "gesamtbudget": None,
+        "amt-12": "gesamtbudget",
+        "gruppe-1201": "amt-12",
+        "produkt-120101": "gruppe-1201",
+        "produkt-129999": "gruppe-1201",
+    }
+    assert tree.leaves == ("produkt-120101", "produkt-129999")
+    assert tree.has_figures == frozenset(tree.units)
+    assert check_structure(tree, 2026) == ()
+    assert plan_totals(tree) == {COL_PLAN: ResultTotals(income=300, expenses=200, result=100)}
+
+
+def test_key_prefixes_choose_longest_proper_unparented_prefix() -> None:
+    units = [
+        PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None, _figs(500, 350)),
+        PlanUnit("dept-12", "Sachbereich", "12", None, "Amt 12", None, _figs(400, 300)),
+        PlanUnit("group-1201", "Budgetgruppe", "1201", None, "Gruppe 1201", None, _figs(400, 300)),
+        PlanUnit("prod-120101", "Produkt", "120101", None, "P1", None, _figs(150, 100)),
+        PlanUnit("prod-120102", "Produkt", "120102", None, "P2", None, _figs(250, 200)),
+        # Unit WITH a printed parent whose key is "551": must NOT be picked as prefix parent
+        # for an unparented unit "55101".
+        PlanUnit("other-parent", "Sachbereich", "99", None, "Amt 99", None, None),
+        PlanUnit(
+            "printed-551",
+            "Produktgruppe",
+            "551",
+            None,
+            "Gruen",
+            printed_parent_slug="other-parent",
+            result_figures=_figs(40, 20),
+        ),
+        PlanUnit("unparented-55101", "Produkt", "55101", None, "Park", None, _figs(60, 30)),
+    ]
+
+    tree = build_plan_tree(units)
+    assert tree.parent["dept-12"] == "gesamtbudget"
+    assert tree.parent["group-1201"] == "dept-12"
+    assert tree.parent["prod-120101"] == "group-1201"
+    assert tree.parent["prod-120102"] == "group-1201"
+    assert tree.parent["printed-551"] == "other-parent"
+    # "printed-551" has a printed parent, so "unparented-55101" skips it and attaches to root.
+    assert tree.parent["unparented-55101"] == "gesamtbudget"
+    assert tree.leaves == ("prod-120101", "prod-120102", "printed-551", "unparented-55101")
+    assert check_structure(tree, 2026) == ()
+    assert plan_totals(tree) == {COL_PLAN: ResultTotals(income=500, expenses=350, result=150)}
+
+
+def test_custom_root_levels_and_plan_without_root() -> None:
+    units = [
+        PlanUnit("kern", "Kernhaushalt", None, None, "Kern", None, _figs(200, 150)),
+        PlanUnit("pg-111", "Produktgruppe", "111", None, "A", None, _figs(120, 90)),
+        PlanUnit("pg-222", "Produktgruppe", "222", None, "B", None, _figs(80, 60)),
+    ]
+
+    # Default root_levels=("Gesamtbudget",) finds no root -> all three stay top-level.
+    tree_no_root = build_plan_tree(units)
+    assert tree_no_root.root_slug is None
+    assert tree_no_root.parent == {"kern": None, "pg-111": None, "pg-222": None}
+    assert tree_no_root.top_level == ("kern", "pg-111", "pg-222")
+
+    # Custom root_levels=("Kernhaushalt",) attaches pg-111 and pg-222 below "kern".
+    tree_with_root = build_plan_tree(units, root_levels=("Kernhaushalt",))
+    assert tree_with_root.root_slug == "kern"
+    assert tree_with_root.parent == {"kern": None, "pg-111": "kern", "pg-222": "kern"}
+    assert tree_with_root.leaves == ("pg-111", "pg-222")
+    assert check_structure(tree_with_root, 2026) == ()
+
+
+def test_unit_whose_only_children_have_no_result_table_is_the_leaf() -> None:
+    units = [
+        PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None, _figs(300, 210)),
+        PlanUnit("gruppe-11", "Budgetgruppe", "11", None, "Steuerung", None, _figs(300, 210)),
+        # Children with no released result table (for instance financial-only or failed/held back).
+        PlanUnit("prod-111", "Produkt", "111", None, "Finanz-only A", "gruppe-11", None),
+        PlanUnit("prod-112", "Produkt", "112", None, "Finanz-only B", "gruppe-11", None),
+        # Unrelated branch with no result tables anywhere.
+        PlanUnit("empty-parent", "Budgetgruppe", "99", None, "Leer", None, None),
+        PlanUnit("empty-child", "Produkt", "991", None, "Leer Kind", "empty-parent", None),
+    ]
+
+    tree = build_plan_tree(units)
+    assert tree.has_figures == frozenset({"gesamtbudget", "gruppe-11"})
+    assert "prod-111" not in tree.has_figures
+    assert "prod-112" not in tree.has_figures
+    assert "empty-parent" not in tree.has_figures
+    assert "empty-child" not in tree.has_figures
+    # gruppe-11 has no children with figures, so gruppe-11 itself is the leaf.
+    assert tree.leaves_by_unit["gruppe-11"] == ("gruppe-11",)
+    assert tree.leaves == ("gruppe-11",)
+    assert check_structure(tree, 2026) == ()
+    assert plan_totals(tree) == {COL_PLAN: ResultTotals(income=300, expenses=210, result=90)}
+
+
+def test_structure_check_reports_parent_that_does_not_add_up_with_both_figures() -> None:
+    units = [
+        PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None, _figs(300, 200)),
+        PlanUnit("pg-111", "Produktgruppe", "111", None, "A", None, _figs(100, 80)),
+        # Off by 1 EUR in expenses (and therefore result) in plan year 2026.
+        PlanUnit("pg-222", "Produktgruppe", "222", None, "B", None, _figs(200, 121)),
+    ]
+
+    tree = build_plan_tree(units)
+    mismatches = check_structure(tree, 2026)
+    assert len(mismatches) == 1
+    mismatch = mismatches[0]
+    assert mismatch.unit.slug == "gesamtbudget"
+    assert len(mismatch.mismatches) == 1
+    col_err = mismatch.mismatches[0]
+    assert col_err.column == COL_PLAN
+    assert col_err.printed == ResultTotals(income=300, expenses=200, result=100)
+    assert col_err.computed == ResultTotals(income=300, expenses=201, result=99)
+    assert col_err.tolerance == 0
+    assert col_err.leaf_count == 2
+
+
+def test_structure_check_tolerance_in_other_columns_and_exact_in_plan_year() -> None:
+    # 4 leaves -> tolerance is 4 // 2 == 2 EUR in non-plan-year columns, 0 EUR in plan year 2026.
+    leaf_figs = {
+        COL_ACTUAL: ResultTotals(income=100, expenses=60, result=40),
+        COL_PREV: ResultTotals(income=110, expenses=70, result=40),
+        COL_PLAN: ResultTotals(income=120, expenses=80, result=40),
+        COL_NEXT: ResultTotals(income=130, expenses=90, result=40),
+    }
+
+    def make_tree(
+        parent_figs: dict[ColumnKey, ResultTotals], leaf_count: int = 4
+    ) -> list[PlanUnit]:
+        units = [
+            PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None, parent_figs),
+        ]
+        for idx in range(1, leaf_count + 1):
+            units.append(
+                PlanUnit(
+                    f"pg-{idx}00",
+                    "Produktgruppe",
+                    f"{idx}00",
+                    None,
+                    f"P{idx}",
+                    None,
+                    leaf_figs,
+                )
+            )
+        return units
+
+    # Diff of +2 EUR in actual/prev/next (within 4 // 2 == 2) and 0 in plan year -> passes.
+    passing_parent = {
+        COL_ACTUAL: ResultTotals(income=402, expenses=238, result=162),
+        COL_PREV: ResultTotals(income=439, expenses=281, result=158),
+        COL_PLAN: ResultTotals(income=480, expenses=320, result=160),
+        COL_NEXT: ResultTotals(income=522, expenses=360, result=162),
+    }
+    assert check_structure(build_plan_tree(make_tree(passing_parent, 4)), 2026) == ()
+
+    # Diff of +3 EUR in actual (exceeds 4 // 2 == 2) -> fails on COL_ACTUAL only.
+    failing_actual = dict(passing_parent)
+    failing_actual[COL_ACTUAL] = ResultTotals(income=403, expenses=240, result=160)
+    mismatches = check_structure(build_plan_tree(make_tree(failing_actual, 4)), 2026)
+    assert len(mismatches) == 1
+    assert [m.column for m in mismatches[0].mismatches] == [COL_ACTUAL]
+    assert mismatches[0].mismatches[0].tolerance == 2
+
+    # Diff of +1 EUR in plan year 2026 even with 4 leaves -> fails (exact required).
+    failing_plan = dict(passing_parent)
+    failing_plan[COL_PLAN] = ResultTotals(income=481, expenses=320, result=160)
+    plan_mismatches = check_structure(build_plan_tree(make_tree(failing_plan, 4)), 2026)
+    assert len(plan_mismatches) == 1
+    assert [m.column for m in plan_mismatches[0].mismatches] == [COL_PLAN]
+    assert plan_mismatches[0].mismatches[0].tolerance == 0
+
+    # With 1 leaf -> tolerance in other columns is 1 // 2 == 0, so +1 EUR fails.
+    one_leaf_parent = {
+        COL_ACTUAL: ResultTotals(income=101, expenses=60, result=40),
+        COL_PLAN: ResultTotals(income=120, expenses=80, result=40),
+    }
+    one_leaf_mismatches = check_structure(build_plan_tree(make_tree(one_leaf_parent, 1)), 2026)
+    assert len(one_leaf_mismatches) == 1
+    assert one_leaf_mismatches[0].mismatches[0].column == COL_ACTUAL
+    assert one_leaf_mismatches[0].mismatches[0].tolerance == 0
+
+    # With 3 leaves -> tolerance is 3 // 2 == 1: +1 passes, +2 fails.
+    three_ok = {
+        COL_ACTUAL: ResultTotals(income=301, expenses=179, result=121),
+        COL_PLAN: ResultTotals(income=360, expenses=240, result=120),
+    }
+    assert check_structure(build_plan_tree(make_tree(three_ok, 3)), 2026) == ()
+    three_bad = {
+        COL_ACTUAL: ResultTotals(income=302, expenses=180, result=120),
+        COL_PLAN: ResultTotals(income=360, expenses=240, result=120),
+    }
+    three_mismatches = check_structure(build_plan_tree(make_tree(three_bad, 3)), 2026)
+    assert len(three_mismatches) == 1
+    assert three_mismatches[0].mismatches[0].tolerance == 1
+
+
+def test_build_plan_tree_rejects_duplicate_slugs_missing_parent_and_cycles() -> None:
+    with pytest.raises(ValueError, match="Duplicate unit slug"):
+        build_plan_tree(
+            [
+                PlanUnit("dup", "Produkt", "111"),
+                PlanUnit("dup", "Produkt", "112"),
+            ]
+        )
+
+    with pytest.raises(ValueError, match="ghost-parent"):
+        build_plan_tree([PlanUnit("child", "Produkt", "111", printed_parent_slug="ghost-parent")])
+
+    with pytest.raises(ValueError, match="Cycle"):
+        build_plan_tree(
+            [
+                PlanUnit("a", "Produkt", "111", printed_parent_slug="b"),
+                PlanUnit("b", "Produkt", "112", printed_parent_slug="a"),
+            ]
+        )
+
+
+@pytest.mark.parametrize(
+    ("level", "key", "printed_code", "key_levels", "expected"),
+    [
+        ("Produktgruppe", "111", None, ("Produktgruppe", "Produkt"), "1.1.1"),
+        ("Produkt", "61100", None, ("Produktgruppe", "Produkt"), "6.1.1.00"),
+        ("Produkt", "1110", None, ("Produktgruppe", "Produkt"), "1.1.1.0"),
+        # Printed codes are never changed, even if level is in key_levels.
+        ("Produkt", "61100", "1.1.1.20", ("Produktgruppe", "Produkt"), "1.1.1.20"),
+        ("Budgetgruppe", "1203", "5.5.1", ("Produktgruppe", "Produkt"), "5.5.1"),
+        # Level not in key_levels -> stays None.
+        ("Budgetgruppe", "1203", None, ("Produktgruppe", "Produkt"), None),
+        ("Produktgruppe", "111", None, (), None),
+        # Missing, too short, or non-digit keys -> stays None.
+        ("Produkt", None, None, ("Produkt",), None),
+        ("Produkt", "12", None, ("Produkt",), None),
+        ("Produkt", "11A", None, ("Produkt",), None),
+        ("Produkt", "", None, ("Produkt",), None),
+    ],
+)
+def test_derive_framework_code_rules(
+    level: str,
+    key: str | None,
+    printed_code: str | None,
+    key_levels: tuple[str, ...],
+    expected: str | None,
+) -> None:
+    assert (
+        derive_framework_code(
+            level=level,
+            key=key,
+            printed_code=printed_code,
+            key_levels=key_levels,
+        )
+        == expected
+    )
+
+
+def test_match_hold_backs_matches_specific_and_all_statements_and_rejects_unknowns() -> None:
+    tables = [
+        TableRef(plan_year=2026, level="Produktgruppe", key="551", statement="result"),
+        TableRef(plan_year=2026, level="Produktgruppe", key="551", statement="financial"),
+        TableRef(plan_year=2026, level="Produktbudget", key="120101", statement="result"),
+        TableRef(plan_year=2025, level="Produktbudget", key="120101", statement="result"),
+    ]
+
+    hb_specific = HoldBack(
+        plan_year=2026,
+        level="Produktgruppe",
+        key="551",
+        statement="financial",
+        reason="Broken financial column",
+    )
+    hb_both = HoldBack(
+        plan_year=2025,
+        level="Produktbudget",
+        key="120101",
+        statement=None,
+        reason="Superseded page",
+    )
+    matched = match_hold_backs(tables, (hb_specific, hb_both))
+    assert matched == {1: (hb_specific,), 3: (hb_both,)}
+
+    # Omitting statement holds back both result and financial of 2026 Produktgruppe 551.
+    hb_all_551 = HoldBack(
+        plan_year=2026,
+        level="Produktgruppe",
+        key="551",
+        statement=None,
+        reason="Wrongly attributed",
+    )
+    assert match_hold_backs(tables, (hb_all_551,)) == {0: (hb_all_551,), 1: (hb_all_551,)}
+
+    # Unknown year, level, key or statement must raise CorrectionsError naming the entry.
+    for unknown in (
+        HoldBack(plan_year=2024, level="Produktgruppe", key="551", reason="bad year"),
+        HoldBack(plan_year=2026, level="UnknownLevel", key="551", reason="bad level"),
+        HoldBack(plan_year=2026, level="Produktgruppe", key="999", reason="bad key"),
+        HoldBack(
+            plan_year=2026,
+            level="Produktbudget",
+            key="120101",
+            statement="financial",
+            reason="no financial table",
+        ),
+    ):
+        with pytest.raises(CorrectionsError) as exc_info:
+            match_hold_backs(tables, (unknown,))
+        assert unknown.describe() in str(exc_info.value)
