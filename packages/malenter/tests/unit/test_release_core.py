@@ -598,7 +598,7 @@ def test_shared_malenter_modules_name_no_application_or_municipality_and_require
 ) -> None:
     """Core release/export/freeze/register modules stay application- and municipality-neutral (L2, L4)."""
     src_dir = Path(__file__).resolve().parents[2] / "src" / "malenter"
-    forbidden = re.compile(r"\b(malente|haushalt|bevoelkerung)\b", re.IGNORECASE)
+    forbidden = re.compile(r"\b(malente|haushalt|bevoelkerung|budget|getPlan)\b", re.IGNORECASE)
     for filename in ("register.py", "export.py", "release.py", "freeze.py"):
         text = (src_dir / filename).read_text(encoding="utf-8")
         assert forbidden.search(text) is None, (
