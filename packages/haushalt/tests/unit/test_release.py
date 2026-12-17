@@ -583,3 +583,126 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
     assert res.plans[0].tables_released == 2
     assert len(res.plans[0].held_back_tables) == 1
     assert res.plans[0].plan_year_totals == ResultTotals(income=500, expenses=400, result=100)
+
+
+def test_release_publishes_unit_and_ancestors_for_financial_only_released_table(
+    musterstadt_dir: Path,
+) -> None:
+    """Every released table's unit (and its tree ancestors) must appear in published.haushalt_unit."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 17, 13, 0, tzinfo=UTC)
+    sha = "b" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self.unit_rows: list[tuple[Any, ...]] = []
+            self.amount_table_ids: list[int] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif q.startswith("INSERT INTO published.haushalt_amount"):
+                self.amount_table_ids = list(params[-1])
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        9,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None),
+                    (2, "produktgruppe-111", "Produktgruppe", "111", None, "A", None),
+                    # Parent-only department above unit 4 whose result table failed.
+                    (3, "budgetgruppe-22", "Budgetgruppe", "22", None, "Abteilung 22", None),
+                    (4, "produktgruppe-222", "Produktgruppe", "222", None, "B", 3),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (100, 1, "result", 1, "exact", None),
+                    (101, 2, "result", 1, "exact", None),
+                    # Unit 4: result table failed, financial table exact.
+                    (102, 4, "result", 1, "failed", "row 10 off"),
+                    (103, 4, "financial", 1, "exact", None),
+                ]
+            elif "FROM haushalt.line" in q:
+                self._all = [
+                    (100, 10, "plan", 2026, 500),
+                    (100, 18, "plan", 2026, 400),
+                    (100, 26, "plan", 2026, 100),
+                    (101, 10, "plan", 2026, 500),
+                    (101, 18, "plan", 2026, 400),
+                    (101, 26, "plan", 2026, 100),
+                ]
+            elif "FROM core.release" in q:
+                self._all = []
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "published.haushalt_unit" in query:
+                self.unit_rows = list(params)
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.cur = _FakeCursor()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return self.cur
+
+    conn: Any = _FakeConn()
+    res = release_mod.release(
+        conn,
+        instance,
+        released_by="tester",
+        released_at=released,
+        corrections=(),
+    )
+    assert res.released is True
+    assert 103 in conn.cur.amount_table_ids
+    published_by_slug = {row[2]: row[7] for row in conn.cur.unit_rows}
+    # Both unit 4 (financial-only released table) and its ancestor unit 3 must be published.
+    assert "produktgruppe-222" in published_by_slug
+    assert "budgetgruppe-22" in published_by_slug
+    assert published_by_slug["produktgruppe-222"] == "budgetgruppe-22"
+    assert published_by_slug["budgetgruppe-22"] == "gesamtbudget"
+    # Every non-null parent_slug must point to another published unit.
+    for parent_slug in published_by_slug.values():
+        assert parent_slug is None or parent_slug in published_by_slug
+    assert res.plans[0].units == len(published_by_slug)
