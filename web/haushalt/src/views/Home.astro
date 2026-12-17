@@ -39,9 +39,9 @@ const newestPlan = selectNewestPlan(budget);
 const planYear = newestPlan.plan_year;
 
 const planFigures = getPlanFigure(newestPlan.totals);
-if (!planFigures || planFigures.income === null || planFigures.expenses === null || planFigures.result === null) {
-	throw new Error(`Plan ${planYear} for ARS ${budget.area.ars} has incomplete planned totals.`);
-}
+const planIncome = planFigures?.income ?? null;
+const planExpenses = planFigures?.expenses ?? null;
+const planResult = planFigures?.result ?? null;
 
 const taskLens = await getLens(budget.area.ars, planYear, "task");
 const taskIndex = indexLensTree(taskLens);
@@ -51,21 +51,26 @@ const areasTermNotes = buildTermNotes(["produktbereich-produktgruppe", "produkt"
 const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
 const sourceTermNotes = buildTermNotes(["teilplan"], locale);
 
-const totalExpenses = planFigures.expenses;
-const totalExpensesShort = formatEuroShort(totalExpenses, locale);
-const totalExpensesExact = formatEuroExact(totalExpenses, locale);
+const totalExpensesShort = planExpenses !== null ? formatEuroShort(planExpenses, locale) : null;
+const totalExpensesExact = planExpenses !== null ? formatEuroExact(planExpenses, locale) : null;
 
-const maxVs = Math.max(1, Math.abs(planFigures.income), Math.abs(planFigures.expenses));
-const incomeBarPct = Math.round((Math.max(0, planFigures.income) / maxVs) * 1000) / 10;
-const expensesBarPct = Math.round((Math.max(0, planFigures.expenses) / maxVs) * 1000) / 10;
+const maxVs = Math.max(1, Math.abs(planIncome ?? 0), Math.abs(planExpenses ?? 0));
+const incomeBarPct = planIncome !== null ? Math.round((Math.max(0, planIncome) / maxVs) * 1000) / 10 : 0;
+const expensesBarPct = planExpenses !== null ? Math.round((Math.max(0, planExpenses) / maxVs) * 1000) / 10 : 0;
 
 const resultSentence =
-	planFigures.result > 0 ? t.home.resultSurplus : planFigures.result < 0 ? t.home.resultDeficit : t.home.resultBalanced;
+	planResult === null
+		? null
+		: planResult > 0
+			? t.home.resultSurplus
+			: planResult < 0
+				? t.home.resultDeficit
+				: t.home.resultBalanced;
 
 const description = fill(t.meta.homeDescription, {
 	portalName: t.portalName,
 	municipality: budget.area.name,
-	totalExpenses: totalExpensesShort,
+	totalExpenses: totalExpensesShort ?? t.lensView.notReported,
 	planYear,
 });
 
@@ -142,10 +147,14 @@ const onwardCards = [
 							budget.area.name
 						)
 					) : part.key === "amount" ? (
-						<strong class="tnum" title={totalExpensesExact}>
-							<span aria-hidden="true">{totalExpensesShort}</span>
-							<span class="sr-only">{totalExpensesExact}</span>
-						</strong>
+						totalExpensesShort && totalExpensesExact ? (
+							<strong class="tnum" title={totalExpensesExact}>
+								<span aria-hidden="true">{totalExpensesShort}</span>
+								<span class="sr-only">{totalExpensesExact}</span>
+							</strong>
+						) : (
+							<strong>{t.lensView.notReported}</strong>
+						)
 					) : null,
 				)}
 			</p>
@@ -207,44 +216,62 @@ const onwardCards = [
 			<dl class="vs-list tnum">
 				<div class="vs-row arbo-surface">
 					<dt>{fill(t.home.plannedIncome, { planYear })}</dt>
-					<dd class="vs-body">
-						<span class="vs-amt" title={formatEuroExact(planFigures.income, locale)}>
-							<span aria-hidden="true">{formatEuroShort(planFigures.income, locale)}</span>
-							<span class="sr-only">{formatEuroExact(planFigures.income, locale)}</span>
-						</span>
-						<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-							<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
-							<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
-						</svg>
-						<span class="vs-exact mono" aria-hidden="true">{formatEuroExact(planFigures.income, locale)}</span>
-					</dd>
+					{planIncome !== null ? (
+						<dd class="vs-body">
+							<span class="vs-amt" title={formatEuroExact(planIncome, locale)}>
+								<span aria-hidden="true">{formatEuroShort(planIncome, locale)}</span>
+								<span class="sr-only">{formatEuroExact(planIncome, locale)}</span>
+							</span>
+							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
+								<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
+							</svg>
+							<span class="vs-exact mono" aria-hidden="true">
+								{formatEuroExact(planIncome, locale)}
+							</span>
+						</dd>
+					) : (
+						<dd class="vs-missing">{t.lensView.notReported}</dd>
+					)}
 				</div>
 
 				<div class="vs-row arbo-surface">
 					<dt>{fill(t.home.plannedExpenses, { planYear })}</dt>
-					<dd class="vs-body">
-						<span class="vs-amt" title={totalExpensesExact}>
-							<span aria-hidden="true">{totalExpensesShort}</span>
-							<span class="sr-only">{totalExpensesExact}</span>
-						</span>
-						<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-							<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
-							<rect class="vs-fill-exp" x="0" y="0" width={expensesBarPct} height="12" rx="3" />
-						</svg>
-						<span class="vs-exact mono" aria-hidden="true">{totalExpensesExact}</span>
-					</dd>
+					{totalExpensesShort && totalExpensesExact ? (
+						<dd class="vs-body">
+							<span class="vs-amt" title={totalExpensesExact}>
+								<span aria-hidden="true">{totalExpensesShort}</span>
+								<span class="sr-only">{totalExpensesExact}</span>
+							</span>
+							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
+								<rect class="vs-fill-exp" x="0" y="0" width={expensesBarPct} height="12" rx="3" />
+							</svg>
+							<span class="vs-exact mono" aria-hidden="true">
+								{totalExpensesExact}
+							</span>
+						</dd>
+					) : (
+						<dd class="vs-missing">{t.lensView.notReported}</dd>
+					)}
 				</div>
 
 				<div class="vs-row arbo-surface">
 					<dt>{fill(t.home.plannedResult, { planYear })}</dt>
-					<dd class="vs-result">
-						<span class="vs-amt" title={formatSignedChangeExact(planFigures.result, locale)}>
-							<span aria-hidden="true">{formatSignedChange(planFigures.result, locale)}</span>
-							<span class="sr-only">{formatSignedChangeExact(planFigures.result, locale)}</span>
-						</span>
-						<span class="vs-exact mono" aria-hidden="true">{formatSignedChangeExact(planFigures.result, locale)}</span>
-						<span class="vs-desc">{resultSentence}</span>
-					</dd>
+					{planResult !== null && resultSentence !== null ? (
+						<dd class="vs-result">
+							<span class="vs-amt" title={formatSignedChangeExact(planResult, locale)}>
+								<span aria-hidden="true">{formatSignedChange(planResult, locale)}</span>
+								<span class="sr-only">{formatSignedChangeExact(planResult, locale)}</span>
+							</span>
+							<span class="vs-exact mono" aria-hidden="true">
+								{formatSignedChangeExact(planResult, locale)}
+							</span>
+							<span class="vs-desc">{resultSentence}</span>
+						</dd>
+					) : (
+						<dd class="vs-missing">{t.lensView.notReported}</dd>
+					)}
 				</div>
 			</dl>
 			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
@@ -411,6 +438,12 @@ const onwardCards = [
 .vs-desc {
 	font-size: 0.94rem;
 	color: var(--ink);
+}
+
+.vs-missing {
+	font-size: 1rem;
+	font-weight: 500;
+	color: var(--muted);
 }
 
 .onward-grid {
