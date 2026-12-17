@@ -5,16 +5,16 @@
 // followed by planned income against expenses and result, onward links, and source.
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
-import PlanYears from "../components/PlanYears.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, lensRoute, planAlternates, planRoute, routes } from "../i18n/routes.ts";
+import { glossaryAnchor, lensRoute, planAlternates, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
+import { buildHomePlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
 
@@ -39,11 +39,7 @@ if (!activePlan) {
 }
 const planYear = activePlan.plan_year;
 const isRootHome = requestedPlanYear === undefined;
-const planYearItems = budget.plans.map((item) => ({
-	year: item.plan_year,
-	href: isRootHome && item.plan_year === planYear ? routes.home[locale] : planRoute(locale, item.plan_year),
-	isCurrent: item.plan_year === planYear,
-}));
+const planHeader = buildHomePlanHeader(budget, planYear, isRootHome, locale);
 
 const planFigures = getPlanFigure(activePlan.totals);
 const planIncome = planFigures?.income ?? null;
@@ -116,6 +112,7 @@ const onwardCards = [
 	navCurrent={isRootHome ? undefined : "home"}
 	alternates={isRootHome ? undefined : planAlternates(planYear)}
 	explorePlanYear={planYear}
+	planHeader={planHeader}
 	title={isRootHome ? undefined : fill(t.meta.planHomeTitle, { planYear })}
 	description={description}
 	municipality={budget.area.name}
@@ -143,7 +140,6 @@ const onwardCards = [
 					) : null,
 				)}
 			</h1>
-			<PlanYears label={t.ui.planYears} items={planYearItems} />
 			<p class="lead">
 				{tokenize(t.home.lead).map((part) =>
 					part.kind === "text" ? (

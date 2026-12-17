@@ -21,6 +21,8 @@ export const de = {
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
 		planYears: "Haushaltsjahr",
+		planStatusPlanned: "geplant",
+		headerPlanBadge: "Haushaltsjahr {planYear} · {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",

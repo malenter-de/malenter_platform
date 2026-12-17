@@ -17,7 +17,7 @@ import {
 	unitRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, indexLensTree, serializeTableCsv } from "../lib/budget.ts";
 import {
 	formatEuroExact,
@@ -26,6 +26,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
+import { buildUnitPlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
@@ -46,10 +47,12 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [plan, detail] = await Promise.all([
+const [budget, plan, detail] = await Promise.all([
+	getBudget(selected.area.ars),
 	getPlan(selected.area.ars, planYear),
 	getUnit(selected.area.ars, planYear, slug),
 ]);
+const planHeader = await buildUnitPlanHeader(selected.area.ars, budget, planYear, slug, locale);
 
 const [taskTree, deptTree] = await Promise.all([
 	plan.lenses.includes("task") ? getLens(selected.area.ars, planYear, "task") : Promise.resolve(null),
@@ -177,6 +180,7 @@ const description = fill(t.meta.unitDescription, {
 	navCurrent="explore"
 	alternates={alternates}
 	explorePlanYear={planYear}
+	planHeader={planHeader}
 	title={`${detail.unit.name} (${planYear})`}
 	description={description}
 	municipality={detail.area.name}

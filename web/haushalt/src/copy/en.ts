@@ -11,6 +11,8 @@ export const en: Copy = {
 		languageNav: "Language",
 		breadcrumb: "Path in budget",
 		planYears: "Budget year",
+		planStatusPlanned: "planned",
+		headerPlanBadge: "Budget year {planYear} · {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
 		themeToggle: "Switch between light and dark view",

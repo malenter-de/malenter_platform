@@ -17,7 +17,6 @@ const { label, items } = Astro.props;
 ---
 
 <nav class="plan-years" aria-label={label}>
-	<span class="plan-years-label">{label}</span>
 	<ul>
 		{items.map((item) => (
 			<li>
@@ -34,22 +33,12 @@ const { label, items } = Astro.props;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.6rem 0.9rem;
-	margin-block: 1.1rem 0;
-}
-
-.plan-years-label {
-	font-size: 0.78rem;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--muted);
 }
 
 .plan-years ul {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.4rem;
+	gap: 0.35rem;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -61,13 +50,13 @@ const { label, items } = Astro.props;
 	justify-content: center;
 	min-height: var(--arbo-target);
 	min-width: var(--arbo-target);
-	padding: 0 1rem;
+	padding: 0 0.85rem;
 	border-radius: 999px;
 	border: 1px solid var(--arbo-border-strong);
 	background: var(--surface);
 	color: var(--ink);
 	text-decoration: none;
-	font-size: 0.92rem;
+	font-size: 0.88rem;
 	font-weight: 560;
 }
 

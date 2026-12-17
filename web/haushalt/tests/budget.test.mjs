@@ -26,6 +26,8 @@ import {
 	groupLevelChildren,
 	indexLensTree,
 	resolveLensSwitchHref,
+	resolveLensYearSwitchHref,
+	resolveUnitYearSwitchHref,
 	serializeTableCsv,
 } from "../src/lib/budget.ts";
 
@@ -125,6 +127,42 @@ test("resolveLensSwitchHref keeps units on the same unit and falls back to the o
 		resolveLensSwitchHref(leafUnit, "department", deptIndex, "en", 2026),
 		"/en/2026/unit/produktbudget-11101/",
 	);
+});
+
+test("resolveLensYearSwitchHref and resolveUnitYearSwitchHref keep matching targets and fall back to root", async () => {
+	const task2026 = indexLensTree(await loadJson("lenses/task.json"));
+	const task2025 = indexLensTree(
+		JSON.parse(
+			await readFile(
+				path.join(pkgRoot, "tests/fixture/api/v1/budget/999990000000/plans/2025/lenses/task.json"),
+				"utf8",
+			),
+		),
+	);
+
+	// Node existing as a branch in both years keeps the same node id.
+	assert.equal(
+		resolveLensYearSwitchHref(task2026.byId.get("area-1"), "task", task2025, "de", 2025),
+		"/2025/aufgabe/area-1/",
+	);
+	assert.equal(
+		resolveLensYearSwitchHref(task2026.byId.get("unit-produktbudget-11201"), "task", task2025, "en", 2025),
+		"/en/2025/task/unit-produktbudget-11201/",
+	);
+
+	// Node absent in 2025 (unassigned) falls back to 2025's lens root.
+	assert.equal(
+		resolveLensYearSwitchHref(task2026.byId.get("unassigned"), "task", task2025, "de", 2025),
+		"/2025/aufgabe/",
+	);
+
+	// Unit existing in target year keeps its slug; absent unit falls back to task lens root.
+	assert.equal(
+		resolveUnitYearSwitchHref("produktbudget-11101", true, "de", 2025),
+		"/2025/einheit/produktbudget-11101/",
+	);
+	assert.equal(resolveUnitYearSwitchHref("produktbudget-11203", false, "de", 2025), "/2025/aufgabe/");
+	assert.equal(resolveUnitYearSwitchHref("produktbudget-21199", false, "en", 2026), "/en/2026/task/");
 });
 
 test("computeOuterRingContext returns null on root and nested proportional arcs below root", async () => {

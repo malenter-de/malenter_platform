@@ -4,7 +4,7 @@
 // unit tables to UTF-8 CSV. Imports no catalogue and touches no filesystem.
 
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, unitRoute } from "../i18n/routes.ts";
+import { lensRoute, planRoute, unitRoute } from "../i18n/routes.ts";
 import type { LensId, LensTree, Node, ResultFigures, Table } from "./api/index.ts";
 
 export const CHART_SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
@@ -139,6 +139,48 @@ export function resolveLensSwitchHref(
 		}
 	}
 	return lensRoute(locale, planYear, targetLens);
+}
+
+/**
+ * Target address when switching from a way-down node to another budget year
+ * under the same lens: keep the same node id when the target year has a branch
+ * page with that id under the same lens, otherwise fall back to that year's
+ * root of the lens.
+ */
+export function resolveLensYearSwitchHref(
+	currentNode: Node,
+	lens: LensId,
+	targetIndex: LensIndex | null,
+	locale: Locale,
+	targetYear: number,
+): string {
+	if (!targetIndex) {
+		return planRoute(locale, targetYear);
+	}
+	if (currentNode.kind === "root") {
+		return lensRoute(locale, targetYear, lens);
+	}
+	if (targetIndex.byId.has(currentNode.id) && hasChildren(targetIndex, currentNode.id)) {
+		return lensRoute(locale, targetYear, lens, currentNode.id);
+	}
+	return lensRoute(locale, targetYear, lens);
+}
+
+/**
+ * Target address when switching from a unit page to another budget year:
+ * keep the same unit slug where the target year has it, otherwise fall back
+ * to that year's root of the task lens.
+ */
+export function resolveUnitYearSwitchHref(
+	slug: string,
+	targetHasUnit: boolean,
+	locale: Locale,
+	targetYear: number,
+): string {
+	if (targetHasUnit) {
+		return unitRoute(locale, targetYear, slug);
+	}
+	return lensRoute(locale, targetYear, "task");
 }
 
 export interface RankedChildItem {

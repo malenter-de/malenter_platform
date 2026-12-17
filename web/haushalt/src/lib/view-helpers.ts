@@ -19,7 +19,7 @@ export interface TermNoteItem {
 }
 
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, glossaryAnchor, lensRoute, routes, unitRoute } from "../i18n/routes.ts";
+import { type GlossaryTermId, glossaryAnchor, lensRoute, planRoute, unitRoute } from "../i18n/routes.ts";
 import type { Budget, Column, LensId, Node, NodeRef, PlanSummary, Role, Table } from "./api/index.ts";
 import {
 	type CsvHeaders,
@@ -153,7 +153,7 @@ export function buildLensTrail(
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
-			href: routes.home[locale],
+			href: planRoute(locale, planYear),
 		},
 	];
 	for (const node of trailNodes) {
