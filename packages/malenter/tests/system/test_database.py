@@ -25,7 +25,7 @@ from sqlalchemy.engine import make_url
 
 from malenter import config, db
 
-PLATFORM_SCHEMAS = ("core", "haushalt", "intake", "published")
+PLATFORM_SCHEMAS = ("core", "haushalt", "bevoelkerung", "intake", "published")
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
 OWNER_ROLE = "malenter_owner"
 ALL_CLUSTER_ROLES = (OWNER_ROLE, *PLATFORM_ROLES)
@@ -564,6 +564,9 @@ def test_malenter_api_role_privileges(
             conn.execute("SELECT count(*) FROM haushalt.amount")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM bevoelkerung.population")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM core.document")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
@@ -572,6 +575,18 @@ def test_malenter_api_role_privileges(
                 INSERT INTO published.release
                     (release_id, dataset_id, label, released_at, licence, ars, area_name)
                 VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test')
+                """
+            )
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO published.bevoelkerung_population
+                    (release_id, ars, area_name, reference_date, residents, official_url, sha256)
+                VALUES (
+                    1, '999990000001', 'Test', '2025-12-31', 1000,
+                    'https://example.org/pop.xlsx', repeat('a', 64)
+                )
                 """
             )
 
@@ -605,6 +620,8 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             )
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM published.release")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM published.bevoelkerung_population")
 
         conn.execute(
             "INSERT INTO core.source (id, title, publisher, address) "
@@ -629,11 +646,21 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             (doc_row[0], area_id),
         )
         assert conn.execute("SELECT count(*) FROM haushalt.current_load").fetchone() == (1,)
+        conn.execute(
+            """
+            INSERT INTO bevoelkerung.population
+                (area_id, reference_date, residents, male, female, basis, document_id, loaded_at)
+            VALUES (%s, '2025-12-31', 1000, 490, 510, 'Zensus 2022', %s, now())
+            """,
+            (area_id, doc_row[0]),
+        )
+        assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (1,)
 
         conn.execute("RESET ROLE")
         conn.execute("SET ROLE malenter_release")
 
         assert conn.execute("SELECT count(*) FROM haushalt.current_load").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (1,)
         rel_row = conn.execute(
             """
             INSERT INTO core.release (dataset_id, label, released_at, released_by)
@@ -661,6 +688,15 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             """,
             (rel_id, "c" * 64),
         )
+        conn.execute(
+            """
+            INSERT INTO published.bevoelkerung_population
+                (release_id, ars, area_name, reference_date, residents, male, female, basis, official_url, sha256)
+            VALUES
+                (%s, '999990000001', 'Test Area', '2025-12-31', 1000, 490, 510, 'Zensus 2022', 'https://example.org/p.xlsx', %s)
+            """,
+            (rel_id, "c" * 64),
+        )
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(
                 """
@@ -668,6 +704,15 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
                 VALUES (%s, %s, 2026, 'budget_pdf', '0.1.0')
                 """,
                 (doc_row[0], area_id),
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO bevoelkerung.population
+                    (area_id, reference_date, residents, document_id, loaded_at)
+                VALUES (%s, '2024-12-31', 990, %s, now())
+                """,
+                (area_id, doc_row[0]),
             )
 
 
@@ -683,13 +728,13 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
     def expected_future_table_privs(role: str, schema: str) -> set[str]:
         write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if role == "malenter_loader":
-            if schema in {"haushalt", "intake"}:
+            if schema in {"haushalt", "bevoelkerung", "intake"}:
                 return write
             return {"SELECT"} if schema == "core" else set()
         if role == "malenter_release":
             if schema == "published":
                 return write
-            return {"SELECT"} if schema in {"core", "haushalt"} else set()
+            return {"SELECT"} if schema in {"core", "haushalt", "bevoelkerung"} else set()
         if role == "malenter_api":
             return {"SELECT"} if schema == "published" else set()
         return set()
@@ -831,6 +876,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(OWNER_ROLE)))
             conn.execute("CREATE TABLE core._future_probe (id integer PRIMARY KEY)")
             conn.execute("CREATE TABLE haushalt._future_probe (id serial PRIMARY KEY)")
+            conn.execute("CREATE TABLE bevoelkerung._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
             conn.execute("CREATE TABLE published._future_probe (id serial PRIMARY KEY)")
             conn.execute("RESET ROLE")
@@ -838,6 +884,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             probe_tables = (
                 ("core", "_future_probe"),
                 ("haushalt", "_future_probe"),
+                ("bevoelkerung", "_future_probe"),
                 ("intake", "_future_probe"),
                 ("published", "_future_probe"),
             )
@@ -857,11 +904,13 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
 
             expected_seq_privs: dict[tuple[str, str], set[str]] = {
                 ("malenter_loader", "haushalt._future_probe_id_seq"): {"USAGE", "SELECT"},
+                ("malenter_loader", "bevoelkerung._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "intake._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_release", "published._future_probe_id_seq"): {"USAGE", "SELECT"},
             }
             for seq in (
                 "haushalt._future_probe_id_seq",
+                "bevoelkerung._future_probe_id_seq",
                 "intake._future_probe_id_seq",
                 "published._future_probe_id_seq",
             ):
@@ -1063,29 +1112,31 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
 
     migrations_copy = tmp_path / "migrations"
     shutil.copytree(db.migrations_dir(), migrations_copy)
-    probe_rev = migrations_copy / "versions" / "0004_probe_owner_switch.py"
+    probe_rev = migrations_copy / "versions" / "0005_probe_owner_switch.py"
     probe_rev.write_text(
         '''"""Throwaway probe revision testing SET LOCAL ROLE malenter_owner and RESET ROLE."""
 from __future__ import annotations
 
 from alembic import op
 
-revision = "0004"
-down_revision = "0003"
+revision = "0005"
+down_revision = "0004"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
     op.execute("SET LOCAL ROLE malenter_owner")
-    op.execute("CREATE TABLE published._probe_0004 (id serial PRIMARY KEY)")
-    op.execute("CREATE TABLE intake._probe_0004 (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE published._probe_0005 (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE bevoelkerung._probe_0005 (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE intake._probe_0005 (id serial PRIMARY KEY)")
     op.execute("RESET ROLE")
 
 
 def downgrade() -> None:
-    op.execute("DROP TABLE IF EXISTS intake._probe_0004")
-    op.execute("DROP TABLE IF EXISTS published._probe_0004")
+    op.execute("DROP TABLE IF EXISTS intake._probe_0005")
+    op.execute("DROP TABLE IF EXISTS bevoelkerung._probe_0005")
+    op.execute("DROP TABLE IF EXISTS published._probe_0005")
 ''',
         encoding="utf-8",
     )
@@ -1113,7 +1164,7 @@ def downgrade() -> None:
 
         with psycopg.connect(database_url) as conn:
             ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-            assert ver == ("0004",)
+            assert ver == ("0005",)
 
             owners = {
                 f"{r[0]}.{r[1]}": r[2]
@@ -1122,38 +1173,54 @@ def downgrade() -> None:
                     SELECT n.nspname::text, c.relname::text, pg_get_userbyid(c.relowner)::text
                     FROM pg_class c
                     JOIN pg_namespace n ON n.oid = c.relnamespace
-                    WHERE c.relname = '_probe_0004' AND c.relkind = 'r'
+                    WHERE c.relname = '_probe_0005' AND c.relkind = 'r'
                     """
                 ).fetchall()
             }
             assert owners == {
-                "published._probe_0004": OWNER_ROLE,
-                "intake._probe_0004": OWNER_ROLE,
+                "published._probe_0005": OWNER_ROLE,
+                "bevoelkerung._probe_0005": OWNER_ROLE,
+                "intake._probe_0005": OWNER_ROLE,
             }
 
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'published._probe_0004', 'SELECT')"
+                "SELECT has_table_privilege('malenter_api', 'published._probe_0005', 'SELECT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'published._probe_0004', 'INSERT')"
+                "SELECT has_table_privilege('malenter_api', 'published._probe_0005', 'INSERT')"
             ).fetchone() == (False,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_api', 'intake._probe_0004', 'SELECT')"
+                "SELECT has_table_privilege('malenter_api', 'bevoelkerung._probe_0005', 'SELECT')"
             ).fetchone() == (False,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_release', 'published._probe_0004', 'INSERT')"
+                "SELECT has_table_privilege('malenter_api', 'intake._probe_0005', 'SELECT')"
+            ).fetchone() == (False,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_release', 'published._probe_0005', 'INSERT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_sequence_privilege('malenter_release', 'published._probe_0004_id_seq', 'USAGE')"
+                "SELECT has_sequence_privilege('malenter_release', 'published._probe_0005_id_seq', 'USAGE')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_loader', 'intake._probe_0004', 'INSERT')"
+                "SELECT has_table_privilege('malenter_release', 'bevoelkerung._probe_0005', 'SELECT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_sequence_privilege('malenter_loader', 'intake._probe_0004_id_seq', 'USAGE')"
+                "SELECT has_table_privilege('malenter_release', 'bevoelkerung._probe_0005', 'INSERT')"
+            ).fetchone() == (False,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_loader', 'bevoelkerung._probe_0005', 'INSERT')"
             ).fetchone() == (True,)
             assert conn.execute(
-                "SELECT has_table_privilege('malenter_loader', 'published._probe_0004', 'SELECT')"
+                "SELECT has_sequence_privilege('malenter_loader', 'bevoelkerung._probe_0005_id_seq', 'USAGE')"
+            ).fetchone() == (True,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_loader', 'intake._probe_0005', 'INSERT')"
+            ).fetchone() == (True,)
+            assert conn.execute(
+                "SELECT has_sequence_privilege('malenter_loader', 'intake._probe_0005_id_seq', 'USAGE')"
+            ).fetchone() == (True,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_loader', 'published._probe_0005', 'SELECT')"
             ).fetchone() == (False,)
 
             # Creating a table as the migrating superuser without switching to malenter_owner
@@ -1165,7 +1232,7 @@ def downgrade() -> None:
                 ).fetchone() == (False,)
                 raise _RollbackSavepoint
 
-        command.downgrade(cfg, "0003")
+        command.downgrade(cfg, "0004")
     finally:
         with psycopg.connect(database_url, autocommit=True) as conn:
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(second_su)))

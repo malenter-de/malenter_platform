@@ -21,6 +21,12 @@ if [ "$mode" = issue ]; then
 fi
 
 for toml in instances/*/sources/*.toml; do
+  # A source that names its files itself, one address per date in a
+  # [files] table, has nothing to discover and is left out. Every other
+  # source is discovered, so a broken one still fails loudly here.
+  if grep -q '^\[files\]' "$toml"; then
+    continue
+  fi
   state=${toml%.toml}.state.json
   report=$(mktemp)
   set +e

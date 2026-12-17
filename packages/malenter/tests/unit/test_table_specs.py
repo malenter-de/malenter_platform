@@ -352,7 +352,7 @@ def test_owner_role_carries_default_privileges_and_schema_ownership(
     assert "unique_violation" in upgrade_sql
     assert "GRANT USAGE ON SCHEMA public TO malenter_owner" in upgrade_sql
 
-    for schema in ("core", "haushalt", "intake", "published"):
+    for schema in ("core", "haushalt", "bevoelkerung", "intake", "published"):
         assert f"ALTER SCHEMA {schema} OWNER TO malenter_owner;" in upgrade_sql
         assert f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in upgrade_sql
         assert (
@@ -362,10 +362,16 @@ def test_owner_role_carries_default_privileges_and_schema_ownership(
             f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}"
         ) < downgrade_sql.index(f"DROP SCHEMA IF EXISTS {schema};")
 
+    _, _, _, _, _, relation_owners = _evaluate_migration_privileges(
+        upgrade_sql,
+        ("malenter_loader", "malenter_release", "malenter_api"),
+    )
     for _, spec in _load_specs(spec_tables_dir):
         table = spec["table"]
-        assert f"ALTER TABLE {table} OWNER TO malenter_owner;" in upgrade_sql
-    assert "ALTER VIEW haushalt.current_load OWNER TO malenter_owner;" in upgrade_sql
+        assert relation_owners.get(table) == "malenter_owner", (
+            f"Table {table} must be owned by malenter_owner, got {relation_owners.get(table)!r}"
+        )
+    assert relation_owners.get("haushalt.current_load") == "malenter_owner"
 
 
 def _split_sql_statements(sql_text: str) -> list[str]:
@@ -514,9 +520,11 @@ def _evaluate_migration_privileges(
     dict[str, dict[str, frozenset[str]]],
     dict[tuple[str, str], dict[str, frozenset[str]]],
     dict[tuple[str, str], dict[str, frozenset[str]]],
+    dict[str, str],
 ]:
-    """Replay offline upgrade DDL and compute relation, sequence, schema and default privileges."""
+    """Replay offline upgrade DDL and compute relation, sequence, schema, default privileges and owners."""
     relations: dict[str, dict[str, set[str]]] = {}
+    relation_owners: dict[str, str] = {}
     sequences: dict[str, dict[str, set[str]]] = {}
     schemas: dict[str, dict[str, set[str]]] = {
         "public": {r: set() for r in roles},
@@ -556,7 +564,7 @@ def _evaluate_migration_privileges(
         re.IGNORECASE,
     )
     alter_owner_re = re.compile(
-        r"^ALTER\s+(?:SCHEMA|TABLE|VIEW|SEQUENCE)\s+\S+\s+OWNER\s+TO\s+([a-z_][a-z0-9_]*)$",
+        r"^ALTER\s+(SCHEMA|TABLE|VIEW|SEQUENCE)\s+(\S+)\s+OWNER\s+TO\s+([a-z_][a-z0-9_]*)$",
         re.IGNORECASE,
     )
 
@@ -584,6 +592,7 @@ def _evaluate_migration_privileges(
             fqname = f"{schema_name}.{table_name}"
             inherited_table = default_tables.get((active_role, schema_name), {})
             relations[fqname] = {r: set(inherited_table.get(r, set())) for r in roles}
+            relation_owners[fqname] = active_role
             inherited_seq = default_sequences.get((active_role, schema_name), {})
             for col_match in serial_col_re.finditer(body):
                 seq_fqname = f"{schema_name}.{table_name}_{col_match.group(1)}_seq"
@@ -595,6 +604,7 @@ def _evaluate_migration_privileges(
             fqname = f"{schema_name}.{view_name}"
             inherited_table = default_tables.get((active_role, schema_name), {})
             relations[fqname] = {r: set(inherited_table.get(r, set())) for r in roles}
+            relation_owners[fqname] = active_role
             continue
 
         if upper.startswith("DO "):
@@ -607,10 +617,12 @@ def _evaluate_migration_privileges(
             raise AssertionError(f"Role-altering statement forbidden in privilege check: {compact}")
 
         if owner_match := alter_owner_re.match(compact):
-            new_owner = owner_match.group(1)
+            obj_kind, obj_name, new_owner = owner_match.groups()
             assert new_owner == "malenter_owner", (
                 f"Unexpected object owner {new_owner!r} in {compact}"
             )
+            if obj_kind.upper() in {"TABLE", "VIEW"}:
+                relation_owners[obj_name] = new_owner
             continue
         if " OWNER TO " in upper:
             raise AssertionError(f"Unparsed OWNER TO statement: {compact}")
@@ -686,6 +698,7 @@ def _evaluate_migration_privileges(
         {s: {r: frozenset(p) for r, p in m.items()} for s, m in schemas.items()},
         {k: {r: frozenset(p) for r, p in m.items()} for k, m in default_tables.items()},
         {k: {r: frozenset(p) for r, p in m.items()} for k, m in default_sequences.items()},
+        dict(relation_owners),
     )
 
 
@@ -699,6 +712,7 @@ def _assert_sql_matches_privilege_contract(
         actual_schemas,
         actual_default_tables,
         actual_default_sequences,
+        _,
     ) = _evaluate_migration_privileges(
         upgrade_sql,
         role_privilege_contract.roles,
@@ -790,7 +804,7 @@ def test_privilege_replay_applies_default_privileges_to_tables_created_after_000
         "CREATE TABLE published.future_item (id serial PRIMARY KEY);\n"
         "RESET ROLE;\n"
     )
-    relations, sequences, _, _, _ = _evaluate_migration_privileges(
+    relations, sequences, _, _, _, _ = _evaluate_migration_privileges(
         with_new_table,
         role_privilege_contract.roles,
     )
@@ -810,7 +824,7 @@ def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
     """Verify every revision after 0003 wraps platform relation DDL in SET LOCAL ROLE + RESET ROLE."""
     platform_create_re = re.compile(
         r"^CREATE\s+(?:TABLE|VIEW|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
-        r"(core|haushalt|intake|published)\.",
+        r"(core|haushalt|bevoelkerung|intake|published)\.",
         re.IGNORECASE,
     )
     set_owner_re = re.compile(
@@ -889,3 +903,40 @@ def test_revisions_after_0003_creating_relations_switch_to_owner_and_reset() -> 
     """
     with pytest.raises(AssertionError, match="RESET ROLE"):
         _assert_post_0003_relation_ddl_switches_owner(missing_reset_role)
+
+
+@pytest.mark.unit
+def test_migration_comments_match_every_declared_table_and_column(
+    spec_tables_dir: Path,
+) -> None:
+    """Offline upgrade SQL carries exact ``COMMENT ON`` descriptions for every table and column."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    table_comment_re = re.compile(
+        r"^COMMENT\s+ON\s+TABLE\s+(\S+)\s+IS\s+'((?:''|[^'])*)'$",
+        re.IGNORECASE | re.DOTALL,
+    )
+    col_comment_re = re.compile(
+        r"^COMMENT\s+ON\s+COLUMN\s+(\S+)\s+IS\s+'((?:''|[^'])*)'$",
+        re.IGNORECASE | re.DOTALL,
+    )
+    table_comments: dict[str, str] = {}
+    col_comments: dict[str, str] = {}
+    for raw_stmt in _split_sql_statements(upgrade_buf.getvalue()):
+        lines = [line for line in raw_stmt.splitlines() if not line.lstrip().startswith("--")]
+        stmt = "\n".join(lines).strip()
+        if match := table_comment_re.match(stmt):
+            table_comments[match.group(1)] = match.group(2).replace("''", "'")
+        elif match := col_comment_re.match(stmt):
+            col_comments[match.group(1)] = match.group(2).replace("''", "'")
+
+    for _, spec in _load_specs(spec_tables_dir):
+        table = spec["table"]
+        expected_table = " ".join(spec["description"].split())
+        assert table_comments.get(table) == expected_table, f"{table}: COMMENT ON TABLE mismatch"
+        for col in spec["columns"]:
+            fqcol = f"{table}.{col['name']}"
+            expected_col = " ".join(col["description"].split())
+            assert col_comments.get(fqcol) == expected_col, f"{fqcol}: COMMENT ON COLUMN mismatch"

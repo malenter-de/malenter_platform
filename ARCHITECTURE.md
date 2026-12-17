@@ -323,16 +323,18 @@ is the pattern `arbosphere` already runs (`spec/tables/`, checked by its
 gate).
 
 **Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
-migrations and the four platform schemas' default privileges;
+migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
+`intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
-the domain schemas (`haushalt`, `intake`) as well as `core.source` and
-`core.document`, and may `INSERT` new rows into `core.area` (with
-`core.area_id_seq`, no `UPDATE` or `DELETE`) to seed an instance's area on
+the domain schemas (`haushalt`, `bevoelkerung`, `intake`) as well as
+`core.source` and `core.document`, and may `INSERT` new rows into `core.area`
+(with `core.area_id_seq`, no `UPDATE` or `DELETE`) to seed an instance's area on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
-domain schemas (`haushalt`, plus `public` for PostGIS) and writes
-`core.release` and `published`; and `malenter_api`, which has `USAGE` on
-`published` and `SELECT` on its tables and nothing elsewhere. There is no
+domain schemas (`haushalt`, `bevoelkerung`, plus `public` for PostGIS) and writes
+`core.release` and `published` (including `published.bevoelkerung_population`);
+and `malenter_api`, which has `USAGE` on `published` and `SELECT` on its tables
+(including `published.bevoelkerung_population`) and nothing elsewhere. There is no
 public role: no reader outside the platform reaches the database, agents
 included (Kyell, 2026-12-16). **Why a schema, not a second database:**
 the separation the release needs is who may read what, which roles give;

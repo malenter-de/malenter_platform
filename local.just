@@ -67,6 +67,14 @@ budget-freeze *args:
 glyph-maps:
     uv run --locked python scripts/glyph_maps.py
 
+# === Population ===
+
+# Read official population workbooks and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+population-load *args:
+    uv run --locked python -m bevoelkerung load "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)
@@ -125,4 +133,4 @@ test-db:
         podman logs "$cid" >&2 || true
         exit 1
     fi
-    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt
+    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt packages/bevoelkerung

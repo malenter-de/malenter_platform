@@ -1,0 +1,46 @@
+table: published.bevoelkerung_population
+description: >-
+  The released residents of an area per reference date: the rows of
+  `bevoelkerung.population` of one release of the dataset `bevoelkerung`,
+  with what a reader needs to cite them. Whoever wants a figure per
+  resident reads this table and the budget's and joins them by the
+  regional key and the date.
+primary_key: [release_id, ars, reference_date]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The regional key of the area counted.
+  - name: area_name
+    type: text
+    description: "That area's official name."
+  - name: reference_date
+    type: date
+    description: The day the figure is of.
+  - name: residents
+    type: integer
+    description: Residents in total.
+    unit: person
+  - name: male
+    type: integer
+    nullable: true
+    description: Of them male, where the source says.
+    unit: person
+  - name: female
+    type: integer
+    nullable: true
+    description: Of them female, where the source says.
+    unit: person
+  - name: basis
+    type: text
+    nullable: true
+    description: The census the figure is continued from, as the source states it.
+  - name: official_url
+    type: text
+    description: "The publisher's own address of the file the figure was read from."
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of that file.

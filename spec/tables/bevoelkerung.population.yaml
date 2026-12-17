@@ -1,0 +1,48 @@
+table: bevoelkerung.population
+description: >-
+  The residents of an area on a reference date, as the official statistics
+  publish them. One row per area and date; a later edition of the
+  statistics for the same date replaces the row and names its own
+  document. Loaded by the package `bevoelkerung` from a file of the
+  source the instance declares.
+primary_key: [id]
+unique: [[area_id, reference_date]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: area_id
+    type: integer
+    description: The area counted.
+    references: core.area.id
+  - name: reference_date
+    type: date
+    description: "The day the figure is of, `2025-12-31`."
+  - name: residents
+    type: integer
+    description: Residents in total.
+    unit: person
+  - name: male
+    type: integer
+    nullable: true
+    description: Of them male, where the source says.
+    unit: person
+  - name: female
+    type: integer
+    nullable: true
+    description: Of them female, where the source says.
+    unit: person
+  - name: basis
+    type: text
+    nullable: true
+    description: >-
+      The census the figure is continued from, as the source states it
+      (`Zensus 2011`, `Zensus 2022`); figures on different censuses are
+      not one series.
+  - name: document_id
+    type: integer
+    description: The file the row was read from.
+    references: core.document.id
+  - name: loaded_at
+    type: timestamptz
+    description: When the row was written.
