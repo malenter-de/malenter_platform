@@ -1244,9 +1244,11 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 			documents.push(doc);
 
 			// Each plan prints (py - 2) actual (for py >= 2018) and py plan.
+			// Make fiscal year 2021 (actual printed in plan 2023) match its 2021 plan exactly (zero diff) for Review 2 L1.
 			const colSpecs = [];
 			if (py >= 2018) {
-				colSpecs.push({ fiscalYear: py - 2, role: "actual", expenses: 8_000_000 + (py - 2015) * 100_000 });
+				const actualExpenses = py === 2023 ? 8_250_000 + (2021 - 2015) * 100_000 : 8_000_000 + (py - 2015) * 100_000;
+				colSpecs.push({ fiscalYear: py - 2, role: "actual", expenses: actualExpenses });
 			}
 			colSpecs.push({ fiscalYear: py, role: "plan", expenses: 8_250_000 + (py - 2015) * 100_000 });
 
@@ -1395,6 +1397,29 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 		assert.match(pctCol, /^-?\d+(?:\.\d+)?$/, `L6: trend CSV diffPct must be plain numeric, got "${pctCol}"`);
 		const trendRows = [...trendRootDe.matchAll(/<tr\b[^>]*id="jahr-(\d{4})"/g)];
 		assert.equal(trendRows.length, 12, "Req 8: trend table must have all 12 fiscal years");
+
+		// Review 2 L1: a zero-diff year in the trend table must say "unverändert" / "unchanged", never bare "0 €" or "€0".
+		const trendRootEn = await readFile(routeToDistFile(outDir, "/en/trend/task/"), "utf8");
+		for (const [locale, html, expectedWord] of [
+			["de", trendRootDe, "unverändert"],
+			["en", trendRootEn, "unchanged"],
+		]) {
+			const row2021 = html.match(/<tr\b[^>]*id="jahr-2021"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const diffCell = row2021.match(/<td\b[^>]*data-trend-diff[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			const plain = diffCell
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.ok(
+				plain.includes(expectedWord),
+				`${locale} L1: zero-diff trend row must say "${expectedWord}" (got "${plain}")`,
+			);
+			assert.doesNotMatch(
+				plain,
+				/(?:0\s*€|€\s*0|0,0\s*%|0\.0\s*%)/,
+				`${locale} L1: zero-diff trend row must not print 0 € or 0%`,
+			);
+		}
 		const sparkMatch = trendRootDe.match(/<svg\b[^>]*data-trend-spark="area-1"[^>]*>([\s\S]*?)<\/svg>/i);
 		assert.ok(sparkMatch, "Req 8: missing area-1 sparkline on /verlauf/aufgabe/");
 		const sparkYears = [...sparkMatch[1].matchAll(/data-point-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
