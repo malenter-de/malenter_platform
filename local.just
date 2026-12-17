@@ -44,3 +44,63 @@ budget-pdf +pdfs:
 [group('data')]
 glyph-maps:
     uv run --locked python scripts/glyph_maps.py
+
+# === Database ===
+
+# Start the local Postgres + PostGIS container (reads deploy/.env)
+[group('data')]
+db-up:
+    podman compose --project-name malenter --env-file deploy/.env -f deploy/compose.yml up -d --wait
+
+# Stop the local Postgres + PostGIS container (keeps the data volume)
+[group('data')]
+db-down:
+    podman compose --project-name malenter --env-file deploy/.env -f deploy/compose.yml down
+
+# Apply database migrations to MALENTER_DATABASE_URL
+[group('data')]
+db-migrate:
+    uv run --locked python -m malenter db upgrade
+
+# Run the database system tests against a throwaway PostGIS container
+[group('data')]
+test-db:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cid=""
+    cleanup() {
+        if [ -n "$cid" ]; then
+            podman rm -f -v "$cid" >/dev/null 2>&1 || true
+        fi
+    }
+    trap cleanup EXIT
+    pw=$(uv run --locked python -c 'import secrets; print(secrets.token_hex(16))')
+    cid=$(podman run -d \
+        -p 127.0.0.1::5432 \
+        -e POSTGRES_USER=postgres \
+        -e POSTGRES_DB=postgres \
+        -e "POSTGRES_PASSWORD=$pw" \
+        docker.io/postgis/postgis:17-3.5)
+    port=$(podman port "$cid" 5432/tcp | head -n 1 | awk -F: '{print $NF}')
+    if [ -z "$port" ]; then
+        echo "Could not determine published host port for container $cid" >&2
+        exit 1
+    fi
+    url="postgresql://postgres:${pw}@127.0.0.1:${port}/postgres"
+    ready=0
+    for _ in $(seq 1 120); do
+        if uv run --locked python -c 'import sys, psycopg; conn = psycopg.connect(sys.argv[1], connect_timeout=2); conn.execute("SELECT 1"); conn.close()' "$url" >/dev/null 2>&1; then
+            ready=1
+            break
+        fi
+        if ! podman ps -q --filter "id=$cid" | grep -q .; then
+            break
+        fi
+        sleep 0.5
+    done
+    if [ "$ready" -ne 1 ]; then
+        echo "PostGIS test container did not accept connections in time" >&2
+        podman logs "$cid" >&2 || true
+        exit 1
+    fi
+    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter
