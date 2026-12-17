@@ -191,12 +191,6 @@ def load_source_from_manifest(
         msg = f"{manifest_path}: manifest is missing a 'source' object"
         raise ValueError(msg)
     source = SourceInfo.from_dict(source_raw)
-    if source.licence != expected_release.licence:
-        msg = (
-            f"{manifest_path}: manifest source.licence {source.licence!r} "
-            f"does not match published.release {expected_release.licence!r}"
-        )
-        raise ValueError(msg)
 
     verified_files = _verify_manifest_file_hashes(
         manifest_path.parent, raw.get("files"), manifest_path

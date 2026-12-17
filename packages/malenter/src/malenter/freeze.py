@@ -190,6 +190,14 @@ class ContractValidationError(ValueError):
         super().__init__(f"{address}: {fault}")
 
 
+def is_valid_uri(value: str) -> bool:
+    """Return whether ``value`` satisfies the contract's ``format: uri`` rule."""
+    if not value or any(ch.isspace() for ch in value):
+        return False
+    parts = urlsplit(value)
+    return bool(parts.scheme) and bool(parts.netloc or parts.path)
+
+
 def _build_format_checker() -> jsonschema.FormatChecker:
     checker = jsonschema.FormatChecker()
 
@@ -221,10 +229,7 @@ def _build_format_checker() -> jsonschema.FormatChecker:
     def _check_uri(value: object) -> bool:
         if not isinstance(value, str):
             return True
-        if not value or any(ch.isspace() for ch in value):
-            return False
-        parts = urlsplit(value)
-        return bool(parts.scheme) and bool(parts.netloc or parts.path)
+        return is_valid_uri(value)
 
     @checker.checks("uri-reference")
     def _check_uri_reference(value: object) -> bool:

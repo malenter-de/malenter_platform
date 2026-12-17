@@ -29,6 +29,7 @@ from malenter.export import (
     write_datapackage,
     write_parquet,
 )
+from malenter.freeze import is_valid_uri
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
     ReleaseError,
@@ -136,7 +137,8 @@ def render_license_text(
         label=label,
         licence=licence,
         source_credit=(
-            f"Source of the figures: {source.publisher}, {source.title} ({source.address}).\n"
+            f"Source of the figures: {source.publisher}, {source.title} "
+            f"({source.address}, {source.licence}).\n"
             "   Each row in population.csv names the publisher's official URL and the SHA-256\n"
             "   of the workbook that was read; original files are not redistributed in this release."
         ),
@@ -145,7 +147,7 @@ def render_license_text(
             f"   {area_name} (ARS {ars}) from the official workbooks and verified their totals."
         ),
         suggested_attribution=(
-            f"Population figures: {source.publisher} — {source.title} ({licence});\n"
+            f"Population figures: {source.publisher} — {source.title} ({source.licence});\n"
             f"structured dataset released by {project_label}, release {label}."
         ),
     )
@@ -359,7 +361,22 @@ def _resolve_single_source(
             "a single release expects one source."
         )
         raise ReleaseError(msg)
-    return next(iter(sources_by_id.values()))
+    source_id, source = next(iter(sources_by_id.items()))
+    if not is_valid_uri(source.address):
+        msg = (
+            f"Source {source_id!r} address {source.address!r} is not a valid URI "
+            "(required by the read-API contract)."
+        )
+        raise ReleaseError(msg)
+    for row in loaded_rows:
+        official_url = str(row[7])
+        if not is_valid_uri(official_url):
+            msg = (
+                f"Document official_url {official_url!r} for reference_date {row[2]} "
+                "is not a valid URI (required by the read-API contract)."
+            )
+            raise ReleaseError(msg)
+    return source
 
 
 def release(
