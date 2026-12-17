@@ -382,6 +382,13 @@ export const de = {
 		eyebrowPlain: "{kind}",
 		notReported: "nicht ausgewiesen",
 		unitDetailLink: "Zum Teilplan dieser Einheit ({unitName})",
+		internalChargesHeading: "Interne Leistungsbeziehungen (nicht in den Aufwendungen)",
+		internalChargedLabel: "Intern belastet (von anderen Bereichen)",
+		internalChargedToOthersLabel: "Anderen Bereichen berechnet",
+		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
+		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
+		ringOrdinaryExpensesNote:
+			"Ring und Anteile zeigen die ordentlichen Aufwendungen ohne interne Leistungsbeziehungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
 		modes: {
 			planned: {
 				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",
@@ -680,6 +687,13 @@ export const de = {
 					germanTerm: null,
 					definition:
 						"Die Ordnung der Produkte, die das Land für alle Gemeinden vorgibt. Damit lassen sich Aufgaben über Jahre und zwischen Gemeinden vergleichen.",
+				},
+				{
+					id: "interne-leistungsbeziehungen",
+					term: "Interne Leistungsbeziehungen",
+					germanTerm: null,
+					definition:
+						"Verrechnungen zwischen Bereichen derselben Gemeinde, etwa für Gebäudenutzung oder zentrale Dienste. Sie fließen in das Ergebnis ein, nicht in die ordentlichen Aufwendungen, damit im Gesamthaushalt kein Betrag doppelt gezählt wird.",
 				},
 				{
 					id: "verpflichtungsermaechtigung",

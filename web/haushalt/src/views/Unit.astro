@@ -5,6 +5,7 @@
 import BasisControl from "../components/BasisControl.astro";
 import BudgetTable from "../components/BudgetTable.svelte";
 import Explain from "../components/Explain.svelte";
+import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -38,6 +39,7 @@ import {
 	serializeTableCsv,
 } from "../lib/budget.ts";
 import { loadPlanSnapshots, prepareLeadCompare } from "../lib/compare.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -228,6 +230,12 @@ const unitOfficialUrl =
 		? `${detail.document.official_url.split("#")[0]}#page=${firstUnitPage}`
 		: detail.document.official_url;
 
+const rawInternalCharges = extractInternalCharges(unitNode, ctx.column);
+const internalCharges = activeExpenses !== null ? rawInternalCharges : null;
+const hasInternalTableLine = detail.tables.some((tbl) =>
+	tbl.lines.some((line) => /interne[n]?\s+leistungsbeziehungen/i.test(line.label)),
+);
+
 const unitHeroTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
 	"ertraege",
@@ -238,6 +246,9 @@ const unitHeroTermIds: GlossaryTermId[] = [
 ];
 if (!detail.tables.some((tbl) => tbl.statement === "result")) {
 	unitHeroTermIds.push("ergebnisplan");
+}
+if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine) {
+	unitHeroTermIds.push("interne-leistungsbeziehungen");
 }
 const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
 const hasTableActualColumn = detail.tables.some((tbl) => tbl.columns.some((col) => col.role === "actual"));
@@ -381,6 +392,19 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 							)}
 						</div>
 					</dl>
+
+					{internalCharges && (
+						<InternalChargesNote
+							heading={t.lensView.internalChargesHeading}
+							chargedLabel={t.lensView.internalChargedLabel}
+							chargedAmount={formatEuroExact(internalCharges.chargedInternally, locale)}
+							chargedOthersLabel={t.lensView.internalChargedToOthersLabel}
+							chargedOthersAmount={formatEuroExact(internalCharges.chargedToOthers, locale)}
+							sentence={t.lensView.internalChargesSentence}
+							glossaryHref={glossaryAnchor(locale, "interne-leistungsbeziehungen")}
+							glossaryLinkLabel={t.lensView.internalChargesGlossaryLink}
+						/>
+					)}
 
 					{rootExpenses > 0 && activeExpenses !== null && (
 						<p class="share-sentence tnum">

@@ -17,6 +17,7 @@ import { type GlossaryTermId, routes, trendRoute, yearRoute } from "../i18n/rout
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -136,6 +137,7 @@ const featuredExplorer = prepareLevelExplorer(
 	featuredIsActual,
 );
 
+const featuredInternalCharges = extractInternalCharges(featuredTaskIndex.root, featuredCol);
 const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
 	year: featuredYear.fiscal_year,
 });
@@ -150,6 +152,9 @@ const overviewTermIds: GlossaryTermId[] = [
 	"produktbereich-produktgruppe",
 	"produkt",
 ];
+if (featuredInternalCharges !== null) {
+	overviewTermIds.push("interne-leistungsbeziehungen");
+}
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 
 const description = fill(t.meta.homeDescription, {
@@ -458,6 +463,7 @@ const onwardLinks = [
 				rows={featuredExplorer.rows}
 				segments={featuredExplorer.segments}
 				otherNote={featuredExplorer.otherNote}
+				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 			/>
 		</div>
 	</section>

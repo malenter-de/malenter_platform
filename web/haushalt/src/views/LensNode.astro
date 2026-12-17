@@ -5,6 +5,7 @@
 import BasisControl from "../components/BasisControl.astro";
 import CompareTable from "../components/CompareTable.svelte";
 import Explain from "../components/Explain.svelte";
+import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -46,6 +47,7 @@ import {
 	prepareLeadCompare,
 	preparePartsCompare,
 } from "../lib/compare.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -219,12 +221,18 @@ const unitDetailHref =
 		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.view)
 		: null;
 
+const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
+const internalCharges = nodeExpenses !== null ? rawInternalCharges : null;
+
 const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
 if (lens === "task") {
 	heroTermIds.push("produktbereich-produktgruppe", "produkt");
 }
 if (isRoot || unitDetailHref) {
 	heroTermIds.push("teilplan", "produkt");
+}
+if (rawInternalCharges !== null || explainProps !== null) {
+	heroTermIds.push("interne-leistungsbeziehungen");
 }
 const heroTermNotes = buildTermNotes(heroTermIds, locale);
 
@@ -354,6 +362,19 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						</div>
 					</dl>
 
+					{internalCharges && (
+						<InternalChargesNote
+							heading={t.lensView.internalChargesHeading}
+							chargedLabel={t.lensView.internalChargedLabel}
+							chargedAmount={formatEuroExact(internalCharges.chargedInternally, locale)}
+							chargedOthersLabel={t.lensView.internalChargedToOthersLabel}
+							chargedOthersAmount={formatEuroExact(internalCharges.chargedToOthers, locale)}
+							sentence={t.lensView.internalChargesSentence}
+							glossaryHref={glossaryAnchor(locale, "interne-leistungsbeziehungen")}
+							glossaryLinkLabel={t.lensView.internalChargesGlossaryLink}
+						/>
+					)}
+
 					{(isRoot || nodeExpenses !== null) && (
 						<p class="share-sentence tnum">
 							{isRoot
@@ -447,6 +468,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
+				expensesBasisNote={internalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				compareJumpHref={partsCompare.hasComparable ? partsCompare.jumpHref : undefined}
 				compareJumpLabel={partsCompare.hasComparable ? partsCompare.jumpLabel : undefined}
 			/>

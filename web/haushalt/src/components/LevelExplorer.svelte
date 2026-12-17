@@ -60,6 +60,8 @@ interface Props {
 	outerRing?: OuterRingProps | null;
 	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
+	/** Optional legend note stating that ring and shares show ordinary expenses without internal charges. */
+	expensesBasisNote?: string;
 	/** Optional jump link directly above the ranked list leading to the parts comparison section (rule 4). */
 	compareJumpHref?: string;
 	compareJumpLabel?: string;
@@ -77,6 +79,7 @@ const {
 	segments,
 	outerRing = null,
 	otherNote,
+	expensesBasisNote,
 	compareJumpHref,
 	compareJumpLabel,
 }: Props = $props();
@@ -201,6 +204,9 @@ const outerPaths = $derived.by(() => {
 						<span class="other-swatch" aria-hidden="true"></span>
 						<span>{otherNote}</span>
 					</p>
+				{/if}
+				{#if expensesBasisNote}
+					<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
 				{/if}
 			</div>
 		</div>
@@ -409,6 +415,15 @@ const outerPaths = $derived.by(() => {
 
 .rank-sum strong {
 	color: var(--ink);
+}
+
+.ring-basis-note {
+	margin: 0.55rem auto 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	text-align: center;
+	max-width: 38ch;
 }
 
 .slot-1 {

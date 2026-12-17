@@ -668,6 +668,39 @@ export function computeChange(
 	};
 }
 
+export interface InternalCharges {
+	/** Sum of rows with feeds === 26 and sign === -1 (charged internally by other areas). */
+	chargedInternally: number;
+	/** Sum of rows with feeds === 26 and sign === 1 (charged to other areas). */
+	chargedToOthers: number;
+}
+
+/**
+ * Extract internal charges (`feeds === 26`) for a node in the requested column
+ * (defaults to the plan's own `plan` column).
+ * Returns null when the node carries no `kinds`, has no matching column figure,
+ * or carries no non-zero internal charges in that column.
+ */
+export function extractInternalCharges(node: Node | null | undefined, col?: ColumnRef): InternalCharges | null {
+	if (!node) return null;
+	const kinds = node.kinds;
+	if (!kinds || kinds.length === 0) return null;
+
+	const targetIndex = col
+		? node.figures.findIndex((fig) => fig.fiscal_year === col.fiscalYear && fig.role === col.role)
+		: node.figures.findIndex((fig) => fig.role === "plan");
+	if (targetIndex === -1) return null;
+
+	const internalRows = kinds.filter((k) => k.feeds === FEEDS_INTERNAL && kindAmountAt(k, targetIndex) !== null);
+	if (internalRows.length === 0) return null;
+
+	const chargedInternally = sumKindsBySign(internalRows, FEEDS_INTERNAL, -1, targetIndex);
+	const chargedToOthers = sumKindsBySign(internalRows, FEEDS_INTERNAL, 1, targetIndex);
+	if (chargedInternally === 0 && chargedToOthers === 0) return null;
+
+	return { chargedInternally, chargedToOthers };
+}
+
 /**
  * Compute the complete explanation data for a lens node and its direct children
  * for the requested column (defaults to the plan's own `plan` column).

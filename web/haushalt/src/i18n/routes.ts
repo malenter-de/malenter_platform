@@ -46,6 +46,7 @@ export const glossaryTermIds = [
 	"teilplan",
 	"produkt",
 	"produktbereich-produktgruppe",
+	"interne-leistungsbeziehungen",
 	"verpflichtungsermaechtigung",
 ] as const;
 

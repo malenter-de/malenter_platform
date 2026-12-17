@@ -1092,6 +1092,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				teilplan: /\bTeilplan(?:s|es)?\b|\bTeilpläne(?:n)?\b/i,
 				produkt: /(?<![\p{L}-])Produkt(?:e|en|s)?(?![\p{L}-])/u,
 				"produktbereich-produktgruppe": /\bProduktbereich(?:e|en|s)?\b|\bProduktgruppe(?:n)?\b/i,
+				"interne-leistungsbeziehungen": /\binterne[n]?\s+Leistungsbeziehungen\b/i,
 				verpflichtungsermaechtigung: /\bVerpflichtungsermächtigung(?:en)?\b/i,
 			},
 			en: {
@@ -1107,6 +1108,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				teilplan: /\bpartial plans?\b/i,
 				produkt: /\bproducts?\b(?! (?:area|group|framework))/i,
 				"produktbereich-produktgruppe": /\bproduct (?:areas?|groups?)\b/i,
+				"interne-leistungsbeziehungen": /\binternal charges\b/i,
 				verpflichtungsermaechtigung: /\bcommitment authorisations?\b/i,
 			},
 		};

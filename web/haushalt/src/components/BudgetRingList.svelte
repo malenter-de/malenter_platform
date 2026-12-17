@@ -46,6 +46,7 @@ interface Props {
 	rows: readonly RingListRow[];
 	segments: readonly RingListSegment[];
 	otherNote?: string;
+	expensesBasisNote?: string;
 }
 
 const {
@@ -59,6 +60,7 @@ const {
 	rows,
 	segments,
 	otherNote,
+	expensesBasisNote,
 }: Props = $props();
 
 const RING_SIZE = 400;
@@ -149,6 +151,9 @@ const ringArcs = $derived.by(() => {
 				<span class="other-swatch" aria-hidden="true"></span>
 				<span>{otherNote}</span>
 			</p>
+		{/if}
+		{#if expensesBasisNote}
+			<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
 		{/if}
 	</div>
 
@@ -270,6 +275,15 @@ const ringArcs = $derived.by(() => {
 	height: 0.75rem;
 	border-radius: 3px;
 	background: var(--arbo-chart-other);
+}
+
+.ring-basis-note {
+	margin: 0.55rem auto 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	text-align: center;
+	max-width: 38ch;
 }
 
 .list-col {

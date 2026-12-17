@@ -359,6 +359,13 @@ export const en: Copy = {
 		eyebrowPlain: "{kind}",
 		notReported: "not reported",
 		unitDetailLink: "View this unit's partial plan ({unitName})",
+		internalChargesHeading: "Internal charges (not part of expenses)",
+		internalChargedLabel: "Charged internally (by other areas)",
+		internalChargedToOthersLabel: "Charged to other areas",
+		internalChargesSentence: "These amounts are part of the result and not of ordinary expenses.",
+		internalChargesGlossaryLink: "Internal charges in the glossary",
+		ringOrdinaryExpensesNote:
+			"Ring and shares show ordinary expenses without internal charges — only these add up to the plan total without counting amounts twice.",
 		modes: {
 			planned: {
 				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
@@ -629,6 +636,13 @@ export const en: Copy = {
 					germanTerm: "Produktbereich und Produktgruppe",
 					definition:
 						"The classification of products prescribed by the state for all municipalities, allowing tasks to be compared across years and between municipalities.",
+				},
+				{
+					id: "interne-leistungsbeziehungen",
+					term: "Internal charges",
+					germanTerm: "Interne Leistungsbeziehungen",
+					definition:
+						"Charges billed between areas of the same municipality, such as for building use or central services. They enter the result rather than ordinary expenses so the municipal total does not count the same money twice.",
 				},
 				{
 					id: "verpflichtungsermaechtigung",
