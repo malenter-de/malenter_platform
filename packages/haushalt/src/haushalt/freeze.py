@@ -21,8 +21,10 @@ from typing import Any
 import psycopg
 
 from haushalt.answers import (
+    ACCOUNTS_UNIT_SLUG,
     ProblemError,
     PublishedRelease,
+    get_accounts,
     get_budget,
     get_lens,
     get_plan,
@@ -87,9 +89,16 @@ def build_frozen_answers(
 
     units_by_year: dict[int, list[str]] = {}
     for unit in data.units:
+        if unit.slug == ACCOUNTS_UNIT_SLUG:
+            continue
         units_by_year.setdefault(unit.plan_year, []).append(unit.slug)
     for slugs in units_by_year.values():
         slugs.sort()
+
+    accounts_years = sorted(
+        {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"},
+        reverse=True,
+    )
 
     for entry in budgets_payload["budgets"]:
         ars = str(entry["area"]["ars"])
@@ -119,6 +128,15 @@ def build_frozen_answers(
                         get_unit(data, ars, year, slug, product_areas=areas_table),
                     )
                 )
+
+        for fiscal_year in accounts_years:
+            answers.append(
+                (
+                    "getAccounts",
+                    f"/v1/budget/{ars}/accounts/{fiscal_year}",
+                    get_accounts(data, ars, fiscal_year),
+                )
+            )
 
     return answers
 

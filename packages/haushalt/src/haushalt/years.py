@@ -64,17 +64,28 @@ def _year_source_dict(candidate: _YearCandidate) -> dict[str, Any]:
     }
 
 
-def fiscal_years(plans: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Build ``Budget.years`` entries from released plans' column totals.
+def fiscal_years(
+    plans: Sequence[Mapping[str, Any]],
+    *,
+    accounts: Mapping[int, Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Build ``Budget.years`` entries from released plans' column totals and annual accounts.
 
     Each element of ``plans`` is a mapping carrying ``plan_year`` (``int``) and
     ``totals`` (a sequence of ``ResultFigures``-shaped mappings, such as the
     ``plans`` list built for ``getBudget``). Commitment columns (``role ==
     "commitment"``) and columns without a ``fiscal_year`` are ignored.
 
+    When ``accounts`` maps a fiscal year to its released ``AccountsSummary``,
+    ``FiscalYear.accounts`` carries that summary and ``FiscalYear.status`` is
+    ``"actual"`` even if ``best`` is a plan column; otherwise ``accounts`` is
+    ``None``.
+
     Args:
         plans: Released plans of one area in any order, each with
             ``plan_year`` and ``totals``.
+        accounts: Optional mapping from fiscal year to ``AccountsSummary``
+            dictionary for years with released annual accounts.
 
     Returns:
         List of ``FiscalYear`` dictionaries ordered by ``fiscal_year``
@@ -139,12 +150,15 @@ def fiscal_years(plans: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
             if planned_candidates
             else None
         )
+        acc_summary = None if accounts is None else accounts.get(fy)
+        status = "actual" if acc_summary is not None else _STATUS_BY_ROLE[best.role]
         result.append(
             {
                 "fiscal_year": fy,
-                "status": _STATUS_BY_ROLE[best.role],
+                "status": status,
                 "best": _year_source_dict(best),
                 "planned": None if planned is None else _year_source_dict(planned),
+                "accounts": None if acc_summary is None else dict(acc_summary),
             }
         )
     return result
