@@ -162,3 +162,82 @@ def test_four_column_unchanged_row_off_by_one_fails(four_column_rows) -> None:
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
         (3, 7, "supplement", False)
     ]
+
+
+def three_line_table(rows: dict[int, list[tuple[int, int | None, int]]]) -> Table:
+    """Return a three-line supplementary financial table built directly."""
+    columns: list[Column] = []
+    specs = [
+        ("plan", 2025),
+        ("commitment", 2025),
+        ("plan", 2026),
+        ("plan", 2027),
+        ("plan", 2028),
+    ]
+    for slot, (kind, year) in enumerate(specs):
+        base = 4 + 3 * slot
+        for offset, part in enumerate(("previous", "change", "new")):
+            columns.append(Column(base + offset, kind, year, 0.0, part))
+    result = Table(
+        "financial", 2025, Unit("Budgetgruppe", "1201", "1.1.1", "Test"), [], columns, supplement=1
+    )
+    for n, triples in rows.items():
+        amounts: dict[int, int] = {}
+        for slot, (prev, change, new) in enumerate(triples):
+            base = 4 + 3 * slot
+            amounts[base] = prev
+            if change is not None:
+                amounts[base + 1] = change
+            amounts[base + 2] = new
+        result.rows[n] = Row(n, 1, amounts=amounts)
+    return result
+
+
+def test_three_line_horizontal_mismatch_fails_and_names_row_and_column(three_line_rows) -> None:
+    rows = three_line_rows()
+    prev, change, new = rows[29][1]
+    assert change is not None
+    rows[29][1] = (prev, change + 500, new)
+
+    verdict = check(three_line_table(rows))
+
+    assert verdict.status == "failed"
+    assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
+        (29, 9, "supplement", False)
+    ]
+
+
+def test_three_line_missing_change_passes_when_equal_and_fails_when_different(
+    three_line_rows,
+) -> None:
+    rows = three_line_rows(omit_unchanged=True)
+    assert check(three_line_table(rows)).status == "exact"
+
+    # With `change` absent, a 1-euro difference between previous and new fails.
+    prev, change, new = rows[12][0]
+    assert change is None
+    rows[12][0] = (prev, None, new + 1)
+    for total_row, delta in ((16, 1), (17, -1), (36, -1)):
+        p, c, n = rows[total_row][0]
+        rows[total_row][0] = (p, (c or 0) + delta, n + delta)
+
+    verdict = check(three_line_table(rows))
+
+    assert verdict.status == "failed"
+    assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
+        (12, 6, "supplement", False)
+    ]
+
+
+def test_three_line_change_off_by_one_is_rounding(three_line_rows) -> None:
+    rows = three_line_rows()
+    prev, change, new = rows[29][0]
+    assert change is not None
+    rows[29][0] = (prev, change + 1, new)
+
+    verdict = check(three_line_table(rows))
+
+    assert verdict.status == "rounding"
+    assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
+        (29, 6, "supplement", True)
+    ]

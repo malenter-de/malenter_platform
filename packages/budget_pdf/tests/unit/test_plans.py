@@ -367,3 +367,69 @@ def test_a_four_column_row_missing_previous_or_new_is_incomplete(
 
     assert table.problems == ["row 1: no amount in column [7]"]
     assert check(table).status == "incomplete"
+
+
+def test_a_three_line_supplementary_financial_plan_is_read_across_pages(
+    three_line_sheet, three_line_rows
+) -> None:
+    rows = three_line_rows()
+    plan = three_line_sheet(2025)
+    p1 = plan.rows({n: v for n, v in rows.items() if n <= 17}).page(29)
+    p2 = plan.rows({n: v for n, v in rows.items() if 18 <= n <= 34}).page(30)
+    p3 = plan.rows({n: v for n, v in rows.items() if n >= 35}).page(31)
+
+    reading = read_tables([p1, p2, p3])
+
+    assert reading.skipped == []
+    [table] = reading.tables
+    assert (table.statement, table.year, table.supplement, table.overall, table.pages) == (
+        "financial",
+        2025,
+        1,
+        False,
+        [29, 30, 31],
+    )
+    assert [(c.number, c.kind, c.year, c.part) for c in table.columns[:6]] == [
+        (4, "plan", 2025, "previous"),
+        (5, "plan", 2025, "change"),
+        (6, "plan", 2025, "new"),
+        (7, "commitment", 2025, "previous"),
+        (8, "commitment", 2025, "change"),
+        (9, "commitment", 2025, "new"),
+    ]
+    assert len(table.columns) == 15
+    assert table.columns[-1].number == 18
+    assert table.columns[-1].year == 2028
+    # Row 29 has a negative change (-600) in column 5 and a positive change (+1500) in column 8.
+    assert table.rows[29].amounts[5] == -600
+    assert table.rows[29].amounts[8] == 1500
+    # Wrapped groups on row 5 (across a), b), and standalone line before c)) and wrapped label on 27.
+    assert table.rows[5].groups == ["641", "642", "646"]
+    assert table.rows[27].label == "Zeile 27 für Investitionen und Förderung"
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_a_three_line_row_without_a_b_line_gives_no_change_amounts(
+    three_line_sheet, three_line_rows
+) -> None:
+    rows = three_line_rows(omit_unchanged=True)
+    page = three_line_sheet(2025).rows(rows, wrap=False).page(29)
+
+    [table] = read_tables([page]).tables
+
+    # Row 12 is unchanged and had its b) line omitted: no amounts in change columns 5, 8, 11, 14, 17.
+    assert all(col not in table.rows[12].amounts for col in (5, 8, 11, 14, 17))
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_a_three_line_row_missing_c_line_is_incomplete(three_line_sheet, three_line_rows) -> None:
+    rows = three_line_rows()
+    plan = three_line_sheet(2025)
+    for number, triples in rows.items():
+        plan.row(number, f"Zeile {number}", triples, skip_c=(number == 10))
+    [table] = read_tables([plan.page(29)]).tables
+
+    assert table.problems == ["row 10: no amount in column [6, 9, 12, 15, 18]"]
+    assert check(table).status == "incomplete"

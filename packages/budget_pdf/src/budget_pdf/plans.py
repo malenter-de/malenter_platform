@@ -58,6 +58,8 @@ FOUR_COLUMN_PARTS = {
     "neuer": "new",
     "Gesamtansatz": "new",
 }
+THREE_LINE_MARKS = {"a)": "previous", "b)": "change", "c)": "new"}
+THREE_LINE_PARTS = ("previous", "change", "new")
 YEAR = re.compile(r"^(19|20)\d{2}$")
 # A product or budget-group code of the state's product framework, 1.1.1.20
 # or 3.6.6.; never an amount such as 1.200.436.
@@ -172,11 +174,18 @@ class Grid:
     groups: float
     rows: float
     amounts: list[Column]
+    three_line: bool = False
+
+    @property
+    def slots(self) -> tuple[float, ...]:
+        """The horizontal centres of the printed amount columns."""
+        cols = self.amounts[::3] if self.three_line else self.amounts
+        return tuple(column.centre for column in cols)
 
     @property
     def spacing(self) -> float:
-        """The distance between two amount columns."""
-        return self.amounts[1].centre - self.amounts[0].centre
+        """The distance between two printed amount columns."""
+        return self.slots[1] - self.slots[0]
 
     @property
     def row_edge(self) -> float:
@@ -196,14 +205,33 @@ class Grid:
             and word.x1 <= self.row_edge
         )
 
+    def part_mark(self, word: Word) -> tuple[int, str] | None:
+        """Return `(slot, part)` for a three-line mark (`a)`, `b)`, `c)`), or None."""
+        if not self.three_line or word.text not in THREE_LINE_MARKS:
+            return None
+        for index, centre in enumerate(self.slots):
+            if centre - self.spacing / 2 <= word.x0 < centre:
+                return index, THREE_LINE_MARKS[word.text]
+        return None
+
+    def slot(self, word: Word) -> int | None:
+        """Return the printed column index an amount word belongs to, or None."""
+        if not AMOUNT.match(word.text) or word.x1 <= self.slots[0]:
+            return None
+        for index in range(len(self.slots) - 1, -1, -1):
+            centre = self.slots[index]
+            if centre <= word.x1 < centre + self.spacing:
+                return index
+        return None
+
     def column(self, word: Word) -> Column | None:
         """Return the amount column a word belongs to, or None."""
-        if not AMOUNT.match(word.text) or word.x1 <= self.amounts[0].centre:
-            return None
-        for column in reversed(self.amounts):
-            if column.centre <= word.x1 < column.centre + self.spacing:
-                return column
-        return None
+        index = self.slot(word)
+        return None if index is None else self.amounts[index]
+
+    def three_line_column(self, slot: int, part: str) -> Column:
+        """Return the sub-column for printed column `slot` and `part`."""
+        return self.amounts[slot * 3 + THREE_LINE_PARTS.index(part)]
 
 
 def title(lines: list[Line]) -> tuple[int, str, int, int | None, bool] | None:
@@ -261,7 +289,43 @@ def units(lines: list[Line]) -> list[Unit]:
     return found
 
 
-def grid(lines: list[Line], *, supplement: int | None = None) -> tuple[int, Grid] | None:
+def _three_line_grid(lines: list[Line], index: int, start: int) -> Grid | None:
+    """Parse a three-line column-number line (`1 2 3 4, 5, 6 7, 8, 9 ...`) and its headings."""
+    line = lines[index]
+    words = [w.text for w in line.words]
+    if len(words) < 5 or words[:3] != ["1", "2", "3"] or not any("," in w for w in words[3:]):
+        return None
+    tokens: list[tuple[str, Word]] = [
+        (part, word) for word in line.words[3:] for part in word.text.split(",") if part
+    ]
+    if (
+        len(tokens) < 6
+        or len(tokens) % 3 != 0
+        or [text for text, _ in tokens] != [str(n) for n in range(4, 4 + len(tokens))]
+    ):
+        return None
+    centres = [(tokens[k][1].x0 + tokens[k + 2][1].x1) / 2 for k in range(0, len(tokens), 3)]
+    spacing = centres[1] - centres[0]
+    window = lines[max(start + 1, index - 6) : index]
+    head_start = next(
+        (i for i, above in enumerate(window) if any(w.text in KINDS for w in above.words)),
+        0,
+    )
+    heads = [w for above in window[head_start:] for w in above.words]
+    columns: list[Column] = []
+    for slot, centre in enumerate(centres):
+        near = [h for h in heads if abs(h.centre - centre) < spacing / 2]
+        kind = next((KINDS[h.text] for h in near if h.text in KINDS), None)
+        year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
+        base = 4 + 3 * slot
+        for offset, part in enumerate(THREE_LINE_PARTS):
+            columns.append(Column(base + offset, kind, year, centre, part))
+    return Grid(line.words[0].centre, line.words[1].centre, columns, three_line=True)
+
+
+def grid(
+    lines: list[Line], *, supplement: int | None = None, start: int = 0
+) -> tuple[int, Grid] | None:
     """Find the column-number line and the headings above it.
 
     Returns:
@@ -309,6 +373,9 @@ def grid(lines: list[Line], *, supplement: int | None = None) -> tuple[int, Grid
                 for word, part, year in zip(numbers[3:], parts, years, strict=True)
             ]
             return index, Grid(numbers[0].centre, numbers[1].centre, columns)
+        three_line = _three_line_grid(lines, index, start)
+        if three_line is not None:
+            return index, three_line
     return None
 
 
@@ -322,27 +389,56 @@ class Parsed:
     words: list[str] = field(default_factory=list)
     amounts: dict[int, int] = field(default_factory=dict)
     twice: list[int] = field(default_factory=list)
+    marks: dict[int, str] = field(default_factory=dict)
+    unmarked_amounts: bool = False
+    bad_marks: bool = False
+
+
+def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
+    """Classify a word left of the amount columns as row, item, group or label word."""
+    if parsed.row is None and parsed.item is None and not parsed.words:
+        if layout.is_row(word):
+            parsed.row = int(word.text)
+        elif ITEM.match(word.text):
+            parsed.item = word.text
+        elif layout.is_group(word):
+            parsed.groups.append(word.text.rstrip(","))
+        elif word.text not in OPERATORS:
+            parsed.words.append(word.text)
+    elif word.text not in OPERATORS:
+        parsed.words.append(word.text)
 
 
 def parse(line: Line, layout: Grid) -> Parsed:
     """Split a line into row number or item number, groups, label words and amounts."""
     parsed = Parsed()
+    if not layout.three_line:
+        for word in line.words:
+            if (column := layout.column(word)) is not None:
+                if column.number in parsed.amounts:
+                    parsed.twice.append(column.number)
+                parsed.amounts[column.number] = int(word.text.replace(".", ""))
+            else:
+                _parse_left(word, layout, parsed)
+        return parsed
+    left_edge = layout.slots[0] - layout.spacing / 2
     for word in line.words:
-        if (column := layout.column(word)) is not None:
-            if column.number in parsed.amounts:
-                parsed.twice.append(column.number)
-            parsed.amounts[column.number] = int(word.text.replace(".", ""))
-        elif parsed.row is None and parsed.item is None and not parsed.words:
-            if layout.is_row(word):
-                parsed.row = int(word.text)
-            elif ITEM.match(word.text):
-                parsed.item = word.text
-            elif layout.is_group(word):
-                parsed.groups.append(word.text.rstrip(","))
-            elif word.text not in OPERATORS:
-                parsed.words.append(word.text)
-        elif word.text not in OPERATORS:
-            parsed.words.append(word.text)
+        if (marked := layout.part_mark(word)) is not None:
+            slot, part = marked
+            if slot in parsed.marks and parsed.marks[slot] != part:
+                parsed.bad_marks = True
+            parsed.marks[slot] = part
+        elif (slot := layout.slot(word)) is not None:
+            part = parsed.marks.get(slot)
+            if part is None:
+                parsed.unmarked_amounts = True
+            else:
+                column = layout.three_line_column(slot, part)
+                if column.number in parsed.amounts:
+                    parsed.twice.append(column.number)
+                parsed.amounts[column.number] = int(word.text.replace(".", ""))
+        elif word.x0 < left_edge:
+            _parse_left(word, layout, parsed)
     return parsed
 
 
@@ -389,9 +485,12 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             previous = parsed.row
             if parsed.twice:
                 table.problems.append(f"row {parsed.row}: two amounts in column {parsed.twice}")
-            missing = [c.number for c in required if c.number not in parsed.amounts]
-            if missing:
-                table.problems.append(f"row {parsed.row}: no amount in column {missing}")
+            if parsed.bad_marks or parsed.unmarked_amounts:
+                table.problems.append(f"row {parsed.row}: unmarked amount on page {page.number}")
+            if not layout.three_line:
+                missing = [c.number for c in required if c.number not in parsed.amounts]
+                if missing:
+                    table.problems.append(f"row {parsed.row}: no amount in column {missing}")
             if parsed.row in table.rows:
                 first = table.rows[parsed.row].page
                 table.problems.append(f"row {parsed.row} twice, pages {first} and {page.number}")
@@ -420,7 +519,25 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 table.extra.append(current)
             else:
                 table.row.items.append(current)
-        elif parsed.amounts:
+        elif layout.three_line and parsed.marks:
+            if current is None or "previous" in parsed.marks.values():
+                table.problems.append(f"page {page.number}: part line below no row")
+                current = None
+                continue
+            if parsed.bad_marks or parsed.unmarked_amounts:
+                table.problems.append(
+                    f"page {page.number}: unmarked amount on row {current.number}"
+                )
+            duplicates = list(parsed.twice)
+            for col_no, amount in parsed.amounts.items():
+                if col_no in current.amounts:
+                    duplicates.append(col_no)
+                current.amounts[col_no] = amount
+            if duplicates:
+                table.problems.append(f"row {current.number}: two amounts in column {duplicates}")
+            current.groups += parsed.groups
+            current.words += parsed.words
+        elif parsed.amounts or parsed.unmarked_amounts:
             current = None
         elif current is not None and close:
             current.groups += parsed.groups
@@ -466,7 +583,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
             continue
         start, statement, year, supplement, overall = named
         found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 :])
-        layout = grid(page.lines, supplement=supplement)
+        layout = grid(page.lines, supplement=supplement, start=start)
         if not found or layout is None:
             reason = "no budget unit" if not found else "no column-number line"
             reading.skipped.append((page.number, reason))
@@ -502,4 +619,10 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         read_rows(table, page, body, columns)
     for table in tables:
         table.rows = dict(sorted(table.rows.items()))
+        if table.supplement is not None and any(c.part == "change" for c in table.columns):
+            required = [c.number for c in table.columns if c.part in ("previous", "new")]
+            for row in table.rows.values():
+                missing = [col for col in required if col not in row.amounts]
+                if missing:
+                    table.problems.append(f"row {row.number}: no amount in column {missing}")
     return reading

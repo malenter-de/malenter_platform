@@ -125,3 +125,30 @@ def test_the_command_reports_supplement_in_its_summary(
     assert status == 0
     report = capsys.readouterr().out
     assert "1 tables (1 exact, 0 rounding, 0 failed, 0 incomplete; supplement 1)" in report
+
+
+def test_a_three_line_supplementary_plan_is_read_from_its_pdf(
+    tmp_path, three_line_sheet, three_line_rows, plan_pdf, capsys
+) -> None:
+    rows = three_line_rows(omit_unchanged=True)
+    plan = three_line_sheet(2025)
+    pages = [
+        plan.rows({n: v for n, v in rows.items() if n <= 17}).page(1),
+        plan.rows({n: v for n, v in rows.items() if n > 17}).page(2),
+    ]
+    path = plan_pdf(tmp_path / "Nachtrag_2025.pdf", pages, "plain")
+
+    status = main([str(path), "--out", str(tmp_path / "out")])
+
+    assert status == 0
+    report = capsys.readouterr().out
+    assert "1 tables (1 exact, 0 rounding, 0 failed, 0 incomplete; supplement 1)" in report
+    with (tmp_path / "out" / "Nachtrag_2025.amounts.csv").open(encoding="utf-8") as handle:
+        amounts = list(csv.DictReader(handle))
+    row29_col5 = [a for a in amounts if a["row"] == "29" and a["column"] == "5"]
+    assert len(row29_col5) == 1
+    assert (row29_col5[0]["amount"], row29_col5[0]["part"], row29_col5[0]["kind"]) == (
+        "-600",
+        "change",
+        "plan",
+    )
