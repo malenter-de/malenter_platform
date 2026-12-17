@@ -1,0 +1,23 @@
+---
+// Placeholder data page until the release downloads view is built.
+// Visitor-facing texts are in German (AGENTS.md, haushalt-portal.md).
+import Layout from "../layouts/Layout.astro";
+import { listBudgets } from "../lib/api/index.ts";
+
+const budgetList = await listBudgets();
+const firstBudget = budgetList.budgets[0];
+if (!firstBudget) {
+	throw new Error("No municipality found in listBudgets() response.");
+}
+---
+
+<Layout
+	title="Daten"
+	description={`Daten zum offenen Haushalt von ${firstBudget.area.name} – diese Seite entsteht gerade.`}
+	municipality={firstBudget.area.name}
+	release={budgetList.release}
+	currentPath="/daten/"
+>
+	<h1>Daten</h1>
+	<p>Diese Seite entsteht gerade.</p>
+</Layout>

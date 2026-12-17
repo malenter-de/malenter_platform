@@ -1,0 +1,23 @@
+---
+// Placeholder method page until the methodology documentation is written.
+// Visitor-facing texts are in German (AGENTS.md, haushalt-portal.md).
+import Layout from "../layouts/Layout.astro";
+import { listBudgets } from "../lib/api/index.ts";
+
+const budgetList = await listBudgets();
+const firstBudget = budgetList.budgets[0];
+if (!firstBudget) {
+	throw new Error("No municipality found in listBudgets() response.");
+}
+---
+
+<Layout
+	title="Methode"
+	description={`Methode hinter dem offenen Haushalt von ${firstBudget.area.name} – diese Seite entsteht gerade.`}
+	municipality={firstBudget.area.name}
+	release={budgetList.release}
+	currentPath="/methode/"
+>
+	<h1>Methode</h1>
+	<p>Diese Seite entsteht gerade.</p>
+</Layout>
