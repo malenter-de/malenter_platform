@@ -141,12 +141,17 @@ export function prepareExplainProps(
 		};
 	});
 
+	const hasShownItems = compositionItems.length > 0;
 	const zeroOmittedNote =
 		data.composition.omittedZeroCount === 0
 			? null
 			: data.composition.omittedZeroCount === 1
-				? t.composition.zeroOmittedOne
-				: fill(t.composition.zeroOmittedMany, { count: data.composition.omittedZeroCount });
+				? hasShownItems
+					? t.composition.zeroOmittedOne
+					: t.composition.zeroOnlyOne
+				: fill(hasShownItems ? t.composition.zeroOmittedMany : t.composition.zeroOnlyMany, {
+						count: data.composition.omittedZeroCount,
+					});
 
 	// Part 2: Coverage (what pays for it) — ordinary income vs expenses first, then overall result.
 	const cov = data.coverage;

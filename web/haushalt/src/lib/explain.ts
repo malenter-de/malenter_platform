@@ -255,11 +255,12 @@ export function roundPercentDisplay(numerator: number, denominator: number): Per
 	if (denominator <= 0) return null;
 	if (numerator === 0) return { kind: "exact", fraction: 0 };
 	const fraction = numerator / denominator;
-	const roundedTenths = Math.round(fraction * PERCENT_TENTHS_SCALE);
-	if (roundedTenths === 0) {
+	const roundedAbsTenths = Math.round(Math.abs(fraction) * PERCENT_TENTHS_SCALE);
+	if (roundedAbsTenths === 0) {
 		return { kind: "below_min", minFraction: 1 / PERCENT_TENTHS_SCALE };
 	}
-	return { kind: "exact", fraction: roundedTenths / PERCENT_TENTHS_SCALE };
+	const signedTenths = fraction < 0 ? -roundedAbsTenths : roundedAbsTenths;
+	return { kind: "exact", fraction: signedTenths / PERCENT_TENTHS_SCALE };
 }
 
 /**
@@ -267,7 +268,7 @@ export function roundPercentDisplay(numerator: number, denominator: number): Per
  * so that the rounded percentages sum to exactly 100.0% (1,000 tenths).
  */
 export function roundCompositionShares(items: readonly { row: number; amount: number }[], total: number): number[] {
-	if (total === 0 || items.length === 0) return [];
+	if (total <= 0 || items.length === 0) return [];
 	const exactTenths = items.map((item) => (item.amount / total) * PERCENT_TENTHS_SCALE);
 	const floors = exactTenths.map((value) => Math.floor(value));
 	const remainders = exactTenths.map((value, idx) => value - floors[idx]);
@@ -322,11 +323,11 @@ export function computeComposition(kinds: readonly KindFigures[], planIndex: num
 	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
-	const roundedShares = totalExpenses !== 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
+	const roundedShares = totalExpenses > 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
 	const items: CompositionItem[] = nonZero.map((item, idx) => ({
 		...item,
-		share: totalExpenses !== 0 ? item.amount / totalExpenses : null,
-		shareRounded: totalExpenses !== 0 ? (roundedShares[idx] ?? null) : null,
+		share: totalExpenses > 0 ? item.amount / totalExpenses : null,
+		shareRounded: totalExpenses > 0 ? (roundedShares[idx] ?? null) : null,
 	}));
 
 	return {
@@ -573,38 +574,46 @@ export function computeChange(
 	for (const child of children) {
 		const childPlanFig = child.figures.find((fig) => fig.role === "plan");
 		const childPrevFig = child.figures.find((fig) => fig.role === "previous_plan");
-		const cPrev = childPrevFig?.expenses ?? null;
-		const cPlan = childPlanFig?.expenses ?? null;
-		const hasPrev = cPrev !== null && cPrev !== 0;
-		const hasPlan = cPlan !== null && cPlan !== 0;
+		const cPrevExp = childPrevFig?.expenses ?? null;
+		const cPlanExp = childPlanFig?.expenses ?? null;
+		const cPrevInc = childPrevFig?.income ?? null;
+		const cPlanInc = childPlanFig?.income ?? null;
+		const cPrevRes = childPrevFig?.result ?? null;
+		const cPlanRes = childPlanFig?.result ?? null;
+		const hasPrevExp = cPrevExp !== null && cPrevExp !== 0;
+		const hasPlanExp = cPlanExp !== null && cPlanExp !== 0;
+		const hasPrevAny = hasPrevExp || (cPrevInc !== null && cPrevInc !== 0) || (cPrevRes !== null && cPrevRes !== 0);
+		const hasPlanAny = hasPlanExp || (cPlanInc !== null && cPlanInc !== 0) || (cPlanRes !== null && cPlanRes !== 0);
 
-		if (!hasPrev && hasPlan) {
+		if (!hasPrevAny && hasPlanExp) {
 			newChildren.push({
 				id: child.id,
 				label: child.label,
 				unitSlug: child.unit?.slug ?? null,
-				previousAmount: cPrev,
-				planAmount: cPlan,
-				delta: cPlan,
+				previousAmount: cPrevExp,
+				planAmount: cPlanExp,
+				delta: cPlanExp,
 			});
-		} else if (hasPrev && !hasPlan) {
+		} else if (hasPrevExp && !hasPlanAny) {
 			endedChildren.push({
 				id: child.id,
 				label: child.label,
 				unitSlug: child.unit?.slug ?? null,
-				previousAmount: cPrev,
-				planAmount: cPlan ?? 0,
-				delta: -cPrev,
+				previousAmount: cPrevExp,
+				planAmount: cPlanExp ?? 0,
+				delta: -cPrevExp,
 			});
-		} else if (hasPrev && hasPlan) {
-			const cDelta = cPlan - cPrev;
+		} else if (hasPrevExp || hasPlanExp) {
+			const prevVal = cPrevExp ?? 0;
+			const planVal = cPlanExp ?? 0;
+			const cDelta = planVal - prevVal;
 			if (cDelta !== 0) {
 				continuing.push({
 					id: child.id,
 					label: child.label,
 					unitSlug: child.unit?.slug ?? null,
-					previousAmount: cPrev,
-					planAmount: cPlan,
+					previousAmount: cPrevExp,
+					planAmount: planVal,
 					delta: cDelta,
 				});
 			}

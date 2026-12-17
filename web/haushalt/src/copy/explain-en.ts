@@ -5,13 +5,13 @@ import type { ExplainCopy } from "./explain-de.ts";
 
 export const explainMethodEn = {
 	heading: "What is behind this figure? – computed by arithmetic",
-	body: "The explanations on the start page and on every area and unit page are computed purely by arithmetic from the rows of the result plan. They list every non-zero expense kind, show how own income covers spending, and state the change against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
+	body: "The explanations on the start page and on every area and unit page are computed purely by arithmetic. They read directly from the rows of the operating plan (result plan). They list every non-zero expense kind and show how own income covers spending. They also state the change against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
 };
 
 export const explainEn: ExplainCopy = {
 	heading: "What is behind this figure?",
 	footnoteText:
-		"These statements are computed from the rows of the result plan. They describe the figures without judging them.",
+		"These statements are computed from the rows of the operating plan (result plan). They describe the figures without judging them.",
 	footnoteLink: "Read the method",
 	percentBelowMin: "under 0.1%",
 	kinds: {
@@ -38,9 +38,11 @@ export const explainEn: ExplainCopy = {
 	composition: {
 		heading: "What are the planned {planYear} expenses made of?",
 		intro: "The planned expenses (ordinary expenses) of {total} break down into these kinds:",
-		empty: "No ordinary expenses are planned here for {planYear}.",
+		empty: "No operating expenses (ordinary expenses) are planned here for {planYear}.",
 		zeroOmittedOne: "1 other kind is planned at €0 and is left out.",
 		zeroOmittedMany: "{count} other kinds are planned at €0 and are left out.",
+		zeroOnlyOne: "1 kind is planned at €0 and is left out.",
+		zeroOnlyMany: "{count} kinds are planned at €0 and are left out.",
 	},
 	coverage: {
 		heading: "What pays for it?",
@@ -65,7 +67,7 @@ export const explainEn: ExplainCopy = {
 		unitResultDeficit: "General municipal funds (taxes and general grants) cover the remaining {generalFunds}.",
 		unitResultBalanced: "No general municipal funds are needed.",
 		unitResultSurplusAdjusted:
-			"With interest and internal charges ({nonOrdinary}), this area brings in more than it costs ({surplus}).",
+			"With interest and internal charges ({nonOrdinary}), this area brings in more than it costs, contributing {surplus}.",
 		unitResultDeficitAdjusted:
 			"After interest and internal charges ({nonOrdinary}), {generalFunds} comes from general municipal funds.",
 		unitResultBalancedAdjusted: "With interest and internal charges ({nonOrdinary}), this area is balanced.",
@@ -93,8 +95,8 @@ export const explainEn: ExplainCopy = {
 	bridge: {
 		heading: "From income to result ({planYear})",
 		regionLabel: "Bridge from income to result {planYear}",
-		caption: "How the planned {planYear} result is built from the blocks of the result plan.",
-		colStep: "Result plan block",
+		caption: "How the planned {planYear} result is built from the operating plan (result plan).",
+		colStep: "Operating plan block (result plan)",
 		colAmount: "Amount {planYear} (planned)",
 		totalSrPrefix: "Result",
 		rows: {

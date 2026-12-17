@@ -6,13 +6,13 @@ import type { BridgeRowKind } from "../lib/explain.ts";
 
 export const explainMethodDe = {
 	heading: "Was steckt dahinter? – automatisch berechnet",
-	body: "Die Erklärungen auf der Startseite sowie unter jedem Bereich und jeder Einheit entstehen rein rechnerisch aus den Zeilen des Ergebnisplans. Sie listen alle Aufwendungsarten mit Betrag auf, zeigen die Deckung durch eigene Erträge und nennen die Veränderung zum Vorjahr. Eine kleine Tabelle führt danach von den Erträgen bis zum Überschuss oder Fehlbetrag. Es kommt kein Sprachmodell zum Einsatz, und die Aussagen bewerten nichts.",
+	body: "Die Erklärungen auf der Startseite sowie unter jedem Bereich und jeder Einheit werden rein rechnerisch erzeugt. Grundlage sind die Zeilen des Plans für den laufenden Betrieb (Ergebnisplan). Sie listen alle Aufwendungen mit Betrag auf und zeigen die Deckung durch eigene Erträge. Außerdem nennen sie die Veränderung zum Vorjahr. Eine kleine Tabelle führt danach von den Erträgen bis zum Überschuss oder Fehlbetrag. Es kommt kein Sprachmodell zum Einsatz, und die Aussagen bewerten nichts.",
 };
 
 export const explainDe = {
 	heading: "Was steckt dahinter?",
 	footnoteText:
-		"Diese Aussagen werden aus den Zeilen des Ergebnisplans berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
+		"Diese Aussagen werden aus den Zeilen des Plans für den laufenden Betrieb (Ergebnisplan) berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
 	footnoteLink: "Zur Methode",
 	percentBelowMin: "unter 0,1 %",
 	kinds: {
@@ -39,18 +39,20 @@ export const explainDe = {
 	composition: {
 		heading: "Woraus bestehen die geplanten Ausgaben {planYear}?",
 		intro: "Die geplanten Ausgaben (ordentliche Aufwendungen) von {total} verteilen sich auf diese Arten:",
-		empty: "Für {planYear} sind hier keine ordentlichen Aufwendungen eingeplant.",
+		empty: "Für {planYear} sind hier keine laufenden Ausgaben (ordentliche Aufwendungen) eingeplant.",
 		zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+		zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
+		zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 	},
 	coverage: {
 		heading: "Wovon wird das bezahlt?",
 		rootOrdinarySurplus:
-			"Im Haushalt {planYear} übersteigen die geplanten Erträge ({income}) die Aufwendungen ({expenses}).",
+			"Im Haushalt {planYear} übersteigen die geplanten Einnahmen (Erträge: {income}) die Ausgaben (Aufwendungen: {expenses}).",
 		rootOrdinaryDeficit:
-			"Im Haushalt {planYear} bleiben die geplanten Erträge ({income}) unter den Aufwendungen ({expenses}).",
+			"Im Haushalt {planYear} bleiben die geplanten Einnahmen (Erträge: {income}) unter den Ausgaben (Aufwendungen: {expenses}).",
 		rootOrdinaryBalanced:
-			"Im Haushalt {planYear} sind geplante Erträge ({income}) und Aufwendungen ({expenses}) gleich hoch.",
+			"Im Haushalt {planYear} sind geplante Einnahmen (Erträge: {income}) und Ausgaben (Aufwendungen: {expenses}) gleich hoch.",
 		rootResultSurplus: "Es bleibt ein geplanter Überschuss von {surplus}.",
 		rootResultDeficit: "Es entsteht ein geplanter Fehlbetrag von {deficit}.",
 		rootResultBalanced: "Der Gesamthaushalt ist damit ausgeglichen.",
@@ -59,17 +61,19 @@ export const explainDe = {
 		rootResultDeficitAdjusted:
 			"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) entsteht ein Fehlbetrag von {deficit}.",
 		rootResultBalancedAdjusted: "Nach Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Haushalt ausgeglichen.",
-		unitEmpty: "Für {planYear} sind hier weder eigene Erträge noch Aufwendungen eingeplant.",
-		unitOrdinarySurplus: "Die eigenen Erträge ({income}) sind höher als die laufenden Ausgaben ({expenses}).",
-		unitOrdinaryBalanced: "Die eigenen Erträge ({income}) decken die laufenden Ausgaben ({expenses}) vollständig.",
-		unitOrdinaryDeficit: "Eigene Erträge ({income}) decken {share} der laufenden Ausgaben ({expenses}).",
-		unitOrdinaryNoIncome: "Dieser Bereich hat keine eigenen Erträge für die Ausgaben ({expenses}).",
-		unitOrdinaryNegativeIncome: "Die eigenen Erträge sind negativ ({income}) bei Ausgaben von {expenses}.",
+		unitEmpty: "Für {planYear} sind hier weder eigene Einnahmen (Erträge) noch Ausgaben (Aufwendungen) eingeplant.",
+		unitOrdinarySurplus:
+			"Die eigenen Einnahmen (Erträge: {income}) sind höher als die laufenden Ausgaben ({expenses}).",
+		unitOrdinaryBalanced:
+			"Die eigenen Einnahmen (Erträge: {income}) decken die laufenden Ausgaben ({expenses}) vollständig.",
+		unitOrdinaryDeficit: "Eigene Einnahmen (Erträge: {income}) decken {share} der laufenden Ausgaben ({expenses}).",
+		unitOrdinaryNoIncome: "Dieser Bereich hat keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
+		unitOrdinaryNegativeIncome: "Die eigenen Einnahmen (Erträge: {income}) sind negativ bei Ausgaben von {expenses}.",
 		unitResultSurplus: "Dieser Bereich bringt mehr ein, als er kostet, und steuert {surplus} zum Haushalt bei.",
 		unitResultDeficit: "Aus allgemeinen Mitteln (Steuern und allgemeine Zuweisungen) kommen {generalFunds}.",
 		unitResultBalanced: "Allgemeine Mittel der Gemeinde werden nicht benötigt.",
 		unitResultSurplusAdjusted:
-			"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) bringt der Bereich mehr ein, als er kostet ({surplus}).",
+			"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) bringt der Bereich mehr ein, als er kostet, und steuert {surplus} bei.",
 		unitResultDeficitAdjusted:
 			"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) kommen {generalFunds} aus allgemeinen Mitteln.",
 		unitResultBalancedAdjusted: "Mit Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Bereich ausgeglichen.",
@@ -98,10 +102,10 @@ export const explainDe = {
 		childEndedDetail: "nicht mehr eingeplant (im Vorjahr {prevAmount}, jetzt {planAmount})",
 	},
 	bridge: {
-		heading: "Von den Erträgen zum Ergebnis ({planYear})",
-		regionLabel: "Überleitung von den Erträgen zum Ergebnis {planYear}",
-		caption: "So entsteht das geplante Ergebnis {planYear} aus den einzelnen Blöcken des Ergebnisplans.",
-		colStep: "Block im Ergebnisplan",
+		heading: "Von den Einnahmen zum Ergebnis ({planYear})",
+		regionLabel: "Überleitung von den Einnahmen zum Ergebnis {planYear}",
+		caption: "So entsteht das geplante Ergebnis {planYear} aus den Blöcken des laufenden Betriebs (Ergebnisplan).",
+		colStep: "Block im Plan (Ergebnisplan)",
 		colAmount: "Betrag {planYear} (geplant)",
 		totalSrPrefix: "Ergebnis",
 		rows: {
