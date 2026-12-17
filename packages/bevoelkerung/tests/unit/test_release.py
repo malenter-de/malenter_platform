@@ -785,3 +785,84 @@ def test_bevoelkerung_package_names_no_municipality_or_other_application() -> No
         assert forbidden.search(text) is None, (
             f"{path.relative_to(src_dir)} must not name a municipality or another dataset"
         )
+
+
+@pytest.mark.parametrize("raw_licence", [None, "", "   "])
+def test_release_rejects_source_without_declared_licence(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    raw_licence: str | None,
+) -> None:
+    """``release`` must not stamp the dataset's licence onto a source that declared none (L4)."""
+    instance = load_instance(musterstadt_dir)
+    unlicensed_rows = [
+        (
+            SAMPLE_ROWS[0][0],
+            SAMPLE_ROWS[0][1],
+            SAMPLE_ROWS[0][2],
+            SAMPLE_ROWS[0][3],
+            SAMPLE_ROWS[0][4],
+            SAMPLE_ROWS[0][5],
+            SAMPLE_ROWS[0][6],
+            SAMPLE_ROWS[0][7],
+            SAMPLE_ROWS[0][8],
+            "unlicensed_source",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            SAMPLE_SOURCE.address,
+            raw_licence,
+        )
+    ]
+
+    class _Cur:
+        def __init__(self) -> None:
+            self.inserted_core_release = False
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _Cur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _Cur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM bevoelkerung.population" in q:
+                self._all = list(unlicensed_rows)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self.inserted_core_release = True
+                self._one = (1,)
+            return self
+
+        def executemany(self, _query: str, _params: Any) -> None:
+            return None
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _Conn:
+        def __init__(self) -> None:
+            self.cur = _Cur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _Cur:
+            return self.cur
+
+    conn: Any = _Conn()
+    with pytest.raises(ReleaseError, match=r"unlicensed_source"):
+        release(conn, instance, out_dir=tmp_path, released_by="releaser")
+    assert conn.cur.inserted_core_release is False
+    assert not (tmp_path / "bevoelkerung").exists()
