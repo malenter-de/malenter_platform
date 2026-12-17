@@ -229,15 +229,7 @@ const onwardCards = [
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
-			{lensSwitchItems.length > 1 && (
-				<LensSwitch
-					label={t.lensView.lensControlLabel}
-					items={lensSwitchItems}
-					explainer={t.lenses.task.explainer}
-					glossaryHref={glossaryAnchor(locale, "produktbereich-produktgruppe")}
-					glossaryLinkLabel={t.ui.glossaryLink}
-				/>
-			)}
+			{lensSwitchItems.length > 1 && <LensSwitch label={t.lensView.lensControlLabel} items={lensSwitchItems} />}
 			{explainProps && <Explain {...explainProps} />}
 			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />

@@ -137,10 +137,7 @@ export const externalLinks = {
 		de: "https://malenter.de/",
 		en: "https://malenter.de/en/",
 	},
-	sourceCode: {
-		de: "https://github.com/kyellsen/malenter_platform",
-		en: "https://github.com/kyellsen/malenter_platform",
-	},
+	sourceCode: "https://github.com/malenter-de/malenter_platform",
 	imprint: {
 		de: "https://malenter.de/#imprint",
 		en: "https://malenter.de/en/#imprint",
@@ -149,4 +146,9 @@ export const externalLinks = {
 		de: "https://malenter.de/datenschutz/",
 		en: "https://malenter.de/en/privacy/",
 	},
-} as const satisfies Record<string, Record<Locale, string>>;
+} as const satisfies {
+	project: Record<Locale, string>;
+	sourceCode: string;
+	imprint: Record<Locale, string>;
+	privacy: Record<Locale, string>;
+};

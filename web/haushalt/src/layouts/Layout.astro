@@ -18,6 +18,7 @@ import {
 	type PageKey,
 	planRoute,
 	routes,
+	urlHost,
 } from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
@@ -111,8 +112,8 @@ const footerGroups: FooterGroup[] = [
 				label: fill(t.footer.links.licence, { licence: release.licence }),
 			},
 			{
-				href: externalLinks.sourceCode[locale],
-				label: t.footer.links.sourceCode,
+				href: externalLinks.sourceCode,
+				label: fill(t.footer.links.sourceCode, { host: urlHost(externalLinks.sourceCode) }),
 				external: true,
 			},
 		],
@@ -121,9 +122,21 @@ const footerGroups: FooterGroup[] = [
 		id: "foot-project",
 		heading: t.footer.groups.project,
 		links: [
-			{ href: externalLinks.project[locale], label: t.footer.links.project, external: true },
-			{ href: externalLinks.imprint[locale], label: t.footer.links.imprint, external: true },
-			{ href: externalLinks.privacy[locale], label: t.footer.links.privacy, external: true },
+			{
+				href: externalLinks.project[locale],
+				label: fill(t.footer.links.project, { host: urlHost(externalLinks.project[locale]) }),
+				external: true,
+			},
+			{
+				href: externalLinks.imprint[locale],
+				label: fill(t.footer.links.imprint, { host: urlHost(externalLinks.imprint[locale]) }),
+				external: true,
+			},
+			{
+				href: externalLinks.privacy[locale],
+				label: fill(t.footer.links.privacy, { host: urlHost(externalLinks.privacy[locale]) }),
+				external: true,
+			},
 		],
 	},
 ];
