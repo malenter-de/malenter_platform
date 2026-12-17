@@ -110,7 +110,7 @@ To run the same tests against an existing server, pass a superuser connection
 URL in `MALENTER_TEST_DATABASE_URL`:
 
 ```sh
-MALENTER_TEST_DATABASE_URL="postgresql://postgres:<password>@127.0.0.1:5433/postgres" \
+MALENTER_TEST_DATABASE_URL="postgresql://malenter:<password>@127.0.0.1:5433/postgres" \
   just test-system packages/malenter packages/haushalt
 ```
 
