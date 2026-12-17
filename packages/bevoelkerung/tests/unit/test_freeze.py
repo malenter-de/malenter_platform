@@ -790,3 +790,101 @@ def test_release_to_freeze_roundtrip_handles_multiline_project_name_and_padded_s
         (rel_res.out_dir / "api" / "v1" / "population.json").read_text("utf-8")
     )
     assert frozen_list["source"] == SAMPLE_SOURCE.to_dict()
+
+
+def test_freeze_rejects_tampered_or_missing_release_files_against_manifest_checksums(
+    tmp_path: Path,
+) -> None:
+    """Modifying a byte in ``population.csv`` or deleting a listed file fails ``freeze`` (L3)."""
+    sample = _sample_release()
+    rel = sample.release
+    release_dir = write_release_files(
+        tmp_path,
+        label=rel.label,
+        released_at=rel.released_at if isinstance(rel.released_at, datetime) else datetime.now(UTC),
+        licence=rel.licence,
+        ars=rel.ars,
+        area_name=rel.area_name,
+        source=SAMPLE_SOURCE,
+        note=rel.note,
+        population_rows=[
+            (
+                r.ars,
+                r.area_name,
+                r.reference_date,
+                r.residents,
+                r.male,
+                r.female,
+                r.basis,
+                r.official_url,
+                r.sha256,
+            )
+            for r in sample.rows
+        ],
+    )
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._one = (
+                    rel.release_id,
+                    rel.dataset_id,
+                    rel.label,
+                    rel.released_at,
+                    rel.licence,
+                    rel.ars,
+                    rel.area_name,
+                    rel.note,
+                )
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [
+                    (
+                        r.ars,
+                        r.area_name,
+                        r.reference_date,
+                        r.residents,
+                        r.male,
+                        r.female,
+                        r.basis,
+                        r.official_url,
+                        r.sha256,
+                    )
+                    for r in sample.rows
+                ]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    conn: Any = _FakeConn()
+    csv_path = release_dir / "population.csv"
+    original_csv = csv_path.read_bytes()
+
+    # Flip a single byte in population.csv without changing manifest.json -> checksum mismatch.
+    csv_path.write_bytes(original_csv.replace(b"1000", b"1001", 1))
+    with pytest.raises(ValueError, match=r"population\.csv.*checksum"):
+        freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+
+    # Restore population.csv and delete population.parquet -> missing file error.
+    csv_path.write_bytes(original_csv)
+    (release_dir / "population.parquet").unlink()
+    with pytest.raises(ValueError, match=r"population\.parquet.*missing"):
+        freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)

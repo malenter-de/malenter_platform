@@ -298,7 +298,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
         def __exit__(self, *_exc: object) -> None:
             return None
 
-        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+        def execute(self, query: str, params: Any = None) -> _FakeCur:
             q = " ".join(query.split())
             self.statements.append(q)
             if q.startswith("SELECT licence FROM core.dataset"):
@@ -306,7 +306,11 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
             elif q.startswith("SELECT name FROM core.area"):
                 self._one = ("Musterstadt",)
             elif "FROM bevoelkerung.population" in q:
-                self._all = list(self.loaded_rows)
+                if "WHERE a.ars = %s" in q and params:
+                    target_ars = params[0]
+                    self._all = [row for row in self.loaded_rows if row[0] == target_ars]
+                else:
+                    self._all = list(self.loaded_rows)
             elif "FROM core.release" in q:
                 self._all = [("2026-12-18.1",)]
             elif q.startswith("INSERT INTO core.release"):
@@ -368,25 +372,44 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
         release(empty_conn, instance, released_by="tester", out_dir=tmp_path)
     assert not (tmp_path / "bevoelkerung").exists()
 
-    # Happy path writes DB rows and release folder with local-date label.
+    # Happy path writes DB rows and release folder with local-date label, filtering out other areas.
+    other_area_row = (
+        "990550001001",
+        "Altdorf",
+        date(2025, 12, 31),
+        500,
+        240,
+        260,
+        "Zensus 2022",
+        "https://stats.example.invalid/pop_2025.xlsx",
+        "c" * 64,
+        "musterland_population",
+        SAMPLE_SOURCE.title,
+        SAMPLE_SOURCE.publisher,
+        SAMPLE_SOURCE.address,
+        SAMPLE_SOURCE.licence,
+    )
     loaded_db_rows = [
-        (
-            r[0],
-            r[1],
-            r[2],
-            r[3],
-            r[4],
-            r[5],
-            r[6],
-            r[7],
-            r[8],
-            "musterland_population",
-            SAMPLE_SOURCE.title,
-            SAMPLE_SOURCE.publisher,
-            SAMPLE_SOURCE.address,
-            SAMPLE_SOURCE.licence,
-        )
-        for r in SAMPLE_ROWS
+        other_area_row,
+        *(
+            (
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                r[4],
+                r[5],
+                r[6],
+                r[7],
+                r[8],
+                "musterland_population",
+                SAMPLE_SOURCE.title,
+                SAMPLE_SOURCE.publisher,
+                SAMPLE_SOURCE.address,
+                SAMPLE_SOURCE.licence,
+            )
+            for r in SAMPLE_ROWS
+        ),
     ]
     ok_conn: Any = _FakeConn(has_dataset=True, loaded_rows=loaded_db_rows)
     result = release(
@@ -866,3 +889,108 @@ def test_release_rejects_source_without_declared_licence(
         release(conn, instance, out_dir=tmp_path, released_by="releaser")
     assert conn.cur.inserted_core_release is False
     assert not (tmp_path / "bevoelkerung").exists()
+
+
+def test_release_rejects_multiple_sources_and_non_uri_official_url(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """``release`` rejects multi-source snapshots and non-URI ``official_url`` before writing (L3)."""
+    instance = load_instance(musterstadt_dir)
+
+    def _run_with_rows(rows: list[tuple[Any, ...]], out: Path) -> Any:
+        class _Cur:
+            def __init__(self) -> None:
+                self.inserted_core_release = False
+                self._one: Any = None
+                self._all: list[Any] = []
+
+            def __enter__(self) -> _Cur:
+                return self
+
+            def __exit__(self, *_exc: object) -> None:
+                return None
+
+            def execute(self, query: str, _params: Any = None) -> _Cur:
+                q = " ".join(query.split())
+                if q.startswith("SELECT licence FROM core.dataset"):
+                    self._one = ("DL-DE-BY-2.0",)
+                elif q.startswith("SELECT name FROM core.area"):
+                    self._one = ("Musterstadt",)
+                elif "FROM bevoelkerung.population" in q:
+                    self._all = list(rows)
+                elif "FROM core.release" in q:
+                    self._all = []
+                elif q.startswith("INSERT INTO core.release"):
+                    self.inserted_core_release = True
+                    self._one = (1,)
+                return self
+
+            def executemany(self, _query: str, _params: Any) -> None:
+                return None
+
+            def fetchone(self) -> Any:
+                return self._one
+
+            def fetchall(self) -> list[Any]:
+                return self._all
+
+        class _Conn:
+            def __init__(self) -> None:
+                self.cur = _Cur()
+
+            @contextmanager
+            def transaction(self) -> Any:
+                yield None
+
+            def cursor(self) -> _Cur:
+                return self.cur
+
+        conn: Any = _Conn()
+        return conn, out
+
+    multi_source_rows = [
+        (
+            *SAMPLE_ROWS[0],
+            "source_a",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            SAMPLE_SOURCE.address,
+            SAMPLE_SOURCE.licence,
+        ),
+        (
+            *SAMPLE_ROWS[1],
+            "source_b",
+            "Other title",
+            "Other publisher",
+            "https://other.example.invalid",
+            SAMPLE_SOURCE.licence,
+        ),
+    ]
+    conn_multi, out_multi = _run_with_rows(multi_source_rows, tmp_path / "multi")
+    with pytest.raises(ReleaseError, match=r"multiple sources"):
+        release(conn_multi, instance, out_dir=out_multi, released_by="releaser")
+    assert conn_multi.cur.inserted_core_release is False
+    assert not out_multi.exists()
+
+    bad_url_row = (
+        SAMPLE_ROWS[0][0],
+        SAMPLE_ROWS[0][1],
+        SAMPLE_ROWS[0][2],
+        SAMPLE_ROWS[0][3],
+        SAMPLE_ROWS[0][4],
+        SAMPLE_ROWS[0][5],
+        SAMPLE_ROWS[0][6],
+        "not a valid url",
+        SAMPLE_ROWS[0][8],
+        "musterland_population",
+        SAMPLE_SOURCE.title,
+        SAMPLE_SOURCE.publisher,
+        SAMPLE_SOURCE.address,
+        SAMPLE_SOURCE.licence,
+    )
+    conn_url, out_url = _run_with_rows([bad_url_row], tmp_path / "bad_url")
+    with pytest.raises(ReleaseError, match=r"official_url.*URI"):
+        release(conn_url, instance, out_dir=out_url, released_by="releaser")
+    assert conn_url.cur.inserted_core_release is False
+    assert not out_url.exists()

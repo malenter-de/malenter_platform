@@ -81,6 +81,36 @@ def _create_instance_with_datasets(root: Path) -> Path:
     return root
 
 
+def _create_second_area_instance(root: Path) -> Path:
+    """Create a second municipality sharing the same database to test release area filtering (L1)."""
+    sources = root / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (root / "instance.toml").write_text(
+        (
+            "[area]\n"
+            'ars = "990550001001"\n'
+            'name = "Altdorf"\n'
+            'level = "municipality"\n\n'
+            "[project]\n"
+            'name = "Altdorf Open Data"\n'
+        ),
+        encoding="utf-8",
+    )
+    (sources / "population.toml").write_text(
+        (
+            'id = "musterland_population"\n'
+            'title = "Bevölkerung der Gemeinden im Musterland"\n'
+            'publisher = "Statistisches Landesamt Musterland"\n'
+            'address = "https://opendata.example.invalid"\n'
+            'licence = "DL-DE-BY-2.0"\n\n'
+            "[files]\n"
+            '"2021-12-31" = "https://stats.example.invalid/pop_2021.xlsx"\n'
+        ),
+        encoding="utf-8",
+    )
+    return root
+
+
 def _format_expected_csv_rows(rows: list[tuple[Any, ...]]) -> list[list[str]]:
     return [
         ["" if v is None else (v.isoformat() if isinstance(v, date) else str(v)) for v in row]
@@ -293,13 +323,16 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "SELECT count(*) FROM published.bevoelkerung_population"
         ).fetchone() == (0,)
 
-    # 3. Load two years (crossing Zensus 2011 -> Zensus 2022) via CLI as malenter_loader.
+    # 3. Load two years for Musterstadt plus a second municipality (Altdorf) into the same DB.
     wb_2021 = build_workbook(
         tmp_path / "pop_2021.xlsx",
         quarter_label="4. Quartal 2021",
         basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2011",
         table_title="Tabelle 1: Bevölkerung am 31. Dezember 2021 nach Gemeinden und Kreisen",
-        rows=[("99055028", "Musterstadt", 490, 510, 1000)],
+        rows=[
+            ("99055001", "Altdorf", 240, 260, 500),
+            ("99055028", "Musterstadt", 490, 510, 1000),
+        ],
     )
     wb_2025_v1 = build_workbook(
         tmp_path / "pop_2025_v1.xlsx",
@@ -308,6 +341,27 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         table_title="Tabelle 1: Bevölkerung am 31. Dezember 2025 nach Gemeinden und Kreisen",
         rows=[("99055028", "Musterstadt", 500, 550, 1050)],
     )
+    other_inst_dir = _create_second_area_instance(tmp_path / "other_instance")
+    other_load = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bevoelkerung",
+            "load",
+            "--instance",
+            str(other_inst_dir),
+            "--source",
+            "population",
+            "--fetched-at",
+            "2026-12-17",
+            str(wb_2021),
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert other_load.returncode == 0, other_load.stderr
     load_run = subprocess.run(
         [
             sys.executable,
