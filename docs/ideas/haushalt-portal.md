@@ -25,8 +25,10 @@ first screen is simple, and nothing is hidden behind it.
    area, product group, product, the rows of its plan, the printed line
    with its page. A simplification is a level one can leave, never a
    number that replaces the real one.
-3. **A ring and a list, one control.** The ring shows the level one is
-   in as parts of a whole, with the total in its centre; the ranked list
+3. **A ring and a list, one control.** The ring is the first thing on
+   the page after its sentence, large and in the middle (Kyell,
+   2026-12-17): it shows the level one is in as parts of a whole, with
+   the total in its centre; the ranked list
    beside it is its legend, its table and the way deeper: a row carries
    the name, the amount, the share and a bar of that share, and leads
    one level down, as its segment does. Going deeper keeps the whole in
