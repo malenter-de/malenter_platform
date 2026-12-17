@@ -683,3 +683,82 @@ def test_write_release_files_orders_rows_by_ars_then_reference_date_ascending(
         ("990550028028", date(2021, 12, 31)),
         ("990550028028", date(2025, 12, 31)),
     ]
+
+
+def test_release_rejects_non_uri_source_address_before_inserting_release(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """``release`` refuses a source address that violates the OpenAPI ``uri`` format (L1)."""
+    instance = load_instance(musterstadt_dir)
+    bad_rows = [
+        (
+            SAMPLE_ROWS[0][0],
+            SAMPLE_ROWS[0][1],
+            SAMPLE_ROWS[0][2],
+            SAMPLE_ROWS[0][3],
+            SAMPLE_ROWS[0][4],
+            SAMPLE_ROWS[0][5],
+            SAMPLE_ROWS[0][6],
+            SAMPLE_ROWS[0][7],
+            SAMPLE_ROWS[0][8],
+            "musterland_population",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            "Statistikamt Musterland (no URI)",
+            SAMPLE_SOURCE.licence,
+        )
+    ]
+
+    class _Cur:
+        def __init__(self) -> None:
+            self.inserted_core_release = False
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _Cur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _Cur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM bevoelkerung.population" in q:
+                self._all = list(bad_rows)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self.inserted_core_release = True
+                self._one = (1,)
+            return self
+
+        def executemany(self, _query: str, _params: Any) -> None:
+            return None
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _Conn:
+        def __init__(self) -> None:
+            self.cur = _Cur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _Cur:
+            return self.cur
+
+    conn: Any = _Conn()
+    with pytest.raises(ReleaseError, match=r"URI"):
+        release(conn, instance, out_dir=tmp_path, released_by="releaser")
+    assert conn.cur.inserted_core_release is False
+    assert not (tmp_path / "bevoelkerung").exists()

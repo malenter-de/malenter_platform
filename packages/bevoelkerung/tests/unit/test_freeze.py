@@ -394,3 +394,92 @@ def test_freeze_rejects_mismatched_source_tampered_manifest_and_mutable_source_f
     manifest_path.write_text(json.dumps(wrong_meta, indent=2) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"released_at"):
         freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+
+
+def test_freeze_accepts_source_licence_differing_from_dataset_licence(tmp_path: Path) -> None:
+    """Dataset licence (e.g. CC-BY-4.0) and source licence (e.g. DL-DE-BY-2.0) may differ (L1)."""
+    sample = _sample_release()
+    rel = replace(sample.release, licence="CC-BY-4.0")
+    source = replace(SAMPLE_SOURCE, licence="DL-DE-BY-2.0")
+    release_dir = write_release_files(
+        tmp_path,
+        label=rel.label,
+        released_at=rel.released_at if isinstance(rel.released_at, datetime) else datetime.now(UTC),
+        licence=rel.licence,
+        ars=rel.ars,
+        area_name=rel.area_name,
+        source=source,
+        note=rel.note,
+        population_rows=[
+            (
+                r.ars,
+                r.area_name,
+                r.reference_date,
+                r.residents,
+                r.male,
+                r.female,
+                r.basis,
+                r.official_url,
+                r.sha256,
+            )
+            for r in sample.rows
+        ],
+    )
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._one = (
+                    rel.release_id,
+                    rel.dataset_id,
+                    rel.label,
+                    rel.released_at,
+                    rel.licence,
+                    rel.ars,
+                    rel.area_name,
+                    rel.note,
+                )
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [
+                    (
+                        r.ars,
+                        r.area_name,
+                        r.reference_date,
+                        r.residents,
+                        r.male,
+                        r.female,
+                        r.basis,
+                        r.official_url,
+                        r.sha256,
+                    )
+                    for r in sample.rows
+                ]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    conn: Any = _FakeConn()
+    written = freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+    assert len(written) == 2
+    area_list = json.loads((release_dir / "api" / "v1" / "population.json").read_text("utf-8"))
+    assert area_list["release"]["licence"] == "CC-BY-4.0"
+    assert area_list["source"]["licence"] == "DL-DE-BY-2.0"
