@@ -1557,3 +1557,72 @@ test("Requirement 8, Explain L1-L6 & Actual L1: single bracketed terms, mode wor
 	assert.ok(mtPropsDe?.change?.unavailableNote?.includes("2026"), "L4 DE: missing target note names 2026");
 	assert.equal(mtPropsDe?.change?.unavailableNote?.includes("Vorjahr"), false, "L4 DE: must not blame previous year");
 });
+
+test("Review 1 M1: exact zero change in Explain reads 'unverändert'/'unchanged' without 0 € or 0,0 %", async () => {
+	const Explain = await loadExplainComponent();
+	const zeroNode = makeNode({
+		id: "unit-zero-diff",
+		label: "Gleichbleibende Einheit",
+		figures: [
+			{ fiscal_year: 2023, role: "actual", income: 200_000, expenses: 1_500_000, result: -1_300_000 },
+			{ fiscal_year: 2024, role: "actual", income: 200_000, expenses: 1_500_000, result: -1_300_000 },
+			{ fiscal_year: 2025, role: "previous_plan", income: 200_000, expenses: 1_500_000, result: -1_300_000 },
+			{ fiscal_year: 2026, role: "plan", income: 200_000, expenses: 1_500_000, result: -1_300_000 },
+		],
+		kinds: [
+			{ row: 4, label: "Gebühren", sign: 1, feeds: 10, amounts: [200_000, 200_000, 200_000, 200_000] },
+			{
+				row: 11,
+				label: "Personalaufwendungen",
+				sign: -1,
+				feeds: 18,
+				amounts: [1_500_000, 1_500_000, 1_500_000, 1_500_000],
+			},
+		],
+	});
+	const idx = indexLensTree({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			makeNode({ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null }),
+			{ ...zeroNode, parent: "root" },
+		],
+	});
+
+	for (const [locale, expectedWord, forbiddenNearly] of [
+		["de", "unverändert", "nahezu gleich"],
+		["en", "unchanged", "nearly unchanged"],
+	]) {
+		for (const [year, col, isActual] of [
+			[2026, { fiscalYear: 2026, role: "plan" }, false],
+			[2024, { fiscalYear: 2024, role: "actual" }, true],
+		]) {
+			const props = prepareExplainProps(zeroNode, idx, locale, year, "task", "exp", col, "default", isActual);
+			assert.ok(props?.change?.available, `${locale} ${year}: change must be available for exact zero diff`);
+			const html = render(Explain, { props }).body;
+			const summaryMatch = html.match(/<p\b[^>]*data-explain-change-summary[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(summaryMatch, `${locale} ${year}: missing data-explain-change-summary`);
+			const plain = summaryMatch[1]
+				.replace(/<!--[\s\S]*?-->/g, "")
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.ok(
+				plain.includes(expectedWord),
+				`${locale} ${year} M1: zero diff must say "${expectedWord}" (got "${plain}")`,
+			);
+			assert.equal(
+				plain.includes(forbiddenNearly),
+				false,
+				`${locale} ${year} M1: zero diff must not say "${forbiddenNearly}" (got "${plain}")`,
+			);
+			assert.doesNotMatch(
+				plain,
+				/(?:0\s*€|€\s*0|0,0\s*%|0\.0\s*%)/,
+				`${locale} ${year} M1: zero diff must not print 0 € or 0% (got "${plain}")`,
+			);
+		}
+	}
+});
