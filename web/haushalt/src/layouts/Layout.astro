@@ -11,7 +11,14 @@ import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
-import { legalLinks, lensRoute, type PageKey, planRoute, routes } from "../i18n/routes.ts";
+import {
+	dataDocumentsRoute,
+	datasetFileRoute,
+	externalLinks,
+	type PageKey,
+	planRoute,
+	routes,
+} from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import type { PlanHeaderData } from "../lib/plan-header.ts";
@@ -21,12 +28,10 @@ interface Props {
 	locale: Locale;
 	/** Active static route key for navigation, language switch and hreflang tags. */
 	page?: PageKey;
-	/** Active navigation section when on a dynamic explore/unit page. */
-	navCurrent?: PageKey | "explore";
+	/** Active navigation section when on a dynamic budget page (e.g. /{plan}/). */
+	navCurrent?: PageKey;
 	/** Per-locale addresses for dynamic pages (lens and unit views); overrides `page` for alternates. */
 	alternates?: Record<Locale, string>;
-	/** Plan year for the header's Explore link. */
-	explorePlanYear: number;
 	/** Fixed budget-year header bar shown on every plan page; omitted on data, method and glossary. */
 	planHeader?: PlanHeaderData;
 	/** Page title; omitted on the start page so the portal title stands alone. */
@@ -45,7 +50,6 @@ const {
 	page,
 	navCurrent,
 	alternates,
-	explorePlanYear,
 	planHeader,
 	title,
 	description,
@@ -68,12 +72,60 @@ const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
 const homeHref = page === "home" || !planHeader ? routes.home[locale] : planRoute(locale, planHeader.planYear);
 
-const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
+const navItems: { key: PageKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
-	{ key: "explore", href: lensRoute(locale, explorePlanYear, "task"), label: t.nav.explore },
 	{ key: "data", href: routes.data[locale], label: t.nav.data },
 	{ key: "method", href: routes.method[locale], label: t.nav.method },
-	{ key: "glossary", href: routes.glossary[locale], label: t.nav.glossary },
+];
+
+interface FooterLink {
+	href: string;
+	label: string;
+	external?: boolean;
+}
+
+interface FooterGroup {
+	id: string;
+	heading: string;
+	links: FooterLink[];
+}
+
+const footerGroups: FooterGroup[] = [
+	{
+		id: "foot-understand",
+		heading: t.footer.groups.understand,
+		links: [
+			{ href: homeHref, label: t.nav.home },
+			{ href: routes.glossary[locale], label: t.footer.links.glossary },
+			{ href: routes.method[locale], label: t.footer.links.method },
+		],
+	},
+	{
+		id: "foot-data",
+		heading: t.footer.groups.data,
+		links: [
+			{ href: routes.data[locale], label: t.footer.links.data },
+			{ href: dataDocumentsRoute(locale), label: t.footer.links.documents },
+			{
+				href: datasetFileRoute(release.label, "LICENSE.txt"),
+				label: fill(t.footer.links.licence, { licence: release.licence }),
+			},
+			{
+				href: externalLinks.sourceCode[locale],
+				label: t.footer.links.sourceCode,
+				external: true,
+			},
+		],
+	},
+	{
+		id: "foot-project",
+		heading: t.footer.groups.project,
+		links: [
+			{ href: externalLinks.project[locale], label: t.footer.links.project, external: true },
+			{ href: externalLinks.imprint[locale], label: t.footer.links.imprint, external: true },
+			{ href: externalLinks.privacy[locale], label: t.footer.links.privacy, external: true },
+		],
+	},
 ];
 ---
 
@@ -91,11 +143,12 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	</head>
 	<body>
 		<a class="skip" href="#main">{t.ui.skip}</a>
+		<a class="skip" href="#footer-nav">{t.ui.skipFooter}</a>
 
 		<div class="site-nav arbo-glass">
 			<header class="wrap site-header">
 				<div class="nav-inner">
-					<a class="brand" href={routes.home[locale]}>
+					<a class="brand" href={homeHref}>
 						<span class="brand-name">{t.portalName}</span>
 						<span class="brand-municipality" lang={dataLang}>{municipality}</span>
 					</a>
@@ -155,17 +208,32 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 					)}
 				</p>
 				{t.footer.germanDataNote && <p class="foot-data-note">{t.footer.germanDataNote}</p>}
+				<nav id="footer-nav" class="foot-nav" tabindex="-1" aria-label={t.ui.footerNav}>
+					{footerGroups.map((group) => (
+						<div class="foot-group">
+							<h2 id={group.id}>{group.heading}</h2>
+							<ul aria-labelledby={group.id}>
+								{group.links.map((item) => (
+									<li>
+										<a
+											href={item.href}
+											rel={item.external ? "noopener noreferrer external" : undefined}
+											aria-current={item.href === currentPath ? "page" : undefined}
+										>
+											{item.label}
+										</a>
+									</li>
+								))}
+							</ul>
+						</div>
+					))}
+				</nav>
 				<p class="foot-meta mono">
 					{fill(t.footer.meta, {
 						releaseDate,
 						releaseLabel: release.label,
-						licence: release.licence,
 					})}
 				</p>
-				<div class="foot-legal">
-					<a href={legalLinks.imprint[locale]}>{t.footer.imprint}</a>
-					<a href={legalLinks.privacy[locale]}>{t.footer.privacy}</a>
-				</div>
 			</div>
 		</footer>
 	</body>
@@ -346,34 +414,75 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	max-width: 72ch;
 }
 
-.foot-meta {
-	font-size: 0.8rem;
-}
-
-.foot-legal {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.5rem 1.5rem;
-	padding-top: 0.85rem;
+.foot-nav {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.5rem 2rem;
+	padding-top: 1.15rem;
 	border-top: 1px solid var(--arbo-hairline);
 }
 
-.foot-legal a {
+.foot-group {
+	display: grid;
+	align-content: start;
+	gap: 0.35rem;
+}
+
+.foot-group h2 {
+	margin: 0;
+	font-size: 0.84rem;
+	font-weight: 650;
+	color: var(--ink);
+}
+
+.foot-group ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+}
+
+.foot-group a {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
+	padding-block: 0.3rem;
+	line-height: 1.35;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 
-.foot-legal a:hover {
+.foot-group a:hover {
 	color: var(--blue-hover);
 }
 
-/* A phone: the header is two short rows that scroll away with the page.
-   A sticky header of three wrapped rows took a third of the screen, and
-   nine tenths of it at 400 % zoom. */
+.foot-group a[aria-current="page"] {
+	color: var(--ink);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.foot-meta {
+	font-size: 0.8rem;
+	padding-top: 0.85rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+@media (min-width: 34rem) {
+	.foot-nav {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (min-width: 48rem) {
+	.foot-nav {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+/* A phone: the header holds the brand row and the wrapping year bar,
+   with no navigation row; every page link stands in the footer. */
 @media (max-width: 47.99rem) {
 	.site-nav {
 		position: static;
@@ -402,27 +511,11 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	}
 
 	.nav-links {
-		order: 3;
-		flex: 1 0 100%;
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		gap: 0.1rem;
-		min-width: 0;
-		max-width: 100%;
-		scrollbar-width: none;
-	}
-
-	.nav-links::-webkit-scrollbar {
 		display: none;
 	}
 
-	.nav-links a {
-		flex: none;
-		padding: 0 0.6rem;
-	}
-
 	/* The year of the page and the way to the others: a small line and
-	   one row of years, close together. */
+	   the wrapping row of years, close together. */
 	.header-plan {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

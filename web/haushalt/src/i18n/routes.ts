@@ -1,6 +1,7 @@
-// Every portal page and its address in each language, plus the matching
-// legal links on malenter.de. The navigation, language switch and hreflang
-// tags read this module; files in src/pages/ must sit where it says.
+// Every portal page and its address in each language, plus the external
+// footer addresses (project site, source repository, legal pages). The
+// navigation, language switch and hreflang tags read this module; files in
+// src/pages/ must sit where it says.
 
 import type { LensId, Statement } from "../lib/api/index.ts";
 import type { Locale } from "./locales.ts";
@@ -116,7 +117,30 @@ export function datasetFileRoute(releaseLabel: string, fileName: DatasetFileName
 	return `/daten/${releaseLabel}/${fileName}`;
 }
 
-export const legalLinks = {
+/** Address of the data page's official source documents section. */
+export function dataDocumentsRoute(locale: Locale): string {
+	return `${routes.data[locale]}#documents`;
+}
+
+/** Hostname of an external URL, for visible host disclosure in link text. */
+export function urlHost(url: string): string {
+	return new URL(url).hostname;
+}
+
+/**
+ * Instance configuration for every external footer address: the project site,
+ * source code repository and legal pages. Every external footer link reads
+ * this single object; no component holds a literal address.
+ */
+export const externalLinks = {
+	project: {
+		de: "https://malenter.de/",
+		en: "https://malenter.de/en/",
+	},
+	sourceCode: {
+		de: "https://github.com/kyellsen/malenter_platform",
+		en: "https://github.com/kyellsen/malenter_platform",
+	},
 	imprint: {
 		de: "https://malenter.de/#imprint",
 		en: "https://malenter.de/en/#imprint",

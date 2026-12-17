@@ -1,0 +1,108 @@
+---
+// Switch between the budget's lenses (e.g. by task / by department).
+// Takes pre-resolved items and labels from the caller; imports no catalogue
+// or formatter.
+interface Item {
+	label: string;
+	href: string;
+	isCurrent: boolean;
+}
+
+interface Props {
+	label: string;
+	items: readonly Item[];
+	explainer?: string;
+	glossaryHref?: string;
+	glossaryLinkLabel?: string;
+}
+
+const { label, items, explainer, glossaryHref, glossaryLinkLabel } = Astro.props;
+---
+
+<div class="lens-bar arbo-surface" data-lens-switch>
+	<span class="ctl-label">{label}</span>
+	<div class="lens-seg">
+		{items.map((item) => (
+			<a href={item.href} aria-current={item.isCurrent ? "true" : undefined}>
+				{item.label}
+			</a>
+		))}
+	</div>
+	{explainer && (
+		<p class="lens-explainer">
+			{explainer}
+			{glossaryHref && glossaryLinkLabel && (
+				<>
+					{" "}
+					<a href={glossaryHref}>{glossaryLinkLabel}</a>
+				</>
+			)}
+		</p>
+	)}
+</div>
+
+<style>
+.lens-bar {
+	padding: 1rem 1.2rem;
+	display: grid;
+	gap: 0.55rem;
+	max-width: 52rem;
+}
+
+.ctl-label {
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--muted);
+}
+
+.lens-seg {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.lens-seg a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0 1rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	text-decoration: none;
+	font-size: 0.92rem;
+	font-weight: 560;
+}
+
+.lens-seg a:hover {
+	background: var(--surface-2);
+}
+
+.lens-seg a[aria-current] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+}
+
+.lens-seg a[aria-current]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.lens-explainer {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 64ch;
+}
+
+.lens-explainer a {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+</style>

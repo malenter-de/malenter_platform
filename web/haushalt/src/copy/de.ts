@@ -18,7 +18,9 @@ export const de = {
 	portalName: "Offener Haushalt",
 	ui: {
 		skip: "Zum Inhalt springen",
-		mainNav: "Hauptnavigation",
+		skipFooter: "Zur Übersicht aller Seiten am Seitenende springen",
+		mainNav: "Hauptmenü",
+		footerNav: "Fußzeile",
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
 		planYears: "Haushaltsjahr",
@@ -35,10 +37,8 @@ export const de = {
 	},
 	nav: {
 		home: "Start",
-		explore: "Erkunden",
 		data: "Daten",
 		method: "Methode",
-		glossary: "Glossar",
 	},
 	format: {
 		billion: "Mrd.",
@@ -62,9 +62,23 @@ export const de = {
 	footer: {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
 		germanDataNote: null as string | null,
-		meta: "Stand: {releaseDate} (Release {releaseLabel}) · Datenlizenz: {licence}",
-		imprint: "Impressum (malenter.de)",
-		privacy: "Datenschutz (malenter.de)",
+		meta: "Stand: {releaseDate} (Release {releaseLabel})",
+		groups: {
+			understand: "Haushalt verstehen",
+			data: "Daten nutzen",
+			project: "Projekt und Rechtliches",
+		},
+		links: {
+			glossary: "Glossar: Begriffe in einem Satz",
+			method: "Methode: wie die Zahlen gelesen und geprüft werden",
+			data: "Daten und Downloads",
+			documents: "Originaldokumente (Quellen)",
+			licence: "Datenlizenz: {licence}",
+			sourceCode: "Quellcode (github.com)",
+			project: "Malenter, das Projekt hinter dem Portal (malenter.de)",
+			imprint: "Impressum und Kontakt (malenter.de)",
+			privacy: "Datenschutz (malenter.de)",
+		},
 	},
 	roles: {
 		actual: "Ist-Ergebnis (tatsächlich)",
@@ -168,8 +182,9 @@ export const de = {
 		pagesRange: "Seiten {from}–{to}",
 		pagesList: "Seiten {pages}",
 		pagesTotal: "{pages} Seiten",
-		linkLabel: "Originaldokument beim Herausgeber öffnen",
+		linkLabel: "Originaldokument beim Herausgeber öffnen ({host})",
 		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
+		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
 		partialPlansNote:
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
 		apiLabel: "Antwort der Schnittstelle:",
@@ -197,7 +212,7 @@ export const de = {
 		onwardTaskDesc: "Vom Produktbereich über die Produktgruppe bis zur einzelnen Zeile im Teilplan.",
 		onwardDeptTitle: "Nach Amt erkunden",
 		onwardDeptDesc: "Die eigenen Budgets der Gemeinde, so wie der Haushaltsplan sie gliedert.",
-		onwardDataTitle: "Daten und Schnittstelle",
+		onwardDataTitle: "Daten und Downloads",
 		onwardDataDesc: "Veröffentlichungsstand, Originaldokumente, Lizenz und alle API-Adressen.",
 		onwardMethodTitle: "Methode und Prüfung",
 		onwardMethodDesc: "Wie die Zahlen aus dem PDF gelesen, nachgerechnet und freigegeben werden.",

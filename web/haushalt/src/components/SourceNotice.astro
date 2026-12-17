@@ -10,6 +10,8 @@ interface Props {
 	officialUrl: string;
 	linkLabel: string;
 	leavingNotice: string;
+	methodHref: string;
+	methodLabel: string;
 	extraNote?: string;
 	apiLabel?: string;
 	apiPath?: string;
@@ -23,6 +25,8 @@ const {
 	officialUrl,
 	linkLabel,
 	leavingNotice,
+	methodHref,
+	methodLabel,
 	extraNote,
 	apiLabel,
 	apiPath,
@@ -38,6 +42,9 @@ const {
 	<p class="source-link-row">
 		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>
 		<span class="source-leaving">{leavingNotice}</span>
+	</p>
+	<p class="source-method">
+		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
 	</p>
 	{extraNote && <p class="source-extra">{extraNote}</p>}
 	{apiLabel && apiPath && (
@@ -88,6 +95,20 @@ const {
 }
 
 .source-ext:hover {
+	color: var(--blue-hover);
+}
+
+.source-method-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	width: fit-content;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-method-link:hover {
 	color: var(--blue-hover);
 }
 

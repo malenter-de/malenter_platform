@@ -7,12 +7,12 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { datasetFileNames, datasetFileRoute } from "../i18n/routes.ts";
+import { datasetFileNames, datasetFileRoute, routes, urlHost } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes, selectNewestPlanYear } from "../lib/view-helpers.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -23,7 +23,6 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const newestPlanYear = selectNewestPlanYear(selected.plan_years);
 const docList = await listDocuments(selected.area.ars);
 const releaseDate = formatDate(docList.release.released_at, locale);
 const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
@@ -32,7 +31,6 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 <Layout
 	locale={locale}
 	page="data"
-	explorePlanYear={newestPlanYear}
 	title={t.pages.data.heading}
 	description={fill(t.meta.dataDescription, { municipality: selected.area.name })}
 	municipality={selected.area.name}
@@ -59,7 +57,7 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 		</dl>
 	</section>
 
-	<section class="data-section" aria-labelledby="documents-heading">
+	<section id="documents" class="data-section" aria-labelledby="documents-heading">
 		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
 		<div class="doc-list">
 			{docList.documents.map((doc) => (
@@ -100,8 +98,10 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 						documentTitleLang={dataLang}
 						pagesText={fill(t.source.pagesTotal, { pages: doc.pages })}
 						officialUrl={doc.official_url}
-						linkLabel={t.source.linkLabel}
+						linkLabel={fill(t.source.linkLabel, { host: urlHost(doc.official_url) })}
 						leavingNotice={t.source.leavingNotice}
+						methodHref={routes.method[locale]}
+						methodLabel={t.source.methodLinkLabel}
 					/>
 				</article>
 			))}

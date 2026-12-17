@@ -4,6 +4,7 @@
 // and central the ring-and-list LevelExplorer of the task lens's first level,
 // followed by planned income against expenses and result, onward links, and source.
 import Explain from "../components/Explain.svelte";
+import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
@@ -11,9 +12,9 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, lensRoute, planAlternates, routes } from "../i18n/routes.ts";
+import { glossaryAnchor, lensRoute, planAlternates, planRoute, routes, urlHost } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
@@ -49,8 +50,18 @@ const planIncome = planFigures?.income ?? null;
 const planExpenses = planFigures?.expenses ?? null;
 const planResult = planFigures?.result ?? null;
 
-const taskLens = await getLens(budget.area.ars, planYear, "task");
+const [plan, taskLens] = await Promise.all([
+	getPlan(budget.area.ars, planYear),
+	getLens(budget.area.ars, planYear, "task"),
+]);
 const taskIndex = indexLensTree(taskLens);
+const currentHomeHref = isRootHome ? routes.home[locale] : planRoute(locale, planYear);
+const lensSwitchItems = plan.lenses.map((candidate) => ({
+	id: candidate,
+	label: t.lenses[candidate].switchLabel,
+	href: candidate === "task" ? currentHomeHref : lensRoute(locale, planYear, candidate),
+	isCurrent: candidate === "task",
+}));
 const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
 const explainProps = prepareExplainProps(taskIndex.root, taskIndex, locale, planYear, "task");
 const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
@@ -118,7 +129,6 @@ const onwardCards = [
 	page={isRootHome ? "home" : undefined}
 	navCurrent={isRootHome ? undefined : "home"}
 	alternates={isRootHome ? undefined : planAlternates(planYear)}
-	explorePlanYear={planYear}
 	planHeader={planHeader}
 	title={isRootHome ? undefined : fill(t.meta.planHomeTitle, { planYear })}
 	description={description}
@@ -219,6 +229,15 @@ const onwardCards = [
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			{lensSwitchItems.length > 1 && (
+				<LensSwitch
+					label={t.lensView.lensControlLabel}
+					items={lensSwitchItems}
+					explainer={t.lenses.task.explainer}
+					glossaryHref={glossaryAnchor(locale, "produktbereich-produktgruppe")}
+					glossaryLinkLabel={t.ui.glossaryLink}
+				/>
+			)}
 			{explainProps && <Explain {...explainProps} />}
 			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
@@ -320,8 +339,10 @@ const onwardCards = [
 				documentTitleLang={dataLang}
 				pagesText={fill(t.source.pagesTotal, { pages: activePlan.document.pages })}
 				officialUrl={activePlan.document.official_url}
-				linkLabel={t.source.linkLabel}
+				linkLabel={fill(t.source.linkLabel, { host: urlHost(activePlan.document.official_url) })}
 				leavingNotice={t.source.leavingNotice}
+				methodHref={routes.method[locale]}
+				methodLabel={t.source.methodLinkLabel}
 				extraNote={t.source.partialPlansNote}
 			/>
 			<TermNotes items={sourceTermNotes} />

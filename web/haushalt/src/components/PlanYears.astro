@@ -75,28 +75,10 @@ const { label, items } = Astro.props;
 	white-space: pre;
 }
 
-/* A phone: the years stand in one row that scrolls sideways inside itself. */
+/* A phone: the years wrap onto further rows instead of scrolling sideways. */
 @media (max-width: 47.99rem) {
-	.plan-years {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.35rem;
-		min-width: 0;
-		max-width: 100%;
-	}
-
 	.plan-years ul {
-		flex-wrap: nowrap;
-		min-width: 0;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.plan-years li {
-		flex: none;
-	}
-
-	.plan-years ul {
+		flex-wrap: wrap;
 		gap: 0.3rem;
 	}
 
