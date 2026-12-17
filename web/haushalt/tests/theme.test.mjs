@@ -318,3 +318,26 @@ test("ThemeScript is light by default whatever the device asks, toggles to dark 
 	blocked.clickToggle();
 	assert.equal(blocked.root.dataset.theme, "dark");
 });
+
+test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {
+	const themeCss = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
+	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+
+	// Requirement 10: --text is relative (rem/em/%), never a fixed px value; neither html nor body sets px font-size.
+	assert.match(themeCss, /--text\s*:\s*1rem\s*;/, "Req 10: --text must be relative (1rem)");
+	assert.doesNotMatch(themeCss, /--text\s*:\s*\d+(?:\.\d+)?px/i, "Req 10: --text must not be fixed px");
+	assert.doesNotMatch(
+		globalCss,
+		/(?:^|\n)\s*(?:html|body)\s*\{[^}]*font-size\s*:\s*\d+(?:\.\d+)?px/is,
+		"Req 10: html/body must not set a fixed px font-size",
+	);
+
+	// Requirement 9: @media print rule hides nav/tools, sets landscape @page, unclips tables, and shows .print-meta.
+	const printMatch = globalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
+	assert.ok(printMatch, "Req 9: global.css must contain @media print block");
+	const printCss = printMatch[1];
+	assert.match(printCss, /@page\s*\{[^}]*size\s*:\s*landscape/i, "Req 9: print @page must use landscape");
+	assert.match(printCss, /\.site-nav[\s\S]*display\s*:\s*none/i, "Req 9: print must hide site navigation");
+	assert.match(printCss, /\.table-wrap[\s\S]*overflow\s*:\s*visible/i, "Req 9: print must unclip wide tables");
+	assert.match(printCss, /\.print-meta[\s\S]*display\s*:\s*block/i, "Req 9: print must show .print-meta footer");
+});

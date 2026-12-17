@@ -250,6 +250,12 @@ const footerGroups: FooterGroup[] = [
 						releaseLabel: release.label,
 					})}
 				</p>
+				<p class="print-meta mono" data-print-meta>
+					{fill(t.footer.printMeta, {
+						url: absolute(currentPath),
+						releaseLabel: release.label,
+					})}
+				</p>
 			</div>
 		</footer>
 	</body>

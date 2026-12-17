@@ -96,6 +96,7 @@ export const de = {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
 		germanDataNote: null as string | null,
 		meta: "Stand: {releaseDate} (Release {releaseLabel})",
+		printMeta: "Adresse: {url} · Release {releaseLabel}",
 		groups: {
 			understand: "Haushalt verstehen",
 			data: "Daten nutzen",

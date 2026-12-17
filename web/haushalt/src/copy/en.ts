@@ -87,6 +87,7 @@ export const en: Copy = {
 		germanDataNote:
 			"Names of municipalities, budget units, row labels and official documents are shown in German as the official document prints them.",
 		meta: "As of {releaseDate} (release {releaseLabel})",
+		printMeta: "URL: {url} · Release {releaseLabel}",
 		groups: {
 			understand: "Understanding the budget",
 			data: "Using the data",

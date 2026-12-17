@@ -228,6 +228,13 @@ test("Requirement 7, nav L1-L3, actual L2: all built pages have unique landmarks
 			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
 			checkPageLandmarksAndLinks(html, rel);
 
+			// Requirement 9: every non-redirect page carries print-only footer line with full page URL and release label.
+			const printMeta = html.match(/<p\b[^>]*data-print-meta[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				printMeta.includes("https://") && printMeta.includes("2026-01-15.1"),
+				`${rel}: Req 9 — print footer must carry full page URL and release label (got "${printMeta}")`,
+			);
+
 			if (html.includes('class="plan-years')) {
 				planYearPages += 1;
 				assert.match(
