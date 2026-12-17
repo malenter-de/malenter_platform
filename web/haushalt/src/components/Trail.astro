@@ -1,0 +1,87 @@
+---
+// Accessible breadcrumb trail: every step from root to current page is a link,
+// with aria-current="page" on the final step. Imports no catalogue.
+export interface TrailStep {
+	label: string;
+	labelLang?: string;
+	href: string;
+}
+
+interface Props {
+	items: TrailStep[];
+	ariaLabel: string;
+	prefixLabel?: string;
+}
+
+const { items, ariaLabel, prefixLabel } = Astro.props;
+---
+
+<nav class="trail" aria-label={ariaLabel} data-trail>
+	{prefixLabel && <span class="trail-prefix">{prefixLabel}</span>}
+	<ol>
+		{items.map((item, idx) => {
+			const isLast = idx === items.length - 1;
+			return (
+				<li>
+					<a href={item.href} lang={item.labelLang} aria-current={isLast ? "page" : undefined}>
+						{item.label}
+					</a>
+				</li>
+			);
+		})}
+	</ol>
+</nav>
+
+<style>
+.trail {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.6rem;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.trail-prefix {
+	font-weight: 600;
+	color: var(--muted);
+}
+
+.trail ol {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.trail li {
+	display: inline-flex;
+	align-items: center;
+}
+
+.trail li + li::before {
+	content: "›";
+	padding-inline: 0.4rem;
+	color: var(--muted);
+}
+
+.trail a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	text-underline-offset: 0.2em;
+}
+
+.trail a:hover {
+	color: var(--blue-hover);
+}
+
+.trail a[aria-current="page"] {
+	color: var(--ink);
+	font-weight: 600;
+	text-decoration: none;
+}
+</style>

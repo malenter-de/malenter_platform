@@ -1,0 +1,41 @@
+---
+// Tiny inline script that persists the reader's picture choice ("ring", "bars",
+// "years") from page to page via localStorage. The switch itself works purely
+// through CSS (:has) without JavaScript; this script only restores and saves it.
+---
+
+<script is:inline>
+(() => {
+	const STORAGE_KEY = "haushalt-picture";
+	const VALID = new Set(["ring", "bars", "years"]);
+	const readStored = () => {
+		try {
+			const value = localStorage.getItem(STORAGE_KEY);
+			return value && VALID.has(value) ? value : null;
+		} catch {
+			return null;
+		}
+	};
+	const apply = () => {
+		const choice = readStored();
+		if (!choice) return;
+		for (const input of document.querySelectorAll(`input[data-pic-choice="${choice}"]`)) {
+			input.checked = true;
+		}
+	};
+	apply();
+	document.addEventListener("DOMContentLoaded", apply);
+	document.addEventListener("change", (event) => {
+		const target = event.target;
+		const choice = target?.dataset?.picChoice;
+		if (!choice || !VALID.has(choice)) return;
+		try {
+			if (choice === "ring") {
+				localStorage.removeItem(STORAGE_KEY);
+			} else {
+				localStorage.setItem(STORAGE_KEY, choice);
+			}
+		} catch {}
+	});
+})();
+</script>
