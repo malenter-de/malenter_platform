@@ -340,3 +340,49 @@ def test_parse_fetched_at_handles_dates_timestamps_and_rejects_invalid() -> None
 
     with pytest.raises(LoadError, match="fetched_at"):
         parse_fetched_at("not-a-date")
+
+
+def test_ensure_source_upserts_declared_title_and_publisher_without_invention() -> None:
+    from pathlib import Path
+    from typing import Any
+
+    from haushalt import load as load_mod
+    from haushalt.instance import SourceConfig
+
+    executed: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _FakeCursor:
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FakeCursor:
+            executed.append((" ".join(query.split()), params))
+            return self
+
+        def fetchone(self) -> Any:
+            return None
+
+    source = SourceConfig(
+        id="town_budget_documents",
+        title="Official budget documents",
+        publisher="Municipality of Town",
+        address="https://example.invalid/budget",
+        licence="CC-BY-4.0",
+        terms="Checked 2026-12-17",
+        documents=(),
+        toml_path=Path("sources/budget_documents.toml"),
+        state_path=Path("sources/budget_documents.state.json"),
+    )
+    cur: Any = _FakeCursor()
+    source_id = load_mod._ensure_source(cur, source)
+
+    assert source_id == "town_budget_documents"
+    assert len(executed) == 1
+    sql_text, params = executed[0]
+    assert "INSERT INTO core.source" in sql_text
+    assert "ON CONFLICT (id) DO UPDATE" in sql_text
+    assert params == (
+        "town_budget_documents",
+        "Official budget documents",
+        "Municipality of Town",
+        "https://example.invalid/budget",
+        "CC-BY-4.0",
+        "Checked 2026-12-17",
+    )

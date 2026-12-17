@@ -67,11 +67,16 @@ def test_load_source_reads_musterstadt_fixture_and_finds_document(musterstadt_di
     assert by_id.id == src.id
 
 
-def test_load_source_supports_discover_style_toml_and_empty_document_title(tmp_path: Path) -> None:
+def test_load_source_supports_base_fallback_and_empty_document_title(tmp_path: Path) -> None:
     _write_source(
         tmp_path,
         "budget_documents",
-        'id = "test_docs"\nbase = "https://example.invalid"\n',
+        (
+            'id = "test_docs"\n'
+            'title = "Budget documents of Teststadt"\n'
+            'publisher = "Stadt Teststadt"\n'
+            'base = "https://example.invalid"\n'
+        ),
         {
             "source": "test_docs",
             "checked": "2026-12-16T00:00:00+00:00",
@@ -89,8 +94,8 @@ def test_load_source_supports_discover_style_toml_and_empty_document_title(tmp_p
 
     src = load_source(tmp_path, "budget_documents")
     assert src.id == "test_docs"
-    assert src.title == "test_docs"
-    assert src.publisher is None
+    assert src.title == "Budget documents of Teststadt"
+    assert src.publisher == "Stadt Teststadt"
     assert src.address == "https://example.invalid"
     assert src.licence is None
     assert src.terms is None
@@ -98,6 +103,32 @@ def test_load_source_supports_discover_style_toml_and_empty_document_title(tmp_p
     doc = src.find_document("Haushaltsplan 2026.pdf")
     assert doc.title == ""
     assert doc.kind == "budget_plan"
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_field"),
+    [
+        ('id = "test_docs"\nbase = "https://example.invalid"\n', "title"),
+        (
+            'id = "test_docs"\ntitle = "Docs"\nbase = "https://example.invalid"\n',
+            "publisher",
+        ),
+    ],
+)
+def test_load_source_requires_title_and_publisher(
+    tmp_path: Path, toml_text: str, expected_field: str
+) -> None:
+    toml_path, _ = _write_source(
+        tmp_path,
+        "budget_documents",
+        toml_text,
+        {"source": "test_docs", "documents": []},
+    )
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_source(tmp_path, "budget_documents")
+    message = str(exc_info.value)
+    assert str(toml_path) in message
+    assert f"field '{expected_field}'" in message
 
 
 @pytest.mark.parametrize(
@@ -138,11 +169,17 @@ def test_load_instance_missing_file_names_path(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("toml_text", "expected_field"),
     [
-        ('base = "https://example.invalid"\n', "id"),
-        ('id = "src"\n', "base"),
-        ('id = "src"\nbase = "https://example.invalid"\ntitle = 123\n', "title"),
-        ('id = "src"\nbase = "https://example.invalid"\npublisher = ""\n', "publisher"),
-        ('id = "src"\nbase = "https://example.invalid"\nlicence = 99\n', "licence"),
+        ('title = "T"\npublisher = "P"\nbase = "https://example.invalid"\n', "id"),
+        ('id = "src"\ntitle = "T"\npublisher = "P"\n', "base"),
+        ('id = "src"\nbase = "https://example.invalid"\ntitle = 123\npublisher = "P"\n', "title"),
+        (
+            'id = "src"\nbase = "https://example.invalid"\ntitle = "T"\npublisher = ""\n',
+            "publisher",
+        ),
+        (
+            'id = "src"\nbase = "https://example.invalid"\ntitle = "T"\npublisher = "P"\nlicence = 99\n',
+            "licence",
+        ),
     ],
 )
 def test_load_source_toml_errors_name_file_and_field(
@@ -256,7 +293,7 @@ def test_load_source_state_errors_name_file_and_field(
     _, state_path = _write_source(
         tmp_path,
         "docs",
-        'id = "src"\nbase = "https://example.invalid"\n',
+        'id = "src"\ntitle = "Docs"\npublisher = "Town"\nbase = "https://example.invalid"\n',
         state_obj,
     )
     with pytest.raises(InstanceConfigError) as exc_info:
@@ -270,7 +307,7 @@ def test_find_document_rejects_unknown_and_ambiguous_files(tmp_path: Path) -> No
     _write_source(
         tmp_path,
         "docs",
-        'id = "src"\nbase = "https://example.invalid"\n',
+        'id = "src"\ntitle = "Docs"\npublisher = "Town"\nbase = "https://example.invalid"\n',
         {
             "source": "src",
             "documents": [
