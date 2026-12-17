@@ -4,7 +4,8 @@
 > search engines and AI crawlers until launch. The open budget is online
 > as a prototype at `haushalt.malenter.de`, hidden in the same way, with
 > the plans 2021 and 2023 to 2026; what it took to get there quickly,
-> and what that left to harden, is below.
+> what that left to harden, and what is being built now is below
+> ("Where the work stands").
 
 ## The parts
 
@@ -72,6 +73,22 @@ assumes, and by shortcuts that are now debts:
 | The database tests do not run in CI | A change to a migration is proved on one machine only | `hh-deploy-harden` |
 | The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Data strand, step 2 |
 
+### Where the work stands
+
+*(2026-12-17, 15:40. Each lane holds the packages that change the same
+files; a lane runs one package at a time, the lanes run side by side.)*
+
+| Lane | Merged today | Running | Waiting, in order |
+|---|---|---|---|
+| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav` | `hh-web-actual` | `hh-web-ux2` |
+| The reader, `packages/budget_pdf/` | | `hh-supplement-reader` | `hh-supplement-outlines`; then the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader") |
+| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api` | `hh-release-files`, `hh-finance-api` | the open low findings of this lane's reviews, as one package |
+| Database, `packages/malenter/` | `hh-harden-core` | | residents per year (data strand, step 7), once the dataset is in the catalogue |
+| Deploy, `.github/` and `scripts/` | | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run, so it is merged, tried and followed by the frozen answers as static files after the presentation of 2026-12-17 |
+
+Live is what was merged up to `hh-web-nav`, with the data release
+`2026-12-17.3`. Not live: `Budget.years` and everything after it.
+
 ### The platform strand: work packages
 
 Built by `workpack`, one package per row, each against a contract in
@@ -100,6 +117,7 @@ wording and tests.
 | `hh-web-actual` | The portal around the fiscal year: a year shows its actual result where one is known and its plan otherwise, the plan is a second view one switch away, the start page is the newest year with an actual result | `hh-years-api`, `hh-web-nav` | default | [haushalt-portal.md](docs/ideas/haushalt-portal.md), rule 6: no page of an actual year shows a planned figure as its own |
 | `hh-supplement-reader` | `budget_pdf` reads a supplementary budget's two forms and names pages drawn as outlines | | default | The three archived files give checked tables; the five yearly plans read as before |
 | `hh-supplement-outlines` | The pages a supplementary budget draws as outlines, read from the shapes themselves with no text recognition and no new dependency | `hh-supplement-reader` | default | The partial result plans of the 2026 supplementary budget are read and pass the form's arithmetic |
+| `hh-finance-api` | `Node.financial` and `Node.financial_kinds`: a node's financial plan, where investments and borrowing stand | the contract | default | Every node of the real release says what is paid for investments, and the general finance product what is borrowed |
 | `hh-release-files` | `amounts.parquet` and `datapackage.json` in every release folder | `hh-harden-pipeline` | default | A release folder holds every file its specification names |
 | `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
@@ -235,6 +253,16 @@ adds:
 - A place and a backup for the internal database, which runs on the
   workstation today ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it
   runs").
+- A sentence in the landing page's imprint that it covers
+  `haushalt.malenter.de` too, and a privacy statement that does: the
+  landing page's says of itself that it does not cover subdomains.
+- The request to the municipality for the data behind the plans (plan
+  and result per product and account, the product plan with its
+  predecessors, OParl switched on): Kyell, in a session of his own.
+- A look at the portal on a real phone and below 390 px, with a screen
+  reader and by keyboard: no test and no review has done it.
+- Whether every page keeps the release's label (then a new data release
+  uploads every page again) or the upload gets short.
 
 ## Before the public launch
 
