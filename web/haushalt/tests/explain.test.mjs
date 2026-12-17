@@ -5,17 +5,22 @@
 // ended children, and the six-row result bridge.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { classifyChangeDirection, explainNode } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 async function loadExplainComponent() {
 	const filePath = path.join(pkgRoot, "src/components/Explain.svelte");
@@ -510,5 +515,351 @@ test("prepareExplainProps falls back to printed label for unknown row numbers an
 			assert.ok(body.includes("Was steckt dahinter?"));
 			assert.ok(body.includes("/methode/"));
 		}
+	}
+});
+
+function parseExactEuro(text) {
+	const normalized = text.replace(/\u2212/g, "-").replace(/[^\d-]/g, "");
+	const value = Number.parseInt(normalized, 10);
+	assert.ok(!Number.isNaN(value), `Failed to parse exact euro amount "${text}"`);
+	return value;
+}
+
+function parseSharePercent(text) {
+	const normalized = text
+		.replace(/\u2212/g, "-")
+		.replace(",", ".")
+		.replace(/[^\d.-]/g, "");
+	const value = Number.parseFloat(normalized);
+	assert.ok(!Number.isNaN(value), `Failed to parse share percentage "${text}"`);
+	return value;
+}
+
+function extractHeadingLevels(html) {
+	return [...html.matchAll(/<h([1-6])\b[^>]*>/gi)].map((m) => Number.parseInt(m[1], 10));
+}
+
+function assertHeadingsInOrder(html, label) {
+	const levels = extractHeadingLevels(html);
+	assert.equal(levels[0], 1, `${label}: first heading must be h1`);
+	for (let i = 1; i < levels.length; i++) {
+		assert.ok(
+			levels[i] <= levels[i - 1] + 1,
+			`${label}: heading level jumped from h${levels[i - 1]} to h${levels[i]} (${levels.join(",")})`,
+		);
+	}
+}
+
+function routeToFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+test("fixture kinds satisfy the OpenAPI arithmetic identity on every node of both lenses", async () => {
+	const planDir = path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026");
+	for (const lens of ["task", "department"]) {
+		const tree = JSON.parse(await readFile(path.join(planDir, `lenses/${lens}.json`), "utf8"));
+		for (const node of tree.nodes) {
+			assert.ok(Array.isArray(node.kinds) && node.kinds.length > 0, `${lens}/${node.id}: missing kinds`);
+			for (let colIdx = 0; colIdx < node.figures.length; colIdx++) {
+				const fig = node.figures[colIdx];
+				let incSum = 0;
+				let expSum = 0;
+				let resSum = 0;
+				let hasAny = false;
+				for (const kind of node.kinds) {
+					assert.equal(kind.amounts.length, node.figures.length);
+					const amt = kind.amounts[colIdx];
+					if (amt === null) continue;
+					hasAny = true;
+					resSum += kind.sign * amt;
+					if (kind.feeds === 10) incSum += amt;
+					if (kind.feeds === 18) expSum += amt;
+				}
+				if (fig.income !== null) assert.equal(incSum, fig.income, `${lens}/${node.id} col ${colIdx} income`);
+				if (fig.expenses !== null) assert.equal(expSum, fig.expenses, `${lens}/${node.id} col ${colIdx} expenses`);
+				if (fig.result !== null) assert.equal(resSum, fig.result, `${lens}/${node.id} col ${colIdx} result`);
+				if (!hasAny) {
+					assert.equal(fig.income, null);
+					assert.equal(fig.expenses, null);
+					assert.equal(fig.result, null);
+				}
+			}
+		}
+	}
+});
+
+test("built fixture pages verify Explain content, arithmetic invariants, headings, languages and zero JS", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-explain-"));
+	try {
+		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: fixtureApiRoot },
+			encoding: "utf8",
+		});
+		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+
+		const taskTree = JSON.parse(
+			await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+		);
+		const byId = new Map(taskTree.nodes.map((n) => [n.id, n]));
+
+		const pagesToVerify = [
+			{
+				nodeId: "root",
+				de: "/",
+				en: "/en/",
+				pictureMarker: "data-level-explorer",
+				hasOtherKinds: true,
+			},
+			{
+				nodeId: "group-2-1",
+				de: "/2026/aufgabe/group-2-1/",
+				en: "/en/2026/task/group-2-1/",
+				pictureMarker: "data-level-explorer",
+				expectNewChild: "Kulturförderung",
+			},
+			{
+				nodeId: "unit-produktbudget-11201",
+				de: "/2026/aufgabe/unit-produktbudget-11201/",
+				en: "/en/2026/task/unit-produktbudget-11201/",
+				pictureMarker: "data-level-explorer",
+				expectEndedChild: "Wahlen und Statistik",
+				expectFlat: true,
+			},
+			{
+				nodeId: "unit-produktbudget-11101",
+				de: "/2026/einheit/produktbudget-11101/",
+				en: "/en/2026/unit/produktbudget-11101/",
+				pictureMarker: "data-unit-chart",
+			},
+			{
+				nodeId: "unit-produktbudget-12101",
+				de: "/2026/einheit/produktbudget-12101/",
+				en: "/en/2026/unit/produktbudget-12101/",
+				pictureMarker: "data-unit-chart",
+				expectZeroNote: true,
+			},
+			{
+				nodeId: "unit-produktbudget-21103",
+				de: "/2026/einheit/produktbudget-21103/",
+				en: "/en/2026/unit/produktbudget-21103/",
+				pictureMarker: "data-unit-chart",
+				expectNegativeKind: true,
+			},
+			{
+				nodeId: "unit-produktbudget-21109",
+				de: "/2026/einheit/produktbudget-21109/",
+				en: "/en/2026/unit/produktbudget-21109/",
+				pictureMarker: "data-unit-chart",
+				expectUnavailableChange: true,
+			},
+			{
+				nodeId: "unit-produktbudget-90001",
+				de: "/2026/einheit/produktbudget-90001/",
+				en: "/en/2026/unit/produktbudget-90001/",
+				pictureMarker: "data-unit-chart",
+				expectSurplusUnit: true,
+			},
+		];
+
+		for (const spec of pagesToVerify) {
+			const node = byId.get(spec.nodeId);
+			assert.ok(node, `Missing node ${spec.nodeId}`);
+			const planFig = node.figures.find((f) => f.role === "plan");
+			const prevFig = node.figures.find((f) => f.role === "previous_plan");
+
+			for (const locale of ["de", "en"]) {
+				const route = spec[locale];
+				const html = await readFile(routeToFile(distDir, route), "utf8");
+				const label = `${locale}:${route}`;
+
+				// No external .js loaded, headings in order, Explain present below picture and above glossary notes.
+				assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js`);
+				assertHeadingsInOrder(html, label);
+
+				const explainMatch = html.match(/<section\b[^>]*data-explain\b[^>]*>([\s\S]*?)<\/section>\s*(?!<\/table>)/i);
+				assert.ok(explainMatch, `${label}: missing Explain section`);
+				const picIdx = html.indexOf(spec.pictureMarker);
+				const expIdx = html.indexOf("data-explain");
+				const lastTermsIdx = html.lastIndexOf('class="term-notes');
+				assert.ok(picIdx >= 0 && expIdx > picIdx, `${label}: Explain must sit below picture`);
+				assert.ok(lastTermsIdx > expIdx, `${label}: Explain must sit above glossary notes`);
+
+				// Language-specific section heading & footnote.
+				const t = locale === "de" ? de.explain : en.explain;
+				assert.ok(html.includes(t.heading), `${label}: missing localized heading "${t.heading}"`);
+				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
+
+				// Part 1: Composition amounts sum to node expenses, shares sum to 100% within rounding.
+				const compMatch = html.match(/<ol\b[^>]*data-explain-composition[^>]*>([\s\S]*?)<\/ol>/i);
+				assert.ok(compMatch, `${label}: missing composition list`);
+				const compExactAmounts = [
+					...compMatch[1].matchAll(/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+				].map((m) => parseExactEuro(m[1]));
+				const compSum = compExactAmounts.reduce((a, b) => a + b, 0);
+				assert.equal(compSum, planFig.expenses, `${label}: composition amounts must sum to node expenses`);
+
+				const compShares = [...compMatch[1].matchAll(/<span class="explain-share[^"]*">([^<]+)<\/span>/gi)].map((m) =>
+					parseSharePercent(m[1]),
+				);
+				const shareSum = compShares.reduce((a, b) => a + b, 0);
+				assert.ok(Math.abs(shareSum - 100) <= 0.5, `${label}: composition shares must sum to 100% (got ${shareSum})`);
+				if (spec.expectNegativeKind) {
+					assert.ok(
+						compExactAmounts.some((v) => v < 0),
+						`${label}: expected negative kind amount in composition`,
+					);
+				}
+				if (spec.expectZeroNote) {
+					assert.match(html, /data-explain-zero-note/, `${label}: expected omitted-zero sentence`);
+				}
+
+				// Part 2: Surplus unit wording.
+				if (spec.expectSurplusUnit) {
+					const covMatch = html.match(/<p\b[^>]*data-explain-coverage-summary[^>]*>([\s\S]*?)<\/p>/i);
+					assert.ok(covMatch);
+					const phrase = locale === "de" ? "mehr ein, als er kostet" : "brings in more";
+					assert.ok(covMatch[1].includes(phrase), `${label}: surplus unit must say "${phrase}"`);
+				}
+
+				// Part 3: Change sentence figures equal plan - previous; kind contributions + rest equal change.
+				if (spec.expectUnavailableChange) {
+					assert.match(html, /data-explain-change-unavailable/, `${label}: expected unavailable change note`);
+					assert.doesNotMatch(html, /data-explain-kind-movers/, `${label}: must not list kind movers when unavailable`);
+				} else {
+					const expectedDelta = planFig.expenses - prevFig.expenses;
+					const summaryMatch = html.match(/<p\b[^>]*data-explain-change-summary[^>]*>([\s\S]*?)<\/p>/i);
+					assert.ok(summaryMatch, `${label}: missing change summary`);
+					const summaryExact = summaryMatch[1].match(
+						/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/i,
+					);
+					assert.ok(summaryExact, `${label}: missing exact amount in change summary`);
+					assert.equal(
+						Math.abs(parseExactEuro(summaryExact[1])),
+						Math.abs(expectedDelta),
+						`${label}: change sentence figure must equal |plan - previous|`,
+					);
+					if (spec.expectFlat) {
+						const flatPhrase = locale === "de" ? "bleiben" : "stay nearly unchanged";
+						assert.ok(summaryMatch[1].includes(flatPhrase), `${label}: expected flat phrase "${flatPhrase}"`);
+					}
+
+					const moversMatch = html.match(/<ul\b[^>]*data-explain-kind-movers[^>]*>([\s\S]*?)<\/ul>/i);
+					if (moversMatch) {
+						const moverAmts = [
+							...moversMatch[1].matchAll(/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+						].map((m) => parseExactEuro(m[1]));
+						const moverSum = moverAmts.reduce((a, b) => a + b, 0);
+						assert.equal(moverSum, expectedDelta, `${label}: kind contributions + rest must equal change`);
+						if (spec.hasOtherKinds) {
+							assert.match(moversMatch[1], /data-kind-mover="other"/, `${label}: expected combined rest item`);
+							assert.ok(
+								moversMatch[1].includes(t.change.otherKindsLabel),
+								`${label}: expected "${t.change.otherKindsLabel}"`,
+							);
+						}
+					} else {
+						assert.equal(expectedDelta, 0, `${label}: kind movers may only be omitted when no kind changed`);
+					}
+
+					if (spec.expectNewChild) {
+						const shiftsMatch = html.match(/<ul\b[^>]*data-explain-child-shifts[^>]*>([\s\S]*?)<\/ul>/i);
+						assert.ok(shiftsMatch, `${label}: missing child shifts list`);
+						assert.ok(shiftsMatch[1].includes(spec.expectNewChild), `${label}: missing new child name`);
+						const newWord = locale === "de" ? "neu eingeplant" : "newly planned";
+						assert.ok(shiftsMatch[1].includes(newWord), `${label}: new child must be labelled "${newWord}"`);
+					}
+					if (spec.expectEndedChild) {
+						const shiftsMatch = html.match(/<ul\b[^>]*data-explain-child-shifts[^>]*>([\s\S]*?)<\/ul>/i);
+						assert.ok(shiftsMatch, `${label}: missing child shifts list`);
+						assert.ok(shiftsMatch[1].includes(spec.expectEndedChild), `${label}: missing ended child name`);
+						const endedWord = locale === "de" ? "nicht mehr eingeplant" : "no longer planned";
+						assert.ok(shiftsMatch[1].includes(endedWord), `${label}: ended child must be labelled "${endedWord}"`);
+					}
+				}
+
+				// Part 4: Bridge rows all present and add up to the result.
+				const bridgeMatch = html.match(/<table\b[^>]*data-explain-bridge[^>]*>([\s\S]*?)<\/table>/i);
+				assert.ok(bridgeMatch, `${label}: missing bridge table`);
+				assert.match(bridgeMatch[1], /<caption\b[^>]*>[\s\S]+?<\/caption>/, `${label}: bridge table needs caption`);
+				const bridgeValues = new Map();
+				for (const rowMatch of bridgeMatch[1].matchAll(/<tr\b[^>]*data-bridge-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/gi)) {
+					const tdMatch = rowMatch[2].match(/<td\b[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>[\s\S]*?<\/td>/i);
+					assert.ok(tdMatch, `${label}: missing exact amount cell on bridge row ${rowMatch[1]}`);
+					bridgeValues.set(rowMatch[1], parseExactEuro(tdMatch[1]));
+				}
+				assert.equal(bridgeValues.size, 6, `${label}: bridge table must keep all 6 rows`);
+				assert.equal(
+					bridgeValues.get("ordinary_income") + bridgeValues.get("ordinary_expenses"),
+					bridgeValues.get("ordinary_balance"),
+					`${label}: ordinary_income + ordinary_expenses === ordinary_balance`,
+				);
+				assert.equal(
+					bridgeValues.get("ordinary_balance") +
+						bridgeValues.get("financial_result") +
+						bridgeValues.get("internal_charges"),
+					bridgeValues.get("result"),
+					`${label}: bridge rows must add up to result`,
+				);
+				assert.equal(bridgeValues.get("result"), planFig.result, `${label}: bridge result must match node result`);
+			}
+		}
+
+		// Method page includes the new explanation paragraph in both languages.
+		const deMethod = await readFile(routeToFile(distDir, "/methode/"), "utf8");
+		assert.ok(deMethod.includes("Was steckt dahinter? – automatisch berechnet"));
+		const enMethod = await readFile(routeToFile(distDir, "/en/method/"), "utf8");
+		assert.ok(enMethod.includes("What is behind this figure? – computed by arithmetic"));
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("built pages omit the Explain section for nodes without kinds in both languages", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-no-kinds-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, tmpApi, { recursive: true });
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(tmpApi, `v1/budget/999990000000/plans/2026/lenses/${lens}.json`);
+			const tree = JSON.parse(await readFile(lensPath, "utf8"));
+			const groupNode = tree.nodes.find((n) => n.id === "group-1-2");
+			if (groupNode) delete groupNode.kinds;
+			const unitNode = tree.nodes.find((n) => n.id === "unit-produktbudget-11101");
+			if (unitNode) unitNode.kinds = [];
+			await writeFile(lensPath, JSON.stringify(tree, null, 2), "utf8");
+		}
+
+		const build = spawnSync(astroBin, ["build", "--outDir", tmpOut], {
+			cwd: pkgRoot,
+			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: tmpApi },
+			encoding: "utf8",
+		});
+		assert.equal(build.status, 0, `Build without kinds failed:\n${build.stdout}\n${build.stderr}`);
+
+		for (const route of [
+			"/2026/aufgabe/group-1-2/",
+			"/en/2026/task/group-1-2/",
+			"/2026/einheit/produktbudget-11101/",
+			"/en/2026/unit/produktbudget-11101/",
+		]) {
+			const html = await readFile(routeToFile(tmpOut, route), "utf8");
+			assert.doesNotMatch(html, /data-explain\b/, `${route}: node without kinds must omit Explain section`);
+			assertHeadingsInOrder(html, route);
+		}
+		// Nodes that still carry kinds keep the section.
+		for (const route of ["/", "/en/"]) {
+			const html = await readFile(routeToFile(tmpOut, route), "utf8");
+			assert.match(html, /data-explain\b/, `${route}: root with kinds must keep Explain section`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
