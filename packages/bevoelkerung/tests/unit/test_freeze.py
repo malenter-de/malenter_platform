@@ -246,3 +246,132 @@ def test_freeze_cli_errors_cleanly_without_database_url_or_missing_spec(
     )
     assert rc_no_spec == 1
     assert "missing.yaml" in capsys.readouterr().err
+
+
+def test_freeze_rejects_mismatched_source_tampered_manifest_and_mutable_source_flags(
+    tmp_path: Path,
+) -> None:
+    """``freeze`` binds ``source`` to the release manifest and refuses mismatched or tampered attribution (M2)."""
+    sample = _sample_release()
+    rel = sample.release
+    release_dir = write_release_files(
+        tmp_path,
+        label=rel.label,
+        released_at=rel.released_at if isinstance(rel.released_at, datetime) else datetime.now(UTC),
+        licence=rel.licence,
+        ars=rel.ars,
+        area_name=rel.area_name,
+        source=SAMPLE_SOURCE,
+        note=rel.note,
+        population_rows=[
+            (
+                r.ars,
+                r.area_name,
+                r.reference_date,
+                r.residents,
+                r.male,
+                r.female,
+                r.basis,
+                r.official_url,
+                r.sha256,
+            )
+            for r in sample.rows
+        ],
+    )
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._one = (
+                    rel.release_id,
+                    rel.dataset_id,
+                    rel.label,
+                    rel.released_at,
+                    rel.licence,
+                    rel.ars,
+                    rel.area_name,
+                    rel.note,
+                )
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [
+                    (
+                        r.ars,
+                        r.area_name,
+                        r.reference_date,
+                        r.residents,
+                        r.male,
+                        r.female,
+                        r.basis,
+                        r.official_url,
+                        r.sha256,
+                    )
+                    for r in sample.rows
+                ]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    conn: Any = _FakeConn()
+    wrong_source = replace(SAMPLE_SOURCE, publisher="Somebody Else")
+
+    # 1. Explicit source_info disagreeing with the release's manifest must fail.
+    with pytest.raises(ValueError, match=r"manifest"):
+        freeze_release(
+            conn,
+            release_dir / "api",
+            release=rel.label,
+            spec_path=OPENAPI_SPEC,
+            source_info=wrong_source,
+        )
+
+    # 2. CLI refuses mutable --instance/--source flags on freeze (accepts --manifest instead).
+    with pytest.raises(SystemExit) as bad_flags:
+        cli_mod.main(
+            [
+                "freeze",
+                "--release",
+                rel.label,
+                "--out",
+                str(tmp_path / "other_api"),
+                "--instance",
+                str(tmp_path),
+                "--source",
+                "population",
+            ]
+        )
+    assert bad_flags.value.code == 2
+
+    # 3. Editing manifest.json["source"] without matching the hashed LICENSE.txt must fail.
+    manifest_path = release_dir / "manifest.json"
+    tampered = json.loads(manifest_path.read_text(encoding="utf-8"))
+    tampered["source"]["publisher"] = "Somebody Else"
+    manifest_path.write_text(json.dumps(tampered, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"LICENSE\.txt|source"):
+        freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+
+    # 4. Manifest whose release metadata (e.g. released_at) disagrees with published.release must fail.
+    wrong_meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+    wrong_meta["source"] = SAMPLE_SOURCE.to_dict()
+    wrong_meta["released_at"] = "2020-01-01T00:00:00+00:00"
+    manifest_path.write_text(json.dumps(wrong_meta, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"released_at"):
+        freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
