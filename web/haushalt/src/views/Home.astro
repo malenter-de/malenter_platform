@@ -3,6 +3,7 @@
 // Headline question, one sentence with the year's planned expenses, then large
 // and central the ring-and-list LevelExplorer of the task lens's first level,
 // followed by planned income against expenses and result, onward links, and source.
+import Explain from "../components/Explain.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import PlanYears from "../components/PlanYears.astro";
@@ -14,6 +15,7 @@ import { glossaryAnchor, lensRoute, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
+import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
@@ -46,6 +48,7 @@ if (!planFigures || planFigures.income === null || planFigures.expenses === null
 const taskLens = await getLens(budget.area.ars, planYear, "task");
 const taskIndex = indexLensTree(taskLens);
 const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
+const explainProps = prepareExplainProps(taskIndex.root, taskIndex, locale, planYear, "task");
 const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
 const areasTermNotes = buildTermNotes(["produktbereich-produktgruppe", "produkt", ...explorerRoleIds], locale);
 const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
@@ -190,6 +193,7 @@ const onwardCards = [
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			{explainProps && <Explain {...explainProps} />}
 			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
 		</div>
 	</section>
