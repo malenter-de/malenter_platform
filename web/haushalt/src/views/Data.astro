@@ -8,7 +8,15 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { datasetFileRoute, frozenApiRoute, frozenApiUrl, routes, urlHost, yearRoute } from "../i18n/routes.ts";
+import {
+	datasetFileRoute,
+	frozenApiRoute,
+	frozenApiUrl,
+	routes,
+	schemaOrgContext,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
 	getBudget,
@@ -82,7 +90,7 @@ function mediaTypeForFile(fileName: string): string {
 const abs = (pathname: string) => (Astro.site ? new URL(pathname, Astro.site).href : pathname);
 const dataDescription = fill(t.meta.dataDescription, { municipality: selected.area.name });
 const datasetJsonLd = {
-	"@context": "https://schema.org",
+	"@context": schemaOrgContext,
 	"@type": "Dataset",
 	name: `${t.portalName} ${selected.area.name}`,
 	description: dataDescription,

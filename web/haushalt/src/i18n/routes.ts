@@ -206,6 +206,9 @@ export function urlHost(url: string): string {
 	}
 }
 
+/** Schema.org JSON-LD context IRI used by structured Dataset metadata on the data page. */
+export const schemaOrgContext = "https://schema.org";
+
 /**
  * Instance configuration for every external footer address: the project site,
  * source code repository and legal pages. Every external footer link reads
