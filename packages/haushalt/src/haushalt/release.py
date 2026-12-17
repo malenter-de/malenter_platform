@@ -66,6 +66,7 @@ from malenter.release import (
     fetch_area_name,
     fetch_dataset_licence,
     insert_release_rows,
+    insert_release_sources_for_documents,
     license_title_and_url,
     next_release_label,
     require_idle_connection,
@@ -1071,6 +1072,11 @@ def release(
                 ars=instance.area.ars,
                 area_name=area_name,
                 note=note,
+            )
+            insert_release_sources_for_documents(
+                cur,
+                release_id,
+                [item.loaded.document_id for item in passing],
             )
 
             for item in passing:

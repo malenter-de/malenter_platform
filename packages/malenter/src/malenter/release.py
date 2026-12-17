@@ -11,6 +11,7 @@ import json
 import shutil
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,17 @@ DEFAULT_PROJECT_NAME = "this open data platform"
 
 class ReleaseError(ValueError):
     """Raised when a release cannot be created or written validly."""
+
+
+@dataclass(frozen=True)
+class SourceRow:
+    """One row of ``published.source`` copied from ``core.source`` at release time."""
+
+    source_id: str
+    title: str
+    publisher: str
+    address: str
+    licence: str | None
 
 
 def ensure_utc(value: datetime) -> datetime:
@@ -219,6 +231,70 @@ def insert_release_rows(
         ),
     )
     return release_id
+
+
+def insert_release_sources(
+    cur: psycopg.Cursor[Any],
+    release_id: int,
+    sources: Sequence[SourceRow],
+) -> None:
+    """Write one row per source into ``published.source`` for ``release_id``."""
+    by_id: dict[str, SourceRow] = {}
+    for src in sources:
+        existing = by_id.get(src.source_id)
+        if existing is not None and existing != src:
+            msg = f"Conflicting metadata for source {src.source_id!r} in release {release_id}"
+            raise ReleaseError(msg)
+        by_id[src.source_id] = src
+    if not by_id:
+        return
+    rows = [
+        (
+            release_id,
+            src.source_id,
+            src.title,
+            src.publisher,
+            src.address,
+            src.licence,
+        )
+        for src in (by_id[key] for key in sorted(by_id))
+    ]
+    cur.executemany(
+        """
+        INSERT INTO published.source
+            (release_id, source_id, title, publisher, address, licence)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """,
+        rows,
+    )
+
+
+def insert_release_sources_for_documents(
+    cur: psycopg.Cursor[Any],
+    release_id: int,
+    document_ids: Sequence[int],
+) -> None:
+    """Copy the distinct ``core.source`` rows of ``document_ids`` into ``published.source``."""
+    unique_ids = sorted({int(doc_id) for doc_id in document_ids})
+    if not unique_ids:
+        return
+    cur.execute(
+        """
+        INSERT INTO published.source
+            (release_id, source_id, title, publisher, address, licence)
+        SELECT DISTINCT
+            %s,
+            s.id,
+            s.title,
+            s.publisher,
+            s.address,
+            s.licence
+        FROM core.document d
+        JOIN core.source s ON s.id = d.source_id
+        WHERE d.id = ANY(%s)
+        """,
+        (release_id, unique_ids),
+    )
 
 
 def build_manifest_files(target_dir: Path, filenames: Sequence[str]) -> list[dict[str, Any]]:

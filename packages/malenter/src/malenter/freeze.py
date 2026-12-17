@@ -20,6 +20,8 @@ import psycopg
 import yaml
 from jsonschema.protocols import Validator
 
+from malenter.release import SourceRow
+
 JSON_SCHEMA_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 YAML_ERROR: type[Exception] = yaml.YAMLError
 
@@ -178,6 +180,32 @@ def load_published_release_row(
         ars=str(rel_row[5]).strip(),
         area_name=str(rel_row[6]),
         note=None if rel_row[7] is None else str(rel_row[7]),
+    )
+
+
+def load_published_release_sources(
+    cur: psycopg.Cursor[Any],
+    release_id: int,
+) -> tuple[SourceRow, ...]:
+    """Read every source row for ``release_id`` from ``published.source``, ordered by ``source_id``."""
+    raw_rows = cur.execute(
+        """
+        SELECT source_id, title, publisher, address, licence
+        FROM published.source
+        WHERE release_id = %s
+        ORDER BY source_id ASC
+        """,
+        (release_id,),
+    ).fetchall()
+    return tuple(
+        SourceRow(
+            source_id=str(row[0]).strip(),
+            title=str(row[1]).strip(),
+            publisher=str(row[2]).strip(),
+            address=str(row[3]).strip(),
+            licence=None if row[4] is None else str(row[4]).strip(),
+        )
+        for row in raw_rows
     )
 
 
