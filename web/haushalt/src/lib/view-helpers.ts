@@ -21,6 +21,7 @@ import {
 	groupLevelChildren,
 	hasChildren,
 	type LensIndex,
+	MAX_INDIVIDUAL_SEGMENTS,
 } from "./budget.ts";
 import {
 	formatEuroExact,
@@ -154,6 +155,7 @@ export interface PreparedLevelExplorer {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
 	outerRing: OuterRingProps | null;
+	otherNote: string | undefined;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
@@ -188,9 +190,17 @@ export function prepareLevelExplorer(
 		t.explorer.otherSegment,
 		nodeExpenses > 0 ? nodeExpenses : undefined,
 	);
+	const otherCount = Math.max(0, grouped.rows.length - MAX_INDIVIDUAL_SEGMENTS);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
 		const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
+		const subParts: string[] = [];
+		if (wholeShare !== null) {
+			subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+		}
+		if (item.colorSlot === "other") {
+			subParts.push(t.explorer.otherRowTag);
+		}
 		return {
 			id: item.node.id,
 			label: item.node.label,
@@ -202,8 +212,7 @@ export function prepareLevelExplorer(
 			colorSlot: item.colorSlot,
 			segmentKey: item.segmentKey,
 			href: item.href,
-			subLabel:
-				wholeShare !== null ? fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }) : undefined,
+			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
 		};
 	});
 
@@ -228,9 +237,13 @@ export function prepareLevelExplorer(
 			deltaLabel = formatSignedShareRounded(delta, locale);
 		}
 
+		const label = seg.isOther
+			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
+			: seg.label;
+
 		return {
 			key: seg.key,
-			label: seg.label,
+			label,
 			labelLang: seg.isOther ? undefined : dataLang,
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
@@ -245,6 +258,16 @@ export function prepareLevelExplorer(
 			deltaLabel,
 		};
 	});
+
+	const otherSeg = grouped.segments.find((s) => s.isOther);
+	const otherNote =
+		otherSeg && otherCount > 0
+			? fill(t.explorer.otherRingNote, {
+					label: t.explorer.otherSegment,
+					count: otherCount,
+					share: formatShare(otherSeg.share, locale),
+				})
+			: undefined;
 
 	const outerCtx = computeOuterRingContext(index, node.id);
 	const outerRing: OuterRingProps | null = outerCtx
@@ -275,6 +298,7 @@ export function prepareLevelExplorer(
 		rows,
 		segments,
 		outerRing,
+		otherNote,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
 		centreLabel: isRoot ? fill(t.explorer.ringRootLabel, { planYear }) : node.label,

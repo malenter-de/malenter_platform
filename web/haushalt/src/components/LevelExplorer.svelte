@@ -73,6 +73,8 @@ interface Props {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
 	outerRing?: OuterRingProps | null;
+	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
+	otherNote?: string;
 }
 
 const {
@@ -93,6 +95,7 @@ const {
 	rows,
 	segments,
 	outerRing = null,
+	otherNote,
 }: Props = $props();
 
 const RING_SIZE = 380;
@@ -255,6 +258,7 @@ const radioName = $derived(`${idPrefix}-picture`);
 									</a>
 								{:else}
 									<g data-ring-segment={item.segment.key} data-seg={item.segment.key}>
+										<title>{item.segment.label}: {item.segment.shareLabel}</title>
 										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 									</g>
 								{/if}
@@ -290,15 +294,21 @@ const radioName = $derived(`${idPrefix}-picture`);
 						<strong lang={outerRing.nodeNameLang}>{outerRing.nodeName}</strong>{outerRing.shareNoteAfter}
 					</p>
 				{/if}
+				{#if otherNote}
+					<p class="ring-other-note" data-other-note>
+						<span class="other-swatch" aria-hidden="true"></span>
+						<span>{otherNote}</span>
+					</p>
+				{/if}
 			</div>
 
 			<div class="pic pic-bars" data-pic="bars" aria-hidden="true">
 				<div class="bars-panel">
-					{#each rows as row (row.id)}
-						<div class={`pb slot-${row.colorSlot}`} data-seg={row.segmentKey}>
+					{#each segments as seg (seg.key)}
+						<div class={`pb slot-${seg.colorSlot}`} data-seg={seg.key}>
 							<span class="pb-name">
 								<span class="pb-mark"></span>
-								<span lang={row.labelLang}>{row.label}</span>
+								<span lang={seg.labelLang}>{seg.label}</span>
 							</span>
 							<span class="pb-row">
 								<svg
@@ -309,18 +319,18 @@ const radioName = $derived(`${idPrefix}-picture`);
 									focusable="false"
 								>
 									<rect class="pb-track" x="0" y="0" width="100" height="12" rx="3" />
-									{#if barWidthScale(row.share) > 0}
+									{#if barWidthScale(seg.share) > 0}
 										<rect
 											class="pb-fill"
 											x="0"
 											y="0"
-											width={Math.round(barWidthScale(row.share) * 100) / 100}
+											width={Math.round(barWidthScale(seg.share) * 100) / 100}
 											height="12"
 											rx="3"
 										/>
 									{/if}
 								</svg>
-								<span class="pb-pct tnum">{row.shareLabel}</span>
+								<span class="pb-pct tnum">{seg.shareLabel}</span>
 							</span>
 						</div>
 					{/each}
@@ -579,6 +589,25 @@ const radioName = $derived(`${idPrefix}-picture`);
 
 .ring-whole-note strong {
 	color: var(--ink);
+}
+
+.ring-other-note {
+	margin: 0.55rem auto 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+	max-width: 36ch;
+}
+
+.other-swatch {
+	flex: none;
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 3px;
+	background: var(--arbo-chart-other);
 }
 
 .bars-panel {

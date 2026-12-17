@@ -413,8 +413,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		assert.match(html, /data-pic="years"/, `${label}: years picture present`);
 
 		// Row count === children.length; segment count === children.length or 7 + Other.
-		const barRows = [...html.matchAll(/<div\b[^>]*data-bar-row\b[\s\S]*?<\/div>\s*<\/div>/gi)];
+		const barRows = [...html.matchAll(/<li\b[^>]*data-seg="[^"]+"[^>]*>([\s\S]*?)<\/li>/gi)];
 		assert.equal(barRows.length, page.children.length, `${label}: one BarRow per child`);
+		for (const rowMatch of barRows) {
+			assert.match(rowMatch[1], /\bdata-bar-row\b/, `${label}: each list item must render a BarRow`);
+		}
 
 		const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
 		const expectedSegments = page.children.length > 7 ? 8 : page.children.length;
