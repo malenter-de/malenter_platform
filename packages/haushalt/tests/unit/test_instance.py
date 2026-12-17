@@ -10,6 +10,7 @@ import pytest
 from haushalt.instance import (
     DEFAULT_ROOT_LEVELS,
     CorrectionsError,
+    DatasetConfig,
     DocumentNotInStateError,
     HoldBack,
     InstanceConfigError,
@@ -67,11 +68,16 @@ def test_load_source_reads_musterstadt_fixture_and_finds_document(musterstadt_di
     assert by_id.id == src.id
 
 
-def test_load_source_supports_discover_style_toml_and_empty_document_title(tmp_path: Path) -> None:
+def test_load_source_supports_base_fallback_and_empty_document_title(tmp_path: Path) -> None:
     _write_source(
         tmp_path,
         "budget_documents",
-        'id = "test_docs"\nbase = "https://example.invalid"\n',
+        (
+            'id = "test_docs"\n'
+            'title = "Budget documents of Teststadt"\n'
+            'publisher = "Stadt Teststadt"\n'
+            'base = "https://example.invalid"\n'
+        ),
         {
             "source": "test_docs",
             "checked": "2026-12-16T00:00:00+00:00",
@@ -89,8 +95,8 @@ def test_load_source_supports_discover_style_toml_and_empty_document_title(tmp_p
 
     src = load_source(tmp_path, "budget_documents")
     assert src.id == "test_docs"
-    assert src.title == "test_docs"
-    assert src.publisher is None
+    assert src.title == "Budget documents of Teststadt"
+    assert src.publisher == "Stadt Teststadt"
     assert src.address == "https://example.invalid"
     assert src.licence is None
     assert src.terms is None
@@ -98,6 +104,32 @@ def test_load_source_supports_discover_style_toml_and_empty_document_title(tmp_p
     doc = src.find_document("Haushaltsplan 2026.pdf")
     assert doc.title == ""
     assert doc.kind == "budget_plan"
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_field"),
+    [
+        ('id = "test_docs"\nbase = "https://example.invalid"\n', "title"),
+        (
+            'id = "test_docs"\ntitle = "Docs"\nbase = "https://example.invalid"\n',
+            "publisher",
+        ),
+    ],
+)
+def test_load_source_requires_title_and_publisher(
+    tmp_path: Path, toml_text: str, expected_field: str
+) -> None:
+    toml_path, _ = _write_source(
+        tmp_path,
+        "budget_documents",
+        toml_text,
+        {"source": "test_docs", "documents": []},
+    )
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_source(tmp_path, "budget_documents")
+    message = str(exc_info.value)
+    assert str(toml_path) in message
+    assert f"field '{expected_field}'" in message
 
 
 @pytest.mark.parametrize(
@@ -127,7 +159,7 @@ def test_load_instance_errors_name_file_and_field(
         load_instance(tmp_path)
     message = str(exc_info.value)
     assert str(path) in message
-    assert expected_field in message
+    assert f"field '{expected_field}'" in message
 
 
 def test_load_instance_missing_file_names_path(tmp_path: Path) -> None:
@@ -138,11 +170,17 @@ def test_load_instance_missing_file_names_path(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("toml_text", "expected_field"),
     [
-        ('base = "https://example.invalid"\n', "id"),
-        ('id = "src"\n', "base"),
-        ('id = "src"\nbase = "https://example.invalid"\ntitle = 123\n', "title"),
-        ('id = "src"\nbase = "https://example.invalid"\npublisher = ""\n', "publisher"),
-        ('id = "src"\nbase = "https://example.invalid"\nlicence = 99\n', "licence"),
+        ('title = "T"\npublisher = "P"\nbase = "https://example.invalid"\n', "id"),
+        ('id = "src"\ntitle = "T"\npublisher = "P"\n', "base"),
+        ('id = "src"\nbase = "https://example.invalid"\ntitle = 123\npublisher = "P"\n', "title"),
+        (
+            'id = "src"\nbase = "https://example.invalid"\ntitle = "T"\npublisher = ""\n',
+            "publisher",
+        ),
+        (
+            'id = "src"\nbase = "https://example.invalid"\ntitle = "T"\npublisher = "P"\nlicence = 99\n',
+            "licence",
+        ),
     ],
 )
 def test_load_source_toml_errors_name_file_and_field(
@@ -158,7 +196,7 @@ def test_load_source_toml_errors_name_file_and_field(
         load_source(tmp_path, "docs")
     message = str(exc_info.value)
     assert str(toml_path) in message
-    assert expected_field in message
+    assert f"field '{expected_field}'" in message
 
 
 @pytest.mark.parametrize(
@@ -256,21 +294,21 @@ def test_load_source_state_errors_name_file_and_field(
     _, state_path = _write_source(
         tmp_path,
         "docs",
-        'id = "src"\nbase = "https://example.invalid"\n',
+        'id = "src"\ntitle = "Docs"\npublisher = "Town"\nbase = "https://example.invalid"\n',
         state_obj,
     )
     with pytest.raises(InstanceConfigError) as exc_info:
         load_source(tmp_path, "docs")
     message = str(exc_info.value)
     assert str(state_path) in message
-    assert expected_field in message
+    assert f"field '{expected_field}'" in message
 
 
 def test_find_document_rejects_unknown_and_ambiguous_files(tmp_path: Path) -> None:
     _write_source(
         tmp_path,
         "docs",
-        'id = "src"\nbase = "https://example.invalid"\n',
+        'id = "src"\ntitle = "Docs"\npublisher = "Town"\nbase = "https://example.invalid"\n',
         {
             "source": "src",
             "documents": [
@@ -361,8 +399,9 @@ def test_load_instance_optional_section_errors(
     path = _write_instance(tmp_path, top_toml + area + tail_toml)
     with pytest.raises(InstanceConfigError) as exc_info:
         load_instance(tmp_path)
-    assert str(path) in str(exc_info.value)
-    assert expected_field in str(exc_info.value)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_field}'" in message
 
 
 def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
@@ -435,10 +474,6 @@ def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
             "hold_back[0].level",
         ),
         (
-            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nreason = "r"\n',
-            "hold_back[0].key",
-        ),
-        (
             '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "  "\nreason = "r"\n',
             "hold_back[0].key",
         ),
@@ -466,4 +501,152 @@ def test_load_corrections_rejects_invalid_entries(
         load_corrections(tmp_path)
     message = str(exc_info.value)
     assert str(path) in message
-    assert expected_fragment in message
+    if expected_fragment == "failed to parse TOML":
+        assert expected_fragment in message
+    else:
+        assert f"field '{expected_fragment}'" in message
+
+
+def test_load_corrections_allows_omitting_key_for_keyless_unit(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'level = "Gesamtbudget"\n'
+            'statement = "result"\n'
+            'reason = "Misread total page"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2026,
+            level="Gesamtbudget",
+            key=None,
+            statement="result",
+            reason="Misread total page",
+        ),
+    )
+
+
+def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'slug = "1203-produktgruppe-551"\n'
+            'reason = "Only 1203 is misprinted"\n\n'
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'level = "Produktgruppe"\n'
+            'key = "551"\n'
+            'slug = "1204-produktgruppe-551"\n'
+            'statement = "result"\n'
+            'reason = "Only 1204 result is misprinted"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2026,
+            slug="1203-produktgruppe-551",
+            reason="Only 1203 is misprinted",
+        ),
+        HoldBack(
+            plan_year=2026,
+            level="Produktgruppe",
+            key="551",
+            slug="1204-produktgruppe-551",
+            statement="result",
+            reason="Only 1204 result is misprinted",
+        ),
+    )
+
+    path.write_text(
+        '[[hold_back]]\nplan_year = 2026\nslug = "  "\nreason = "blank slug"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    assert "field 'hold_back[0].slug'" in str(exc_info.value)
+
+
+def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    _write_instance(tmp_path, area)
+    assert load_instance(tmp_path).datasets == ()
+
+    _write_instance(
+        tmp_path,
+        area
+        + (
+            "\n[datasets.haushalt]\n"
+            'title = "Haushalt Musterstadt"\n'
+            'description = "Municipal budget plans of Musterstadt"\n'
+            'licence = "CC-BY-4.0"\n'
+            'cadence = "yearly"\n'
+        ),
+    )
+    cfg = load_instance(tmp_path)
+    assert cfg.datasets == (
+        DatasetConfig(
+            id="haushalt",
+            title="Haushalt Musterstadt",
+            description="Municipal budget plans of Musterstadt",
+            licence="CC-BY-4.0",
+            cadence="yearly",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("top_toml", "tail_toml", "expected_field"),
+    [
+        ('datasets = "bad"\n', "", "datasets"),
+        ("", '[datasets]\nhaushalt = "bad"\n', "datasets.haushalt"),
+        (
+            "",
+            '[datasets.haushalt]\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "yearly"\n',
+            "datasets.haushalt.title",
+        ),
+        (
+            "",
+            '[datasets.haushalt]\ntitle = "T"\ndescription = " "\nlicence = "CC-BY-4.0"\ncadence = "yearly"\n',
+            "datasets.haushalt.description",
+        ),
+        (
+            "",
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\ncadence = "yearly"\n',
+            "datasets.haushalt.licence",
+        ),
+        (
+            "",
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "Creative Commons 4.0"\ncadence = "yearly"\n',
+            "datasets.haushalt.licence",
+        ),
+        (
+            "",
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "weekly"\n',
+            "datasets.haushalt.cadence",
+        ),
+        (
+            "",
+            '[datasets.haushalt]\ntitle = "T"\ndescription = "D"\nlicence = "CC-BY-4.0"\ncadence = "yearly"\nlicense = "MIT"\n',
+            "datasets.haushalt.license",
+        ),
+    ],
+)
+def test_load_instance_rejects_invalid_datasets_entries(
+    tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
+) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    path = _write_instance(tmp_path, top_toml + area + tail_toml)
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_instance(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_field}'" in message

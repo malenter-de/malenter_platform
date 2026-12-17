@@ -315,19 +315,55 @@ def test_map_reading_builds_units_parts_statuses_lines_and_amounts() -> None:
     assert mapped.amount_count == len(expected_amounts)
 
 
-def test_map_reading_rejects_unknown_column_kind_with_amounts() -> None:
-    cols = [Column(4, None, 2026, 274.0)]
-    table = Table(
+def test_map_reading_marks_table_incomplete_when_column_kind_is_unknown() -> None:
+    good_cols = _columns("result")
+    good_table = Table(
         statement="result",
         year=2026,
         unit=Unit("Produktbudget", "120101", None, "Verwaltung"),
         parents=[],
-        columns=cols,
-        rows={1: Row(number=1, page=1, words=["Steuern"], amounts={4: 100})},
+        columns=good_cols,
+        rows=_exact_rows("result", good_cols, page=1),
         pages=[1],
     )
+    unknown_cols = [
+        Column(4, None, 2026, 274.0),
+        Column(6, "plan", 2026, 380.0),
+    ]
+    bad_table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produktbudget", "120102", None, "Bauhof"),
+        parents=[],
+        columns=unknown_cols,
+        rows={1: Row(number=1, page=2, words=["Steuern"], amounts={4: 100, 6: 250})},
+        pages=[2],
+    )
+
+    mapped = map_reading(Reading(tables=[good_table, bad_table], pages=2))
+    assert len(mapped.tables) == 2
+    assert mapped.tables[0].check_status == "exact"
+    assert mapped.tables[1].check_status == "incomplete"
+    assert mapped.tables[1].check_notes is not None
+    assert "column 4" in mapped.tables[1].check_notes
+    assert "unknown kind" in mapped.tables[1].check_notes
+    assert len(mapped.tables[1].lines) == 1
+    assert [(a.column_no, a.kind, a.amount_eur) for a in mapped.tables[1].lines[0].amounts] == [
+        (6, "plan", 250)
+    ]
+
+    # A non-None unsupported string kind is still a hard mapping error.
+    bogus_table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produktbudget", "120103", None, "Bogus"),
+        parents=[],
+        columns=[Column(4, "bogus", 2026, 274.0)],
+        rows={1: Row(number=1, page=3, words=["Steuern"], amounts={4: 100})},
+        pages=[3],
+    )
     with pytest.raises(LoadError, match="unsupported kind"):
-        map_reading(Reading(tables=[table], pages=1))
+        map_reading(Reading(tables=[bogus_table], pages=1))
 
 
 def test_parse_fetched_at_handles_dates_timestamps_and_rejects_invalid() -> None:
@@ -340,3 +376,49 @@ def test_parse_fetched_at_handles_dates_timestamps_and_rejects_invalid() -> None
 
     with pytest.raises(LoadError, match="fetched_at"):
         parse_fetched_at("not-a-date")
+
+
+def test_ensure_source_upserts_declared_title_and_publisher_without_invention() -> None:
+    from pathlib import Path
+    from typing import Any
+
+    from haushalt import load as load_mod
+    from haushalt.instance import SourceConfig
+
+    executed: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _FakeCursor:
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FakeCursor:
+            executed.append((" ".join(query.split()), params))
+            return self
+
+        def fetchone(self) -> Any:
+            return None
+
+    source = SourceConfig(
+        id="town_budget_documents",
+        title="Official budget documents",
+        publisher="Municipality of Town",
+        address="https://example.invalid/budget",
+        licence="CC-BY-4.0",
+        terms="Checked 2026-12-17",
+        documents=(),
+        toml_path=Path("sources/budget_documents.toml"),
+        state_path=Path("sources/budget_documents.state.json"),
+    )
+    cur: Any = _FakeCursor()
+    source_id = load_mod._ensure_source(cur, source)
+
+    assert source_id == "town_budget_documents"
+    assert len(executed) == 1
+    sql_text, params = executed[0]
+    assert "INSERT INTO core.source" in sql_text
+    assert "ON CONFLICT (id) DO UPDATE" in sql_text
+    assert params == (
+        "town_budget_documents",
+        "Official budget documents",
+        "Municipality of Town",
+        "https://example.invalid/budget",
+        "CC-BY-4.0",
+        "Checked 2026-12-17",
+    )

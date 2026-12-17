@@ -484,3 +484,71 @@ def test_rolled_back_load_leaves_nothing_behind(
                 sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(schema, table))
             ).fetchone()
             assert count_row == (0,), f"{schema}.{table} must be empty after rolled-back load"
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_load_updates_core_source_when_source_declaration_changes(
+    database_url: str,
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    sheet: type[Any],
+    table_rows: Callable[..., dict[int, list[int]]],
+    plan_pdf: Callable[[Path, list[Any], str], Path],
+) -> None:
+    """Updating a source's declared metadata updates ``core.source`` on the next load."""
+    from dataclasses import replace
+
+    db.upgrade(database_url, "head")
+    pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
+    reading, digest, file_bytes = read_pdf(pdf_path)
+    instance = load_instance(musterstadt_dir)
+    source = load_source(musterstadt_dir, "budget_documents")
+    updated_source = replace(
+        source,
+        title="Revised budget documents of Musterstadt",
+        publisher="Gemeinde Musterstadt — Kämmerei",
+        address="https://example.invalid/finanzen/neu",
+        licence="CC0-1.0",
+        terms="Updated terms",
+    )
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename=pdf_path.name,
+            sha256=digest,
+            file_bytes=file_bytes,
+            fetched_at="2026-12-16",
+        )
+        load_reading(
+            conn,
+            reading,
+            instance=instance,
+            source=updated_source,
+            plan_year=2026,
+            filename=pdf_path.name,
+            sha256=digest,
+            file_bytes=file_bytes,
+            fetched_at="2026-12-17",
+        )
+
+    with psycopg.connect(database_url) as conn:
+        source_row = conn.execute(
+            "SELECT id, title, publisher, address, licence, terms FROM core.source WHERE id = %s",
+            (source.id,),
+        ).fetchone()
+        assert source_row == (
+            source.id,
+            updated_source.title,
+            updated_source.publisher,
+            updated_source.address,
+            updated_source.licence,
+            updated_source.terms,
+        )

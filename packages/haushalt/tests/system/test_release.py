@@ -398,6 +398,8 @@ def test_release_cli_reports_missing_database_url_in_fresh_interpreter(
             str(musterstadt_dir),
             "--out",
             str(tmp_path / "out"),
+            "--released-by",
+            "tester",
         ],
         env={"PATH": ""},
         capture_output=True,
@@ -407,6 +409,24 @@ def test_release_cli_reports_missing_database_url_in_fresh_interpreter(
     assert run.returncode == 1
     assert run.stdout == ""
     assert "MALENTER_DATABASE_URL" in run.stderr
+
+    missing_actor = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "haushalt.release",
+            "--instance",
+            str(musterstadt_dir),
+            "--out",
+            str(tmp_path / "out"),
+        ],
+        env={"PATH": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_actor.returncode == 2
+    assert "--released-by" in missing_actor.stderr
 
 
 @pytest.mark.system
@@ -611,6 +631,29 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["release"] == "2026-12-17.1"
     assert manifest["licence"] == "CC-BY-4.0"
+    assert len(manifest["held_back"]) == 4
+    manifest_held_by_key = {
+        (entry["plan_year"], entry["unit"]["slug"], entry["statement"], entry["part"]): entry
+        for entry in manifest["held_back"]
+    }
+    assert manifest_held_by_key[(2026, "produktgruppe-111", "financial", 1)] == {
+        "plan_year": 2026,
+        "unit": {
+            "slug": "produktgruppe-111",
+            "level": "Produktgruppe",
+            "key": "111",
+            "name": "Steuerung",
+        },
+        "statement": "financial",
+        "part": 1,
+        "reason": "Reviewed: source page has misprinted heading",
+    }
+    assert "failed" in manifest_held_by_key[(2026, "produkt-71100", "result", 1)]["reason"]
+    assert (
+        "incomplete"
+        in manifest_held_by_key[(2026, "produktbudget-880101", "financial", 1)]["reason"]
+    )
+    assert "failed" in manifest_held_by_key[(2026, "produktbudget-990101", "result", 1)]["reason"]
     manifest_files = {entry["path"]: entry for entry in manifest["files"]}
     assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
     for filename, entry in manifest_files.items():
@@ -669,7 +712,9 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_release")
         conn.commit()
-        rejected_only = release(conn, instance, out_dir=out_dir, released_at=ts1)
+        rejected_only = release(
+            conn, instance, out_dir=out_dir, released_by="releaser", released_at=ts1
+        )
 
     assert rejected_only.released is False
     assert rejected_only.release_id is None
@@ -703,7 +748,9 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_release")
         conn.commit()
-        first = release(conn, instance, out_dir=out_dir, note="First", released_at=ts1)
+        first = release(
+            conn, instance, out_dir=out_dir, note="First", released_by="releaser", released_at=ts1
+        )
 
     assert first.released is True
     assert first.label == "2026-12-17.1"
@@ -750,7 +797,9 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_release")
         conn.commit()
-        second = release(conn, instance, out_dir=out_dir, note="Second", released_at=ts2)
+        second = release(
+            conn, instance, out_dir=out_dir, note="Second", released_by="releaser", released_at=ts2
+        )
 
     assert second.released is True
     assert second.label == "2026-12-17.2"
@@ -862,6 +911,8 @@ def test_release_cli_command_end_to_end(
             str(instance_dir),
             "--out",
             str(out_dir),
+            "--released-by",
+            "cli-releaser",
             "--note",
             "CLI release test",
         ],

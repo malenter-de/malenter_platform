@@ -163,3 +163,207 @@ def test_freeze_cli_errors_without_database_url_or_missing_spec(
     )
     assert code_missing_spec == 1
     assert "missing.yaml" in capsys.readouterr().err
+
+
+def test_freeze_release_removes_stale_files_and_keeps_existing_on_validation_error(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    ars = sample_release.release.ars
+    out_dir = tmp_path / "api"
+
+    freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
+    stale_unit_file = out_dir / f"v1/budget/{ars}/plans/2026/units/sonderbudget-900.json"
+    assert stale_unit_file.is_file()
+
+    # Second release drops unit sonderbudget-900 and the entire 2025 plan.
+    trimmed = replace(
+        sample_release,
+        release=replace(sample_release.release, label="2026-12-17.2"),
+        documents=tuple(d for d in sample_release.documents if d.plan_year == 2026),
+        units=tuple(
+            u for u in sample_release.units if u.plan_year == 2026 and u.slug != "sonderbudget-900"
+        ),
+        amounts=tuple(
+            a
+            for a in sample_release.amounts
+            if a.plan_year == 2026 and a.unit_slug != "sonderbudget-900"
+        ),
+    )
+    written = freeze_release(trimmed, out_dir, spec_path=haushalt_openapi_spec)
+    expected_paths = {p.relative_to(out_dir).as_posix() for p in written}
+    actual_paths = {p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file()}
+
+    assert actual_paths == expected_paths
+    assert not stale_unit_file.exists()
+    assert not (out_dir / f"v1/budget/{ars}/plans/2025").exists()
+
+    # A failing validation afterwards must leave the existing valid directory untouched.
+    invalid = replace(trimmed, release=replace(trimmed.release, label="bad-label"))
+    with pytest.raises(ContractValidationError):
+        freeze_release(invalid, out_dir, spec_path=haushalt_openapi_spec)
+    after_error_paths = {
+        p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file()
+    }
+    assert after_error_paths == expected_paths
+
+
+def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_tz(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """DB rows with padded CHAR values and non-UTC timestamps must freeze identically to in-memory rows."""
+    from datetime import datetime, timedelta, timezone
+    from typing import Any
+
+    cet = timezone(timedelta(hours=2))
+
+    def to_cet(val: datetime | str) -> datetime:
+        parsed = datetime.fromisoformat(val) if isinstance(val, str) else val
+        return parsed.astimezone(cet)
+
+    rel = sample_release.release
+    responses: list[Any] = [
+        (
+            rel.release_id,
+            rel.dataset_id,
+            rel.label,
+            to_cet(rel.released_at),
+            rel.licence,
+            f"{rel.ars}  ",
+            rel.area_name,
+            rel.note,
+        ),
+        [
+            (
+                d.plan_year,
+                d.kind,
+                d.title,
+                d.official_url,
+                f"{d.sha256} ",
+                d.pages,
+                to_cet(d.fetched_at),
+                d.tables,
+                d.held_back,
+            )
+            for d in sample_release.documents
+        ],
+        [
+            (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+            for u in sample_release.units
+        ],
+        [
+            (
+                f"{a.ars}  ",
+                a.plan_year,
+                a.statement,
+                a.unit_slug,
+                a.part,
+                a.position,
+                a.row_no,
+                a.item_no,
+                a.breakdown,
+                a.is_total,
+                list(a.account_groups),
+                a.label,
+                a.column_no,
+                a.kind,
+                a.fiscal_year,
+                a.amount_eur,
+                a.check_status,
+                f"{a.document_sha256} ",
+                a.page,
+            )
+            for a in sample_release.amounts
+        ],
+    ]
+
+    class _FakeCursor:
+        def __init__(self, queue: list[Any]) -> None:
+            self._queue = queue
+            self._cur: Any = None
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, _query: str, _params: Any = None) -> _FakeCursor:
+            self._cur = self._queue.pop(0)
+            return self
+
+        def fetchone(self) -> Any:
+            return self._cur
+
+        def fetchall(self) -> Any:
+            return self._cur
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor(responses)
+
+    mem_dir = tmp_path / "mem"
+    db_dir = tmp_path / "db"
+    freeze_release(sample_release, mem_dir, spec_path=haushalt_openapi_spec)
+    conn: Any = _FakeConn()
+    freeze_release(conn, db_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    mem_files = sorted(p.relative_to(mem_dir).as_posix() for p in mem_dir.rglob("*.json"))
+    db_files = sorted(p.relative_to(db_dir).as_posix() for p in db_dir.rglob("*.json"))
+    assert db_files == mem_files
+    for rel_path in mem_files:
+        assert (db_dir / rel_path).read_bytes() == (mem_dir / rel_path).read_bytes()
+
+
+def test_freeze_release_keeps_unrelated_files_when_pruning_stale_answers(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Re-freezing must prune only stale frozen JSON answers under v1/budget/, never foreign files."""
+    ars = sample_release.release.ars
+    out_dir = tmp_path / "release_dir"
+    out_dir.mkdir()
+
+    # Simulate release files, repository metadata and non-JSON files sharing --out.
+    foreign_files = {
+        out_dir / "manifest.json": b'{"release": "2026-12-17.1"}\n',
+        out_dir / "amounts.csv": b"ars,plan_year\n",
+        out_dir / "LICENSE.txt": b"CC-BY-4.0\n",
+        out_dir / "README.md": b"Keep me\n",
+        out_dir / ".git" / "config": b"[core]\n",
+        out_dir / "v1" / "budget" / ".gitkeep": b"",
+    }
+    for path, content in foreign_files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+    freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
+
+    # Re-freeze a trimmed release with sonderbudget-900 and plan 2025 removed.
+    trimmed = replace(
+        sample_release,
+        release=replace(sample_release.release, label="2026-12-17.2"),
+        documents=tuple(d for d in sample_release.documents if d.plan_year == 2026),
+        units=tuple(
+            u for u in sample_release.units if u.plan_year == 2026 and u.slug != "sonderbudget-900"
+        ),
+        amounts=tuple(
+            a
+            for a in sample_release.amounts
+            if a.plan_year == 2026 and a.unit_slug != "sonderbudget-900"
+        ),
+    )
+    freeze_release(trimmed, out_dir, spec_path=haushalt_openapi_spec)
+
+    # Stale frozen answers under v1/budget/ were pruned.
+    assert not (out_dir / f"v1/budget/{ars}/plans/2026/units/sonderbudget-900.json").exists()
+    assert not (out_dir / f"v1/budget/{ars}/plans/2025").exists()
+
+    # Every unrelated file survived completely untouched.
+    for path, expected_bytes in foreign_files.items():
+        assert path.is_file(), f"Foreign file was deleted: {path}"
+        assert path.read_bytes() == expected_bytes

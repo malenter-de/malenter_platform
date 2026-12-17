@@ -23,7 +23,10 @@ AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
-_HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "statement", "reason"})
+DATASET_CADENCES = frozenset({"yearly", "daily", "hourly", "realtime"})
+SPDX_LICENCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+_DATASET_FIELDS = frozenset({"title", "description", "licence", "cadence"})
+_HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
 
 
 class InstanceConfigError(ValueError):
@@ -55,6 +58,17 @@ class FrameworkConfig:
 
 
 @dataclass(frozen=True)
+class DatasetConfig:
+    """Validated ``[datasets.<id>]`` section of an instance's ``instance.toml``."""
+
+    id: str
+    title: str
+    description: str
+    licence: str
+    cadence: str
+
+
+@dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
 
@@ -63,6 +77,7 @@ class InstanceConfig:
     framework: FrameworkConfig = FrameworkConfig()
     root_levels: tuple[str, ...] = DEFAULT_ROOT_LEVELS
     project_name: str | None = None
+    datasets: tuple[DatasetConfig, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -70,15 +85,24 @@ class HoldBack:
     """One reviewed ``[[hold_back]]`` entry from ``corrections.toml``."""
 
     plan_year: int
-    level: str
-    key: str
     reason: str
+    level: str | None = None
+    key: str | None = None
+    slug: str | None = None
     statement: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
-        stmt = f", statement={self.statement!r}" if self.statement is not None else ""
-        return f"plan_year={self.plan_year}, level={self.level!r}, key={self.key!r}{stmt}"
+        parts = [f"plan_year={self.plan_year}"]
+        if self.slug is not None:
+            parts.append(f"slug={self.slug!r}")
+        if self.level is not None:
+            parts.append(f"level={self.level!r}")
+        if self.key is not None or self.slug is None:
+            parts.append(f"key={self.key!r}")
+        if self.statement is not None:
+            parts.append(f"statement={self.statement!r}")
+        return ", ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -103,7 +127,7 @@ class SourceConfig:
 
     id: str
     title: str
-    publisher: str | None
+    publisher: str
     address: str
     licence: str | None
     terms: str | None
@@ -317,12 +341,61 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             raise _field_error(path, "project", "must be a table")
         project_name = _optional_non_empty_str(project_raw, "name", path, "project.name")
 
+    datasets: list[DatasetConfig] = []
+    if "datasets" in raw:
+        datasets_raw = raw["datasets"]
+        if not isinstance(datasets_raw, Mapping):
+            raise _field_error(path, "datasets", "must be a table")
+        for dataset_id in sorted(datasets_raw):
+            if not isinstance(dataset_id, str) or not dataset_id.strip():
+                raise _field_error(path, "datasets", "keys must be non-empty strings")
+            entry_raw = datasets_raw[dataset_id]
+            prefix = f"datasets.{dataset_id}"
+            if not isinstance(entry_raw, Mapping):
+                raise _field_error(path, prefix, "must be a table")
+            unknown_fields = sorted(set(entry_raw) - _DATASET_FIELDS)
+            if unknown_fields:
+                raise _field_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_DATASET_FIELDS))})",
+                )
+            title = _require_non_empty_str(entry_raw, "title", path, f"{prefix}.title")
+            description = _require_non_empty_str(
+                entry_raw, "description", path, f"{prefix}.description"
+            )
+            licence = _require_non_empty_str(entry_raw, "licence", path, f"{prefix}.licence")
+            if not SPDX_LICENCE_PATTERN.fullmatch(licence):
+                raise _field_error(
+                    path,
+                    f"{prefix}.licence",
+                    f"must be an SPDX identifier (for example 'CC-BY-4.0'), got {licence!r}",
+                )
+            cadence = _require_non_empty_str(entry_raw, "cadence", path, f"{prefix}.cadence")
+            if cadence not in DATASET_CADENCES:
+                allowed = ", ".join(sorted(DATASET_CADENCES))
+                raise _field_error(
+                    path,
+                    f"{prefix}.cadence",
+                    f"must be one of ({allowed}), got {cadence!r}",
+                )
+            datasets.append(
+                DatasetConfig(
+                    id=dataset_id.strip(),
+                    title=title,
+                    description=description,
+                    licence=licence,
+                    cadence=cadence,
+                )
+            )
+
     return InstanceConfig(
         root=instance_dir,
         area=AreaConfig(ars=ars, name=name, level=level),
         framework=FrameworkConfig(key_levels=key_levels),
         root_levels=root_levels,
         project_name=project_name,
+        datasets=tuple(datasets),
     )
 
 
@@ -382,19 +455,28 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...
                 f"must be a positive integer, got {plan_year!r}",
             )
 
-        if "level" not in entry:
-            raise _corrections_error(path, f"{prefix}.level", "is missing")
-        level_raw = entry["level"]
-        if not isinstance(level_raw, str) or not level_raw.strip():
-            raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
-        level = level_raw.strip()
+        slug: str | None = None
+        if "slug" in entry:
+            slug_raw = entry["slug"]
+            if not isinstance(slug_raw, str) or not slug_raw.strip():
+                raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+            slug = slug_raw.strip()
 
-        if "key" not in entry:
-            raise _corrections_error(path, f"{prefix}.key", "is missing")
-        key_raw = entry["key"]
-        if not isinstance(key_raw, str) or not key_raw.strip():
-            raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
-        key = key_raw.strip()
+        level: str | None = None
+        if "level" in entry:
+            level_raw = entry["level"]
+            if not isinstance(level_raw, str) or not level_raw.strip():
+                raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+            level = level_raw.strip()
+        elif slug is None:
+            raise _corrections_error(path, f"{prefix}.level", "is missing")
+
+        key: str | None = None
+        if "key" in entry:
+            key_raw = entry["key"]
+            if not isinstance(key_raw, str) or not key_raw.strip():
+                raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+            key = key_raw.strip()
 
         if "reason" not in entry:
             raise _corrections_error(path, f"{prefix}.reason", "is missing")
@@ -420,6 +502,7 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...
                 plan_year=plan_year,
                 level=level,
                 key=key,
+                slug=slug,
                 reason=reason,
                 statement=statement,
             )
@@ -507,8 +590,8 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     if resolved_address is None:
         raise _field_error(toml_path, "base", "is missing (provide 'address' or 'base')")
 
-    title = _optional_non_empty_str(raw, "title", toml_path, "title") or declared_id
-    publisher = _optional_non_empty_str(raw, "publisher", toml_path, "publisher")
+    title = _require_non_empty_str(raw, "title", toml_path, "title")
+    publisher = _require_non_empty_str(raw, "publisher", toml_path, "publisher")
     licence = _optional_non_empty_str(raw, "licence", toml_path, "licence")
     terms = _optional_non_empty_str(raw, "terms", toml_path, "terms")
 

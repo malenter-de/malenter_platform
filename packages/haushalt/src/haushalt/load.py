@@ -193,7 +193,11 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
         raise LoadError(msg)
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    reading = read_tables(read_pages(path))
+    try:
+        reading = read_tables(read_pages(path))
+    except Exception as exc:
+        msg = f"Failed to read PDF {path}: {exc}"
+        raise LoadError(msg) from exc
     return reading, digest, file_bytes
 
 
@@ -287,9 +291,15 @@ def assign_slugs(paths: Sequence[tuple[Unit, ...]]) -> dict[tuple[Unit, ...], st
     return slugs
 
 
-def format_check_notes(table: Table, verdict: Verdict) -> str | None:
+def format_check_notes(
+    table: Table,
+    verdict: Verdict,
+    *,
+    extra_notes: Sequence[str] = (),
+) -> str | None:
     """Format table problems, missing items and total differences into one note string."""
     parts: list[str] = list(table.problems)
+    parts.extend(extra_notes)
     parts.extend(verdict.missing)
     parts.extend(
         f"row {finding.row} column {finding.column}: "
@@ -299,7 +309,7 @@ def format_check_notes(table: Table, verdict: Verdict) -> str | None:
     return "; ".join(parts) if parts else None
 
 
-def _map_table_lines(table: Table) -> tuple[MappedLine, ...]:
+def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, ...]]:
     if table.statement not in ALLOWED_STATEMENTS:
         allowed = ", ".join(sorted(ALLOWED_STATEMENTS))
         msg = f"Unsupported table statement {table.statement!r}; expected one of ({allowed})"
@@ -307,6 +317,7 @@ def _map_table_lines(table: Table) -> tuple[MappedLine, ...]:
 
     form_totals = totals(table.statement)
     lines: list[MappedLine] = []
+    unknown_kind_columns: set[int] = set()
 
     def build_line(
         entry: Row | Item,
@@ -319,6 +330,9 @@ def _map_table_lines(table: Table) -> tuple[MappedLine, ...]:
         amounts: list[MappedAmount] = []
         for column in table.columns:
             if column.number not in entry.amounts:
+                continue
+            if column.kind is None:
+                unknown_kind_columns.add(column.number)
                 continue
             if column.kind not in ALLOWED_AMOUNT_KINDS:
                 msg = (
@@ -376,7 +390,7 @@ def _map_table_lines(table: Table) -> tuple[MappedLine, ...]:
                 is_total=False,
             )
         )
-    return tuple(lines)
+    return tuple(lines), tuple(sorted(unknown_kind_columns))
 
 
 def map_reading(reading: Reading) -> MappedReading:
@@ -438,8 +452,12 @@ def map_reading(reading: Reading) -> MappedReading:
     mapped_tables: list[MappedTable] = []
     for table_idx, table in enumerate(reading.tables):
         unit_idx = unit_index_by_path[(*table.parents, table.unit)]
-        lines = _map_table_lines(table)
+        lines, unknown_kind_columns = _map_table_lines(table)
         verdict = check(table)
+        extra_notes = [
+            f"column {col_no}: unknown kind (amounts skipped)" for col_no in unknown_kind_columns
+        ]
+        check_status = "incomplete" if unknown_kind_columns else verdict.status
         mapped_tables.append(
             MappedTable(
                 unit_index=unit_idx,
@@ -447,8 +465,8 @@ def map_reading(reading: Reading) -> MappedReading:
                 part=part_by_table_idx[table_idx],
                 detailed=table.detailed,
                 pages=tuple(table.pages),
-                check_status=verdict.status,
-                check_notes=format_check_notes(table, verdict),
+                check_status=check_status,
+                check_notes=format_check_notes(table, verdict, extra_notes=extra_notes),
                 lines=lines,
             )
         )
@@ -484,20 +502,19 @@ def _ensure_area(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
     return int(created[0])
 
 
-def _ensure_source(cur: psycopg.Cursor[Any], source: SourceConfig, instance: InstanceConfig) -> str:
-    existing = cur.execute(
-        "SELECT id FROM core.source WHERE id = %s",
-        (source.id,),
-    ).fetchone()
-    if existing is not None:
-        return str(existing[0])
-    publisher = source.publisher or instance.area.name
+def _ensure_source(cur: psycopg.Cursor[Any], source: SourceConfig) -> str:
     cur.execute(
         """
         INSERT INTO core.source (id, title, publisher, address, licence, terms)
         VALUES (%s, %s, %s, %s, %s, %s)
+        ON CONFLICT (id) DO UPDATE
+        SET title = EXCLUDED.title,
+            publisher = EXCLUDED.publisher,
+            address = EXCLUDED.address,
+            licence = EXCLUDED.licence,
+            terms = EXCLUDED.terms
         """,
-        (source.id, source.title, publisher, source.address, source.licence, source.terms),
+        (source.id, source.title, source.publisher, source.address, source.licence, source.terms),
     )
     return source.id
 
@@ -723,7 +740,7 @@ def load_reading(
 
     with connection.transaction(), connection.cursor() as cur:
         area_id = _ensure_area(cur, instance)
-        source_id = _ensure_source(cur, source, instance)
+        source_id = _ensure_source(cur, source)
         document_id = _ensure_document(
             cur,
             source_id=source_id,

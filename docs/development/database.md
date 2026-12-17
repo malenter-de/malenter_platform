@@ -129,15 +129,20 @@ the release decides what is published.
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a login role that
 may `SET LOCAL ROLE malenter_release` — for example the database owner or a
-member of `malenter_release`) and `haushalt` registered in `core.dataset`,
-release the checked current loads of an instance with:
+member of `malenter_release`) and `haushalt` registered in `core.dataset`
+(`just budget-register --instance instances/<name>`, see
+[budget-pipeline.md](budget-pipeline.md)), release the checked current
+loads of an instance with:
 
 ```sh
 just budget-release \
   --instance instances/<name> \
   --out _workspace/releases \
+  --released-by "<your name>" \
   --note "Initial release"
 ```
+
+`--released-by` is required: who released is said, never guessed.
 
 This runs `uv run --locked python -m haushalt.release ...` inside a single
 transaction after switching to `SET LOCAL ROLE malenter_release` so the release

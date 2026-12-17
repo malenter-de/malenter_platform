@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+import weakref
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -178,6 +179,28 @@ class _ColumnSpec:
 
 
 @dataclass(frozen=True)
+class _ResultFigures:
+    fiscal_year: int
+    role: str
+    income: int | None
+    expenses: int | None
+    result: int | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fiscal_year": self.fiscal_year,
+            "role": self.role,
+            "income": self.income,
+            "expenses": self.expenses,
+            "result": self.result,
+        }
+
+
+def _figures_to_dicts(figures: Sequence[_ResultFigures]) -> list[dict[str, Any]]:
+    return [entry.to_dict() for entry in figures]
+
+
+@dataclass(frozen=True)
 class _PlanContext:
     plan_year: int
     document: DocumentRow
@@ -187,10 +210,57 @@ class _PlanContext:
     amounts_by_unit: Mapping[str, tuple[AmountRow, ...]]
     plan_columns: tuple[_ColumnSpec, ...]
     figure_column_keys: tuple[tuple[int, str], ...]
-    unit_figures: Mapping[str, tuple[dict[str, Any], ...]]
+    unit_figures: Mapping[str, tuple[_ResultFigures, ...]]
     is_leaf: Mapping[str, bool]
-    totals: tuple[dict[str, Any], ...]
+    totals: tuple[_ResultFigures, ...]
     group_names: Mapping[str, str]
+
+
+@dataclass
+class _ReleaseIndex:
+    documents_by_sha: dict[str, DocumentRow]
+    units_by_year: dict[int, tuple[UnitRow, ...]]
+    amounts_by_year_unit: dict[int, dict[str, tuple[AmountRow, ...]]]
+    group_names: dict[str, str]
+    plan_contexts: dict[int, _PlanContext]
+
+
+_RELEASE_INDEX_CACHE: dict[int, tuple[weakref.ref[PublishedRelease], _ReleaseIndex]] = {}
+
+
+def _get_release_index(data: PublishedRelease) -> _ReleaseIndex:
+    obj_id = id(data)
+    cached = _RELEASE_INDEX_CACHE.get(obj_id)
+    if cached is not None and cached[0]() is data:
+        return cached[1]
+
+    documents_by_sha = {doc.sha256: doc for doc in data.documents}
+
+    units_tmp: dict[int, list[UnitRow]] = defaultdict(list)
+    for unit in data.units:
+        units_tmp[unit.plan_year].append(unit)
+    units_by_year = {year: tuple(rows) for year, rows in units_tmp.items()}
+
+    amounts_tmp: dict[int, dict[str, list[AmountRow]]] = defaultdict(lambda: defaultdict(list))
+    ars = data.release.ars
+    for amount in data.amounts:
+        if amount.ars == ars:
+            amounts_tmp[amount.plan_year][amount.unit_slug].append(amount)
+    amounts_by_year_unit = {
+        year: {slug: tuple(rows) for slug, rows in by_unit.items()}
+        for year, by_unit in amounts_tmp.items()
+    }
+
+    index = _ReleaseIndex(
+        documents_by_sha=documents_by_sha,
+        units_by_year=units_by_year,
+        amounts_by_year_unit=amounts_by_year_unit,
+        group_names=_release_group_names(data),
+        plan_contexts={},
+    )
+    _RELEASE_INDEX_CACHE[obj_id] = (weakref.ref(data), index)
+    weakref.finalize(data, _RELEASE_INDEX_CACHE.pop, obj_id, None)
+    return index
 
 
 def load_product_areas(path: Path | None = None) -> dict[str, str]:
@@ -234,29 +304,15 @@ def load_product_areas(path: Path | None = None) -> dict[str, str]:
     return result
 
 
-def load_release(
+def _load_release_scoped(
     connection: psycopg.Connection[Any],
     release: str = "latest",
     *,
     dataset_id: str = DATASET_ID,
+    include_units: bool = True,
+    include_amounts: bool = True,
+    plan_year: int | None = None,
 ) -> PublishedRelease:
-    """Read one released budget snapshot from ``published.*``.
-
-    Uses only ``SELECT`` statements against ``published.release``,
-    ``published.haushalt_document``, ``published.haushalt_unit`` and
-    ``published.haushalt_amount``, so it works under ``malenter_api``.
-
-    Args:
-        connection: Open ``psycopg`` connection.
-        release: Release label (for example ``"2026-12-17.1"``) or ``"latest"``.
-        dataset_id: Dataset identifier in ``published.release`` (default ``"haushalt"``).
-
-    Returns:
-        A :class:`PublishedRelease` holding every row of that release.
-
-    Raises:
-        ProblemError: If no matching release exists in ``published.release``.
-    """
     with connection.cursor() as cur:
         if release == "latest":
             rel_row = cur.execute(
@@ -338,70 +394,121 @@ def load_release(
             for r in doc_rows
         )
 
-        unit_rows = cur.execute(
-            """
-            SELECT plan_year, slug, level, key, code, name, parent_slug
-            FROM published.haushalt_unit
-            WHERE release_id = %s
-            ORDER BY plan_year DESC, slug ASC
-            """,
-            (release_obj.release_id,),
-        ).fetchall()
-        units = tuple(
-            UnitRow(
-                plan_year=int(r[0]),
-                slug=str(r[1]),
-                level=str(r[2]),
-                key=None if r[3] is None else str(r[3]),
-                code=None if r[4] is None else str(r[4]),
-                name=str(r[5]),
-                parent_slug=None if r[6] is None else str(r[6]),
+        units: tuple[UnitRow, ...] = ()
+        if include_units:
+            unit_rows = cur.execute(
+                """
+                SELECT plan_year, slug, level, key, code, name, parent_slug
+                FROM published.haushalt_unit
+                WHERE release_id = %s
+                ORDER BY plan_year DESC, slug ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            units = tuple(
+                UnitRow(
+                    plan_year=int(r[0]),
+                    slug=str(r[1]),
+                    level=str(r[2]),
+                    key=None if r[3] is None else str(r[3]),
+                    code=None if r[4] is None else str(r[4]),
+                    name=str(r[5]),
+                    parent_slug=None if r[6] is None else str(r[6]),
+                )
+                for r in unit_rows
             )
-            for r in unit_rows
-        )
 
-        amount_rows = cur.execute(
-            """
-            SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
-                   breakdown, is_total, account_groups, label, column_no, kind,
-                   fiscal_year, amount_eur, check_status, document_sha256, page
-            FROM published.haushalt_amount
-            WHERE release_id = %s
-            ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
-                     column_no ASC
-            """,
-            (release_obj.release_id,),
-        ).fetchall()
-        amounts = tuple(
-            AmountRow(
-                ars=str(r[0]).strip(),
-                plan_year=int(r[1]),
-                statement=str(r[2]),
-                unit_slug=str(r[3]),
-                part=int(r[4]),
-                position=int(r[5]),
-                row_no=int(r[6]),
-                item_no=None if r[7] is None else str(r[7]),
-                breakdown=None if r[8] is None else bool(r[8]),
-                is_total=bool(r[9]),
-                account_groups=tuple(str(g) for g in r[10]),
-                label=str(r[11]),
-                column_no=int(r[12]),
-                kind=str(r[13]),
-                fiscal_year=None if r[14] is None else int(r[14]),
-                amount_eur=int(r[15]),
-                check_status=str(r[16]),
-                document_sha256=str(r[17]).strip(),
-                page=int(r[18]),
+        amounts: tuple[AmountRow, ...] = ()
+        if include_amounts:
+            if plan_year is None:
+                amount_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
+                           breakdown, is_total, account_groups, label, column_no, kind,
+                           fiscal_year, amount_eur, check_status, document_sha256, page
+                    FROM published.haushalt_amount
+                    WHERE release_id = %s
+                    ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
+                             column_no ASC
+                    """,
+                    (release_obj.release_id,),
+                ).fetchall()
+            else:
+                amount_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
+                           breakdown, is_total, account_groups, label, column_no, kind,
+                           fiscal_year, amount_eur, check_status, document_sha256, page
+                    FROM published.haushalt_amount
+                    WHERE release_id = %s AND plan_year = %s
+                    ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
+                             column_no ASC
+                    """,
+                    (release_obj.release_id, plan_year),
+                ).fetchall()
+            amounts = tuple(
+                AmountRow(
+                    ars=str(r[0]).strip(),
+                    plan_year=int(r[1]),
+                    statement=str(r[2]),
+                    unit_slug=str(r[3]),
+                    part=int(r[4]),
+                    position=int(r[5]),
+                    row_no=int(r[6]),
+                    item_no=None if r[7] is None else str(r[7]),
+                    breakdown=None if r[8] is None else bool(r[8]),
+                    is_total=bool(r[9]),
+                    account_groups=tuple(str(g) for g in r[10]),
+                    label=str(r[11]),
+                    column_no=int(r[12]),
+                    kind=str(r[13]),
+                    fiscal_year=None if r[14] is None else int(r[14]),
+                    amount_eur=int(r[15]),
+                    check_status=str(r[16]),
+                    document_sha256=str(r[17]).strip(),
+                    page=int(r[18]),
+                )
+                for r in amount_rows
             )
-            for r in amount_rows
-        )
 
     return PublishedRelease(
         release=release_obj,
         documents=documents,
         units=units,
         amounts=amounts,
+    )
+
+
+def load_release(
+    connection: psycopg.Connection[Any],
+    release: str = "latest",
+    *,
+    dataset_id: str = DATASET_ID,
+) -> PublishedRelease:
+    """Read one released budget snapshot from ``published.*``.
+
+    Uses only ``SELECT`` statements against ``published.release``,
+    ``published.haushalt_document``, ``published.haushalt_unit`` and
+    ``published.haushalt_amount``, so it works under ``malenter_api``.
+
+    Args:
+        connection: Open ``psycopg`` connection.
+        release: Release label (for example ``"2026-12-17.1"``) or ``"latest"``.
+        dataset_id: Dataset identifier in ``published.release`` (default ``"haushalt"``).
+
+    Returns:
+        A :class:`PublishedRelease` holding every row of that release.
+
+    Raises:
+        ProblemError: If no matching release exists in ``published.release``.
+    """
+    return _load_release_scoped(
+        connection,
+        release=release,
+        dataset_id=dataset_id,
+        include_units=True,
+        include_amounts=True,
+        plan_year=None,
     )
 
 
@@ -437,10 +544,20 @@ def column_role(kind: str, fiscal_year: int | None, plan_year: int) -> str:
 def _resolve_release(
     source: PublishedRelease | psycopg.Connection[Any],
     release: str,
+    *,
+    include_units: bool = True,
+    include_amounts: bool = True,
+    plan_year: int | None = None,
 ) -> PublishedRelease:
     if isinstance(source, PublishedRelease):
         return source
-    return load_release(source, release=release)
+    return _load_release_scoped(
+        source,
+        release=release,
+        include_units=include_units,
+        include_amounts=include_amounts,
+        plan_year=plan_year,
+    )
 
 
 def _format_datetime(value: datetime | str) -> str:
@@ -523,12 +640,15 @@ def _require_plan_year(data: PublishedRelease, plan_year: int) -> None:
         )
 
 
-def _parse_framework_code(code: str | None) -> tuple[str, str] | None:
+def _parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
     """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
 
-    A valid framework code has at least three dot-separated alphanumeric parts
-    (for example ``"1.1.1"`` or ``"1.1.1.20"``). Its first part is the product
-    area (``"1"``) and its first three parts form the product group (``"1.1.1"``).
+    A valid framework code has dot-separated alphanumeric parts:
+    - Three or more parts (for example ``"1.1.1"`` or ``"1.1.1.20"``) return
+      the product area (``"1"``) and the three-part product group (``"1.1.1"``).
+    - One or two parts (for example ``"1"`` or ``"1.2"``) return the product
+      area and ``None`` so the leaf attaches directly under its area rather than
+      ``unassigned``.
     """
     if code is None:
         return None
@@ -536,11 +656,11 @@ def _parse_framework_code(code: str | None) -> tuple[str, str] | None:
     if not cleaned:
         return None
     parts = [part.strip() for part in cleaned.split(".")]
-    if len(parts) < 3:
-        return None
     head = parts[:3]
     if any(not _CODE_PART_PATTERN.fullmatch(part.lower()) for part in head):
         return None
+    if len(parts) < 3:
+        return head[0], None
     return head[0], ".".join(head)
 
 
@@ -579,7 +699,7 @@ def _extract_table_columns(rows: Sequence[AmountRow], plan_year: int) -> tuple[_
 def _extract_unit_own_figures(
     first_result_rows: Sequence[AmountRow],
     plan_year: int,
-) -> tuple[dict[str, Any], ...]:
+) -> tuple[_ResultFigures, ...]:
     columns = _extract_table_columns(first_result_rows, plan_year)
     summary_amounts: dict[tuple[int, int], int] = {}
     for row in first_result_rows:
@@ -588,63 +708,69 @@ def _extract_unit_own_figures(
         if row.row_no in (RESULT_INCOME_ROW, RESULT_EXPENSES_ROW, RESULT_TOTAL_ROW):
             summary_amounts[(row.row_no, row.column_no)] = row.amount_eur
 
-    figures: list[dict[str, Any]] = []
+    figures: list[_ResultFigures] = []
     for col in columns:
         if col.fiscal_year is None:
             continue
         figures.append(
-            {
-                "fiscal_year": col.fiscal_year,
-                "role": col.role,
-                "income": summary_amounts.get((RESULT_INCOME_ROW, col.column_no)),
-                "expenses": summary_amounts.get((RESULT_EXPENSES_ROW, col.column_no)),
-                "result": summary_amounts.get((RESULT_TOTAL_ROW, col.column_no)),
-            }
+            _ResultFigures(
+                fiscal_year=col.fiscal_year,
+                role=col.role,
+                income=summary_amounts.get((RESULT_INCOME_ROW, col.column_no)),
+                expenses=summary_amounts.get((RESULT_EXPENSES_ROW, col.column_no)),
+                result=summary_amounts.get((RESULT_TOTAL_ROW, col.column_no)),
+            )
         )
     return tuple(figures)
 
 
 def _sum_figures(
-    figure_lists: Sequence[Sequence[dict[str, Any]]],
+    figure_lists: Sequence[Sequence[_ResultFigures]],
     column_keys: Sequence[tuple[int, str]],
-) -> tuple[dict[str, Any], ...]:
+) -> tuple[_ResultFigures, ...]:
     if not figure_lists or not column_keys:
         return ()
 
-    indexed: list[dict[tuple[int, str], dict[str, Any]]] = [
-        {(entry["fiscal_year"], entry["role"]): entry for entry in entries}
+    indexed: list[dict[tuple[int, str], _ResultFigures]] = [
+        {(entry.fiscal_year, entry.role): entry for entry in entries}
         for entries in figure_lists
         if entries
     ]
     if not indexed:
         return ()
 
-    summed: list[dict[str, Any]] = []
+    summed: list[_ResultFigures] = []
     for fiscal_year, role in column_keys:
         key = (fiscal_year, role)
         matching = [table[key] for table in indexed if key in table]
         if not matching:
             continue
 
-        def _sum_field(field: str, rows: list[dict[str, Any]] = matching) -> int | None:
-            values = [entry[field] for entry in rows if entry[field] is not None]
-            return sum(values) if values else None
+        incomes = [entry.income for entry in matching if entry.income is not None]
+        expenses = [entry.expenses for entry in matching if entry.expenses is not None]
+        results = [entry.result for entry in matching if entry.result is not None]
 
         summed.append(
-            {
-                "fiscal_year": fiscal_year,
-                "role": role,
-                "income": _sum_field("income"),
-                "expenses": _sum_field("expenses"),
-                "result": _sum_field("result"),
-            }
+            _ResultFigures(
+                fiscal_year=fiscal_year,
+                role=role,
+                income=sum(incomes) if incomes else None,
+                expenses=sum(expenses) if expenses else None,
+                result=sum(results) if results else None,
+            )
         )
     return tuple(summed)
 
 
-def _plan_year_expenses(figures: Sequence[dict[str, Any]], plan_year: int) -> int | None:
+def _plan_year_expenses(
+    figures: Sequence[_ResultFigures | Mapping[str, Any]],
+    plan_year: int,
+) -> int | None:
     for entry in figures:
-        if entry["role"] == "plan" and entry["fiscal_year"] == plan_year:
+        if isinstance(entry, _ResultFigures):
+            if entry.role == "plan" and entry.fiscal_year == plan_year:
+                return entry.expenses
+        elif entry["role"] == "plan" and entry["fiscal_year"] == plan_year:
             value = entry["expenses"]
             return None if value is None else int(value)
     return None
@@ -652,7 +778,7 @@ def _plan_year_expenses(figures: Sequence[dict[str, Any]], plan_year: int) -> in
 
 def _sibling_sort_key(
     *,
-    figures: Sequence[dict[str, Any]],
+    figures: Sequence[_ResultFigures | Mapping[str, Any]],
     label: str,
     node_id: str,
     plan_year: int,
@@ -685,11 +811,22 @@ def _sort_timestamp(value: datetime | str) -> float:
     return parsed.timestamp()
 
 
-def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
-    plan_doc = _select_plan_document(data.documents, plan_year)
-    documents_by_sha = {doc.sha256: doc for doc in data.documents}
+def _get_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
+    index = _get_release_index(data)
+    cached = index.plan_contexts.get(plan_year)
+    if cached is not None:
+        return cached
+    ctx = _build_plan_context(data, plan_year)
+    index.plan_contexts[plan_year] = ctx
+    return ctx
 
-    plan_units = [unit for unit in data.units if unit.plan_year == plan_year]
+
+def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
+    index = _get_release_index(data)
+    plan_doc = _select_plan_document(data.documents, plan_year)
+    documents_by_sha = index.documents_by_sha
+
+    plan_units = index.units_by_year.get(plan_year, ())
     units_by_slug = {unit.slug: unit for unit in plan_units}
 
     children_map: dict[str | None, list[UnitRow]] = defaultdict(list)
@@ -703,15 +840,11 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         children_map[unit.parent_slug].append(unit)
     children_by_parent = {parent: tuple(children) for parent, children in children_map.items()}
 
-    amounts_map: dict[str, list[AmountRow]] = defaultdict(list)
-    for amount in data.amounts:
-        if amount.plan_year == plan_year and amount.ars == data.release.ars:
-            amounts_map[amount.unit_slug].append(amount)
-    amounts_by_unit = {slug: tuple(rows) for slug, rows in amounts_map.items()}
+    amounts_by_unit = index.amounts_by_year_unit.get(plan_year, {})
 
     # Extract each unit's first result table (smallest part) and collect plan-wide result columns.
     first_result_by_unit: dict[str, tuple[AmountRow, ...]] = {}
-    own_figures: dict[str, tuple[dict[str, Any], ...]] = {}
+    own_figures: dict[str, tuple[_ResultFigures, ...]] = {}
     plan_cols_by_no: dict[int, _ColumnSpec] = {}
 
     for slug in units_by_slug:
@@ -749,7 +882,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     has_figures: dict[str, bool] = {}
     is_leaf: dict[str, bool] = {}
     descendant_leaves: dict[str, tuple[str, ...]] = {}
-    unit_figures: dict[str, tuple[dict[str, Any], ...]] = {}
+    unit_figures: dict[str, tuple[_ResultFigures, ...]] = {}
 
     def _visit(slug: str) -> None:
         if slug in visited:
@@ -808,7 +941,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         unit_figures=unit_figures,
         is_leaf=is_leaf,
         totals=totals,
-        group_names=_release_group_names(data),
+        group_names=index.group_names,
     )
 
 
@@ -876,6 +1009,10 @@ def _emit_preorder(
 
 
 def _build_department_nodes(data: PublishedRelease, ctx: _PlanContext) -> list[dict[str, Any]]:
+    # Root carries ctx.totals (the sum of the plan's leaves) so Plan.totals, task root and
+    # department root agree in every column. Each unit with its own printed result table keeps its
+    # printed figures ("for a unit as printed" in the OpenAPI contract); in non-plan-year columns
+    # rounding or departmental moves may cause a printed parent to differ slightly from its leaves.
     nodes_by_id: dict[str, dict[str, Any]] = {
         ROOT_NODE_ID: {
             "id": ROOT_NODE_ID,
@@ -884,7 +1021,7 @@ def _build_department_nodes(data: PublishedRelease, ctx: _PlanContext) -> list[d
             "label": data.release.area_name,
             "code": None,
             "unit": None,
-            "figures": list(ctx.totals),
+            "figures": _figures_to_dicts(ctx.totals),
         }
     }
     children_by_id: dict[str, list[str]] = defaultdict(list)
@@ -898,7 +1035,7 @@ def _build_department_nodes(data: PublishedRelease, ctx: _PlanContext) -> list[d
             "label": unit.name,
             "code": unit.code,
             "unit": _unit_ref_dict(unit),
-            "figures": list(ctx.unit_figures[unit.slug]),
+            "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
         }
         children_by_id[parent_id].append(unit.slug)
 
@@ -918,7 +1055,7 @@ def _build_task_nodes(
             "label": data.release.area_name,
             "code": None,
             "unit": None,
-            "figures": list(ctx.totals),
+            "figures": _figures_to_dicts(ctx.totals),
         }
     }
     children_by_id: dict[str, list[str]] = defaultdict(list)
@@ -926,6 +1063,7 @@ def _build_task_nodes(
     leaves_by_area_group: dict[str, dict[str, list[UnitRow]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    direct_leaves_by_area: dict[str, list[UnitRow]] = defaultdict(list)
     unassigned_leaves: list[UnitRow] = []
 
     for slug, leaf in ctx.is_leaf.items():
@@ -937,11 +1075,17 @@ def _build_task_nodes(
             unassigned_leaves.append(unit)
         else:
             area_code, group_code = parsed
-            leaves_by_area_group[area_code][group_code].append(unit)
+            if group_code is None:
+                direct_leaves_by_area[area_code].append(unit)
+            else:
+                leaves_by_area_group[area_code][group_code].append(unit)
 
-    for area_code, groups in leaves_by_area_group.items():
+    all_area_codes = sorted(set(leaves_by_area_group) | set(direct_leaves_by_area))
+    for area_code in all_area_codes:
+        groups = leaves_by_area_group.get(area_code, {})
+        direct_leaves = direct_leaves_by_area.get(area_code, [])
         area_id = _area_node_id(area_code)
-        area_leaf_figures: list[tuple[dict[str, Any], ...]] = []
+        area_leaf_figures: list[tuple[_ResultFigures, ...]] = []
 
         for group_code, group_leaves in groups.items():
             group_id = _group_node_id(group_code)
@@ -955,7 +1099,9 @@ def _build_task_nodes(
                 "label": _group_label(ctx, group_code),
                 "code": group_code,
                 "unit": None,
-                "figures": list(_sum_figures(group_leaf_figures, ctx.figure_column_keys)),
+                "figures": _figures_to_dicts(
+                    _sum_figures(group_leaf_figures, ctx.figure_column_keys)
+                ),
             }
             children_by_id[area_id].append(group_id)
 
@@ -967,9 +1113,22 @@ def _build_task_nodes(
                     "label": unit.name,
                     "code": unit.code,
                     "unit": _unit_ref_dict(unit),
-                    "figures": list(ctx.unit_figures[unit.slug]),
+                    "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
                 }
                 children_by_id[group_id].append(unit.slug)
+
+        for unit in direct_leaves:
+            area_leaf_figures.append(ctx.unit_figures[unit.slug])
+            nodes_by_id[unit.slug] = {
+                "id": unit.slug,
+                "parent": area_id,
+                "kind": "unit",
+                "label": unit.name,
+                "code": unit.code,
+                "unit": _unit_ref_dict(unit),
+                "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
+            }
+            children_by_id[area_id].append(unit.slug)
 
         nodes_by_id[area_id] = {
             "id": area_id,
@@ -978,7 +1137,7 @@ def _build_task_nodes(
             "label": _area_label(area_code, product_areas),
             "code": area_code,
             "unit": None,
-            "figures": list(_sum_figures(area_leaf_figures, ctx.figure_column_keys)),
+            "figures": _figures_to_dicts(_sum_figures(area_leaf_figures, ctx.figure_column_keys)),
         }
         children_by_id[ROOT_NODE_ID].append(area_id)
 
@@ -991,7 +1150,7 @@ def _build_task_nodes(
             "label": UNASSIGNED_LABEL,
             "code": None,
             "unit": None,
-            "figures": list(_sum_figures(unassigned_figures, ctx.figure_column_keys)),
+            "figures": _figures_to_dicts(_sum_figures(unassigned_figures, ctx.figure_column_keys)),
         }
         children_by_id[ROOT_NODE_ID].append(UNASSIGNED_NODE_ID)
 
@@ -1003,7 +1162,7 @@ def _build_task_nodes(
                 "label": unit.name,
                 "code": unit.code,
                 "unit": _unit_ref_dict(unit),
-                "figures": list(ctx.unit_figures[unit.slug]),
+                "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
             }
             children_by_id[UNASSIGNED_NODE_ID].append(unit.slug)
 
@@ -1071,7 +1230,7 @@ def list_budgets(
     release: str = "latest",
 ) -> dict[str, Any]:
     """Answer ``listBudgets`` (``GET /v1/budget``)."""
-    data = _resolve_release(source, release)
+    data = _resolve_release(source, release, include_units=False, include_amounts=False)
     plan_years = list(_available_plan_years(data))
     budgets: list[dict[str, Any]] = [
         {
@@ -1098,13 +1257,13 @@ def get_budget(
 
     plans: list[dict[str, Any]] = []
     for plan_year in _available_plan_years(data):
-        ctx = _build_plan_context(data, plan_year)
+        ctx = _get_plan_context(data, plan_year)
         plans.append(
             {
                 "plan_year": plan_year,
                 "document": _document_dict(ctx.document),
                 "units": len(ctx.units_by_slug),
-                "totals": list(ctx.totals),
+                "totals": _figures_to_dicts(ctx.totals),
             }
         )
     return {
@@ -1121,7 +1280,7 @@ def list_documents(
     release: str = "latest",
 ) -> dict[str, Any]:
     """Answer ``listDocuments`` (``GET /v1/budget/{ars}/documents``)."""
-    data = _resolve_release(source, release)
+    data = _resolve_release(source, release, include_units=False, include_amounts=False)
     _require_area(data, ars)
 
     ordered_docs = sorted(
@@ -1143,11 +1302,11 @@ def get_plan(
     release: str = "latest",
 ) -> dict[str, Any]:
     """Answer ``getPlan`` (``GET /v1/budget/{ars}/plans/{plan_year}``)."""
-    data = _resolve_release(source, release)
+    data = _resolve_release(source, release, plan_year=plan_year)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
-    ctx = _build_plan_context(data, plan_year)
+    ctx = _get_plan_context(data, plan_year)
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
@@ -1155,7 +1314,7 @@ def get_plan(
         "document": _document_dict(ctx.document),
         "units": len(ctx.units_by_slug),
         "columns": [col.to_dict() for col in ctx.plan_columns],
-        "totals": list(ctx.totals),
+        "totals": _figures_to_dicts(ctx.totals),
         "lenses": list(LENSES),
     }
 
@@ -1170,7 +1329,7 @@ def get_lens(
     product_areas: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Answer ``getLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/lenses/{lens}``)."""
-    data = _resolve_release(source, release)
+    data = _resolve_release(source, release, plan_year=plan_year)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
     if lens not in LENSES:
@@ -1181,7 +1340,7 @@ def get_lens(
             allowed=LENSES,
         )
 
-    ctx = _build_plan_context(data, plan_year)
+    ctx = _get_plan_context(data, plan_year)
     if lens == "department":
         nodes = _build_department_nodes(data, ctx)
     else:
@@ -1209,11 +1368,11 @@ def get_unit(
     product_areas: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Answer ``getUnit`` (``GET /v1/budget/{ars}/plans/{plan_year}/units/{slug}``)."""
-    data = _resolve_release(source, release)
+    data = _resolve_release(source, release, plan_year=plan_year)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
-    ctx = _build_plan_context(data, plan_year)
+    ctx = _get_plan_context(data, plan_year)
     unit = ctx.units_by_slug.get(slug)
     if unit is None:
         raise ProblemError(
@@ -1252,20 +1411,24 @@ def get_unit(
         else:
             area_code, group_code = parsed
             areas_table = load_product_areas() if product_areas is None else product_areas
-            task_trail = [
-                root_ref,
-                _node_ref_dict(
-                    node_id=_area_node_id(area_code),
-                    kind="area",
-                    label=_area_label(area_code, areas_table),
-                ),
-                _node_ref_dict(
-                    node_id=_group_node_id(group_code),
-                    kind="group",
-                    label=_group_label(ctx, group_code),
-                ),
-                unit_node_ref,
-            ]
+            area_ref = _node_ref_dict(
+                node_id=_area_node_id(area_code),
+                kind="area",
+                label=_area_label(area_code, areas_table),
+            )
+            if group_code is None:
+                task_trail = [root_ref, area_ref, unit_node_ref]
+            else:
+                task_trail = [
+                    root_ref,
+                    area_ref,
+                    _node_ref_dict(
+                        node_id=_group_node_id(group_code),
+                        kind="group",
+                        label=_group_label(ctx, group_code),
+                    ),
+                    unit_node_ref,
+                ]
     else:
         task_trail = [root_ref, unit_node_ref]
 

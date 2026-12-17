@@ -16,5 +16,6 @@
 - [STRUCTURE.md](STRUCTURE.md): where documentation belongs
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
 - [development/](development/): commits, tests,
-  [the local database](development/database.md), and
+  [the local database](development/database.md),
+  [the budget pipeline](development/budget-pipeline.md), and
   [handling a new source document](development/sources.md)

@@ -2,7 +2,7 @@
 
 Command-line interface::
 
-    python -m haushalt.release --instance <dir> --out <dir> [--note <text>]
+    python -m haushalt.release --instance <dir> --out <dir> --released-by <name> [--note <text>]
 
 The database connection URL is read from :mod:`malenter.config`
 (``MALENTER_DATABASE_URL``). The database release runs in a single transaction
@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import getpass
 import hashlib
 import json
 import shutil
@@ -54,9 +53,9 @@ from malenter import config, db
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
 CC_BY_4_0_URL = "https://creativecommons.org/licenses/by/4.0/"
-# The project and domain name is Malenter / malenter.de (ARCHITECTURE.md);
-# cloned instances can override it via [project] name in instance.toml.
-DEFAULT_PROJECT_NAME = "malenter.de"
+# Neutral fallback when an instance omits [project] name in instance.toml;
+# package code names neither a municipality nor a specific deployment.
+DEFAULT_PROJECT_NAME = "this open data platform"
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -107,6 +106,35 @@ class ReleaseError(ValueError):
     """Raised when a release cannot be created or written validly."""
 
 
+def _is_plan_year_column(column: ColumnKey, plan_year: int) -> bool:
+    return column.kind == "plan" and column.fiscal_year == plan_year
+
+
+def _split_structure_mismatches(
+    mismatches: Sequence[UnitMismatch],
+    plan_year: int,
+) -> tuple[tuple[UnitMismatch, ...], tuple[UnitMismatch, ...]]:
+    """Split unit mismatches into blocking plan-year mismatches and other-year differences."""
+    blocking: list[UnitMismatch] = []
+    other_year: list[UnitMismatch] = []
+    for unit_err in mismatches:
+        plan_cols = tuple(
+            col_err
+            for col_err in unit_err.mismatches
+            if _is_plan_year_column(col_err.column, plan_year)
+        )
+        other_cols = tuple(
+            col_err
+            for col_err in unit_err.mismatches
+            if not _is_plan_year_column(col_err.column, plan_year)
+        )
+        if plan_cols:
+            blocking.append(UnitMismatch(unit=unit_err.unit, mismatches=plan_cols))
+        if other_cols:
+            other_year.append(UnitMismatch(unit=unit_err.unit, mismatches=other_cols))
+    return tuple(blocking), tuple(other_year)
+
+
 def blocks_release(
     mismatches: tuple[UnitMismatch, ...], plan_year: int
 ) -> tuple[UnitMismatch, ...]:
@@ -121,10 +149,7 @@ def blocks_release(
     return tuple(
         mismatch
         for mismatch in mismatches
-        if any(
-            column.column.kind == "plan" and column.column.fiscal_year == plan_year
-            for column in mismatch.mismatches
-        )
+        if any(_is_plan_year_column(column.column, plan_year) for column in mismatch.mismatches)
     )
 
 
@@ -138,6 +163,24 @@ class HeldBackTable:
     statement: str
     part: int
     reason: str
+    plan_year: int | None = None
+    unit_name: str = ""
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this held-back table entry for ``manifest.json``."""
+        entry: dict[str, Any] = {}
+        if self.plan_year is not None:
+            entry["plan_year"] = self.plan_year
+        entry["unit"] = {
+            "slug": self.unit_slug,
+            "level": self.level,
+            "key": self.key,
+            "name": self.unit_name,
+        }
+        entry["statement"] = self.statement
+        entry["part"] = self.part
+        entry["reason"] = self.reason
+        return entry
 
 
 @dataclass(frozen=True)
@@ -227,14 +270,6 @@ def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> froz
     return frozenset(selected)
 
 
-def _default_released_by() -> str:
-    try:
-        user = getpass.getuser().strip()
-    except OSError, KeyError:
-        return "unknown"
-    return user or "unknown"
-
-
 def _ensure_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
@@ -320,6 +355,7 @@ def _populate_release_dir(
     units_rows: Sequence[Sequence[Any]],
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
+    held_back: Sequence[HeldBackTable] = (),
 ) -> None:
     _write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
     _write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
@@ -339,6 +375,10 @@ def _populate_release_dir(
         file_bytes, digest = _file_digest_and_size(target_dir / filename)
         file_entries.append({"path": filename, "bytes": file_bytes, "sha256": digest})
 
+    ordered_held_back = sorted(
+        held_back,
+        key=lambda item: (item.plan_year or 0, item.unit_slug, item.statement, item.part),
+    )
     manifest = {
         "dataset": DATASET_ID,
         "release": label,
@@ -347,6 +387,7 @@ def _populate_release_dir(
         "area": {"ars": ars, "name": area_name},
         "note": note,
         "files": file_entries,
+        "held_back": [item.to_manifest_dict() for item in ordered_held_back],
     }
     (target_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
@@ -368,6 +409,7 @@ def _stage_release_files(
     units_rows: Sequence[Sequence[Any]],
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
+    held_back: Sequence[HeldBackTable] = (),
 ) -> tuple[Path, Path]:
     dataset_dir = out_dir / DATASET_ID
     release_dir = dataset_dir / label
@@ -390,6 +432,7 @@ def _stage_release_files(
             units_rows=units_rows,
             documents_rows=documents_rows,
             project_name=project_name,
+            held_back=held_back,
         )
     except Exception:
         shutil.rmtree(staging_dir, ignore_errors=True)
@@ -410,6 +453,7 @@ def write_release_files(
     units_rows: Sequence[Sequence[Any]],
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
+    held_back: Sequence[HeldBackTable] = (),
 ) -> Path:
     """Write ``amounts.csv``, ``units.csv``, ``documents.csv``, ``LICENSE.txt`` and ``manifest.json``.
 
@@ -432,6 +476,7 @@ def write_release_files(
         units_rows=units_rows,
         documents_rows=documents_rows,
         project_name=project_name,
+        held_back=held_back,
     )
     try:
         staging_dir.rename(release_dir)
@@ -462,7 +507,7 @@ def _next_release_label(cur: psycopg.Cursor[Any], release_date: str) -> str:
     return f"{prefix}{next_counter}"
 
 
-def _fetch_dataset_licence(cur: psycopg.Cursor[Any]) -> str:
+def _fetch_dataset_licence(cur: psycopg.Cursor[Any], instance_root: Path) -> str:
     row = cur.execute(
         "SELECT licence FROM core.dataset WHERE id = %s",
         (DATASET_ID,),
@@ -470,7 +515,8 @@ def _fetch_dataset_licence(cur: psycopg.Cursor[Any]) -> str:
     if row is None:
         msg = (
             f"Dataset {DATASET_ID!r} is not registered in core.dataset; "
-            "seed it as the database owner before releasing."
+            f"register it first with `python -m haushalt.register --instance {instance_root}` "
+            "(requires the database owner's rights)."
         )
         raise ReleaseError(msg)
     return str(row[0])
@@ -644,6 +690,7 @@ def _evaluate_plans(
                     level=unit.level,
                     key=unit.key,
                     statement=table.statement,
+                    slug=unit.slug,
                 )
             )
 
@@ -674,6 +721,8 @@ def _evaluate_plans(
                         statement=table.statement,
                         part=table.part,
                         reason=reason,
+                        plan_year=plan.plan_year,
+                        unit_name=unit.name,
                     )
                 )
                 continue
@@ -691,6 +740,8 @@ def _evaluate_plans(
                         statement=table.statement,
                         part=table.part,
                         reason=reason,
+                        plan_year=plan.plan_year,
+                        unit_name=unit.name,
                     )
                 )
                 continue
@@ -932,9 +983,9 @@ def release(
     connection: psycopg.Connection[Any],
     instance: InstanceConfig,
     *,
+    released_by: str,
     out_dir: Path | None = None,
     note: str | None = None,
-    released_by: str | None = None,
     released_at: datetime | None = None,
     corrections: Sequence[HoldBack] | None = None,
 ) -> ReleaseResult:
@@ -953,10 +1004,10 @@ def release(
     Args:
         connection: Open ``psycopg`` connection (with ``malenter_release`` rights).
         instance: Validated instance configuration.
+        released_by: Name of the person releasing this version (must be non-empty).
         out_dir: Optional output root directory; dataset files go into
             ``<out_dir>/haushalt/<label>/`` when provided.
         note: Optional release note recorded in ``core.release`` and ``published.release``.
-        released_by: Optional releaser identifier; defaults to the current OS user.
         released_at: Optional release timestamp; defaults to current UTC time.
         corrections: Optional reviewed hold-back entries; defaults to reading
             ``<instance.root>/corrections.toml``.
@@ -969,10 +1020,10 @@ def release(
         ReleaseError: If ``core.dataset`` lacks ``'haushalt'``, an output folder
             already exists, or required release metadata is invalid.
     """
-    actor = _default_released_by() if released_by is None else released_by.strip()
-    if not actor:
+    if not isinstance(released_by, str) or not released_by.strip():
         msg = "released_by must be a non-empty string"
         raise ReleaseError(msg)
+    actor = released_by.strip()
 
     conn_info = getattr(connection, "info", None)
     if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
@@ -997,7 +1048,7 @@ def release(
     try:
         with connection.transaction(), connection.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_release")
-            licence = _fetch_dataset_licence(cur)
+            licence = _fetch_dataset_licence(cur, instance.root)
             area_name = _fetch_area_name(cur, instance)
             loaded_plans = _fetch_current_plans(cur, instance.area.ars)
             evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs)
@@ -1062,6 +1113,9 @@ def release(
                 amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(
                     cur, release_id
                 )
+                released_held_back = [
+                    held for item in passing for held in item.summary.held_back_tables
+                ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
                     label=label,
@@ -1074,6 +1128,7 @@ def release(
                     units_rows=units_rows,
                     documents_rows=documents_rows,
                     project_name=instance.project_name,
+                    held_back=released_held_back,
                 )
     except Exception:
         if staging_dir is not None:
@@ -1106,6 +1161,28 @@ def release(
     )
 
 
+def _format_mismatch_lines(mismatches: Sequence[UnitMismatch]) -> list[str]:
+    lines: list[str] = []
+    for unit_err in mismatches:
+        key_part = f" {unit_err.unit.key}" if unit_err.unit.key else ""
+        for col_err in unit_err.mismatches:
+            col_year = (
+                "" if col_err.column.fiscal_year is None else f" {col_err.column.fiscal_year}"
+            )
+            lines.append(
+                f"    - {unit_err.unit.level}{key_part} ({unit_err.unit.slug}) "
+                f"[{col_err.column.kind}{col_year}]: "
+                f"printed (income={col_err.printed.income}, "
+                f"expenses={col_err.printed.expenses}, "
+                f"result={col_err.printed.result}), "
+                f"leaves (income={col_err.computed.income}, "
+                f"expenses={col_err.computed.expenses}, "
+                f"result={col_err.computed.result}), "
+                f"tolerance {col_err.tolerance} EUR ({col_err.leaf_count} leaves)"
+            )
+    return lines
+
+
 def format_release_summary(result: ReleaseResult) -> str:
     """Format a human-readable operator summary of one release run."""
     lines: list[str] = []
@@ -1121,11 +1198,10 @@ def format_release_summary(result: ReleaseResult) -> str:
 
     for plan in result.plans:
         status = "released" if plan.released else f"not released ({plan.rejection_reason})"
-        verdict = (
-            "ok"
-            if not blocks_release(plan.structure_mismatches, plan.plan_year)
-            else f"failed ({len(blocks_release(plan.structure_mismatches, plan.plan_year))} unit(s) off)"
+        blocking, other_year = _split_structure_mismatches(
+            plan.structure_mismatches, plan.plan_year
         )
+        verdict = "ok" if not blocking else f"failed ({len(blocking)} unit(s) off)"
         lines.append(
             f"plan {plan.plan_year} [{status}]: {plan.units} units, "
             f"{plan.tables_released} tables released, {len(plan.held_back_tables)} held back, "
@@ -1149,27 +1225,15 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"{held.reason}"
                 )
 
-        if plan.structure_mismatches:
-            lines.append("  structure differences (only the plan year's column decides):")
-            for unit_err in plan.structure_mismatches:
-                key_part = f" {unit_err.unit.key}" if unit_err.unit.key else ""
-                for col_err in unit_err.mismatches:
-                    col_year = (
-                        ""
-                        if col_err.column.fiscal_year is None
-                        else f" {col_err.column.fiscal_year}"
-                    )
-                    lines.append(
-                        f"    - {unit_err.unit.level}{key_part} ({unit_err.unit.slug}) "
-                        f"[{col_err.column.kind}{col_year}]: "
-                        f"printed (income={col_err.printed.income}, "
-                        f"expenses={col_err.printed.expenses}, "
-                        f"result={col_err.printed.result}), "
-                        f"leaves (income={col_err.computed.income}, "
-                        f"expenses={col_err.computed.expenses}, "
-                        f"result={col_err.computed.result}), "
-                        f"tolerance {col_err.tolerance} EUR ({col_err.leaf_count} leaves)"
-                    )
+        if blocking:
+            lines.append(f"  blocking structure mismatches ({len(blocking)} unit(s)):")
+            lines.extend(_format_mismatch_lines(blocking))
+
+        if other_year:
+            lines.append(
+                f"  other-year structure differences ({len(other_year)} unit(s), not blocking):"
+            )
+            lines.extend(_format_mismatch_lines(other_year))
 
     return "\n".join(lines)
 
@@ -1198,8 +1262,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--released-by",
-        default=None,
-        help="Optional name of the person releasing (defaults to the current OS user).",
+        required=True,
+        help="Name of the person releasing this version (recorded in core.release).",
     )
     return parser
 
@@ -1215,6 +1279,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = _build_parser().parse_args(argv)
     try:
+        actor = args.released_by.strip()
+        if not actor:
+            msg = "released_by must be a non-empty string"
+            raise ReleaseError(msg)
         instance = load_instance(args.instance)
         corrections = load_corrections(args.instance)
         url = config.database_url()
@@ -1225,7 +1293,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 instance,
                 out_dir=args.out,
                 note=args.note,
-                released_by=args.released_by,
+                released_by=actor,
                 corrections=corrections,
             )
     except (

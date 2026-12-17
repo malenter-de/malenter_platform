@@ -117,6 +117,19 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         )
     ]
 
+    held_back_entries = (
+        HeldBackTable(
+            unit_slug="produktgruppe-111",
+            level="Produktgruppe",
+            key="111",
+            statement="financial",
+            part=1,
+            reason="check failed (row 36 off)",
+            plan_year=2026,
+            unit_name="Verwaltung",
+        ),
+    )
+
     release_dir = write_release_files(
         tmp_path,
         label="2026-12-17.1",
@@ -129,6 +142,7 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         units_rows=units_rows,
         documents_rows=documents_rows,
         project_name="Open Budget Test",
+        held_back=held_back_entries,
     )
 
     assert release_dir == tmp_path / "haushalt" / "2026-12-17.1"
@@ -204,6 +218,20 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
     assert manifest["licence"] == "CC-BY-4.0"
     assert manifest["area"] == {"ars": "999990000000", "name": "Musterstadt"}
     assert manifest["note"] == "Initial release"
+    assert manifest["held_back"] == [
+        {
+            "plan_year": 2026,
+            "unit": {
+                "slug": "produktgruppe-111",
+                "level": "Produktgruppe",
+                "key": "111",
+                "name": "Verwaltung",
+            },
+            "statement": "financial",
+            "part": 1,
+            "reason": "check failed (row 36 off)",
+        }
+    ]
     manifest_files = {entry["path"]: entry for entry in manifest["files"]}
     assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
     for filename, entry in manifest_files.items():
@@ -312,7 +340,9 @@ def test_cli_exit_codes_and_error_handling(
         raise config.ConfigError(msg)
 
     monkeypatch.setattr(config, "database_url", fail_db_url)
-    rc = main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)])
+    rc = main(
+        ["--instance", str(musterstadt_dir), "--out", str(tmp_path), "--released-by", "tester"]
+    )
     assert rc == 1
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -344,7 +374,19 @@ def test_cli_exit_codes_and_error_handling(
         )
 
     monkeypatch.setattr(release_mod, "release", fake_release)
-    assert main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)]) == 1
+    assert (
+        main(
+            [
+                "--instance",
+                str(musterstadt_dir),
+                "--out",
+                str(tmp_path),
+                "--released-by",
+                "tester",
+            ]
+        )
+        == 1
+    )
     assert "no release written" in capsys.readouterr().out
 
     def fake_release_ok(*_args: Any, **_kwargs: Any) -> ReleaseResult:
@@ -374,7 +416,21 @@ def test_cli_exit_codes_and_error_handling(
         )
 
     monkeypatch.setattr(release_mod, "release", fake_release_ok)
-    assert main(["--instance", str(musterstadt_dir), "--out", str(tmp_path), "--note", "ok"]) == 0
+    assert (
+        main(
+            [
+                "--instance",
+                str(musterstadt_dir),
+                "--out",
+                str(tmp_path),
+                "--released-by",
+                "tester",
+                "--note",
+                "ok",
+            ]
+        )
+        == 0
+    )
     out_ok = capsys.readouterr().out
     assert "release 2026-12-17.1 (id 1)" in out_ok
     assert "totals 2026: income 100 EUR, expenses 80 EUR, result 20 EUR" in out_ok
@@ -553,10 +609,17 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
         def cursor(self) -> _FakeCursor:
             return self.cur
 
-    # Missing core.dataset row raises a clear ReleaseError.
+    # Missing core.dataset row raises a clear ReleaseError naming python -m haushalt.register.
     missing_conn: Any = _FakeConn(has_dataset=False)
-    with pytest.raises(ReleaseError, match=r"core\.dataset"):
-        release_mod.release(missing_conn, instance, released_at=released)
+    with pytest.raises(ReleaseError) as missing_exc:
+        release_mod.release(
+            missing_conn,
+            instance,
+            released_by="tester",
+            released_at=released,
+        )
+    assert "core.dataset" in str(missing_exc.value)
+    assert "python -m haushalt.register --instance" in str(missing_exc.value)
 
     # Happy path writes core.release, all published.* tables and the release directory.
     conn: Any = _FakeConn(has_dataset=True)
@@ -579,7 +642,23 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
         "published.haushalt_amount",
     ]
     assert res.out_dir == tmp_path / "haushalt" / "2026-12-17.2"
-    assert (res.out_dir / "manifest.json").is_file()
+    manifest_path = res.out_dir / "manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["held_back"] == [
+        {
+            "plan_year": 2026,
+            "unit": {
+                "slug": "produktgruppe-111",
+                "level": "Produktgruppe",
+                "key": "111",
+                "name": "Steuerung",
+            },
+            "statement": "financial",
+            "part": 1,
+            "reason": "check failed (row 36 off)",
+        }
+    ]
     assert res.plans[0].tables_released == 2
     assert len(res.plans[0].held_back_tables) == 1
     assert res.plans[0].plan_year_totals == ResultTotals(income=500, expenses=400, result=100)
@@ -849,16 +928,27 @@ def test_release_label_uses_local_calendar_date_not_utc_date(
     assert res.released_at == datetime(2026, 12, 17, 23, 30, tzinfo=UTC)
 
 
-def test_render_license_text_credits_default_project_when_unset() -> None:
+def test_render_license_text_uses_neutral_default_and_instance_project_name() -> None:
     text = release_mod.render_license_text(
         label="2026-12-17.1",
         licence="CC-BY-4.0",
         area_name="Musterstadt",
         ars="999990000000",
     )
-    assert "malenter.de" in text
+    assert "malente" not in text.lower()
+    assert release_mod.DEFAULT_PROJECT_NAME in text
     assert "Musterstadt" in text
     assert "CC BY 4.0" in text
+
+    custom = release_mod.render_license_text(
+        label="2026-12-17.1",
+        licence="CC-BY-4.0",
+        area_name="Musterstadt",
+        ars="999990000000",
+        project_name="Musterstadt Open Data",
+    )
+    assert "Musterstadt Open Data" in custom
+    assert release_mod.DEFAULT_PROJECT_NAME not in custom
 
 
 def test_release_leaves_no_output_directory_if_commit_fails(
@@ -1097,7 +1187,9 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
     release_dirs = list((tmp_path / "haushalt").iterdir())
     assert len(release_dirs) == 1
     assert (release_dirs[0] / "manifest.json").is_file()
-    assert "malenter.de" in (release_dirs[0] / "LICENSE.txt").read_text(encoding="utf-8")
+    license_text = (release_dirs[0] / "LICENSE.txt").read_text(encoding="utf-8")
+    assert "malente" not in license_text.lower()
+    assert release_mod.DEFAULT_PROJECT_NAME in license_text
 
 
 def test_system_test_synthetic_readings_match_map_reading_and_structure() -> None:
@@ -1461,3 +1553,157 @@ def test_only_the_plan_years_column_keeps_a_plan_out() -> None:
 
     assert blocks_release((earlier,), 2026) == ()
     assert blocks_release((earlier, own_year), 2026) == (own_year,)
+
+
+def test_release_requires_explicit_released_by_and_never_reads_os_user(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``python -m haushalt.release`` refuses to run without ``--released-by`` and never uses OS user."""
+    from haushalt.instance import load_instance
+
+    assert not hasattr(release_mod, "getpass")
+    assert not hasattr(release_mod, "_default_released_by")
+
+    with pytest.raises(SystemExit) as missing_exc:
+        main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)])
+    assert missing_exc.value.code == 2
+    assert "--released-by" in capsys.readouterr().err
+
+    rc_blank = main(
+        [
+            "--instance",
+            str(musterstadt_dir),
+            "--out",
+            str(tmp_path),
+            "--released-by",
+            "   ",
+        ]
+    )
+    assert rc_blank == 1
+    err_blank = capsys.readouterr().err
+    assert err_blank.startswith("error:")
+    assert "released_by" in err_blank
+
+    instance = load_instance(musterstadt_dir)
+    dummy_conn: Any = object()
+    with pytest.raises(ReleaseError, match="released_by"):
+        release_mod.release(dummy_conn, instance, released_by="  ")
+
+
+def test_format_release_summary_separates_blocking_and_other_year_differences() -> None:
+    """Other-year structure differences appear under their own heading with unit count, apart from blockers."""
+    root_unit = PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt")
+    dept_a = PlanUnit("budgetgruppe-10", "Budgetgruppe", "10", None, "Amt 10")
+    dept_b = PlanUnit("budgetgruppe-20", "Budgetgruppe", "20", None, "Amt 20")
+
+    def col_err(kind: str, year: int, *, printed_inc: int, leaves_inc: int) -> ColumnMismatch:
+        return ColumnMismatch(
+            column=ColumnKey(kind=kind, fiscal_year=year),
+            printed=ResultTotals(printed_inc, 100, printed_inc - 100),
+            computed=ResultTotals(leaves_inc, 100, leaves_inc - 100),
+            tolerance=0,
+            leaf_count=2,
+        )
+
+    result = ReleaseResult(
+        released=True,
+        release_id=4,
+        label="2026-12-17.1",
+        released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+        released_by="tester",
+        licence="CC-BY-4.0",
+        note=None,
+        out_dir=Path("/tmp/out/haushalt/2026-12-17.1"),
+        plans=(
+            PlanReleaseSummary(
+                plan_year=2025,
+                load_id=1,
+                document_sha256="a" * 64,
+                released=False,
+                units=3,
+                tables_released=0,
+                held_back_tables=(),
+                structure_mismatches=(
+                    UnitMismatch(
+                        unit=root_unit,
+                        mismatches=(
+                            col_err("result", 2023, printed_inc=500, leaves_inc=480),
+                            col_err("plan", 2025, printed_inc=1000, leaves_inc=950),
+                        ),
+                    ),
+                    UnitMismatch(
+                        unit=dept_a,
+                        mismatches=(col_err("plan", 2024, printed_inc=300, leaves_inc=290),),
+                    ),
+                ),
+                totals={ColumnKey("plan", 2025): ResultTotals(950, 900, 50)},
+                plan_year_totals=ResultTotals(950, 900, 50),
+                rejection_reason="structure check failed",
+            ),
+            PlanReleaseSummary(
+                plan_year=2026,
+                load_id=2,
+                document_sha256="b" * 64,
+                released=True,
+                units=2,
+                tables_released=2,
+                held_back_tables=(),
+                structure_mismatches=(
+                    UnitMismatch(
+                        unit=dept_b,
+                        mismatches=(col_err("result", 2024, printed_inc=400, leaves_inc=395),),
+                    ),
+                ),
+                totals={ColumnKey("plan", 2026): ResultTotals(2000, 1800, 200)},
+                plan_year_totals=ResultTotals(2000, 1800, 200),
+            ),
+        ),
+    )
+
+    text = format_release_summary(result)
+    plan_2025_idx = text.index("plan 2025 [not released")
+    plan_2026_idx = text.index("plan 2026 [released]")
+    sec_2025 = text[plan_2025_idx:plan_2026_idx]
+    sec_2026 = text[plan_2026_idx:]
+
+    # Plan 2025 has a blocking heading (1 unit) and a separate other-years heading (2 units).
+    assert "blocking structure mismatches (1 unit(s)):" in sec_2025
+    assert "other-year structure differences (2 unit(s), not blocking):" in sec_2025
+    block_pos = sec_2025.index("blocking structure mismatches (1 unit(s)):")
+    other_pos = sec_2025.index("other-year structure differences (2 unit(s), not blocking):")
+    blocking_part = sec_2025[block_pos:other_pos]
+    other_part = sec_2025[other_pos:]
+
+    assert "[plan 2025]" in blocking_part
+    assert "[result 2023]" not in blocking_part
+    assert "budgetgruppe-10" not in blocking_part
+
+    assert "[result 2023]" in other_part
+    assert "[plan 2024]" in other_part
+    assert "budgetgruppe-10" in other_part
+    assert "[plan 2025]" not in other_part
+
+    # Plan 2026 is released (no blocking heading) and lists its 1 other-year unit under its heading.
+    assert "blocking structure mismatches" not in sec_2026
+    assert "other-year structure differences (1 unit(s), not blocking):" in sec_2026
+    assert "budgetgruppe-20" in sec_2026
+    assert "[result 2024]" in sec_2026
+
+
+def test_write_release_files_defaults_manifest_held_back_to_empty_list(tmp_path: Path) -> None:
+    release_dir = write_release_files(
+        tmp_path,
+        label="2026-12-17.9",
+        released_at=datetime(2026, 12, 17, 14, 0, 0, tzinfo=UTC),
+        licence="CC-BY-4.0",
+        ars="999990000000",
+        area_name="Musterstadt",
+        note=None,
+        amounts_rows=[],
+        units_rows=[],
+        documents_rows=[],
+    )
+    manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["held_back"] == []

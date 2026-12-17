@@ -347,6 +347,7 @@ def freeze_release(
         validator.validate(operation_id, address, payload)
 
     written: list[Path] = []
+    written_resolved: set[Path] = set()
     for _operation_id, address, payload in answers:
         relative = address.lstrip("/") + ".json"
         target = out_dir / relative
@@ -354,6 +355,24 @@ def freeze_release(
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         target.write_text(encoded, encoding="utf-8")
         written.append(target)
+        written_resolved.add(target.resolve())
+
+    # Prune only stale frozen JSON answers under <out_dir>/v1/budget/ and empty
+    # subdirectories within it, leaving all unrelated files in out_dir untouched.
+    budget_root = out_dir / "v1" / "budget"
+    if budget_root.is_dir():
+        for existing in list(budget_root.rglob("*.json")):
+            if existing.is_file() and existing.resolve() not in written_resolved:
+                existing.unlink()
+        dirs = sorted(
+            (path for path in budget_root.rglob("*") if path.is_dir()),
+            key=lambda path: len(path.parts),
+            reverse=True,
+        )
+        for directory in dirs:
+            if not any(directory.iterdir()):
+                directory.rmdir()
+
     return written
 
 

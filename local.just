@@ -45,6 +45,12 @@ budget-pdf +pdfs:
 budget-load *args:
     uv run --locked python -m haushalt load {{args}}
 
+# Register or update a dataset's entry in core.dataset from the instance's instance.toml (reads MALENTER_DATABASE_URL as the database owner)
+[group('data')]
+[positional-arguments]
+budget-register *args:
+    uv run --locked python -m haushalt.register "$@"
+
 # Release checked budget plans into published and write the dataset files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]

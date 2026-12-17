@@ -1,0 +1,155 @@
+# Budget pipeline: from PDF to release folder
+
+> **Status:** Normative · **Scope:** anyone configuring an instance or running
+> a budget plan through register, load, release and freeze
+
+This guide describes the operator workflow that takes an archived budget PDF
+to a published release folder and frozen read-API answers. Starting and
+migrating the database is in [database.md](database.md); discovering and
+archiving source documents is in [sources.md](sources.md). Every command
+reads `MALENTER_DATABASE_URL` from the environment (or the gitignored `.env`
+loaded by `just`) and never takes a connection string on the command line.
+
+## Instance configuration
+
+An instance directory `instances/<name>/` holds everything specific to one
+municipality:
+
+### `instance.toml`
+
+| Section / key | Required | Meaning |
+|---|---|---|
+| `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`). |
+| `[datasets.<id>]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title, description, SPDX licence identifier (e.g. `CC-BY-4.0`), and cadence (`yearly`, `daily`, `hourly`, `realtime`). |
+| `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
+| `root_levels` | no | Levels identifying the whole-budget root unit (default `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. |
+| `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). |
+
+### `sources/<id>.toml` and `<stem>.state.json`
+
+Beside the discovery rules documented in [sources.md](sources.md), loading a
+document requires:
+
+- `id`: stable source identifier matching `"source"` in `<stem>.state.json`.
+- `title` and `publisher`: non-empty strings written to `core.source` (and
+  updated on subsequent loads when changed).
+- `address` or `base`: source URL recorded in `core.source`.
+- `licence` and `terms` (optional): publisher licence and terms-of-use note.
+
+### `corrections.toml` (optional)
+
+Lists reviewed `[[hold_back]]` entries for tables that the official PDF itself
+prints wrongly and that must stay out of a release:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `plan_year` | yes | Positive budget year of the plan. |
+| `reason` | yes | Human-readable reason shown in the release summary and `manifest.json`. |
+| `level` | unless `slug` is set | Printed unit level word (e.g. `"Budgetgruppe"`, `"Gesamtbudget"`). |
+| `key` | no | Printed unit key. Omit `key` (without `slug`) to match a unit that has no key (e.g. `Gesamtbudget`). |
+| `slug` | no | Unit slug (e.g. `"1203-produktgruppe-551"`) to single out one unit when two units share level and key, or to target a unit directly. |
+| `statement` | no | `"result"` or `"financial"`. Omit to hold back both statements of the unit. |
+
+Every `[[hold_back]]` entry must match at least one loaded table; an unmatched
+entry aborts the release so stale corrections are caught.
+
+## Step by step
+
+### 1. Register datasets
+
+```sh
+uv run --locked python -m haushalt.register --instance instances/<name>
+```
+
+- **Needs:** a migrated database ([database.md](database.md)), `[datasets.<id>]`
+  in `instance.toml`, and `MALENTER_DATABASE_URL` with the **database owner's**
+  rights (other roles cannot write `core.dataset` and fail with an error saying
+  so).
+- **Prints / exits:** one line per dataset showing `created`, `updated` or
+  `unchanged`, its SPDX licence, cadence and title. Exits `0` on success, `1`
+  on error.
+- **Person decides:** confirm the dataset's title, description, SPDX licence
+  and cadence before the first release, and re-run whenever those metadata
+  change.
+
+### 2. Load a budget PDF
+
+```sh
+uv run --locked python -m haushalt load \
+  --instance instances/<name> \
+  --source <id> \
+  --plan-year <year> \
+  --fetched-at <ISO date or timestamp> \
+  /path/to/Haushaltsplan_<year>.pdf
+```
+
+- **Needs:** `MALENTER_DATABASE_URL` as a role with `malenter_loader` rights,
+  the archived PDF whose filename is recorded in `sources/<stem>.state.json`,
+  and `title`/`publisher` set in `sources/<id>.toml`.
+- **Prints / exits:** one summary line with the new load id, unit count, table
+  count broken down across `exact`, `rounding`, `failed` and `incomplete`, line
+  count and amount count. Exits `0` when committed, `1` with `error: <reason>`
+  on stderr otherwise (leaving the database unchanged).
+- **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
+  a PDF after a reader fix or correction creates a new load without overwriting
+  earlier ones; the release picks the latest load per plan year.
+
+### 3. Release checked plans
+
+```sh
+uv run --locked python -m haushalt.release \
+  --instance instances/<name> \
+  --out _workspace/releases \
+  --released-by "<your name>" \
+  --note "<what changed>"
+```
+
+- **Needs:** `haushalt` registered in `core.dataset` (Step 1), at least one
+  loaded plan (Step 2), `--released-by` set explicitly, and
+  `MALENTER_DATABASE_URL` as a login role that may `SET LOCAL ROLE
+  malenter_release`.
+- **Prints / exits:** a release header (label `YYYY-MM-DD.<n>`, release id,
+  output path) and, per plan:
+  - verdict (`released` or `not released`), unit and table counts, plan-year
+    totals (`income`, `expenses`, `result` in EUR);
+  - every held-back table with its unit, statement, part and reason;
+  - blocking structure mismatches in the plan's own year column (with unit
+    count);
+  - other-year structure differences under their own non-blocking heading (with
+    unit count).
+  Writes `amounts.csv`, `units.csv`, `documents.csv`, `LICENSE.txt` and
+  `manifest.json` (including `held_back` entries for every table held back in
+  released plans) under `<out>/haushalt/<label>/`
+  ([spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)).
+  Exits `0` if at least one plan was released, `1` otherwise or on error.
+- **Person decides:**
+  - Verify legal clearance of the sources (licence, terms of use, database
+    rights, personal data — [ARCHITECTURE.md](../../ARCHITECTURE.md),
+    "Release") before putting your name in `--released-by`.
+  - Review every held-back table and any blocking mismatch. If the official PDF
+    itself prints a wrong table, review the page, add a `[[hold_back]]` entry
+    with its reason to `corrections.toml`, and re-run.
+  - Check other-year structure differences to distinguish expected departmental
+    reorganisations from real reader problems.
+
+### 4. Freeze read-API answers
+
+```sh
+uv run --locked python -m haushalt.freeze \
+  --release <label or latest> \
+  --out _workspace/releases/haushalt/<label>/api
+```
+
+- **Needs:** a committed release in `published.*` (Step 3),
+  `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
+  contract ([spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml);
+  override with `--spec <path>` if needed).
+- **Prints / exits:** validates every frozen answer against the OpenAPI
+  contract before writing, prunes stale `*.json` answers under
+  `<out>/v1/budget/` on re-freeze (leaving all other files untouched), and
+  prints `wrote <N> files to <out>`. Exits `0` on success, `1` with
+  `error: <reason>` on stderr if validation or database access fails (leaving
+  `--out` untouched on validation failure).
+- **Person decides:** choose the release label to publish and hand the release
+  folder (`_workspace/releases/haushalt/<label>/`, containing the CSVs,
+  `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
