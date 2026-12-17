@@ -194,13 +194,12 @@ def _setup_synthetic_instance(base: Path) -> tuple[Path, dict[str, tuple[str, in
     sources.mkdir(parents=True)
     (inst / "instance.toml").write_text(
         f"""
+root_levels = ["Gesamtbudget"]
+
 [area]
-level = "Gemeinde"
+level = "municipality"
 ars = "{SYNTHETIC_ARS}"
 name = "Testgemeinde"
-
-[haushalt]
-root_levels = ["Gesamtbudget"]
 """,
         encoding="utf-8",
     )
@@ -221,29 +220,40 @@ terms = "Test fixture"
         "Haushaltsplan_2025.pdf": (hashlib.sha256(b"hp-2025").hexdigest(), 2005),
     }
     state = {
+        "source": "test_budget_documents",
+        "checked": "2026-12-16T12:00:00+00:00",
         "documents": [
             {
-                "filename": "Jahresabschluss_2023.pdf",
-                "kind": "annual_accounts",
+                "url": "https://example.invalid/finanzen/Jahresabschluss_2023.pdf",
                 "title": "Jahresabschluss 2023",
-                "url": "https://example.invalid/ja-2023.pdf",
-                "bytes": 1001,
-            },
-            {
-                "filename": "Jahresabschluss_2024.pdf",
+                "found_on": "https://example.invalid/finanzen",
                 "kind": "annual_accounts",
-                "title": "Jahresabschluss 2024",
-                "url": "https://example.invalid/ja-2024.pdf",
-                "bytes": 1002,
+                "year": 2023,
+                "bytes": 1001,
+                "last_modified": "Wed, 16 Dec 2026 12:00:00 GMT",
+                "etag": None,
             },
             {
-                "filename": "Haushaltsplan_2025.pdf",
-                "kind": "budget_plan",
-                "title": "Haushaltsplan 2025",
-                "url": "https://example.invalid/hp-2025.pdf",
-                "bytes": 2005,
+                "url": "https://example.invalid/finanzen/Jahresabschluss_2024.pdf",
+                "title": "Jahresabschluss 2024",
+                "found_on": "https://example.invalid/finanzen",
+                "kind": "annual_accounts",
+                "year": 2024,
+                "bytes": 1002,
+                "last_modified": "Wed, 16 Dec 2026 12:00:00 GMT",
+                "etag": None,
             },
-        ]
+            {
+                "url": "https://example.invalid/finanzen/Haushaltsplan_2025.pdf",
+                "title": "Haushaltsplan 2025",
+                "found_on": "https://example.invalid/finanzen",
+                "kind": "budget_plan",
+                "year": 2025,
+                "bytes": 2005,
+                "last_modified": "Wed, 16 Dec 2026 12:00:00 GMT",
+                "etag": None,
+            },
+        ],
     }
     (sources / "budget_documents.state.json").write_text(json.dumps(state), encoding="utf-8")
     return inst, docs_meta
