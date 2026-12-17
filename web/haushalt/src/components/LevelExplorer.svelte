@@ -81,14 +81,14 @@ const {
 	compareJumpLabel,
 }: Props = $props();
 
-const RING_SIZE = 380;
+const RING_SIZE = 400;
 const RING_CX = RING_SIZE / 2;
 const RING_CY = RING_SIZE / 2;
 const MIN_LABEL_ANGLE = 0.35; // ~5.6% share so direct labels never overlap or clip
 
-const innerRadius = $derived(outerRing ? 74 : 86);
-const outerRadius = $derived(outerRing ? 112 : 132);
-const labelRadius = $derived(outerRing ? 156 : 154);
+const innerRadius = $derived(outerRing ? 98 : 104);
+const outerRadius = $derived(outerRing ? 130 : 144);
+const labelRadius = $derived(outerRing ? 172 : 170);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
@@ -117,8 +117,8 @@ const ringArcs = $derived.by(() => {
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(122).outerRadius(128).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(119).outerRadius(133);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(138).outerRadius(144).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(136).outerRadius(148);
 	return {
 		muted: outerRing.slices.map((s) => mutedGen(s) ?? ""),
 		highlight: hlGen(outerRing.highlight) ?? "",
@@ -131,7 +131,7 @@ const outerPaths = $derived.by(() => {
 	<div class="explorer-grid">
 		<div class="pics">
 			<div class="pic-ring">
-				<div class="ring-box">
+				<div class={`ring-box${outerRing ? " ring-box-outer" : ""}`}>
 					<svg class="ring-svg" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
 						<g transform={`translate(${RING_CX}, ${RING_CY})`}>
 							{#if outerPaths}
@@ -151,11 +151,12 @@ const outerPaths = $derived.by(() => {
 										data-ring-segment={item.segment.key}
 										data-seg={item.segment.key}
 									>
+										<title>{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})</title>
 										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 									</a>
 								{:else}
 									<g data-ring-segment={item.segment.key} data-seg={item.segment.key}>
-										<title>{item.segment.label}: {item.segment.shareLabel}</title>
+										<title>{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})</title>
 										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 									</g>
 								{/if}
@@ -263,7 +264,8 @@ const outerPaths = $derived.by(() => {
 
 .ring-box {
 	position: relative;
-	width: min(100%, 380px);
+	container-type: inline-size;
+	width: min(100%, 400px);
 	margin-inline: auto;
 }
 
@@ -299,28 +301,37 @@ const outerPaths = $derived.by(() => {
 
 .ring-centre {
 	position: absolute;
-	inset: 31%;
+	inset: 31% 30%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 0.2rem;
+	gap: 0.15rem;
 	pointer-events: none;
 }
 
+.ring-box-outer .ring-centre {
+	inset: 32% 31%;
+}
+
 .rc-amt {
-	font-size: clamp(0.95rem, 4.5vw, 1.25rem);
+	font-size: clamp(0.75rem, 4.4cqi, 1.15rem);
 	font-weight: 650;
+	line-height: 1.15;
 	letter-spacing: -0.02em;
 	color: var(--ink);
+	max-width: 100%;
+	overflow-wrap: break-word;
 }
 
 .rc-lbl {
-	font-size: clamp(0.68rem, 2.8vw, 0.8rem);
-	line-height: 1.25;
+	font-size: clamp(0.62rem, 3.1cqi, 0.78rem);
+	line-height: 1.18;
 	color: var(--muted);
+	max-width: 100%;
 	overflow-wrap: anywhere;
+	hyphens: auto;
 }
 
 .ring-whole-note {

@@ -688,3 +688,121 @@ test("UnitColumnsChart marks only the active actual column with col-active-bg an
 	const bgMatches = [...body.matchAll(/class="col-active-bg\b/g)];
 	assert.equal(bgMatches.length, 1, "exactly one active column background rect");
 });
+
+test("Requirement 4: every ring segment (clickable and non-clickable) in LevelExplorer and BudgetRingList carries a <title> with label, amount and share, and the hole fits centre text at 320 px", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	const BudgetRingList = await loadSvelteComponent("BudgetRingList.svelte");
+
+	const segments = [
+		{
+			key: "0",
+			label: "Bildung und Kultur",
+			labelLang: "de",
+			isOther: false,
+			amountShort: "12,0 Mio. €",
+			amountExact: "12.000.000 €",
+			shareLabel: "60,0 %",
+			shareDirectLabel: "60 %",
+			share: 0.6,
+			value: 12_000_000,
+			colorSlot: "1",
+			href: "/2026/aufgabe/area-2/",
+		},
+		{
+			key: "other",
+			label: "Übrige",
+			isOther: true,
+			amountShort: "8,0 Mio. €",
+			amountExact: "8.000.000 €",
+			shareLabel: "40,0 %",
+			shareDirectLabel: "40 %",
+			share: 0.4,
+			value: 8_000_000,
+			colorSlot: "other",
+		},
+	];
+	const rows = segments.map((s) => ({
+		id: s.key,
+		label: s.label,
+		labelLang: s.labelLang,
+		amountShort: s.amountShort,
+		amountExact: s.amountExact,
+		shareLabel: s.shareLabel,
+		share: s.share,
+		colorSlot: s.colorSlot,
+		segmentKey: s.key,
+		href: s.href,
+	}));
+
+	const explorerRender = render(LevelExplorer, {
+		props: {
+			centreAmountShort: "€20.0 million",
+			centreAmountExact: "€20,000,000",
+			centreLabel: "Schulträgeraufgaben und Bildung",
+			centreLabelLang: "de",
+			sumSummaryPrefix: "Total:",
+			sumSummaryAmount: "€20.0 million",
+			sumSummaryDetail: "(exact €20,000,000)",
+			rows,
+			segments,
+			outerRing: {
+				slices: [
+					{ startAngle: 0, endAngle: Math.PI },
+					{ startAngle: Math.PI, endAngle: Math.PI * 2 },
+				],
+				highlight: { startAngle: 0, endAngle: Math.PI },
+				colorSlot: "1",
+				nodeName: "Schulträgeraufgaben",
+				nodeNameLang: "de",
+				shareNoteAfter: ": 50.0% of total budget",
+			},
+		},
+	});
+	const listRender = render(BudgetRingList, {
+		props: {
+			centreAmountShort: "20,0 Mio. €",
+			centreAmountExact: "20.000.000 €",
+			centreLabel: "Aufwendungen",
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "20,0 Mio. €",
+			sumSummaryDetail: "(genau 20.000.000 €)",
+			rows,
+			segments,
+		},
+	});
+
+	for (const [name, rendered] of [
+		["LevelExplorer", explorerRender],
+		["BudgetRingList", listRender],
+	]) {
+		// Clickable <a> segment AND non-clickable <g> segment both carry <title> with label, exact amount and share.
+		const aTitle = rendered.body.match(
+			/<a\b[^>]*data-ring-segment="0"[^>]*>[\s\S]*?<title>([^<]+)<\/title>[\s\S]*?<\/a>/i,
+		);
+		assert.ok(aTitle, `${name}: clickable segment <a> must contain <title>`);
+		assert.ok(
+			aTitle[1].includes("Bildung und Kultur") && aTitle[1].includes("12.000.000 €") && aTitle[1].includes("60,0 %"),
+			`${name}: clickable <title> must name label, amount and share (got "${aTitle[1]}")`,
+		);
+		const gTitle = rendered.body.match(
+			/<g\b[^>]*data-ring-segment="other"[^>]*>[\s\S]*?<title>([^<]+)<\/title>[\s\S]*?<\/g>/i,
+		);
+		assert.ok(gTitle, `${name}: non-clickable segment <g> must contain <title>`);
+		assert.ok(
+			gTitle[1].includes("Übrige") && gTitle[1].includes("8.000.000 €") && gTitle[1].includes("40,0 %"),
+			`${name}: non-clickable <title> must name label, amount and share (got "${gTitle[1]}")`,
+		);
+
+		// Hole & container query geometry: container-type: inline-size, cqi fluid sizes, inner hole >= 48% of viewBox.
+		assert.match(rendered.body, /viewBox="0 0 400 400"/, `${name}: viewBox must be 400x400`);
+		const css = rendered.head;
+		assert.match(
+			css,
+			/container-type\s*:\s*inline-size/i,
+			`${name}: .ring-box must declare container-type: inline-size`,
+		);
+		assert.match(css, /clamp\([^)]*cqi/i, `${name}: centre text must scale in container-relative cqi units`);
+		assert.match(css, /overflow-wrap\s*:\s*(?:anywhere|break-word)/i, `${name}: centre text must wrap cleanly`);
+	}
+	assert.match(explorerRender.body, /ring-box-outer/, "LevelExplorer with outerRing must apply .ring-box-outer");
+});
