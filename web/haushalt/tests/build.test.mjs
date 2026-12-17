@@ -601,14 +601,15 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
 		assert.equal(res.status, 0, `Build with partial null unit figure failed:\n${res.stdout}\n${res.stderr}`);
 
-		for (const [locale, route, emptyRoute, notReportedText, noResultNote, expectedExpenses] of [
+		for (const [locale, route, emptyRoute, notReportedText, noResultNote, expectedExpenses, expectedResult] of [
 			[
 				"de",
 				"/2026/einheit/produktbudget-12101/",
 				"/2026/einheit/produktbudget-90001/",
 				de.lensView.notReported,
 				de.unitView.noResultPlanNote,
-				`1.500.000${NBSP}€`,
+				`2.500.000${NBSP}€`,
+				`-2.100.000${NBSP}€`,
 			],
 			[
 				"en",
@@ -616,7 +617,8 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 				"/en/2026/unit/produktbudget-90001/",
 				en.lensView.notReported,
 				en.unitView.noResultPlanNote,
-				"€1,500,000",
+				"€2,500,000",
+				"-€2,100,000",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
@@ -634,6 +636,10 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 			assert.ok(
 				figStripMatch[1].includes(expectedExpenses),
 				`${locale} unit page must still show non-null expenses (${expectedExpenses}) (F1)`,
+			);
+			assert.ok(
+				figStripMatch[1].includes(expectedResult),
+				`${locale} unit page must still show non-null result (${expectedResult}) (F1)`,
 			);
 
 			const emptyHtml = await readFile(routeToDistFile(emptyRoute, tmpOut), "utf8");
