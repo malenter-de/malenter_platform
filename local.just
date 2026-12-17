@@ -47,8 +47,9 @@ budget-load *args:
 
 # Release checked budget plans into published and write the dataset files (reads MALENTER_DATABASE_URL)
 [group('data')]
+[positional-arguments]
 budget-release *args:
-    uv run --locked python -m haushalt.release {{args}}
+    uv run --locked python -m haushalt.release "$@"
 
 # Write the glyph maps budget_pdf repairs fonts with, from the fonts installed here
 [group('data')]
