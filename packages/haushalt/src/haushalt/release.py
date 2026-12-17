@@ -2,7 +2,7 @@
 
 Command-line interface::
 
-    python -m haushalt.release --instance <dir> --out <dir> [--note <text>]
+    python -m haushalt.release --instance <dir> --out <dir> --released-by <name> [--note <text>]
 
 The database connection URL is read from :mod:`malenter.config`
 (``MALENTER_DATABASE_URL``). The database release runs in a single transaction
@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import getpass
 import hashlib
 import json
 import shutil
@@ -225,14 +224,6 @@ def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> froz
             selected.add(ancestor)
             ancestor = tree.parent[ancestor]
     return frozenset(selected)
-
-
-def _default_released_by() -> str:
-    try:
-        user = getpass.getuser().strip()
-    except OSError, KeyError:
-        return "unknown"
-    return user or "unknown"
 
 
 def _ensure_utc(value: datetime) -> datetime:
@@ -934,9 +925,9 @@ def release(
     connection: psycopg.Connection[Any],
     instance: InstanceConfig,
     *,
+    released_by: str,
     out_dir: Path | None = None,
     note: str | None = None,
-    released_by: str | None = None,
     released_at: datetime | None = None,
     corrections: Sequence[HoldBack] | None = None,
 ) -> ReleaseResult:
@@ -955,10 +946,10 @@ def release(
     Args:
         connection: Open ``psycopg`` connection (with ``malenter_release`` rights).
         instance: Validated instance configuration.
+        released_by: Name of the person releasing this version (must be non-empty).
         out_dir: Optional output root directory; dataset files go into
             ``<out_dir>/haushalt/<label>/`` when provided.
         note: Optional release note recorded in ``core.release`` and ``published.release``.
-        released_by: Optional releaser identifier; defaults to the current OS user.
         released_at: Optional release timestamp; defaults to current UTC time.
         corrections: Optional reviewed hold-back entries; defaults to reading
             ``<instance.root>/corrections.toml``.
@@ -971,10 +962,10 @@ def release(
         ReleaseError: If ``core.dataset`` lacks ``'haushalt'``, an output folder
             already exists, or required release metadata is invalid.
     """
-    actor = _default_released_by() if released_by is None else released_by.strip()
-    if not actor:
+    if not isinstance(released_by, str) or not released_by.strip():
         msg = "released_by must be a non-empty string"
         raise ReleaseError(msg)
+    actor = released_by.strip()
 
     conn_info = getattr(connection, "info", None)
     if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
@@ -1200,8 +1191,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--released-by",
-        default=None,
-        help="Optional name of the person releasing (defaults to the current OS user).",
+        required=True,
+        help="Name of the person releasing this version (recorded in core.release).",
     )
     return parser
 
@@ -1217,6 +1208,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = _build_parser().parse_args(argv)
     try:
+        actor = args.released_by.strip()
+        if not actor:
+            msg = "released_by must be a non-empty string"
+            raise ReleaseError(msg)
         instance = load_instance(args.instance)
         corrections = load_corrections(args.instance)
         url = config.database_url()
@@ -1227,7 +1222,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 instance,
                 out_dir=args.out,
                 note=args.note,
-                released_by=args.released_by,
+                released_by=actor,
                 corrections=corrections,
             )
     except (
