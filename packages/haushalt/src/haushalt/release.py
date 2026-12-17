@@ -52,6 +52,9 @@ from malenter import config, db
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
 CC_BY_4_0_URL = "https://creativecommons.org/licenses/by/4.0/"
+# The project and domain name is Malenter / malenter.de (ARCHITECTURE.md);
+# cloned instances can override it via [project] name in instance.toml.
+DEFAULT_PROJECT_NAME = "malenter.de"
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -255,7 +258,7 @@ def render_license_text(
     project_name: str | None = None,
 ) -> str:
     """Render ``LICENSE.txt`` with CC BY 4.0 terms and two-part attribution guidance."""
-    project_label = project_name or "the open data platform project"
+    project_label = project_name or DEFAULT_PROJECT_NAME
     licence_line = (
         "Creative Commons Attribution 4.0 International (CC BY 4.0)"
         if licence == "CC-BY-4.0"
