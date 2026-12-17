@@ -241,8 +241,20 @@ export const en: Copy = {
 			docTablesHeldBack: "Tables held back",
 			docSha256: "SHA-256 of the file read",
 			downloadsHeading: "Dataset downloads",
-			downloadsNotice:
-				"Bulk downloads of dataset files are not available yet and will follow in a later release. Individual tables can already be downloaded as CSV files beside each unit table.",
+			downloadsIntro:
+				"The complete files of this release are available to download (licence: {licence}); individual tables can also be downloaded as CSV files beside each unit table.",
+			datasetFiles: {
+				"amounts.csv":
+					"Every released amount as a flat table with one row per printed figure in whole euros (licence: {licence}).",
+				"units.csv":
+					"Every budget unit in this release with its key, framework code, printed name and hierarchy (licence: {licence}).",
+				"documents.csv":
+					"Every official source document read, with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
+				"manifest.json":
+					"Machine-readable release metadata with timestamp, licence, file list and checksums (licence: {licence}).",
+				"LICENSE.txt":
+					"Full text of the data licence ({licence}) governing reuse and redistribution of the released files.",
+			},
 			apiHeading: "Frozen read API addresses",
 			apiIntro:
 				"Each frozen API operation takes no query parameters and returns the same JSON response under this path (with .json appended for static files) as a running server:",

@@ -2,7 +2,7 @@
 // language catalogue must fill (en.ts): a missing key fails the type check.
 // Visitor-facing texts are German because the portal serves German pages (AGENTS.md).
 
-import type { GlossaryTermId } from "../i18n/routes.ts";
+import type { DatasetFileName, GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
 
 export interface GlossaryEntry {
@@ -256,8 +256,20 @@ export const de = {
 			docTablesHeldBack: "Zurückgehaltene Tabellen",
 			docSha256: "SHA-256 der gelesenen Datei",
 			downloadsHeading: "Datensatz-Dateien",
-			downloadsNotice:
-				"Gesamt-Downloads des Datensatzes (z. B. als Parquet oder Gesamt-CSV) sind noch nicht verfügbar und folgen in einem nächsten Schritt. Einzelne Tabellen lassen sich bereits auf jeder Einheitsseite als CSV herunterladen.",
+			downloadsIntro:
+				"Die vollständigen Dateien dieser Veröffentlichung stehen zum Herunterladen bereit (Lizenz: {licence}); einzelne Tabellen lassen sich zusätzlich auf jeder Einheitsseite als CSV speichern.",
+			datasetFiles: {
+				"amounts.csv":
+					"Alle freigegebenen Beträge als flache Tabelle mit einer Zeile je abgedrucktem Betrag in ganzen Euro (Lizenz: {licence}).",
+				"units.csv":
+					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
+				"documents.csv":
+					"Alle eingelesenen Originaldokumente mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
+				"manifest.json":
+					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+				"LICENSE.txt":
+					"Vollständiger Lizenztext ({licence}) für die Nutzung und Weitergabe der veröffentlichten Daten.",
+			} satisfies Record<DatasetFileName, string>,
 			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
 			apiIntro:
 				"Jede eingefrorene Antwort der Schnittstelle ist ohne Abfrageparameter abrufbar und liefert unter diesem Pfad (als JSON-Datei mit angehängtem .json) dieselben Daten wie ein laufender Server:",
