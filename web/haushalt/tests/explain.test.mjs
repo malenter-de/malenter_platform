@@ -5,8 +5,30 @@
 // ended children, and the six-row result bridge.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { compile } from "svelte/compiler";
+import { render } from "svelte/server";
+import { indexLensTree } from "../src/lib/budget.ts";
 import { classifyChangeDirection, explainNode } from "../src/lib/explain.ts";
+import { prepareExplainProps } from "../src/lib/explain-props.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+async function loadExplainComponent() {
+	const filePath = path.join(pkgRoot, "src/components/Explain.svelte");
+	const source = await readFile(filePath, "utf8");
+	const compiled = compile(source, { filename: filePath, generate: "server", css: "injected" });
+	let code = compiled.js.code;
+	const resolved = import.meta.resolve("svelte/internal/server");
+	code = code
+		.replaceAll("'svelte/internal/server'", JSON.stringify(resolved))
+		.replaceAll('"svelte/internal/server"', JSON.stringify(resolved));
+	const url = `data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`;
+	return (await import(url)).default;
+}
 
 function makeNode(overrides = {}) {
 	return {
@@ -427,4 +449,66 @@ test("bridge keeps all six rows even when financial and internal blocks are zero
 			["result", 75_000],
 		],
 	);
+});
+
+test("prepareExplainProps falls back to printed label for unknown row numbers and renders accessible Explain.svelte in both languages", async () => {
+	const Explain = await loadExplainComponent();
+	const root = makeNode({
+		id: "root",
+		parent: null,
+		kind: "root",
+		label: "Gesamthaushalt",
+		code: null,
+		unit: null,
+		figures: [
+			{ fiscal_year: 2025, role: "previous_plan", income: 1_000_000, expenses: 900_000, result: 100_000 },
+			{ fiscal_year: 2026, role: "plan", income: 1_100_000, expenses: 1_000_000, result: 75_000 },
+		],
+		kinds: [
+			{ row: 1, label: "Steuern und ähnliche Abgaben", sign: 1, feeds: 10, amounts: [1_000_000, 1_100_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [700_000, 750_000] },
+			{ row: 99, label: "Sonderzeile unbekannt", sign: -1, feeds: 18, amounts: [200_000, 250_000] },
+			{ row: 20, label: "Finanzerträge", sign: 1, feeds: 22, amounts: [0, 30_000] },
+			{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [0, 80_000] },
+			{ row: 24, label: "Interne Erträge", sign: 1, feeds: 26, amounts: [0, 60_000] },
+			{ row: 25, label: "Interne Aufwendungen", sign: -1, feeds: 26, amounts: [0, 35_000] },
+		],
+	});
+	const tree = {
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [root],
+	};
+	const index = indexLensTree(tree);
+
+	for (const locale of ["de", "en"]) {
+		const props = prepareExplainProps(root, index, locale, 2026, "task");
+		assert.ok(props);
+		const { body } = render(Explain, { props });
+
+		// No script tags shipped.
+		assert.doesNotMatch(body, /<script\b/i, `${locale}: Explain.svelte must ship no script`);
+		// Headings in order: one h2 followed by four h3s.
+		const headings = [...body.matchAll(/<(h[1-6])\b[^>]*>/gi)].map((m) => m[1].toLowerCase());
+		assert.deepEqual(headings, ["h2", "h3", "h3", "h3", "h3"], `${locale}: expected h2 then four h3 headings`);
+		// Bridge table has focusable labelled region, caption, and th scope.
+		assert.match(body, /<section\b[^>]*tabindex="0"[^>]*aria-label="[^"]+"/);
+		assert.match(body, /<caption\b[^>]*>[\s\S]+?<\/caption>/);
+		assert.match(body, /<th\b[^>]*scope="col"/);
+		assert.match(body, /<th\b[^>]*scope="row"/);
+		// Unknown row 99 falls back to printed label without repeating it in brackets.
+		assert.ok(body.includes("Sonderzeile unbekannt"));
+		assert.equal(body.includes("(Sonderzeile unbekannt)"), false);
+		if (locale === "en") {
+			assert.match(body, /<span\b[^>]*lang="de"[^>]*>Personalaufwendungen<\/span>/);
+			assert.match(body, /<span\b[^>]*lang="de"[^>]*>Sonderzeile unbekannt<\/span>/);
+			assert.ok(body.includes("What is behind this figure?"));
+			assert.ok(body.includes("/en/method/"));
+		} else {
+			assert.ok(body.includes("Was steckt dahinter?"));
+			assert.ok(body.includes("/methode/"));
+		}
+	}
 });

@@ -2,6 +2,7 @@
 // Must fill the exact shape of de.ts: a missing key fails the type check.
 
 import type { Copy, GlossaryEntry } from "./de.ts";
+import { explainEn, explainMethodEn } from "./explain-en.ts";
 
 export const en: Copy = {
 	portalName: "Open budget",
@@ -293,6 +294,7 @@ export const en: Copy = {
 					heading: "Names and labels as printed",
 					body: "Names of municipalities, products, budgets, account groups and table rows are shown exactly as the official document prints them. The portal alters no figures and invents no categories of its own.",
 				},
+				explainMethodEn,
 				{
 					heading: "What is not here yet",
 					body: "This portal does not yet show multi-year series across earlier budget plans, figures per resident, the printed overall plan, or audited annual accounts.",
@@ -394,4 +396,5 @@ export const en: Copy = {
 			] satisfies GlossaryEntry[],
 		},
 	},
+	explain: explainEn,
 };
