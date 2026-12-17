@@ -169,6 +169,95 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 	assert.ok(body.includes('<span class="sr-only">4.500.000 €</span>'));
 });
 
+test("LevelExplorer hides ring direct labels below the angle threshold and keeps chart slots in order (L2)", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	// Shares chosen so 0..4 are well above 0.35 rad (~5.6%) and 5..7 are well below (3%, 2%, 1%).
+	const shares = [0.32, 0.24, 0.18, 0.12, 0.08, 0.03, 0.02, 0.01];
+	const total = 10_000_000;
+	const segments = shares.map((share, i) => {
+		const isOther = i === 7;
+		const key = isOther ? "other" : String(i);
+		const colorSlot = isOther ? "other" : String(i + 1);
+		const val = Math.round(share * total);
+		return {
+			key,
+			label: isOther ? "Übrige" : `Bereich ${i + 1}`,
+			isOther,
+			amountShort: `${Math.round(val / 1000)} Tsd. €`,
+			amountExact: `${val} €`,
+			shareLabel: `${(share * 100).toFixed(1)} %`,
+			shareDirectLabel: `${Math.round(share * 100)} %`,
+			share,
+			value: val,
+			colorSlot,
+			href: isOther ? undefined : `/2026/aufgabe/n-${i}/`,
+			yearValues: [
+				{ fiscalYear: 2025, role: "previous_plan", value: val },
+				{ fiscalYear: 2026, role: "plan", value: val },
+			],
+			prevAmountShort: `${Math.round(val / 1000)} Tsd. €`,
+			planAmountShort: `${Math.round(val / 1000)} Tsd. €`,
+			changeShort: "0 €",
+			changeExact: "0 €",
+			change: 0,
+		};
+	});
+	const rows = segments.map((seg, i) => ({
+		id: `n-${i}`,
+		label: seg.label,
+		amountShort: seg.amountShort,
+		amountExact: seg.amountExact,
+		shareLabel: seg.shareLabel,
+		share: seg.share,
+		colorSlot: seg.colorSlot,
+		segmentKey: seg.key,
+		href: seg.href,
+	}));
+
+	const { body } = render(LevelExplorer, {
+		props: {
+			idPrefix: "test-l2",
+			switchLegend: "Darstellung",
+			labelRing: "Ring",
+			labelYears: "Veränderung",
+			centreAmountShort: "10,0 Mio. €",
+			centreAmountExact: "10.000.000 €",
+			centreLabel: "Gesamthaushalt",
+			yearsLegend: "Vergleich",
+			changeHeadName: "Bereich",
+			changeHeadPrev: "Plan 2025",
+			changeHeadPlan: "Plan 2026",
+			changeHeadDelta: "Veränderung",
+			changeNone: "kein Wert",
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "10,0 Mio. €",
+			sumSummaryDetail: "(genau 10.000.000 €)",
+			rows,
+			segments,
+		},
+	});
+
+	// Direct labels appear only for segments >= 0.35 rad (32%, 24%, 18%, 12%, 8%), never for 3%, 2%, 1%.
+	const ringLabels = [...body.matchAll(/<text\b[^>]*class="ring-label[^"]*"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
+		(m) => m[1],
+	);
+	assert.deepEqual(ringLabels, ["32 %", "24 %", "18 %", "12 %", "8 %"]);
+
+	// Every segment i in 0..6 carries slot-(i+1) in order, and "other" carries slot-other.
+	for (let i = 0; i < 7; i++) {
+		assert.match(
+			body,
+			new RegExp(`data-ring-segment="${i}"[^>]*>[\\s\\S]*?class="ring-seg\\s+slot-${i + 1}\\b`),
+			`segment ${i} must carry slot-${i + 1}`,
+		);
+	}
+	assert.match(
+		body,
+		/data-ring-segment="other"[^>]*>[\s\S]*?class="ring-seg\s+slot-other\b/,
+		'segment "other" must carry slot-other',
+	);
+});
+
 test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bars, patterns and roles", async () => {
 	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
 	const { body } = render(UnitColumnsChart, {

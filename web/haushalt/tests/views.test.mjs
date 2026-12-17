@@ -14,7 +14,7 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvFileName, unitRoute } from "../src/i18n/routes.ts";
-import { getBranchNodes, getPlannedExpenses, indexLensTree } from "../src/lib/budget.ts";
+import { getBranchNodes, getPlannedExpenses, getTrail, indexLensTree } from "../src/lib/budget.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -543,12 +543,24 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
 			);
 
-			// Trail on lens pages: every step is a link and the last step is the page itself.
+			// Trail on lens pages: Start plus every node from getTrail (root down to current page) (L2).
 			if (page.isLensPage) {
 				const trailMatch = html.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i);
 				assert.ok(trailMatch, `${label}: missing breadcrumb trail`);
 				const trailLinks = [...trailMatch[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
-				assert.ok(trailLinks.length >= 2, `${label}: trail must have at least 2 steps`);
+				const expectedTrailNodes = getTrail(lensIndices[page.lens], page.node.id);
+				const expectedHrefs = [
+					routes.home[page.locale],
+					...expectedTrailNodes.map((n) =>
+						lensRoute(page.locale, planYear, page.lens, n.kind === "root" ? undefined : n.id),
+					),
+				];
+				const actualHrefs = trailLinks.map((m) => {
+					const hrefMatch = m[1].match(/\bhref="([^"]+)"/);
+					assert.ok(hrefMatch, `${label}: trail link missing href`);
+					return hrefMatch[1];
+				});
+				assert.deepEqual(actualHrefs, expectedHrefs, `${label}: trail must equal Start + getTrail (L2)`);
 				const lastAttrs = trailLinks[trailLinks.length - 1][1];
 				assert.match(lastAttrs, /\baria-current="page"/, `${label}: last trail step must carry aria-current="page"`);
 				assert.match(

@@ -83,6 +83,11 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 	assert.equal(grouped.segments[7].label, "Übrige");
 	assert.equal(grouped.segments[7].colorSlot, "other");
 	assert.equal(grouped.segments[7].expenses, 400_000);
+	// Individual segments and rows 0..6 must receive chart colour slots "1".."7" in token order (L2).
+	for (let i = 0; i < 7; i++) {
+		assert.equal(grouped.segments[i].colorSlot, String(i + 1), `segment ${i} must use slot "${i + 1}"`);
+		assert.equal(grouped.rows[i].colorSlot, String(i + 1), `row ${i} must use slot "${i + 1}"`);
+	}
 	assert.equal(grouped.rows[7].colorSlot, "other");
 	assert.equal(grouped.rows[8].colorSlot, "other");
 	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/");
