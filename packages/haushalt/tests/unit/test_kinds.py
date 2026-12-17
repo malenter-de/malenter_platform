@@ -834,3 +834,101 @@ def test_get_lens_keeps_unadjusted_kinds_when_identity_breaks_beyond_rounding(
     # Neither the kind amounts nor the printed figure were adjusted to hide the 500 EUR gap.
     assert unit_node["figures"][1]["income"] - income_sum == 500
     assert unit_node["kinds"][0]["amounts"][1] == 10 * 1 + 3
+
+
+def test_identity_helper_rejects_error_beyond_half_euro_per_summed_cell() -> None:
+    ars = "999990000000"
+    sha = "a" * 64
+    base_release = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-17.1",
+            released_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=4,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=3,
+                held_back=0,
+            ),
+        ),
+        units=(
+            UnitRow(
+                2026, "produktbudget-11110", "Produktbudget", "11110", "1.1.1.10", "Amt A", None
+            ),
+            UnitRow(
+                2026, "produktbudget-11120", "Produktbudget", "11120", "1.1.1.20", "Amt B", None
+            ),
+            UnitRow(
+                2026, "produktbudget-11130", "Produktbudget", "11130", "1.1.1.30", "Amt C", None
+            ),
+        ),
+        amounts=(),
+    )
+
+    # 3 leaves x 9 income kinds = 27 summed leaf cells -> tight bound is 13.5 EUR.
+    # Each leaf stays within its own 4.5 EUR bound (+4 EUR), then we nudge the group node by +2
+    # to create a 14 EUR group-level discrepancy that must fail.
+    dense_amounts = (
+        *_full_result_table_amounts(
+            unit_slug="produktbudget-11110",
+            base=10,
+            check_status="rounding",
+            total_offsets={10: 4, 26: 4},
+        ),
+        *_full_result_table_amounts(
+            unit_slug="produktbudget-11120",
+            base=20,
+            check_status="rounding",
+            total_offsets={10: 4, 26: 4},
+        ),
+        *_full_result_table_amounts(
+            unit_slug="produktbudget-11130",
+            base=30,
+            check_status="rounding",
+            total_offsets={10: 4, 26: 4},
+        ),
+    )
+    dense_rel = replace(base_release, amounts=dense_amounts)
+    dense_nodes = get_lens(dense_rel, ars, 2026, "task")["nodes"]
+    group_node = next(n for n in dense_nodes if n["id"] == "group-1-1-1")
+    group_node["figures"][1]["income"] += 2
+    with pytest.raises(AssertionError, match="income kinds sum"):
+        _assert_kinds_identity(dense_nodes, dense_rel, 2026)
+
+    # Sparse group: leaf A prints only row 1 in col 3 (rows 2..9 blank -> 1 income cell),
+    # leaf B prints all 9 income rows (9 cells) -> 10 summed cells -> bound is 5.0 EUR.
+    # A 6 EUR discrepancy on the group node must fail.
+    sparse_rel = replace(
+        base_release,
+        units=base_release.units[:2],
+        amounts=(
+            *_full_result_table_amounts(
+                unit_slug="produktbudget-11110",
+                base=10,
+                check_status="exact",
+                blank_cells={(r, 3) for r in range(2, 10)},
+            ),
+            *_full_result_table_amounts(
+                unit_slug="produktbudget-11120",
+                base=20,
+                check_status="rounding",
+                total_offsets={10: 4, 26: 4},
+            ),
+        ),
+    )
+    sparse_nodes = get_lens(sparse_rel, ars, 2026, "task")["nodes"]
+    sparse_group = next(n for n in sparse_nodes if n["id"] == "group-1-1-1")
+    sparse_group["figures"][1]["income"] += 2
+    with pytest.raises(AssertionError, match="income kinds sum"):
+        _assert_kinds_identity(sparse_nodes, sparse_rel, 2026)
