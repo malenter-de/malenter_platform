@@ -466,7 +466,24 @@ test("BudgetTable SSR renders caption, indented items, total sr-only prefix, bla
 	});
 
 	assert.match(body, /<table\b[^>]*class="budget-table/);
-	assert.match(body, /<caption\b[^>]*>[\s\S]*Pages 25–26 · Part 2[\s\S]*<\/caption>/);
+	const captionMatch = body.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/);
+	assert.ok(captionMatch, "BudgetTable must render a <caption>");
+	assert.ok(captionMatch[1].includes("Partial result plan (Part 2, detailed)"), "caption must include title");
+	assert.ok(captionMatch[1].includes("Pages 25–26 · Part 2"), "caption must include pages and part");
+	assert.ok(
+		captionMatch[1].includes("Result plan: what running the municipality costs and brings in over a year."),
+		"caption must include the statement explainer sentence (L1)",
+	);
+	assert.match(
+		captionMatch[1],
+		/<a\b[^>]*href="\/en\/glossary\/#ergebnisplan"/,
+		"caption must include the glossary link beside the statement explainer (L1)",
+	);
+	assert.doesNotMatch(
+		body,
+		/<h2\b[^>]*>[\s\S]*Partial result plan/,
+		"BudgetTable must not duplicate caption title in an <h2> (L1)",
+	);
 	assert.match(body, /<tr[^>]*class="[^"]*\bis-item\b[^"]*"/);
 	assert.match(body, /<tr[^>]*class="[^"]*\bis-total\b[^"]*"/);
 	assert.match(body, /<span class="sr-only">Total:\s*<\/span>/);
