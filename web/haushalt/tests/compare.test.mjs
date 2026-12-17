@@ -665,9 +665,19 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			}
 			return null;
 		};
-		// Self-test the width guard against every unit family so a missed unit cannot pass silently.
-		for (const bad of ["min-width: 24rem", "width: 24em", "min-width: 45ch", "width: 350px", "min-width: 110vw"]) {
-			assert.ok(checkCompareWidthViolation(".compare-table", bad), `L3 self-test must catch "${bad}"`);
+		// Self-test the width guard against every unit family and CSS math expressions so none can pass silently (L3, Review 1 L6).
+		for (const bad of [
+			"min-width: 24rem",
+			"width: 24em",
+			"min-width: 45ch",
+			"width: 350px",
+			"min-width: 110vw",
+			"min-width: 120%",
+			"min-width: calc(30rem + 1px)",
+			"min-width: max(25rem, 100%)",
+			"width: clamp(18rem, 60vw, 40rem)",
+		]) {
+			assert.ok(checkCompareWidthViolation(".compare-table", bad), `L3/L6 self-test must catch "${bad}"`);
 		}
 		const compareSectionRules = cssRules.filter((r) => compareClassRe.test(r.selector));
 		assert.ok(compareSectionRules.length >= 4, "Req 7: expected comparison section CSS rules in built bundle");
