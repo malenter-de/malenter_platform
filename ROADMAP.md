@@ -75,19 +75,20 @@ assumes, and by shortcuts that are now debts:
 
 ### Where the work stands
 
-*(2026-12-17, 15:40. Each lane holds the packages that change the same
+*(2026-12-17, 16:40. Each lane holds the packages that change the same
 files; a lane runs one package at a time, the lanes run side by side.)*
 
 | Lane | Merged today | Running | Waiting, in order |
 |---|---|---|---|
-| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav` | `hh-web-actual` | `hh-web-ux2` |
-| The reader, `packages/budget_pdf/` | | `hh-supplement-reader` | `hh-supplement-outlines`; then the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader") |
-| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api` | `hh-release-files`, `hh-finance-api` | the open low findings of this lane's reviews, as one package |
-| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core` | `hh-residents-db` | `hh-residents-release`: the dataset has a package of its own and touches nothing of the budget |
+| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual` | | The structure of year, result and plan, order and comparison is being worked out and reviewed (Kyell, 2026-12-17: one year in the header, result and plan chosen on the page, both comparable, for twenty years and more); `hh-web-years` and `hh-web-ux2` follow it |
+| The reader, `packages/budget_pdf/` | `hh-supplement-reader` | `hh-supplement-outlines` | the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader") |
+| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api` | (touched by `hh-residents-release`, which moves what is no budget's into the core) | the open low findings of this lane's reviews, as one package |
+| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db` | `hh-residents-release` | the roles' open findings |
 | Deploy, `.github/` and `scripts/` | | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run, so it is merged, tried and followed by the frozen answers as static files after the presentation of 2026-12-17 |
 
 Live is what was merged up to `hh-web-nav`, with the data release
-`2026-12-17.3`. Not live: `Budget.years` and everything after it.
+`2026-12-17.3`. Not live: `Budget.years` and everything after it; the
+release `2026-12-17.4` is cut and waits with it.
 
 ### The platform strand: work packages
 
