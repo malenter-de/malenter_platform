@@ -568,6 +568,83 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffShort, en.compare.diffSame);
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffExact, null);
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffPct, null);
+
+	// 10. Review 2 M1: unavailableSentence must name the reason the rows actually have
+	// (not_reported or unassigned), never falsely claiming an id mismatch (unavailableNotMatched).
+	const unreportedGroup = {
+		id: "group-finonly",
+		parent: "root",
+		kind: "group",
+		label: "Nur Finanzplan",
+		code: "1.8",
+		unit: null,
+		figures: [],
+	};
+	const unreportedChild = {
+		id: "unit-finonly-1",
+		parent: "group-finonly",
+		kind: "unit",
+		label: "Einheit ohne Ergebnisplan",
+		code: "18101",
+		unit: { slug: "produktbudget-18101", level: "Produkt", key: "18101", code: "18101" },
+		figures: [],
+	};
+	const finOnlyIndex = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [tree2026.root, unreportedGroup, unreportedChild],
+	});
+	const finOnlyPlans = new Map([[2026, { ...zeroSnap, taskIndex: finOnlyIndex }]]);
+	for (const locale of ["de", "en"]) {
+		const res = preparePartsCompare(finOnlyIndex, unreportedGroup, ctx2026Plan, "task", budget, finOnlyPlans, locale);
+		assert.equal(res.hasComparable, false);
+		assert.notEqual(
+			res.unavailableSentence,
+			(locale === "de" ? de : en).compare.unavailableNotMatched,
+			`${locale} M1: not_reported rows must not claim an id mismatch`,
+		);
+		assert.match(
+			res.unavailableSentence,
+			locale === "de" ? /nicht ausgewiesen|keine Zahlen/i : /not reported|no figures/i,
+			`${locale} M1: unavailableSentence must name unreported figures (got "${res.unavailableSentence}")`,
+		);
+	}
+
+	const unassignedOnlyIndex = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [tree2026.root, { ...unassigned2026, parent: "root" }],
+	});
+	const unassignedPlans = new Map([
+		[2026, { ...zeroSnap, taskIndex: unassignedOnlyIndex }],
+		[2024, plansByYear.get(2024)],
+	]);
+	for (const locale of ["de", "en"]) {
+		const res = preparePartsCompare(
+			unassignedOnlyIndex,
+			unassignedOnlyIndex.root,
+			ctx2024Actual,
+			"task",
+			budget,
+			unassignedPlans,
+			locale,
+		);
+		assert.equal(res.hasComparable, false);
+		assert.notEqual(
+			res.unavailableSentence,
+			(locale === "de" ? de : en).compare.unavailableNotMatched,
+			`${locale} M1: unassigned-only level must not claim an id mismatch`,
+		);
+		assert.match(
+			res.unavailableSentence,
+			locale === "de" ? /ohne Zuordnung/i : /unassigned|not assigned/i,
+			`${locale} M1: unavailableSentence must name unassigned (got "${res.unavailableSentence}")`,
+		);
+	}
 });
 
 test("Requirements 1–12: fixture build verifies lead comparisons, parts comparison table, exact amounts, held-back marks, mobile CSS, trend pages, view switches, unlinked-years notes, and complete removal of old switch/period code", async () => {
