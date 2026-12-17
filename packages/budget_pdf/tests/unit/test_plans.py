@@ -540,3 +540,17 @@ def test_an_unknown_shape_in_an_outlined_unit_name_is_reported(
 
     assert any("page 57" in problem and "unknown shape" in problem for problem in table.problems)
     assert check(table).status == "incomplete"
+
+
+def test_a_written_table_page_with_many_vector_curves_is_still_read(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    page = four_column_sheet("result", 2026).rows(rows).page(12)
+    page.curves = 10_000
+
+    assert not page.outlined
+    reading = read_tables([page])
+    assert reading.outlined == []
+    assert len(reading.tables) == 1
+    assert check(reading.tables[0]).status == "exact"
