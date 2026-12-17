@@ -6,13 +6,15 @@
 import "../styles/theme.css";
 import "../styles/global.css";
 import LanguageLinks from "../components/LanguageLinks.astro";
+import PlanYears from "../components/PlanYears.astro";
 import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
-import { legalLinks, lensRoute, type PageKey, routes } from "../i18n/routes.ts";
+import { legalLinks, lensRoute, type PageKey, planRoute, routes } from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
+import type { PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
 interface Props {
@@ -25,6 +27,8 @@ interface Props {
 	alternates?: Record<Locale, string>;
 	/** Plan year for the header's Explore link. */
 	explorePlanYear: number;
+	/** Fixed budget-year header bar shown on every plan page; omitted on data, method and glossary. */
+	planHeader?: PlanHeaderData;
 	/** Page title; omitted on the start page so the portal title stands alone. */
 	title?: string;
 	description: string;
@@ -42,6 +46,7 @@ const {
 	navCurrent,
 	alternates,
 	explorePlanYear,
+	planHeader,
 	title,
 	description,
 	municipality,
@@ -51,6 +56,7 @@ const {
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const altUrls = alternates ?? (page ? routes[page] : routes.home);
+const currentPath = altUrls[locale];
 const activeNav = navCurrent ?? page;
 
 const fullTitle = title
@@ -60,8 +66,10 @@ const fullTitle = title
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
+const homeHref = page === "home" || !planHeader ? routes.home[locale] : planRoute(locale, planHeader.planYear);
+
 const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
-	{ key: "home", href: routes.home[locale], label: t.nav.home },
+	{ key: "home", href: homeHref, label: t.nav.home },
 	{ key: "explore", href: lensRoute(locale, explorePlanYear, "task"), label: t.nav.explore },
 	{ key: "data", href: routes.data[locale], label: t.nav.data },
 	{ key: "method", href: routes.method[locale], label: t.nav.method },
@@ -85,26 +93,39 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 		<a class="skip" href="#main">{t.ui.skip}</a>
 
 		<div class="site-nav arbo-glass">
-			<header class="wrap nav-inner">
-				<a class="brand" href={routes.home[locale]}>
-					<span class="brand-name">{t.portalName}</span>
-					<span class="brand-municipality" lang={dataLang}>{municipality}</span>
-				</a>
-				<nav class="nav-links" aria-label={t.ui.mainNav}>
-					{navItems.map((item) => (
-						<a href={item.href} aria-current={activeNav === item.key ? "page" : undefined}>
-							{item.label}
-						</a>
-					))}
-				</nav>
-				<div class="nav-tools">
-					<LanguageLinks locale={locale} page={page} alternates={altUrls} label={t.ui.languageNav} />
-					<ThemeToggle
-						label={t.ui.themeToggle}
-						labelDark={t.ui.themeToggleToDark}
-						labelLight={t.ui.themeToggleToLight}
-					/>
+			<header class="wrap site-header">
+				<div class="nav-inner">
+					<a class="brand" href={routes.home[locale]}>
+						<span class="brand-name">{t.portalName}</span>
+						<span class="brand-municipality" lang={dataLang}>{municipality}</span>
+					</a>
+					<nav class="nav-links" aria-label={t.ui.mainNav}>
+						{navItems.map((item) => (
+							<a
+								href={item.href}
+								aria-current={activeNav === item.key ? (item.href === currentPath ? "page" : "true") : undefined}
+							>
+								{item.label}
+							</a>
+						))}
+					</nav>
+					<div class="nav-tools">
+						<LanguageLinks locale={locale} page={page} alternates={altUrls} label={t.ui.languageNav} />
+						<ThemeToggle
+							label={t.ui.themeToggle}
+							labelDark={t.ui.themeToggleToDark}
+							labelLight={t.ui.themeToggleToLight}
+						/>
+					</div>
 				</div>
+				{planHeader && (
+					<div class="header-plan" data-header-plan>
+						<span class="header-plan-status tnum">
+							{fill(t.ui.headerPlanBadge, { planYear: planHeader.planYear, status: planHeader.statusLabel })}
+						</span>
+						<PlanYears label={t.ui.planYears} items={planHeader.items} />
+					</div>
+				)}
 			</header>
 		</div>
 
@@ -158,6 +179,13 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
+/* One column that may shrink below its content: a row that scrolls
+   inside itself must not widen the header past the screen. */
+.site-header {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
 .nav-inner {
 	display: flex;
 	flex-wrap: wrap;
@@ -166,6 +194,22 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	gap: 0.5rem 1.25rem;
 	min-height: 4rem;
 	padding-block: 0.45rem;
+}
+
+.header-plan {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem 1rem;
+	padding-block: 0.35rem 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.header-plan-status {
+	font-size: 0.86rem;
+	font-weight: 620;
+	color: var(--area-text);
 }
 
 .brand {
@@ -218,7 +262,7 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	background: var(--surface-2);
 }
 
-.nav-links a[aria-current="page"] {
+.nav-links a[aria-current] {
 	color: var(--area-text);
 	background: var(--area-soft);
 	font-weight: 600;
@@ -363,7 +407,8 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 		flex-wrap: nowrap;
 		overflow-x: auto;
 		gap: 0.1rem;
-		margin-inline: -0.5rem;
+		min-width: 0;
+		max-width: 100%;
 		scrollbar-width: none;
 	}
 
@@ -374,6 +419,19 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 	.nav-links a {
 		flex: none;
 		padding: 0 0.6rem;
+	}
+
+	/* The year of the page and the way to the others: a small line and
+	   one row of years, close together. */
+	.header-plan {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.15rem;
+		padding-block: 0.3rem 0.45rem;
+	}
+
+	.header-plan-status {
+		font-size: 0.78rem;
 	}
 }
 </style>

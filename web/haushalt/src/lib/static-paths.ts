@@ -1,8 +1,18 @@
 // Shared Astro getStaticPaths() generators for dynamic lens and unit
 // routes. Reads frozen answers solely through src/lib/api/.
 
-import { getBudget, getLens, getPlan, getUnit, type LensId, resolveMunicipality, type Statement } from "./api/index.ts";
+import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
 import { getBranchNodes, indexLensTree } from "./budget.ts";
+
+/** Static paths for per-year start pages: /{plan}/ and /en/{plan}/. */
+export async function getPlanPaths() {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	return budget.plans.map((planSummary) => ({
+		params: { plan: String(planSummary.plan_year) },
+		props: { planYear: planSummary.plan_year },
+	}));
+}
 
 /** Static paths for lens root pages: /{plan}/aufgabe/ and /{plan}/amt/. */
 export async function getLensRootPaths(lens: LensId) {

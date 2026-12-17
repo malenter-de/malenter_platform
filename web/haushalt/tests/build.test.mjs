@@ -72,11 +72,11 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 
 function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = false } = {}) {
 	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	const expectedCount = expectSwitchScript ? 2 : 1;
+	const expectedCount = expectSwitchScript ? 3 : 1;
 	assert.equal(
 		scripts.length,
 		expectedCount,
-		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch" : ""})`,
+		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch + period" : ""})`,
 	);
 	for (const match of scripts) {
 		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
@@ -93,6 +93,8 @@ function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = fals
 		const switchBody = scripts[1][2];
 		assert.match(switchBody, /haushalt-picture/, `${pageLabel}: switch script must persist haushalt-picture`);
 		assert.match(switchBody, /data-pic-choice/, `${pageLabel}: switch script must sync data-pic-choice`);
+		const periodBody = scripts[2][2];
+		assert.match(periodBody, /periodFrom|data-period-from/, `${pageLabel}: period script must wire period selector`);
 	}
 
 	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
@@ -729,6 +731,47 @@ test("lens page where parent expenses exceed sum of sub-units keeps 100% shares 
 			assert.ok(sumText.includes(rowsExact), `${locale}: rank-sum must state rows sum ${rowsExact} (F2)`);
 			assert.ok(sumText.includes(nodeExact), `${locale}: rank-sum must state parent figure ${nodeExact} (F2)`);
 			assert.ok(sumText.includes(diffExact), `${locale}: rank-sum must state difference ${diffExact} (F2)`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("start page with null plan totals builds and renders not-reported instead of crashing (L1)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l1-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const budgetPath = path.join(tmpApi, `v1/budget/${ars}.json`);
+		const budgetData = JSON.parse(await readFile(budgetPath, "utf8"));
+		const planFig = budgetData.plans[0].totals.find((f) => f.role === "plan");
+		assert.ok(planFig, "Expected plan figure in budget totals");
+		planFig.income = null;
+		planFig.result = null;
+		await writeFile(budgetPath, JSON.stringify(budgetData, null, 2), "utf8");
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with null plan totals failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, notReportedText, expectedExpenses] of [
+			["de", "/", de.lensView.notReported, `20,0${NBSP}Mio.${NBSP}€`],
+			["en", "/en/", en.lensView.notReported, `€20.0${NBSP}million`],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			assert.ok(
+				html.includes(notReportedText),
+				`${locale} start page with null income/result must render "${notReportedText}" (L1)`,
+			);
+			assert.ok(
+				html.includes(expectedExpenses),
+				`${locale} start page must still render non-null expenses (${expectedExpenses}) (L1)`,
+			);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

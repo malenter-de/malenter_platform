@@ -1,0 +1,15 @@
+---
+// "/{plan}/": start page for a specific budget year in German. Markup lives in src/views/Home.astro.
+import { getPlanPaths } from "../../lib/static-paths.ts";
+import Home from "../../views/Home.astro";
+
+export const getStaticPaths = () => getPlanPaths();
+
+interface Props {
+	planYear: number;
+}
+
+const { planYear } = Astro.props;
+---
+
+<Home locale="de" planYear={planYear} />

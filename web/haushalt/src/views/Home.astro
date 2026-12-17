@@ -4,68 +4,80 @@
 // and central the ring-and-list LevelExplorer of the task lens's first level,
 // followed by planned income against expenses and result, onward links, and source.
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
-import PlanYears from "../components/PlanYears.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, lensRoute, routes } from "../i18n/routes.ts";
+import { glossaryAnchor, lensRoute, planAlternates, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
+import { buildHomePlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
+	/** Explicit budget year for /{plan}/ start pages; omitted on / to show the newest plan. */
+	planYear?: number;
 }
 
-const { locale } = Astro.props;
+const { locale, planYear: requestedPlanYear } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
-// Every released plan, newest first. The start page shows the newest; the
-// others open at the root of their own budget.
-const planYearItems = budget.plans.map((item, index) => ({
-	year: item.plan_year,
-	href: index === 0 ? routes.home[locale] : lensRoute(locale, item.plan_year, "task"),
-	isCurrent: index === 0,
-}));
-const newestPlan = selectNewestPlan(budget);
-const planYear = newestPlan.plan_year;
-
-const planFigures = getPlanFigure(newestPlan.totals);
-if (!planFigures || planFigures.income === null || planFigures.expenses === null || planFigures.result === null) {
-	throw new Error(`Plan ${planYear} for ARS ${budget.area.ars} has incomplete planned totals.`);
+const activePlan =
+	requestedPlanYear !== undefined
+		? budget.plans.find((p) => p.plan_year === requestedPlanYear)
+		: selectNewestPlan(budget);
+if (!activePlan) {
+	throw new Error(`Plan ${requestedPlanYear} not found for ARS ${budget.area.ars}.`);
 }
+const planYear = activePlan.plan_year;
+const isRootHome = requestedPlanYear === undefined;
+const planHeader = buildHomePlanHeader(budget, planYear, isRootHome, locale);
+
+const planFigures = getPlanFigure(activePlan.totals);
+const planIncome = planFigures?.income ?? null;
+const planExpenses = planFigures?.expenses ?? null;
+const planResult = planFigures?.result ?? null;
 
 const taskLens = await getLens(budget.area.ars, planYear, "task");
 const taskIndex = indexLensTree(taskLens);
 const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
 const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
-const areasTermNotes = buildTermNotes(["produktbereich-produktgruppe", "produkt", ...explorerRoleIds], locale);
+const areasTermNotes = buildTermNotes(
+	["produktbereich-produktgruppe", "produkt", "ist-ergebnis", "ansatz", "finanzplanung", ...explorerRoleIds],
+	locale,
+);
 const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
 const sourceTermNotes = buildTermNotes(["teilplan"], locale);
 
-const totalExpenses = planFigures.expenses;
-const totalExpensesShort = formatEuroShort(totalExpenses, locale);
-const totalExpensesExact = formatEuroExact(totalExpenses, locale);
+const totalExpensesShort = planExpenses !== null ? formatEuroShort(planExpenses, locale) : null;
+const totalExpensesExact = planExpenses !== null ? formatEuroExact(planExpenses, locale) : null;
 
-const maxVs = Math.max(1, Math.abs(planFigures.income), Math.abs(planFigures.expenses));
-const incomeBarPct = Math.round((Math.max(0, planFigures.income) / maxVs) * 1000) / 10;
-const expensesBarPct = Math.round((Math.max(0, planFigures.expenses) / maxVs) * 1000) / 10;
+const maxVs = Math.max(1, Math.abs(planIncome ?? 0), Math.abs(planExpenses ?? 0));
+const incomeBarPct = planIncome !== null ? Math.round((Math.max(0, planIncome) / maxVs) * 1000) / 10 : 0;
+const expensesBarPct = planExpenses !== null ? Math.round((Math.max(0, planExpenses) / maxVs) * 1000) / 10 : 0;
 
 const resultSentence =
-	planFigures.result > 0 ? t.home.resultSurplus : planFigures.result < 0 ? t.home.resultDeficit : t.home.resultBalanced;
+	planResult === null
+		? null
+		: planResult > 0
+			? t.home.resultSurplus
+			: planResult < 0
+				? t.home.resultDeficit
+				: t.home.resultBalanced;
 
 const description = fill(t.meta.homeDescription, {
 	portalName: t.portalName,
 	municipality: budget.area.name,
-	totalExpenses: totalExpensesShort,
+	totalExpenses: totalExpensesShort ?? t.lensView.notReported,
 	planYear,
 });
 
@@ -100,8 +112,12 @@ const onwardCards = [
 
 <Layout
 	locale={locale}
-	page="home"
+	page={isRootHome ? "home" : undefined}
+	navCurrent={isRootHome ? undefined : "home"}
+	alternates={isRootHome ? undefined : planAlternates(planYear)}
 	explorePlanYear={planYear}
+	planHeader={planHeader}
+	title={isRootHome ? undefined : fill(t.meta.planHomeTitle, { planYear })}
 	description={description}
 	municipality={budget.area.name}
 	release={budget.release}
@@ -128,7 +144,6 @@ const onwardCards = [
 					) : null,
 				)}
 			</h1>
-			<PlanYears label={t.ui.planYears} items={planYearItems} />
 			<p class="lead">
 				{tokenize(t.home.lead).map((part) =>
 					part.kind === "text" ? (
@@ -142,10 +157,14 @@ const onwardCards = [
 							budget.area.name
 						)
 					) : part.key === "amount" ? (
-						<strong class="tnum" title={totalExpensesExact}>
-							<span aria-hidden="true">{totalExpensesShort}</span>
-							<span class="sr-only">{totalExpensesExact}</span>
-						</strong>
+						totalExpensesShort && totalExpensesExact ? (
+							<strong class="tnum" title={totalExpensesExact}>
+								<span aria-hidden="true">{totalExpensesShort}</span>
+								<span class="sr-only">{totalExpensesExact}</span>
+							</strong>
+						) : (
+							<strong>{t.lensView.notReported}</strong>
+						)
 					) : null,
 				)}
 			</p>
@@ -175,12 +194,19 @@ const onwardCards = [
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
-				yearsLegend={explorer.yearsLegend}
+				periodLegend={t.explorer.periodLegend}
+				periodFromLabel={t.explorer.periodFrom}
+				periodToLabel={t.explorer.periodTo}
+				periodColumns={explorer.periodColumns}
+				defaultFromIdx={explorer.defaultFromIdx}
+				defaultToIdx={explorer.defaultToIdx}
+				changeCaption={explorer.changeCaption}
 				changeHeadName={t.explorer.changeHeadName}
-				changeHeadPrev={explorer.changeHeadPrev}
-				changeHeadPlan={explorer.changeHeadPlan}
+				changeHeadCourse={t.explorer.changeHeadCourse}
 				changeHeadDelta={t.explorer.changeHeadDelta}
 				changeNone={t.explorer.changeNone}
+				notReportedLabel={t.lensView.notReported}
+				periodDataJson={explorer.periodDataJson}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
@@ -190,6 +216,7 @@ const onwardCards = [
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
 		</div>
 	</section>
@@ -207,44 +234,62 @@ const onwardCards = [
 			<dl class="vs-list tnum">
 				<div class="vs-row arbo-surface">
 					<dt>{fill(t.home.plannedIncome, { planYear })}</dt>
-					<dd class="vs-body">
-						<span class="vs-amt" title={formatEuroExact(planFigures.income, locale)}>
-							<span aria-hidden="true">{formatEuroShort(planFigures.income, locale)}</span>
-							<span class="sr-only">{formatEuroExact(planFigures.income, locale)}</span>
-						</span>
-						<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-							<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
-							<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
-						</svg>
-						<span class="vs-exact mono" aria-hidden="true">{formatEuroExact(planFigures.income, locale)}</span>
-					</dd>
+					{planIncome !== null ? (
+						<dd class="vs-body">
+							<span class="vs-amt" title={formatEuroExact(planIncome, locale)}>
+								<span aria-hidden="true">{formatEuroShort(planIncome, locale)}</span>
+								<span class="sr-only">{formatEuroExact(planIncome, locale)}</span>
+							</span>
+							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
+								<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
+							</svg>
+							<span class="vs-exact mono" aria-hidden="true">
+								{formatEuroExact(planIncome, locale)}
+							</span>
+						</dd>
+					) : (
+						<dd class="vs-missing">{t.lensView.notReported}</dd>
+					)}
 				</div>
 
 				<div class="vs-row arbo-surface">
 					<dt>{fill(t.home.plannedExpenses, { planYear })}</dt>
-					<dd class="vs-body">
-						<span class="vs-amt" title={totalExpensesExact}>
-							<span aria-hidden="true">{totalExpensesShort}</span>
-							<span class="sr-only">{totalExpensesExact}</span>
-						</span>
-						<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-							<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
-							<rect class="vs-fill-exp" x="0" y="0" width={expensesBarPct} height="12" rx="3" />
-						</svg>
-						<span class="vs-exact mono" aria-hidden="true">{totalExpensesExact}</span>
-					</dd>
+					{totalExpensesShort && totalExpensesExact ? (
+						<dd class="vs-body">
+							<span class="vs-amt" title={totalExpensesExact}>
+								<span aria-hidden="true">{totalExpensesShort}</span>
+								<span class="sr-only">{totalExpensesExact}</span>
+							</span>
+							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
+								<rect class="vs-fill-exp" x="0" y="0" width={expensesBarPct} height="12" rx="3" />
+							</svg>
+							<span class="vs-exact mono" aria-hidden="true">
+								{totalExpensesExact}
+							</span>
+						</dd>
+					) : (
+						<dd class="vs-missing">{t.lensView.notReported}</dd>
+					)}
 				</div>
 
 				<div class="vs-row arbo-surface">
 					<dt>{fill(t.home.plannedResult, { planYear })}</dt>
-					<dd class="vs-result">
-						<span class="vs-amt" title={formatSignedChangeExact(planFigures.result, locale)}>
-							<span aria-hidden="true">{formatSignedChange(planFigures.result, locale)}</span>
-							<span class="sr-only">{formatSignedChangeExact(planFigures.result, locale)}</span>
-						</span>
-						<span class="vs-exact mono" aria-hidden="true">{formatSignedChangeExact(planFigures.result, locale)}</span>
-						<span class="vs-desc">{resultSentence}</span>
-					</dd>
+					{planResult !== null && resultSentence !== null ? (
+						<dd class="vs-result">
+							<span class="vs-amt" title={formatSignedChangeExact(planResult, locale)}>
+								<span aria-hidden="true">{formatSignedChange(planResult, locale)}</span>
+								<span class="sr-only">{formatSignedChangeExact(planResult, locale)}</span>
+							</span>
+							<span class="vs-exact mono" aria-hidden="true">
+								{formatSignedChangeExact(planResult, locale)}
+							</span>
+							<span class="vs-desc">{resultSentence}</span>
+						</dd>
+					) : (
+						<dd class="vs-missing">{t.lensView.notReported}</dd>
+					)}
 				</div>
 			</dl>
 			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
@@ -267,10 +312,10 @@ const onwardCards = [
 
 			<SourceNotice
 				heading={t.source.heading}
-				documentTitle={newestPlan.document.title}
+				documentTitle={activePlan.document.title}
 				documentTitleLang={dataLang}
-				pagesText={fill(t.source.pagesTotal, { pages: newestPlan.document.pages })}
-				officialUrl={newestPlan.document.official_url}
+				pagesText={fill(t.source.pagesTotal, { pages: activePlan.document.pages })}
+				officialUrl={activePlan.document.official_url}
 				linkLabel={t.source.linkLabel}
 				leavingNotice={t.source.leavingNotice}
 				extraNote={t.source.partialPlansNote}
@@ -414,12 +459,18 @@ const onwardCards = [
 	color: var(--ink);
 }
 
+.vs-missing {
+	font-size: 1rem;
+	font-weight: 500;
+	color: var(--muted);
+}
+
 .onward-grid {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 	gap: 1rem;
 }
 

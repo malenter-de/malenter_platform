@@ -1,12 +1,13 @@
 ---
 // Shared data page view rendered for every supported locale (requirement 4).
 // Shows release metadata, every official source document from listDocuments with
-// released/held-back table counts and official links (requirement 9), the six
-// frozen API addresses with descriptions, and a note that bulk dataset downloads follow.
+// released/held-back table counts and official links (requirement 9), links to
+// the released dataset files deployed beside the portal, and the six frozen API addresses.
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
+import { datasetFileNames, datasetFileRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
@@ -109,7 +110,17 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 
 	<section class="data-section" aria-labelledby="downloads-heading">
 		<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
-		<p class="notice-box">{t.pages.data.downloadsNotice}</p>
+		<p class="downloads-intro">{fill(t.pages.data.downloadsIntro, { licence: docList.release.licence })}</p>
+		<ul class="dataset-list">
+			{datasetFileNames.map((fileName) => (
+				<li class="dataset-item arbo-surface">
+					<a class="dataset-link mono" href={datasetFileRoute(docList.release.label, fileName)}>
+						{fileName}
+					</a>
+					<p class="dataset-desc">{fill(t.pages.data.datasetFiles[fileName], { licence: docList.release.licence })}</p>
+				</li>
+			))}
+		</ul>
 	</section>
 
 	<section class="data-section" aria-labelledby="api-heading">
@@ -192,12 +203,44 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 	color: var(--muted);
 }
 
-.notice-box {
+.downloads-intro {
 	margin: 0;
+}
+
+.dataset-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 0.75rem;
+}
+
+.dataset-item {
 	padding: 0.95rem 1.15rem;
-	border-radius: var(--radius);
-	background: var(--arbo-info-soft);
-	color: var(--arbo-info-text);
+	display: grid;
+	gap: 0.25rem;
+}
+
+.dataset-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	width: fit-content;
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--blue);
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+.dataset-link:hover {
+	color: var(--blue-hover);
+}
+
+.dataset-desc {
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.92rem;
 }
 
 .api-list {

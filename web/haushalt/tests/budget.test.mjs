@@ -8,9 +8,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	datasetFileRoute,
 	glossaryAnchor,
 	lensAlternates,
 	lensRoute,
+	planAlternates,
+	planRoute,
 	tableCsvDataHref,
 	tableCsvFileName,
 	unitAlternates,
@@ -18,11 +21,14 @@ import {
 } from "../src/i18n/routes.ts";
 import {
 	computeOuterRingContext,
+	computeSparklineGeometry,
 	getBranchNodes,
 	getTrail,
 	groupLevelChildren,
 	indexLensTree,
 	resolveLensSwitchHref,
+	resolveLensYearSwitchHref,
+	resolveUnitYearSwitchHref,
 	serializeTableCsv,
 } from "../src/lib/budget.ts";
 
@@ -34,6 +40,10 @@ async function loadJson(rel) {
 }
 
 test("route builders emit plain German paths and /en/ English paths", () => {
+	assert.equal(planRoute("de", 2025), "/2025/");
+	assert.equal(planRoute("en", 2025), "/en/2025/");
+	assert.deepEqual(planAlternates(2025), { de: "/2025/", en: "/en/2025/" });
+	assert.equal(datasetFileRoute("2026-01-15.1", "amounts.csv"), "/daten/2026-01-15.1/amounts.csv");
 	assert.equal(lensRoute("de", 2026, "task"), "/2026/aufgabe/");
 	assert.equal(lensRoute("en", 2026, "task"), "/en/2026/task/");
 	assert.equal(lensRoute("de", 2026, "task", "root"), "/2026/aufgabe/");
@@ -83,6 +93,11 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 	assert.equal(grouped.segments[7].label, "Übrige");
 	assert.equal(grouped.segments[7].colorSlot, "other");
 	assert.equal(grouped.segments[7].expenses, 400_000);
+	// Individual segments and rows 0..6 must receive chart colour slots "1".."7" in token order (L2).
+	for (let i = 0; i < 7; i++) {
+		assert.equal(grouped.segments[i].colorSlot, String(i + 1), `segment ${i} must use slot "${i + 1}"`);
+		assert.equal(grouped.rows[i].colorSlot, String(i + 1), `row ${i} must use slot "${i + 1}"`);
+	}
 	assert.equal(grouped.rows[7].colorSlot, "other");
 	assert.equal(grouped.rows[8].colorSlot, "other");
 	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/");
@@ -113,6 +128,42 @@ test("resolveLensSwitchHref keeps units on the same unit and falls back to the o
 		resolveLensSwitchHref(leafUnit, "department", deptIndex, "en", 2026),
 		"/en/2026/unit/produktbudget-11101/",
 	);
+});
+
+test("resolveLensYearSwitchHref and resolveUnitYearSwitchHref keep matching targets and fall back to root", async () => {
+	const task2026 = indexLensTree(await loadJson("lenses/task.json"));
+	const task2025 = indexLensTree(
+		JSON.parse(
+			await readFile(
+				path.join(pkgRoot, "tests/fixture/api/v1/budget/999990000000/plans/2025/lenses/task.json"),
+				"utf8",
+			),
+		),
+	);
+
+	// Node existing as a branch in both years keeps the same node id.
+	assert.equal(
+		resolveLensYearSwitchHref(task2026.byId.get("area-1"), "task", task2025, "de", 2025),
+		"/2025/aufgabe/area-1/",
+	);
+	assert.equal(
+		resolveLensYearSwitchHref(task2026.byId.get("unit-produktbudget-11201"), "task", task2025, "en", 2025),
+		"/en/2025/task/unit-produktbudget-11201/",
+	);
+
+	// Node absent in 2025 (unassigned) falls back to 2025's lens root.
+	assert.equal(
+		resolveLensYearSwitchHref(task2026.byId.get("unassigned"), "task", task2025, "de", 2025),
+		"/2025/aufgabe/",
+	);
+
+	// Unit existing in target year keeps its slug; absent unit falls back to task lens root.
+	assert.equal(
+		resolveUnitYearSwitchHref("produktbudget-11101", true, "de", 2025),
+		"/2025/einheit/produktbudget-11101/",
+	);
+	assert.equal(resolveUnitYearSwitchHref("produktbudget-11203", false, "de", 2025), "/2025/aufgabe/");
+	assert.equal(resolveUnitYearSwitchHref("produktbudget-21199", false, "en", 2026), "/en/2026/task/");
 });
 
 test("computeOuterRingContext returns null on root and nested proportional arcs below root", async () => {
@@ -202,4 +253,29 @@ test("formatEuroPlain gives table figures without a currency sign, grouped, with
 	assert.equal(formatEuroPlain(-1878359, "de"), "−1.878.359");
 	assert.equal(formatEuroPlain(-0, "de"), "0");
 	assert.equal(formatEuroPlain(0, "en"), "0");
+});
+
+test("computeSparklineGeometry emits one point per non-null year with actual/planned flags and splits null gaps", () => {
+	const cols = [
+		{ fiscalYear: 2024, role: "actual" },
+		{ fiscalYear: 2025, role: "previous_plan" },
+		{ fiscalYear: 2026, role: "plan" },
+		{ fiscalYear: 2027, role: "planning" },
+	];
+	const full = computeSparklineGeometry([100, 150, 200, 250], cols);
+	assert.equal(full.points.length, 4);
+	assert.equal(full.points[0].isActual, true);
+	assert.equal(full.points[1].isActual, false);
+	assert.equal(full.points[2].isActual, false);
+	assert.equal(full.points[3].isActual, false);
+	assert.equal(full.paths.length, 1);
+
+	// Gap in the middle splits into two paths and omits the null point.
+	const gapped = computeSparklineGeometry([100, 120, null, 200], cols);
+	assert.equal(gapped.points.length, 3);
+	assert.equal(gapped.paths.length, 1);
+	assert.equal(
+		gapped.points.some((p) => p.fiscalYear === 2026),
+		false,
+	);
 });

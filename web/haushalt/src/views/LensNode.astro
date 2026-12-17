@@ -3,14 +3,14 @@
 // /{plan}/aufgabe/, /{plan}/aufgabe/{node}/, /{plan}/amt/, /{plan}/amt/{node}/
 // and their English counterparts under /en/.
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
-import PlanYears from "../components/PlanYears.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, glossaryAnchor, lensAlternates, lensRoute, unitRoute } from "../i18n/routes.ts";
+import { type GlossaryTermId, glossaryAnchor, lensAlternates, unitRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, getTrail, indexLensTree, resolveLensSwitchHref } from "../lib/budget.ts";
@@ -21,6 +21,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
+import { buildLensPlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
 
@@ -36,15 +37,11 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const plan = await getPlan(selected.area.ars, planYear);
-const tree = await getLens(selected.area.ars, planYear, lens);
-// Every released plan, newest first: the way to another year's budget under
-// the same lens, at its root, because a plan's units are its own.
-const planYearItems = (await getBudget(selected.area.ars)).plans.map((item) => ({
-	year: item.plan_year,
-	href: lensRoute(locale, item.plan_year, lens),
-	isCurrent: item.plan_year === planYear,
-}));
+const [budget, plan, tree] = await Promise.all([
+	getBudget(selected.area.ars),
+	getPlan(selected.area.ars, planYear),
+	getLens(selected.area.ars, planYear, lens),
+]);
 const index = indexLensTree(tree);
 
 const otherLens: LensId = lens === "task" ? "department" : "task";
@@ -55,6 +52,7 @@ const currentNode = nodeId ? index.byId.get(nodeId) : index.root;
 if (!currentNode) {
 	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${planYear}.`);
 }
+const planHeader = await buildLensPlanHeader(selected.area.ars, budget, planYear, lens, currentNode, locale);
 
 const isRoot = currentNode.kind === "root";
 const trailNodes = getTrail(index, currentNode.id);
@@ -120,7 +118,10 @@ const explorerFigures =
 	currentNode.figures.length > 0
 		? currentNode.figures
 		: (index.childrenByParent.get(currentNode.id)?.[0]?.figures ?? []);
-const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role)), locale);
+const columnTermNotes = buildTermNotes(
+	["ist-ergebnis", "ansatz", "finanzplanung", ...collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role))],
+	locale,
+);
 ---
 
 <Layout
@@ -128,6 +129,7 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 	navCurrent="explore"
 	alternates={alternates}
 	explorePlanYear={planYear}
+	planHeader={planHeader}
 	title={pageTitle}
 	description={description}
 	municipality={plan.area.name}
@@ -170,13 +172,11 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 						)}
 			</h1>
 
-			<PlanYears label={t.ui.planYears} items={planYearItems} />
-
 			<div class="lens-bar arbo-surface">
 				<span class="ctl-label">{t.lensView.lensControlLabel}</span>
 				<div class="lens-seg">
 					{lensSwitchItems.map((item) => (
-						<a href={item.href} aria-current={item.isCurrent ? "page" : undefined}>
+						<a href={item.href} aria-current={item.isCurrent ? "true" : undefined}>
 							{item.label}
 						</a>
 					))}
@@ -307,12 +307,19 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
-				yearsLegend={explorer.yearsLegend}
+				periodLegend={t.explorer.periodLegend}
+				periodFromLabel={t.explorer.periodFrom}
+				periodToLabel={t.explorer.periodTo}
+				periodColumns={explorer.periodColumns}
+				defaultFromIdx={explorer.defaultFromIdx}
+				defaultToIdx={explorer.defaultToIdx}
+				changeCaption={explorer.changeCaption}
 				changeHeadName={t.explorer.changeHeadName}
-				changeHeadPrev={explorer.changeHeadPrev}
-				changeHeadPlan={explorer.changeHeadPlan}
+				changeHeadCourse={t.explorer.changeHeadCourse}
 				changeHeadDelta={t.explorer.changeHeadDelta}
 				changeNone={t.explorer.changeNone}
+				notReportedLabel={t.lensView.notReported}
+				periodDataJson={explorer.periodDataJson}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
@@ -322,6 +329,7 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
 
@@ -396,13 +404,13 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 	background: var(--surface-2);
 }
 
-.lens-seg a[aria-current="page"] {
+.lens-seg a[aria-current] {
 	background: var(--blue);
 	border-color: var(--blue);
 	color: var(--on-blue);
 }
 
-.lens-seg a[aria-current="page"]::before {
+.lens-seg a[aria-current]::before {
 	content: "✓ ";
 	white-space: pre;
 }
@@ -423,7 +431,7 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 .fig-strip {
 	margin: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 	gap: 0.9rem;
 }
 

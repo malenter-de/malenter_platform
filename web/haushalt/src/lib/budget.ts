@@ -4,8 +4,8 @@
 // unit tables to UTF-8 CSV. Imports no catalogue and touches no filesystem.
 
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, unitRoute } from "../i18n/routes.ts";
-import type { LensId, LensTree, Node, ResultFigures, Table } from "./api/index.ts";
+import { lensRoute, planRoute, unitRoute } from "../i18n/routes.ts";
+import type { LensId, LensTree, Node, ResultFigures, Role, Table } from "./api/index.ts";
 
 export const CHART_SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 export type ChartSlot = (typeof CHART_SLOTS)[number] | "other";
@@ -139,6 +139,48 @@ export function resolveLensSwitchHref(
 		}
 	}
 	return lensRoute(locale, planYear, targetLens);
+}
+
+/**
+ * Target address when switching from a way-down node to another budget year
+ * under the same lens: keep the same node id when the target year has a branch
+ * page with that id under the same lens, otherwise fall back to that year's
+ * root of the lens.
+ */
+export function resolveLensYearSwitchHref(
+	currentNode: Node,
+	lens: LensId,
+	targetIndex: LensIndex | null,
+	locale: Locale,
+	targetYear: number,
+): string {
+	if (!targetIndex) {
+		return planRoute(locale, targetYear);
+	}
+	if (currentNode.kind === "root") {
+		return lensRoute(locale, targetYear, lens);
+	}
+	if (targetIndex.byId.has(currentNode.id) && hasChildren(targetIndex, currentNode.id)) {
+		return lensRoute(locale, targetYear, lens, currentNode.id);
+	}
+	return lensRoute(locale, targetYear, lens);
+}
+
+/**
+ * Target address when switching from a unit page to another budget year:
+ * keep the same unit slug where the target year has it, otherwise fall back
+ * to that year's root of the task lens.
+ */
+export function resolveUnitYearSwitchHref(
+	slug: string,
+	targetHasUnit: boolean,
+	locale: Locale,
+	targetYear: number,
+): string {
+	if (targetHasUnit) {
+		return unitRoute(locale, targetYear, slug);
+	}
+	return lensRoute(locale, targetYear, "task");
 }
 
 export interface RankedChildItem {
@@ -412,4 +454,76 @@ export function serializeTableCsv(table: Table, headers: CsvHeaders): string {
 	});
 
 	return `${[headerRow, ...dataRows].join("\n")}\n`;
+}
+
+export const SPARK_W = 96;
+export const SPARK_H = 28;
+const SPARK_PAD_X = 8;
+const SPARK_PAD_Y = 6;
+
+export interface SparklinePointGeometry {
+	fiscalYear: number;
+	role: Role;
+	isActual: boolean;
+	x: number;
+	y: number;
+}
+
+export interface SparklineGeometry {
+	paths: string[];
+	points: SparklinePointGeometry[];
+}
+
+/**
+ * Compute build-time SVG path segments and point coordinates for a period sparkline.
+ * Null values break the line and omit a point; actual results are marked filled (isActual: true).
+ */
+export function computeSparklineGeometry(
+	values: readonly (number | null)[],
+	columns: readonly { fiscalYear: number; role: Role }[],
+): SparklineGeometry {
+	const nonNull = values.filter((v): v is number => v !== null);
+	if (nonNull.length === 0 || columns.length === 0) {
+		return { paths: [], points: [] };
+	}
+	const min = Math.min(...nonNull);
+	const max = Math.max(...nonNull);
+	const count = columns.length;
+	const round1 = (n: number) => Math.round(n * 10) / 10;
+
+	const points: SparklinePointGeometry[] = [];
+	const paths: string[] = [];
+	let currentSeg: { x: number; y: number }[] = [];
+
+	const flush = () => {
+		if (currentSeg.length >= 2) {
+			const cmds = currentSeg.map((pt, idx) => `${idx === 0 ? "M" : "L"}${pt.x} ${pt.y}`);
+			paths.push(cmds.join(" "));
+		}
+		currentSeg = [];
+	};
+
+	for (let i = 0; i < count; i++) {
+		const val = values[i] ?? null;
+		const col = columns[i];
+		if (val === null) {
+			flush();
+			continue;
+		}
+		const x = round1(count === 1 ? SPARK_W / 2 : SPARK_PAD_X + (i / (count - 1)) * (SPARK_W - 2 * SPARK_PAD_X));
+		const y = round1(
+			max === min ? SPARK_H / 2 : SPARK_PAD_Y + (1 - (val - min) / (max - min)) * (SPARK_H - 2 * SPARK_PAD_Y),
+		);
+		points.push({
+			fiscalYear: col.fiscalYear,
+			role: col.role,
+			isActual: col.role === "actual",
+			x,
+			y,
+		});
+		currentSeg.push({ x, y });
+	}
+	flush();
+
+	return { paths, points };
 }

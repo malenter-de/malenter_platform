@@ -19,6 +19,17 @@
 			"fetched_at": "2026-01-10T08:00:00Z",
 			"tables": 17,
 			"held_back": 1
+		},
+		{
+			"plan_year": 2025,
+			"kind": "budget_plan",
+			"title": "Haushaltsplan 2025 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/haushalt-2025.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+			"pages": 112,
+			"fetched_at": "2025-01-12T08:00:00Z",
+			"tables": 6,
+			"held_back": 0
 		}
 	]
 }

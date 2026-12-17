@@ -109,111 +109,127 @@ test("fixture meets structural requirements and every lens tree sums to its pare
 	const { area, plan_years: planYears } = budgetList.budgets[0];
 	assert.equal(area.ars, "999990000000");
 	assert.equal(area.name, "Musterstadt");
-	assert.deepEqual(planYears, [2026]);
+	assert.deepEqual(planYears, [2026, 2025]);
 
 	const budget = JSON.parse(await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}.json`), "utf8"));
-	const plan = JSON.parse(await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}/plans/2026.json`), "utf8"));
-	assert.deepEqual(plan.lenses, ["task", "department"]);
+	assert.deepEqual(
+		budget.plans.map((p) => p.plan_year),
+		[2026, 2025],
+	);
 
-	for (const lens of plan.lenses) {
-		const tree = JSON.parse(
-			await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}/plans/2026/lenses/${lens}.json`), "utf8"),
+	for (const [planIdx, planYear] of planYears.entries()) {
+		const plan = JSON.parse(
+			await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}/plans/${planYear}.json`), "utf8"),
 		);
-		assert.ok(tree.nodes.length > 0);
-		assert.equal(tree.nodes[0].kind, "root");
-		assert.equal(tree.nodes[0].parent, null);
+		assert.deepEqual(plan.lenses, ["task", "department"]);
 
-		const byId = new Map();
-		const childrenByParent = new Map();
-		for (const node of tree.nodes) {
-			if (node.parent !== null) {
-				assert.ok(byId.has(node.parent), `${lens}: parent "${node.parent}" must appear before "${node.id}"`);
-				const siblings = childrenByParent.get(node.parent) ?? [];
-				siblings.push(node);
-				childrenByParent.set(node.parent, siblings);
+		for (const lens of plan.lenses) {
+			const tree = JSON.parse(
+				await readFile(path.join(fixtureRoot, `v1/budget/${area.ars}/plans/${planYear}/lenses/${lens}.json`), "utf8"),
+			);
+			assert.ok(tree.nodes.length > 0);
+			assert.equal(tree.nodes[0].kind, "root");
+			assert.equal(tree.nodes[0].parent, null);
+
+			const byId = new Map();
+			const childrenByParent = new Map();
+			for (const node of tree.nodes) {
+				if (node.parent !== null) {
+					assert.ok(
+						byId.has(node.parent),
+						`${planYear}/${lens}: parent "${node.parent}" must appear before "${node.id}"`,
+					);
+					const siblings = childrenByParent.get(node.parent) ?? [];
+					siblings.push(node);
+					childrenByParent.set(node.parent, siblings);
+				}
+				byId.set(node.id, node);
 			}
-			byId.set(node.id, node);
-		}
 
-		// Every parent node's figures must equal the sum of its direct children's figures.
-		for (const [parentId, children] of childrenByParent.entries()) {
-			const parent = byId.get(parentId);
-			for (let colIdx = 0; colIdx < parent.figures.length; colIdx++) {
-				const expected = parent.figures[colIdx];
-				let incomeSum = 0;
-				let expensesSum = 0;
-				let resultSum = 0;
-				for (const child of children) {
-					const fig = child.figures[colIdx];
-					assert.equal(fig.fiscal_year, expected.fiscal_year);
-					assert.equal(fig.role, expected.role);
-					incomeSum += fig.income ?? 0;
-					expensesSum += fig.expenses ?? 0;
-					resultSum += fig.result ?? 0;
-				}
-				assert.equal(
-					expected.income,
-					incomeSum,
-					`${lens}: node "${parentId}" income mismatch for ${expected.fiscal_year}`,
-				);
-				assert.equal(
-					expected.expenses,
-					expensesSum,
-					`${lens}: node "${parentId}" expenses mismatch for ${expected.fiscal_year}`,
-				);
-				assert.equal(
-					expected.result,
-					resultSum,
-					`${lens}: node "${parentId}" result mismatch for ${expected.fiscal_year}`,
-				);
-				assert.equal(
-					expected.result,
-					expected.income - expected.expenses,
-					`${lens}: node "${parentId}" result != income - expenses for ${expected.fiscal_year}`,
-				);
-			}
-		}
-
-		assert.deepEqual(tree.nodes[0].figures, plan.totals, `${lens}: root figures must match plan.totals`);
-		assert.deepEqual(tree.nodes[0].figures, budget.plans[0].totals, `${lens}: root figures must match budget totals`);
-
-		if (lens === "task") {
-			const areas = tree.nodes.filter((n) => n.kind === "area");
-			const groups = tree.nodes.filter((n) => n.kind === "group");
-			const units = tree.nodes.filter((n) => n.kind === "unit");
-			const unassigned = tree.nodes.filter((n) => n.kind === "unassigned");
-			assert.ok(areas.length >= 2, "task lens must have at least 2 product areas");
-			assert.ok(groups.length >= 3, "task lens must have at least 3 product groups");
-			assert.ok(units.length >= 5, "task lens must have at least 5 units");
-			assert.equal(unassigned.length, 1, "task lens must have an unassigned node");
-
-			let unitWithBothTables = 0;
-			let unitWithDetailedItems = 0;
-			let unitWithChildren = 0;
-			for (const unitNode of units) {
-				assert.ok(unitNode.unit, `unit node "${unitNode.id}" must carry unit metadata`);
-				const detail = JSON.parse(
-					await readFile(
-						path.join(fixtureRoot, `v1/budget/${area.ars}/plans/2026/units/${unitNode.unit.slug}.json`),
-						"utf8",
-					),
-				);
-				const statements = new Set(detail.tables.map((t) => t.statement));
-				if (statements.has("result") && statements.has("financial")) {
-					unitWithBothTables += 1;
-				}
-				if (detail.tables.some((t) => t.detailed && t.lines.some((line) => line.item !== null))) {
-					unitWithDetailedItems += 1;
-				}
-				if (detail.children.length > 0) {
-					unitWithChildren += 1;
+			// Every parent node's figures must equal the sum of its direct children's figures.
+			for (const [parentId, children] of childrenByParent.entries()) {
+				const parent = byId.get(parentId);
+				for (let colIdx = 0; colIdx < parent.figures.length; colIdx++) {
+					const expected = parent.figures[colIdx];
+					let incomeSum = 0;
+					let expensesSum = 0;
+					let resultSum = 0;
+					for (const child of children) {
+						const fig = child.figures[colIdx];
+						assert.equal(fig.fiscal_year, expected.fiscal_year);
+						assert.equal(fig.role, expected.role);
+						incomeSum += fig.income ?? 0;
+						expensesSum += fig.expenses ?? 0;
+						resultSum += fig.result ?? 0;
+					}
+					assert.equal(
+						expected.income,
+						incomeSum,
+						`${planYear}/${lens}: node "${parentId}" income mismatch for ${expected.fiscal_year}`,
+					);
+					assert.equal(
+						expected.expenses,
+						expensesSum,
+						`${planYear}/${lens}: node "${parentId}" expenses mismatch for ${expected.fiscal_year}`,
+					);
+					assert.equal(
+						expected.result,
+						resultSum,
+						`${planYear}/${lens}: node "${parentId}" result mismatch for ${expected.fiscal_year}`,
+					);
+					assert.equal(
+						expected.result,
+						expected.income - expected.expenses,
+						`${planYear}/${lens}: node "${parentId}" result != income - expenses for ${expected.fiscal_year}`,
+					);
 				}
 			}
-			assert.ok(unitWithBothTables >= 1, "at least one unit must carry both result and financial tables");
-			assert.ok(unitWithDetailedItems >= 1, "at least one unit must carry a detailed table with items");
-			assert.ok(unitWithChildren >= 1, "at least one unit must have units below it");
-			const maxSiblings = Math.max(...[...childrenByParent.values()].map((list) => list.length));
-			assert.ok(maxSiblings > 7, "task lens must include a level with more than seven children");
+
+			assert.deepEqual(tree.nodes[0].figures, plan.totals, `${planYear}/${lens}: root figures must match plan.totals`);
+			assert.deepEqual(
+				tree.nodes[0].figures,
+				budget.plans[planIdx].totals,
+				`${planYear}/${lens}: root figures must match budget totals`,
+			);
+
+			if (lens === "task" && planYear === 2026) {
+				const areas = tree.nodes.filter((n) => n.kind === "area");
+				const groups = tree.nodes.filter((n) => n.kind === "group");
+				const units = tree.nodes.filter((n) => n.kind === "unit");
+				const unassigned = tree.nodes.filter((n) => n.kind === "unassigned");
+				assert.ok(areas.length >= 2, "task lens must have at least 2 product areas");
+				assert.ok(groups.length >= 3, "task lens must have at least 3 product groups");
+				assert.ok(units.length >= 5, "task lens must have at least 5 units");
+				assert.equal(unassigned.length, 1, "task lens must have an unassigned node");
+
+				let unitWithBothTables = 0;
+				let unitWithDetailedItems = 0;
+				let unitWithChildren = 0;
+				for (const unitNode of units) {
+					assert.ok(unitNode.unit, `unit node "${unitNode.id}" must carry unit metadata`);
+					const detail = JSON.parse(
+						await readFile(
+							path.join(fixtureRoot, `v1/budget/${area.ars}/plans/${planYear}/units/${unitNode.unit.slug}.json`),
+							"utf8",
+						),
+					);
+					const statements = new Set(detail.tables.map((t) => t.statement));
+					if (statements.has("result") && statements.has("financial")) {
+						unitWithBothTables += 1;
+					}
+					if (detail.tables.some((t) => t.detailed && t.lines.some((line) => line.item !== null))) {
+						unitWithDetailedItems += 1;
+					}
+					if (detail.children.length > 0) {
+						unitWithChildren += 1;
+					}
+				}
+				assert.ok(unitWithBothTables >= 1, "at least one unit must carry both result and financial tables");
+				assert.ok(unitWithDetailedItems >= 1, "at least one unit must carry a detailed table with items");
+				assert.ok(unitWithChildren >= 1, "at least one unit must have units below it");
+				const maxSiblings = Math.max(...[...childrenByParent.values()].map((list) => list.length));
+				assert.ok(maxSiblings > 7, "task lens must include a level with more than seven children");
+			}
 		}
 	}
 });

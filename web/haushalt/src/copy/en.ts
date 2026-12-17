@@ -11,6 +11,8 @@ export const en: Copy = {
 		languageNav: "Language",
 		breadcrumb: "Path in budget",
 		planYears: "Budget year",
+		planStatusPlanned: "planned",
+		headerPlanBadge: "Budget year {planYear} · {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
 		themeToggle: "Switch between light and dark view",
@@ -34,6 +36,7 @@ export const en: Copy = {
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
+		planHomeTitle: "Budget {planYear}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
 			"{portalName} {municipality}: planned income, planned expenses ({totalExpenses}) and task areas for {planYear}.",
@@ -69,6 +72,13 @@ export const en: Copy = {
 	rolesShort: {
 		actual: "Actual",
 		previous_plan: "Prev. plan",
+		plan: "Plan",
+		planning: "Planning",
+		commitment: "Commitment",
+	},
+	columnRolePrefix: {
+		actual: "Actual",
+		previous_plan: "Plan",
 		plan: "Plan",
 		planning: "Planning",
 		commitment: "Commitment",
@@ -109,19 +119,25 @@ export const en: Copy = {
 	explorer: {
 		switchLegend: "Choose view",
 		ring: "Ring",
-		years: "Change on the year before",
+		years: "Change over time",
 		otherSegment: "Other",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",
 		otherRowTag: "grouped under “Other” in the chart",
 		ringRootLabel: "Planned expenses {planYear}",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
-		yearsLegend:
-			"Where is more or less money planned for {planYear} than for {prevYear}? The planned expenses of both years are compared. A bar to the right means more is planned, to the left less.",
+		periodLegend: "Choose period",
+		periodFrom: "From",
+		periodTo: "To",
+		changeCaption:
+			"Change in expenses from {from} to {to}. A bar to the right means more, to the left less. The small line between them shows every year of the period: filled points mark actual results, open points mark planned estimates or financial planning.",
 		changeHeadName: "Area",
-		changeHeadYear: "Planned {year}",
+		changeHeadCourse: "Course",
 		changeHeadDelta: "Change",
-		changeNone: "no figure for the year before",
+		changeNone: "no figure for this period",
+		sparkRowAlt: "Course: {points}.",
+		sparkPoint: "{col} {amount}",
+		sparkMissing: "{col} {notReported}",
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
 		sumDetailUndistributed:
@@ -249,8 +265,20 @@ export const en: Copy = {
 			docTablesHeldBack: "Tables held back",
 			docSha256: "SHA-256 of the file read",
 			downloadsHeading: "Dataset downloads",
-			downloadsNotice:
-				"Bulk downloads of dataset files are not available yet and will follow in a later release. Individual tables can already be downloaded as CSV files beside each unit table.",
+			downloadsIntro:
+				"The complete files of this release are available to download (licence: {licence}); individual tables can also be downloaded as CSV files beside each unit table.",
+			datasetFiles: {
+				"amounts.csv":
+					"Every released amount as a flat table with one row per printed figure in whole euros (licence: {licence}).",
+				"units.csv":
+					"Every budget unit in this release with its key, framework code, printed name and hierarchy (licence: {licence}).",
+				"documents.csv":
+					"Every official source document read, with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
+				"manifest.json":
+					"Machine-readable release metadata with timestamp, licence, file list and checksums (licence: {licence}).",
+				"LICENSE.txt":
+					"Full text of the data licence ({licence}) governing reuse and redistribution of the released files.",
+			},
 			apiHeading: "Frozen read API addresses",
 			apiIntro:
 				"Each frozen API operation takes no query parameters and returns the same JSON response under this path (with .json appended for static files) as a running server:",

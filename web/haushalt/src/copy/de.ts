@@ -2,7 +2,7 @@
 // language catalogue must fill (en.ts): a missing key fails the type check.
 // Visitor-facing texts are German because the portal serves German pages (AGENTS.md).
 
-import type { GlossaryTermId } from "../i18n/routes.ts";
+import type { DatasetFileName, GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
 
 export interface GlossaryEntry {
@@ -21,6 +21,8 @@ export const de = {
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
 		planYears: "Haushaltsjahr",
+		planStatusPlanned: "geplant",
+		headerPlanBadge: "Haushaltsjahr {planYear} · {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",
@@ -44,6 +46,7 @@ export const de = {
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
+		planHomeTitle: "Haushalt {planYear}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
 			"{portalName} {municipality}: geplante Erträge, geplante Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {planYear}.",
@@ -85,6 +88,13 @@ export const de = {
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungserm.",
 	} satisfies Record<Role, string>,
+	columnRolePrefix: {
+		actual: "Ist",
+		previous_plan: "Plan",
+		plan: "Plan",
+		planning: "Planung",
+		commitment: "VE",
+	} satisfies Record<Role, string>,
 	statements: {
 		result: "Teilergebnisplan",
 		financial: "Teilfinanzplan",
@@ -124,19 +134,25 @@ export const de = {
 	explorer: {
 		switchLegend: "Darstellung wählen",
 		ring: "Ring",
-		years: "Veränderung zum Vorjahr",
+		years: "Veränderung",
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
 		otherRowTag: "in der Grafik unter „Übrige“",
 		ringRootLabel: "Geplante Aufwendungen {planYear}",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
-		yearsLegend:
-			"Wofür ist {planYear} mehr oder weniger Geld eingeplant als {prevYear}? Verglichen werden die geplanten Aufwendungen beider Jahre. Ein Balken nach rechts heißt: mehr eingeplant, nach links: weniger.",
+		periodLegend: "Zeitraum wählen",
+		periodFrom: "Von",
+		periodTo: "Bis",
+		changeCaption:
+			"Veränderung der Aufwendungen von {from} bis {to}. Ein Balken nach rechts bedeutet mehr, nach links weniger. Die Linie dazwischen zeigt jedes Jahr des Zeitraums: gefüllte Punkte sind Ist-Ergebnisse, offene Punkte sind geplante Werte oder Finanzplanung.",
 		changeHeadName: "Bereich",
-		changeHeadYear: "Geplant {year}",
+		changeHeadCourse: "Verlauf",
 		changeHeadDelta: "Veränderung",
-		changeNone: "kein Vorjahreswert",
+		changeNone: "kein Wert für diesen Zeitraum",
+		sparkRowAlt: "Verlauf: {points}.",
+		sparkPoint: "{col} {amount}",
+		sparkMissing: "{col} {notReported}",
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
 		sumDetailUndistributed:
@@ -266,8 +282,20 @@ export const de = {
 			docTablesHeldBack: "Zurückgehaltene Tabellen",
 			docSha256: "SHA-256 der gelesenen Datei",
 			downloadsHeading: "Datensatz-Dateien",
-			downloadsNotice:
-				"Gesamt-Downloads des Datensatzes (z. B. als Parquet oder Gesamt-CSV) sind noch nicht verfügbar und folgen in einem nächsten Schritt. Einzelne Tabellen lassen sich bereits auf jeder Einheitsseite als CSV herunterladen.",
+			downloadsIntro:
+				"Die vollständigen Dateien dieser Veröffentlichung stehen zum Herunterladen bereit (Lizenz: {licence}); einzelne Tabellen lassen sich zusätzlich auf jeder Einheitsseite als CSV speichern.",
+			datasetFiles: {
+				"amounts.csv":
+					"Alle freigegebenen Beträge als flache Tabelle mit einer Zeile je abgedrucktem Betrag in ganzen Euro (Lizenz: {licence}).",
+				"units.csv":
+					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
+				"documents.csv":
+					"Alle eingelesenen Originaldokumente mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
+				"manifest.json":
+					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+				"LICENSE.txt":
+					"Vollständiger Lizenztext ({licence}) für die Nutzung und Weitergabe der veröffentlichten Daten.",
+			} satisfies Record<DatasetFileName, string>,
 			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
 			apiIntro:
 				"Jede eingefrorene Antwort der Schnittstelle ist ohne Abfrageparameter abrufbar und liefert unter diesem Pfad (als JSON-Datei mit angehängtem .json) dieselben Daten wie ein laufender Server:",
