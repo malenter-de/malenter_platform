@@ -445,12 +445,17 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			// No external .js, no astro-island, only ThemeScript inline (hh-web-compare req 11 removed PictureSwitchScript & PeriodScript).
 			assert.doesNotMatch(html, /<astro-island\b/i, `${label}: no astro-island`);
 			assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js files`);
-			const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-			assert.equal(scripts.length, 1, `${label}: inline script count (ThemeScript only)`);
-			for (const s of scripts) {
+			const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+			const jsonLdScripts = allScripts.filter((s) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
+			const scripts = allScripts.filter((s) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
+			assert.equal(scripts.length, 1, `${label}: executable inline script count (ThemeScript only)`);
+			for (const s of allScripts) {
 				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
 			}
-			assert.match(scripts[0][2], /theme-toggle/, `${label}: sole inline script is ThemeScript`);
+			for (const s of jsonLdScripts) {
+				assert.doesNotThrow(() => JSON.parse(s[2]), `${label}: JSON-LD script must be valid JSON`);
+			}
+			assert.match(scripts[0][2], /theme-toggle/, `${label}: sole executable inline script is ThemeScript`);
 
 			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).
 			assert.doesNotMatch(html, /\bsrc\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external src`);
@@ -533,8 +538,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					const resolveIndependentTaskAncestor = (trail, targetTaskIndex) => {
 						for (let i = trail.length - 2; i >= 1; i--) {
 							const anc = trail[i];
-							if (targetTaskIndex.byId.has(anc.id) && (targetTaskIndex.childrenByParent.get(anc.id)?.length ?? 0) > 0) {
-								return lensRoute(entry.locale, targetYear, "task", anc.id, targetView);
+							const match = targetTaskIndex.byId.get(anc.id);
+							if (!match || match.kind === "root") continue;
+							if ((targetTaskIndex.childrenByParent.get(match.id)?.length ?? 0) > 0) {
+								return lensRoute(entry.locale, targetYear, "task", match.id, targetView);
+							}
+							if (match.kind === "unit" && match.unit) {
+								return unitRoute(entry.locale, targetYear, match.unit.slug, targetView);
 							}
 						}
 						return yearRoute(entry.locale, targetYear, targetView);
@@ -647,7 +657,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				if (!hrefMatch) continue;
 				const href = hrefMatch[1];
 
-				if (officialUrls.has(href)) {
+				if (officialUrls.has(href.split("#")[0])) {
 					// Official document link: must carry rel="noopener noreferrer external" and visible leaving-portal notice.
 					const relMatch = attrs.match(/\brel\s*=\s*["']([^"']+)["']/i);
 					assert.ok(relMatch, `${label}: official link missing rel attribute`);
@@ -668,8 +678,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					continue;
 				}
 
+				const fullFrozenApiPrefix = `${siteOrigin}/daten/${budgetList.release.label}/api/`;
+				if (href.startsWith(fullFrozenApiPrefix)) {
+					const apiRel = href.slice(fullFrozenApiPrefix.length);
+					await access(path.join(fixtureApiRoot, apiRel));
+					continue;
+				}
+
 				if (href.startsWith("/")) {
 					if (deployedDatasetUrls.has(href)) {
+						continue;
+					}
+					const frozenApiPrefix = `/daten/${budgetList.release.label}/api/`;
+					if (href.startsWith(frozenApiPrefix)) {
+						const apiRel = href.slice(frozenApiPrefix.length);
+						await access(path.join(fixtureApiRoot, apiRel));
 						continue;
 					}
 					const [pathname, fragment] = href.split("#");
@@ -771,16 +794,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.match(rowMatch[1], /\bdata-bar-row\b/, `${label}: each list item must render a BarRow`);
 			}
 
+			const reportedChildren = page.children.filter((c) => {
+				const fig = getColumnFigure(c.figures, page.column);
+				return fig !== undefined && fig.expenses !== null;
+			});
 			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
-			const expectedSegments = page.children.length > 7 ? 8 : page.children.length;
+			const expectedSegments = reportedChildren.length > 7 ? 8 : reportedChildren.length;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
-			if (page.children.length > 7) {
+			if (reportedChildren.length > 7) {
 				assert.equal(ringSegments[7], "other", `${label}: 8th segment must be "other"`);
 				const otherWord = page.locale === "de" ? "Übrige" : "Other";
 				assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
-				// Every row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
-				const otherRows = barRows.slice(7);
-				assert.ok(otherRows.length === page.children.length - 7);
+				// Every reported row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
+				const otherRows = barRows.slice(7, reportedChildren.length);
+				assert.ok(otherRows.length === reportedChildren.length - 7);
 				for (const rowMatch of otherRows) {
 					assert.ok(
 						rowMatch[0].includes(otherWord),
@@ -798,40 +825,28 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Rows add up to node's column expenses; shares add up to 100% within rounding.
-			// Children whose expenses are null in this column render notReported and "–".
+			// Children whose expenses are null in this column render .bar-amount-missing (notReported) with no bar or share.
 			const notReportedText = page.locale === "de" ? de.lensView.notReported : en.lensView.notReported;
 			const expectedUnreported = page.children.filter((c) => {
 				const fig = getColumnFigure(c.figures, page.column);
 				return fig === undefined || fig.expenses === null;
 			}).length;
+			const expectedReported = page.children.length - expectedUnreported;
+			const missingMatches = [...html.matchAll(/<span class="bar-amount bar-amount-missing[^"]*">([^<]+)<\/span>/gi)];
+			assert.equal(missingMatches.length, expectedUnreported, `${label}: unreported row count must match null figures`);
+			for (const m of missingMatches) {
+				assert.equal(m[1].trim(), notReportedText, `${label}: unreported row must say "${notReportedText}"`);
+			}
 			const rowExactMatches = [
-				...html.matchAll(/<span class="bar-amount[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+				...html.matchAll(/<span class="bar-amount(?!\s+bar-amount-missing)[^"]*"[^>]*title="([^"]+)"[^>]*>/gi),
 			];
-			assert.equal(rowExactMatches.length, page.children.length, `${label}: exact sr-only amount per row`);
-			let unreportedRows = 0;
-			const rowSum = rowExactMatches.reduce((sum, m) => {
-				const text = m[1].trim();
-				if (text === notReportedText) {
-					unreportedRows += 1;
-					return sum;
-				}
-				return sum + parseExactEuro(text, page.locale);
-			}, 0);
-			assert.equal(unreportedRows, expectedUnreported, `${label}: unreported row count must match null figures`);
+			assert.equal(rowExactMatches.length, expectedReported, `${label}: exact amount per reported row`);
+			const rowSum = rowExactMatches.reduce((sum, m) => sum + parseExactEuro(m[1].trim(), page.locale), 0);
 			assert.equal(rowSum, getColumnExpenses(page.node, page.column), `${label}: row amounts must sum to node figure`);
 
 			const shareMatches = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)];
-			assert.equal(shareMatches.length, page.children.length, `${label}: share per row`);
-			let unreportedShares = 0;
-			const shareSum = shareMatches.reduce((sum, m) => {
-				const text = m[1].trim();
-				if (text === "–") {
-					unreportedShares += 1;
-					return sum;
-				}
-				return sum + parseSharePercent(text);
-			}, 0);
-			assert.equal(unreportedShares, expectedUnreported, `${label}: unreported share dashes must match null figures`);
+			assert.equal(shareMatches.length, expectedReported, `${label}: share per reported row`);
+			const shareSum = shareMatches.reduce((sum, m) => sum + parseSharePercent(m[1].trim()), 0);
 			assert.ok(
 				Math.abs(shareSum - 100) <= 0.5,
 				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
@@ -906,6 +921,32 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						);
 					}
 
+					// Requirement 5: PDF #page= anchor, PDF-Seite/PDF page wording, and table jump links above first table.
+					const unitPages = unitDetail.tables.flatMap((tbl) => tbl.pages);
+					if (unitPages.length > 0) {
+						const minPage = Math.min(...unitPages);
+						assert.ok(
+							html.includes(`href="${unitDetail.document.official_url}#page=${minPage}"`),
+							`${label}: Req 5 — official PDF link must carry #page=${minPage}`,
+						);
+						const pdfPageWord = locale === "de" ? "PDF-Seite" : "PDF page";
+						assert.ok(html.includes(pdfPageWord), `${label}: Req 5 — unit page must say "${pdfPageWord}"`);
+					}
+					if (unitDetail.tables.length > 0) {
+						const jumpIdx = html.indexOf("data-table-jump-nav");
+						const firstTblIdx = html.indexOf("data-budget-table");
+						assert.ok(
+							jumpIdx >= 0 && jumpIdx < firstTblIdx,
+							`${label}: Req 5 — table jump nav must stand above the first table`,
+						);
+						for (const tbl of unitDetail.tables) {
+							assert.ok(
+								html.slice(jumpIdx, firstTblIdx).includes(`href="#table-${tbl.statement}-${tbl.part}"`),
+								`${label}: Req 5 — jump nav must link #table-${tbl.statement}-${tbl.part}`,
+							);
+						}
+					}
+
 					// Every table line & amount in HTML and CSV.
 					for (const table of unitDetail.tables) {
 						for (const line of table.lines) {
@@ -937,7 +978,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						);
 						assert.ok(csvLink, `${label}: page must carry the download link ${csvUrl}`);
 						const csvText = decodeURIComponent(csvLink[1].replaceAll("&#39;", "'").replaceAll("&amp;", "&"));
-						const csvLines = csvText.trimEnd().split("\n");
+						assert.equal(
+							csvText.startsWith("\uFEFF"),
+							true,
+							`${csvUrl}: Req 12 — unit table CSV must start with UTF-8 BOM`,
+						);
+						const csvLines = csvText.slice(1).trimEnd().split("\n");
 						assert.equal(
 							csvLines.length,
 							table.lines.length + 1,
@@ -982,8 +1028,19 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					`Data page (${locale}) must pair docTablesHeldBack dt with dd=${doc.held_back} (L4)`,
 				);
 			}
-			for (const ep of de.pages.data.apiEndpoints) {
-				assert.ok(dataHtml.includes(ep.path), `Data page (${locale}) must document API path ${ep.path}`);
+			const expectedFrozenEndpoints = [
+				`/daten/${budgetList.release.label}/api/v1/budget.json`,
+				`/daten/${budgetList.release.label}/api/v1/budget/${ars}.json`,
+				`/daten/${budgetList.release.label}/api/v1/budget/${ars}/documents.json`,
+				`/daten/${budgetList.release.label}/api/v1/budget/${ars}/plans/2026.json`,
+				`/daten/${budgetList.release.label}/api/v1/budget/${ars}/plans/2026/lenses/task.json`,
+			];
+			for (const relHref of expectedFrozenEndpoints) {
+				const fullHref = `${siteOrigin}${relHref}`;
+				assert.ok(
+					dataHtml.includes(`href="${fullHref}"`),
+					`Data page (${locale}) must link frozen API file ${fullHref}`,
+				);
 			}
 
 			// Requirement 5: data page links every release file under /daten/<release.label>/
@@ -1046,6 +1103,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				teilplan: /\bTeilplan(?:s|es)?\b|\bTeilpläne(?:n)?\b/i,
 				produkt: /(?<![\p{L}-])Produkt(?:e|en|s)?(?![\p{L}-])/u,
 				"produktbereich-produktgruppe": /\bProduktbereich(?:e|en|s)?\b|\bProduktgruppe(?:n)?\b/i,
+				"interne-leistungsbeziehungen": /\binterne[n]?\s+Leistungsbeziehungen\b/i,
 				verpflichtungsermaechtigung: /\bVerpflichtungsermächtigung(?:en)?\b/i,
 			},
 			en: {
@@ -1061,6 +1119,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				teilplan: /\bpartial plans?\b/i,
 				produkt: /\bproducts?\b(?! (?:area|group|framework))/i,
 				"produktbereich-produktgruppe": /\bproduct (?:areas?|groups?)\b/i,
+				"interne-leistungsbeziehungen": /\binternal charges\b/i,
 				verpflichtungsermaechtigung: /\bcommitment authorisations?\b/i,
 			},
 		};

@@ -30,6 +30,7 @@ import {
 	formatSignedShareChange,
 } from "./format.ts";
 import { fill, tokenize } from "./text.ts";
+import { displayNodeLabel } from "./view-helpers.ts";
 
 const MINUS = "\u2212";
 
@@ -64,7 +65,10 @@ function formatPercentDisplay(display: PercentDisplay, locale: Locale, signed: b
 		: formatPercent(display.fraction, locale);
 }
 
-function renderSegments(template: string, slots: Record<string, string | number | ExplainAmount>): InlineSegment[] {
+function renderSegments(
+	template: string,
+	slots: Record<string, string | number | ExplainAmount | InlineSegment[]>,
+): InlineSegment[] {
 	const segments: InlineSegment[] = [];
 	for (const token of tokenize(template)) {
 		if (token.kind === "text") {
@@ -74,6 +78,8 @@ function renderSegments(template: string, slots: Record<string, string | number 
 		const val = slots[token.key];
 		if (val === undefined) {
 			segments.push({ kind: "text", value: `{${token.key}}` });
+		} else if (Array.isArray(val)) {
+			segments.push(...val);
 		} else if (typeof val === "object") {
 			segments.push({ kind: "amount", short: val.short, exact: val.exact });
 		} else {
@@ -139,7 +145,7 @@ export function prepareExplainProps(
 	const covMode = t.coverage.modes[mode];
 	const chgMode = t.change.modes[mode];
 	const bridgeMode = t.bridge.modes[mode];
-	const dataLang = locale === "de" ? undefined : "de";
+	const isUnit = node.kind === "unit";
 	const childById = new Map(children.map((child) => [child.id, child]));
 
 	// Part 1: Composition of ordinary expenses (using largest-remainder rounded shares).
@@ -167,10 +173,14 @@ export function prepareExplainProps(
 					});
 
 	// Part 2: Coverage (what pays for it) — ordinary income vs expenses first, then overall result.
+	// Explain L5: express the sign of nonOrdinaryResult in words ("plus"/"minus") + unsigned amount.
 	const cov = data.coverage;
 	const incomeAmt = unsignedAmount(cov.income, locale);
 	const expensesAmt = unsignedAmount(cov.expenses, locale);
-	const nonOrdAmt = signedAmount(cov.nonOrdinaryResult, locale);
+	const nonOrdSegs = renderSegments(
+		cov.nonOrdinaryResult < 0 ? t.coverage.nonOrdinaryMinus : t.coverage.nonOrdinaryPlus,
+		{ amount: unsignedAmount(Math.abs(cov.nonOrdinaryResult), locale) },
+	);
 	const adjusted = cov.nonOrdinaryResult !== 0;
 
 	let coverageSummarySegments: InlineSegment[];
@@ -196,7 +206,7 @@ export function prepareExplainProps(
 			resultTpl = adjusted ? covMode.rootResultBalancedAdjusted : covMode.rootResultBalanced;
 		}
 		const resultSegs = renderSegments(resultTpl, {
-			nonOrdinary: nonOrdAmt,
+			nonOrdinary: nonOrdSegs,
 			surplus: unsignedAmount(cov.surplusAmount, locale),
 			deficit: unsignedAmount(cov.deficitAmount, locale),
 		});
@@ -216,7 +226,7 @@ export function prepareExplainProps(
 				expenses: expensesAmt,
 			});
 		} else if (cov.income === 0) {
-			ordinarySegs = renderSegments(covMode.unitOrdinaryNoIncome, {
+			ordinarySegs = renderSegments(isUnit ? covMode.unitOrdinaryNoIncomeUnit : covMode.unitOrdinaryNoIncome, {
 				expenses: expensesAmt,
 			});
 		} else if (cov.income < 0 || cov.coverageShareDisplay === null) {
@@ -234,14 +244,24 @@ export function prepareExplainProps(
 
 		let resultTpl: string;
 		if (cov.resultStatus === "surplus") {
-			resultTpl = adjusted ? covMode.unitResultSurplusAdjusted : covMode.unitResultSurplus;
+			resultTpl = adjusted
+				? isUnit
+					? covMode.unitResultSurplusAdjustedUnit
+					: covMode.unitResultSurplusAdjusted
+				: isUnit
+					? covMode.unitResultSurplusUnit
+					: covMode.unitResultSurplus;
 		} else if (cov.resultStatus === "deficit") {
 			resultTpl = adjusted ? covMode.unitResultDeficitAdjusted : covMode.unitResultDeficit;
 		} else {
-			resultTpl = adjusted ? covMode.unitResultBalancedAdjusted : covMode.unitResultBalanced;
+			resultTpl = adjusted
+				? isUnit
+					? covMode.unitResultBalancedAdjustedUnit
+					: covMode.unitResultBalancedAdjusted
+				: covMode.unitResultBalanced;
 		}
 		const resultSegs = renderSegments(resultTpl, {
-			nonOrdinary: nonOrdAmt,
+			nonOrdinary: nonOrdSegs,
 			surplus: unsignedAmount(cov.surplusAmount, locale),
 			generalFunds: unsignedAmount(cov.generalFundsNeeded, locale),
 		});
@@ -277,22 +297,27 @@ export function prepareExplainProps(
 		};
 	});
 
-	// Part 3: Change against the immediately earlier column in the same plan.
-	// When the source plan holds no earlier column at all (previousYear === null),
-	// leave the change part out rather than filling it from another column.
+	// Part 3: Change against the immediately earlier same-basis column in the same plan.
+	// When no same-basis earlier column exists (no_column or different_basis), leave
+	// the change section out rather than comparing actual against planned (actual L1).
+	const childrenLead = isUnit ? t.change.childrenLeadUnit : t.change.childrenLead;
 	let changeSection: ExplainChange | null;
 	if (!data.change.available) {
-		if (data.change.previousYear === null) {
+		if (data.change.reason === "no_column" || data.change.reason === "different_basis") {
 			changeSection = null;
 		} else {
+			const unavailableNote =
+				data.change.reason === "missing_target"
+					? fill(t.change.unavailableTarget, { year: data.change.planYear })
+					: fill(t.change.unavailable, { prevYear: data.change.previousYear ?? data.change.planYear - 1 });
 			changeSection = {
-				heading: t.change.heading,
+				heading: chgMode.heading,
 				available: false,
-				unavailableNote: t.change.unavailable,
+				unavailableNote,
 				summarySegments: [],
 				kindsLead: t.change.kindsLead,
 				kindMovers: [],
-				childrenLead: t.change.childrenLead,
+				childrenLead,
 				childMovers: [],
 				shiftsLead: chgMode.shiftsLead,
 				childShifts: [],
@@ -306,7 +331,9 @@ export function prepareExplainProps(
 		const sgnAmt = signedAmount(chg.delta, locale);
 
 		let summaryTemplate: string;
-		if (chg.direction === "up") {
+		if (chg.delta === 0) {
+			summaryTemplate = chgMode.unchanged;
+		} else if (chg.direction === "up") {
 			summaryTemplate = hasPct ? chgMode.upWithPercent : chgMode.upWithoutPercent;
 		} else if (chg.direction === "down") {
 			summaryTemplate = hasPct ? chgMode.downWithPercent : chgMode.downWithoutPercent;
@@ -340,42 +367,57 @@ export function prepareExplainProps(
 			const childNode = childById.get(childId);
 			return childNode ? getChildTargetHref(childNode, index, locale, fiscalYear, lens, view) : undefined;
 		};
+		const resolveChildDisp = (child: { id: string; label: string }) => {
+			const childNode = childById.get(child.id);
+			return childNode
+				? displayNodeLabel(childNode, locale)
+				: { label: child.label, labelLang: locale === "de" ? undefined : "de" };
+		};
 
-		const childMovers: ExplainChildMover[] = chg.childMovers.map((child) => ({
-			label: child.label,
-			labelLang: dataLang,
-			href: resolveHref(child.id),
-			amount: signedAmount(child.delta, locale),
-		}));
+		const childMovers: ExplainChildMover[] = chg.childMovers.map((child) => {
+			const disp = resolveChildDisp(child);
+			return {
+				label: disp.label,
+				labelLang: disp.labelLang,
+				href: resolveHref(child.id),
+				amount: signedAmount(child.delta, locale),
+			};
+		});
 
 		const childShifts: ExplainChildShift[] = [
-			...chg.newChildren.map((child) => ({
-				label: child.label,
-				labelLang: dataLang,
-				href: resolveHref(child.id),
-				detailSegments: renderSegments(chgMode.childNewDetail, {
-					planAmount: unsignedAmount(child.planAmount, locale),
-				}),
-			})),
-			...chg.endedChildren.map((child) => ({
-				label: child.label,
-				labelLang: dataLang,
-				href: resolveHref(child.id),
-				detailSegments: renderSegments(chgMode.childEndedDetail, {
-					prevAmount: unsignedAmount(child.previousAmount ?? 0, locale),
-					planAmount: unsignedAmount(child.planAmount, locale),
-				}),
-			})),
+			...chg.newChildren.map((child) => {
+				const disp = resolveChildDisp(child);
+				return {
+					label: disp.label,
+					labelLang: disp.labelLang,
+					href: resolveHref(child.id),
+					detailSegments: renderSegments(chgMode.childNewDetail, {
+						planAmount: unsignedAmount(child.planAmount, locale),
+					}),
+				};
+			}),
+			...chg.endedChildren.map((child) => {
+				const disp = resolveChildDisp(child);
+				return {
+					label: disp.label,
+					labelLang: disp.labelLang,
+					href: resolveHref(child.id),
+					detailSegments: renderSegments(chgMode.childEndedDetail, {
+						prevAmount: unsignedAmount(child.previousAmount ?? 0, locale),
+						planAmount: unsignedAmount(child.planAmount, locale),
+					}),
+				};
+			}),
 		];
 
 		changeSection = {
-			heading: t.change.heading,
+			heading: chgMode.heading,
 			available: true,
 			unavailableNote: null,
 			summarySegments,
 			kindsLead: t.change.kindsLead,
 			kindMovers,
-			childrenLead: t.change.childrenLead,
+			childrenLead,
 			childMovers,
 			shiftsLead: chgMode.shiftsLead,
 			childShifts,
@@ -452,7 +494,7 @@ export function prepareExplainProps(
 		},
 		change: changeSection,
 		bridge: {
-			heading: fill(t.bridge.heading, { year: fiscalYear }),
+			heading: fill(bridgeMode.heading, { year: fiscalYear }),
 			regionLabel: fill(t.bridge.regionLabel, { year: fiscalYear }),
 			caption: fill(bridgeMode.caption, { year: fiscalYear }),
 			colStep: t.bridge.colStep,

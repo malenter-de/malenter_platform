@@ -16,8 +16,12 @@ interface Props {
 	methodHref: string;
 	methodLabel: string;
 	extraNote?: string;
+	heldBackNote?: string;
+	heldBackHref?: string;
+	heldBackLinkLabel?: string;
 	apiLabel?: string;
-	apiPath?: string;
+	apiHref?: string;
+	apiUrl?: string;
 }
 
 const {
@@ -34,8 +38,12 @@ const {
 	methodHref,
 	methodLabel,
 	extraNote,
+	heldBackNote,
+	heldBackHref,
+	heldBackLinkLabel,
 	apiLabel,
-	apiPath,
+	apiHref,
+	apiUrl,
 } = Astro.props;
 ---
 
@@ -63,9 +71,25 @@ const {
 		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
 	</p>
 	{extraNote && <p class="source-extra">{extraNote}</p>}
-	{apiLabel && apiPath && (
+	{heldBackNote && (
+		<p class="source-held-back" data-source-held-back>
+			{heldBackNote}
+			{heldBackHref && heldBackLinkLabel && (
+				<>
+					{" "}
+					<a class="source-held-back-link" href={heldBackHref}>
+						{heldBackLinkLabel}
+					</a>
+				</>
+			)}
+		</p>
+	)}
+	{apiLabel && apiHref && apiUrl && (
 		<p class="source-api">
-			{apiLabel} <code>{apiPath}</code>
+			{apiLabel}{" "}
+			<a class="source-api-link" href={apiHref} data-frozen-api-link>
+				<code>{apiUrl}</code>
+			</a>
 		</p>
 	)}
 </aside>
@@ -144,9 +168,22 @@ const {
 }
 
 .source-extra,
+.source-held-back,
 .source-api {
 	font-size: 0.84rem;
 	color: var(--muted);
+}
+
+.source-held-back-link,
+.source-api-link {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-held-back-link:hover,
+.source-api-link:hover {
+	color: var(--blue-hover);
 }
 
 /* An address has no spaces: without this it stretches its column past the

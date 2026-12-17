@@ -72,10 +72,15 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 }
 
 function assertAllowedInlineScripts(html, pageLabel) {
-	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	assert.equal(scripts.length, 1, `${pageLabel}: expected strictly 1 inline <script> (ThemeScript)`);
-	for (const match of scripts) {
+	const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+	const jsonLdScripts = allScripts.filter((m) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1]));
+	const scripts = allScripts.filter((m) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1]));
+	assert.equal(scripts.length, 1, `${pageLabel}: expected strictly 1 executable inline <script> (ThemeScript)`);
+	for (const match of allScripts) {
 		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
+	}
+	for (const match of jsonLdScripts) {
+		assert.doesNotThrow(() => JSON.parse(match[2]), `${pageLabel}: JSON-LD script must parse as valid JSON`);
 	}
 
 	const themeBody = scripts[0][2];
@@ -335,13 +340,19 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.ok(enIndex.includes(`€20.5${NBSP}million`), "English start page must show planned income in en-GB");
 	assert.ok(enIndex.includes(`+€500${NBSP}thousand`), "English start page must show planned result in en-GB");
 	assert.equal([...enIndex.matchAll(/data-bar-row\b/g)].length, 3, "English start page must render 3 bar rows");
-	for (const label of ["Schule und Kultur", "Innere Verwaltung", "Ohne Zuordnung"]) {
+	for (const label of ["Schule und Kultur", "Innere Verwaltung"]) {
 		assert.match(
 			enIndex,
 			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${label}<\\/a>`),
 			`English start page must mark "${label}" with lang="de"`,
 		);
 	}
+	assert.match(
+		enIndex,
+		/<a\b[^>]*class="bar-link[^"]*"[^>]*>Not assigned<\/a>/,
+		'English start page must translate unassigned node to "Not assigned" without lang="de"',
+	);
+	assert.equal(enIndex.includes("Ohne Zuordnung"), false, 'English start page must not leak "Ohne Zuordnung"');
 	assert.match(
 		enIndex,
 		/data-overview-source[\s\S]*Budget plan 2025[\s\S]*Budget plan 2026/,

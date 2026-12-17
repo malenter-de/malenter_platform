@@ -5,6 +5,7 @@
 import BasisControl from "../components/BasisControl.astro";
 import CompareTable from "../components/CompareTable.svelte";
 import Explain from "../components/Explain.svelte";
+import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -16,6 +17,8 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentsRoute,
+	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
 	lensAlternates,
@@ -36,7 +39,14 @@ import {
 	resolveLensSwitchHref,
 	resolveYearContext,
 } from "../lib/budget.ts";
-import { isTaskTrackableKind, loadPlanSnapshots, prepareLeadCompare, preparePartsCompare } from "../lib/compare.ts";
+import {
+	hasTrendRowForYear,
+	isTaskTrackableKind,
+	loadPlanSnapshots,
+	prepareLeadCompare,
+	preparePartsCompare,
+} from "../lib/compare.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -47,7 +57,13 @@ import {
 } from "../lib/format.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
+import {
+	buildLensTrail,
+	buildTermNotes,
+	collectRoleGlossaryIds,
+	displayNodeLabel,
+	prepareLevelExplorer,
+} from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -108,7 +124,9 @@ const trailNodes = getTrail(index, currentNode.id);
 const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view);
 const parentStep = trailSteps[trailSteps.length - 2];
 
+const currentDisp = displayNodeLabel(currentNode, locale);
 const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : null;
+const parentDisp = parentNode ? displayNodeLabel(parentNode, locale) : null;
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
 const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
@@ -144,6 +162,11 @@ const explainProps = prepareExplainProps(
 );
 
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
+const trendBase = trendRoute(locale, isRoot ? undefined : currentNode.id);
+const trendHasYearRow =
+	hasTrendPage && isTaskTrackableKind(currentNode.kind)
+		? hasTrendRowForYear(budget, snapshots, currentNode.id, currentNode.kind, fiscalYear)
+		: false;
 const viewSwitchItems = hasTrendPage
 	? ([
 			{
@@ -152,7 +175,7 @@ const viewSwitchItems = hasTrendPage
 				isCurrent: true,
 			},
 			{
-				href: `${trendRoute(locale, isRoot ? undefined : currentNode.id)}#jahr-${fiscalYear}`,
+				href: trendHasYearRow ? `${trendBase}#jahr-${fiscalYear}` : trendBase,
 				label: t.compare.viewOverYears,
 				isCurrent: false,
 			},
@@ -163,10 +186,10 @@ const pageTitle = isRoot
 	? lens === "task"
 		? fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })
 		: `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
-	: `${currentNode.label} (${fiscalYear}, ${statusTag})`;
+	: `${currentDisp.label} (${fiscalYear}, ${statusTag})`;
 
 const description = fill(t.meta.lensDescription[mode], {
-	nodeName: isRoot ? t.nodeKinds.root : currentNode.label,
+	nodeName: isRoot ? t.nodeKinds.root : currentDisp.label,
 	year: fiscalYear,
 	municipality: plan.area.name,
 	lensName: t.lenses[lens].name,
@@ -197,12 +220,18 @@ const unitDetailHref =
 		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.view)
 		: null;
 
+const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
+const internalCharges = nodeExpenses !== null ? rawInternalCharges : null;
+
 const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
 if (lens === "task") {
 	heroTermIds.push("produktbereich-produktgruppe", "produkt");
 }
 if (isRoot || unitDetailHref) {
 	heroTermIds.push("teilplan", "produkt");
+}
+if (rawInternalCharges !== null || explainProps !== null) {
+	heroTermIds.push("interne-leistungsbeziehungen");
 }
 const heroTermNotes = buildTermNotes(heroTermIds, locale);
 
@@ -230,6 +259,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
+	alternateJsonHref={frozenApiUrl(
+		Astro.site,
+		plan.release.label,
+		`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
+	)}
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">
@@ -263,10 +297,10 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 							) : part.key === "year" ? (
 								fiscalYear
 							) : part.key === "nodeName" ? (
-								dataLang ? (
-									<span lang={dataLang}>{currentNode.label}</span>
+								currentDisp.labelLang ? (
+									<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
 								) : (
-									currentNode.label
+									currentDisp.label
 								)
 							) : null,
 						)}
@@ -327,18 +361,39 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						</div>
 					</dl>
 
+					{internalCharges && (
+						<InternalChargesNote
+							heading={t.lensView.internalChargesHeading}
+							chargedLabel={t.lensView.internalChargedLabel}
+							chargedAmount={
+								internalCharges.chargedInternally === null
+									? t.lensView.notReported
+									: formatEuroExact(internalCharges.chargedInternally, locale)
+							}
+							chargedOthersLabel={t.lensView.internalChargedToOthersLabel}
+							chargedOthersAmount={
+								internalCharges.chargedToOthers === null
+									? t.lensView.notReported
+									: formatEuroExact(internalCharges.chargedToOthers, locale)
+							}
+							sentence={t.lensView.internalChargesSentence}
+							glossaryHref={glossaryAnchor(locale, "interne-leistungsbeziehungen")}
+							glossaryLinkLabel={t.lensView.internalChargesGlossaryLink}
+						/>
+					)}
+
 					{(isRoot || nodeExpenses !== null) && (
 						<p class="share-sentence tnum">
 							{isRoot
 								? fill(lensCopy.shareRootSentence, { year: fiscalYear })
-								: parentNode && parentNode.kind !== "root"
+								: parentNode && parentDisp && parentNode.kind !== "root"
 									? tokenize(lensCopy.shareNestedSentence).map((part) =>
 											part.kind === "text" ? (
 												part.value
 											) : part.key === "nodeName" ? (
-												<strong lang={dataLang}>{currentNode.label}</strong>
+												<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
 											) : part.key === "parentName" ? (
-												<span lang={dataLang}>{parentNode.label}</span>
+												<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
 											) : part.key === "shareOfParent" ? (
 												<strong>{formatShare(shareOfParent, locale)}</strong>
 											) : part.key === "shareOfWhole" ? (
@@ -351,7 +406,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 											part.kind === "text" ? (
 												part.value
 											) : part.key === "nodeName" ? (
-												<strong lang={dataLang}>{currentNode.label}</strong>
+												<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
 											) : part.key === "shareOfWhole" ? (
 												<strong>{formatShare(shareOfWhole, locale)}</strong>
 											) : part.key === "year" ? (
@@ -420,6 +475,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
+				expensesBasisNote={internalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				compareJumpHref={partsCompare.hasComparable ? partsCompare.jumpHref : undefined}
 				compareJumpLabel={partsCompare.hasComparable ? partsCompare.jumpLabel : undefined}
 			/>
@@ -462,8 +518,24 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				extraNote={isRoot ? t.source.partialPlansNote : undefined}
+				heldBackNote={plan.document.held_back > 0
+					? fill(plan.document.held_back === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
+							count: plan.document.held_back,
+						})
+					: undefined}
+				heldBackHref={plan.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
+				heldBackLinkLabel={plan.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
 				apiLabel={t.source.apiLabel}
-				apiPath={`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`}
+				apiHref={frozenApiUrl(
+					Astro.site,
+					plan.release.label,
+					`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
+				)}
+				apiUrl={frozenApiUrl(
+					Astro.site,
+					plan.release.label,
+					`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
+				)}
 			/>
 		</div>
 	</section>

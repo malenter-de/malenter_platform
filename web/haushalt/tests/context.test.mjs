@@ -974,14 +974,21 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				`${locale}: Req 2 — <header> element count outside <details> must match between 25-year and 2-year fixtures`,
 			);
 
-			// Req 2: 25-year <details> groups links under one heading per decade; 2-year has no decade heading.
+			// Req 2 & L2: 25-year <details> groups links under one label per decade without placing <h1>-<h6> inside <header> before <main><h1>.
+			assert.doesNotMatch(header25, /<h[1-6]\b/i, `${locale}: L2 — <header> must contain no h1–h6 before <main> h1`);
 			const details25 = header25.match(/<details\b[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-			const headings25 = [...details25.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((m) => stripTags(m[1]));
+			const headings25 = [
+				...details25.matchAll(/<p\b[^>]*class="[^"]*\byear-decade-heading\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi),
+			].map((m) => stripTags(m[1]));
 			assert.deepEqual(headings25, expectedDecades, `${locale}: Req 2 — 25-year decade headings`);
 			assert.equal(parseAnchors(details25).length, 25, `${locale}: Req 2 — 25 links inside <details>`);
 
 			const details2 = header2.match(/<details\b[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-			assert.doesNotMatch(details2, /<h[1-6]\b/i, `${locale}: Req 2 — 2-year fixture must have no decade headings`);
+			assert.doesNotMatch(
+				details2,
+				/year-decade-heading/i,
+				`${locale}: Req 2 — 2-year fixture must have no decade headings`,
+			);
 			assert.equal(parseAnchors(details2).length, 2, `${locale}: Req 2 — 2 links inside <details>`);
 		}
 

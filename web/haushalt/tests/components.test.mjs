@@ -688,3 +688,402 @@ test("UnitColumnsChart marks only the active actual column with col-active-bg an
 	const bgMatches = [...body.matchAll(/class="col-active-bg\b/g)];
 	assert.equal(bgMatches.length, 1, "exactly one active column background rect");
 });
+
+test("Requirement 4: every ring segment (clickable and non-clickable) in LevelExplorer and BudgetRingList carries a <title> with label, amount and share, and the hole fits centre text at 320 px", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	const BudgetRingList = await loadSvelteComponent("BudgetRingList.svelte");
+
+	const segments = [
+		{
+			key: "0",
+			label: "Bildung und Kultur",
+			labelLang: "de",
+			isOther: false,
+			amountShort: "12,0 Mio. €",
+			amountExact: "12.000.000 €",
+			shareLabel: "60,0 %",
+			shareDirectLabel: "60 %",
+			share: 0.6,
+			value: 12_000_000,
+			colorSlot: "1",
+			href: "/2026/aufgabe/area-2/",
+		},
+		{
+			key: "other",
+			label: "Übrige",
+			isOther: true,
+			amountShort: "8,0 Mio. €",
+			amountExact: "8.000.000 €",
+			shareLabel: "40,0 %",
+			shareDirectLabel: "40 %",
+			share: 0.4,
+			value: 8_000_000,
+			colorSlot: "other",
+		},
+	];
+	const rows = segments.map((s) => ({
+		id: s.key,
+		label: s.label,
+		labelLang: s.labelLang,
+		amountShort: s.amountShort,
+		amountExact: s.amountExact,
+		shareLabel: s.shareLabel,
+		share: s.share,
+		colorSlot: s.colorSlot,
+		segmentKey: s.key,
+		href: s.href,
+	}));
+
+	const explorerRender = render(LevelExplorer, {
+		props: {
+			centreAmountShort: "€20.0 million",
+			centreAmountExact: "€20,000,000",
+			centreLabel: "Schulträgeraufgaben und Bildung",
+			centreLabelLang: "de",
+			sumSummaryPrefix: "Total:",
+			sumSummaryAmount: "€20.0 million",
+			sumSummaryDetail: "(exact €20,000,000)",
+			rows,
+			segments,
+			outerRing: {
+				slices: [
+					{ startAngle: 0, endAngle: Math.PI },
+					{ startAngle: Math.PI, endAngle: Math.PI * 2 },
+				],
+				highlight: { startAngle: 0, endAngle: Math.PI },
+				colorSlot: "1",
+				nodeName: "Schulträgeraufgaben",
+				nodeNameLang: "de",
+				shareNoteAfter: ": 50.0% of total budget",
+			},
+		},
+	});
+	const listRender = render(BudgetRingList, {
+		props: {
+			centreAmountShort: "20,0 Mio. €",
+			centreAmountExact: "20.000.000 €",
+			centreLabel: "Aufwendungen",
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "20,0 Mio. €",
+			sumSummaryDetail: "(genau 20.000.000 €)",
+			rows,
+			segments,
+		},
+	});
+
+	for (const [name, rendered] of [
+		["LevelExplorer", explorerRender],
+		["BudgetRingList", listRender],
+	]) {
+		// Clickable <a> segment AND non-clickable <g> segment both carry <title> with label, exact amount and share.
+		const aTitle = rendered.body.match(
+			/<a\b[^>]*data-ring-segment="0"[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/a>/i,
+		);
+		assert.ok(aTitle, `${name}: clickable segment <a> must contain <title>`);
+		assert.ok(
+			aTitle[1].includes("Bildung und Kultur") && aTitle[1].includes("12.000.000 €") && aTitle[1].includes("60,0 %"),
+			`${name}: clickable <title> must name label, amount and share (got "${aTitle[1]}")`,
+		);
+		const gTitle = rendered.body.match(
+			/<g\b[^>]*data-ring-segment="other"[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/i,
+		);
+		assert.ok(gTitle, `${name}: non-clickable segment <g> must contain <title>`);
+		assert.ok(
+			gTitle[1].includes("Übrige") && gTitle[1].includes("8.000.000 €") && gTitle[1].includes("40,0 %"),
+			`${name}: non-clickable <title> must name label, amount and share (got "${gTitle[1]}")`,
+		);
+
+		// Hole & container query geometry: container-type: inline-size, cqi fluid sizes, inner hole >= 48% of viewBox.
+		assert.match(rendered.body, /viewBox="0 0 400 400"/, `${name}: viewBox must be 400x400`);
+		const css = rendered.head;
+		assert.match(
+			css,
+			/container-type\s*:\s*inline-size/i,
+			`${name}: .ring-box must declare container-type: inline-size`,
+		);
+		assert.match(css, /clamp\([^)]*cqi/i, `${name}: centre text must scale in container-relative cqi units`);
+		assert.match(css, /overflow-wrap\s*:\s*(?:anywhere|break-word)/i, `${name}: centre text must wrap cleanly`);
+	}
+	assert.match(explorerRender.body, /ring-box-outer/, "LevelExplorer with outerRing must apply .ring-box-outer");
+});
+
+test("Review 1 L1: ring centre box corners stay geometrically inscribed inside the inner hole", async () => {
+	function parseInsetHalfAxes(cssText, selectorPattern) {
+		const m = cssText.match(selectorPattern);
+		assert.ok(m, `Missing CSS rule matching ${selectorPattern}`);
+		const parts = m[1]
+			.trim()
+			.split(/\s+/)
+			.map((tok) => {
+				const pct = tok.match(/^(\d+(?:\.\d+)?)%$/);
+				assert.ok(pct, `Expected percentage inset value, got "${tok}"`);
+				return Number(pct[1]);
+			});
+		const vPct = parts[0];
+		const hPct = parts.length === 1 ? parts[0] : parts[1];
+		return {
+			halfH: (100 - 2 * vPct) / 200,
+			halfW: (100 - 2 * hPct) / 200,
+		};
+	}
+
+	const listSrc = await readFile(path.join(pkgRoot, "src/components/BudgetRingList.svelte"), "utf8");
+	const listSize = Number(listSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
+	const listInnerR = Number(listSrc.match(/\.innerRadius\((\d+)\)/)?.[1]);
+	assert.ok(listSize > 0 && listInnerR > 0, "BudgetRingList must declare numeric RING_SIZE and innerRadius");
+	const listBox = parseInsetHalfAxes(listSrc, /\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
+	const listCornerR = Math.hypot(listBox.halfW, listBox.halfH);
+	assert.ok(
+		listCornerR <= listInnerR / listSize,
+		`BudgetRingList .ring-centre corner radius (${listCornerR.toFixed(4)}) exceeds inner hole radius (${(listInnerR / listSize).toFixed(4)})`,
+	);
+
+	const expSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
+	const expSize = Number(expSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
+	const expRMatch = expSrc.match(/innerRadius\s*=\s*\$derived\(\s*outerRing\s*\?\s*(\d+)\s*:\s*(\d+)\s*\)/);
+	assert.ok(expSize > 0 && expRMatch, "LevelExplorer must declare RING_SIZE and single/outer innerRadius");
+	const outerModeR = Number(expRMatch[1]);
+	const singleModeR = Number(expRMatch[2]);
+
+	const singleBox = parseInsetHalfAxes(expSrc, /(?:^|\n)\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
+	const singleCornerR = Math.hypot(singleBox.halfW, singleBox.halfH);
+	assert.ok(
+		singleCornerR <= singleModeR / expSize,
+		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(4)}) exceeds inner hole radius (${(singleModeR / expSize).toFixed(4)})`,
+	);
+
+	const outerBox = parseInsetHalfAxes(expSrc, /\.ring-box-outer\s+\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
+	const outerCornerR = Math.hypot(outerBox.halfW, outerBox.halfH);
+	assert.ok(
+		outerCornerR <= outerModeR / expSize,
+		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(4)}) exceeds inner hole radius (${(outerModeR / expSize).toFixed(4)})`,
+	);
+});
+
+test("Review 2 L2: every outer-ring slice (.ring-rest and .ring-hl) in LevelExplorer carries a <title>", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	const rendered = render(LevelExplorer, {
+		props: {
+			centreAmountShort: "5,0 Mio. €",
+			centreAmountExact: "5.000.000 €",
+			centreLabel: "Steuerung",
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "5,0 Mio. €",
+			sumSummaryDetail: "(genau 5.000.000 €)",
+			rows: [
+				{
+					id: "u1",
+					label: "Verwaltung",
+					amountShort: "5,0 Mio. €",
+					amountExact: "5.000.000 €",
+					shareLabel: "100,0 %",
+					share: 1,
+					colorSlot: "1",
+					segmentKey: "0",
+				},
+			],
+			segments: [
+				{
+					key: "0",
+					label: "Verwaltung",
+					isOther: false,
+					amountShort: "5,0 Mio. €",
+					amountExact: "5.000.000 €",
+					shareLabel: "100,0 %",
+					shareDirectLabel: "100 %",
+					share: 1,
+					value: 5_000_000,
+					colorSlot: "1",
+				},
+			],
+			outerRing: {
+				slices: [
+					{
+						startAngle: 0,
+						endAngle: Math.PI,
+						title: "Innere Verwaltung: 10.000.000 € (50,0 %)",
+						titleLang: "de",
+					},
+					{
+						startAngle: Math.PI,
+						endAngle: Math.PI * 2,
+						title: "Schule und Kultur: 10.000.000 € (50,0 %)",
+						titleLang: "de",
+					},
+				],
+				highlight: {
+					startAngle: 0,
+					endAngle: Math.PI / 2,
+					title: "Steuerung: 5.000.000 € (25,0 %)",
+					titleLang: "de",
+				},
+				colorSlot: "1",
+				nodeName: "Steuerung",
+				nodeNameLang: "de",
+				shareNoteAfter: ": 25,0 % des Gesamthaushalts",
+			},
+		},
+	});
+
+	const outerRestPaths = [...rendered.body.matchAll(/<path\b[^>]*class="ring-rest\b/gi)];
+	const outerHlPaths = [...rendered.body.matchAll(/<path\b[^>]*class="ring-hl\b/gi)];
+	assert.equal(outerRestPaths.length, 2, "expected 2 .ring-rest paths");
+	assert.equal(outerHlPaths.length, 1, "expected 1 .ring-hl path");
+
+	const outerTitles = [
+		...rendered.body.matchAll(
+			/<g\b[^>]*class="ring-(?:rest|hl)-slice\b[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/gi,
+		),
+	].map((m) => m[1].trim());
+	assert.equal(
+		outerTitles.length,
+		outerRestPaths.length + outerHlPaths.length,
+		`Review 2 L2: every outer-ring slice and highlight must carry a <title> (got ${outerTitles.length} titles for ${outerRestPaths.length + outerHlPaths.length} paths)`,
+	);
+	assert.ok(
+		outerTitles.some((t) => t.includes("Innere Verwaltung") && t.includes("10.000.000 €") && t.includes("50,0 %")),
+		"Review 2 L2: outer rest title must carry name, exact amount and share",
+	);
+	assert.ok(
+		outerTitles.some((t) => t.includes("Steuerung") && t.includes("5.000.000 €") && t.includes("25,0 %")),
+		"Review 2 L2: outer highlight title must carry name, exact amount and share",
+	);
+});
+
+test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item and PDF page columns, and marks breakdown === false", async () => {
+	const BudgetTable = await loadSvelteComponent("BudgetTable.svelte");
+	const { body } = render(BudgetTable, {
+		props: {
+			id: "tbl-f8",
+			captionTitle: "Teilergebnisplan (Teil 2, aufgeschlüsselt)",
+			captionExplainer: "Ergebnisplan",
+			captionMeta: "PDF-Seiten 25–26 · Beträge in Euro",
+			rowHeader: "Zeile",
+			itemHeader: "Konto/Position",
+			groupsHeader: "Kontengruppe",
+			labelHeader: "Bezeichnung",
+			pageHeader: "PDF-Seite",
+			showPageColumn: true,
+			notSummedLabel: "nicht summiert",
+			columns: [{ yearLabel: "2026", roleLabel: "Ansatz (geplant)", isActive: true }],
+			rows: [
+				{
+					row: 11,
+					item: null,
+					breakdown: null,
+					page: 25,
+					isTotal: false,
+					groups: ["50"],
+					label: "Personalaufwendungen",
+					amounts: ["1.000.000"],
+				},
+				{
+					row: 11,
+					item: "5011000",
+					breakdown: true,
+					page: 25,
+					isTotal: false,
+					groups: ["50"],
+					label: "Dienstbezüge",
+					amounts: ["800.000"],
+				},
+				{
+					row: 11,
+					item: "5099000",
+					breakdown: false,
+					page: 26,
+					isTotal: false,
+					groups: ["50"],
+					label: "davon nachrichtlich",
+					amounts: ["120.000"],
+				},
+			],
+			totalSrPrefix: "Summe",
+			checkVerdict: "Geprüft",
+			checkKind: "exact",
+			csvHref: "data:text/csv;charset=utf-8,a",
+			csvFileName: "t.csv",
+			csvLabel: "CSV",
+			csvMeta: "UTF-8",
+		},
+	});
+
+	assert.match(body, /<th[^>]*class="col-item\b[^"]*"[^>]*>Konto\/Position<\/th>/, "F8: separate item column header");
+	assert.match(body, /<th[^>]*class="col-page\b[^"]*"[^>]*>PDF-Seite<\/th>/, "F8: multi-page PDF-Seite column header");
+	// Row 11 must stay "11" in .cell-row even when item="5011000" is set!
+	const rowCells = [...body.matchAll(/<td[^>]*class="cell-row[^"]*"[^>]*>([^<]+)<\/td>/g)].map((m) => m[1].trim());
+	assert.deepEqual(
+		rowCells,
+		["11", "11", "11"],
+		"F8: .cell-row must keep row numbers instead of overwriting with item",
+	);
+	const itemCells = [...body.matchAll(/<td[^>]*class="cell-item[^"]*"[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+	assert.deepEqual(itemCells, ["", "5011000", "5099000"], "F8: .cell-item holds account/item numbers");
+	const pageCells = [...body.matchAll(/<td[^>]*class="cell-page[^"]*"[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+	assert.deepEqual(pageCells, ["25", "25", "26"], "F8: .cell-page holds row PDF page numbers");
+	// Non-breakdown row carries class + visible "(nicht summiert)" tag; breakdown=true row does not.
+	assert.match(body, /is-non-breakdown/, "F8: breakdown === false row carries is-non-breakdown class");
+	const nonBreakdownTags = [...body.matchAll(/data-non-breakdown-tag[^>]*>([^<]+)<\/span>/g)].map((m) => m[1].trim());
+	assert.deepEqual(nonBreakdownTags, ["(nicht summiert)"], "F8: only breakdown === false row carries not-summed tag");
+});
+
+test("F13: UnitColumnsChart renders distinct legend swatches for actual, previous_plan, plan and planning", async () => {
+	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
+	const { body } = render(UnitColumnsChart, {
+		props: {
+			idPrefix: "test-f13",
+			captionHeading: "Income and expenses by column",
+			captionLegend: "Legend",
+			altSentence: "Alt",
+			incomeLegend: "Income",
+			expensesLegend: "Expenses",
+			actualLegend: "Actual result (solid column)",
+			previousPlanLegend: "Previous plan, planned (outlined)",
+			plannedLegend: "Estimate, planned (hatched)",
+			planningLegend: "Financial planning, planned (dashed)",
+			columns: [
+				{
+					fiscalYear: 2024,
+					role: "actual",
+					roleLabel: "Actual",
+					income: 100,
+					expenses: 120,
+					incomeShort: "€100",
+					expensesShort: "€120",
+				},
+				{
+					fiscalYear: 2025,
+					role: "previous_plan",
+					roleLabel: "Prev",
+					income: 110,
+					expenses: 130,
+					incomeShort: "€110",
+					expensesShort: "€130",
+				},
+				{
+					fiscalYear: 2026,
+					role: "plan",
+					roleLabel: "Plan",
+					income: 120,
+					expenses: 140,
+					incomeShort: "€120",
+					expensesShort: "€140",
+				},
+				{
+					fiscalYear: 2027,
+					role: "planning",
+					roleLabel: "Planning",
+					income: 130,
+					expenses: 150,
+					incomeShort: "€130",
+					expensesShort: "€150",
+				},
+			],
+		},
+	});
+	assert.match(body, /leg-actual/, "F13: actual swatch");
+	assert.match(body, /leg-prev/, "F13: previous_plan swatch");
+	assert.match(body, /leg-planned/, "F13: plan swatch");
+	assert.match(body, /leg-planning/, "F13: planning swatch");
+	assert.ok(body.includes("Previous plan, planned (outlined)"), "F13: previous_plan legend label");
+});

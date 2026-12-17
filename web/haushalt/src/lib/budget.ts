@@ -184,16 +184,26 @@ export function getColumnFigureIndex(figures: readonly ResultFigures[], col: Col
 	return figures.findIndex((entry) => entry.fiscal_year === col.fiscalYear && entry.role === col.role);
 }
 
-/** Return a node's expenses in whole euros for a specific column (0 if absent). */
-export function getColumnExpenses(node: Node, col: ColumnRef): number {
-	return getColumnFigure(node.figures, col)?.expenses ?? 0;
+/** Return a node's expenses in whole euros for a specific column, or null if absent/unreported. */
+export function getColumnExpensesOrNull(node: Node, col: ColumnRef): number | null {
+	return getColumnFigure(node.figures, col)?.expenses ?? null;
 }
 
-/** Sort sibling nodes by the given column's expenses descending, then German label order. */
+/** Return a node's expenses in whole euros for a specific column (0 if absent). */
+export function getColumnExpenses(node: Node, col: ColumnRef): number {
+	return getColumnExpensesOrNull(node, col) ?? 0;
+}
+
+/** Sort sibling nodes by the given column's expenses descending (unreported last), then German label order. */
 export function sortChildrenByExpenses(children: readonly Node[], col: ColumnRef): Node[] {
-	return [...children].sort(
-		(a, b) => getColumnExpenses(b, col) - getColumnExpenses(a, col) || a.label.localeCompare(b.label, "de-DE"),
-	);
+	return [...children].sort((a, b) => {
+		const expA = getColumnExpensesOrNull(a, col);
+		const expB = getColumnExpensesOrNull(b, col);
+		if (expA === null && expB !== null) return 1;
+		if (expA !== null && expB === null) return -1;
+		if (expA !== null && expB !== null && expB !== expA) return expB - expA;
+		return a.label.localeCompare(b.label, "de-DE");
+	});
 }
 
 /** Whether a node has at least one child in the given lens tree. */
@@ -418,9 +428,10 @@ export function resolveUnitTarget(
 
 export interface RankedChildItem {
 	node: Node;
+	reported: boolean;
 	expenses: number;
 	share: number;
-	colorSlot: ChartSlot;
+	colorSlot: ChartSlot | undefined;
 	segmentKey: string;
 	href: string | undefined;
 }
@@ -445,43 +456,48 @@ export interface GroupedLevel {
 function sumNodeFigures(nodes: readonly Node[]): ResultFigures[] {
 	const template = nodes.find((n) => n.figures.length > 0)?.figures;
 	if (!template) return [];
-	return template.map((col, idx) => {
+	return template.map((col) => {
+		const ref: ColumnRef = { fiscalYear: col.fiscal_year, role: col.role };
 		let income = 0;
 		let expenses = 0;
 		let result = 0;
-		let hasIncome = false;
-		let hasExpenses = false;
-		let hasResult = false;
+		let allIncome = true;
+		let allExpenses = true;
+		let allResult = true;
 		for (const node of nodes) {
-			const fig = node.figures[idx];
-			if (!fig) continue;
-			if (fig.income !== null) {
+			const fig = getColumnFigure(node.figures, ref);
+			if (!fig || fig.income === null) {
+				allIncome = false;
+			} else {
 				income += fig.income;
-				hasIncome = true;
 			}
-			if (fig.expenses !== null) {
+			if (!fig || fig.expenses === null) {
+				allExpenses = false;
+			} else {
 				expenses += fig.expenses;
-				hasExpenses = true;
 			}
-			if (fig.result !== null) {
+			if (!fig || fig.result === null) {
+				allResult = false;
+			} else {
 				result += fig.result;
-				hasResult = true;
 			}
 		}
 		return {
 			fiscal_year: col.fiscal_year,
 			role: col.role,
-			income: hasIncome ? income : null,
-			expenses: hasExpenses ? expenses : null,
-			result: hasResult ? result : null,
+			income: allIncome ? income : null,
+			expenses: allExpenses ? expenses : null,
+			result: allResult ? result : null,
 		};
 	});
 }
 
 /**
  * Rank children by the view column's expenses descending, assign chart colour
- * slots (--arbo-chart-1..7, and --arbo-chart-other for rows past 7), and combine
- * any children past the 7th into a single "other" segment while keeping every row.
+ * slots (--arbo-chart-1..7, and --arbo-chart-other for reported rows past 7),
+ * and combine reported children past the 7th into a single "other" segment
+ * while keeping every row. Children without reported expenses stay in `rows`
+ * without a ring segment or colour slot.
  */
 export function groupLevelChildren(
 	children: readonly Node[],
@@ -495,18 +511,36 @@ export function groupLevelChildren(
 	levelTotalExpenses?: number,
 ): GroupedLevel {
 	const sorted = sortChildrenByExpenses(children, col);
-	const childrenSum = sorted.reduce((sum, node) => sum + Math.max(0, getColumnExpenses(node, col)), 0);
+	const reportedNodes = sorted.filter((node) => getColumnExpensesOrNull(node, col) !== null);
+	const childrenSum = reportedNodes.reduce((sum, node) => sum + Math.max(0, getColumnExpenses(node, col)), 0);
 	const totalExpenses = levelTotalExpenses ?? childrenSum;
-	const overflow = sorted.length > MAX_INDIVIDUAL_SEGMENTS;
+	const overflow = reportedNodes.length > MAX_INDIVIDUAL_SEGMENTS;
 
-	const rows: RankedChildItem[] = sorted.map((node, i) => {
-		const expenses = getColumnExpenses(node, col);
-		const share = totalExpenses > 0 ? Math.max(0, expenses) / totalExpenses : 0;
-		const inOther = overflow && i >= MAX_INDIVIDUAL_SEGMENTS;
-		const colorSlot: ChartSlot = inOther ? "other" : CHART_SLOTS[i];
-		const segmentKey = inOther ? "other" : String(i);
+	let reportedIndex = 0;
+	const rows: RankedChildItem[] = sorted.map((node) => {
+		const rawExpenses = getColumnExpensesOrNull(node, col);
+		const reported = rawExpenses !== null;
+		const expenses = rawExpenses ?? 0;
+		const share = reported && totalExpenses > 0 ? Math.max(0, expenses) / totalExpenses : 0;
+		if (!reported) {
+			return {
+				node,
+				reported: false,
+				expenses: 0,
+				share: 0,
+				colorSlot: undefined,
+				segmentKey: "unreported",
+				href: getChildTargetHref(node, index, locale, fiscalYear, lens, view),
+			};
+		}
+		const idx = reportedIndex;
+		reportedIndex += 1;
+		const inOther = overflow && idx >= MAX_INDIVIDUAL_SEGMENTS;
+		const colorSlot: ChartSlot = inOther ? "other" : CHART_SLOTS[idx];
+		const segmentKey = inOther ? "other" : String(idx);
 		return {
 			node,
+			reported: true,
 			expenses,
 			share,
 			colorSlot,
@@ -515,24 +549,25 @@ export function groupLevelChildren(
 		};
 	});
 
+	const reportedRows = rows.filter((r) => r.reported);
 	const segments: ChartSegmentData[] = [];
-	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : sorted.length;
+	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : reportedRows.length;
 	for (let i = 0; i < headCount; i++) {
-		const row = rows[i];
+		const row = reportedRows[i];
 		segments.push({
 			key: String(i),
 			label: row.node.label,
 			isOther: false,
 			expenses: row.expenses,
 			share: row.share,
-			colorSlot: row.colorSlot,
+			colorSlot: row.colorSlot ?? "other",
 			href: row.href,
 			figures: row.node.figures,
 		});
 	}
 
 	if (overflow) {
-		const tailNodes = sorted.slice(MAX_INDIVIDUAL_SEGMENTS);
+		const tailNodes = reportedNodes.slice(MAX_INDIVIDUAL_SEGMENTS);
 		const tailExpenses = tailNodes.reduce((sum, node) => sum + Math.max(0, getColumnExpenses(node, col)), 0);
 		segments.push({
 			key: "other",
@@ -552,6 +587,11 @@ export function groupLevelChildren(
 export interface OuterRingArc {
 	startAngle: number;
 	endAngle: number;
+	node?: Node;
+	isOther?: boolean;
+	otherCount?: number;
+	expenses: number;
+	share: number;
 }
 
 export interface OuterRingContext {
@@ -592,10 +632,11 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	for (let i = 0; i < headCount; i++) {
 		const child = topChildren[i];
 		const exp = Math.max(0, getColumnExpenses(child, col));
-		const span = (exp / rootExpenses) * TAU;
+		const share = exp / rootExpenses;
+		const span = share * TAU;
 		const start = cursor;
 		const end = cursor + span;
-		slices.push({ startAngle: start, endAngle: end });
+		slices.push({ startAngle: start, endAngle: end, node: child, expenses: exp, share });
 		sliceBounds.set(child.id, { start, end, slot: CHART_SLOTS[i] });
 		cursor = end;
 	}
@@ -603,14 +644,23 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	if (overflow) {
 		const tailStart = cursor;
 		let tailCursor = tailStart;
+		let tailExpenses = 0;
 		for (let i = MAX_INDIVIDUAL_SEGMENTS; i < topChildren.length; i++) {
 			const child = topChildren[i];
 			const exp = Math.max(0, getColumnExpenses(child, col));
+			tailExpenses += exp;
 			const span = (exp / rootExpenses) * TAU;
 			sliceBounds.set(child.id, { start: tailCursor, end: tailCursor + span, slot: "other" });
 			tailCursor += span;
 		}
-		slices.push({ startAngle: tailStart, endAngle: Math.min(TAU, tailCursor) });
+		slices.push({
+			startAngle: tailStart,
+			endAngle: Math.min(TAU, tailCursor),
+			isOther: true,
+			otherCount: topChildren.length - MAX_INDIVIDUAL_SEGMENTS,
+			expenses: tailExpenses,
+			share: tailExpenses / rootExpenses,
+		});
 	}
 
 	const topAncestor = trail[1];
@@ -641,11 +691,19 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	}
 
 	const current = trail[trail.length - 1];
-	const shareOfWhole = Math.max(0, getColumnExpenses(current, col)) / rootExpenses;
+	const currentExpenses = getColumnExpensesOrNull(current, col);
+	if (currentExpenses === null) return null;
+	const shareOfWhole = Math.max(0, currentExpenses) / rootExpenses;
 
 	return {
 		slices,
-		highlight: { startAngle: hlStart, endAngle: hlEnd },
+		highlight: {
+			startAngle: hlStart,
+			endAngle: hlEnd,
+			node: current,
+			expenses: Math.max(0, currentExpenses),
+			share: shareOfWhole,
+		},
 		colorSlot: topInfo.slot,
 		shareOfWhole,
 	};
@@ -688,7 +746,7 @@ export function serializeTableCsv(table: Table, headers: CsvHeaders): string {
 		return cells.map(escapeCsvCell).join(",");
 	});
 
-	return `${[headerRow, ...dataRows].join("\n")}\n`;
+	return `\uFEFF${[headerRow, ...dataRows].join("\n")}\n`;
 }
 
 export interface OverviewYearsCsvHeaders {
@@ -735,7 +793,7 @@ export function serializeOverviewYearsCsv(
 			.join(","),
 	);
 
-	return `${[headerRow, ...dataRows].join("\n")}\n`;
+	return `\uFEFF${[headerRow, ...dataRows].join("\n")}\n`;
 }
 
 export const SPARK_W = 96;

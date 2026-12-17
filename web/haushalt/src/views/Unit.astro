@@ -5,6 +5,7 @@
 import BasisControl from "../components/BasisControl.astro";
 import BudgetTable from "../components/BudgetTable.svelte";
 import Explain from "../components/Explain.svelte";
+import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -14,6 +15,8 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentsRoute,
+	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
 	routes,
@@ -35,6 +38,7 @@ import {
 	serializeTableCsv,
 } from "../lib/budget.ts";
 import { loadPlanSnapshots, prepareLeadCompare } from "../lib/compare.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -51,6 +55,7 @@ import {
 	buildTermNotes,
 	buildUnitTrail,
 	collectRoleGlossaryIds,
+	displayNodeLabel,
 	formatPages,
 } from "../lib/view-helpers.ts";
 
@@ -183,6 +188,7 @@ const preparedTables = detail.tables.map((table) => {
 	// The caption names the unit once, so the cells hold figures only.
 	const captionMeta = `${pagesText} · ${t.unitView.tableAmountsUnit}`;
 	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
+	const glossaryTerm = t.pages.glossary.terms.find((entry) => entry.id === glossaryId)?.term ?? statementName;
 
 	return {
 		id: `table-${table.statement}-${table.part}`,
@@ -190,6 +196,8 @@ const preparedTables = detail.tables.map((table) => {
 		captionExplainer: t.statementExplainers[table.statement],
 		captionMeta,
 		glossaryHref: glossaryAnchor(locale, glossaryId),
+		glossaryLinkLabel: fill(t.ui.glossaryTermLink, { term: glossaryTerm }),
+		csvLabel: fill(t.unitView.csvLabelTable, { caption: captionTitle }),
 		columns: table.columns.map((col) => ({
 			roleLabel: t.rolesHead[col.role],
 			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
@@ -198,12 +206,15 @@ const preparedTables = detail.tables.map((table) => {
 		rows: table.lines.map((line) => ({
 			row: line.row,
 			item: line.item,
+			breakdown: line.breakdown,
+			page: line.page,
 			isTotal: line.total,
 			groups: line.groups,
 			label: line.label,
 			labelLang: dataLang,
 			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 		})),
+		showPageColumn: new Set(table.pages).size > 1,
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
 		csvHref: tableCsvDataHref(serializeTableCsv(table, buildCsvHeaders(table, locale))),
@@ -213,6 +224,17 @@ const preparedTables = detail.tables.map((table) => {
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages);
 const unitPagesText = formatPages(allPages, locale);
+const firstUnitPage = allPages.length > 0 ? Math.min(...allPages) : null;
+const unitOfficialUrl =
+	firstUnitPage !== null
+		? `${detail.document.official_url.split("#")[0]}#page=${firstUnitPage}`
+		: detail.document.official_url;
+
+const rawInternalCharges = extractInternalCharges(unitNode, ctx.column);
+const internalCharges = activeExpenses !== null ? rawInternalCharges : null;
+const hasInternalTableLine = detail.tables.some((tbl) =>
+	tbl.lines.some((line) => /interne[n]?\s+leistungsbeziehungen/i.test(line.label)),
+);
 
 const unitHeroTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -224,6 +246,9 @@ const unitHeroTermIds: GlossaryTermId[] = [
 ];
 if (!detail.tables.some((tbl) => tbl.statement === "result")) {
 	unitHeroTermIds.push("ergebnisplan");
+}
+if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine) {
+	unitHeroTermIds.push("interne-leistungsbeziehungen");
 }
 const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
 const hasTableActualColumn = detail.tables.some((tbl) => tbl.columns.some((col) => col.role === "actual"));
@@ -258,6 +283,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	municipality={detail.area.name}
 	release={detail.release}
 	bleed={true}
+	alternateJsonHref={frozenApiUrl(
+		Astro.site,
+		detail.release.label,
+		`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
+	)}
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">
@@ -363,6 +393,27 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						</div>
 					</dl>
 
+					{internalCharges && (
+						<InternalChargesNote
+							heading={t.lensView.internalChargesHeading}
+							chargedLabel={t.lensView.internalChargedLabel}
+							chargedAmount={
+								internalCharges.chargedInternally === null
+									? t.lensView.notReported
+									: formatEuroExact(internalCharges.chargedInternally, locale)
+							}
+							chargedOthersLabel={t.lensView.internalChargedToOthersLabel}
+							chargedOthersAmount={
+								internalCharges.chargedToOthers === null
+									? t.lensView.notReported
+									: formatEuroExact(internalCharges.chargedToOthers, locale)
+							}
+							sentence={t.lensView.internalChargesSentence}
+							glossaryHref={glossaryAnchor(locale, "interne-leistungsbeziehungen")}
+							glossaryLinkLabel={t.lensView.internalChargesGlossaryLink}
+						/>
+					)}
+
 					{rootExpenses > 0 && activeExpenses !== null && (
 						<p class="share-sentence tnum">
 							{parentNode && parentNode.kind !== "root"
@@ -372,7 +423,9 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 										) : part.key === "unitName" ? (
 											<strong lang={dataLang}>{detail.unit.name}</strong>
 										) : part.key === "parentName" ? (
-											<span lang={dataLang}>{parentNode.label}</span>
+											<span lang={displayNodeLabel(parentNode, locale).labelLang}>
+												{displayNodeLabel(parentNode, locale).label}
+											</span>
 										) : part.key === "shareOfParent" ? (
 											<strong>{formatShare(shareOfParent, locale)}</strong>
 										) : part.key === "shareOfWhole" ? (
@@ -421,6 +474,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					incomeLegend={t.unitView.chartIncomeLegend}
 					expensesLegend={t.unitView.chartExpensesLegend}
 					actualLegend={t.unitView.chartActualLegend}
+					previousPlanLegend={t.unitView.chartPreviousPlanLegend}
 					plannedLegend={t.unitView.chartPlannedLegend}
 					planningLegend={t.unitView.chartPlanningLegend}
 					columns={chartColumns}
@@ -465,8 +519,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				</div>
 				<ul class="child-units">
 					{detail.children.map((child) => {
-						const childNode = primaryIndex?.unitNodeBySlug.get(child.slug);
-						const childExp = childNode ? getColumnExpenses(childNode, ctx.column) : null;
+						const childNode =
+							primaryIndex?.unitNodeBySlug.get(child.slug) ??
+							taskIndex?.unitNodeBySlug.get(child.slug) ??
+							deptIndex?.unitNodeBySlug.get(child.slug);
+						const childExp = childNode ? (getColumnFigure(childNode.figures, ctx.column)?.expenses ?? null) : null;
 						return (
 							<li class="child-unit-item arbo-surface">
 								<a href={unitRoute(locale, fiscalYear, child.slug, ctx.view)} lang={dataLang}>
@@ -477,11 +534,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 									{child.key && ` · ${child.key}`}
 									{child.code && ` · ${child.code}`}
 								</span>
-								{childExp !== null && (
+								{childExp !== null ? (
 									<span class="child-amt tnum" title={formatEuroExact(childExp, locale)}>
 										<span aria-hidden="true">{formatEuroShort(childExp, locale)}</span>
 										<span class="sr-only">{formatEuroExact(childExp, locale)}</span>
 									</span>
+								) : (
+									<span class="child-amt child-amt-missing">{t.lensView.notReported}</span>
 								)}
 							</li>
 						);
@@ -499,6 +558,19 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			</div>
 
 			<div class="tables-col">
+				{preparedTables.length > 0 && (
+					<nav class="table-jump-nav" aria-label={t.unitView.tableJumpNav} data-table-jump-nav>
+						<ul class="table-jump-list">
+							{preparedTables.map((tbl) => (
+								<li>
+									<a class="table-jump-link" href={`#${tbl.id}`}>
+										{tbl.captionTitle}
+									</a>
+								</li>
+							))}
+						</ul>
+					</nav>
+				)}
 				{preparedTables.map((tbl) => (
 					<BudgetTable
 						id={tbl.id}
@@ -506,10 +578,14 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						captionExplainer={tbl.captionExplainer}
 						captionMeta={tbl.captionMeta}
 						glossaryHref={tbl.glossaryHref}
-						glossaryLinkLabel={t.ui.glossaryLink}
+						glossaryLinkLabel={tbl.glossaryLinkLabel}
 						rowHeader={t.unitView.tableRowHeader}
+						itemHeader={t.unitView.tableItemHeader}
 						groupsHeader={t.unitView.tableGroupsHeader}
 						labelHeader={t.unitView.tableLabelHeader}
+						pageHeader={t.unitView.tablePageHeader}
+						showPageColumn={tbl.showPageColumn}
+						notSummedLabel={t.unitView.tableNotSummedTag}
 						columns={tbl.columns}
 						rows={tbl.rows}
 						totalSrPrefix={t.unitView.tableTotalSrPrefix}
@@ -517,7 +593,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						checkKind={tbl.checkKind}
 						csvHref={tbl.csvHref}
 						csvFileName={tbl.csvFileName}
-						csvLabel={t.unitView.csvLabel}
+						csvLabel={tbl.csvLabel}
 						csvMeta={t.unitView.csvMeta}
 					/>
 				))}
@@ -531,14 +607,30 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					pagesText={unitPagesText}
 					columnText={sourceColumnText}
 					actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
-					officialUrl={detail.document.official_url}
+					officialUrl={unitOfficialUrl}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					extraNote={!ctx.isActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined}
+					heldBackNote={detail.document.held_back > 0
+						? fill(detail.document.held_back === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
+								count: detail.document.held_back,
+							})
+						: undefined}
+					heldBackHref={detail.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
+					heldBackLinkLabel={detail.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
-					apiPath={`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`}
+					apiHref={frozenApiUrl(
+						Astro.site,
+						detail.release.label,
+						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
+					)}
+					apiUrl={frozenApiUrl(
+						Astro.site,
+						detail.release.label,
+						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
+					)}
 				/>
 			</div>
 		</div>
@@ -673,6 +765,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	color: var(--ink);
 }
 
+.child-amt-missing {
+	font-weight: 500;
+	font-style: italic;
+	color: var(--muted);
+}
+
 .unit-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -703,6 +801,26 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	display: grid;
 	gap: 2.5rem;
 	min-width: 0;
+}
+
+.table-jump-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem 0.9rem;
+}
+
+.table-jump-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.9rem;
+	font-weight: 560;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
 }
 
 /* A phone: each figure is one short row, label left and amount right,

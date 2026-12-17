@@ -2,7 +2,7 @@
 // within one build (same HAUSHALT_API_DIR) and isolates separate API dirs.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -66,6 +66,48 @@ test("L4: buildLensContext and buildUnitContext reuse parsed plan indices across
 			() => buildLensContext(ARS, budget, ctx2024, "task", area2, getTrail(task2026, "area-2"), "de"),
 			/Failed to read frozen API answer/,
 		);
+	} finally {
+		if (prevEnv === undefined) {
+			delete process.env.HAUSHALT_API_DIR;
+		} else {
+			process.env.HAUSHALT_API_DIR = prevEnv;
+		}
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("L4 (invalidation): rewriting a lens file in the same API dir invalidates PlanCache on the next call", async () => {
+	const tmpBase = await mkdtemp(path.join(os.tmpdir(), "haushalt-plan-cache-inv-"));
+	const apiDir = path.join(tmpBase, "api");
+	const prevEnv = process.env.HAUSHALT_API_DIR;
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		process.env.HAUSHALT_API_DIR = apiDir;
+
+		const budget = await getBudget(ARS);
+		const ctx2024 = resolveYearContext(budget, 2024, "default");
+		const task2026 = indexLensTree(await getLens(ARS, 2026, "task"));
+		const area2 = task2026.byId.get("area-2");
+		assert.ok(area2);
+
+		const before = await buildLensContext(ARS, budget, ctx2024, "task", area2, getTrail(task2026, "area-2"), "de");
+		assert.equal(before.basisControl.kind, "switch");
+		assert.equal(before.planHeader.nextNeighbor?.isFallback, false);
+
+		// Rewrite 2025's task.json in-place removing area-2 and bumping mtime by 2 seconds.
+		const task2025Path = path.join(apiDir, `v1/budget/${ARS}/plans/2025/lenses/task.json`);
+		const task2025Json = JSON.parse(await readFile(task2025Path, "utf8"));
+		task2025Json.nodes = task2025Json.nodes.filter(
+			(n) => n.id !== "area-2" && n.parent !== "area-2" && n.parent !== "group-2-1",
+		);
+		await writeFile(task2025Path, JSON.stringify(task2025Json, null, 2));
+		const future = new Date(Date.now() + 2000);
+		await utimes(task2025Path, future, future);
+
+		const after = await buildLensContext(ARS, budget, ctx2024, "task", area2, getTrail(task2026, "area-2"), "de");
+		assert.equal(after.basisControl.kind, "note", "rewritten lens file must invalidate cached plan index");
+		assert.equal(after.planHeader.nextNeighbor?.isFallback, true);
 	} finally {
 		if (prevEnv === undefined) {
 			delete process.env.HAUSHALT_API_DIR;

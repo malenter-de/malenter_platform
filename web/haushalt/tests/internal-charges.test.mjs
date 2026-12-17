@@ -1,0 +1,246 @@
+// Requirement 14: internal charges (`feeds === 26`) shown beside expenses on
+// level and unit pages whose `kinds` carry them, ring legend noting ordinary
+// expenses basis, glossary entry in both languages, and nothing shown on nodes
+// without `kinds` (or without `feeds === 26` rows).
+
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { extractInternalCharges } from "../src/lib/explain.ts";
+import { formatEuroExact } from "../src/lib/format.ts";
+
+const execFileAsync = promisify(execFile);
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(here, "..");
+const fixtureApiDir = path.join(here, "fixture", "api");
+const astroCache = path.join(pkgRoot, ".astro");
+
+function decodeEntities(str) {
+	return str
+		.replace(/&nbsp;|&#160;/gi, "\u00a0")
+		.replace(/&amp;/gi, "&")
+		.replace(/&lt;/gi, "<")
+		.replace(/&gt;/gi, ">")
+		.replace(/&quot;/gi, '"');
+}
+
+function normalizeSpaces(str) {
+	return decodeEntities(str).replace(/\s+/g, " ").trim();
+}
+
+describe("extractInternalCharges helper (Requirement 14)", () => {
+	const baseFigures = [{ fiscal_year: 2026, role: "plan", income: 1000, expenses: 2000, result: -900 }];
+
+	it("sums feeds 26 rows by sign -1 (charged internally) and sign 1 (charged to others)", () => {
+		const node = {
+			id: "n1",
+			parent: null,
+			kind: "unit",
+			label: "Test",
+			code: "1",
+			unit: null,
+			figures: baseFigures,
+			kinds: [
+				{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [2000] },
+				{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [150] },
+				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [50] },
+			],
+		};
+		assert.deepEqual(extractInternalCharges(node, { fiscalYear: 2026, role: "plan" }), {
+			chargedInternally: 50,
+			chargedToOthers: 150,
+		});
+	});
+
+	it("returns null when kinds are absent, lack feeds 26, or have only null feeds 26 amounts", () => {
+		const noKinds = {
+			id: "n0",
+			parent: null,
+			kind: "unit",
+			label: "No kinds",
+			code: null,
+			unit: null,
+			figures: baseFigures,
+		};
+		assert.equal(extractInternalCharges(noKinds, { fiscalYear: 2026, role: "plan" }), null);
+
+		const noFeeds26 = {
+			...noKinds,
+			kinds: [{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [2000] }],
+		};
+		assert.equal(extractInternalCharges(noFeeds26, { fiscalYear: 2026, role: "plan" }), null);
+
+		const nullFeeds26 = {
+			...noKinds,
+			kinds: [
+				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [null] },
+			],
+		};
+		assert.equal(extractInternalCharges(nullFeeds26, { fiscalYear: 2026, role: "plan" }), null);
+	});
+
+	it("keeps printed zero-sum feeds 26 rows as {0, 0} per Requirement 14 (Review 2 L5)", () => {
+		const zeroFeeds26 = {
+			id: "n0-zero",
+			parent: null,
+			kind: "unit",
+			label: "Zero internal charges",
+			code: null,
+			unit: null,
+			figures: baseFigures,
+			kinds: [
+				{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [0] },
+				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [0] },
+			],
+		};
+		assert.deepEqual(extractInternalCharges(zeroFeeds26, { fiscalYear: 2026, role: "plan" }), {
+			chargedInternally: 0,
+			chargedToOthers: 0,
+		});
+	});
+});
+
+describe("Internal charges in built site (Requirement 14)", () => {
+	let distDir;
+
+	before(async () => {
+		await mkdir(astroCache, { recursive: true });
+		distDir = await mkdtemp(path.join(astroCache, "internal-charges-dist-"));
+		await execFileAsync("pnpm", ["exec", "astro", "build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: fixtureApiDir,
+			},
+		});
+	});
+
+	after(async () => {
+		if (distDir) {
+			await rm(distDir, { recursive: true, force: true });
+		}
+	});
+
+	it("shows exact internal charges, explanation, glossary link and ring legend note on level pages with feeds 26", async () => {
+		const checks = [
+			{ file: "2026/index.html", locale: "de", charged: 60000, others: 140000, copy: de },
+			{ file: "en/2026/index.html", locale: "en", charged: 60000, others: 140000, copy: en },
+			{ file: "2026/aufgabe/area-2/index.html", locale: "de", charged: 40000, others: 40000, copy: de },
+			{ file: "en/2026/task/area-2/index.html", locale: "en", charged: 40000, others: 40000, copy: en },
+			{ file: "2026/amt/index.html", locale: "de", charged: 60000, others: 140000, copy: de },
+		];
+
+		for (const c of checks) {
+			const html = await readFile(path.join(distDir, c.file), "utf8");
+			const chargedMatch = html.match(/data-internal-charged[^>]*>([^<]+)</);
+			const othersMatch = html.match(/data-internal-charged-others[^>]*>([^<]+)</);
+			assert.ok(chargedMatch, `${c.file}: must render data-internal-charged`);
+			assert.ok(othersMatch, `${c.file}: must render data-internal-charged-others`);
+			assert.equal(
+				normalizeSpaces(chargedMatch[1]),
+				normalizeSpaces(c.charged === null ? c.copy.lensView.notReported : formatEuroExact(c.charged, c.locale)),
+				`${c.file}: exact internally charged amount`,
+			);
+			assert.equal(
+				normalizeSpaces(othersMatch[1]),
+				normalizeSpaces(c.others === null ? c.copy.lensView.notReported : formatEuroExact(c.others, c.locale)),
+				`${c.file}: exact charged-to-others amount`,
+			);
+			assert.ok(html.includes(c.copy.lensView.internalChargesSentence), `${c.file}: must include explanatory sentence`);
+			assert.ok(
+				html.includes("#interne-leistungsbeziehungen"),
+				`${c.file}: must link #interne-leistungsbeziehungen glossary entry`,
+			);
+			assert.ok(
+				html.includes("data-ring-basis-note") && html.includes(c.copy.lensView.ringOrdinaryExpensesNote),
+				`${c.file}: ring legend must state ordinary expenses basis`,
+			);
+		}
+	});
+
+	it("shows exact internal charges on unit pages with feeds 26 (both, charged-only, and received-only)", async () => {
+		const checks = [
+			{ file: "2026/einheit/produktbudget-21101/index.html", locale: "de", charged: 40000, others: null, copy: de },
+			{ file: "en/2026/unit/produktbudget-21101/index.html", locale: "en", charged: 40000, others: null, copy: en },
+			{ file: "2026/einheit/produktbudget-21103/index.html", locale: "de", charged: null, others: 40000, copy: de },
+			{ file: "2026/einheit/produktbudget-90001/index.html", locale: "de", charged: 20000, others: 100000, copy: de },
+			{ file: "en/2026/unit/produktbudget-90001/index.html", locale: "en", charged: 20000, others: 100000, copy: en },
+		];
+
+		for (const c of checks) {
+			const html = await readFile(path.join(distDir, c.file), "utf8");
+			const chargedMatch = html.match(/data-internal-charged[^>]*>([^<]+)</);
+			const othersMatch = html.match(/data-internal-charged-others[^>]*>([^<]+)</);
+			assert.ok(chargedMatch, `${c.file}: must render data-internal-charged`);
+			assert.ok(othersMatch, `${c.file}: must render data-internal-charged-others`);
+			assert.equal(
+				normalizeSpaces(chargedMatch[1]),
+				normalizeSpaces(c.charged === null ? c.copy.lensView.notReported : formatEuroExact(c.charged, c.locale)),
+				`${c.file}: exact internally charged amount`,
+			);
+			assert.equal(
+				normalizeSpaces(othersMatch[1]),
+				normalizeSpaces(c.others === null ? c.copy.lensView.notReported : formatEuroExact(c.others, c.locale)),
+				`${c.file}: exact charged-to-others amount`,
+			);
+			assert.ok(html.includes(c.copy.lensView.internalChargesSentence), `${c.file}: must include explanatory sentence`);
+			assert.ok(
+				html.includes("#interne-leistungsbeziehungen"),
+				`${c.file}: must link #interne-leistungsbeziehungen glossary entry`,
+			);
+		}
+	});
+
+	it("shows none of this on nodes without kinds (2025) or nodes without feeds 26 rows (area-1, 11101)", async () => {
+		const absentFiles = [
+			"2025/index.html",
+			"en/2025/index.html",
+			"2025/aufgabe/area-2/index.html",
+			"2025/einheit/produktbudget-21101/index.html",
+			"en/2025/unit/produktbudget-21101/index.html",
+			"2026/aufgabe/area-1/index.html",
+			"en/2026/task/area-1/index.html",
+			"2026/einheit/produktbudget-11101/index.html",
+			"en/2026/unit/produktbudget-11101/index.html",
+		];
+
+		for (const relPath of absentFiles) {
+			const html = await readFile(path.join(distDir, relPath), "utf8");
+			assert.doesNotMatch(html, /data-internal-charges/, `${relPath}: must not render internal charges note`);
+			assert.doesNotMatch(html, /data-ring-basis-note/, `${relPath}: must not render ring basis note`);
+		}
+	});
+
+	it("adds Interne Leistungsbeziehungen to the glossary in both German and English", async () => {
+		const deGlossary = await readFile(path.join(distDir, "glossar", "index.html"), "utf8");
+		assert.match(
+			deGlossary,
+			/id="interne-leistungsbeziehungen"/,
+			"DE glossary must define #interne-leistungsbeziehungen",
+		);
+		assert.ok(
+			deGlossary.includes("Interne Leistungsbeziehungen"),
+			"DE glossary must name Interne Leistungsbeziehungen",
+		);
+
+		const enGlossary = await readFile(path.join(distDir, "en", "glossary", "index.html"), "utf8");
+		assert.match(
+			enGlossary,
+			/id="interne-leistungsbeziehungen"/,
+			"EN glossary must define #interne-leistungsbeziehungen",
+		);
+		assert.ok(enGlossary.includes("Internal charges"), "EN glossary must name Internal charges");
+		assert.ok(
+			enGlossary.includes("Interne Leistungsbeziehungen"),
+			"EN glossary must keep the official German term Interne Leistungsbeziehungen",
+		);
+	});
+});

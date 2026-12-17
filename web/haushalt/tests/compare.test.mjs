@@ -24,7 +24,7 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { routes, trendRoute } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
+import { prepareLeadCompare, preparePartsCompare, resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -491,6 +491,160 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	assert.equal(prevOf2023Actual.basis, "plan");
 	assert.equal(prevOf2023Actual.sameBasis, false);
 	assert.equal(prevOf2023Actual.amount, 5_200_000);
+
+	// 8. Compare L1: preparePartsCompare distinguishes unmatched areas/groups (unavailableNotMatched) from units (unavailableUnits).
+	const unmatchedIndex = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [tree2026.root, { ...renamedArea, parent: "root" }, { ...unassigned2026, parent: "root" }],
+	});
+	const ctx2024Actual = {
+		fiscalYear: 2024,
+		viewMode: "default",
+		isActual: true,
+		hasBothViews: true,
+		source: { plan_year: 2026, role: "actual", totals: tree2026.root.figures[0] },
+		column: { fiscalYear: 2024, role: "actual" },
+	};
+	const unmatchedParts = preparePartsCompare(
+		unmatchedIndex,
+		unmatchedIndex.root,
+		ctx2024Actual,
+		"task",
+		budget,
+		plansByYear,
+		"de",
+	);
+	assert.equal(unmatchedParts.hasComparable, false);
+	assert.equal(unmatchedParts.unavailableSentence, de.compare.unavailableNotMatched);
+
+	// 9. Compare L2: zero difference renders "unverändert" / "unchanged" with null diffExact/diffPct (never "0 €").
+	const zeroNode = {
+		id: "group-same",
+		parent: "root",
+		kind: "group",
+		label: "Gleichbleibend",
+		code: "1.9",
+		unit: null,
+		figures: mkFigs([
+			[2025, "previous_plan", 500_000],
+			[2026, "plan", 500_000],
+		]),
+	};
+	const zeroIndex = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [tree2026.root, zeroNode],
+	});
+	const zeroSnap = {
+		planYear: 2026,
+		columns: [
+			{ column: 1, kind: "plan", role: "previous_plan", fiscal_year: 2025 },
+			{ column: 2, kind: "plan", role: "plan", fiscal_year: 2026 },
+		],
+		heldBack: 0,
+		taskIndex: zeroIndex,
+	};
+	const zeroPlans = new Map([[2026, zeroSnap]]);
+	const ctx2026Plan = {
+		fiscalYear: 2026,
+		viewMode: "default",
+		isActual: false,
+		hasBothViews: false,
+		source: { plan_year: 2026, role: "plan", totals: tree2026.root.figures[2] },
+		column: { fiscalYear: 2026, role: "plan" },
+	};
+	const zeroLeadDe = prepareLeadCompare(zeroNode, ctx2026Plan, budget, zeroPlans, "de");
+	assert.equal(zeroLeadDe.length, 1);
+	assert.equal(zeroLeadDe[0].diffText, de.compare.diffSame);
+	assert.equal(zeroLeadDe[0].diffExact, null);
+	assert.equal(zeroLeadDe[0].diffPct, null);
+	const zeroPartsEn = preparePartsCompare(zeroIndex, zeroIndex.root, ctx2026Plan, "task", budget, zeroPlans, "en");
+	assert.equal(zeroPartsEn.rows[0].prevYear.comparable, true);
+	assert.equal(zeroPartsEn.rows[0].prevYear.diffShort, en.compare.diffSame);
+	assert.equal(zeroPartsEn.rows[0].prevYear.diffExact, null);
+	assert.equal(zeroPartsEn.rows[0].prevYear.diffPct, null);
+
+	// 10. Review 2 M1: unavailableSentence must name the reason the rows actually have
+	// (not_reported or unassigned), never falsely claiming an id mismatch (unavailableNotMatched).
+	const unreportedGroup = {
+		id: "group-finonly",
+		parent: "root",
+		kind: "group",
+		label: "Nur Finanzplan",
+		code: "1.8",
+		unit: null,
+		figures: [],
+	};
+	const unreportedChild = {
+		id: "unit-finonly-1",
+		parent: "group-finonly",
+		kind: "unit",
+		label: "Einheit ohne Ergebnisplan",
+		code: "18101",
+		unit: { slug: "produktbudget-18101", level: "Produkt", key: "18101", code: "18101" },
+		figures: [],
+	};
+	const finOnlyIndex = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [tree2026.root, unreportedGroup, unreportedChild],
+	});
+	const finOnlyPlans = new Map([[2026, { ...zeroSnap, taskIndex: finOnlyIndex }]]);
+	for (const locale of ["de", "en"]) {
+		const res = preparePartsCompare(finOnlyIndex, unreportedGroup, ctx2026Plan, "task", budget, finOnlyPlans, locale);
+		assert.equal(res.hasComparable, false);
+		assert.notEqual(
+			res.unavailableSentence,
+			(locale === "de" ? de : en).compare.unavailableNotMatched,
+			`${locale} M1: not_reported rows must not claim an id mismatch`,
+		);
+		assert.match(
+			res.unavailableSentence,
+			locale === "de" ? /nicht ausgewiesen|keine Zahlen/i : /not reported|no figures/i,
+			`${locale} M1: unavailableSentence must name unreported figures (got "${res.unavailableSentence}")`,
+		);
+	}
+
+	const unassignedOnlyIndex = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [tree2026.root, { ...unassigned2026, parent: "root" }],
+	});
+	const unassignedPlans = new Map([
+		[2026, { ...zeroSnap, taskIndex: unassignedOnlyIndex }],
+		[2024, plansByYear.get(2024)],
+	]);
+	for (const locale of ["de", "en"]) {
+		const res = preparePartsCompare(
+			unassignedOnlyIndex,
+			unassignedOnlyIndex.root,
+			ctx2024Actual,
+			"task",
+			budget,
+			unassignedPlans,
+			locale,
+		);
+		assert.equal(res.hasComparable, false);
+		assert.notEqual(
+			res.unavailableSentence,
+			(locale === "de" ? de : en).compare.unavailableNotMatched,
+			`${locale} M1: unassigned-only level must not claim an id mismatch`,
+		);
+		assert.match(
+			res.unavailableSentence,
+			locale === "de" ? /ohne Zuordnung/i : /unassigned|not assigned/i,
+			`${locale} M1: unavailableSentence must name unassigned (got "${res.unavailableSentence}")`,
+		);
+	}
 });
 
 test("Requirements 1–12: fixture build verifies lead comparisons, parts comparison table, exact amounts, held-back marks, mobile CSS, trend pages, view switches, unlinked-years notes, and complete removal of old switch/period code", async () => {
@@ -543,26 +697,73 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			"Req 7: below 48rem .compare-table th must be display: block",
 		);
 
-		const compareSectionRules = cssRules.filter((r) => /\.compare-(?:section|table|table-wrap)\b/.test(r.selector));
-		assert.ok(compareSectionRules.length >= 4, "Req 7: expected comparison section CSS rules in built bundle");
-		for (const rule of compareSectionRules) {
-			for (const wm of rule.body.matchAll(/(?:^|;)\s*(?:min-|max-)?width\s*:\s*([^;]+)/gi)) {
+		// Compare L3: check every rule belonging to CompareTable across all CSS length units against 20 rem (320 px).
+		const compareTableSrc = await readFile(path.join(pkgRoot, "src/components/CompareTable.svelte"), "utf8");
+		const compareClasses = [
+			...new Set([...compareTableSrc.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/))),
+		].filter((c) => c && !c.startsWith("{") && c !== "tnum" && c !== "sr-only" && c !== "link");
+		const compareClassRe = new RegExp(
+			`\\.(?:${compareClasses.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w-])`,
+		);
+		const checkCompareWidthViolation = (selector, body) => {
+			for (const wm of body.matchAll(/(?:^|;)\s*(?:min-|max-)?width\s*:\s*([^;]+)/gi)) {
 				const val = wm[1].trim();
-				const remMatch = val.match(/^([\d.]+)rem$/i);
-				if (remMatch) {
-					assert.ok(
-						Number.parseFloat(remMatch[1]) <= 20,
-						`Req 7: rule "${rule.selector}" sets width "${val}" above 20 rem`,
-					);
+				if (/^(?:auto|0|none|fit-content|max-content|min-content|inherit|initial|unset)$/i.test(val)) continue;
+				const unitMatch = val.match(/^([\d.]+)(%|rem|em|ch|px|vw|dvw|svw|lvw|cqi|cqw|cm|mm|in|pt|pc)$/i);
+				if (!unitMatch) {
+					return `rule "${selector}" uses unverified width expression "${val}" (must be a safe keyword or plain length <= 320px / 100%)`;
 				}
-				const pxMatch = val.match(/^([\d.]+)px$/i);
-				if (pxMatch) {
-					assert.ok(
-						Number.parseFloat(pxMatch[1]) <= 320,
-						`Req 7: rule "${rule.selector}" sets width "${val}" above 20 rem (320px)`,
-					);
+				const n = Number.parseFloat(unitMatch[1]);
+				const unit = unitMatch[2].toLowerCase();
+				const pxEquiv =
+					unit === "rem" || unit === "em"
+						? n * 16
+						: unit === "ch"
+							? n * 8
+							: unit === "px"
+								? n
+								: unit === "%" ||
+										unit === "vw" ||
+										unit === "dvw" ||
+										unit === "svw" ||
+										unit === "lvw" ||
+										unit === "cqi" ||
+										unit === "cqw"
+									? (n / 100) * 320
+									: unit === "cm"
+										? (n * 96) / 2.54
+										: unit === "mm"
+											? (n * 96) / 25.4
+											: unit === "in"
+												? n * 96
+												: unit === "pt"
+													? (n * 96) / 72
+													: n * 16;
+				if (pxEquiv > 320) {
+					return `rule "${selector}" sets width "${val}" (${Math.round(pxEquiv)}px > 320px / 20rem)`;
 				}
 			}
+			return null;
+		};
+		// Self-test the width guard against every unit family and CSS math expressions so none can pass silently (L3, Review 1 L6).
+		for (const bad of [
+			"min-width: 24rem",
+			"width: 24em",
+			"min-width: 45ch",
+			"width: 350px",
+			"min-width: 110vw",
+			"min-width: 120%",
+			"min-width: calc(30rem + 1px)",
+			"min-width: max(25rem, 100%)",
+			"width: clamp(18rem, 60vw, 40rem)",
+		]) {
+			assert.ok(checkCompareWidthViolation(".compare-table", bad), `L3/L6 self-test must catch "${bad}"`);
+		}
+		const compareSectionRules = cssRules.filter((r) => compareClassRe.test(r.selector));
+		assert.ok(compareSectionRules.length >= 4, "Req 7: expected comparison section CSS rules in built bundle");
+		for (const rule of compareSectionRules) {
+			const violation = checkCompareWidthViolation(rule.selector, rule.body);
+			assert.equal(violation, null, `Req 7 & L3: ${violation}`);
 		}
 
 		// --- Requirement 11: source files & all built HTML contain NO period selects, PeriodScript, picture radios, PictureSwitchScript, or <select> ---
@@ -655,18 +856,24 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				`${route}: Req 4 — 2024 has both bases so table has 4 columns (part, current, other basis, year before)`,
 			);
 			assertExactTitlesAndSrOnly(tableMatch[1], `${route} compare-table`);
-			// Unassigned row must say "nicht vergleichbar"/"not comparable" + reason, never "0 €" / "€0".
+			// Unassigned row must say "nicht vergleichbar"/"not comparable" + reason, never bare "0" / "0 €" / "€0".
 			const unassignedRow = tableMatch[1].match(/<tr\b[^>]*data-compare-row="unassigned"[^>]*>([\s\S]*?)<\/tr>/i);
 			assert.ok(unassignedRow, `${route}: Req 4 — missing unassigned row`);
 			assert.ok(
 				unassignedRow[1].includes(notComparableText),
 				`${route}: Req 4 — unassigned must say "${notComparableText}"`,
 			);
-			assert.doesNotMatch(
-				unassignedRow[1],
-				/data-compare-cell="(?:other-basis|prev-year)"[^>]*>\s*0\b/,
-				`${route}: Req 4 — never 0`,
-			);
+			// Compare L2: check stripped cell text on every other-basis/prev-year cell so nested spans cannot hide bare zero.
+			for (const cm of tableMatch[1].matchAll(
+				/<td\b[^>]*data-compare-cell="(?:other-basis|prev-year)"[^>]*>([\s\S]*?)<\/td>/gi,
+			)) {
+				const cellText = stripTags(cm[1]);
+				assert.doesNotMatch(
+					cellText,
+					/(?:^|\s)[+−-]?0(?:\s*€|\b)|€\s*0\b/,
+					`${route}: Req 4 & L2 — compare cell must never render bare zero ("${cellText}")`,
+				);
+			}
 
 			// Req 9: directly before picture (data-level-explorer), two links: current aria-current="page" + "Über die Jahre"/"Over the years" -> #jahr-2024.
 			// Allow only whitespace and Svelte SSR comment markers between </nav> and <div data-level-explorer>.
@@ -819,6 +1026,41 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			"/en/trend/task/unit-produktbudget-11201/",
 		]) {
 			await assert.rejects(() => access(routeToDistFile(distDir, forbidden)), `Req 8: ${forbidden} must not be built`);
+		}
+
+		// Compare L2: on /2024/aufgabe/area-1/ (where group-1-2 has identical 2024 actual and 2024 plan), zero diff renders "unverändert" / "unchanged" with no "0 €".
+		for (const [route, sameWord] of [
+			["/2024/aufgabe/area-1/", de.compare.diffSame],
+			["/en/2024/task/area-1/", en.compare.diffSame],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const tableMatch = html.match(/<table\b[^>]*data-compare-table[^>]*>([\s\S]*?)<\/table>/i);
+			assert.ok(tableMatch, `${route}: L2 — missing comparison table`);
+			assert.ok(
+				tableMatch[1].includes(sameWord),
+				`${route}: L2 — zero difference on group-1-2 must render "${sameWord}"`,
+			);
+			for (const dm of tableMatch[1].matchAll(/<span\b[^>]*data-compare-diff[^>]*>([\s\S]*?)<\/span>/gi)) {
+				assert.doesNotMatch(
+					stripTags(dm[1]),
+					/(?:^|\s)[+−-]?0\s*€|€\s*0\b/,
+					`${route}: L2 — diff span must never show 0 €`,
+				);
+			}
+		}
+
+		// Compare L5: every #jahr-YYYY fragment link in the entire built site must resolve to an id="jahr-YYYY" on its target page.
+		for (const rel of htmlFiles) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			for (const a of parseAnchors(html)) {
+				if (!a.href?.includes("#jahr-")) continue;
+				const [targetPath, fragment] = a.href.split("#");
+				const targetHtml = await readFile(routeToDistFile(distDir, targetPath), "utf8");
+				assert.ok(
+					targetHtml.includes(`id="${fragment}"`),
+					`${rel}: L5 — link ${a.href} targets missing #${fragment} on ${targetPath}`,
+				);
+			}
 		}
 
 		// --- Requirements 8 & 9: Trend pages (/verlauf/aufgabe/[{id}/] and /en/trend/task/[{id}/]) ---
@@ -1002,11 +1244,13 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 			documents.push(doc);
 
 			// Each plan prints (py - 2) actual (for py >= 2018) and py plan.
+			// Make fiscal year 2021 (actual printed in plan 2023) match its 2021 plan exactly (zero diff) for Review 2 L1.
 			const colSpecs = [];
 			if (py >= 2018) {
-				colSpecs.push({ fiscalYear: py - 2, role: "actual", expenses: 8_000_000 + (py - 2015) * 100_000 });
+				const actualExpenses = py === 2023 ? 8_250_000 + (2021 - 2015) * 100_000 : 8_000_000 + (py - 2015) * 100_000;
+				colSpecs.push({ fiscalYear: py - 2, role: "actual", expenses: actualExpenses });
 			}
-			colSpecs.push({ fiscalYear: py, role: "plan", expenses: 8_200_000 + (py - 2015) * 100_000 });
+			colSpecs.push({ fiscalYear: py, role: "plan", expenses: 8_250_000 + (py - 2015) * 100_000 });
 
 			const cols = colSpecs.map((c, idx) => ({
 				column: idx + 1,
@@ -1137,10 +1381,45 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 
 		runAstroBuild(apiDir, outDir);
 
-		// Req 8: trend page /verlauf/aufgabe/ has 12 rows in table, and part sparkline has AT MOST 10 points (2017..2026)!
+		// Req 8 & L6: trend page /verlauf/aufgabe/ has 12 rows in table, clean CSV diffPct is plain numeric, and part sparkline has AT MOST 10 points (2017..2026)!
 		const trendRootDe = await readFile(routeToDistFile(outDir, "/verlauf/aufgabe/"), "utf8");
+		const trendSrcLine = trendRootDe.match(/<p\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+		const trendCsvAnchor = parseAnchors(trendSrcLine).find(
+			(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
+		);
+		assert.ok(trendCsvAnchor, "L6: missing trend CSV download");
+		const trendCsvRaw = decodeURIComponent(trendCsvAnchor.href.split(",").slice(1).join(",").replaceAll("&amp;", "&"));
+		assert.equal(trendCsvRaw.startsWith("\uFEFF"), true, "Req 12: trend CSV must start with UTF-8 BOM");
+		const trendCsvLines = trendCsvRaw.slice(1).trimEnd().split("\n");
+		const csv2023 = trendCsvLines.find((line) => line.startsWith("2023,"));
+		assert.ok(csv2023, "L6: missing 2023 row in trend CSV");
+		const pctCol = csv2023.split(",")[4];
+		assert.match(pctCol, /^-?\d+(?:\.\d+)?$/, `L6: trend CSV diffPct must be plain numeric, got "${pctCol}"`);
 		const trendRows = [...trendRootDe.matchAll(/<tr\b[^>]*id="jahr-(\d{4})"/g)];
 		assert.equal(trendRows.length, 12, "Req 8: trend table must have all 12 fiscal years");
+
+		// Review 2 L1: a zero-diff year in the trend table must say "unverändert" / "unchanged", never bare "0 €" or "€0".
+		const trendRootEn = await readFile(routeToDistFile(outDir, "/en/trend/task/"), "utf8");
+		for (const [locale, html, expectedWord] of [
+			["de", trendRootDe, "unverändert"],
+			["en", trendRootEn, "unchanged"],
+		]) {
+			const row2021 = html.match(/<tr\b[^>]*id="jahr-2021"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const diffCell = row2021.match(/<td\b[^>]*data-trend-diff[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			const plain = diffCell
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.ok(
+				plain.includes(expectedWord),
+				`${locale} L1: zero-diff trend row must say "${expectedWord}" (got "${plain}")`,
+			);
+			assert.doesNotMatch(
+				plain,
+				/(?:0\s*€|€\s*0|0,0\s*%|0\.0\s*%)/,
+				`${locale} L1: zero-diff trend row must not print 0 € or 0%`,
+			);
+		}
 		const sparkMatch = trendRootDe.match(/<svg\b[^>]*data-trend-spark="area-1"[^>]*>([\s\S]*?)<\/svg>/i);
 		assert.ok(sparkMatch, "Req 8: missing area-1 sparkline on /verlauf/aufgabe/");
 		const sparkYears = [...sparkMatch[1].matchAll(/data-point-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));

@@ -120,7 +120,7 @@ function extractVarRefs(text) {
 	return refs;
 }
 
-test("every CSS custom property used by components, layouts and pages is defined in light, dark, and no-JS dark themes", async () => {
+test("every CSS custom property used by components, layouts and pages is defined in light and dark themes", async () => {
 	const stylesheetPaths = [
 		path.join(srcDir, "styles/arbo/tokens.css"),
 		path.join(srcDir, "styles/arbo/site.css"),
@@ -130,7 +130,6 @@ test("every CSS custom property used by components, layouts and pages is defined
 
 	const lightDefs = new Map();
 	const darkDefs = new Map();
-	const noJsDarkOverrides = new Map();
 
 	for (const sheetPath of stylesheetPaths) {
 		const css = await readFile(sheetPath, "utf8");
@@ -146,16 +145,8 @@ test("every CSS custom property used by components, layouts and pages is defined
 					darkDefs.set(prop, val);
 				}
 			}
-			if (selectorMatchesMode(block.selector, block.media, "dark-no-js")) {
-				for (const [prop, val] of block.declarations) {
-					noJsDarkOverrides.set(prop, val);
-				}
-			}
 		}
 	}
-
-	// In dark mode without JS, :root inherits light defaults unless overridden in @media (prefers-color-scheme: dark).
-	const noJsDarkDefs = new Map([...lightDefs, ...noJsDarkOverrides]);
 
 	// Recursively verify a property and all var(--...) dependencies resolve in the given map.
 	function assertDefinedIn(prop, defs, themeName, origin, seen = new Set()) {
@@ -164,22 +155,6 @@ test("every CSS custom property used by components, layouts and pages is defined
 		seen.add(prop);
 		for (const dep of extractVarRefs(defs.get(prop))) {
 			assertDefinedIn(dep, defs, themeName, `${origin} -> ${prop}`, seen);
-		}
-	}
-
-	// Verify that any property whose light and dark values differ is also redeclared for dark-without-script.
-	function assertNoJsDarkCovered(prop, origin, seen = new Set()) {
-		assert.ok(noJsDarkDefs.has(prop), `${origin}: custom property "${prop}" is not defined for dark without script`);
-		if (seen.has(prop)) return;
-		seen.add(prop);
-		if (lightDefs.get(prop) !== darkDefs.get(prop)) {
-			assert.ok(
-				noJsDarkOverrides.has(prop),
-				`${origin}: custom property "${prop}" differs between light and dark but is not redeclared under @media (prefers-color-scheme: dark) :root:not([data-theme])`,
-			);
-		}
-		for (const dep of extractVarRefs(noJsDarkDefs.get(prop))) {
-			assertNoJsDarkCovered(dep, `${origin} -> ${prop}`, seen);
 		}
 	}
 
@@ -195,7 +170,6 @@ test("every CSS custom property used by components, layouts and pages is defined
 		for (const prop of extractVarRefs(content)) {
 			assertDefinedIn(prop, lightDefs, "light", rel);
 			assertDefinedIn(prop, darkDefs, "dark", rel);
-			assertNoJsDarkCovered(prop, rel);
 			checkedRefs += 1;
 		}
 	}
@@ -317,4 +291,53 @@ test("ThemeScript is light by default whatever the device asks, toggles to dark 
 	assert.equal(blocked.root.dataset.theme, "light");
 	blocked.clickToggle();
 	assert.equal(blocked.root.dataset.theme, "dark");
+});
+
+test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {
+	const themeCss = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
+	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+
+	// Requirement 10: --text is relative (rem/em/%), never a fixed px value; neither html nor body sets px font-size.
+	assert.match(themeCss, /--text\s*:\s*1rem\s*;/, "Req 10: --text must be relative (1rem)");
+	assert.doesNotMatch(themeCss, /--text\s*:\s*\d+(?:\.\d+)?px/i, "Req 10: --text must not be fixed px");
+	assert.doesNotMatch(
+		globalCss,
+		/(?:^|\n)\s*(?:html|body)\s*\{[^}]*font-size\s*:\s*\d+(?:\.\d+)?px/is,
+		"Req 10: html/body must not set a fixed px font-size",
+	);
+
+	// Requirement 9: @media print rule hides nav/tools, sets landscape @page, unclips tables, and shows .print-meta.
+	const printMatch = globalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
+	assert.ok(printMatch, "Req 9: global.css must contain @media print block");
+	const printCss = printMatch[1];
+	assert.match(printCss, /@page\s*\{[^}]*size\s*:\s*landscape/i, "Req 9: print @page must use landscape");
+	assert.match(printCss, /\.site-nav[\s\S]*display\s*:\s*none/i, "Req 9: print must hide site navigation");
+	assert.match(printCss, /\.table-wrap[\s\S]*overflow\s*:\s*visible/i, "Req 9: print must unclip wide tables");
+	assert.match(printCss, /\.print-meta[\s\S]*display\s*:\s*block/i, "Req 9: print must show .print-meta footer");
+});
+
+test("Requirement 11: unused layercake, trailsHeading and dead prefers-color-scheme block are removed", async () => {
+	const pkgJson = JSON.parse(await readFile(path.join(pkgRoot, "package.json"), "utf8"));
+	assert.equal(
+		"layercake" in (pkgJson.dependencies ?? {}),
+		false,
+		"Req 11: layercake must be removed from package.json",
+	);
+	assert.equal(
+		"layercake" in (pkgJson.devDependencies ?? {}),
+		false,
+		"Req 11: layercake must not be in devDependencies",
+	);
+	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	assert.doesNotMatch(
+		globalCss,
+		/prefers-color-scheme\s*:\s*dark/i,
+		"Req 11: dead prefers-color-scheme: dark block must be removed from global.css",
+	);
+	const deSrc = await readFile(path.join(srcDir, "copy/de.ts"), "utf8");
+	const enSrc = await readFile(path.join(srcDir, "copy/en.ts"), "utf8");
+	assert.doesNotMatch(deSrc, /\btrailsHeading\b/, "Req 11: unused trailsHeading must be removed from de.ts");
+	assert.doesNotMatch(enSrc, /\btrailsHeading\b/, "Req 11: unused trailsHeading must be removed from en.ts");
+	const ideaDoc = await readFile(path.join(pkgRoot, "../../docs/ideas/haushalt-portal.md"), "utf8");
+	assert.doesNotMatch(ideaDoc, /Layer Cake/i, "Req 11: docs/ideas/haushalt-portal.md must not claim Layer Cake");
 });

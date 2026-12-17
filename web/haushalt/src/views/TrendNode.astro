@@ -73,6 +73,7 @@ const viewSwitchItems = [
 	{
 		href: alternates[locale],
 		label: cmp.viewOverYears,
+		ariaLabel: isRoot ? undefined : `${displayNodeName} – ${cmp.viewOverYears}`,
 		isCurrent: true,
 	},
 ] as const;
@@ -189,134 +190,150 @@ const viewSwitchItems = [
 				/>
 			)}
 
-			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
-				<table class="years-table tnum" data-trend-years-table>
-					<caption>
-						{tokenize(tr.tableCaption).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "nodeName" ? (
-								!isRoot && dataLang ? (
-									<span lang={dataLang}>{displayNodeName}</span>
-								) : (
-									displayNodeName
-								)
-							) : null,
-						)}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">{ov.tableColYear}</th>
-							<th scope="col" class="num">{ov.tableColActual}</th>
-							<th scope="col" class="num">{ov.tableColPlanned}</th>
-							<th scope="col" class="num">{ov.tableColDiff}</th>
-							<th scope="col">{ov.tableColSources}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{trend.rows.map((row) => (
-							<tr
-								id={`jahr-${row.year}`}
-								data-trend-year={row.year}
-								data-held-back={row.hasHeldBack ? "true" : undefined}
-							>
-								<th scope="row">
-									<a class="year-link" href={row.href}>
-										{row.year}
-									</a>
+			{trend.rows.length > 0 ? (
+				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
+				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
+					<table class="years-table tnum" data-trend-years-table>
+						<caption>
+							{tokenize(tr.tableCaption).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "nodeName" ? (
+									!isRoot && dataLang ? (
+										<span lang={dataLang}>{displayNodeName}</span>
+									) : (
+										displayNodeName
+									)
+								) : null,
+							)}
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">{ov.tableColYear}</th>
+								<th scope="col" class="num">
+									{ov.tableColActual}
 								</th>
-								<td class="num">
-									{row.actualShort && row.actualExact ? (
-										<span title={row.actualExact}>
-											<span aria-hidden="true">{row.actualShort}</span>
-											<span class="sr-only">{row.actualExact}</span>
-										</span>
-									) : (
-										<>
-											<span class="dash" aria-hidden="true">
-												–
+								<th scope="col" class="num">
+									{ov.tableColPlanned}
+								</th>
+								<th scope="col" class="num">
+									{ov.tableColDiff}
+								</th>
+								<th scope="col">{ov.tableColSources}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{trend.rows.map((row) => (
+								<tr
+									id={`jahr-${row.year}`}
+									data-trend-year={row.year}
+									data-held-back={row.hasHeldBack ? "true" : undefined}
+								>
+									<th scope="row">
+										<a class="year-link" href={row.href}>
+											{row.year}
+										</a>
+									</th>
+									<td class="num">
+										{row.actualShort && row.actualExact ? (
+											<span title={row.actualExact}>
+												<span aria-hidden="true">{row.actualShort}</span>
+												<span class="sr-only">{row.actualExact}</span>
 											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
-										</>
-									)}
-									{row.actualHeldBack && (
-										<span class="held-back-mark" data-held-back-mark>
-											{" "}
-											<span aria-hidden="true">⚠</span>
-											<span class="sr-only"> {ov.heldBackShortAlt}</span>
-										</span>
-									)}
-								</td>
-								<td class="num">
-									{row.plannedShort && row.plannedExact ? (
-										<span title={row.plannedExact}>
-											<span aria-hidden="true">{row.plannedShort}</span>
-											<span class="sr-only">{row.plannedExact}</span>
-										</span>
-									) : (
-										<>
-											<span class="dash" aria-hidden="true">
-												–
-											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
-										</>
-									)}
-									{row.plannedHeldBack && (
-										<span class="held-back-mark" data-held-back-mark>
-											{" "}
-											<span aria-hidden="true">⚠</span>
-											<span class="sr-only"> {ov.heldBackShortAlt}</span>
-										</span>
-									)}
-								</td>
-								<td class="num" data-trend-diff>
-									{row.diffShort && row.diffExact ? (
-										<>
-											<span title={row.diffExact}>
-												<span aria-hidden="true">{row.diffShort}</span>
-												<span class="sr-only">{row.diffExact}</span>
-											</span>
-											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
-											{row.diffHeldBack && (
-												<span class="held-back-mark" data-held-back-mark>
-													{" "}
-													<span aria-hidden="true">⚠</span>
-													<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
 												</span>
-											)}
-										</>
-									) : (
-										<>
-											<span class="dash" aria-hidden="true">
-												–
+												<span class="sr-only">{t.lensView.notReported}</span>
+											</>
+										)}
+										{row.actualHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
-										</>
-									)}
-								</td>
-								<td class="sources-cell">
-									{row.sources.map((src, sIdx) => (
-										<>
-											{sIdx > 0 && " · "}
-											<span class="source-item">
-												{src.label}
-												{src.heldBackDetail && (
-													<span class="held-back-detail" data-held-back-mark>
+										)}
+									</td>
+									<td class="num">
+										{row.plannedShort && row.plannedExact ? (
+											<span title={row.plannedExact}>
+												<span aria-hidden="true">{row.plannedShort}</span>
+												<span class="sr-only">{row.plannedExact}</span>
+											</span>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
+												</span>
+												<span class="sr-only">{t.lensView.notReported}</span>
+											</>
+										)}
+										{row.plannedHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
+									</td>
+									<td class="num" data-trend-diff>
+										{row.diffShort ? (
+											<>
+												{row.diffExact ? (
+													<span title={row.diffExact}>
+														<span aria-hidden="true">{row.diffShort}</span>
+														<span class="sr-only">{row.diffExact}</span>
+													</span>
+												) : (
+													<span>{row.diffShort}</span>
+												)}
+												{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+												{row.diffHeldBack && (
+													<span class="held-back-mark" data-held-back-mark>
 														{" "}
 														<span aria-hidden="true">⚠</span>
-														<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+														<span class="sr-only"> {ov.heldBackDiffAlt}</span>
 													</span>
 												)}
-											</span>
-										</>
-									))}
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			</section>
+											</>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
+												</span>
+												<span class="sr-only">{t.lensView.notReported}</span>
+											</>
+										)}
+									</td>
+									<td class="sources-cell">
+										{row.sources.map((src, sIdx) => (
+											<>
+												{sIdx > 0 && " · "}
+												<span class="source-item">
+													{src.label}
+													{src.heldBackDetail && (
+														<span class="held-back-detail" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+														</span>
+													)}
+												</span>
+											</>
+										))}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+			) : (
+				<p class="trend-missing-note" data-trend-missing>
+					{t.lensView.notReported}
+				</p>
+			)}
 		</div>
 	</section>
 
@@ -460,7 +477,8 @@ const viewSwitchItems = [
 	background: var(--surface);
 }
 
-.trend-units-note {
+.trend-units-note,
+.trend-missing-note {
 	margin: 0;
 	color: var(--muted);
 	max-width: 68ch;

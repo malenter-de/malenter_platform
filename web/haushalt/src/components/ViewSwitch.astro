@@ -6,6 +6,7 @@
 export interface ViewSwitchItem {
 	href: string;
 	label: string;
+	ariaLabel?: string;
 	isCurrent: boolean;
 }
 
@@ -21,7 +22,7 @@ const { ariaLabel, items } = Astro.props;
 	<ul>
 		{items.map((item) => (
 			<li>
-				<a href={item.href} aria-current={item.isCurrent ? "page" : undefined}>
+				<a href={item.href} aria-label={item.ariaLabel} aria-current={item.isCurrent ? "page" : undefined}>
 					{item.label}
 				</a>
 			</li>

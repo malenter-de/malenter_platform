@@ -9,6 +9,7 @@ import { copy } from "../copy/index.ts";
 export interface TrailStep {
 	label: string;
 	labelLang?: string;
+	ariaLabel?: string;
 	href: string;
 }
 
@@ -31,13 +32,12 @@ import {
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
-import type { Budget, Column, FiscalYear, LensId, Node, NodeRef, Role, Table } from "./api/index.ts";
+import type { Budget, Column, FiscalYear, LensId, Node, NodeKind, NodeRef, Role, Table } from "./api/index.ts";
 import {
 	type ColumnRef,
 	type CsvHeaders,
 	computeOuterRingContext,
 	getColumnExpenses,
-	getColumnFigure,
 	getNavigableYears,
 	groupLevelChildren,
 	hasChildren,
@@ -56,6 +56,21 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { fill } from "./text.ts";
+
+/**
+ * Resolve the display label and optional `lang` tag for a node.
+ * Official printed names stay German (`lang="de"` on English pages), whereas the
+ * synthetic `unassigned` bucket translates into the page language (Req 8).
+ */
+export function displayNodeLabel(
+	node: { kind: NodeKind; label: string },
+	locale: Locale,
+): { label: string; labelLang?: string } {
+	if (node.kind === "unassigned" && locale !== "de") {
+		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
+	}
+	return { label: node.label, labelLang: locale === "de" ? undefined : "de" };
+}
 
 /** Map a budget column role to its corresponding glossary term id. */
 export function roleToGlossaryId(role: Role): GlossaryTermId {
@@ -149,7 +164,6 @@ export function buildLensTrail(
 	view: YearViewMode = "default",
 ): TrailStep[] {
 	const t = copy[locale];
-	const dataLang = locale === "de" ? undefined : "de";
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
@@ -168,9 +182,10 @@ export function buildLensTrail(
 	}
 	for (const node of trailNodes) {
 		if (node.kind === "root") continue;
+		const disp = displayNodeLabel(node, locale);
 		steps.push({
-			label: node.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			href: lensRoute(locale, fiscalYear, lens, node.id, view),
 		});
 	}
@@ -188,7 +203,6 @@ export function buildUnitTrail(
 	view: YearViewMode = "default",
 ): TrailStep[] {
 	const t = copy[locale];
-	const dataLang = locale === "de" ? undefined : "de";
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
@@ -208,11 +222,12 @@ export function buildUnitTrail(
 	for (let idx = 0; idx < trailRefs.length; idx++) {
 		const step = trailRefs[idx];
 		if (step.kind === "root") continue;
+		const disp = displayNodeLabel(step, locale);
 		const isLast = idx === trailRefs.length - 1;
 		if (isLast) {
 			steps.push({
-				label: step.label,
-				labelLang: dataLang,
+				label: disp.label,
+				labelLang: disp.labelLang,
 				href: unitRoute(locale, fiscalYear, unitSlug, view),
 			});
 		} else {
@@ -220,8 +235,9 @@ export function buildUnitTrail(
 				? lensRoute(locale, fiscalYear, lens, step.id, view)
 				: lensRoute(locale, fiscalYear, lens, undefined, view);
 			steps.push({
-				label: step.label,
-				labelLang: dataLang,
+				label: disp.label,
+				labelLang: disp.labelLang,
+				ariaLabel: `${disp.label} (${t.lenses[lens].name})`,
 				href,
 			});
 		}
@@ -265,25 +281,28 @@ export function prepareLevelExplorer(
 	// Normalize row and segment shares to the sum of listed children so the
 	// printed percentages always add up to 100% and match the ring arcs.
 	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
-	const otherCount = Math.max(0, grouped.rows.length - MAX_INDIVIDUAL_SEGMENTS);
+	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
+	const otherCount = Math.max(0, reportedRowCount - MAX_INDIVIDUAL_SEGMENTS);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
-		const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
+		// A unit without a figure in this column has no expenses to show: saying "0 €",
+		// "0,0 %", or drawing a bar would put a number where the document prints none.
+		const reported = item.reported;
 		const subParts: string[] = [];
-		if (wholeShare !== null) {
-			subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+		if (reported) {
+			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
+			if (wholeShare !== null) {
+				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+			}
+			if (item.colorSlot === "other") {
+				subParts.push(t.explorer.otherRowTag);
+			}
 		}
-		if (item.colorSlot === "other") {
-			subParts.push(t.explorer.otherRowTag);
-		}
-		// A unit without a figure in this column has no expenses to show: saying "0 €"
-		// would put a number where the document prints none.
-		const colFigure = getColumnFigure(item.node.figures, col);
-		const reported = colFigure !== undefined && colFigure.expenses !== null;
+		const disp = displayNodeLabel(item.node, locale);
 		return {
 			id: item.node.id,
-			label: item.node.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			amountShort: reported ? formatEuroShort(item.expenses, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
 			shareLabel: reported ? formatShare(item.share, locale) : "–",
@@ -292,17 +311,20 @@ export function prepareLevelExplorer(
 			segmentKey: item.segmentKey,
 			href: item.href,
 			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			reported,
 		};
 	});
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
+		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
+		const disp = segNode ? displayNodeLabel(segNode, locale) : null;
 		const label = seg.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
-			: seg.label;
+			: (disp?.label ?? seg.label);
 		return {
 			key: seg.key,
 			label,
-			labelLang: seg.isOther ? undefined : dataLang,
+			labelLang: seg.isOther ? undefined : disp ? disp.labelLang : dataLang,
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
 			amountExact: formatEuroExact(seg.expenses, locale),
@@ -325,26 +347,42 @@ export function prepareLevelExplorer(
 				})
 			: undefined;
 
+	const nodeDisp = displayNodeLabel(node, locale);
 	const outerCtx = computeOuterRingContext(index, node.id, col);
+	const formatOuterArcTitle = (arc: (typeof outerCtx & object)["highlight"]) => {
+		const disp = arc.node ? displayNodeLabel(arc.node, locale) : null;
+		const label = arc.isOther
+			? fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: arc.otherCount ?? 0 })
+			: (disp?.label ?? nodeDisp.label);
+		const titleLang = arc.isOther ? undefined : disp ? disp.labelLang : nodeDisp.labelLang;
+		return {
+			startAngle: arc.startAngle,
+			endAngle: arc.endAngle,
+			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatShare(arc.share, locale)})`,
+			titleLang,
+		};
+	};
 	const outerRing: OuterRingProps | null = outerCtx
 		? {
-				slices: outerCtx.slices,
-				highlight: outerCtx.highlight,
+				slices: outerCtx.slices.map((s) => formatOuterArcTitle(s)),
+				highlight: formatOuterArcTitle(outerCtx.highlight),
 				colorSlot: outerCtx.colorSlot,
-				nodeName: node.label,
-				nodeNameLang: dataLang,
+				nodeName: nodeDisp.label,
+				nodeNameLang: nodeDisp.labelLang,
 				shareNoteAfter: fill(t.explorer.outerRingNote, {
 					share: formatShare(outerCtx.shareOfWhole, locale),
 				}),
 			}
 		: null;
 
+	const allUnreported = grouped.rows.length > 0 && reportedRowCount === 0;
 	const levelTotal = grouped.totalExpenses;
-	const exactAmount = formatEuroExact(levelTotal, locale);
-	const shortAmount = formatEuroShort(levelTotal, locale);
+	const exactAmount = allUnreported ? t.lensView.notReported : formatEuroExact(levelTotal, locale);
+	const shortAmount = allUnreported ? t.lensView.notReported : formatEuroShort(levelTotal, locale);
 	const diff = nodeExpenses - levelTotal;
-	const sumSummaryDetail =
-		nodeExpenses > 0 && diff !== 0
+	const sumSummaryDetail = allUnreported
+		? ""
+		: nodeExpenses > 0 && diff !== 0
 			? fill(diff > 0 ? t.explorer.sumDetailUndistributed : t.explorer.sumDetailMismatch, {
 					rowsExact: exactAmount,
 					nodeExact: formatEuroExact(nodeExpenses, locale),
@@ -359,8 +397,8 @@ export function prepareLevelExplorer(
 		otherNote,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : node.label,
-		centreLabelLang: isRoot ? undefined : dataLang,
+		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : nodeDisp.label,
+		centreLabelLang: isRoot ? undefined : nodeDisp.labelLang,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
@@ -398,13 +436,16 @@ export interface OverviewYearTableRow {
 	status: "actual" | "plan";
 	actualShort: string | null;
 	actualExact: string | null;
+	actualAbsentLabel: string;
 	actualHeldBack: boolean;
 	plannedShort: string | null;
 	plannedExact: string | null;
+	plannedAbsentLabel: string;
 	plannedHeldBack: boolean;
 	diffShort: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
+	diffAbsentLabel: string;
 	diffHeldBack: boolean;
 	hasHeldBack: boolean;
 	sources: OverviewSourceEntry[];
@@ -505,24 +546,32 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 			status: isActual ? "actual" : "plan",
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
 			actualExact: actualVal !== null ? formatEuroExact(actualVal, locale) : null,
+			actualAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoResultYet,
 			actualHeldBack,
 			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
 			plannedExact: plannedVal !== null ? formatEuroExact(plannedVal, locale) : null,
+			plannedAbsentLabel: t.lensView.notReported,
 			plannedHeldBack,
-			diffShort: diffVal !== null ? formatSignedChange(diffVal, locale) : null,
+			diffShort: diffVal !== null ? (diffVal === 0 ? t.compare.diffSame : formatSignedChange(diffVal, locale)) : null,
 			diffExact: diffVal !== null ? formatSignedChangeExact(diffVal, locale) : null,
 			diffPct,
+			diffAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoDiffYet,
 			diffHeldBack,
 			hasHeldBack,
 			sources,
 		};
+
+		const diffPctCsv =
+			diffVal !== null && !diffHeldBack && plannedVal !== null && plannedVal > 0
+				? String(Math.round((diffVal / plannedVal) * 1000) / 10)
+				: null;
 
 		const csvRow: OverviewYearCsvRow = {
 			year: fy.fiscal_year,
 			actual: actualVal,
 			planned: plannedVal,
 			diffEur: diffVal,
-			diffPct,
+			diffPct: diffPctCsv,
 			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
 		};
 

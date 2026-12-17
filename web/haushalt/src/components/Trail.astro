@@ -19,7 +19,12 @@ const { items, ariaLabel, prefixLabel } = Astro.props;
 			const isLast = idx === items.length - 1;
 			return (
 				<li>
-					<a href={item.href} lang={item.labelLang} aria-current={isLast ? "page" : undefined}>
+					<a
+						href={item.href}
+						lang={item.labelLang}
+						aria-label={item.ariaLabel}
+						aria-current={isLast ? "page" : undefined}
+					>
 						{item.label}
 					</a>
 				</li>

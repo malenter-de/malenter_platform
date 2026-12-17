@@ -9,6 +9,7 @@ import { lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/rout
 import {
 	type Budget,
 	type FiscalYear,
+	fingerprintPlanFiles,
 	getLens,
 	getPlan,
 	type LensId,
@@ -114,29 +115,55 @@ interface LoadedPlanIndices {
 	unitSlugs: Set<string>;
 }
 
-/** Build-scoped cache of loaded plans and lens trees so pages share one parse per (apiDir, ars, planYear). */
+interface CachedPlanEntry {
+	fingerprint: string;
+	lenses: LensId[];
+	promise: Promise<LoadedPlanIndices>;
+}
+
+/** Build-scoped cache of loaded plans and lens trees; invalidates automatically if any file is rewritten on disk. */
 class PlanCache {
 	private readonly ars: string;
-	private readonly cache = new Map<number, Promise<LoadedPlanIndices>>();
+	private readonly cache = new Map<number, CachedPlanEntry>();
 
 	constructor(ars: string) {
 		this.ars = ars;
 	}
 
-	get(planYear: number): Promise<LoadedPlanIndices> {
-		let pending = this.cache.get(planYear);
-		if (!pending) {
-			pending = this.load(planYear).catch((error) => {
-				this.cache.delete(planYear);
-				throw error;
-			});
-			this.cache.set(planYear, pending);
+	async get(planYear: number): Promise<LoadedPlanIndices> {
+		const existing = this.cache.get(planYear);
+		if (existing) {
+			const currentFp = await fingerprintPlanFiles(this.ars, planYear, existing.lenses);
+			// Reuse when files are unchanged (or removed during an in-process build reuse check);
+			// invalidate immediately when any file's mtime or size changed on disk.
+			if (currentFp === null || currentFp === existing.fingerprint) {
+				return existing.promise;
+			}
+			this.cache.delete(planYear);
 		}
-		return pending;
+		const lenses: LensId[] = [];
+		const entry: CachedPlanEntry = {
+			fingerprint: "",
+			lenses,
+			promise: this.load(planYear, lenses)
+				.then(async (loaded) => {
+					entry.fingerprint = (await fingerprintPlanFiles(this.ars, planYear, entry.lenses)) ?? "";
+					return loaded;
+				})
+				.catch((error) => {
+					this.cache.delete(planYear);
+					throw error;
+				}),
+		};
+		this.cache.set(planYear, entry);
+		return entry.promise;
 	}
 
-	private async load(planYear: number): Promise<LoadedPlanIndices> {
+	private async load(planYear: number, lensesOut: LensId[]): Promise<LoadedPlanIndices> {
 		const plan = await getPlan(this.ars, planYear);
+		for (const lens of plan.lenses) {
+			lensesOut.push(lens);
+		}
 		const [taskTree, deptTree] = await Promise.all([
 			plan.lenses.includes("task") ? getLens(this.ars, planYear, "task") : Promise.resolve(null),
 			plan.lenses.includes("department") ? getLens(this.ars, planYear, "department") : Promise.resolve(null),

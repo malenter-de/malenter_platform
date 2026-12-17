@@ -16,10 +16,11 @@ export interface ExplorerRow {
 	amountExact: string;
 	shareLabel: string;
 	share: number;
-	colorSlot: ChartSlot;
+	colorSlot?: ChartSlot;
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	reported?: boolean;
 }
 
 export interface ExplorerSegment {
@@ -37,9 +38,16 @@ export interface ExplorerSegment {
 	href?: string;
 }
 
+export interface OuterRingSliceProps {
+	startAngle: number;
+	endAngle: number;
+	title?: string;
+	titleLang?: string;
+}
+
 export interface OuterRingProps {
-	slices: { startAngle: number; endAngle: number }[];
-	highlight: { startAngle: number; endAngle: number };
+	slices: OuterRingSliceProps[];
+	highlight: OuterRingSliceProps;
 	colorSlot: ChartSlot;
 	nodeName: string;
 	nodeNameLang?: string;
@@ -59,6 +67,8 @@ interface Props {
 	outerRing?: OuterRingProps | null;
 	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
+	/** Optional legend note stating that ring and shares show ordinary expenses without internal charges. */
+	expensesBasisNote?: string;
 	/** Optional jump link directly above the ranked list leading to the parts comparison section (rule 4). */
 	compareJumpHref?: string;
 	compareJumpLabel?: string;
@@ -76,18 +86,19 @@ const {
 	segments,
 	outerRing = null,
 	otherNote,
+	expensesBasisNote,
 	compareJumpHref,
 	compareJumpLabel,
 }: Props = $props();
 
-const RING_SIZE = 380;
+const RING_SIZE = 400;
 const RING_CX = RING_SIZE / 2;
 const RING_CY = RING_SIZE / 2;
 const MIN_LABEL_ANGLE = 0.35; // ~5.6% share so direct labels never overlap or clip
 
-const innerRadius = $derived(outerRing ? 74 : 86);
-const outerRadius = $derived(outerRing ? 112 : 132);
-const labelRadius = $derived(outerRing ? 156 : 154);
+const innerRadius = $derived(outerRing ? 98 : 104);
+const outerRadius = $derived(outerRing ? 130 : 144);
+const labelRadius = $derived(outerRing ? 172 : 170);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
@@ -116,11 +127,17 @@ const ringArcs = $derived.by(() => {
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(122).outerRadius(128).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(119).outerRadius(133);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(138).outerRadius(144).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(136).outerRadius(148);
 	return {
-		muted: outerRing.slices.map((s) => mutedGen(s) ?? ""),
+		muted: outerRing.slices.map((s) => ({
+			path: mutedGen(s) ?? "",
+			title: s.title,
+			titleLang: s.titleLang,
+		})),
 		highlight: hlGen(outerRing.highlight) ?? "",
+		highlightTitle: outerRing.highlight.title,
+		highlightTitleLang: outerRing.highlight.titleLang,
 		colorSlot: outerRing.colorSlot,
 	};
 });
@@ -130,14 +147,24 @@ const outerPaths = $derived.by(() => {
 	<div class="explorer-grid">
 		<div class="pics">
 			<div class="pic-ring">
-				<div class="ring-box">
+				<div class={`ring-box${outerRing ? " ring-box-outer" : ""}`}>
 					<svg class="ring-svg" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
 						<g transform={`translate(${RING_CX}, ${RING_CY})`}>
 							{#if outerPaths}
-								{#each outerPaths.muted as d, idx (idx)}
-									<path class="ring-rest" {d} />
+								{#each outerPaths.muted as slice, idx (idx)}
+									<g class="ring-rest-slice">
+										{#if slice.title}
+											<title lang={slice.titleLang}>{slice.title}</title>
+										{/if}
+										<path class="ring-rest" d={slice.path} />
+									</g>
 								{/each}
-								<path class={`ring-hl slot-${outerPaths.colorSlot}`} d={outerPaths.highlight} />
+								<g class="ring-hl-slice">
+									{#if outerPaths.highlightTitle}
+										<title lang={outerPaths.highlightTitleLang}>{outerPaths.highlightTitle}</title>
+									{/if}
+									<path class={`ring-hl slot-${outerPaths.colorSlot}`} d={outerPaths.highlight} />
+								</g>
 							{/if}
 
 							{#each ringArcs as item (item.segment.key)}
@@ -150,11 +177,16 @@ const outerPaths = $derived.by(() => {
 										data-ring-segment={item.segment.key}
 										data-seg={item.segment.key}
 									>
+										<title lang={item.segment.labelLang}>
+											{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
+										</title>
 										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 									</a>
 								{:else}
 									<g data-ring-segment={item.segment.key} data-seg={item.segment.key}>
-										<title>{item.segment.label}: {item.segment.shareLabel}</title>
+										<title lang={item.segment.labelLang}>
+											{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
+										</title>
 										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 									</g>
 								{/if}
@@ -196,6 +228,9 @@ const outerPaths = $derived.by(() => {
 						<span>{otherNote}</span>
 					</p>
 				{/if}
+				{#if expensesBasisNote}
+					<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
+				{/if}
 			</div>
 		</div>
 
@@ -218,6 +253,7 @@ const outerPaths = $derived.by(() => {
 							href={row.href}
 							colorSlot={row.colorSlot}
 							subLabel={row.subLabel}
+							reported={row.reported}
 						/>
 					</li>
 				{/each}
@@ -261,7 +297,8 @@ const outerPaths = $derived.by(() => {
 
 .ring-box {
 	position: relative;
-	width: min(100%, 380px);
+	container-type: inline-size;
+	width: min(100%, 400px);
 	margin-inline: auto;
 }
 
@@ -277,10 +314,9 @@ const outerPaths = $derived.by(() => {
 }
 
 .ring-rest {
-	fill: var(--arbo-chart-other);
+	fill: var(--arbo-cat-slate);
 	stroke: var(--ground);
 	stroke-width: 1.5;
-	opacity: 0.45;
 }
 
 .ring-hl {
@@ -297,28 +333,37 @@ const outerPaths = $derived.by(() => {
 
 .ring-centre {
 	position: absolute;
-	inset: 31%;
+	inset: 33% 32%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 0.2rem;
+	gap: 0.15rem;
 	pointer-events: none;
 }
 
+.ring-box-outer .ring-centre {
+	inset: 34% 33%;
+}
+
 .rc-amt {
-	font-size: clamp(0.95rem, 4.5vw, 1.25rem);
+	font-size: clamp(0.75rem, 4.4cqi, 1.15rem);
 	font-weight: 650;
+	line-height: 1.15;
 	letter-spacing: -0.02em;
 	color: var(--ink);
+	max-width: 100%;
+	overflow-wrap: break-word;
 }
 
 .rc-lbl {
-	font-size: clamp(0.68rem, 2.8vw, 0.8rem);
-	line-height: 1.25;
+	font-size: clamp(0.62rem, 3.1cqi, 0.78rem);
+	line-height: 1.18;
 	color: var(--muted);
+	max-width: 100%;
 	overflow-wrap: anywhere;
+	hyphens: auto;
 }
 
 .ring-whole-note {
@@ -393,6 +438,15 @@ const outerPaths = $derived.by(() => {
 
 .rank-sum strong {
 	color: var(--ink);
+}
+
+.ring-basis-note {
+	margin: 0.55rem auto 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	text-align: center;
+	max-width: 38ch;
 }
 
 .slot-1 {

@@ -139,8 +139,11 @@ export interface ChildChangeItem {
 	delta: number;
 }
 
+export type ChangeUnavailableReason = "no_column" | "different_basis" | "missing_previous" | "missing_target";
+
 export interface UnavailableChange {
 	available: false;
+	reason: ChangeUnavailableReason;
 	planYear: number;
 	previousYear: number | null;
 }
@@ -500,7 +503,7 @@ export function classifyChangeDirection(delta: number, percentChange: number | n
 	return delta > 0 ? "up" : "down";
 }
 
-/** Build Part 3: change of ordinary expenses against the immediately preceding column of the same plan. */
+/** Build Part 3: change of ordinary expenses against the immediately preceding same-basis column of the same plan. */
 export function computeChange(
 	node: Node,
 	kinds: readonly KindFigures[],
@@ -512,12 +515,22 @@ export function computeChange(
 	const prevIndex = targetIndex > 0 ? targetIndex - 1 : -1;
 
 	if (prevIndex === -1) {
-		return { available: false, planYear, previousYear: null };
+		return { available: false, reason: "no_column", planYear, previousYear: null };
 	}
 
 	const prevFigure = node.figures[prevIndex];
-	if (prevFigure.expenses === null || targetFigure.expenses === null) {
-		return { available: false, planYear, previousYear: prevFigure.fiscal_year };
+	const targetIsActual = targetFigure.role === "actual";
+	const prevIsActual = prevFigure.role === "actual";
+	// Never compare planned figures against actual results (actual L1).
+	if (targetIsActual !== prevIsActual) {
+		return { available: false, reason: "different_basis", planYear, previousYear: prevFigure.fiscal_year };
+	}
+
+	if (targetFigure.expenses === null) {
+		return { available: false, reason: "missing_target", planYear, previousYear: prevFigure.fiscal_year };
+	}
+	if (prevFigure.expenses === null) {
+		return { available: false, reason: "missing_previous", planYear, previousYear: prevFigure.fiscal_year };
 	}
 
 	const previousExpenses = prevFigure.expenses;
@@ -653,6 +666,43 @@ export function computeChange(
 		newChildren,
 		endedChildren,
 	};
+}
+
+export interface InternalCharges {
+	/** Sum of rows with feeds === 26 and sign === -1 (charged internally by other areas); null where the plan prints no such row. */
+	chargedInternally: number | null;
+	/** Sum of rows with feeds === 26 and sign === 1 (charged to other areas); null where the plan prints no such row. */
+	chargedToOthers: number | null;
+}
+
+/**
+ * Extract internal charges (`feeds === 26`) for a node in the requested column
+ * (defaults to the plan's own `plan` column).
+ * Returns null when the node carries no `kinds`, has no matching column figure,
+ * or has no `feeds === 26` rows with a printed amount in that column.
+ */
+export function extractInternalCharges(node: Node | null | undefined, col?: ColumnRef): InternalCharges | null {
+	if (!node) return null;
+	const kinds = node.kinds;
+	if (!kinds || kinds.length === 0) return null;
+
+	const targetIndex = col
+		? node.figures.findIndex((fig) => fig.fiscal_year === col.fiscalYear && fig.role === col.role)
+		: node.figures.findIndex((fig) => fig.role === "plan");
+	if (targetIndex === -1) return null;
+
+	const internalRows = kinds.filter((k) => k.feeds === FEEDS_INTERNAL && kindAmountAt(k, targetIndex) !== null);
+	if (internalRows.length === 0) return null;
+
+	// A side the plan prints no row for is not reported, never nought.
+	const chargedInternally = internalRows.some((k) => k.sign === -1)
+		? sumKindsBySign(internalRows, FEEDS_INTERNAL, -1, targetIndex)
+		: null;
+	const chargedToOthers = internalRows.some((k) => k.sign === 1)
+		? sumKindsBySign(internalRows, FEEDS_INTERNAL, 1, targetIndex)
+		: null;
+
+	return { chargedInternally, chargedToOthers };
 }
 
 /**

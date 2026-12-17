@@ -20,6 +20,8 @@ export type {
 	Plan,
 	PlanSummary,
 	Release,
+	ReleaseManifest,
+	ReleaseManifestFile,
 	ResultFigures,
 	Role,
 	SelectedMunicipality,
@@ -30,12 +32,16 @@ export type {
 	YearSource,
 } from "./client.ts";
 export {
+	fingerprintPlanFiles,
 	getBudget,
 	getLens,
 	getPlan,
+	getReleaseFileList,
 	getUnit,
 	listBudgets,
 	listDocuments,
+	readOpenApiSpec,
+	readReleaseManifest,
 	resolveApiDir,
 	resolveMunicipality,
 } from "./client.ts";

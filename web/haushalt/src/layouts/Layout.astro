@@ -12,7 +12,7 @@ import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import { dataDocumentsRoute, datasetFileRoute, externalLinks, type PageKey, routes, urlHost } from "../i18n/routes.ts";
-import type { Release } from "../lib/api/index.ts";
+import { getReleaseFileList, type Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import type { PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -36,6 +36,10 @@ interface Props {
 	release: Release;
 	/** Full-width content layout when true; constrained prose container when false. */
 	bleed?: boolean;
+	/** Optional frozen JSON answer URL emitted as <link rel="alternate" type="application/json">. */
+	alternateJsonHref?: string;
+	/** Optional schema.org JSON-LD object emitted as non-executable <script type="application/ld+json">. */
+	jsonLd?: Record<string, unknown>;
 }
 
 const {
@@ -49,6 +53,8 @@ const {
 	municipality,
 	release,
 	bleed = false,
+	alternateJsonHref,
+	jsonLd,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
@@ -83,6 +89,9 @@ interface FooterGroup {
 	links: FooterLink[];
 }
 
+const releaseFiles = await getReleaseFileList();
+const hasLicenceFile = releaseFiles.includes("LICENSE.txt");
+
 const footerGroups: FooterGroup[] = [
 	{
 		id: "foot-understand",
@@ -99,10 +108,14 @@ const footerGroups: FooterGroup[] = [
 		links: [
 			{ href: routes.data[locale], label: t.footer.links.data },
 			{ href: dataDocumentsRoute(locale), label: t.footer.links.documents },
-			{
-				href: datasetFileRoute(release.label, "LICENSE.txt"),
-				label: fill(t.footer.links.licence, { licence: release.licence }),
-			},
+			...(hasLicenceFile
+				? [
+						{
+							href: datasetFileRoute(release.label, "LICENSE.txt"),
+							label: fill(t.footer.links.licence, { licence: release.licence }),
+						},
+					]
+				: []),
 			{
 				href: externalLinks.sourceCode,
 				label: fill(t.footer.links.sourceCode, { host: urlHost(externalLinks.sourceCode) }),
@@ -144,6 +157,8 @@ const footerGroups: FooterGroup[] = [
 		<title>{fullTitle}</title>
 		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(altUrls[code])} />)}
 		<link rel="alternate" hreflang="x-default" href={absolute(altUrls[defaultLocale])}>
+		{alternateJsonHref && <link rel="alternate" type="application/json" href={alternateJsonHref} />}
+		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		<ThemeScript />
 	</head>
 	<body>
@@ -247,6 +262,12 @@ const footerGroups: FooterGroup[] = [
 				<p class="foot-meta mono">
 					{fill(t.footer.meta, {
 						releaseDate,
+						releaseLabel: release.label,
+					})}
+				</p>
+				<p class="print-meta mono" data-print-meta>
+					{fill(t.footer.printMeta, {
+						url: absolute(currentPath),
 						releaseLabel: release.label,
 					})}
 				</p>

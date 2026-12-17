@@ -202,7 +202,7 @@ Astro; pages. Pages are rendered at build time from the frozen answers
 of a release. If the portal one day needs to answer live, the pages
 become a SvelteKit application and the other two layers stay.
 
-**Charts are Svelte components that render SVG,** on Layer Cake with
+**Charts are Svelte components that render SVG,** with
 D3's scales and shapes. A chart that does not react is plain HTML in the
 page, with no JavaScript sent; one that does is an island; both are the
 same component. The ring and its list are a component of the

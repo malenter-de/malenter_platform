@@ -79,9 +79,9 @@ const {
 			{decadeGroups.length > 0 ? (
 				decadeGroups.map((group) => (
 					<div class="year-decade-group">
-						<h2 id={`year-decade-${group.decade}`} class="year-decade-heading tnum">
+						<p id={`year-decade-${group.decade}`} class="year-decade-heading tnum">
 							{group.heading}
-						</h2>
+						</p>
 						<ul class="year-menu-list" aria-labelledby={`year-decade-${group.decade}`}>
 							{group.items.map((item) => (
 								<li>
@@ -95,6 +95,11 @@ const {
 									>
 										<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
 										<span class="year-num">{item.year}</span>
+										{item.isCurrent && (
+											<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
+												✓
+											</span>
+										)}
 										{item.isFallback && (
 											<span class="year-fallback-mark" aria-hidden="true">
 												↑
@@ -124,6 +129,11 @@ const {
 							>
 								<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
 								<span class="year-num">{item.year}</span>
+								{item.isCurrent && (
+									<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
+										✓
+									</span>
+								)}
 								{item.isFallback && (
 									<span class="year-fallback-mark" aria-hidden="true">
 										↑

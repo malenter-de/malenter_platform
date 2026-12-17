@@ -1,0 +1,110 @@
+---
+// Shared table rows for the overview page's open table and folded decade
+// <details> tables (review-hh-web-overview.md L4 & L5). Imports no catalogue
+// or formatter; receives pre-formatted row objects and warning alt texts.
+import type { OverviewYearTableRow } from "../lib/view-helpers.ts";
+
+interface Props {
+	rows: readonly OverviewYearTableRow[];
+	heldBackShortAlt: string;
+	heldBackDiffAlt: string;
+}
+
+const { rows, heldBackShortAlt, heldBackDiffAlt } = Astro.props;
+---
+
+{rows.map((row) => (
+	<tr data-overview-year={row.year} data-held-back={row.hasHeldBack ? "true" : undefined}>
+		<th scope="row">
+			<a class="year-link" href={row.href}>
+				{row.year}
+			</a>
+		</th>
+		<td class="num">
+			{row.actualShort && row.actualExact ? (
+				<span title={row.actualExact}>
+					<span aria-hidden="true">{row.actualShort}</span>
+					<span class="sr-only">{row.actualExact}</span>
+				</span>
+			) : (
+				<>
+					<span class="dash" aria-hidden="true">
+						–
+					</span>
+					<span class="sr-only">{row.actualAbsentLabel}</span>
+				</>
+			)}
+			{row.actualHeldBack && (
+				<span class="held-back-mark" data-held-back-mark>
+					{" "}
+					<span aria-hidden="true">⚠</span>
+					<span class="sr-only"> {heldBackShortAlt}</span>
+				</span>
+			)}
+		</td>
+		<td class="num">
+			{row.plannedShort && row.plannedExact ? (
+				<span title={row.plannedExact}>
+					<span aria-hidden="true">{row.plannedShort}</span>
+					<span class="sr-only">{row.plannedExact}</span>
+				</span>
+			) : (
+				<>
+					<span class="dash" aria-hidden="true">
+						–
+					</span>
+					<span class="sr-only">{row.plannedAbsentLabel}</span>
+				</>
+			)}
+			{row.plannedHeldBack && (
+				<span class="held-back-mark" data-held-back-mark>
+					{" "}
+					<span aria-hidden="true">⚠</span>
+					<span class="sr-only"> {heldBackShortAlt}</span>
+				</span>
+			)}
+		</td>
+		<td class="num" data-overview-diff>
+			{row.diffShort && row.diffExact ? (
+				<>
+					<span title={row.diffExact}>
+						<span aria-hidden="true">{row.diffShort}</span>
+						<span class="sr-only">{row.diffExact}</span>
+					</span>
+					{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+					{row.diffHeldBack && (
+						<span class="held-back-mark" data-held-back-mark>
+							{" "}
+							<span aria-hidden="true">⚠</span>
+							<span class="sr-only"> {heldBackDiffAlt}</span>
+						</span>
+					)}
+				</>
+			) : (
+				<>
+					<span class="dash" aria-hidden="true">
+						–
+					</span>
+					<span class="sr-only">{row.diffAbsentLabel}</span>
+				</>
+			)}
+		</td>
+		<td class="sources-cell">
+			{row.sources.map((src, sIdx) => (
+				<>
+					{sIdx > 0 && " · "}
+					<span class="source-item">
+						{src.label}
+						{src.heldBackDetail && (
+							<span class="held-back-detail" data-held-back-mark>
+								{" "}
+								<span aria-hidden="true">⚠</span>
+								<span class="sr-only"> {heldBackShortAlt}:</span> {src.heldBackDetail}
+							</span>
+						)}
+					</span>
+				</>
+			))}
+		</td>
+	</tr>
+))}

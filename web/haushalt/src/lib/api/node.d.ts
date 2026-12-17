@@ -3,10 +3,12 @@
 
 declare module "node:fs/promises" {
 	export function readFile(path: string, encoding: "utf8"): Promise<string>;
+	export function stat(path: string): Promise<{ mtimeMs: number; size: number }>;
 }
 
 declare module "node:path" {
 	const path: {
+		dirname(p: string): string;
 		join(...paths: string[]): string;
 		resolve(...paths: string[]): string;
 	};
@@ -16,6 +18,7 @@ declare module "node:path" {
 declare module "node:process" {
 	const process: {
 		readonly env: Record<string, string | undefined>;
+		cwd(): string;
 	};
 	export default process;
 }

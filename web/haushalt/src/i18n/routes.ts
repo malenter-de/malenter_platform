@@ -46,6 +46,7 @@ export const glossaryTermIds = [
 	"teilplan",
 	"produkt",
 	"produktbereich-produktgruppe",
+	"interne-leistungsbeziehungen",
 	"verpflichtungsermaechtigung",
 ] as const;
 
@@ -170,12 +171,22 @@ export function glossaryAnchor(locale: Locale, termId: GlossaryTermId): string {
 	return `${routes.glossary[locale]}#${termId}`;
 }
 
-export const datasetFileNames = ["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"] as const;
-export type DatasetFileName = (typeof datasetFileNames)[number];
-
 /** Address of a released dataset file deployed beside the portal. */
-export function datasetFileRoute(releaseLabel: string, fileName: DatasetFileName): string {
+export function datasetFileRoute(releaseLabel: string, fileName: string): string {
 	return `/daten/${releaseLabel}/${fileName}`;
+}
+
+/** Root-relative address of a frozen read-API JSON file deployed beside the portal. */
+export function frozenApiRoute(releaseLabel: string, apiPath: string): string {
+	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
+	return `/daten/${releaseLabel}/api${withJson}`;
+}
+
+/** Full absolute address of a frozen read-API JSON file when site origin is known. */
+export function frozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
+	const route = frozenApiRoute(releaseLabel, apiPath);
+	return site ? new URL(route, site).toString() : route;
 }
 
 /** Address of the data page's official source documents section. */
@@ -185,8 +196,15 @@ export function dataDocumentsRoute(locale: Locale): string {
 
 /** Hostname of an external URL, for visible host disclosure in link text. */
 export function urlHost(url: string): string {
-	return new URL(url).hostname;
+	try {
+		return new URL(url).hostname || url;
+	} catch {
+		return url;
+	}
 }
+
+/** Schema.org JSON-LD context IRI used by structured Dataset metadata on the data page. */
+export const schemaOrgContext = "https://schema.org";
 
 /**
  * Instance configuration for every external footer address: the project site,

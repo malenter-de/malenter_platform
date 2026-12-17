@@ -25,9 +25,22 @@ interface Props {
 	colorSlot?: ChartSlot;
 	/** Optional secondary note below the bar (e.g. share of the whole budget). */
 	subLabel?: string;
+	/** Whether the node has a reported result-plan figure; when false, no bar is drawn. */
+	reported?: boolean;
 }
 
-const { label, labelLang, amountShort, amountExact, shareLabel, share, href, colorSlot, subLabel }: Props = $props();
+const {
+	label,
+	labelLang,
+	amountShort,
+	amountExact,
+	shareLabel,
+	share,
+	href,
+	colorSlot,
+	subLabel,
+	reported = true,
+}: Props = $props();
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
@@ -47,21 +60,27 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 			{/if}
 		</div>
 		<div class="bar-values tnum">
-			<span class="bar-amount" title={amountExact}>
-				<span aria-hidden="true">{amountShort}</span>
-				<span class="sr-only">{amountExact}</span>
-			</span>
-			<span class="bar-share">{shareLabel}</span>
+			{#if reported}
+				<span class="bar-amount" title={amountExact}>
+					<span aria-hidden="true">{amountShort}</span>
+					<span class="sr-only">{amountExact}</span>
+				</span>
+				<span class="bar-share">{shareLabel}</span>
+			{:else}
+				<span class="bar-amount bar-amount-missing">{amountShort}</span>
+			{/if}
 		</div>
 	</div>
-	<div class="bar-track-wrap">
-		<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-			<rect class="bar-track" x="0" y="0" width="100" height="10" />
-			{#if barWidth > 0}
-				<rect class="bar-fill" x="0" y="0" width={barWidth} height="10" />
-			{/if}
-		</svg>
-	</div>
+	{#if reported}
+		<div class="bar-track-wrap">
+			<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+				<rect class="bar-track" x="0" y="0" width="100" height="10" />
+				{#if barWidth > 0}
+					<rect class="bar-fill" x="0" y="0" width={barWidth} height="10" />
+				{/if}
+			</svg>
+		</div>
+	{/if}
 	{#if subLabel}
 		<p class="bar-sub tnum">{subLabel}</p>
 	{/if}
@@ -134,6 +153,12 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 	font-weight: 600;
 }
 
+.bar-amount-missing {
+	color: var(--muted);
+	font-weight: 500;
+	font-style: italic;
+}
+
 .bar-share {
 	color: var(--muted);
 	font-size: 0.92rem;
@@ -143,10 +168,11 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 
 .bar-track-wrap {
 	width: 100%;
-	height: 0.625rem;
+	height: 0.65rem;
 	border-radius: 999px;
 	overflow: hidden;
-	background: var(--surface-2);
+	background: var(--surface);
+	border: 1px solid var(--arbo-cat-slate);
 }
 
 .bar-svg {
@@ -156,7 +182,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 }
 
 .bar-track {
-	fill: var(--surface-2);
+	fill: var(--surface);
 }
 
 .bar-fill {

@@ -28,6 +28,7 @@ interface Props {
 	incomeLegend: string;
 	expensesLegend: string;
 	actualLegend: string;
+	previousPlanLegend?: string;
 	plannedLegend: string;
 	planningLegend?: string;
 	columns: UnitColumnBar[];
@@ -43,6 +44,7 @@ const {
 	incomeLegend,
 	expensesLegend,
 	actualLegend,
+	previousPlanLegend,
 	plannedLegend,
 	planningLegend,
 	columns,
@@ -153,6 +155,7 @@ const layout = $derived.by(() => {
 	return { width, height, padX, padBottom, zeroY, groups };
 });
 
+const hasPreviousPlan = $derived(columns.some((c) => c.role === "previous_plan"));
 const hasPlanning = $derived(columns.some((c) => c.role === "planning"));
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
@@ -176,6 +179,9 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 			<span class="leg-item"><span class="leg-swatch leg-inc"></span>{incomeLegend}</span>
 			<span class="leg-item"><span class="leg-swatch leg-exp"></span>{expensesLegend}</span>
 			<span class="leg-item"><span class="leg-swatch leg-actual"></span>{actualLegend}</span>
+			{#if hasPreviousPlan && previousPlanLegend}
+				<span class="leg-item"><span class="leg-swatch leg-prev"></span>{previousPlanLegend}</span>
+			{/if}
 			<span class="leg-item"><span class="leg-swatch leg-planned"></span>{plannedLegend}</span>
 			{#if hasPlanning && planningLegend}
 				<span class="leg-item"><span class="leg-swatch leg-planning"></span>{planningLegend}</span>
@@ -391,6 +397,11 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 
 .leg-actual {
 	background: var(--ink);
+}
+
+.leg-prev {
+	border: 2px solid var(--ink);
+	background: var(--surface);
 }
 
 .leg-planned {

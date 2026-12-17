@@ -25,6 +25,7 @@ export interface TrendPartItem {
 	plannedShort: string | null;
 	plannedExact: string | null;
 	plannedHeldBack: boolean;
+	notReportedLabel?: string;
 	heldBackShortAlt: string;
 	sparkPaths: readonly string[];
 	sparkPoints: readonly TrendPartSparkPoint[];
@@ -83,30 +84,35 @@ const SPARK_H = 28;
 							{/if}
 						</span>
 					{/if}
+					{#if !part.actualShort && !part.plannedShort && part.notReportedLabel}
+						<span class="part-missing">{part.notReportedLabel}</span>
+					{/if}
 				</div>
 			</div>
 
-			<svg
-				class="trend-spark"
-				viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
-				role="img"
-				aria-labelledby={`${idPrefix}-spark-${part.id}`}
-				data-trend-spark={part.id}
-			>
-				<title id={`${idPrefix}-spark-${part.id}`}>{part.sparkAlt}</title>
-				{#each part.sparkPaths as d, pIdx (pIdx)}
-					<path class="spark-line" {d} fill="none" />
-				{/each}
-				{#each part.sparkPoints as pt (pt.fiscalYear)}
-					<circle
-						class={pt.isActual ? "spark-pt is-actual" : "spark-pt is-planned"}
-						data-point-year={pt.fiscalYear}
-						cx={pt.x}
-						cy={pt.y}
-						r="3.2"
-					/>
-				{/each}
-			</svg>
+			{#if part.sparkPoints.length > 0}
+				<svg
+					class="trend-spark"
+					viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
+					role="img"
+					aria-labelledby={`${idPrefix}-spark-${part.id}`}
+					data-trend-spark={part.id}
+				>
+					<title id={`${idPrefix}-spark-${part.id}`}>{part.sparkAlt}</title>
+					{#each part.sparkPaths as d, pIdx (pIdx)}
+						<path class="spark-line" {d} fill="none" />
+					{/each}
+					{#each part.sparkPoints as pt (pt.fiscalYear)}
+						<circle
+							class={pt.isActual ? "spark-pt is-actual" : "spark-pt is-planned"}
+							data-point-year={pt.fiscalYear}
+							cx={pt.x}
+							cy={pt.y}
+							r="3.2"
+						/>
+					{/each}
+				</svg>
+			{/if}
 		</li>
 	{/each}
 </ul>
@@ -162,8 +168,13 @@ const SPARK_H = 28;
 	font-weight: 600;
 }
 
-.part-sep {
+.part-sep,
+.part-missing {
 	color: var(--muted);
+}
+
+.part-missing {
+	font-style: italic;
 }
 
 .held-back-mark {

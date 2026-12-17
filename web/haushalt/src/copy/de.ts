@@ -2,7 +2,7 @@
 // language catalogue must fill (en.ts): a missing key fails the type check.
 // Visitor-facing texts are German because the portal serves German pages (AGENTS.md).
 
-import type { DatasetFileName, GlossaryTermId } from "../i18n/routes.ts";
+import type { GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
 import { explainDe, explainMethodDe, type FigureMode } from "./explain-de.ts";
 
@@ -59,6 +59,7 @@ export const de = {
 		themeToggleToDark: "Zur dunklen Ansicht wechseln",
 		themeToggleToLight: "Zur hellen Ansicht wechseln",
 		glossaryLink: "Im Glossar nachlesen",
+		glossaryTermLink: "{term} im Glossar nachlesen",
 		termsHeading: "Begriffe im Glossar",
 		columnTermsHeading: "Was die Spalten bedeuten (Glossar)",
 	},
@@ -95,6 +96,7 @@ export const de = {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
 		germanDataNote: null as string | null,
 		meta: "Stand: {releaseDate} (Release {releaseLabel})",
+		printMeta: "Adresse: {url} · Release {releaseLabel}",
 		groups: {
 			understand: "Haushalt verstehen",
 			data: "Daten nutzen",
@@ -125,7 +127,7 @@ export const de = {
 		actual: "Ist-Ergebnis (tatsächlich)",
 		previous_plan: "Vorjahres\u00ADansatz (geplant)",
 		plan: "Ansatz (geplant)",
-		planning: "Finanz\u00ADplanung",
+		planning: "Finanz\u00ADplanung (geplant)",
 		commitment: "Verpflichtungs\u00ADermächtigung",
 	} satisfies Record<Role, string>,
 	rolesShort: {
@@ -241,6 +243,12 @@ export const de = {
 			"Die einzelnen Einheiten lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil die Pläne sie unterschiedlich benennen.",
 		unavailableNoData:
 			"Für die Teile dieser Ebene liegen in dieser Veröffentlichung weder ein Plan desselben Jahres noch Zahlen des Vorjahres zum Vergleich vor.",
+		unavailableNotMatched:
+			"Die Teile dieser Ebene stimmen nach ihrer Kennung im Vergleichsplan nicht überein und lassen sich daher nicht vergleichen.",
+		unavailableNotReported:
+			"Für die Teile dieser Ebene sind im Vergleich keine Zahlen ausgewiesen — deshalb ist hier kein Vergleich möglich.",
+		unavailableUnassigned:
+			"Einheiten ohne Zuordnung im Produktrahmen lassen sich zwischen Plänen nicht nach Kennung zuordnen — deshalb ist hier kein Vergleich möglich.",
 		departmentUnlinkedNote:
 			"Unter „Nach Amt“ sind die Jahre über verschiedene Haushaltspläne hinweg noch nicht verknüpft, weil die Pläne Budgets und Bereiche unterschiedlich benennen. Den Vergleich über die Jahre finden Sie nach Aufgabe:",
 		unitUnlinkedNote:
@@ -278,10 +286,11 @@ export const de = {
 	},
 	source: {
 		heading: "Quelle",
-		docNoticeLabel: "Quelle: {title}",
-		pagesSingle: "Seite {page}",
-		pagesRange: "Seiten {from}–{to}",
-		pagesList: "Seiten {pages}",
+		docNoticeLabel: "Quelle: {title} ({planYear})",
+		docNoticeLabelUnique: "Quelle: {title} ({planYear}, {id})",
+		pagesSingle: "PDF-Seite {page}",
+		pagesRange: "PDF-Seiten {from}–{to}",
+		pagesList: "PDF-Seiten {pages}",
 		pagesTotal: "{pages} Seiten",
 		sourceColumn: {
 			actual: "Haushaltsplan {sourcePlanYear}, Spalte Ergebnis {year}",
@@ -295,12 +304,16 @@ export const de = {
 			"Dies ist das Ist-Ergebnis, wie es ein späterer Haushaltsplan abdruckt – kein geprüfter Jahresabschluss.",
 		tableActualColumnCaveat:
 			"Die Ergebnis-Spalte der Tabelle stammt aus diesem Haushaltsplan – kein geprüfter Jahresabschluss.",
-		linkLabel: "Originaldokument beim Herausgeber öffnen ({host})",
-		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
+		linkLabel: "Originaldokument bei der herausgebenden Stelle öffnen ({host})",
+		docLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt bei der herausgebenden Stelle.",
 		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
 		partialPlansNote:
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
-		apiLabel: "Antwort der Schnittstelle:",
+		heldBackOne: "Hinweis: Aus diesem Haushaltsplan ist 1 Tabelle zurückgehalten.",
+		heldBackMany: "Hinweis: Aus diesem Haushaltsplan sind {count} Tabellen zurückgehalten.",
+		heldBackLinkLabel: "Dokumentdetails auf der Datenseite ansehen",
+		apiLabel: "Eingefrorene Antwort:",
 	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
@@ -342,6 +355,8 @@ export const de = {
 		heldBackDetailOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten",
 		heldBackDetailMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten",
 		heldBackDiffAlt: "Abweichung beruht auf unvollständigen Daten; kein Prozentwert ausgewiesen",
+		planYearNoResultYet: "Planjahr, noch kein Ergebnis",
+		planYearNoDiffYet: "Planjahr, noch keine Abweichung",
 		sourcePlanActual: "Haushaltsplan {planYear} (kein geprüfter Jahresabschluss)",
 		sourcePlanPlanned: "Haushaltsplan {planYear}",
 		csvColYear: "Jahr",
@@ -366,11 +381,18 @@ export const de = {
 		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
 	lensView: {
-		lensControlLabel: "Sicht wechseln",
+		lensControlLabel: "Gliederung wählen",
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
 		notReported: "nicht ausgewiesen",
 		unitDetailLink: "Zum Teilplan dieser Einheit ({unitName})",
+		internalChargesHeading: "Interne Leistungsbeziehungen (nicht in den Aufwendungen)",
+		internalChargedLabel: "Intern belastet (von anderen Bereichen)",
+		internalChargedToOthersLabel: "Anderen Bereichen berechnet",
+		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
+		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
+		ringOrdinaryExpensesNote:
+			"Ring und Anteile zeigen die ordentlichen Aufwendungen ohne interne Leistungsbeziehungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
 		modes: {
 			planned: {
 				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",
@@ -413,22 +435,23 @@ export const de = {
 	unitView: {
 		eyebrowKey: "Schlüssel {key}",
 		eyebrowCode: "Produktrahmen {code}",
-		trailsHeading: "Einordnung im Haushalt",
 		trailTaskPrefix: "Nach Aufgabe:",
 		trailDepartmentPrefix: "Nach Amt:",
 		noResultPlanNote: "Für diese Einheit liegt im freigegebenen Datensatz kein Teilergebnisplan vor.",
-		chartSectionHeading: "Erträge und Aufwendungen im Zeitverlauf der Spalten",
+		chartSectionHeading: "Erträge und Aufwendungen nach Jahren",
 		chartCaptionHeading: "Erträge und Aufwendungen nach Spalte",
 		chartCaptionLegend:
-			"Je Spalte stehen Erträge links und Aufwendungen rechts. Tatsächliche Ergebnisse sind voll gefüllt, geplante Ansätze umrandet oder schraffiert, Finanzplanungsjahre gestrichelt.",
+			"Je Spalte stehen Erträge links und Aufwendungen rechts. Tatsächliche Ergebnisse sind voll gefüllt, Vorjahresansätze umrandet, Ansätze schraffiert und Finanzplanungsjahre gestrichelt.",
 		chartIncomeLegend: "Erträge",
 		chartExpensesLegend: "Aufwendungen",
-		chartActualLegend: "Ist-Ergebnis (volle Säule)",
-		chartPlannedLegend: "Ansatz, geplant (umrandet/schraffiert)",
-		chartPlanningLegend: "Finanzplanung (gestrichelt)",
+		chartActualLegend: "Ist-Ergebnis, tatsächlich (volle Säule)",
+		chartPreviousPlanLegend: "Vorjahresansatz, geplant (umrandet)",
+		chartPlannedLegend: "Ansatz, geplant (schraffiert)",
+		chartPlanningLegend: "Finanzplanung, geplant (gestrichelt)",
 		childrenHeading: "Untergeordnete Einheiten",
 		childrenIntro: "Der Haushaltsplan weist unterhalb dieser Einheit die folgenden Teilpläne aus:",
 		tablesHeading: "Tabellen aus dem Haushaltsplan",
+		tableJumpNav: "Zu einer Tabelle springen",
 		tableAmountsUnit: "Beträge in Euro",
 		tableCaptionPart: "Teil {part}",
 		tableCaptionDetailed: "Teil {part}, aufgeschlüsselt",
@@ -436,10 +459,12 @@ export const de = {
 		tableItemHeader: "Konto/Position",
 		tableGroupsHeader: "Kontengruppe",
 		tableLabelHeader: "Bezeichnung",
-		tablePageHeader: "Seite",
+		tablePageHeader: "PDF-Seite",
+		tableNotSummedTag: "nicht summiert",
 		tableTotalSrPrefix: "Summe",
 		csvLabel: "Diese Tabelle als CSV herunterladen",
-		csvMeta: "(UTF-8, ganze Euro, eine Zeile je Tabellenzeile)",
+		csvLabelTable: "{caption} als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro, eine Zeile je Tabellenzeile)",
 		checks: {
 			exact: "Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet und stimmen exakt.",
 			rounding:
@@ -491,6 +516,7 @@ export const de = {
 			releaseLabel: "Release",
 			releaseDate: "Veröffentlicht am",
 			releaseLicence: "Datenlizenz",
+			releaseArs: "Amtlicher Regionalschlüssel (ARS)",
 			yearsHeading: "Haushaltsjahre im Überblick",
 			yearsCaption:
 				"Für jedes Haushaltsjahr nennt diese Tabelle den besten verfügbaren Wert und den Haushaltsplan, aus dem er gelesen wird.",
@@ -513,81 +539,72 @@ export const de = {
 			datasetFiles: {
 				"amounts.csv":
 					"Alle freigegebenen Beträge als flache Tabelle mit einer Zeile je abgedrucktem Betrag in ganzen Euro (Lizenz: {licence}).",
+				"amounts.parquet":
+					"Alle freigegebenen Beträge im spaltenorientierten Parquet-Format für die direkte Auswertung in Datenwerkzeugen (Lizenz: {licence}).",
 				"units.csv":
 					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
 				"documents.csv":
 					"Alle eingelesenen Originaldokumente mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
+				"datapackage.json":
+					"Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien (Lizenz: {licence}).",
 				"manifest.json":
 					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
-				"LICENSE.txt":
-					"Vollständiger Lizenztext ({licence}) für die Nutzung und Weitergabe der veröffentlichten Daten.",
-			} satisfies Record<DatasetFileName, string>,
+				"LICENSE.txt": "Lizenzhinweis ({licence}) mit Verweis auf den Lizenztext und der erbetenen Quellenangabe.",
+			} as Record<string, string>,
+			datasetFileFallback: "Datei dieser Veröffentlichung (Lizenz: {licence}).",
 			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
 			apiIntro:
-				"Jede eingefrorene Antwort der Schnittstelle ist ohne Abfrageparameter abrufbar und liefert unter diesem Pfad (als JSON-Datei mit angehängtem .json) dieselben Daten wie ein laufender Server:",
-			apiEndpoints: [
-				{
-					path: "/v1/budget",
-					description: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
-				},
-				{
-					path: "/v1/budget/{ars}",
-					description:
-						"Liefert alle freigegebenen Haushaltspläne einer Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
-				},
-				{
-					path: "/v1/budget/{ars}/documents",
-					description:
-						"Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}",
-					description:
-						"Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
-					description: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/units/{slug}",
-					description:
-						"Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
-				},
-			],
+				"Diese Dateien werden je Veröffentlichung eingefroren bereitgestellt; ein eigener API-Server läuft derzeit noch nicht. Jede Adresse liefert eine statische JSON-Datei derselben Struktur, wie sie eine laufende Schnittstelle ausgeben würde.",
+			apiSearchNote:
+				"Suche und Filterung folgen, sobald eine laufende Schnittstelle betrieben wird. Bis dahin enthält amounts.csv jeden freigegebenen Betrag dieser Veröffentlichung.",
+			apiEndpointDescriptions: {
+				budgets: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
+				budget:
+					"Liefert alle freigegebenen Haushaltspläne dieser Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
+				documents: "Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
+				plan: "Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
+				lens: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
+				unit: "Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
+			},
 		},
 		method: {
 			heading: "Methode",
 			lead: "Wie aus einem veröffentlichten Haushaltsplan-PDF geprüfte, nachvollziehbare Zahlen auf diesem Portal entstehen.",
+			heldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
+			heldBackIntro:
+				"Tabellen, deren Summenprüfung beim Einlesen fehlschlägt, bleiben automatisch außen vor. Zusätzlich halten [[hold_back]]-Einträge in corrections.toml einzelne Tabellen mit bekannten Unstimmigkeiten zurück, bis sie geprüft sind. Zahl zurückgehaltener Tabellen je Plan in dieser Veröffentlichung:",
+			heldBackPlanZero: "Haushaltsplan {planYear}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackPlanOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackPlanMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
 			sections: [
 				{
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
-					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis, sobald ein späterer Haushaltsplan es abdruckt, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst, was tatsächlich ausgegeben wurde; was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis auf der Seite unter der Überschrift erreichbar. Ein Ist-Ergebnis stammt dabei aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ist kein geprüfter Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite steht über den Jahren: Sie zeigt das neueste Haushaltsjahr und das neueste Ist-Ergebnis nebeneinander sowie alle Jahre im Überblick.",
+					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis aus einem späteren Haushaltsplan, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst nach den tatsächlichen Ausgaben. Was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis unter der Überschrift erreichbar. Ein Ist-Ergebnis stammt aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ist kein geprüfter Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite steht über den Jahren: Sie zeigt das neueste Haushaltsjahr, das neueste Ist-Ergebnis und alle Jahre im Überblick.",
 				},
 				{
 					heading: "Automatisch aus dem offiziellen PDF gelesen",
-					body: "Ein Programm liest die Tabellenzeilen und Beträge direkt aus dem offiziellen PDF des Haushaltsplans. Jede Zeile behält dabei ihre Seitenzahl aus dem Dokument, damit Leserinnen und Leser jeden Wert im Original überprüfen können.",
+					body: "Ein Programm liest die Tabellenzeilen und Beträge direkt aus dem offiziellen PDF des Haushaltsplans. Jede Zeile behält ihre PDF-Seitenzahl, damit Leserinnen und Leser jeden Wert im Original prüfen können.",
 				},
 				{
 					heading: "Jede Summe wird nachgerechnet",
-					body: "Für jede einzelne Tabelle wird jede abgedruckte Summe rechnerisch überprüft. Eine Tabelle wird nur dann veröffentlicht, wenn alle Summen exakt aufgehen oder sich Abweichungen vollständig durch die Rundung von Cent auf ganze Euro erklären lassen. Tabellen, deren Summen nicht bestätigt werden können, werden zurückgehalten.",
+					body: "Für jede einzelne Tabelle wird jede abgedruckte Summe rechnerisch überprüft. Veröffentlicht wird eine Tabelle nur, wenn alle Summen exakt aufgehen oder sich Abweichungen vollständig durch Cent-Rundung auf ganze Euro erklären. Tabellen mit unbestätigten Summen werden zurückgehalten.",
 				},
 				{
 					heading: "Summe der Teilpläne statt gedrucktem Gesamthaushalt",
-					body: "Die auf diesem Portal angezeigten Gesamtsummen für den ganzen Haushalt sind die Summe der freigegebenen Teilpläne, nicht der separat abgedruckte Gesamtergebnisplan. In der Spalte des Planjahres ergeben die Einheiten zusammen genau diese Summe; in den Spalten früherer Jahre kann eine obere Ebene abweichen, weil die Gemeinde Einheiten zwischen Bereichen verschoben hat.",
+					body: "Die Gesamtsummen dieses Portals sind die Summe der freigegebenen Teilpläne, nicht der separat abgedruckte Gesamtergebnisplan. Im Planjahr ergeben die Einheiten zusammen genau diese Summe. In früheren Spalten kann eine obere Ebene abweichen, wenn die Gemeinde Einheiten zwischen Bereichen verschoben hat.",
 				},
 				{
 					heading: "Namen und Bezeichnungen wie abgedruckt",
-					body: "Namen von Gemeinden, Produkten, Budgets, Kontengruppen und Tabellenzeilen werden genau so angezeigt, wie sie im Originaldokument stehen. Das Portal ändert keine Beträge und erfindet keine eigenen Kategorien.",
+					body: "Namen von Gemeinden, Produkten, Budgets, Kontengruppen und Tabellenzeilen erscheinen genau wie im Originaldokument. Das Portal ändert keine Beträge und erfindet keine eigenen Kategorien.",
 				},
 				explainMethodDe,
 				{
 					heading: "Was noch nicht enthalten ist",
-					body: "Für einzelne Einheiten und unter „Nach Amt“ sind frühere Haushaltspläne noch nicht verknüpft; Verlaufsseiten und planübergreifende Vergleiche gibt es derzeit nach Aufgabe für Gesamthaushalt, Produktbereiche und Produktgruppen. Ebenfalls noch nicht enthalten sind Beträge je Einwohnerin und Einwohner, der abgedruckte Gesamthaushalt sowie geprüfte Jahresabschlüsse. Nachtragshaushalte sind noch nicht eingelesen: Ändert die Gemeinde einen Plan im laufenden Jahr, zeigt das Portal weiter den ursprünglichen Plan. Die Aufwendungen einer Aufgabe enthalten nicht, was andere Bereiche der Verwaltung ihr intern in Rechnung stellen (interne Leistungsbeziehungen). Diese Beträge stehen in den Tabellen der einzelnen Einheit; eine Übersicht im Haushaltsplan, die sie mitzählt, nennt deshalb höhere Aufwendungen.",
+					body: "Für einzelne Einheiten und unter „Nach Amt“ sind frühere Haushaltspläne noch nicht verknüpft. Verlaufsseiten und planübergreifende Vergleiche gibt es derzeit nach Aufgabe für Gesamthaushalt, Produktbereiche und Produktgruppen. Ebenfalls noch nicht enthalten sind Beträge je Einwohnerin und Einwohner, der abgedruckte Gesamthaushalt und geprüfte Jahresabschlüsse. Nachtragshaushalte sind noch nicht eingelesen: Ändert die Gemeinde einen Plan im laufenden Jahr, bleibt der ursprüngliche Plan sichtbar. Die Aufwendungen einer Aufgabe enthalten keine internen Leistungsbeziehungen zwischen Bereichen der Verwaltung. Diese Beträge stehen in den Tabellen der jeweiligen Einheit; eine Übersicht im Haushaltsplan, die sie mitzählt, nennt daher höhere Aufwendungen.",
 				},
 				{
-					heading: "Kein Organ der Gemeinde",
-					body: "Dieses Portal ist ein unabhängiges zivilgesellschaftliches Projekt und keine Einrichtung oder offizielle Seite der Gemeinde. Verbindlich ist stets das Originaldokument beim Herausgeber.",
+					heading: "Unabhängig von der Gemeinde",
+					body: "Dieses Portal ist ein unabhängiges zivilgesellschaftliches Projekt und keine offizielle Seite der Gemeinde. Verbindlich ist stets das Originaldokument bei der herausgebenden Stelle.",
 				},
 			],
 		},
@@ -676,6 +693,13 @@ export const de = {
 						"Die Ordnung der Produkte, die das Land für alle Gemeinden vorgibt. Damit lassen sich Aufgaben über Jahre und zwischen Gemeinden vergleichen.",
 				},
 				{
+					id: "interne-leistungsbeziehungen",
+					term: "Interne Leistungsbeziehungen",
+					germanTerm: null,
+					definition:
+						"Verrechnungen zwischen Bereichen derselben Gemeinde, etwa für Gebäudenutzung oder zentrale Dienste. Sie fließen in das Ergebnis ein, nicht in die ordentlichen Aufwendungen, damit im Gesamthaushalt kein Betrag doppelt gezählt wird.",
+				},
+				{
 					id: "verpflichtungsermaechtigung",
 					term: "Verpflichtungsermächtigung",
 					germanTerm: null,
@@ -685,6 +709,28 @@ export const de = {
 		},
 	},
 	explain: explainDe,
+	llms: {
+		title: "Kommunales Haushaltsportal — {municipality}",
+		summary:
+			"Offene, maschinell geprüfte kommunale Haushaltsdaten für {municipality} (ARS {ars}), aus offiziellen Haushaltsplan-PDFs mit nachgerechneten Summen, Teilplänen und PDF-Seitenangaben.",
+		releaseHeading: "Veröffentlichungsdaten",
+		municipalityLabel: "Gemeinde",
+		arsLabel: "Gemeindeschlüssel (ARS)",
+		releaseLabel: "Veröffentlichungs-Label",
+		releasedAtLabel: "Veröffentlicht am",
+		licenceLabel: "Lizenz",
+		planYearsLabel: "Planjahre",
+		fiscalYearsLabel: "Haushaltsjahre im Datensatz",
+		filesHeading: "Datensatzdateien",
+		amountsRowNote:
+			"Jede Zeile in amounts.csv enthält einen gedruckten Ganz-Euro-Betrag zusammen mit Gemeinde, Einheit, Planart, Zeilenbezeichnung, Spaltenart/-rolle, PDF-Seitenzahl und SHA-256-Prüfsumme des Quelldokuments.",
+		apiHeading: "Eingefrorene Lese-API",
+		apiFrozenNote:
+			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht.",
+		apiEntryLabel: "Einstiegspunkt der eingefrorenen API",
+		apiBudgetLabel: "Haushaltsübersicht der Gemeinde",
+		openApiLabel: "OpenAPI-Spezifikation",
+	},
 };
 
 export type Copy = typeof de;

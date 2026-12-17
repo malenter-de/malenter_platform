@@ -49,6 +49,7 @@ export const en: Copy = {
 		themeToggleToDark: "Switch to dark view",
 		themeToggleToLight: "Switch to light view",
 		glossaryLink: "Read in glossary",
+		glossaryTermLink: "Read {term} in glossary",
 		termsHeading: "Terms in the glossary",
 		columnTermsHeading: "What the columns mean (glossary)",
 	},
@@ -86,6 +87,7 @@ export const en: Copy = {
 		germanDataNote:
 			"Names of municipalities, budget units, row labels and official documents are shown in German as the official document prints them.",
 		meta: "As of {releaseDate} (release {releaseLabel})",
+		printMeta: "URL: {url} · Release {releaseLabel}",
 		groups: {
 			understand: "Understanding the budget",
 			data: "Using the data",
@@ -106,15 +108,15 @@ export const en: Copy = {
 	roles: {
 		actual: "Actual result",
 		previous_plan: "Previous plan (planned)",
-		plan: "Plan (planned)",
+		plan: "Estimate (planned)",
 		planning: "Financial planning",
 		commitment: "Commitment authorisation",
 	},
 	rolesHead: {
-		actual: "Actual result",
+		actual: "Actual result (actual)",
 		previous_plan: "Previous plan (planned)",
-		plan: "Plan (planned)",
-		planning: "Financial planning",
+		plan: "Estimate (planned)",
+		planning: "Financial planning (planned)",
 		commitment: "Commitment authorisation",
 	},
 	rolesShort: {
@@ -145,7 +147,7 @@ export const en: Copy = {
 		area: "Product area",
 		group: "Product group",
 		unit: "Budget unit",
-		unassigned: "Unassigned",
+		unassigned: "Not assigned",
 	},
 	lenses: {
 		task: {
@@ -221,6 +223,10 @@ export const en: Copy = {
 			"Individual budget units cannot yet be compared with the plan or the previous year because the budget plans name them differently.",
 		unavailableNoData:
 			"This release holds neither a plan for the same year nor figures for the previous year to compare the parts of this level.",
+		unavailableNotMatched: "The parts of this level do not match by id in the comparison plan and cannot be compared.",
+		unavailableNotReported: "No figures are reported for the parts of this level — so no comparison is possible here.",
+		unavailableUnassigned:
+			"Unassigned entries without a product-framework code cannot be matched across plans — so no comparison is possible here.",
 		departmentUnlinkedNote:
 			"Under “By department”, years are not yet linked across budget plans because plans name departments and budgets differently. For the view across years, switch to the same year by task:",
 		unitUnlinkedNote:
@@ -257,10 +263,11 @@ export const en: Copy = {
 	},
 	source: {
 		heading: "Source",
-		docNoticeLabel: "Source: {title}",
-		pagesSingle: "Page {page}",
-		pagesRange: "Pages {from}–{to}",
-		pagesList: "Pages {pages}",
+		docNoticeLabel: "Source: {title} ({planYear})",
+		docNoticeLabelUnique: "Source: {title} ({planYear}, {id})",
+		pagesSingle: "PDF page {page}",
+		pagesRange: "PDF pages {from}–{to}",
+		pagesList: "PDF pages {pages}",
 		pagesTotal: "{pages} pages",
 		sourceColumn: {
 			actual: "Budget plan {sourcePlanYear}, column Actual result {year}",
@@ -274,11 +281,15 @@ export const en: Copy = {
 		tableActualColumnCaveat:
 			"The table's actual-result column is printed in this budget plan – no audited annual account.",
 		linkLabel: "Open official document at the publisher ({host})",
+		docLinkLabel: "Open “{title}” at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
 		methodLinkLabel: "How these figures are read and checked",
 		partialPlansNote:
 			"Note: The totals shown for the whole budget are the sum of the released partial plans, not the printed overall budget.",
-		apiLabel: "API endpoint:",
+		heldBackOne: "Note: 1 table from this budget plan is held back.",
+		heldBackMany: "Note: {count} tables from this budget plan are held back.",
+		heldBackLinkLabel: "View document details on the data page",
+		apiLabel: "Frozen API answer:",
 	},
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",
@@ -288,7 +299,7 @@ export const en: Copy = {
 		planCardResultLabel: "Result, planned",
 		planCardSurplus: "planned surplus (including interest and internal charges)",
 		planCardDeficit: "planned deficit (including interest and internal charges)",
-		planCardBalanced: "planned balanced",
+		planCardBalanced: "balanced plan",
 		actualCardHeading: "Latest result: {year} · actual",
 		actualCardExpensesLabel: "Expenses, actual",
 		actualCardPlannedLabel: "Planned ({year})",
@@ -320,6 +331,8 @@ export const en: Copy = {
 		heldBackDetailOne: "Budget plan {planYear}: 1 table held back",
 		heldBackDetailMany: "Budget plan {planYear}: {count} tables held back",
 		heldBackDiffAlt: "Difference rests on incomplete data; no percentage shown",
+		planYearNoResultYet: "plan year, no result yet",
+		planYearNoDiffYet: "plan year, no difference yet",
 		sourcePlanActual: "Budget plan {planYear} (no audited annual account)",
 		sourcePlanPlanned: "Budget plan {planYear}",
 		csvColYear: "Year",
@@ -344,11 +357,18 @@ export const en: Copy = {
 		sourceLineCsvLink: "Download table as CSV",
 	},
 	lensView: {
-		lensControlLabel: "Switch lens",
+		lensControlLabel: "Group by",
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
 		notReported: "not reported",
 		unitDetailLink: "View this unit's partial plan ({unitName})",
+		internalChargesHeading: "Internal charges (not part of expenses)",
+		internalChargedLabel: "Charged internally (by other areas)",
+		internalChargedToOthersLabel: "Charged to other areas",
+		internalChargesSentence: "These amounts are part of the result and not of ordinary expenses.",
+		internalChargesGlossaryLink: "Internal charges in the glossary",
+		ringOrdinaryExpensesNote:
+			"Ring and shares show ordinary expenses without internal charges — only these add up to the plan total without counting amounts twice.",
 		modes: {
 			planned: {
 				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
@@ -377,33 +397,36 @@ export const en: Copy = {
 	unitView: {
 		eyebrowKey: "Key {key}",
 		eyebrowCode: "Framework code {code}",
-		trailsHeading: "Place in the budget",
 		trailTaskPrefix: "By task:",
 		trailDepartmentPrefix: "By department:",
 		noResultPlanNote: "No partial result plan is included for this unit in the released dataset.",
-		chartSectionHeading: "Income and expenses across the plan's columns",
+		chartSectionHeading: "Income and expenses over time",
 		chartCaptionHeading: "Income and expenses by column",
 		chartCaptionLegend:
-			"In each column group, income is on the left and expenses on the right. Actual results are solid, planned estimates outlined or hatched, and planning years dashed.",
+			"In each column group, income is on the left and expenses on the right. Actual results are solid, previous plans outlined, current estimates hatched, and planning years dashed.",
 		chartIncomeLegend: "Income",
 		chartExpensesLegend: "Expenses",
-		chartActualLegend: "Actual (solid column)",
-		chartPlannedLegend: "Planned estimate (outlined/hatched)",
-		chartPlanningLegend: "Financial planning (dashed)",
+		chartActualLegend: "Actual result (solid column)",
+		chartPreviousPlanLegend: "Previous plan, planned (outlined)",
+		chartPlannedLegend: "Estimate, planned (hatched)",
+		chartPlanningLegend: "Financial planning, planned (dashed)",
 		childrenHeading: "Units below this one",
 		childrenIntro: "The budget plan lists the following sub-units below this unit:",
 		tablesHeading: "Tables from the budget plan",
+		tableJumpNav: "Jump to a table",
 		tableAmountsUnit: "amounts in euros",
 		tableCaptionPart: "Part {part}",
 		tableCaptionDetailed: "Part {part}, detailed",
 		tableRowHeader: "Row",
 		tableItemHeader: "Item",
 		tableGroupsHeader: "Account group",
-		tableLabelHeader: "Line",
-		tablePageHeader: "Page",
+		tableLabelHeader: "Description",
+		tablePageHeader: "PDF page",
+		tableNotSummedTag: "not summed",
 		tableTotalSrPrefix: "Total",
 		csvLabel: "Download this table as CSV",
-		csvMeta: "(UTF-8, whole euros, one row per table line)",
+		csvLabelTable: "Download {caption} as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros, one row per table line)",
 		checks: {
 			exact: "Verified: every printed total in this table was recomputed and matches exactly.",
 			rounding:
@@ -442,6 +465,7 @@ export const en: Copy = {
 			releaseLabel: "Release",
 			releaseDate: "Released on",
 			releaseLicence: "Data licence",
+			releaseArs: "Municipality key (ARS)",
 			yearsHeading: "Fiscal years at a glance",
 			yearsCaption:
 				"For each fiscal year, this table names the best available figure and the budget plan it is read from.",
@@ -464,78 +488,72 @@ export const en: Copy = {
 			datasetFiles: {
 				"amounts.csv":
 					"Every released amount as a flat table with one row per printed figure in whole euros (licence: {licence}).",
+				"amounts.parquet":
+					"Every released amount in columnar Parquet format for direct analysis in data tools (licence: {licence}).",
 				"units.csv":
 					"Every budget unit in this release with its key, framework code, printed name and hierarchy (licence: {licence}).",
 				"documents.csv":
 					"Every official source document read, with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
+				"datapackage.json":
+					"Frictionless Data package descriptor with column types and links to the CSV files (licence: {licence}).",
 				"manifest.json":
 					"Machine-readable release metadata with timestamp, licence, file list and checksums (licence: {licence}).",
-				"LICENSE.txt":
-					"Full text of the data licence ({licence}) governing reuse and redistribution of the released files.",
-			},
+				"LICENSE.txt": "Licence notice ({licence}) with a link to the licence text and attribution guidance.",
+			} as Record<string, string>,
+			datasetFileFallback: "File included in this release (licence: {licence}).",
 			apiHeading: "Frozen read API addresses",
 			apiIntro:
-				"Each frozen API operation takes no query parameters and returns the same JSON response under this path (with .json appended for static files) as a running server:",
-			apiEndpoints: [
-				{
-					path: "/v1/budget",
-					description: "Lists every municipality in this release together with its released budget plan years.",
-				},
-				{
-					path: "/v1/budget/{ars}",
-					description:
-						"Returns every released budget plan of one municipality with its documents, overall totals and fiscal-year mapping.",
-				},
-				{
-					path: "/v1/budget/{ars}/documents",
-					description: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}",
-					description: "Returns a single budget plan with its columns, overall totals and available lenses.",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
-					description: "Returns the full tree of one budget plan sorted by a lens (task or department).",
-				},
-				{
-					path: "/v1/budget/{ars}/plans/{plan_year}/units/{slug}",
-					description: "Returns one budget unit with both trails, child units and every line of its tables.",
-				},
-			],
+				"These files are frozen per release and no API server runs yet. Each address serves a static JSON file with the same structure a running interface would return.",
+			apiSearchNote:
+				"Searching and filtering come with a running interface; until then amounts.csv holds every released amount in this release.",
+			apiEndpointDescriptions: {
+				budgets: "Lists every municipality in this release together with its released budget plan years.",
+				budget:
+					"Returns every released budget plan of this municipality with its documents, overall totals and fiscal-year mapping.",
+				documents: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
+				plan: "Returns a single budget plan with its columns, overall totals and available lenses.",
+				lens: "Returns the full tree of one budget plan sorted by a lens (task or department).",
+				unit: "Returns one budget unit with both trails, child units and every line of its tables.",
+			},
 		},
 		method: {
 			heading: "Method",
 			lead: "How published municipal budget PDFs become verified, traceable figures on this portal.",
+			heldBackHeading: "Tables held back in this release",
+			heldBackIntro:
+				"Tables whose totals check fails when reading are left out of a release automatically. In addition, [[hold_back]] entries in corrections.toml hold back individual tables with known discrepancies until reviewed. Total tables held back per plan in this release:",
+			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
+			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
+			heldBackPlanMany: "Budget plan {planYear}: {count} tables held back ({tables} tables released).",
 			sections: [
 				{
 					heading: "Which figure a year shows – actual result before plan",
-					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result once a later budget plan prints one, otherwise the adopted estimate. Residents ask first what was spent; what was originally planned remains one switch away on the page below the heading whenever a year has both. An actual result is read from the result column of a later budget plan and follows that plan's structure – no audited annual account. Years that appear only in financial planning have not been adopted as a budget and have no page of their own. The start page stands above the years: it shows the newest budget year and the newest actual result side by side alongside an overview of all years.",
+					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result from a later budget plan, or otherwise the adopted estimate. Residents ask first what was spent. Whenever a year has both figures, the original plan remains one switch away below the heading. An actual result comes from the result column of a later budget plan and follows its structure; it is no audited annual account. Years that appear only in financial planning are not an adopted budget and have no page of their own. The start page stands above the years: it shows the newest budget year, the newest actual result and an overview of all years.",
 				},
 				{
 					heading: "Read automatically from the official PDF",
-					body: "A program reads the table rows and amounts directly from the official budget plan PDF. Every line keeps its page number from the document so readers can check any figure in the original file.",
+					body: "A program reads table rows and amounts directly from the official budget plan PDF. Every line keeps its PDF page number so readers can check any figure in the original file.",
 				},
 				{
 					heading: "Every printed total is recomputed",
-					body: "Every printed total of every table is recomputed independently. A table is shown only when all totals hold exactly or within the rounding of cents to whole euros. Tables whose totals cannot be confirmed are held back.",
+					body: "Every printed total in every table is recomputed independently. A table is published only when all totals match exactly or within cent-to-euro rounding. Tables whose totals cannot be confirmed are held back.",
 				},
 				{
 					heading: "Sum of the partial plans, not the printed overall plan",
-					body: "The totals shown for the whole budget are the sum of the released partial plans, not the separately printed overall budget plan. In the column of the plan year the units add up to exactly this total; in the columns of earlier years an upper level may differ, because the municipality has moved units between areas.",
+					body: "The whole-budget totals shown here are the sum of the released partial plans, not the separately printed overall budget plan. In the plan year column, the units add up to this exact total. In earlier columns, an upper level may differ when the municipality moved units between areas.",
 				},
 				{
 					heading: "Names and labels as printed",
-					body: "Names of municipalities, products, budgets, account groups and table rows are shown exactly as the official document prints them. The portal alters no figures and invents no categories of its own.",
+					body: "Names of municipalities, products, budgets, account groups and table rows appear exactly as printed in the official document. The portal alters no figures and invents no categories of its own.",
 				},
 				explainMethodEn,
 				{
 					heading: "What is not here yet",
-					body: "Earlier budget plans are not yet linked for individual units or under “By department”; trend pages and cross-plan comparisons currently cover the whole budget, product areas and product groups by task. Also not yet included are figures per resident, the printed overall plan, or audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan during the year, the portal still shows the original plan. The expenses of a task do not include what other parts of the administration charge it internally (internal charges). Those amounts stand in the tables of each unit; an overview in the budget plan that counts them therefore gives higher expenses.",
+					body: "Earlier budget plans are not yet linked for individual units or under “By department”. Trend pages and cross-plan comparisons currently cover the whole budget, product areas and product groups by task. Also not yet included are figures per resident, the printed overall plan, and audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan mid-year, the original plan stays shown. A task's expenses do not include internal charges billed between parts of the administration. Those amounts appear in each unit's tables; an overview in the budget plan that includes them therefore prints higher expenses.",
 				},
 				{
-					heading: "Not a body of the municipality",
-					body: "This portal is an independent civic project and is not a body or official site of the municipality. The official document at the publisher is always authoritative.",
+					heading: "Independent of the municipality",
+					body: "This portal is an independent civic project and is not an official site of the municipality. The official document at the publisher is always authoritative.",
 				},
 			],
 		},
@@ -623,6 +641,13 @@ export const en: Copy = {
 						"The classification of products prescribed by the state for all municipalities, allowing tasks to be compared across years and between municipalities.",
 				},
 				{
+					id: "interne-leistungsbeziehungen",
+					term: "Internal charges",
+					germanTerm: "Interne Leistungsbeziehungen",
+					definition:
+						"Charges billed between areas of the same municipality, such as for building use or central services. They enter the result rather than ordinary expenses so the municipal total does not count the same money twice.",
+				},
+				{
 					id: "verpflichtungsermaechtigung",
 					term: "Commitment authorisation",
 					germanTerm: "Verpflichtungsermächtigung",
@@ -632,4 +657,25 @@ export const en: Copy = {
 		},
 	},
 	explain: explainEn,
+	llms: {
+		title: "Municipal Budget Portal — {municipality}",
+		summary:
+			"Open, machine-verified municipal budget data for {municipality} (ARS {ars}), extracted from official budget plan PDFs with recomputed totals, partial plans, and source PDF page references.",
+		releaseHeading: "Release metadata",
+		municipalityLabel: "Municipality",
+		arsLabel: "Municipality key (ARS)",
+		releaseLabel: "Release label",
+		releasedAtLabel: "Released at",
+		licenceLabel: "Licence",
+		planYearsLabel: "Plan years",
+		fiscalYearsLabel: "Fiscal years in dataset",
+		filesHeading: "Dataset files",
+		amountsRowNote:
+			"Each row of amounts.csv carries one printed whole-euro amount together with the municipality, unit, statement, line label, column role/kind, PDF page number, and the SHA-256 checksum of the source document.",
+		apiHeading: "Frozen read API",
+		apiFrozenNote: "These JSON files are frozen per release; no live query server runs yet.",
+		apiEntryLabel: "Frozen API entry point",
+		apiBudgetLabel: "Municipality budget summary",
+		openApiLabel: "OpenAPI specification",
+	},
 };

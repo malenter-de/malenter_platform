@@ -2,7 +2,7 @@
 // This is the only module in the package that knows where API answers come from:
 // it reads JSON files under HAUSHALT_API_DIR at each operation's path + ".json".
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import type { components, operations } from "./schema";
@@ -181,4 +181,120 @@ export async function getUnit(ars: string, planYear: number, slug: string): Prom
 	assertPlanYear(planYear);
 	assertSlug(slug);
 	return readFrozenJson<UnitDetail>(`/v1/budget/${ars}/plans/${planYear}/units/${slug}`);
+}
+
+/** Return a mtime+size fingerprint for a plan's frozen JSON files, or null if any cannot be stat'd. */
+export async function fingerprintPlanFiles(
+	ars: string,
+	planYear: number,
+	lenses: readonly LensId[] = [],
+): Promise<string | null> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	const apiDir = resolveApiDir();
+	const relPaths = [
+		`v1/budget/${ars}/plans/${planYear}.json`,
+		...lenses.map((lens) => `v1/budget/${ars}/plans/${planYear}/lenses/${lens}.json`),
+	];
+	const parts: string[] = [];
+	for (const rel of relPaths) {
+		try {
+			const info = await stat(path.join(apiDir, rel));
+			parts.push(`${info.mtimeMs}:${info.size}`);
+		} catch {
+			return null;
+		}
+	}
+	return parts.join("|");
+}
+
+export interface ReleaseManifestFile {
+	path: string;
+	bytes?: number;
+	sha256?: string;
+}
+
+export interface ReleaseManifest {
+	files: ReleaseManifestFile[];
+}
+
+/**
+ * Read `manifest.json` from the release directory beside HAUSHALT_API_DIR when
+ * present, returning null for bare API-only fixtures that carry no manifest.
+ */
+export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
+	const manifestPath = path.join(path.dirname(resolveApiDir()), "manifest.json");
+	let raw: string;
+	try {
+		raw = await readFile(manifestPath, "utf8");
+	} catch {
+		return null;
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { files?: unknown }).files)) {
+		return null;
+	}
+	const files: ReleaseManifestFile[] = [];
+	for (const entry of (parsed as { files: unknown[] }).files) {
+		if (typeof entry === "object" && entry !== null && typeof (entry as { path?: unknown }).path === "string") {
+			const item = entry as { path: string; bytes?: unknown; sha256?: unknown };
+			files.push({
+				path: item.path,
+				bytes: typeof item.bytes === "number" ? item.bytes : undefined,
+				sha256: typeof item.sha256 === "string" ? item.sha256 : undefined,
+			});
+		}
+	}
+	return { files };
+}
+
+const RELEASE_FILE_ORDER = [
+	"amounts.csv",
+	"amounts.parquet",
+	"units.csv",
+	"documents.csv",
+	"datapackage.json",
+	"manifest.json",
+	"LICENSE.txt",
+];
+
+/**
+ * Return the ordered list of top-level files deployed for this release.
+ * Reads `manifest.json` beside HAUSHALT_API_DIR and never invents file names
+ * when no manifest is present.
+ */
+export async function getReleaseFileList(): Promise<string[]> {
+	const manifest = await readReleaseManifest();
+	if (!manifest) return [];
+	return [...new Set([...manifest.files.map((f) => f.path).filter((p) => !p.includes("/")), "manifest.json"])].sort(
+		(a, b) => {
+			const ia = RELEASE_FILE_ORDER.indexOf(a);
+			const ib = RELEASE_FILE_ORDER.indexOf(b);
+			if (ia !== -1 && ib !== -1) return ia - ib;
+			if (ia !== -1) return -1;
+			if (ib !== -1) return 1;
+			return a.localeCompare(b);
+		},
+	);
+}
+
+/** Read the single-source OpenAPI specification from `spec/api/haushalt.openapi.yaml`. */
+export async function readOpenApiSpec(): Promise<string> {
+	let dir = process.cwd();
+	for (let depth = 0; depth < 6; depth++) {
+		const candidate = path.join(dir, "spec/api/haushalt.openapi.yaml");
+		try {
+			return await readFile(candidate, "utf8");
+		} catch {
+			const parent = path.dirname(dir);
+			if (parent === dir) break;
+			dir = parent;
+		}
+	}
+	throw new Error("Could not locate spec/api/haushalt.openapi.yaml above current working directory.");
 }

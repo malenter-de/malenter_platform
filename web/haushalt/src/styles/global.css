@@ -84,17 +84,6 @@ code,
 	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
 }
 
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme]) {
-		--arbo-hairline: var(--arbo-border);
-		--arbo-hairline-strong: var(--arbo-border-strong);
-		--arbo-glass-bg: var(--arbo-surface);
-		--arbo-glass-border: var(--arbo-border);
-		--arbo-glass-highlight: inset 0 1px 0 var(--arbo-surface-2);
-		--arbo-shadow-soft: 0 1px 2px var(--arbo-bg);
-	}
-}
-
 @media (prefers-reduced-transparency: reduce) {
 	.arbo-glass {
 		background: var(--surface);
@@ -233,5 +222,68 @@ html {
 	   row that scrolls inside itself cannot widen the whole page. */
 	main :where(.wrap, .hero-inner, .section-stack) > * {
 		min-width: 0;
+	}
+}
+
+.print-meta {
+	display: none;
+}
+
+@media print {
+	@page {
+		size: landscape;
+		margin: 1.2cm;
+	}
+
+	.skip,
+	.site-nav,
+	.nav-links,
+	.nav-tools,
+	.header-context,
+	.foot-nav,
+	.theme-toggle,
+	[data-view-switch],
+	[data-lens-switch],
+	[data-basis-switch],
+	[data-table-jump-nav],
+	[data-compare-jump],
+	.csv-bar,
+	.trail-mobile {
+		display: none;
+	}
+
+	.table-wrap,
+	.years-table-wrap,
+	.compare-table-wrap,
+	.chart-scroll {
+		overflow: visible;
+		max-width: none;
+		border: 0;
+	}
+
+	.budget-table th,
+	.budget-table td,
+	.col-label,
+	.cell-label {
+		position: static;
+	}
+
+	.arbo-surface,
+	.arbo-glass {
+		box-shadow: none;
+		background: transparent;
+	}
+
+	.print-meta {
+		display: block;
+		margin-top: 0.75rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+
+	tr,
+	figure,
+	.source-box {
+		break-inside: avoid;
 	}
 }
