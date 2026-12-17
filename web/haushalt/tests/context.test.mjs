@@ -539,6 +539,13 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				const noteLinks = parseAnchors(tagBody);
 				assert.equal(noteLinks.length, 1, `${label}: Req 7 — fallback basis note must have exactly one link`);
 				await access(routeToDistFile(distDir, noteLinks[0].href));
+				// L1: rendered text (with tags stripped) must not insert whitespace before comma or full stop.
+				const plainFallbackNote = stripTags(tagBody);
+				assert.doesNotMatch(
+					plainFallbackNote,
+					/\s+[,.]/,
+					`${label}: L1 — fallback basis note must not contain a space before comma or full stop: "${plainFallbackNote}"`,
+				);
 			}
 
 			// Requirement 8: actual pages name source with "kein geprüfter Jahresabschluss" / "no audited annual account".
@@ -639,12 +646,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 					`Req 7 (M1): ${fallbackRoute} level fallback must not claim re-keying: "${plainNote}"`,
 				);
 			}
-			// Ignore stray punctuation space here (tested separately for L1) so M1 isolates copy wording.
-			assert.equal(
-				plainNote.replace(/\s+([,.])/g, "$1"),
-				expectedText,
-				`Req 7 (M1): ${fallbackRoute} fallback note text`,
-			);
+			assert.equal(plainNote, expectedText, `Req 7 (M1/L1): ${fallbackRoute} fallback note text`);
 		}
 
 		// 2) Unit absent in neighbouring years (produktbudget-11203) resolves to nearest task ancestor (unit-produktbudget-11201),
@@ -689,8 +691,12 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				noteMatch[1].includes(`href="${planAncestorHref}"`),
 				`${locale}: basis note links to ${planAncestorHref}`,
 			);
-			assert.equal(noteMatch[1].includes(" ,"), false, `${locale}: basis note must not have a space before comma`);
-			assert.equal(noteMatch[1].includes(" ."), false, `${locale}: basis note must not have a space before full stop`);
+			const plainUnitNote = stripTags(noteMatch[1]);
+			assert.doesNotMatch(
+				plainUnitNote,
+				/\s+[,.]/,
+				`${locale}: L1 — basis note must not have a space before comma or full stop: "${plainUnitNote}"`,
+			);
 		}
 
 		// 3) Data page fiscal-years table names "kein geprüfter Jahresabschluss" / "no audited annual account" on actual rows.
