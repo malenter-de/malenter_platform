@@ -10,7 +10,64 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy.engine import make_url
+from sqlalchemy import text
+from sqlalchemy.engine import Connection, make_url
+
+PLATFORM_ROLES: tuple[str, ...] = (
+    "malenter_owner",
+    "malenter_loader",
+    "malenter_release",
+    "malenter_api",
+)
+
+
+def role_creation_sql(role: str) -> str:
+    """Return a race-safe PostgreSQL statement creating one ``NOLOGIN`` platform role.
+
+    Catches both ``duplicate_object`` (the role was already committed) and
+    ``unique_violation`` (a concurrent migration inserted the same role into
+    ``pg_authid`` and committed first).
+
+    Args:
+        role: One of :data:`PLATFORM_ROLES`.
+
+    Returns:
+        A PostgreSQL ``DO`` block creating the role if absent.
+
+    Raises:
+        ValueError: If ``role`` is not in :data:`PLATFORM_ROLES`.
+    """
+    if role not in PLATFORM_ROLES:
+        msg = f"Unknown platform role: {role!r}"
+        raise ValueError(msg)
+    return (
+        "DO $$\n"
+        "BEGIN\n"
+        f"    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN\n"
+        "        BEGIN\n"
+        f"            CREATE ROLE {role} NOLOGIN;\n"
+        "        EXCEPTION\n"
+        "            WHEN duplicate_object OR unique_violation THEN\n"
+        "                NULL;\n"
+        "        END;\n"
+        "    END IF;\n"
+        "END\n"
+        "$$"
+    )
+
+
+def ensure_platform_roles(connection: Connection) -> None:
+    """Create missing cluster-wide platform roles safely on ``connection``.
+
+    Intended to be called and committed before revision ``0001`` runs so two
+    first migrations on one PostgreSQL cluster never collide on
+    ``pg_authid_rolname_index``.
+
+    Args:
+        connection: Open SQLAlchemy connection to the target PostgreSQL cluster.
+    """
+    for role in PLATFORM_ROLES:
+        connection.execute(text(role_creation_sql(role)))
 
 
 def migrations_dir() -> Path:

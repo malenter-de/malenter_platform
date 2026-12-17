@@ -299,14 +299,22 @@ page. **Why:** a description written four times drifts four ways; this
 is the pattern `arbosphere` already runs (`spec/tables/`, checked by its
 gate).
 
-**Roles:** an owner role for migrations, a loader role that writes the
-domain schemas, a release role that copies released versions into
-`published` and writes the files, and an API role that reads
-`published` and nothing else. There is no public role: no reader outside
-the platform reaches the database, agents included (Kyell, 2026-12-16).
-**Why a schema, not a second database:** the separation the release
-needs is who may read what, which roles give; a second database would
-add a copy to keep in step and nothing the roles do not give already.
+**Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
+migrations and the four platform schemas' default privileges;
+`malenter_loader`, which reads `core` (and `public` for PostGIS), writes
+the domain schemas (`haushalt`, `intake`) as well as `core.source` and
+`core.document`, and may `INSERT` new rows into `core.area` (with
+`core.area_id_seq`, no `UPDATE` or `DELETE`) to seed an instance's area on
+load, with no write rights on `core.dataset` or `core.release` and no
+access to `published`; `malenter_release`, which reads `core` and the
+domain schemas (`haushalt`, plus `public` for PostGIS) and writes
+`core.release` and `published`; and `malenter_api`, which has `USAGE` on
+`published` and `SELECT` on its tables and nothing elsewhere. There is no
+public role: no reader outside the platform reaches the database, agents
+included (Kyell, 2026-12-16). **Why a schema, not a second database:**
+the separation the release needs is who may read what, which roles give;
+a second database would add a copy to keep in step and nothing the roles
+do not give already.
 
 ## What stays out of that database
 

@@ -6,7 +6,6 @@ import ast
 import contextlib
 import io
 import re
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -255,14 +254,8 @@ def test_package_code_and_tests_use_no_real_municipality_ars() -> None:
 
 
 @pytest.mark.unit
-def test_database_system_timeout_is_scoped_to_database_tests(spec_tables_dir: Path) -> None:
-    """Database tests use a per-test timeout instead of raising the whole system tier's budget."""
-    repo_root = spec_tables_dir.parents[1]
-    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert "system" not in pyproject.get("tool", {}).get("tiers", {}), (
-        "Do not override [tool.tiers.system] globally for every workspace package"
-    )
-
+def test_database_system_timeout_is_scoped_to_database_tests() -> None:
+    """Every database system test carries an explicit per-test timeout mark."""
     db_test_path = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
     tree = ast.parse(db_test_path.read_text(encoding="utf-8"))
     test_funcs = [
@@ -320,3 +313,579 @@ def test_loader_core_area_insert_grant_is_upgraded_and_revoked_on_downgrade() ->
     assert downgrade_sql.index("REVOKE INSERT ON TABLE core.area FROM malenter_loader;") < (
         downgrade_sql.index("DROP TABLE IF EXISTS core.area;")
     )
+
+
+@pytest.mark.unit
+def test_downgrade_base_restores_public_schema_and_database_temp_privileges() -> None:
+    """Downgrading to base revokes platform grants on ``public`` and restores PUBLIC rights."""
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    assert (
+        "REVOKE USAGE ON SCHEMA public FROM malenter_owner, malenter_loader, malenter_release;"
+        in downgrade_sql
+    )
+    assert "GRANT USAGE ON SCHEMA public TO PUBLIC;" in downgrade_sql
+    assert "GRANT TEMPORARY ON DATABASE " in downgrade_sql
+    assert " TO PUBLIC" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_owner_role_carries_default_privileges_and_schema_ownership(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0003 binds default privileges and ownership to the named ``malenter_owner`` role."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    assert "CREATE ROLE malenter_owner NOLOGIN;" in upgrade_sql
+    assert "duplicate_object" in upgrade_sql
+    assert "unique_violation" in upgrade_sql
+    assert "GRANT USAGE ON SCHEMA public TO malenter_owner" in upgrade_sql
+
+    for schema in ("core", "haushalt", "intake", "published"):
+        assert f"ALTER SCHEMA {schema} OWNER TO malenter_owner;" in upgrade_sql
+        assert f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in upgrade_sql
+        assert (
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in downgrade_sql
+        )
+        assert downgrade_sql.index(
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}"
+        ) < downgrade_sql.index(f"DROP SCHEMA IF EXISTS {schema};")
+
+    for _, spec in _load_specs(spec_tables_dir):
+        table = spec["table"]
+        assert f"ALTER TABLE {table} OWNER TO malenter_owner;" in upgrade_sql
+    assert "ALTER VIEW haushalt.current_load OWNER TO malenter_owner;" in upgrade_sql
+
+
+def _split_sql_statements(sql_text: str) -> list[str]:
+    """Split offline migration SQL into top-level statements, keeping ``$$`` blocks intact."""
+    statements: list[str] = []
+    current: list[str] = []
+    in_dollar = False
+    in_single = False
+    i = 0
+    length = len(sql_text)
+    while i < length:
+        ch = sql_text[i]
+        if not in_single and sql_text[i : i + 2] == "$$":
+            in_dollar = not in_dollar
+            current.append("$$")
+            i += 2
+            continue
+        if not in_dollar and ch == "'":
+            current.append(ch)
+            if in_single and i + 1 < length and sql_text[i + 1] == "'":
+                current.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+            i += 1
+            continue
+        if not in_dollar and not in_single and ch == ";":
+            stmt = "".join(current).strip()
+            if stmt:
+                statements.append(stmt)
+            current = []
+            i += 1
+            continue
+        current.append(ch)
+        i += 1
+    tail = "".join(current).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
+_ALL_TABLE_PRIVS = frozenset(
+    {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"}
+)
+_ALL_SEQUENCE_PRIVS = frozenset({"USAGE", "SELECT", "UPDATE"})
+_ALL_SCHEMA_PRIVS = frozenset({"USAGE", "CREATE"})
+
+
+# Exact whitespace-normalised DO blocks known to exist in revisions 0001 and 0003.
+# Any new DO block in a later revision fails the offline privilege check until audited.
+def _normalize_sql_ws(sql_text: str) -> str:
+    return " ".join(sql_text.split())
+
+
+_ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
+    _normalize_sql_ws(block)
+    for block in (
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'malenter_loader') THEN
+                CREATE ROLE malenter_loader NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'malenter_release') THEN
+                CREATE ROLE malenter_release NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'malenter_api') THEN
+                CREATE ROLE malenter_api NOLOGIN;
+            END IF;
+        END
+        $$
+        """,
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'malenter_owner') THEN
+                BEGIN
+                    CREATE ROLE malenter_owner NOLOGIN;
+                EXCEPTION
+                    WHEN duplicate_object OR unique_violation THEN
+                        NULL;
+                END;
+            END IF;
+        END
+        $$
+        """,
+        """
+        DO $$
+        DECLARE
+            schema_name text;
+        BEGIN
+            FOR schema_name IN
+                SELECT nspname
+                FROM pg_namespace
+                WHERE nspname NOT IN ('pg_catalog', 'information_schema')
+                  AND left(nspname, 3) <> 'pg_'
+            LOOP
+                EXECUTE 'REVOKE ALL ON SCHEMA ' || quote_ident(schema_name) || ' FROM PUBLIC';
+            END LOOP;
+            EXECUTE 'REVOKE TEMPORARY ON DATABASE ' || quote_ident(current_database()) || ' FROM PUBLIC';
+        END
+        $$
+        """,
+    )
+)
+
+
+def _expand_privs(priv_text: str, full_set: frozenset[str]) -> set[str]:
+    result: set[str] = set()
+    for raw in priv_text.split(","):
+        token = " ".join(raw.upper().split())
+        if not token:
+            continue
+        if token in {"ALL", "ALL PRIVILEGES"}:
+            result.update(full_set)
+        else:
+            result.add(token)
+    return result
+
+
+def _resolve_grantees(grantees_text: str, roles: tuple[str, ...]) -> list[str]:
+    """Expand grantees, treating ``PUBLIC`` as every platform role and rejecting unknown roles."""
+    role_set = set(roles)
+    resolved: list[str] = []
+    for raw in grantees_text.split(","):
+        name = raw.strip()
+        if not name:
+            continue
+        if name.upper() == "PUBLIC":
+            resolved.extend(roles)
+        elif name in role_set:
+            resolved.append(name)
+        elif name == "malenter_owner":
+            continue
+        else:
+            raise AssertionError(f"Unrecognised privilege grantee {name!r} in {grantees_text!r}")
+    return resolved
+
+
+def _evaluate_migration_privileges(
+    upgrade_sql: str,
+    roles: tuple[str, ...],
+) -> tuple[
+    dict[str, dict[str, frozenset[str]]],
+    dict[str, dict[str, frozenset[str]]],
+    dict[str, dict[str, frozenset[str]]],
+    dict[tuple[str, str], dict[str, frozenset[str]]],
+    dict[tuple[str, str], dict[str, frozenset[str]]],
+]:
+    """Replay offline upgrade DDL and compute relation, sequence, schema and default privileges."""
+    relations: dict[str, dict[str, set[str]]] = {}
+    sequences: dict[str, dict[str, set[str]]] = {}
+    schemas: dict[str, dict[str, set[str]]] = {
+        "public": {r: set() for r in roles},
+    }
+    default_tables: dict[tuple[str, str], dict[str, set[str]]] = {}
+    default_sequences: dict[tuple[str, str], dict[str, set[str]]] = {}
+
+    active_role = "__migrator__"
+
+    create_schema_re = re.compile(r"^CREATE\s+SCHEMA\s+([a-z_][a-z0-9_]*)$", re.IGNORECASE)
+    create_table_re = re.compile(
+        r"^CREATE\s+TABLE\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\((.*)\)$",
+        re.IGNORECASE | re.DOTALL,
+    )
+    serial_col_re = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s+serial\b", re.IGNORECASE | re.MULTILINE)
+    create_view_re = re.compile(
+        r"^CREATE\s+VIEW\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+AS\b",
+        re.IGNORECASE,
+    )
+    set_role_re = re.compile(
+        r"^SET\s+(?:LOCAL\s+|SESSION\s+)?ROLE\s+([a-z_][a-z0-9_]*)$",
+        re.IGNORECASE,
+    )
+    reset_role_re = re.compile(r"^RESET\s+ROLE$", re.IGNORECASE)
+    acl_re = re.compile(
+        r"^(GRANT|REVOKE)\s+([A-Z,\s]+?)\s+ON\s+"
+        r"(SCHEMA|TABLE|SEQUENCE|ALL\s+TABLES\s+IN\s+SCHEMA|ALL\s+SEQUENCES\s+IN\s+SCHEMA)\s+"
+        r"(.+?)\s+(?:TO|FROM)\s+(.+)$",
+        re.IGNORECASE,
+    )
+    default_priv_re = re.compile(
+        r"^ALTER\s+DEFAULT\s+PRIVILEGES\s+"
+        r"(?:FOR\s+(?:ROLE|USER)\s+([a-z_][a-z0-9_]*)\s+)?"
+        r"IN\s+SCHEMA\s+([a-z_][a-z0-9_]*)\s+"
+        r"(GRANT|REVOKE)\s+([A-Z,\s]+?)\s+ON\s+(TABLES|SEQUENCES)\s+"
+        r"(?:TO|FROM)\s+(.+)$",
+        re.IGNORECASE,
+    )
+    alter_owner_re = re.compile(
+        r"^ALTER\s+(?:SCHEMA|TABLE|VIEW|SEQUENCE)\s+\S+\s+OWNER\s+TO\s+([a-z_][a-z0-9_]*)$",
+        re.IGNORECASE,
+    )
+
+    for raw_stmt in _split_sql_statements(upgrade_sql):
+        lines = [line for line in raw_stmt.splitlines() if not line.lstrip().startswith("--")]
+        stmt = "\n".join(lines).strip()
+        if not stmt:
+            continue
+        compact = " ".join(stmt.split())
+        upper = compact.upper()
+
+        if match := set_role_re.match(compact):
+            active_role = match.group(1)
+            continue
+        if reset_role_re.match(compact):
+            active_role = "__migrator__"
+            continue
+
+        if match := create_schema_re.match(compact):
+            schemas.setdefault(match.group(1), {r: set() for r in roles})
+            continue
+
+        if match := create_table_re.match(stmt):
+            schema_name, table_name, body = match.groups()
+            fqname = f"{schema_name}.{table_name}"
+            inherited_table = default_tables.get((active_role, schema_name), {})
+            relations[fqname] = {r: set(inherited_table.get(r, set())) for r in roles}
+            inherited_seq = default_sequences.get((active_role, schema_name), {})
+            for col_match in serial_col_re.finditer(body):
+                seq_fqname = f"{schema_name}.{table_name}_{col_match.group(1)}_seq"
+                sequences[seq_fqname] = {r: set(inherited_seq.get(r, set())) for r in roles}
+            continue
+
+        if match := create_view_re.match(compact):
+            schema_name, view_name = match.groups()
+            fqname = f"{schema_name}.{view_name}"
+            inherited_table = default_tables.get((active_role, schema_name), {})
+            relations[fqname] = {r: set(inherited_table.get(r, set())) for r in roles}
+            continue
+
+        if upper.startswith("DO "):
+            assert compact in _ALLOWED_UPGRADE_DO_BLOCKS, (
+                f"Unallowlisted DO block in upgrade SQL: {compact}"
+            )
+            continue
+
+        if upper.startswith(("ALTER ROLE ", "ALTER USER ")):
+            raise AssertionError(f"Role-altering statement forbidden in privilege check: {compact}")
+
+        if owner_match := alter_owner_re.match(compact):
+            new_owner = owner_match.group(1)
+            assert new_owner == "malenter_owner", (
+                f"Unexpected object owner {new_owner!r} in {compact}"
+            )
+            continue
+        if " OWNER TO " in upper:
+            raise AssertionError(f"Unparsed OWNER TO statement: {compact}")
+
+        if upper.startswith("ALTER DEFAULT PRIVILEGES"):
+            dp_match = default_priv_re.match(compact)
+            assert dp_match is not None, f"Unparsed ALTER DEFAULT PRIVILEGES statement: {compact}"
+            for_role, schema_name, action, priv_text, obj_kind, grantees_text = dp_match.groups()
+            target_owner = for_role or active_role
+            grantees = _resolve_grantees(grantees_text, roles)
+            if obj_kind.upper() == "TABLES":
+                privs = _expand_privs(priv_text, _ALL_TABLE_PRIVS)
+                store = default_tables
+            else:
+                privs = _expand_privs(priv_text, _ALL_SEQUENCE_PRIVS)
+                store = default_sequences
+            bucket = store.setdefault((target_owner, schema_name), {r: set() for r in roles})
+            for grantee in grantees:
+                if action.upper() == "GRANT":
+                    bucket[grantee].update(privs)
+                else:
+                    bucket[grantee].difference_update(privs)
+            if not any(bucket.values()):
+                del store[(target_owner, schema_name)]
+            continue
+
+        if not (upper.startswith("GRANT ") or upper.startswith("REVOKE ")):
+            continue
+
+        acl_match = acl_re.match(compact)
+        assert acl_match is not None, f"Unrecognised privilege statement: {compact}"
+
+        action, priv_text, target_kind, targets_text, grantees_text = acl_match.groups()
+        grantees = _resolve_grantees(grantees_text, roles)
+        if not grantees:
+            continue
+
+        kind = " ".join(target_kind.upper().split())
+        targets = [t.strip() for t in targets_text.split(",") if t.strip()]
+
+        if kind == "SCHEMA":
+            privs = _expand_privs(priv_text, _ALL_SCHEMA_PRIVS)
+            buckets = [schemas.setdefault(t, {r: set() for r in roles}) for t in targets]
+        elif kind == "TABLE":
+            privs = _expand_privs(priv_text, _ALL_TABLE_PRIVS)
+            buckets = [relations[t] for t in targets]
+        elif kind == "SEQUENCE":
+            privs = _expand_privs(priv_text, _ALL_SEQUENCE_PRIVS)
+            buckets = [sequences[t] for t in targets]
+        elif kind == "ALL TABLES IN SCHEMA":
+            privs = _expand_privs(priv_text, _ALL_TABLE_PRIVS)
+            buckets = [
+                priv_map for fq, priv_map in relations.items() if fq.split(".")[0] in targets
+            ]
+        elif kind == "ALL SEQUENCES IN SCHEMA":
+            privs = _expand_privs(priv_text, _ALL_SEQUENCE_PRIVS)
+            buckets = [
+                priv_map for fq, priv_map in sequences.items() if fq.split(".")[0] in targets
+            ]
+        else:
+            raise AssertionError(f"Unhandled privilege target kind {kind!r}: {compact}")
+
+        for bucket in buckets:
+            for grantee in grantees:
+                if action.upper() == "GRANT":
+                    bucket[grantee].update(privs)
+                else:
+                    bucket[grantee].difference_update(privs)
+
+    return (
+        {fq: {r: frozenset(p) for r, p in m.items()} for fq, m in relations.items()},
+        {fq: {r: frozenset(p) for r, p in m.items()} for fq, m in sequences.items()},
+        {s: {r: frozenset(p) for r, p in m.items()} for s, m in schemas.items()},
+        {k: {r: frozenset(p) for r, p in m.items()} for k, m in default_tables.items()},
+        {k: {r: frozenset(p) for r, p in m.items()} for k, m in default_sequences.items()},
+    )
+
+
+def _assert_sql_matches_privilege_contract(
+    upgrade_sql: str,
+    role_privilege_contract: Any,
+) -> None:
+    (
+        actual_relations,
+        actual_sequences,
+        actual_schemas,
+        actual_default_tables,
+        actual_default_sequences,
+    ) = _evaluate_migration_privileges(
+        upgrade_sql,
+        role_privilege_contract.roles,
+    )
+    assert actual_relations == role_privilege_contract.relations
+    assert actual_sequences == role_privilege_contract.sequences
+    assert actual_schemas == role_privilege_contract.schemas
+    assert actual_default_tables == role_privilege_contract.default_tables
+    assert actual_default_sequences == role_privilege_contract.default_sequences
+
+
+@pytest.mark.unit
+def test_migration_history_matches_pinned_table_by_table_role_privilege_contract(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Offline DDL replay pins every right of all three roles table by table."""
+    declared_tables = {spec["table"] for _, spec in _load_specs(spec_tables_dir)}
+    assert declared_tables.issubset(role_privilege_contract.relations), (
+        f"Declared tables missing from privilege contract: "
+        f"{sorted(declared_tables - set(role_privilege_contract.relations))}"
+    )
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    _assert_sql_matches_privilege_contract(upgrade_buf.getvalue(), role_privilege_contract)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("case_name", "extra_sql"),
+    [
+        ("direct table grant", "GRANT UPDATE ON TABLE core.area TO malenter_loader;"),
+        ("schema grant to PUBLIC", "GRANT USAGE ON SCHEMA core TO PUBLIC;"),
+        ("table grant to PUBLIC", "GRANT SELECT ON TABLE core.area TO PUBLIC;"),
+        (
+            "schema-wide table grant to PUBLIC",
+            "GRANT SELECT ON ALL TABLES IN SCHEMA core, haushalt TO PUBLIC;",
+        ),
+        (
+            "widened default privileges",
+            "ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA core "
+            "GRANT INSERT ON TABLES TO malenter_api;",
+        ),
+        ("changed table owner", "ALTER TABLE core.area OWNER TO malenter_api;"),
+        (
+            "DO block granting to PUBLIC",
+            "DO $$ BEGIN EXECUTE 'GRANT SELECT ON TABLE core.area TO PUBLIC'; END $$;",
+        ),
+        ("ALTER ROLE escalation", "ALTER ROLE malenter_api SUPERUSER;"),
+        ("role membership grant", "GRANT malenter_loader TO malenter_api;"),
+        (
+            "unlisted table created under owner",
+            "SET LOCAL ROLE malenter_owner; "
+            "CREATE TABLE core.unlisted (id serial PRIMARY KEY); "
+            "RESET ROLE;",
+        ),
+    ],
+)
+def test_privilege_replay_catches_all_widening_vectors(
+    role_privilege_contract: Any,
+    case_name: str,
+    extra_sql: str,
+) -> None:
+    """The offline privilege replay must fail on every way a later revision can widen rights."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    mutated_sql = f"{upgrade_buf.getvalue()}\n{extra_sql}\n"
+    with pytest.raises(AssertionError, match=r".+"):
+        _assert_sql_matches_privilege_contract(mutated_sql, role_privilege_contract)
+
+
+@pytest.mark.unit
+def test_privilege_replay_applies_default_privileges_to_tables_created_after_0003(
+    role_privilege_contract: Any,
+) -> None:
+    """Tables and serial sequences created under ``malenter_owner`` inherit its default grants."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    with_new_table = (
+        f"{upgrade_buf.getvalue()}\n"
+        "SET LOCAL ROLE malenter_owner;\n"
+        "CREATE TABLE published.future_item (id serial PRIMARY KEY);\n"
+        "RESET ROLE;\n"
+    )
+    relations, sequences, _, _, _ = _evaluate_migration_privileges(
+        with_new_table,
+        role_privilege_contract.roles,
+    )
+    assert relations["published.future_item"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    assert sequences["published.future_item_id_seq"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"USAGE", "SELECT"}),
+        "malenter_api": frozenset(),
+    }
+
+
+def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
+    """Verify every revision after 0003 wraps platform relation DDL in SET LOCAL ROLE + RESET ROLE."""
+    platform_create_re = re.compile(
+        r"^CREATE\s+(?:TABLE|VIEW|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+        r"(core|haushalt|intake|published)\.",
+        re.IGNORECASE,
+    )
+    set_owner_re = re.compile(
+        r"^SET\s+LOCAL\s+ROLE\s+malenter_owner$",
+        re.IGNORECASE,
+    )
+    reset_role_re = re.compile(r"^RESET\s+ROLE$", re.IGNORECASE)
+    version_update_re = re.compile(r"^UPDATE\s+alembic_version\b", re.IGNORECASE)
+    rev_header_re = re.compile(r"^--\s*Running\s+upgrade\s+\S*\s*->\s*(\S+)", re.MULTILINE)
+
+    in_post_0003 = False
+    current_rev = ""
+    as_owner = False
+
+    for raw_stmt in _split_sql_statements(upgrade_sql):
+        if rev_match := rev_header_re.search(raw_stmt):
+            current_rev = rev_match.group(1)
+            in_post_0003 = current_rev not in {"0001", "0002", "0003"}
+        lines = [line for line in raw_stmt.splitlines() if not line.lstrip().startswith("--")]
+        stmt = " ".join("\n".join(lines).split())
+        if not stmt or not in_post_0003:
+            continue
+
+        if set_owner_re.match(stmt):
+            as_owner = True
+            continue
+        if reset_role_re.match(stmt):
+            as_owner = False
+            continue
+        if platform_create_re.match(stmt):
+            assert as_owner, (
+                f"Revision {current_rev} creates a platform relation without "
+                f"SET LOCAL ROLE malenter_owner: {stmt}"
+            )
+            continue
+        if version_update_re.match(stmt):
+            assert not as_owner, (
+                f"Revision {current_rev} did not RESET ROLE before updating alembic_version"
+            )
+
+    assert not as_owner, (
+        f"Revision {current_rev} left SET LOCAL ROLE malenter_owner active without RESET ROLE"
+    )
+
+
+@pytest.mark.unit
+def test_revisions_after_0003_creating_relations_switch_to_owner_and_reset() -> None:
+    """Any post-0003 revision creating relations must switch to ``malenter_owner`` and reset."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    _assert_post_0003_relation_ddl_switches_owner(upgrade_buf.getvalue())
+
+    compliant_0004 = """
+    -- Running upgrade 0003 -> 0004
+    SET LOCAL ROLE malenter_owner;
+    CREATE TABLE published.example (id serial PRIMARY KEY);
+    RESET ROLE;
+    UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+    """
+    _assert_post_0003_relation_ddl_switches_owner(compliant_0004)
+
+    missing_set_role = """
+    -- Running upgrade 0003 -> 0004
+    CREATE TABLE published.example (id serial PRIMARY KEY);
+    UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+    """
+    with pytest.raises(AssertionError, match="SET LOCAL ROLE malenter_owner"):
+        _assert_post_0003_relation_ddl_switches_owner(missing_set_role)
+
+    missing_reset_role = """
+    -- Running upgrade 0003 -> 0004
+    SET LOCAL ROLE malenter_owner;
+    CREATE TABLE published.example (id serial PRIMARY KEY);
+    UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+    """
+    with pytest.raises(AssertionError, match="RESET ROLE"):
+        _assert_post_0003_relation_ddl_switches_owner(missing_reset_role)

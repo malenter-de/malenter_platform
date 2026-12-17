@@ -45,6 +45,64 @@ contracts live in [spec/tables/](../../spec/tables/).
    `uv run python -m malenter db current` prints the revision currently
    applied.
 
+### Who runs migrations
+
+- **Every migration is run by a database superuser** (such as `malenter` in
+  the Compose setup). Alembic stores its revision state in
+  `public.alembic_version`, which belongs to the migrating superuser rather
+  than `malenter_owner`, so a non-superuser login role cannot run
+  `just db-migrate` directly.
+- **Schema objects in revisions after `0003`** must be created as
+  `malenter_owner`. Revision `0003` transfers ownership of `core`, `haushalt`,
+  `intake` and `published` (and all tables, views and sequences in them) to
+  `malenter_owner` and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner`
+  to that role. Any later revision that creates a table, view or sequence in
+  those schemas wraps that DDL in `SET LOCAL ROLE malenter_owner;` and
+  `RESET ROLE;` inside its `upgrade()`: new objects are owned by
+  `malenter_owner` and inherit the default privileges regardless of which
+  superuser connects, and `RESET ROLE` restores the superuser before Alembic
+  updates `public.alembic_version`.
+
+## Roles and privileges
+
+The migrations maintain four `NOLOGIN` roles (see
+[ARCHITECTURE.md](../../ARCHITECTURE.md), "Release"). After revision `0002`,
+their rights are pinned table by table in the database test suite:
+
+| Role | Schemas (`USAGE`) | Table and sequence rights |
+|---|---|---|
+| `malenter_owner` | `public`, owns `core`, `haushalt`, `intake`, `published` | Owns every object in the four platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `intake` | `SELECT` on all of `core`; `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`, no `UPDATE`/`DELETE`); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt` and `intake` (with their sequences). Read-only on `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `published` | `SELECT` on `core` and `haushalt`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published`, nothing elsewhere, and no `TEMPORARY` table creation. |
+
+## Changes outside the platform schemas
+
+The database is meant for the platform alone; do not run `just db-migrate`
+against a database shared with another application. Beyond the four schemas
+`core`, `haushalt`, `intake` and `published`, a migration makes these changes:
+
+- Installs the `postgis` extension in `public` and creates the four
+  cluster-wide `NOLOGIN` roles (`malenter_owner`, `malenter_loader`,
+  `malenter_release`, `malenter_api`). Both stay in place on `downgrade base`.
+- Stores Alembic's revision table (`alembic_version`) in `public`.
+- Revokes `PUBLIC` privileges on every non-system schema in the database
+  (`public`, plus PostGIS schemas such as `topology`, `tiger` and `tiger_data`
+  when present) and revokes `TEMPORARY` on the database from `PUBLIC`, while
+  granting `USAGE` on `public` only to `malenter_owner`, `malenter_loader` and
+  `malenter_release` so `malenter_api` cannot inherit access outside
+  `published`.
+- On `downgrade base` from revision `0003` or later, revision `0003`'s
+  downgrade revokes those `public` grants from the platform roles and restores
+  **only** `USAGE` on `public` and `TEMPORARY` on the database to PostgreSQL's
+  defaults for `PUBLIC` — prior ACLs are not snapshotted and `PUBLIC` rights on
+  other schemas (such as `topology`, `tiger` or `tiger_data`) are not restored.
+  Because revision `0001` is immutable, stopping at `0002` after downgrading
+  from `0003` leaves `PUBLIC` (and therefore `malenter_api`) with `USAGE` on
+  `public` and `TEMPORARY` until upgraded back to `0003`; conversely,
+  downgrading a database that never reached `0003` straight to `base` leaves
+  revision `0001`'s `PUBLIC` revocations in place.
+
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
@@ -110,7 +168,7 @@ To run the same tests against an existing server, pass a superuser connection
 URL in `MALENTER_TEST_DATABASE_URL`:
 
 ```sh
-MALENTER_TEST_DATABASE_URL="postgresql://postgres:<password>@127.0.0.1:5433/postgres" \
+MALENTER_TEST_DATABASE_URL="postgresql://malenter:<password>@127.0.0.1:5433/postgres" \
   just test-system packages/malenter packages/haushalt
 ```
 

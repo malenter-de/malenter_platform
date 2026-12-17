@@ -5,6 +5,8 @@ from __future__ import annotations
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+from malenter.db import ensure_platform_roles
+
 config = context.config
 
 
@@ -28,12 +30,24 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _is_upgrade_context() -> bool:
+    """Return whether Alembic is executing an ``upgrade`` command."""
+    migration_context = context.get_context()
+    if migration_context.opts.get("dont_mutate"):
+        return False
+    fn = migration_context.opts.get("fn")
+    return getattr(fn, "__name__", None) == "upgrade"
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode against a live PostgreSQL connection."""
     connectable = create_engine(_database_url(), poolclass=pool.NullPool)
     try:
         with connectable.connect() as connection:
             context.configure(connection=connection, target_metadata=None)
+            if _is_upgrade_context():
+                ensure_platform_roles(connection)
+                connection.commit()
             with context.begin_transaction():
                 context.run_migrations()
     finally:
