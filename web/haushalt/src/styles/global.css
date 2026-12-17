@@ -1,0 +1,172 @@
+@import "tailwindcss";
+@import "./arbo/site.css";
+
+/* Arbo editorial base layer — strictly token-driven, zero raw colours. */
+
+html {
+	font-family: var(--body);
+	font-size: var(--text);
+	background: var(--ground);
+	color: var(--ink);
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+body {
+	margin: 0;
+	min-height: 100svh;
+	display: flex;
+	flex-direction: column;
+	line-height: 1.58;
+	background: var(--ground);
+	color: var(--ink);
+}
+
+main {
+	flex: 1 0 auto;
+}
+
+:focus-visible {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.skip {
+	position: absolute;
+	left: -9999px;
+	top: 0.75rem;
+	z-index: 100;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 1.25rem;
+	border-radius: 999px;
+	background: var(--blue);
+	color: var(--on-blue);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.skip:focus {
+	left: 1rem;
+}
+
+code,
+.mono {
+	font-family: var(--mono);
+	font-variant-numeric: tabular-nums;
+}
+
+.tnum {
+	font-variant-numeric: tabular-nums;
+}
+
+.wrap {
+	width: min(1160px, 100% - 2rem);
+	margin-inline: auto;
+}
+
+.section {
+	padding-block: clamp(2.5rem, 6vw, 4.75rem);
+}
+
+.rule-top {
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+/* Floating chrome glass (nav bars and overlays only) */
+.arbo-glass {
+	background: var(--arbo-glass-bg);
+	backdrop-filter: blur(20px) saturate(160%);
+	-webkit-backdrop-filter: blur(20px) saturate(160%);
+	border-color: var(--arbo-glass-border);
+	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.arbo-glass {
+		background: var(--surface);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+}
+
+.arbo-surface {
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius-box);
+	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
+}
+
+.display-xl {
+	margin: 0;
+	font-size: clamp(1.85rem, 4.6vw, 3.35rem);
+	font-weight: 650;
+	line-height: 1.08;
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+.display-lg {
+	margin: 0;
+	font-size: clamp(1.45rem, 3.2vw, 2.35rem);
+	font-weight: 650;
+	line-height: 1.14;
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+.display-md {
+	margin: 0;
+	font-size: clamp(1.15rem, 2vw, 1.5rem);
+	font-weight: 620;
+	line-height: 1.24;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+.lead {
+	margin: 0;
+	font-size: clamp(1.03rem, 1.45vw, 1.2rem);
+	line-height: 1.62;
+	color: var(--muted);
+	max-width: 62ch;
+	text-wrap: pretty;
+}
+
+.prose-page {
+	padding-block: clamp(2.5rem, 6vw, 4.5rem);
+	max-width: 68ch;
+}
+
+.prose-page h1 {
+	margin: 0 0 1.25rem;
+	font-size: clamp(1.85rem, 4vw, 2.65rem);
+	font-weight: 650;
+	letter-spacing: -0.035em;
+	line-height: 1.12;
+}
+
+.prose-page p {
+	color: var(--muted);
+	line-height: 1.68;
+}
+
+.prose-page a {
+	color: var(--blue);
+	text-underline-offset: 0.2em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		/* biome-ignore lint/complexity/noImportantStyles: a visitor who asked for less motion gets none, whatever a component sets */
+		transition: none !important;
+		/* biome-ignore lint/complexity/noImportantStyles: as above */
+		animation: none !important;
+	}
+}
