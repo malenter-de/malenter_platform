@@ -47,18 +47,21 @@ contracts live in [spec/tables/](../../spec/tables/).
 
 ### Who runs migrations
 
-- **Bootstrap and cluster/database privileges** (revisions `0001`–`0003`: the
-  PostGIS extension, the cluster-wide `NOLOGIN` roles, the database-wide
-  `PUBLIC` revocations and ownership transfer) must be run by a superuser
-  (such as `malenter` in the Compose setup).
-- **Schema objects in later revisions** must be created as `malenter_owner`.
-  Revision `0003` transfers ownership of `core`, `haushalt`, `intake` and
-  `published` (and all tables, views and sequences in them) to `malenter_owner`
-  and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner` to that role.
-  Whoever runs a later migration — a superuser or a login role that is a member
-  of `malenter_owner` — must execute table and sequence DDL under
-  `SET LOCAL ROLE malenter_owner` (or `SET ROLE malenter_owner`) so new objects
-  inherit the role grants regardless of which login account connects.
+- **Every migration is run by a database superuser** (such as `malenter` in
+  the Compose setup). Alembic stores its revision state in
+  `public.alembic_version`, which belongs to the migrating superuser rather
+  than `malenter_owner`, so a non-superuser login role cannot run
+  `just db-migrate` directly.
+- **Schema objects in revisions after `0003`** must be created as
+  `malenter_owner`. Revision `0003` transfers ownership of `core`, `haushalt`,
+  `intake` and `published` (and all tables, views and sequences in them) to
+  `malenter_owner` and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner`
+  to that role. Any later revision that creates a table, view or sequence in
+  those schemas wraps that DDL in `SET LOCAL ROLE malenter_owner;` and
+  `RESET ROLE;` inside its `upgrade()`: new objects are owned by
+  `malenter_owner` and inherit the default privileges regardless of which
+  superuser connects, and `RESET ROLE` restores the superuser before Alembic
+  updates `public.alembic_version`.
 
 ## Roles and privileges
 
