@@ -51,9 +51,11 @@ test("route builders emit plain German paths and /en/ English paths for default 
 	assert.deepEqual(yearAlternates(2025), { de: "/2025/", en: "/en/2025/" });
 	assert.deepEqual(yearAlternates(2024, "plan"), { de: "/2024/plan/", en: "/en/2024/plan/" });
 	assert.equal(datasetFileRoute("2026-01-15.1", "amounts.csv"), "/daten/2026-01-15.1/amounts.csv");
-	assert.equal(lensRoute("de", 2026, "task"), "/2026/aufgabe/");
-	assert.equal(lensRoute("en", 2026, "task"), "/en/2026/task/");
-	assert.equal(lensRoute("de", 2026, "task", "root"), "/2026/aufgabe/");
+	assert.equal(lensRoute("de", 2026, "task"), "/2026/");
+	assert.equal(lensRoute("en", 2026, "task"), "/en/2026/");
+	assert.equal(lensRoute("de", 2026, "task", "root"), "/2026/");
+	assert.equal(lensRoute("de", 2024, "task", undefined, "plan"), "/2024/plan/");
+	assert.equal(lensRoute("en", 2024, "task", "root", "plan"), "/en/2024/plan/");
 	assert.equal(lensRoute("de", 2026, "task", "area-1"), "/2026/aufgabe/area-1/");
 	assert.equal(lensRoute("de", 2024, "task", "area-1", "plan"), "/2024/plan/aufgabe/area-1/");
 	assert.equal(lensRoute("en", 2026, "department", "unit-1"), "/en/2026/department/unit-1/");
@@ -347,6 +349,13 @@ test("getNavigableYears, selectStartYear and resolveYearContext exclude planning
 	assert.equal(ctx2023.hasBothViews, false);
 	assert.throws(() => resolveYearContext(budget, 2023, "plan"));
 	assert.throws(() => resolveYearContext(budget, 2027, "default"));
+
+	// Req 10: plan-only years with non-null `planned` also resolve in "plan" view with hasBothViews=false.
+	const ctx2026Plan = resolveYearContext(budget, 2026, "plan");
+	assert.equal(ctx2026Plan.isActual, false);
+	assert.equal(ctx2026Plan.hasBothViews, false);
+	assert.equal(ctx2026Plan.source.plan_year, 2026);
+	assert.deepEqual(ctx2026Plan.column, { fiscalYear: 2026, role: "plan" });
 });
 
 test("computeOuterRingContext returns null on root and nested proportional arcs below root", async () => {

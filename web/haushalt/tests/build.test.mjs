@@ -272,8 +272,8 @@ test("build from fixture renders all four pages in both languages with full shel
 				await access(targetFile);
 			}
 
-			// Inline theme script in <head> (plus switch script on start page), no external .js loaded.
-			assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript: pageKey === "home" });
+			// Inline theme script in <head>, no external .js loaded (the `/` overview holds no switch or period script).
+			assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript: false });
 
 			// Header contains both the theme switch <button> and the language link to the other locale.
 			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
@@ -357,8 +357,8 @@ test("build from fixture renders all four pages in both languages with full shel
 	}
 	assert.match(
 		enIndex,
-		/<strong\b[^>]*lang="de"[^>]*>Haushaltsplan 2026 der Stadt Musterstadt<\/strong>/,
-		'English start page must mark official document title with lang="de"',
+		/data-overview-source[\s\S]*Budget plan 2025[\s\S]*Budget plan 2026/,
+		"English overview source line must name every budget plan read",
 	);
 
 	// Data, Method and Glossary headings & content in both languages.

@@ -610,8 +610,8 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 		const pagesToVerify = [
 			{
 				nodeId: "root",
-				de: "/",
-				en: "/en/",
+				de: "/2026/",
+				en: "/en/2026/",
 				pictureMarker: "data-level-explorer",
 				hasOtherKinds: true,
 				expectChildMoverLinks: 3,
@@ -949,8 +949,8 @@ test("built pages omit the Explain section for nodes without kinds in both langu
 			assert.doesNotMatch(html, /data-explain\b/, `${route}: node without kinds must omit Explain section`);
 			assertHeadingsInOrder(html, route);
 		}
-		// Nodes that still carry kinds keep the section.
-		for (const route of ["/", "/en/"]) {
+		// Nodes that still carry kinds keep the section (root level lives at /{year}/).
+		for (const route of ["/2026/", "/en/2026/"]) {
 			const html = await readFile(routeToFile(tmpOut, route), "utf8");
 			assert.match(html, /data-explain\b/, `${route}: root with kinds must keep Explain section`);
 		}

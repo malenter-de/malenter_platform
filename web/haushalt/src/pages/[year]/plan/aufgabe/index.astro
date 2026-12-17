@@ -1,7 +1,7 @@
 ---
-// "/{year}/plan/aufgabe/": task lens root in German (planned view).
+// "/{year}/plan/aufgabe/": redirect stub to the canonical planned year address "/{year}/plan/".
 import { getLensRootPaths } from "../../../../lib/static-paths.ts";
-import LensNode from "../../../../views/LensNode.astro";
+import RedirectPage from "../../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getLensRootPaths("task", "plan");
 
@@ -12,4 +12,4 @@ interface Props {
 const { fiscalYear } = Astro.props;
 ---
 
-<LensNode locale="de" fiscalYear={fiscalYear} lens="task" view="plan" />
+<RedirectPage locale="de" fiscalYear={fiscalYear} view="plan" />

@@ -1,0 +1,310 @@
+<script lang="ts">
+// Build-time overview chart across all fiscal years of status actual or plan
+// (requirements 3 & 5). Places every integer year from min..max on the x-axis
+// so missing years leave an empty slot; maps result marks to fill and plan
+// marks to outline; draws both where a year has both; never links a mark.
+// Imports no catalogue or formatter.
+import { scaleBand, scaleLinear } from "d3-scale";
+
+export interface OverviewChartSlotInput {
+	year: number;
+	present: boolean;
+	actualExpenses: number | null;
+	actualShort: string | null;
+	plannedExpenses: number | null;
+	plannedShort: string | null;
+	hasHeldBack: boolean;
+	heldBackText: string | null;
+	markAlt: string;
+}
+
+interface Props {
+	idPrefix: string;
+	captionTitle: string;
+	altSentence: string;
+	legendActual: string;
+	legendPlanned: string;
+	legendHeldBack: string;
+	hasAnyHeldBack: boolean;
+	slots: readonly OverviewChartSlotInput[];
+}
+
+const {
+	idPrefix,
+	captionTitle,
+	altSentence,
+	legendActual,
+	legendPlanned,
+	legendHeldBack,
+	hasAnyHeldBack,
+	slots,
+}: Props = $props();
+
+const PAD_TOP = 32;
+const PAD_BOTTOM = 42;
+const PAD_X = 20;
+const HEIGHT = 230;
+
+const layout = $derived.by(() => {
+	const values: number[] = [0];
+	for (const slot of slots) {
+		if (slot.actualExpenses !== null) values.push(slot.actualExpenses);
+		if (slot.plannedExpenses !== null) values.push(slot.plannedExpenses);
+	}
+	const maxVal = Math.max(1, ...values);
+	const slotCount = Math.max(1, slots.length);
+	const minSlotWidth = slotCount > 12 ? 32 : 58;
+	const width = Math.max(560, PAD_X * 2 + slotCount * minSlotWidth);
+
+	const yScale = scaleLinear()
+		.domain([0, maxVal])
+		.range([HEIGHT - PAD_BOTTOM, PAD_TOP])
+		.nice();
+	const zeroY = Math.round(yScale(0) * 10) / 10;
+
+	const xScale = scaleBand<number>()
+		.domain(slots.map((s) => s.year))
+		.range([PAD_X, width - PAD_X])
+		.paddingInner(0.24)
+		.paddingOuter(0.1);
+
+	const bandW = xScale.bandwidth();
+	const maxSingleW = 28;
+	const maxPairBarW = 18;
+	const pairGap = 3;
+	const sparseTicks = slots.length > 12;
+
+	const items = slots.map((slot, idx) => {
+		const gx = xScale(slot.year) ?? PAD_X;
+		const centerX = Math.round((gx + bandW / 2) * 10) / 10;
+		const hasActual = slot.present && slot.actualExpenses !== null;
+		const hasPlanned = slot.present && slot.plannedExpenses !== null;
+		const hasBoth = hasActual && hasPlanned;
+
+		const makeBar = (val: number, x: number, w: number) => {
+			const yVal = yScale(Math.max(0, val));
+			const barH = Math.max(val === 0 ? 2 : 4, zeroY - yVal);
+			const top = zeroY - barH;
+			return {
+				x: Math.round(x * 10) / 10,
+				y: Math.round(top * 10) / 10,
+				width: Math.round(w * 10) / 10,
+				height: Math.round(barH * 10) / 10,
+			};
+		};
+
+		let actualBar: { x: number; y: number; width: number; height: number } | null = null;
+		let plannedBar: { x: number; y: number; width: number; height: number } | null = null;
+
+		if (hasBoth && slot.actualExpenses !== null && slot.plannedExpenses !== null) {
+			const bw = Math.min(maxPairBarW, Math.max(8, (bandW - pairGap) / 2));
+			const startX = gx + (bandW - (bw * 2 + pairGap)) / 2;
+			actualBar = makeBar(slot.actualExpenses, startX, bw);
+			plannedBar = makeBar(slot.plannedExpenses, startX + bw + pairGap, bw);
+		} else if (hasActual && slot.actualExpenses !== null) {
+			const bw = Math.min(maxSingleW, Math.max(10, bandW * 0.65));
+			actualBar = makeBar(slot.actualExpenses, gx + (bandW - bw) / 2, bw);
+		} else if (hasPlanned && slot.plannedExpenses !== null) {
+			const bw = Math.min(maxSingleW, Math.max(10, bandW * 0.65));
+			plannedBar = makeBar(slot.plannedExpenses, gx + (bandW - bw) / 2, bw);
+		}
+
+		const topY = Math.min(actualBar?.y ?? zeroY, plannedBar?.y ?? zeroY);
+		const warnY = Math.round(Math.max(14, topY - 7) * 10) / 10;
+		const showTick = !sparseTicks || idx === 0 || idx === slots.length - 1 || slot.year % 5 === 0;
+
+		return {
+			slot,
+			centerX,
+			actualBar,
+			plannedBar,
+			warnY,
+			showTick,
+		};
+	});
+
+	return { width, height: HEIGHT, zeroY, items };
+});
+
+const capId = $derived(`${idPrefix}-cap`);
+const titleId = $derived(`${idPrefix}-title`);
+const descId = $derived(`${idPrefix}-desc`);
+</script>
+
+<figure class="years-chart" data-years-chart>
+	<figcaption id={capId}>
+		<strong class="cap-title">{captionTitle}</strong>
+		<span class="chart-legend" data-years-legend>
+			<span class="leg-item"><span class="leg-swatch leg-actual" aria-hidden="true"></span>{legendActual}</span>
+			<span class="leg-item"><span class="leg-swatch leg-plan" aria-hidden="true"></span>{legendPlanned}</span>
+			{#if hasAnyHeldBack}
+				<span class="leg-item"><span class="leg-warn" aria-hidden="true">⚠</span>{legendHeldBack}</span>
+			{/if}
+		</span>
+	</figcaption>
+
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll container for wide year series (WCAG 2.1.1) -->
+	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
+		<svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
+			<title id={titleId}>{captionTitle}</title>
+			<desc id={descId}>{altSentence}</desc>
+
+			<line x1={PAD_X - 8} x2={layout.width - PAD_X + 8} y1={layout.zeroY} y2={layout.zeroY} class="chart-axis" />
+
+			{#each layout.items as item (item.slot.year)}
+				<g
+					class="year-slot"
+					data-year-slot={item.slot.year}
+					data-year-present={item.slot.present ? "true" : "false"}
+					data-held-back={item.slot.hasHeldBack ? "true" : undefined}
+				>
+					{#if item.slot.present}
+						<title>{item.slot.markAlt}</title>
+					{/if}
+					{#if item.actualBar}
+						<rect
+							class="year-bar year-bar-actual"
+							data-bar-kind="actual"
+							x={item.actualBar.x}
+							y={item.actualBar.y}
+							width={item.actualBar.width}
+							height={item.actualBar.height}
+							rx="2"
+						/>
+					{/if}
+					{#if item.plannedBar}
+						<rect
+							class="year-bar year-bar-plan"
+							data-bar-kind="plan"
+							x={item.plannedBar.x}
+							y={item.plannedBar.y}
+							width={item.plannedBar.width}
+							height={item.plannedBar.height}
+							rx="2"
+						/>
+					{/if}
+					{#if item.slot.hasHeldBack && item.slot.heldBackText}
+						<g data-held-back-mark>
+							<title>{item.slot.heldBackText}</title>
+							<text class="year-warn" x={item.centerX} y={item.warnY} text-anchor="middle">⚠</text>
+						</g>
+					{/if}
+					{#if item.showTick}
+						<text class="year-tick tnum" x={item.centerX} y={layout.height - 16} text-anchor="middle">
+							{item.slot.year}
+						</text>
+					{/if}
+				</g>
+			{/each}
+		</svg>
+	</section>
+</figure>
+
+<style>
+.years-chart {
+	margin: 0;
+	padding: 1.15rem 1.25rem;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius-box);
+	background: var(--surface);
+	max-width: 58rem;
+}
+
+.years-chart figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.45rem 1.25rem;
+	margin-bottom: 0.85rem;
+	font-size: 0.92rem;
+	color: var(--ink);
+}
+
+.cap-title {
+	font-weight: 600;
+}
+
+.chart-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem 1.05rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.leg-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.leg-swatch {
+	display: inline-block;
+	width: 0.85rem;
+	height: 0.85rem;
+	border-radius: 2px;
+}
+
+.leg-actual {
+	background: var(--arbo-chart-1);
+}
+
+.leg-plan {
+	border: 2px solid var(--arbo-chart-1);
+	background: transparent;
+}
+
+.leg-warn {
+	color: var(--arbo-warning-text);
+	font-weight: 700;
+}
+
+.chart-scroll {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.years-chart svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.chart-axis {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.5;
+}
+
+.year-bar-actual {
+	fill: var(--arbo-chart-1);
+	stroke: none;
+}
+
+.year-bar-plan {
+	fill: none;
+	stroke: var(--arbo-chart-1);
+	stroke-width: 2;
+}
+
+.year-warn {
+	fill: var(--arbo-warning-text);
+	font-size: 13px;
+	font-weight: 700;
+	font-family: var(--body);
+}
+
+.year-tick {
+	fill: var(--muted);
+	font-size: 12px;
+	font-weight: 540;
+	font-family: var(--body);
+}
+
+@media (max-width: 47.99rem) {
+	.years-chart {
+		padding: 0.85rem;
+	}
+}
+</style>

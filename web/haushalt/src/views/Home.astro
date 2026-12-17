@@ -1,216 +1,146 @@
 ---
-// Shared start page view rendered for every supported locale and fiscal year
-// (/, /{year}/, /{year}/plan/ and /en/ equivalents).
-// Headline question, one sentence with the year's expenses, large ring-and-list
-// LevelExplorer of the task lens's first level, income vs expenses and result
-// (with one-line plan comparison on actual years that have a planned source),
-// onward links, and source notice naming document and column.
-import BasisControl from "../components/BasisControl.astro";
-import Explain from "../components/Explain.svelte";
-import LensSwitch from "../components/LensSwitch.astro";
-import LevelExplorer from "../components/LevelExplorer.svelte";
-import PeriodScript from "../components/PeriodScript.astro";
-import PictureSwitchScript from "../components/PictureSwitchScript.astro";
-import SourceNotice from "../components/SourceNotice.astro";
+// Shared overview start page rendered at `/` and `/en/` (requirements 1–7).
+// Stands above all fiscal years with no selects, inputs, year nav, or switches:
+// one h1, up to two highlight cards (newest plan year + newest actual year),
+// years overview chart figure (when >= 3 years), fiscal-years table (with
+// closed decade details when > 8 years), first level by task of the newest
+// plan year as ring and ranked list, three onward links, and a source line
+// naming every plan read with a link to the data page and CSV download.
+import BudgetRingList from "../components/BudgetRingList.svelte";
 import TermNotes from "../components/TermNotes.astro";
+import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import {
-	glossaryAnchor,
-	lensRoute,
-	routes,
-	urlHost,
-	type YearViewMode,
-	yearAlternates,
-	yearRoute,
-} from "../i18n/routes.ts";
+import { type GlossaryTermId, routes, yearRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
-import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
-import { prepareExplainProps } from "../lib/explain-props.ts";
-import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
-import { buildYearHomeContext } from "../lib/plan-header.ts";
+import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
+import { indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
+import {
+	formatEuroExact,
+	formatEuroShort,
+	formatSignedChange,
+	formatSignedChangeExact,
+	formatSignedShareRounded,
+} from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
+import {
+	buildTermNotes,
+	type OverviewYearTableRow,
+	prepareLevelExplorer,
+	prepareOverviewYears,
+} from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
-	/** Explicit fiscal year for /{year}/ and /{year}/plan/ start pages; omitted on / to show the newest non-planning year. */
-	fiscalYear?: number;
-	/** View mode (`default` best figure or `plan` explicit planned view). */
-	view?: YearViewMode;
 }
 
-const { locale, fiscalYear: requestedFiscalYear, view = "default" } = Astro.props;
+const { locale } = Astro.props;
 const t = copy[locale];
+const ov = t.overview;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
-const isRootHome = requestedFiscalYear === undefined;
-const ctx = resolveYearContext(budget, requestedFiscalYear, view);
-const fiscalYear = ctx.fiscalYear;
-const sourcePlanYear = ctx.source.plan_year;
-const mode: FigureMode = ctx.isActual ? "actual" : "planned";
-const homeCopy = t.home.modes[mode];
+const highlights = selectOverviewHighlights(budget);
+const overviewYears = prepareOverviewYears(budget, locale);
 
-const activePlan = budget.plans.find((p) => p.plan_year === sourcePlanYear);
-if (!activePlan) {
-	throw new Error(`Source plan ${sourcePlanYear} not found for ARS ${budget.area.ars}.`);
-}
-const yearContext = isRootHome ? null : buildYearHomeContext(budget, ctx, locale);
+const { newestPlan, newestActual, featuredYear } = highlights;
 
-const activeTotals = ctx.source.totals;
-const activeIncome = activeTotals.income;
-const activeExpenses = activeTotals.expenses;
-const activeResult = activeTotals.result;
-
-const [plan, taskLens] = await Promise.all([
-	getPlan(budget.area.ars, sourcePlanYear),
-	getLens(budget.area.ars, sourcePlanYear, "task"),
-]);
-const taskIndex = indexLensTree(taskLens);
-const currentHomeHref = isRootHome ? routes.home[locale] : yearRoute(locale, fiscalYear, ctx.view);
-const lensSwitchItems = plan.lenses.map((candidate) => ({
-	id: candidate,
-	label: t.lenses[candidate].switchLabel,
-	href: candidate === "task" ? currentHomeHref : lensRoute(locale, fiscalYear, candidate, undefined, ctx.view),
-	isCurrent: candidate === "task",
-}));
-
-const explorer = prepareLevelExplorer(
-	taskIndex,
-	taskIndex.root,
-	locale,
-	fiscalYear,
-	"task",
-	ctx.column,
-	ctx.view,
-	ctx.isActual,
-);
-const explainProps = prepareExplainProps(
-	taskIndex.root,
-	taskIndex,
-	locale,
-	fiscalYear,
-	"task",
-	"explain-heading",
-	ctx.column,
-	ctx.view,
-	ctx.isActual,
-);
-const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
-const areasTermNotes = buildTermNotes(
-	["produktbereich-produktgruppe", "produkt", "ist-ergebnis", "ansatz", "finanzplanung", ...explorerRoleIds],
-	locale,
-);
-const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
-const sourceTermNotes = buildTermNotes(["teilplan", "haushaltsplan", "ist-ergebnis"], locale);
-
-const totalExpensesShort = activeExpenses !== null ? formatEuroShort(activeExpenses, locale) : null;
-const totalExpensesExact = activeExpenses !== null ? formatEuroExact(activeExpenses, locale) : null;
-
-const maxVs = Math.max(1, Math.abs(activeIncome ?? 0), Math.abs(activeExpenses ?? 0));
-const incomeBarPct = activeIncome !== null ? Math.round((Math.max(0, activeIncome) / maxVs) * 1000) / 10 : 0;
-const expensesBarPct = activeExpenses !== null ? Math.round((Math.max(0, activeExpenses) / maxVs) * 1000) / 10 : 0;
-
-const resultSentence =
-	activeResult === null
+// Prepare the newest plan year card figures (status === "plan").
+const planTotals = newestPlan?.best.totals ?? null;
+const planResultSentence =
+	planTotals?.result === null || planTotals === null
 		? null
-		: activeResult > 0
-			? homeCopy.resultSurplus
-			: activeResult < 0
-				? homeCopy.resultDeficit
-				: homeCopy.resultBalanced;
+		: planTotals.result > 0
+			? ov.planCardSurplus
+			: planTotals.result < 0
+				? ov.planCardDeficit
+				: ov.planCardBalanced;
 
-// Requirement 7: on the start page of an actual year that also has a planned
-// source, compare income, expenses and result against planned.totals in one line each.
-interface PlanComparisonItem {
-	plannedShort: string;
-	plannedExact: string;
-	diffShort: string;
-	diffExact: string;
-	plannedPlanYear: number;
-}
+// Prepare the newest actual year card figures (status === "actual"), including
+// same-year plan comparison where `planned` is not null (never cross-year!).
+const actualExpenses = newestActual?.best.totals.expenses ?? null;
+const actualPlannedExpenses = newestActual?.planned?.totals.expenses ?? null;
+const actualDiff =
+	actualExpenses !== null && actualPlannedExpenses !== null ? actualExpenses - actualPlannedExpenses : null;
+const actualBestHeldBack =
+	newestActual !== null && (overviewYears.heldBackByPlanYear.get(newestActual.best.plan_year) ?? 0) > 0;
+const actualPlannedHeldBack =
+	newestActual?.planned !== null &&
+	newestActual !== null &&
+	(overviewYears.heldBackByPlanYear.get(newestActual.planned.plan_year) ?? 0) > 0;
+const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
+const actualDiffPct =
+	actualDiff !== null && !actualDiffHeldBack && actualPlannedExpenses !== null && actualPlannedExpenses > 0
+		? formatSignedShareRounded(actualDiff / actualPlannedExpenses, locale)
+		: null;
 
-function makeComparison(
-	actualVal: number | null,
-	plannedVal: number | null,
-	plannedPlanYear: number,
-	signedPlanned: boolean,
-): PlanComparisonItem | null {
-	if (actualVal === null || plannedVal === null) return null;
-	const diff = actualVal - plannedVal;
-	return {
-		plannedShort: signedPlanned ? formatSignedChange(plannedVal, locale) : formatEuroShort(plannedVal, locale),
-		plannedExact: signedPlanned ? formatSignedChangeExact(plannedVal, locale) : formatEuroExact(plannedVal, locale),
-		diffShort: formatSignedChange(diff, locale),
-		diffExact: formatSignedChangeExact(diff, locale),
-		plannedPlanYear,
-	};
-}
+const actualDiffAbsShort = actualDiff !== null ? formatEuroShort(Math.abs(actualDiff), locale) : null;
+const actualDiffExactSigned = actualDiff !== null ? formatSignedChangeExact(actualDiff, locale) : null;
+const actualDiffText =
+	actualDiff === null || actualDiffAbsShort === null
+		? null
+		: actualDiff < 0
+			? fill(ov.actualCardDiffLess, { amount: actualDiffAbsShort })
+			: actualDiff > 0
+				? fill(ov.actualCardDiffMore, { amount: actualDiffAbsShort })
+				: ov.actualCardDiffSame;
 
-const plannedSource = ctx.isActual ? ctx.entry.planned : null;
-const plannedViewHref = plannedSource ? yearRoute(locale, fiscalYear, "plan") : null;
-const incomeComparison = plannedSource
-	? makeComparison(activeIncome, plannedSource.totals.income, plannedSource.plan_year, false)
-	: null;
-const expensesComparison = plannedSource
-	? makeComparison(activeExpenses, plannedSource.totals.expenses, plannedSource.plan_year, false)
-	: null;
-const resultComparison = plannedSource
-	? makeComparison(activeResult, plannedSource.totals.result, plannedSource.plan_year, true)
-	: null;
+// Prepare the first level under the task lens of the newest plan year
+// (falling back to the newest actual year if no year of status "plan" exists).
+const featuredSource = featuredYear.best;
+const featuredIsActual = featuredYear.status === "actual";
+const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
+const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource.role };
+const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");
+const featuredTaskIndex = indexLensTree(featuredTaskLens);
+const featuredExplorer = prepareLevelExplorer(
+	featuredTaskIndex,
+	featuredTaskIndex.root,
+	locale,
+	featuredYear.fiscal_year,
+	"task",
+	featuredCol,
+	"default",
+	featuredIsActual,
+);
 
-const description = fill(t.meta.homeDescription[mode], {
+const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
+	year: featuredYear.fiscal_year,
+});
+
+const overviewTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"ist-ergebnis",
+	"ansatz",
+	"produktbereich-produktgruppe",
+	"produkt",
+];
+const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
+
+const description = fill(t.meta.homeDescription, {
 	portalName: t.portalName,
 	municipality: budget.area.name,
-	totalExpenses: totalExpensesShort ?? t.lensView.notReported,
-	year: fiscalYear,
 });
 
-const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
-	sourcePlanYear,
-	year: fiscalYear,
-});
-
-const onwardCards = [
-	{
-		href: lensRoute(locale, fiscalYear, "task", undefined, ctx.view),
-		title: t.home.onwardTaskTitle,
-		desc: t.home.onwardTaskDesc,
-	},
-	{
-		href: lensRoute(locale, fiscalYear, "department", undefined, ctx.view),
-		title: t.home.onwardDeptTitle,
-		desc: t.home.onwardDeptDesc,
-	},
-	{
-		href: routes.data[locale],
-		title: t.home.onwardDataTitle,
-		desc: t.home.onwardDataDesc,
-	},
-	{
-		href: routes.method[locale],
-		title: t.home.onwardMethodTitle,
-		desc: t.home.onwardMethodDesc,
-	},
-	{
-		href: routes.glossary[locale],
-		title: t.home.onwardGlossaryTitle,
-		desc: t.home.onwardGlossaryDesc,
-	},
+const onwardLinks = [
+	{ href: routes.data[locale], label: ov.linkData },
+	{ href: routes.method[locale], label: ov.linkMethod },
+	{ href: routes.glossary[locale], label: ov.linkGlossary },
 ];
+
+function renderableRows(rows: readonly OverviewYearTableRow[]) {
+	return rows;
+}
 ---
 
 <Layout
 	locale={locale}
-	page={isRootHome ? "home" : undefined}
-	navCurrent={isRootHome ? undefined : "home"}
-	alternates={isRootHome ? undefined : yearAlternates(fiscalYear, ctx.view)}
-	planHeader={yearContext?.planHeader}
-	title={isRootHome ? undefined : fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })}
+	page="home"
 	description={description}
 	municipality={budget.area.name}
 	release={budget.release}
@@ -218,12 +148,8 @@ const onwardCards = [
 >
 	<section class="section hero">
 		<div class="wrap hero-inner">
-			<p class="eyebrow mono">
-				<span class="eyebrow-dot" aria-hidden="true"></span>
-				<span>{fill(homeCopy.eyebrow, { year: fiscalYear })}</span>
-			</p>
 			<h1 class="display-xl">
-				{tokenize(homeCopy.heading).map((part) =>
+				{tokenize(ov.heading).map((part) =>
 					part.kind === "text" ? (
 						part.value
 					) : part.key === "municipality" ? (
@@ -232,265 +158,417 @@ const onwardCards = [
 						) : (
 							budget.area.name
 						)
-					) : part.key === "year" ? (
-						fiscalYear
 					) : null,
 				)}
 			</h1>
-			{yearContext && <BasisControl {...yearContext.basisControl} />}
-			<p class="lead">
-				{tokenize(homeCopy.lead).map((part) =>
-					part.kind === "text" ? (
-						part.value
-					) : part.key === "year" ? (
-						fiscalYear
-					) : part.key === "municipality" ? (
-						dataLang ? (
-							<span lang={dataLang}>{budget.area.name}</span>
-						) : (
-							budget.area.name
-						)
-					) : part.key === "amount" ? (
-						totalExpensesShort && totalExpensesExact ? (
-							<strong class="tnum" title={totalExpensesExact} data-headline-figure>
-								<span aria-hidden="true">{totalExpensesShort}</span>
-								<span class="sr-only">{totalExpensesExact}</span>
-							</strong>
-						) : (
-							<strong>{t.lensView.notReported}</strong>
-						)
-					) : null,
+
+			<div class="overview-cards" data-overview-cards>
+				{newestPlan && planTotals && (
+					<article class="overview-card arbo-surface" data-overview-card="plan" data-card-year={newestPlan.fiscal_year}>
+						<h2 class="card-heading">{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}</h2>
+						<dl class="card-figures tnum">
+							<div class="card-fig card-fig-primary">
+								<dt>{ov.planCardExpensesLabel}</dt>
+								{planTotals.expenses !== null ? (
+									<dd title={formatEuroExact(planTotals.expenses, locale)} data-headline-figure>
+										<span aria-hidden="true">{formatEuroShort(planTotals.expenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(planTotals.expenses, locale)}</span>
+									</dd>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							<div class="card-fig">
+								<dt>{ov.planCardIncomeLabel}</dt>
+								{planTotals.income !== null ? (
+									<dd title={formatEuroExact(planTotals.income, locale)}>
+										<span aria-hidden="true">{formatEuroShort(planTotals.income, locale)}</span>
+										<span class="sr-only">{formatEuroExact(planTotals.income, locale)}</span>
+									</dd>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							<div class="card-fig">
+								<dt>{ov.planCardResultLabel}</dt>
+								{planTotals.result !== null ? (
+									<dd title={formatSignedChangeExact(planTotals.result, locale)}>
+										<span aria-hidden="true">{formatSignedChange(planTotals.result, locale)}</span>
+										<span class="sr-only">{formatSignedChangeExact(planTotals.result, locale)}</span>
+										{planResultSentence && <span class="card-sub"> · {planResultSentence}</span>}
+									</dd>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+						</dl>
+						<p class="card-action">
+							<a class="card-year-link" href={yearRoute(locale, newestPlan.fiscal_year, "default")}>
+								{fill(ov.cardYearLink, { year: newestPlan.fiscal_year })}
+							</a>
+						</p>
+					</article>
 				)}
-			</p>
-			<p class="term-inline">
-				{homeCopy.heroTermExplainer}{" "}
-				<a href={glossaryAnchor(locale, homeCopy.heroTermId)}>{t.ui.glossaryLink}</a>
-			</p>
+
+				{newestActual && (
+					<article
+						class="overview-card arbo-surface"
+						data-overview-card="actual"
+						data-card-year={newestActual.fiscal_year}
+					>
+						<h2 class="card-heading">{fill(ov.actualCardHeading, { year: newestActual.fiscal_year })}</h2>
+						<dl class="card-figures tnum">
+							<div class="card-fig card-fig-primary">
+								<dt>{ov.actualCardExpensesLabel}</dt>
+								{actualExpenses !== null ? (
+									<dd
+										title={formatEuroExact(actualExpenses, locale)}
+										data-headline-figure={!newestPlan ? "" : undefined}
+									>
+										<span aria-hidden="true">{formatEuroShort(actualExpenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(actualExpenses, locale)}</span>
+									</dd>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							{actualPlannedExpenses !== null && (
+								<div class="card-fig">
+									<dt>{fill(ov.actualCardPlannedLabel, { year: newestActual.fiscal_year })}</dt>
+									<dd title={formatEuroExact(actualPlannedExpenses, locale)}>
+										<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
+									</dd>
+								</div>
+							)}
+							{actualDiffText !== null && actualDiffExactSigned !== null && (
+								<div class="card-fig">
+									<dt>{ov.actualCardDiffLabel}</dt>
+									<dd title={actualDiffExactSigned} data-card-diff>
+										<span aria-hidden="true">{actualDiffText}</span>
+										<span class="sr-only">{actualDiffExactSigned}</span>
+										{actualDiffPct && <span class="card-pct"> ({actualDiffPct})</span>}
+										{actualDiffHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+											</span>
+										)}
+									</dd>
+								</div>
+							)}
+						</dl>
+						<p class="card-caveat">{fill(ov.actualCardSourceCaveat, { planYear: newestActual.best.plan_year })}</p>
+						<p class="card-action">
+							<a class="card-year-link" href={yearRoute(locale, newestActual.fiscal_year, "default")}>
+								{fill(ov.cardYearLink, { year: newestActual.fiscal_year })}
+							</a>
+						</p>
+					</article>
+				)}
+			</div>
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="years-overview-heading">
+		<div class="wrap section-stack">
+			<h2 id="years-overview-heading" class="display-md">{ov.yearsHeading}</h2>
+
+			{overviewYears.showChart && (
+				<YearsOverviewChart
+					idPrefix={`overview-years-${locale}`}
+					captionTitle={ov.chartCaptionTitle}
+					altSentence={overviewYears.chartAltSentence}
+					legendActual={ov.chartLegendActual}
+					legendPlanned={ov.chartLegendPlanned}
+					legendHeldBack={ov.chartLegendHeldBack}
+					hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+					slots={overviewYears.slots}
+				/>
+			)}
+
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={ov.tableRegionLabel}>
+				<table class="years-table tnum" data-overview-years-table>
+					<caption>
+						{ov.tableCaption}
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ov.tableColYear}</th>
+							<th scope="col" class="num">{ov.tableColActual}</th>
+							<th scope="col" class="num">{ov.tableColPlanned}</th>
+							<th scope="col" class="num">{ov.tableColDiff}</th>
+							<th scope="col">{ov.tableColSources}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{renderableRows(overviewYears.openRows).map((row) => (
+							<tr data-overview-year={row.year} data-held-back={row.hasHeldBack ? "true" : undefined}>
+								<th scope="row">
+									<a class="year-link" href={row.href}>
+										{row.year}
+									</a>
+								</th>
+								<td class="num">
+									{row.actualShort && row.actualExact ? (
+										<span title={row.actualExact}>
+											<span aria-hidden="true">{row.actualShort}</span>
+											<span class="sr-only">{row.actualExact}</span>
+										</span>
+									) : (
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+									)}
+									{row.actualHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</td>
+								<td class="num">
+									{row.plannedShort && row.plannedExact ? (
+										<span title={row.plannedExact}>
+											<span aria-hidden="true">{row.plannedShort}</span>
+											<span class="sr-only">{row.plannedExact}</span>
+										</span>
+									) : (
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+									)}
+									{row.plannedHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</td>
+								<td class="num" data-overview-diff>
+									{row.diffShort && row.diffExact ? (
+										<>
+											<span title={row.diffExact}>
+												<span aria-hidden="true">{row.diffShort}</span>
+												<span class="sr-only">{row.diffExact}</span>
+											</span>
+											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+											{row.diffHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+												</span>
+											)}
+										</>
+									) : (
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+									)}
+								</td>
+								<td class="sources-cell">
+									{row.sources.map((src, sIdx) => (
+										<>
+											{sIdx > 0 && " · "}
+											<span class="source-item">
+												{src.label}
+												{src.heldBackDetail && (
+													<span class="held-back-detail" data-held-back-mark>
+														{" "}
+														<span aria-hidden="true">⚠</span>
+														<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+													</span>
+												)}
+											</span>
+										</>
+									))}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+
+			{overviewYears.decadeGroups.length > 0 && (
+				<div class="decade-folds" data-overview-decade-folds>
+					{overviewYears.decadeGroups.map((group) => (
+						<details class="decade-fold arbo-surface" data-overview-decade={group.decade}>
+							<summary class="decade-fold-summary tnum">{group.summary}</summary>
+							<div class="years-table-wrap">
+								<table class="years-table tnum">
+									<caption class="sr-only">{group.caption}</caption>
+									<thead>
+										<tr>
+											<th scope="col">{ov.tableColYear}</th>
+											<th scope="col" class="num">
+												{ov.tableColActual}
+											</th>
+											<th scope="col" class="num">
+												{ov.tableColPlanned}
+											</th>
+											<th scope="col" class="num">
+												{ov.tableColDiff}
+											</th>
+											<th scope="col">{ov.tableColSources}</th>
+										</tr>
+									</thead>
+									<tbody>
+										{renderableRows(group.rows).map((row) => (
+											<tr data-overview-year={row.year} data-held-back={row.hasHeldBack ? "true" : undefined}>
+												<th scope="row">
+													<a class="year-link" href={row.href}>
+														{row.year}
+													</a>
+												</th>
+												<td class="num">
+													{row.actualShort && row.actualExact ? (
+														<span title={row.actualExact}>
+															<span aria-hidden="true">{row.actualShort}</span>
+															<span class="sr-only">{row.actualExact}</span>
+														</span>
+													) : (
+															<span class="dash" aria-hidden="true">
+																–
+															</span>
+															<span class="sr-only">{t.lensView.notReported}</span>
+													)}
+													{row.actualHeldBack && (
+														<span class="held-back-mark" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {ov.heldBackShortAlt}</span>
+														</span>
+													)}
+												</td>
+												<td class="num">
+													{row.plannedShort && row.plannedExact ? (
+														<span title={row.plannedExact}>
+															<span aria-hidden="true">{row.plannedShort}</span>
+															<span class="sr-only">{row.plannedExact}</span>
+														</span>
+													) : (
+															<span class="dash" aria-hidden="true">
+																–
+															</span>
+															<span class="sr-only">{t.lensView.notReported}</span>
+													)}
+													{row.plannedHeldBack && (
+														<span class="held-back-mark" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {ov.heldBackShortAlt}</span>
+														</span>
+													)}
+												</td>
+												<td class="num" data-overview-diff>
+													{row.diffShort && row.diffExact ? (
+														<>
+															<span title={row.diffExact}>
+																<span aria-hidden="true">{row.diffShort}</span>
+																<span class="sr-only">{row.diffExact}</span>
+															</span>
+															{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+															{row.diffHeldBack && (
+																<span class="held-back-mark" data-held-back-mark>
+																	{" "}
+																	<span aria-hidden="true">⚠</span>
+																	<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+																</span>
+															)}
+														</>
+													) : (
+															<span class="dash" aria-hidden="true">
+																–
+															</span>
+															<span class="sr-only">{t.lensView.notReported}</span>
+													)}
+												</td>
+												<td class="sources-cell">
+													{row.sources.map((src, sIdx) => (
+														<>
+															{sIdx > 0 && " · "}
+															<span class="source-item">
+																{src.label}
+																{src.heldBackDetail && (
+																	<span class="held-back-detail" data-held-back-mark>
+																		{" "}
+																		<span aria-hidden="true">⚠</span>
+																		<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+																	</span>
+																)}
+															</span>
+														</>
+													))}
+												</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						</details>
+					))}
+				</div>
+			)}
 		</div>
 	</section>
 
 	<section class="section rule-top" aria-labelledby="areas-heading">
 		<div class="wrap section-stack">
-			<div class="section-head">
-				<h2 id="areas-heading" class="display-md">{fill(homeCopy.areasHeading, { year: fiscalYear })}</h2>
-				<p class="section-explainer">
-					{t.home.areasExplainer}{" "}
-					<a href={glossaryAnchor(locale, "produktbereich-produktgruppe")}>{t.ui.glossaryLink}</a>
-				</p>
+			<div class="areas-head">
+				<div class="areas-head-text">
+					<h2 id="areas-heading" class="display-md">{areasHeading}</h2>
+					<p class="section-explainer">{ov.areasExplainer}</p>
+				</div>
+				<a class="areas-year-link" href={yearRoute(locale, featuredYear.fiscal_year, "default")}>
+					{fill(ov.areasYearLink, { year: featuredYear.fiscal_year })}
+				</a>
 			</div>
 
-			<LevelExplorer
-				idPrefix={`home-${locale}-${fiscalYear}-${ctx.view}`}
-				switchLegend={t.explorer.switchLegend}
-				labelRing={t.explorer.ring}
-				labelYears={t.explorer.years}
-				centreAmountShort={explorer.centreAmountShort}
-				centreAmountExact={explorer.centreAmountExact}
-				centreLabel={explorer.centreLabel}
-				centreLabelLang={explorer.centreLabelLang}
-				periodLegend={t.explorer.periodLegend}
-				periodFromLabel={t.explorer.periodFrom}
-				periodToLabel={t.explorer.periodTo}
-				periodColumns={explorer.periodColumns}
-				defaultFromIdx={explorer.defaultFromIdx}
-				defaultToIdx={explorer.defaultToIdx}
-				changeCaption={explorer.changeCaption}
-				changeHeadName={t.explorer.changeHeadName}
-				changeHeadCourse={t.explorer.changeHeadCourse}
-				changeHeadDelta={t.explorer.changeHeadDelta}
-				changeNone={t.explorer.changeNone}
-				notReportedLabel={t.lensView.notReported}
-				periodDataJson={explorer.periodDataJson}
-				sumSummaryPrefix={explorer.sumSummaryPrefix}
-				sumSummaryAmount={explorer.sumSummaryAmount}
-				sumSummaryDetail={explorer.sumSummaryDetail}
-				rows={explorer.rows}
-				segments={explorer.segments}
-				outerRing={null}
-				otherNote={explorer.otherNote}
+			<BudgetRingList
+				centreAmountShort={featuredExplorer.centreAmountShort}
+				centreAmountExact={featuredExplorer.centreAmountExact}
+				centreLabel={featuredExplorer.centreLabel}
+				centreLabelLang={featuredExplorer.centreLabelLang}
+				sumSummaryPrefix={featuredExplorer.sumSummaryPrefix}
+				sumSummaryAmount={featuredExplorer.sumSummaryAmount}
+				sumSummaryDetail={featuredExplorer.sumSummaryDetail}
+				rows={featuredExplorer.rows}
+				segments={featuredExplorer.segments}
+				otherNote={featuredExplorer.otherNote}
 			/>
-			<PictureSwitchScript />
-			{lensSwitchItems.length > 1 && <LensSwitch label={t.lensView.lensControlLabel} items={lensSwitchItems} />}
-			{explainProps && <Explain {...explainProps} />}
-			<PeriodScript />
-			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
 		</div>
 	</section>
 
-	<section class="section rule-top" aria-labelledby="overview-heading">
+	<section class="section rule-top" aria-labelledby="overview-links-heading">
 		<div class="wrap section-stack">
-			<div class="section-head">
-				<h2 id="overview-heading" class="display-md">{homeCopy.overviewHeading}</h2>
-				<p class="section-explainer">
-					{homeCopy.overviewExplainer}{" "}
-					<a href={glossaryAnchor(locale, "ergebnisplan")}>{t.ui.glossaryLink}</a>
-				</p>
-			</div>
-
-			<dl class="vs-list tnum">
-				<div class="vs-row arbo-surface">
-					<dt>{fill(homeCopy.incomeLabel, { year: fiscalYear })}</dt>
-					{activeIncome !== null ? (
-						<dd class="vs-body">
-							<span class="vs-amt" title={formatEuroExact(activeIncome, locale)}>
-								<span aria-hidden="true">{formatEuroShort(activeIncome, locale)}</span>
-								<span class="sr-only">{formatEuroExact(activeIncome, locale)}</span>
-							</span>
-							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
-								<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
-							</svg>
-							<span class="vs-exact mono" aria-hidden="true">
-								{formatEuroExact(activeIncome, locale)}
-							</span>
-							{incomeComparison && (
-								<span class="vs-plan-cmp" data-plan-comparison="income">
-									{tokenize(t.home.planComparisonLine).map((part) =>
-										part.kind === "text" ? (
-											part.value
-										) : part.key === "planned" ? (
-											<span class="tnum" title={incomeComparison.plannedExact}>
-												<span aria-hidden="true">{incomeComparison.plannedShort}</span>
-												<span class="sr-only">{incomeComparison.plannedExact}</span>
-											</span>
-										) : part.key === "plannedPlanYear" ? (
-											incomeComparison.plannedPlanYear
-										) : part.key === "diff" ? (
-											<span class="tnum" title={incomeComparison.diffExact}>
-												<span aria-hidden="true">{incomeComparison.diffShort}</span>
-												<span class="sr-only">{incomeComparison.diffExact}</span>
-											</span>
-										) : null,
-									)}
-								</span>
-							)}
-						</dd>
-					) : (
-						<dd class="vs-missing">{t.lensView.notReported}</dd>
-					)}
-				</div>
-
-				<div class="vs-row arbo-surface">
-					<dt>{fill(homeCopy.expensesLabel, { year: fiscalYear })}</dt>
-					{totalExpensesShort && totalExpensesExact ? (
-						<dd class="vs-body">
-							<span class="vs-amt" title={totalExpensesExact}>
-								<span aria-hidden="true">{totalExpensesShort}</span>
-								<span class="sr-only">{totalExpensesExact}</span>
-							</span>
-							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
-								<rect class="vs-fill-exp" x="0" y="0" width={expensesBarPct} height="12" rx="3" />
-							</svg>
-							<span class="vs-exact mono" aria-hidden="true">
-								{totalExpensesExact}
-							</span>
-							{expensesComparison && (
-								<span class="vs-plan-cmp" data-plan-comparison="expenses">
-									{tokenize(t.home.planComparisonLine).map((part) =>
-										part.kind === "text" ? (
-											part.value
-										) : part.key === "planned" ? (
-											<span class="tnum" title={expensesComparison.plannedExact}>
-												<span aria-hidden="true">{expensesComparison.plannedShort}</span>
-												<span class="sr-only">{expensesComparison.plannedExact}</span>
-											</span>
-										) : part.key === "plannedPlanYear" ? (
-											expensesComparison.plannedPlanYear
-										) : part.key === "diff" ? (
-											<span class="tnum" title={expensesComparison.diffExact}>
-												<span aria-hidden="true">{expensesComparison.diffShort}</span>
-												<span class="sr-only">{expensesComparison.diffExact}</span>
-											</span>
-										) : null,
-									)}
-								</span>
-							)}
-						</dd>
-					) : (
-						<dd class="vs-missing">{t.lensView.notReported}</dd>
-					)}
-				</div>
-
-				<div class="vs-row arbo-surface">
-					<dt>{fill(homeCopy.resultLabel, { year: fiscalYear })}</dt>
-					{activeResult !== null && resultSentence !== null ? (
-						<dd class="vs-result">
-							<span class="vs-amt" title={formatSignedChangeExact(activeResult, locale)}>
-								<span aria-hidden="true">{formatSignedChange(activeResult, locale)}</span>
-								<span class="sr-only">{formatSignedChangeExact(activeResult, locale)}</span>
-							</span>
-							<span class="vs-exact mono" aria-hidden="true">
-								{formatSignedChangeExact(activeResult, locale)}
-							</span>
-							<span class="vs-desc">{resultSentence}</span>
-							{resultComparison && (
-								<span class="vs-plan-cmp" data-plan-comparison="result">
-									{tokenize(t.home.planComparisonLine).map((part) =>
-										part.kind === "text" ? (
-											part.value
-										) : part.key === "planned" ? (
-											<span class="tnum" title={resultComparison.plannedExact}>
-												<span aria-hidden="true">{resultComparison.plannedShort}</span>
-												<span class="sr-only">{resultComparison.plannedExact}</span>
-											</span>
-										) : part.key === "plannedPlanYear" ? (
-											resultComparison.plannedPlanYear
-										) : part.key === "diff" ? (
-											<span class="tnum" title={resultComparison.diffExact}>
-												<span aria-hidden="true">{resultComparison.diffShort}</span>
-												<span class="sr-only">{resultComparison.diffExact}</span>
-											</span>
-										) : null,
-									)}
-								</span>
-							)}
-						</dd>
-					) : (
-						<dd class="vs-missing">{t.lensView.notReported}</dd>
-					)}
-				</div>
-			</dl>
-			{plannedViewHref && (
-				<p class="vs-plan-link-row" data-plan-comparison-link>
-					<a class="vs-plan-link" href={plannedViewHref}>
-						{fill(t.home.planComparisonLink, { year: fiscalYear })}
-					</a>
-				</p>
-			)}
-			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
-		</div>
-	</section>
-
-	<section class="section rule-top" aria-labelledby="onward-heading">
-		<div class="wrap section-stack">
-			<h2 id="onward-heading" class="display-md">{t.home.onwardHeading}</h2>
-			<ul class="onward-grid">
-				{onwardCards.map((card) => (
+			<h2 id="overview-links-heading" class="sr-only">{ov.linksHeading}</h2>
+			<ul class="overview-links" data-overview-links>
+				{onwardLinks.map((item) => (
 					<li>
-						<a class="onward-card arbo-surface" href={card.href}>
-							<strong>{card.title}</strong>
-							<span>{card.desc}</span>
+						<a class="overview-link" href={item.href}>
+							{item.label}
 						</a>
 					</li>
 				))}
 			</ul>
 
-			<SourceNotice
-				heading={t.source.heading}
-				documentTitle={activePlan.document.title}
-				documentTitleLang={dataLang}
-				pagesText={fill(t.source.pagesTotal, { pages: activePlan.document.pages })}
-				columnText={sourceColumnText}
-				actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
-				officialUrl={activePlan.document.official_url}
-				linkLabel={fill(t.source.linkLabel, { host: urlHost(activePlan.document.official_url) })}
-				leavingNotice={t.source.leavingNotice}
-				methodHref={routes.method[locale]}
-				methodLabel={t.source.methodLinkLabel}
-				extraNote={t.source.partialPlansNote}
-			/>
-			<TermNotes items={sourceTermNotes} ariaLabel={t.ui.termsHeading} />
+			<p class="overview-source" data-overview-source>
+				<strong>{ov.sourceLinePrefix}</strong> {overviewYears.sourcePlanNames.join(", ")} ·{" "}
+				<a href={routes.data[locale]}>{ov.sourceLineDataLink}</a> ·{" "}
+				<a href={overviewYears.csvHref} download={overviewYears.csvFileName}>
+					{ov.sourceLineCsvLink}
+				</a>
+			</p>
+
+			<TermNotes items={overviewTermNotes} ariaLabel={t.ui.termsHeading} />
 		</div>
 	</section>
 </Layout>
@@ -498,57 +576,101 @@ const onwardCards = [
 <style>
 .hero-inner {
 	display: grid;
-	gap: 1.05rem;
-	max-width: 54rem;
+	gap: 1.5rem;
 }
 
-.eyebrow {
+.overview-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+	gap: 1.15rem;
+}
+
+.overview-card {
+	padding: 1.25rem 1.35rem;
+	display: grid;
+	align-content: start;
+	gap: 0.85rem;
+}
+
+.card-heading {
 	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 640;
+	color: var(--ink);
+}
+
+.card-figures {
+	margin: 0;
+	display: grid;
+	gap: 0.55rem;
+}
+
+.card-fig {
+	display: grid;
+	gap: 0.1rem;
+}
+
+.card-fig dt {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.card-fig dd {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.card-fig-primary dd {
+	font-size: clamp(1.35rem, 2.6vw, 1.85rem);
+	font-weight: 660;
+	letter-spacing: -0.025em;
+}
+
+.card-sub,
+.card-pct {
+	font-size: 0.88rem;
+	font-weight: 460;
+	color: var(--muted);
+}
+
+.card-missing {
+	color: var(--muted);
+	font-weight: 500;
+}
+
+.card-caveat {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.card-action {
+	margin: 0;
+	padding-top: 0.35rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.card-year-link,
+.areas-year-link {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.5rem;
-	font-size: 0.78rem;
-	font-weight: 560;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: var(--area-text);
-}
-
-.eyebrow-dot {
-	width: 0.45rem;
-	height: 0.45rem;
-	border-radius: 999px;
-	background: var(--area);
-	flex-shrink: 0;
-}
-
-.hero strong {
-	color: var(--ink);
-	font-weight: 650;
-}
-
-.term-inline {
-	margin: 0;
-	font-size: 0.92rem;
-	color: var(--muted);
-	max-width: 64ch;
-}
-
-.term-inline a,
-.section-explainer a {
+	min-height: var(--arbo-target);
 	color: var(--blue);
+	font-weight: 600;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 
-.section-stack {
-	display: grid;
-	gap: 1.5rem;
+.card-year-link:hover,
+.areas-year-link:hover {
+	color: var(--blue-hover);
 }
 
-.section-head {
+.section-stack {
 	display: grid;
-	gap: 0.45rem;
+	gap: 1.4rem;
 }
 
 .section-explainer {
@@ -557,81 +679,123 @@ const onwardCards = [
 	max-width: 68ch;
 }
 
-.vs-list {
-	margin: 0;
-	display: grid;
-	gap: 0.9rem;
-	max-width: 52rem;
+.areas-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.5rem 1.5rem;
 }
 
-.vs-row {
-	padding: 1.15rem 1.3rem;
+.areas-head-text {
 	display: grid;
-	gap: 0.45rem;
+	gap: 0.4rem;
 }
 
-.vs-row dt {
+.years-table-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.years-table {
+	width: 100%;
+	border-collapse: collapse;
 	font-size: 0.92rem;
-	font-weight: 600;
+}
+
+.years-table caption {
+	text-align: left;
+	padding: 0.85rem 1rem 0.65rem;
+	font-size: 0.88rem;
 	color: var(--muted);
+	border-bottom: 1px solid var(--arbo-hairline);
 }
 
-.vs-row dd {
-	margin: 0;
+.years-table th,
+.years-table td {
+	padding: 0.6rem 0.9rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
 }
 
-.vs-body {
-	display: grid;
-	grid-template-columns: minmax(7.5rem, auto) minmax(0, 1fr);
-	align-items: center;
-	gap: 0.35rem 1rem;
-}
-
-.vs-amt {
-	font-size: clamp(1.35rem, 2.5vw, 1.75rem);
-	font-weight: 650;
-	letter-spacing: -0.025em;
-	color: var(--ink);
+.years-table thead th {
+	border-top: 0;
+	font-size: 0.82rem;
+	font-weight: 620;
+	color: var(--muted);
+	background: var(--surface-2);
 	white-space: nowrap;
 }
 
-.vs-bar {
-	display: block;
-	width: 100%;
-	height: 0.85rem;
+.years-table .num {
+	text-align: right;
+	white-space: nowrap;
 }
 
-.vs-track {
-	fill: var(--surface-3);
+.year-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 620;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
 }
 
-.vs-fill-inc {
-	fill: var(--arbo-chart-1);
+.year-link:hover {
+	color: var(--blue-hover);
 }
 
-.vs-fill-exp {
-	fill: var(--arbo-chart-2);
-}
-
-.vs-exact {
-	grid-column: 1 / -1;
-	font-size: 0.82rem;
+.dash,
+.diff-pct {
 	color: var(--muted);
 }
 
-.vs-plan-cmp {
-	grid-column: 1 / -1;
-	font-size: 0.88rem;
-	color: var(--muted);
-	padding-top: 0.25rem;
-	border-top: 1px solid var(--arbo-hairline);
+.held-back-mark,
+.held-back-detail {
+	color: var(--arbo-warning-text);
+	font-weight: 600;
 }
 
-.vs-plan-link-row {
+.sources-cell {
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.decade-folds {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.decade-fold {
+	overflow: hidden;
+}
+
+.decade-fold-summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.35rem 1rem;
+	font-weight: 620;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.decade-fold-summary:hover {
+	background: var(--surface-2);
+}
+
+.overview-links {
+	list-style: none;
 	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1.5rem;
 }
 
-.vs-plan-link {
+.overview-link {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
@@ -641,59 +805,33 @@ const onwardCards = [
 	text-underline-offset: 0.2em;
 }
 
-.vs-plan-link:hover {
+.overview-link:hover {
 	color: var(--blue-hover);
 }
 
-.vs-result {
-	display: grid;
-	gap: 0.25rem;
-}
-
-.vs-desc {
-	font-size: 0.94rem;
-	color: var(--ink);
-}
-
-.vs-missing {
-	font-size: 1rem;
-	font-weight: 500;
-	color: var(--muted);
-}
-
-.onward-grid {
-	list-style: none;
+.overview-source {
 	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-	gap: 1rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--arbo-hairline);
+	font-size: 0.9rem;
+	color: var(--muted);
+	line-height: 1.7;
 }
 
-.onward-card {
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-	height: 100%;
-	min-height: var(--arbo-target);
-	padding: 1.05rem 1.2rem;
-	text-decoration: none;
+.overview-source strong {
 	color: var(--ink);
 }
 
-.onward-card:hover {
-	background: var(--surface-2);
-}
-
-.onward-card strong {
+.overview-source a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
 	color: var(--blue);
-	font-weight: 620;
-	text-decoration: underline;
+	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 
-.onward-card span {
-	font-size: 0.88rem;
-	color: var(--muted);
+.overview-source a:hover {
+	color: var(--blue-hover);
 }
 </style>

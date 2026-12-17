@@ -11,15 +11,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import {
-	dataDocumentsRoute,
-	datasetFileRoute,
-	externalLinks,
-	glossaryAnchor,
-	lensRoute,
-	routes,
-	yearRoute,
-} from "../src/i18n/routes.ts";
+import { dataDocumentsRoute, datasetFileRoute, externalLinks, lensRoute, routes } from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -352,12 +344,15 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const locale = route === "/en/" || route.startsWith("/en/") ? "en" : "de";
 			const label = `${locale}:${route}`;
 
-			// Determine expected year- and view-scoped homeHref for this page.
+			// Retired task-root addresses are minimal meta-refresh redirect stubs without header/footer shell (hh-web-overview req 8).
+			if (/^\/(?:en\/)?\d{4}(?:\/plan)?\/(?:aufgabe|task)\/$/.test(route)) {
+				continue;
+			}
+
+			// Brand and "Start"/"Home" lead to / (/en/) on every page (hh-web-overview req 11).
 			const yearMatch = route.match(/^\/(?:en\/)?(\d{4})(\/plan)?\//);
 			const routeView = yearMatch?.[2] === "/plan" ? "plan" : "default";
-			const expectedHomeHref = yearMatch
-				? yearRoute(locale, Number.parseInt(yearMatch[1], 10), routeView)
-				: routes.home[locale];
+			const expectedHomeHref = routes.home[locale];
 
 			// Requirement 10: two skip links in exact order, second targeting footer-nav with tabindex="-1".
 			const skipLinks = [...html.matchAll(/<a\b[^>]*class="skip"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
@@ -634,30 +629,33 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				}
 			}
 
-			// Requirements 3 & 11: Start pages (/, /{year}/, /{year}/plan/ and /en/ equivalents).
-			const isStartPage = route === "/" || route === "/en/" || /^\/(?:en\/)?\d{4}(?:\/plan)?\/$/.test(route);
-			if (isStartPage) {
-				const startYear = yearMatch ? Number.parseInt(yearMatch[1], 10) : Math.max(...budgetMeta.budgets[0].plan_years);
-
-				// Requirement 3: inside #areas-heading section, after ring/list, lens control with task current & dept link.
-				const areasMatch = html.match(
-					/<section\b[^>]*aria-labelledby="areas-heading"[^>]*>([\s\S]*?)<\/section>\s*<section/i,
+			// Overview pages (/ and /en/): three links include "Daten und Downloads" / "Data and downloads", and no lens switch (hh-web-overview req 1 & 2).
+			if (route === "/" || route === "/en/") {
+				assert.equal(html.includes("data-lens-switch"), false, `${label}: overview page must hold no lens switch`);
+				const linksMatch = html.match(/<ul\b[^>]*data-overview-links[^>]*>([\s\S]*?)<\/ul>/i);
+				assert.ok(linksMatch, `${label}: missing overview links list`);
+				const overviewLinks = parseAnchors(linksMatch[1]);
+				assert.equal(overviewLinks.length, 3, `${label}: expected 3 links on overview page`);
+				const dataLink = overviewLinks.find((l) => l.href === routes.data[locale]);
+				assert.ok(dataLink, `${label}: missing data link on overview page`);
+				assert.equal(
+					dataLink.text,
+					locale === "de" ? "Daten und Downloads" : "Data and downloads",
+					`${label}: data link must read "Daten und Downloads" / "Data and downloads"`,
 				);
-				assert.ok(areasMatch, `${label}: missing #areas-heading section`);
-				const areasHtml = areasMatch[1];
-				const explorerIdx = areasHtml.indexOf("data-level-explorer");
-				const lensSwitchIdx = areasHtml.indexOf("data-lens-switch");
-				assert.ok(explorerIdx >= 0, `${label}: missing LevelExplorer inside #areas-heading`);
-				assert.ok(
-					lensSwitchIdx > explorerIdx,
-					`${label}: lens switch must stand after ring and list in #areas-heading`,
-				);
+			}
 
-				const lensTail = areasHtml.slice(lensSwitchIdx);
+			// Year root pages (/{year}/ and /{year}/plan/): carry lens switch with task current & dept link (hh-web-overview req 8 & 9).
+			const isYearRoot = /^\/(?:en\/)?\d{4}(?:\/plan)?\/$/.test(route);
+			if (isYearRoot && yearMatch) {
+				const startYear = Number.parseInt(yearMatch[1], 10);
+				const lensSwitchIdx = html.indexOf("data-lens-switch");
+				assert.ok(lensSwitchIdx >= 0, `${label}: year root must hold lens switch when plan has >1 lens`);
+				const lensTail = html.slice(lensSwitchIdx);
 				const lensSegMatch = lensTail.match(/<div\b[^>]*class="lens-seg"[^>]*>([\s\S]*?)<\/div>/i);
 				assert.ok(lensSegMatch, `${label}: could not extract .lens-seg inside lens switch`);
 				const lensLinks = parseAnchors(lensSegMatch[1]);
-				assert.equal(lensLinks.length, 2, `${label}: expected 2 lens switch links on start page`);
+				assert.equal(lensLinks.length, 2, `${label}: expected 2 lens switch links on year root`);
 				assert.equal(lensLinks[0].text, locale === "de" ? "Nach Aufgabe" : "By task");
 				assert.equal(lensLinks[0].ariaCurrent, "true", `${label}: task lens must carry aria-current="true"`);
 				assert.equal(lensLinks[1].text, locale === "de" ? "Nach Amt" : "By department");
@@ -666,39 +664,6 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 					lensLinks[1].href,
 					lensRoute(locale, startYear, "department", undefined, routeView),
 					`${label}: department lens must link to ${startYear} (${routeView}) department view`,
-				);
-
-				// Finding L1: start page #areas-heading must not duplicate the task-area explainer and glossary link.
-				const areasWithoutTermNotes = areasHtml.replace(
-					/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi,
-					"",
-				);
-				const areaGlossaryHref = glossaryAnchor(locale, "produktbereich-produktgruppe");
-				const areaGlossaryLinks = parseAnchors(areasWithoutTermNotes).filter((l) => l.href === areaGlossaryHref);
-				assert.equal(
-					areaGlossaryLinks.length,
-					1,
-					`${label}: #areas-heading must link ${areaGlossaryHref} once outside term-notes (got ${areaGlossaryLinks.length})`,
-				);
-				assert.equal(
-					lensTail.match(/<p\b[^>]*class="lens-explainer"/i),
-					null,
-					`${label}: start-page lens switch must not repeat the section explainer`,
-				);
-
-				// Requirement 11: data card reads "Daten und Downloads" / "Data and downloads".
-				const onwardMatch = html.match(/<ul\b[^>]*class="onward-grid"[^>]*>([\s\S]*?)<\/ul>/i);
-				assert.ok(onwardMatch, `${label}: missing onward-grid`);
-				const dataCard = onwardMatch[1].match(
-					new RegExp(`<a\\b[^>]*href="${routes.data[locale].replaceAll("/", "\\/")}"[^>]*>([\\s\\S]*?)<\\/a>`, "i"),
-				);
-				assert.ok(dataCard, `${label}: missing onward card to data page`);
-				const strongMatch = dataCard[1].match(/<strong\b[^>]*>([\s\S]*?)<\/strong>/i);
-				assert.ok(strongMatch, `${label}: onward data card missing title`);
-				assert.equal(
-					stripTags(strongMatch[1]),
-					locale === "de" ? "Daten und Downloads" : "Data and downloads",
-					`${label}: onward data card must not promise an interface in its label`,
 				);
 			}
 		}

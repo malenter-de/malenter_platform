@@ -24,11 +24,14 @@ import {
 	type GlossaryTermId,
 	glossaryAnchor,
 	lensRoute,
+	overviewYearsCsvFileName,
+	routes,
+	tableCsvDataHref,
 	unitRoute,
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
-import type { Column, LensId, Node, NodeRef, Role, Table } from "./api/index.ts";
+import type { Budget, Column, FiscalYear, LensId, Node, NodeRef, Role, Table } from "./api/index.ts";
 import {
 	type ColumnRef,
 	type CsvHeaders,
@@ -36,10 +39,13 @@ import {
 	computeSparklineGeometry,
 	getColumnExpenses,
 	getColumnFigure,
+	getNavigableYears,
 	groupLevelChildren,
 	hasChildren,
 	type LensIndex,
 	MAX_INDIVIDUAL_SEGMENTS,
+	type OverviewYearCsvRow,
+	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import {
 	formatEuroExact,
@@ -135,7 +141,7 @@ export function buildCsvHeaders(table: Table, locale: Locale): CsvHeaders {
 	};
 }
 
-/** Build breadcrumb TrailSteps for a lens node page (root to current node, all links). */
+/** Build breadcrumb TrailSteps for a lens node page: Start (/) -> Year (/{year}/) -> [By department ->] nodes. */
 export function buildLensTrail(
 	trailNodes: readonly Node[],
 	locale: Locale,
@@ -148,27 +154,31 @@ export function buildLensTrail(
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
+			href: routes.home[locale],
+		},
+		{
+			label: String(fiscalYear),
 			href: yearRoute(locale, fiscalYear, view),
 		},
 	];
+	if (lens === "department") {
+		steps.push({
+			label: t.lenses.department.name,
+			href: lensRoute(locale, fiscalYear, "department", undefined, view),
+		});
+	}
 	for (const node of trailNodes) {
-		if (node.kind === "root") {
-			steps.push({
-				label: fill(t.lenses[lens].rootTrail, { year: fiscalYear }),
-				href: lensRoute(locale, fiscalYear, lens, undefined, view),
-			});
-		} else {
-			steps.push({
-				label: node.label,
-				labelLang: dataLang,
-				href: lensRoute(locale, fiscalYear, lens, node.id, view),
-			});
-		}
+		if (node.kind === "root") continue;
+		steps.push({
+			label: node.label,
+			labelLang: dataLang,
+			href: lensRoute(locale, fiscalYear, lens, node.id, view),
+		});
 	}
 	return steps;
 }
 
-/** Build breadcrumb TrailSteps for one lens trail on a unit detail page. */
+/** Build breadcrumb TrailSteps for one lens trail on a unit detail page: Start (/) -> Year -> [By department ->] path -> unit. */
 export function buildUnitTrail(
 	trailRefs: readonly NodeRef[],
 	index: LensIndex,
@@ -180,30 +190,44 @@ export function buildUnitTrail(
 ): TrailStep[] {
 	const t = copy[locale];
 	const dataLang = locale === "de" ? undefined : "de";
-	return trailRefs.map((step, idx) => {
+	const steps: TrailStep[] = [
+		{
+			label: t.nav.home,
+			href: routes.home[locale],
+		},
+		{
+			label: String(fiscalYear),
+			href: yearRoute(locale, fiscalYear, view),
+		},
+	];
+	if (lens === "department") {
+		steps.push({
+			label: t.lenses.department.name,
+			href: lensRoute(locale, fiscalYear, "department", undefined, view),
+		});
+	}
+	for (let idx = 0; idx < trailRefs.length; idx++) {
+		const step = trailRefs[idx];
+		if (step.kind === "root") continue;
 		const isLast = idx === trailRefs.length - 1;
-		if (step.kind === "root") {
-			return {
-				label: fill(t.lenses[lens].rootTrail, { year: fiscalYear }),
-				href: lensRoute(locale, fiscalYear, lens, undefined, view),
-			};
-		}
 		if (isLast) {
-			return {
+			steps.push({
 				label: step.label,
 				labelLang: dataLang,
 				href: unitRoute(locale, fiscalYear, unitSlug, view),
-			};
+			});
+		} else {
+			const href = hasChildren(index, step.id)
+				? lensRoute(locale, fiscalYear, lens, step.id, view)
+				: lensRoute(locale, fiscalYear, lens, undefined, view);
+			steps.push({
+				label: step.label,
+				labelLang: dataLang,
+				href,
+			});
 		}
-		const href = hasChildren(index, step.id)
-			? lensRoute(locale, fiscalYear, lens, step.id, view)
-			: lensRoute(locale, fiscalYear, lens, undefined, view);
-		return {
-			label: step.label,
-			labelLang: dataLang,
-			href,
-		};
-	});
+	}
+	return steps;
 }
 
 export interface PreparedLevelExplorer {
@@ -445,5 +469,274 @@ export function prepareLevelExplorer(
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
+	};
+}
+
+/** Threshold above which overview table rows after the newest four collapse into closed decade <details>. */
+export const OVERVIEW_TABLE_FOLD_THRESHOLD = 8;
+export const OVERVIEW_TABLE_OPEN_COUNT = 4;
+/** Minimum number of navigable years required to render the overview chart <figure>. */
+export const OVERVIEW_CHART_MIN_YEARS = 3;
+
+export interface OverviewChartSlot {
+	year: number;
+	present: boolean;
+	actualExpenses: number | null;
+	actualShort: string | null;
+	plannedExpenses: number | null;
+	plannedShort: string | null;
+	hasHeldBack: boolean;
+	heldBackText: string | null;
+	markAlt: string;
+}
+
+export interface OverviewSourceEntry {
+	planYear: number;
+	label: string;
+	heldBackCount: number;
+	heldBackDetail: string | null;
+}
+
+export interface OverviewYearTableRow {
+	year: number;
+	href: string;
+	status: "actual" | "plan";
+	actualShort: string | null;
+	actualExact: string | null;
+	actualHeldBack: boolean;
+	plannedShort: string | null;
+	plannedExact: string | null;
+	plannedHeldBack: boolean;
+	diffShort: string | null;
+	diffExact: string | null;
+	diffPct: string | null;
+	diffHeldBack: boolean;
+	hasHeldBack: boolean;
+	sources: OverviewSourceEntry[];
+}
+
+export interface OverviewDecadeGroup {
+	decade: number;
+	summary: string;
+	caption: string;
+	rows: OverviewYearTableRow[];
+}
+
+export interface PreparedOverviewYears {
+	showChart: boolean;
+	hasAnyHeldBack: boolean;
+	slots: OverviewChartSlot[];
+	chartAltSentence: string;
+	allRows: OverviewYearTableRow[];
+	openRows: OverviewYearTableRow[];
+	decadeGroups: OverviewDecadeGroup[];
+	csvHref: string;
+	csvFileName: string;
+	sourcePlanNames: string[];
+	heldBackByPlanYear: Map<number, number>;
+}
+
+/** Format the held-back count description for one plan document. */
+export function formatHeldBackDetail(planYear: number, count: number, locale: Locale): string {
+	const t = copy[locale].overview;
+	return count === 1 ? fill(t.heldBackDetailOne, { planYear }) : fill(t.heldBackDetailMany, { planYear, count });
+}
+
+/**
+ * Prepare all pre-formatted view models for the `/` overview page's years
+ * chart, years table (with decade folding above 8 years), held-back flags,
+ * source plan list, and RFC 4180 CSV download.
+ */
+export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOverviewYears {
+	const t = copy[locale];
+	const ov = t.overview;
+	const navigable = getNavigableYears(budget);
+	const heldBackByPlanYear = new Map<number, number>(
+		budget.plans.map((plan) => [plan.plan_year, plan.document.held_back]),
+	);
+
+	const heldBackCountFor = (planYear: number): number => heldBackByPlanYear.get(planYear) ?? 0;
+
+	const buildRowAndSlotData = (fy: FiscalYear) => {
+		const isActual = fy.status === "actual";
+		const actualVal = isActual ? fy.best.totals.expenses : null;
+		const plannedVal = fy.planned ? fy.planned.totals.expenses : null;
+		const actualPlanYear = isActual ? fy.best.plan_year : null;
+		const plannedPlanYear = fy.planned ? fy.planned.plan_year : null;
+
+		const actualHeldBackCount = actualPlanYear !== null ? heldBackCountFor(actualPlanYear) : 0;
+		const plannedHeldBackCount = plannedPlanYear !== null ? heldBackCountFor(plannedPlanYear) : 0;
+		const actualHeldBack = actualHeldBackCount > 0;
+		const plannedHeldBack = plannedHeldBackCount > 0;
+		const hasHeldBack = actualHeldBack || plannedHeldBack;
+
+		const diffVal = actualVal !== null && plannedVal !== null ? actualVal - plannedVal : null;
+		const diffHeldBack = diffVal !== null && hasHeldBack;
+		// Req 5: a difference with a held-back side carries the mark and NO per cent.
+		const diffPct =
+			diffVal !== null && !diffHeldBack && plannedVal !== null && plannedVal > 0
+				? formatSignedShareRounded(diffVal / plannedVal, locale)
+				: null;
+
+		const sources: OverviewSourceEntry[] = [];
+		const seenPlanYears = new Set<number>();
+		if (actualPlanYear !== null) {
+			seenPlanYears.add(actualPlanYear);
+			sources.push({
+				planYear: actualPlanYear,
+				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
+				heldBackCount: actualHeldBackCount,
+				heldBackDetail:
+					actualHeldBackCount > 0 ? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale) : null,
+			});
+		}
+		if (plannedPlanYear !== null && !seenPlanYears.has(plannedPlanYear)) {
+			seenPlanYears.add(plannedPlanYear);
+			sources.push({
+				planYear: plannedPlanYear,
+				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
+				heldBackCount: plannedHeldBackCount,
+				heldBackDetail:
+					plannedHeldBackCount > 0 ? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale) : null,
+			});
+		}
+
+		const heldBackDetails = sources.map((s) => s.heldBackDetail).filter((d): d is string => d !== null);
+		const heldBackText = heldBackDetails.length > 0 ? heldBackDetails.join("; ") : null;
+
+		const row: OverviewYearTableRow = {
+			year: fy.fiscal_year,
+			href: yearRoute(locale, fy.fiscal_year, "default"),
+			status: isActual ? "actual" : "plan",
+			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
+			actualExact: actualVal !== null ? formatEuroExact(actualVal, locale) : null,
+			actualHeldBack,
+			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
+			plannedExact: plannedVal !== null ? formatEuroExact(plannedVal, locale) : null,
+			plannedHeldBack,
+			diffShort: diffVal !== null ? formatSignedChange(diffVal, locale) : null,
+			diffExact: diffVal !== null ? formatSignedChangeExact(diffVal, locale) : null,
+			diffPct,
+			diffHeldBack,
+			hasHeldBack,
+			sources,
+		};
+
+		const csvRow: OverviewYearCsvRow = {
+			year: fy.fiscal_year,
+			actual: actualVal,
+			planned: plannedVal,
+			diffEur: diffVal,
+			diffPct,
+			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
+		};
+
+		const markParts: string[] = [];
+		if (actualVal !== null) {
+			markParts.push(fill(ov.chartPointActual, { amount: formatEuroShort(actualVal, locale) }));
+		}
+		if (plannedVal !== null) {
+			markParts.push(fill(ov.chartPointPlanned, { amount: formatEuroShort(plannedVal, locale) }));
+		}
+		if (heldBackText) {
+			markParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
+		}
+
+		const slot: OverviewChartSlot = {
+			year: fy.fiscal_year,
+			present: true,
+			actualExpenses: actualVal,
+			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
+			plannedExpenses: plannedVal,
+			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
+			hasHeldBack,
+			heldBackText,
+			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
+		};
+
+		return { row, csvRow, slot };
+	};
+
+	const built = navigable.map(buildRowAndSlotData);
+	const allRows = built.map((b) => b.row);
+	const csvRows = built.map((b) => b.csvRow);
+	const slotByYear = new Map(built.map((b) => [b.slot.year, b.slot]));
+
+	const showChart = navigable.length >= OVERVIEW_CHART_MIN_YEARS;
+	const slots: OverviewChartSlot[] = [];
+	if (navigable.length > 0) {
+		const minYear = Math.min(...navigable.map((y) => y.fiscal_year));
+		const maxYear = Math.max(...navigable.map((y) => y.fiscal_year));
+		for (let year = minYear; year <= maxYear; year++) {
+			const existing = slotByYear.get(year);
+			if (existing) {
+				slots.push(existing);
+			} else {
+				slots.push({
+					year,
+					present: false,
+					actualExpenses: null,
+					actualShort: null,
+					plannedExpenses: null,
+					plannedShort: null,
+					hasHeldBack: false,
+					heldBackText: null,
+					markAlt: String(year),
+				});
+			}
+		}
+	}
+
+	const chartAltSentence = `${ov.chartAltPrefix} ${slots
+		.filter((s) => s.present)
+		.map((s) => s.markAlt)
+		.join("; ")}.`;
+
+	const foldTable = allRows.length > OVERVIEW_TABLE_FOLD_THRESHOLD;
+	const openRows = foldTable ? allRows.slice(0, OVERVIEW_TABLE_OPEN_COUNT) : allRows;
+	const decadeGroups: OverviewDecadeGroup[] = [];
+	if (foldTable) {
+		const byDecade = new Map<number, OverviewYearTableRow[]>();
+		for (const row of allRows.slice(OVERVIEW_TABLE_OPEN_COUNT)) {
+			const decade = Math.floor(row.year / 10) * 10;
+			const list = byDecade.get(decade) ?? [];
+			list.push(row);
+			byDecade.set(decade, list);
+		}
+		for (const [decade, rows] of byDecade) {
+			decadeGroups.push({
+				decade,
+				summary: fill(ov.tableDecadeSummary, { decade, count: rows.length }),
+				caption: fill(ov.tableDecadeCaption, { decade }),
+				rows,
+			});
+		}
+	}
+
+	const csvText = serializeOverviewYearsCsv(csvRows, {
+		year: ov.csvColYear,
+		actual: ov.csvColActual,
+		planned: ov.csvColPlanned,
+		diffEur: ov.csvColDiffEur,
+		diffPct: ov.csvColDiffPct,
+		sources: ov.csvColSources,
+	});
+
+	const sourcePlanNames = [...budget.plans]
+		.sort((a, b) => a.plan_year - b.plan_year)
+		.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year }));
+
+	return {
+		showChart,
+		hasAnyHeldBack: allRows.some((r) => r.hasHeldBack),
+		slots,
+		chartAltSentence,
+		allRows,
+		openRows,
+		decadeGroups,
+		csvHref: tableCsvDataHref(csvText),
+		csvFileName: overviewYearsCsvFileName(locale),
+		sourcePlanNames,
+		heldBackByPlanYear,
 	};
 }

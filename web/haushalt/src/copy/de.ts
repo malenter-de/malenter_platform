@@ -48,6 +48,13 @@ export const de = {
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
+		trailSummary: "Pfad",
+		trailsSummary: "Pfade",
+		parentLinkAria: "Zur übergeordneten Ebene: {label}",
+		redirectTitle: "Weiterleitung zu {target}",
+		redirectMessage: "Diese Adresse wurde verschoben. Weiter zu:",
+		redirectLinkLabel: "Haushalt {year}",
+		redirectLinkLabelPlanned: "Haushalt {year} (geplant)",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",
 		themeToggleToDark: "Zur dunklen Ansicht wechseln",
 		themeToggleToLight: "Zur hellen Ansicht wechseln",
@@ -72,12 +79,8 @@ export const de = {
 			planned: "Haushalt {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
 		pageTitle: "{title} – {portalName} {municipality}",
-		homeDescription: {
-			actual:
-				"{portalName} {municipality}: tatsächliche Erträge, tatsächliche Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {year}.",
-			planned:
-				"{portalName} {municipality}: geplante Erträge, geplante Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {year}.",
-		} satisfies Record<FigureMode, string>,
+		homeDescription:
+			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste Ist-Ergebnis.",
 		lensDescription: {
 			actual: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): tatsächliche Aufwendungen {amount}.",
 			planned: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): geplante Aufwendungen {amount}.",
@@ -246,77 +249,67 @@ export const de = {
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
 		apiLabel: "Antwort der Schnittstelle:",
 	},
-	home: {
+	overview: {
+		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
+		planCardHeading: "Der Haushalt {year} · geplant",
+		planCardExpensesLabel: "Aufwendungen, geplant",
+		planCardIncomeLabel: "Erträge, geplant",
+		planCardResultLabel: "Ergebnis, geplant",
+		planCardSurplus: "geplanter Überschuss (mit Zinsen und internen Verrechnungen)",
+		planCardDeficit: "geplanter Fehlbetrag (mit Zinsen und internen Verrechnungen)",
+		planCardBalanced: "geplant ausgeglichen",
+		actualCardHeading: "Das neueste Ergebnis: {year} · tatsächlich",
+		actualCardExpensesLabel: "Aufwendungen, tatsächlich",
+		actualCardPlannedLabel: "Geplant waren ({year})",
+		actualCardDiffLabel: "Abweichung vom Plan",
+		actualCardDiffLess: "{amount} weniger",
+		actualCardDiffMore: "{amount} mehr",
+		actualCardDiffSame: "wie geplant",
+		actualCardSourceCaveat: "laut Haushaltsplan {planYear}, kein geprüfter Jahresabschluss",
+		cardYearLink: "Zum Jahr {year}",
+		yearsHeading: "Die Jahre im Überblick",
+		chartCaptionTitle: "Aufwendungen nach Haushaltsjahr (nicht preisbereinigt)",
+		chartLegendActual: "tatsächlich (gefüllt)",
+		chartLegendPlanned: "geplant (Umriss)",
+		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
+		chartAltPrefix: "Säulendiagramm der Aufwendungen nach Haushaltsjahr, nicht preisbereinigt:",
+		chartPointActual: "tatsächlich {amount}",
+		chartPointPlanned: "geplant {amount}",
+		tableRegionLabel: "Tabelle der Haushaltsjahre",
+		tableCaption:
+			"Aufwendungen je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableColYear: "Jahr",
+		tableColActual: "tatsächlich",
+		tableColPlanned: "geplant",
+		tableColDiff: "Abweichung",
+		tableColSources: "gelesen aus",
+		tableDecadeSummary: "{decade}er ({count})",
+		tableDecadeCaption: "Haushaltsjahre der {decade}er",
+		heldBackShortAlt: "unvollständig",
+		heldBackDetailOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten",
+		heldBackDetailMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten",
+		heldBackDiffAlt: "Abweichung beruht auf unvollständigen Daten; kein Prozentwert ausgewiesen",
+		sourcePlanActual: "Haushaltsplan {planYear} (kein geprüfter Jahresabschluss)",
+		sourcePlanPlanned: "Haushaltsplan {planYear}",
+		csvColYear: "Jahr",
+		csvColActual: "Tatsächlich (EUR)",
+		csvColPlanned: "Geplant (EUR)",
+		csvColDiffEur: "Abweichung (EUR)",
+		csvColDiffPct: "Abweichung (%)",
+		csvColSources: "Gelesen aus",
+		areasHeadingPlanned: "Wofür {year}? (geplant)",
+		areasHeadingActual: "Wofür {year}? (tatsächlich)",
 		areasExplainer:
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
-		planComparisonLine: "Geplant waren {planned} im Haushaltsplan {plannedPlanYear} ({diff}).",
-		planComparisonLink: "Zur geplanten Ansicht für {year} wechseln",
-		onwardHeading: "Wie geht es weiter?",
-		onwardTaskTitle: "Nach Aufgabe erkunden",
-		onwardTaskDesc: "Vom Produktbereich über die Produktgruppe bis zur einzelnen Zeile im Teilplan.",
-		onwardDeptTitle: "Nach Amt erkunden",
-		onwardDeptDesc: "Die eigenen Budgets der Gemeinde, so wie der Haushaltsplan sie gliedert.",
-		onwardDataTitle: "Daten und Downloads",
-		onwardDataDesc: "Veröffentlichungsstand, Originaldokumente, Lizenz und alle API-Adressen.",
-		onwardMethodTitle: "Methode und Prüfung",
-		onwardMethodDesc: "Wie die Zahlen aus dem PDF gelesen, nachgerechnet und freigegeben werden.",
-		onwardGlossaryTitle: "Glossar",
-		onwardGlossaryDesc: "Alle Haushaltsbegriffe in je einem verständlichen Satz.",
-		modes: {
-			planned: {
-				eyebrow: "Jahr {year} · Ergebnisplan · geplant",
-				heading: "Wofür gibt {municipality} {year} Geld aus?",
-				lead: "Im Haushaltsjahr {year} plant {municipality} laufende Ausgaben (geplante Aufwendungen) von {amount}.",
-				heroTermId: "haushaltsplan" as GlossaryTermId,
-				heroTermExplainer:
-					"Haushaltsplan: Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
-				areasHeading: "Geplante Aufwendungen nach Aufgabenbereich ({year})",
-				overviewHeading: "Reichen die geplanten Erträge für die geplanten Aufwendungen?",
-				overviewExplainer:
-					"Im Ergebnisplan stehen die geplanten Erträge (was der Gemeinde zusteht) den geplanten Aufwendungen (was der laufende Betrieb verbraucht) gegenüber.",
-				incomeLabel: "Erträge {year}, geplant",
-				expensesLabel: "Aufwendungen {year}, geplant",
-				resultLabel: "Ergebnis {year}, geplant",
-				resultSurplus: "geplanter Überschuss, Zinsen und interne Verrechnungen eingerechnet.",
-				resultDeficit: "geplanter Fehlbetrag, Zinsen und interne Verrechnungen eingerechnet.",
-				resultBalanced: "geplant ausgeglichen: Erträge und Aufwendungen sind gleich hoch.",
-			},
-			actual: {
-				eyebrow: "Jahr {year} · Ergebnisplan · tatsächlich",
-				heading: "Wofür hat {municipality} {year} Geld ausgegeben?",
-				lead: "Im Haushaltsjahr {year} hatte {municipality} laufende Ausgaben (tatsächliche Aufwendungen) von {amount}.",
-				heroTermId: "ist-ergebnis" as GlossaryTermId,
-				heroTermExplainer: "Ist-Ergebnis: Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
-				areasHeading: "Tatsächliche Aufwendungen nach Aufgabenbereich ({year})",
-				overviewHeading: "Reichten die tatsächlichen Erträge für die tatsächlichen Aufwendungen?",
-				overviewExplainer:
-					"Im Ergebnisplan stehen die tatsächlichen Erträge (was der Gemeinde zustand) den tatsächlichen Aufwendungen (was der laufende Betrieb verbrauchte) gegenüber.",
-				incomeLabel: "Erträge {year}, tatsächlich",
-				expensesLabel: "Aufwendungen {year}, tatsächlich",
-				resultLabel: "Ergebnis {year}, tatsächlich",
-				resultSurplus: "tatsächlicher Überschuss, Zinsen und interne Verrechnungen eingerechnet.",
-				resultDeficit: "tatsächlicher Fehlbetrag, Zinsen und interne Verrechnungen eingerechnet.",
-				resultBalanced: "tatsächlich ausgeglichen: Erträge und Aufwendungen waren gleich hoch.",
-			},
-		} satisfies Record<
-			FigureMode,
-			{
-				eyebrow: string;
-				heading: string;
-				lead: string;
-				heroTermId: GlossaryTermId;
-				heroTermExplainer: string;
-				areasHeading: string;
-				overviewHeading: string;
-				overviewExplainer: string;
-				incomeLabel: string;
-				expensesLabel: string;
-				resultLabel: string;
-				resultSurplus: string;
-				resultDeficit: string;
-				resultBalanced: string;
-			}
-		>,
+		areasYearLink: "Das ganze Jahr {year} ansehen",
+		linksHeading: "Weiterführende Seiten",
+		linkData: "Daten und Downloads",
+		linkMethod: "So entstehen die Zahlen",
+		linkGlossary: "Glossar",
+		sourceLinePrefix: "Quelle:",
+		sourceLinePlan: "Haushaltsplan {planYear}",
+		sourceLineDataLink: "Alle Quellen und Daten",
+		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
 	lensView: {
 		lensControlLabel: "Sicht wechseln",
@@ -515,7 +508,7 @@ export const de = {
 			sections: [
 				{
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
-					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis, sobald ein späterer Haushaltsplan es abdruckt, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst, was tatsächlich ausgegeben wurde; was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis auf der Seite unter der Überschrift erreichbar. Ein Ist-Ergebnis stammt dabei aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ist kein geprüfter Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite zeigt stets das neueste Jahr mit beschlossenem Plan oder Ist-Ergebnis.",
+					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis, sobald ein späterer Haushaltsplan es abdruckt, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst, was tatsächlich ausgegeben wurde; was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis auf der Seite unter der Überschrift erreichbar. Ein Ist-Ergebnis stammt dabei aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ist kein geprüfter Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite steht über den Jahren: Sie zeigt das neueste Haushaltsjahr und das neueste Ist-Ergebnis nebeneinander sowie alle Jahre im Überblick.",
 				},
 				{
 					heading: "Automatisch aus dem offiziellen PDF gelesen",
