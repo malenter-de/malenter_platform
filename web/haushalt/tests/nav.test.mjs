@@ -99,6 +99,18 @@ function resolveElementTextById(html, id) {
 	return match ? stripTags(match[2]) : null;
 }
 
+const XML_NAMESPACE_URIS = new Set(["http://www.w3.org/2000/svg"]);
+
+/**
+ * Find literal http(s):// URLs outside comments in source text, exempting W3C
+ * XML namespace identifiers (e.g. createElementNS SVG namespace).
+ */
+function findLiteralHttpUrls(source) {
+	const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+	const matches = withoutComments.match(/https?:\/\/[^\s"'`<>)]+/gi) ?? [];
+	return matches.filter((url) => !XML_NAMESPACE_URIS.has(url));
+}
+
 test("catalogues, layout types, component boundaries, and external links satisfy hh-web-nav rules", async () => {
 	// Requirement 1: nav.explore and nav.glossary removed from both catalogues.
 	assert.equal("explore" in de.nav, false, "de.nav must not contain explore");
@@ -155,13 +167,20 @@ test("catalogues, layout types, component boundaries, and external links satisfy
 	assert.equal(de.ui.mainNav, "Hauptmenü");
 	assert.equal(en.ui.mainNav, "Main");
 
-	// Requirement 7: no component, layout or view holds a literal http(s) URL.
+	// Requirement 7 (review 2 M1): no component, layout or view holds a literal http(s) URL.
+	// First prove the detector catches an injected URL while ignoring comments and XML namespaces.
+	assert.deepEqual(
+		findLiteralHttpUrls(
+			'// https://comment.example/\n/* https://block.example/ */\nconst NS = "http://www.w3.org/2000/svg";\n<a href="https://malenter.de/#imprint">x</a>',
+		),
+		["https://malenter.de/#imprint"],
+		"findLiteralHttpUrls must catch literal external URLs without stripping https:// as a comment",
+	);
 	for (const subdir of ["src/components", "src/layouts", "src/views"]) {
 		const dir = path.join(pkgRoot, subdir);
 		for (const rel of await collectFiles(dir)) {
 			const src = await readFile(path.join(dir, rel), "utf8");
-			const withoutComments = src.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
-			assert.doesNotMatch(withoutComments, /https?:\/\//i, `${subdir}/${rel} must not contain a literal external URL`);
+			assert.deepEqual(findLiteralHttpUrls(src), [], `${subdir}/${rel} must not contain a literal external URL`);
 		}
 	}
 
@@ -562,6 +581,15 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			}
 
 			const landmarkNames = new Map();
+			const landmarksByRole = new Map();
+			const tagToRole = {
+				header: "banner",
+				nav: "navigation",
+				main: "main",
+				aside: "complementary",
+				footer: "contentinfo",
+				section: "region",
+			};
 			for (const m of html.matchAll(/<(header|nav|main|aside|footer|section)\b([^>]*)>/gi)) {
 				const tag = m[1].toLowerCase();
 				const attrs = m[2];
@@ -575,6 +603,12 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 						.join(" ")
 						.trim();
 				}
+				// An unnamed <section> is not a region landmark per HTML-AAM; all other tags above are.
+				if (tag === "section" && !name) continue;
+				const role = tagToRole[tag];
+				const list = landmarksByRole.get(role) ?? [];
+				list.push({ tag, name });
+				landmarksByRole.set(role, list);
 				if (name) {
 					assert.equal(
 						landmarkNames.has(name),
@@ -582,6 +616,18 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 						`${label}: duplicate landmark name "${name}" on <${tag}> and <${landmarkNames.get(name)}>`,
 					);
 					landmarkNames.set(name, tag);
+				}
+			}
+			// Finding L1: whenever a landmark role occurs more than once on a page, every instance must carry a name
+			// so no two landmarks share the empty name.
+			for (const [role, entries] of landmarksByRole) {
+				if (entries.length > 1) {
+					for (const entry of entries) {
+						assert.ok(
+							entry.name,
+							`${label}: multiple ${role} landmarks (${entries.length}) must each have an accessible name`,
+						);
+					}
 				}
 			}
 
