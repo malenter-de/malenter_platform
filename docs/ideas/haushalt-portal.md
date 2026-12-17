@@ -25,12 +25,21 @@ first screen is simple, and nothing is hidden behind it.
    area, product group, product, the rows of its plan, the printed line
    with its page. A simplification is a level one can leave, never a
    number that replaces the real one.
-3. **The list is the chart.** The main form is a ranked list whose rows
-   carry a bar, the amount and the share; a row is a link one level
-   deeper, and a trail leads back. It reads without JavaScript, on a
-   phone and with a screen reader, and it is the table the accessibility
-   rules ask for. An overview picture (an icicle of the whole budget) is
-   an addition, never the only way.
+3. **A ring and a list, one control.** The ring shows the level one is
+   in as parts of a whole, with the total in its centre; the ranked list
+   beside it is its legend, its table and the way deeper: a row carries
+   the name, the amount, the share and a bar of that share, and leads
+   one level down, as its segment does. Going deeper keeps the whole in
+   view: a thin outer ring still shows the whole budget and marks where
+   one is. The list reads without JavaScript, on a phone and with a
+   screen reader, and it is the table the accessibility rules ask for;
+   the ring is never the only way. With more than about seven parts the
+   smallest are drawn as one segment and stay single rows in the list.
+   **Why a ring** (Kyell, 2026-12-17): it is the one form that shows the
+   share of the whole at a glance and keeps that context while one goes
+   deeper, as the federal portal's does; its weakness there, 26 slices
+   without labels, does not arise with six product areas and a list that
+   names every part.
 4. **Every view has an address.** Year, lens and unit are in the path,
    so a view can be linked, shared and cited.
 5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
@@ -90,8 +99,8 @@ finance.
 
 | View | Shows | Milestone |
 |---|---|---|
-| **Start** | One sentence with the year's total, planned income against spending and the result; the six task areas as a ranked list with euros and euros per resident; later the largest changes against the year before; ways on to data, method and glossary | 1, per resident and changes with 2 |
-| **Explore** | The list one level at a time, with trail, lens and the switch between result plan and financial plan, each named in words | 1 |
+| **Start** | One sentence with the year's total, planned income against spending and the result; the six task areas as ring and ranked list with euros and euros per resident; later the largest changes against the year before; ways on to data, method and glossary | 1, per resident and changes with 2 |
+| **Explore** | Ring and list one level at a time, with trail, lens and the switch between result plan and financial plan, each named in words | 1 |
 | **A unit** (area, group, product) | Its income, spending and result; the rows of its plans with every column the plan prints (the actual result two years back, the year before, the plan, the planning years); the source page; the check's verdict | 1 |
 | **Over the years** | A unit's amounts through every year, plan beside actual | 2 |
 | **Data** | Downloads of every release, the API, the licence, how to cite | 1 |
@@ -122,8 +131,9 @@ become a SvelteKit application and the other two layers stay.
 **Charts are Svelte components that render SVG,** on Layer Cake with
 D3's scales and shapes. A chart that does not react is plain HTML in the
 page, with no JavaScript sent; one that does is an island; both are the
-same component. The way down the hierarchy is a component of the
-portal's own on `d3-hierarchy`, with real buttons and a trail, because
-no library offers one a keyboard can use. Colours come from
+same component. The ring and its list are a component of the
+portal's own, the ring drawn with D3's arcs, the way down through the
+list's links, because no library offers a hierarchy a keyboard can
+use. Colours come from
 `arbo_design`'s custom properties; numbers are formatted for German
 readers by the browser's own `Intl`.

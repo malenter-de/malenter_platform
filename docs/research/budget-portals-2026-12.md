@@ -56,6 +56,10 @@
 - **Sankey:** none of the portals opened uses one.
 
 The evidence is thin, and none of it tests lay readers on a budget.
+What a pie or ring does that a list of bars does not is show the share
+of the whole at once; the federal portal's weak point is its number of
+slices, not the form. The portal's concept therefore pairs a ring with
+the list (rule 3 there).
 
 ## Accessibility
 
