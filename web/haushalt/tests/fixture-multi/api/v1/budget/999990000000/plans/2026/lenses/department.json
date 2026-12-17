@@ -1,0 +1,231 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"lens": "department",
+	"nodes": [
+		{
+			"id": "root",
+			"parent": null,
+			"kind": "root",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19000000,
+					"expenses": 18400000,
+					"result": 600000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 19600000,
+					"expenses": 19300000,
+					"result": 300000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11101",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Gremien und Verwaltung",
+			"code": "1.1.1",
+			"unit": {
+				"slug": "produktbudget-11101",
+				"level": "Produktbudget",
+				"key": "11101",
+				"code": "1.1.1",
+				"name": "Gremien und Verwaltung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 500000,
+					"expenses": 2800000,
+					"result": -2300000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 500000,
+					"expenses": 2900000,
+					"result": -2400000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 600000,
+					"expenses": 3000000,
+					"result": -2400000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11201",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Bürgerbüro und Wahlen",
+			"code": "1.1.2",
+			"unit": {
+				"slug": "produktbudget-11201",
+				"level": "Produktbudget",
+				"key": "11201",
+				"code": "1.1.2",
+				"name": "Bürgerbüro und Wahlen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 400000,
+					"expenses": 1400000,
+					"result": -1000000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 400000,
+					"expenses": 1500000,
+					"result": -1100000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 400000,
+					"expenses": 1500000,
+					"result": -1100000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-12101",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Brandschutz und Rettung",
+			"code": "1.2.1",
+			"unit": {
+				"slug": "produktbudget-12101",
+				"level": "Produktbudget",
+				"key": "12101",
+				"code": "1.2.1",
+				"name": "Brandschutz und Rettung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 2200000,
+					"result": -1900000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 2400000,
+					"result": -2100000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 400000,
+					"expenses": 2500000,
+					"result": -2100000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21101",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Grundschulen",
+			"code": "2.1.1",
+			"unit": {
+				"slug": "produktbudget-21101",
+				"level": "Produktbudget",
+				"key": "21101",
+				"code": "2.1.1",
+				"name": "Grundschulen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 1800000,
+					"expenses": 9200000,
+					"result": -7400000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 1900000,
+					"expenses": 9600000,
+					"result": -7700000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 2000000,
+					"expenses": 10000000,
+					"result": -8000000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-90001",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Allgemeine Finanzwirtschaft",
+			"code": null,
+			"unit": {
+				"slug": "produktbudget-90001",
+				"level": "Produktbudget",
+				"key": "90001",
+				"code": null,
+				"name": "Allgemeine Finanzwirtschaft"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 16000000,
+					"expenses": 2800000,
+					"result": 13200000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 16500000,
+					"expenses": 2900000,
+					"result": 13600000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 17100000,
+					"expenses": 3000000,
+					"result": 14100000
+				}
+			]
+		}
+	]
+}

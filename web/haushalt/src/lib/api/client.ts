@@ -4,6 +4,7 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import process from "node:process";
 import type { components, operations } from "./schema";
 
 export type Area = components["schemas"]["Area"];
@@ -29,6 +30,12 @@ export type Statement = components["schemas"]["Statement"];
 export type Table = components["schemas"]["Table"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitRef = components["schemas"]["UnitRef"];
+
+export interface SelectedMunicipality {
+	release: Release;
+	area: Area;
+	plan_years: number[];
+}
 
 const ARS_PATTERN = /^[0-9]{12}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -90,6 +97,51 @@ async function readFrozenJson<T>(operationPath: string): Promise<T> {
 /** List every municipality with a released budget and its plan years. */
 export async function listBudgets(): Promise<BudgetList> {
 	return readFrozenJson<BudgetList>("/v1/budget");
+}
+
+function formatAvailableMunicipalities(budgetList: BudgetList): string {
+	return budgetList.budgets.map((entry) => `${entry.area.ars} (${entry.area.name})`).join(", ");
+}
+
+/**
+ * Resolve the single municipality this build renders.
+ * Reads optional HAUSHALT_ARS: when set, selects that municipality or fails
+ * listing all available ones; when unset, succeeds only if the release holds
+ * exactly one municipality and otherwise fails listing all available ones.
+ */
+export async function resolveMunicipality(): Promise<SelectedMunicipality> {
+	const budgetList = await listBudgets();
+	if (budgetList.budgets.length === 0) {
+		throw new Error("Release contains no municipalities in /v1/budget.");
+	}
+
+	const rawArs = process.env.HAUSHALT_ARS?.trim();
+	if (rawArs) {
+		const match = budgetList.budgets.find((entry) => entry.area.ars === rawArs);
+		if (!match) {
+			throw new Error(
+				`HAUSHALT_ARS="${rawArs}" is not in this release. Available municipalities: ${formatAvailableMunicipalities(budgetList)}.`,
+			);
+		}
+		return {
+			release: budgetList.release,
+			area: match.area,
+			plan_years: match.plan_years,
+		};
+	}
+
+	if (budgetList.budgets.length > 1) {
+		throw new Error(
+			`Release holds ${budgetList.budgets.length} municipalities; set HAUSHALT_ARS to choose one. Available municipalities: ${formatAvailableMunicipalities(budgetList)}.`,
+		);
+	}
+
+	const only = budgetList.budgets[0];
+	return {
+		release: budgetList.release,
+		area: only.area,
+		plan_years: only.plan_years,
+	};
 }
 
 /** Read one municipality's released plans, newest first. */

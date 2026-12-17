@@ -6,16 +6,11 @@
 // people are named (AGENTS.md, haushalt-portal.md).
 import BarRow from "../components/BarRow.svelte";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, listBudgets } from "../lib/api/index.ts";
+import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
 
-const budgetList = await listBudgets();
-const firstBudget = budgetList.budgets[0];
-if (!firstBudget) {
-	throw new Error("No municipality found in listBudgets() response.");
-}
-
-const budget = await getBudget(firstBudget.area.ars);
+const selected = await resolveMunicipality();
+const budget = await getBudget(selected.area.ars);
 if (budget.plans.length === 0) {
 	throw new Error(`No released budget plans found for ARS ${budget.area.ars}.`);
 }

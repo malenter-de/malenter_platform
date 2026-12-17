@@ -5,26 +5,33 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
+const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const distDir = path.join(pkgRoot, "dist");
 const srcDir = path.join(pkgRoot, "src");
 const NBSP = "\u00A0";
 
-function runAstroBuild(apiDir) {
+function runAstroBuild(apiDir, { ars, outDir } = {}) {
 	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" };
 	if (apiDir === undefined) {
 		delete env.HAUSHALT_API_DIR;
 	} else {
 		env.HAUSHALT_API_DIR = apiDir;
 	}
-	return spawnSync(astroBin, ["build"], {
+	if (ars === undefined) {
+		delete env.HAUSHALT_ARS;
+	} else {
+		env.HAUSHALT_ARS = ars;
+	}
+	const args = outDir ? ["build", "--outDir", outDir] : ["build"];
+	return spawnSync(astroBin, args, {
 		cwd: pkgRoot,
 		env,
 		encoding: "utf8",
@@ -64,7 +71,52 @@ test("build without HAUSHALT_API_DIR fails with the data module error", () => {
 	const result = runAstroBuild(undefined);
 	assert.notEqual(result.status, 0, "astro build must fail when HAUSHALT_API_DIR is unset");
 	const combined = `${result.stdout}\n${result.stderr}`;
-	assert.match(combined, /HAUSHALT_API_DIR/, `Expected HAUSHALT_API_DIR in error output:\n${combined}`);
+	assert.match(
+		combined,
+		/Environment variable HAUSHALT_API_DIR is not set/,
+		`Expected data module error message in output:\n${combined}`,
+	);
+});
+
+test("build selects municipality via HAUSHALT_ARS and fails clearly on ambiguity or unknown ARS", async () => {
+	// Keep temporary build output on the same filesystem as .astro/ to avoid cross-device EXDEV renames.
+	const astroCacheDir = path.join(pkgRoot, ".astro");
+	await mkdir(astroCacheDir, { recursive: true });
+	const tmpOut = await mkdtemp(path.join(astroCacheDir, "test-out-"));
+	try {
+		// Unset HAUSHALT_ARS with two municipalities must fail naming both.
+		const ambiguous = runAstroBuild(multiFixtureRoot, { outDir: tmpOut });
+		assert.notEqual(
+			ambiguous.status,
+			0,
+			"build must fail when release has several municipalities and HAUSHALT_ARS is unset",
+		);
+		const ambiguousOut = `${ambiguous.stdout}\n${ambiguous.stderr}`;
+		assert.match(ambiguousOut, /HAUSHALT_ARS/);
+		assert.match(ambiguousOut, /999990000000/);
+		assert.match(ambiguousOut, /Musterstadt/);
+		assert.match(ambiguousOut, /999990000002/);
+		assert.match(ambiguousOut, /Nachbardorf/);
+
+		// Unknown HAUSHALT_ARS must fail naming all available municipalities.
+		const unknown = runAstroBuild(multiFixtureRoot, { ars: "999990000999", outDir: tmpOut });
+		assert.notEqual(unknown.status, 0, "build must fail when HAUSHALT_ARS is not in the release");
+		const unknownOut = `${unknown.stdout}\n${unknown.stderr}`;
+		assert.match(unknownOut, /999990000999/);
+		assert.match(unknownOut, /999990000000/);
+		assert.match(unknownOut, /Musterstadt/);
+		assert.match(unknownOut, /999990000002/);
+		assert.match(unknownOut, /Nachbardorf/);
+
+		// Matching HAUSHALT_ARS builds the second municipality (Nachbardorf), not the first.
+		const selected = runAstroBuild(multiFixtureRoot, { ars: "999990000002", outDir: tmpOut });
+		assert.equal(selected.status, 0, `build for Nachbardorf failed:\n${selected.stdout}\n${selected.stderr}`);
+		const html = await readFile(path.join(tmpOut, "index.html"), "utf8");
+		assert.match(html, /Nachbardorf/);
+		assert.doesNotMatch(html, /Musterstadt/);
+	} finally {
+		await rm(tmpOut, { recursive: true, force: true });
+	}
 });
 
 test("build from fixture renders accessible start page, subpages and robots.txt", async () => {
