@@ -52,10 +52,11 @@ first screen is simple, and nothing is hidden behind it.
 5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
    in every heading and legend, never by colour alone.
 6. **The year is the portal's fixed point, and time is a view of its
-   own** (Kyell, 2026-12-17). Every page says in its header which budget
-   year it shows and whether the figures are planned or actual, as every
-   card in Silvasonic says which time range it follows; the way to the
-   other years is there too, on every page.
+   own** (Kyell, 2026-12-17). Every page of a year says in its header
+   which budget year it shows and, from 48 rem, whether the figures are
+   planned or actual, as every card in Silvasonic says which time range
+   it follows; the way to the other years is there too, on every page of
+   a year (pages outside a year hold no year control in the header).
    **A year shows what was really spent, as far as that is known**
    (Kyell, 2026-12-17). The year in the header is the fiscal year, not
    the plan's year, and what a page shows for it by default is the best
@@ -66,10 +67,10 @@ first screen is simple, and nothing is hidden behind it.
    switch away on every page of a year that has both, and the
    comparison of the two is a view of its own. The start page stays on
    the newest budget year, the one being decided and spent now, which
-   has a plan and no result yet (Kyell, 2026-12-17); every earlier year
-   is one step away in the header. An actual result here is
-   the one a later plan prints for the year, two years on; the page
-   says which document it is from, and that it is no audited annual
+   has a plan and no result yet (Kyell, 2026-12-17); on any page of a
+   year, every other year is reached from the header. An actual result
+   here is the one a later plan prints for the year, two years on; the
+   page says which document it is from, and that it is no audited annual
    account until those are read.
    **The change over time is read over a period the reader chooses:**
    from one year to another, by default from the year before to the
