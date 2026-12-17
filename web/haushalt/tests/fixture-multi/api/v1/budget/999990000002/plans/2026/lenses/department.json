@@ -1,0 +1,78 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000002",
+		"name": "Nachbardorf"
+	},
+	"plan_year": 2026,
+	"lens": "department",
+	"nodes": [
+		{
+			"id": "root",
+			"parent": null,
+			"kind": "root",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 5200000,
+					"expenses": 5000000,
+					"result": 200000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11101",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Verwaltung Nachbardorf",
+			"code": "1.1.1",
+			"unit": {
+				"slug": "produktbudget-11101",
+				"level": "Produktbudget",
+				"key": "11101",
+				"code": "1.1.1",
+				"name": "Verwaltung Nachbardorf"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 3200000,
+					"expenses": 2000000,
+					"result": 1200000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-51101",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Natur und Wege",
+			"code": "5.1.1",
+			"unit": {
+				"slug": "produktbudget-51101",
+				"level": "Produktbudget",
+				"key": "51101",
+				"code": "5.1.1",
+				"name": "Natur und Wege"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 2000000,
+					"expenses": 3000000,
+					"result": -1000000
+				}
+			]
+		}
+	]
+}

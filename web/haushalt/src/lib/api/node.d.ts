@@ -13,6 +13,9 @@ declare module "node:path" {
 	export default path;
 }
 
-declare const process: {
-	readonly env: Record<string, string | undefined>;
-};
+declare module "node:process" {
+	const process: {
+		readonly env: Record<string, string | undefined>;
+	};
+	export default process;
+}

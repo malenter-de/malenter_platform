@@ -1,0 +1,89 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"document": {
+		"plan_year": 2026,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+		"pages": 120,
+		"fetched_at": "2026-01-10T08:00:00Z",
+		"tables": 6,
+		"held_back": 0
+	},
+	"unit": {
+		"slug": "produktbudget-12101",
+		"level": "Produktbudget",
+		"key": "12101",
+		"code": "1.2.1",
+		"name": "Brandschutz und Rettung"
+	},
+	"trails": {
+		"task": [
+			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
+			{ "id": "area-1", "kind": "area", "label": "Innere Verwaltung" },
+			{ "id": "group-1-2", "kind": "group", "label": "Sicherheit und Ordnung" },
+			{ "id": "unit-produktbudget-12101", "kind": "unit", "label": "Brandschutz und Rettung" }
+		],
+		"department": [
+			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
+			{ "id": "unit-produktbudget-12101", "kind": "unit", "label": "Brandschutz und Rettung" }
+		]
+	},
+	"children": [],
+	"tables": [
+		{
+			"statement": "result",
+			"part": 1,
+			"detailed": false,
+			"pages": [38],
+			"check": "exact",
+			"columns": [
+				{ "column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024 },
+				{ "column": 2, "kind": "plan", "role": "previous_plan", "fiscal_year": 2025 },
+				{ "column": 3, "kind": "plan", "role": "plan", "fiscal_year": 2026 }
+			],
+			"lines": [
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 38,
+					"amounts": [300000, 300000, 400000]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 38,
+					"amounts": [2200000, 2400000, 2500000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 38,
+					"amounts": [-1900000, -2100000, -2100000]
+				}
+			]
+		}
+	]
+}

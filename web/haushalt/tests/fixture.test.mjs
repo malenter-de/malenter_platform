@@ -12,6 +12,7 @@ import YAML from "yaml";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
+const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const specPath = path.resolve(pkgRoot, "../../spec/api/haushalt.openapi.yaml");
 
 const OPENAPI_DOC_ID = "https://malenter.de/spec/haushalt.openapi.json";
@@ -58,26 +59,48 @@ async function buildValidator() {
 
 test("every fixture file matches its OpenAPI schema (draft 2020-12)", async () => {
 	const getValidator = await buildValidator();
-	const files = await collectJsonFiles(fixtureRoot);
-	assert.ok(files.length > 0, "Fixture directory must not be empty");
+	for (const root of [fixtureRoot, multiFixtureRoot]) {
+		const files = await collectJsonFiles(root);
+		assert.ok(files.length > 0, `Fixture directory must not be empty: ${root}`);
 
-	for (const relPath of files) {
-		const match = ROUTE_SCHEMAS.find((route) => route.pattern.test(relPath));
-		assert.ok(match, `Unexpected fixture file path without matching frozen OpenAPI route: ${relPath}`);
-		const payload = JSON.parse(await readFile(path.join(fixtureRoot, relPath), "utf8"));
-		const validate = getValidator(match.schema);
-		const valid = validate(payload);
-		assert.equal(
-			valid,
-			true,
-			`Schema validation failed for ${relPath} (${match.schema}): ${JSON.stringify(validate.errors, null, 2)}`,
-		);
+		for (const relPath of files) {
+			const match = ROUTE_SCHEMAS.find((route) => route.pattern.test(relPath));
+			assert.ok(match, `Unexpected fixture file path without matching frozen OpenAPI route: ${relPath}`);
+			const payload = JSON.parse(await readFile(path.join(root, relPath), "utf8"));
+			const validate = getValidator(match.schema);
+			const valid = validate(payload);
+			assert.equal(
+				valid,
+				true,
+				`Schema validation failed for ${relPath} (${match.schema}): ${JSON.stringify(validate.errors, null, 2)}`,
+			);
+		}
 	}
 
 	// Confirm additionalProperties: false from the OpenAPI contract is enforced.
 	const budgetList = JSON.parse(await readFile(path.join(fixtureRoot, "v1/budget.json"), "utf8"));
 	const validateBudgetList = getValidator("BudgetList");
 	assert.equal(validateBudgetList({ ...budgetList, unexpected_extra_field: true }), false);
+});
+
+test("multi-municipality fixture holds two distinct invented municipalities with consistent lens sums", async () => {
+	const budgetList = JSON.parse(await readFile(path.join(multiFixtureRoot, "v1/budget.json"), "utf8"));
+	assert.equal(budgetList.budgets.length, 2);
+	const arsList = budgetList.budgets.map((entry) => entry.area.ars);
+	assert.deepEqual(arsList, ["999990000000", "999990000002"]);
+
+	for (const entry of budgetList.budgets) {
+		const ars = entry.area.ars;
+		const budget = JSON.parse(await readFile(path.join(multiFixtureRoot, `v1/budget/${ars}.json`), "utf8"));
+		const plan = JSON.parse(await readFile(path.join(multiFixtureRoot, `v1/budget/${ars}/plans/2026.json`), "utf8"));
+		for (const lens of plan.lenses) {
+			const tree = JSON.parse(
+				await readFile(path.join(multiFixtureRoot, `v1/budget/${ars}/plans/2026/lenses/${lens}.json`), "utf8"),
+			);
+			assert.deepEqual(tree.nodes[0].figures, plan.totals, `${ars}/${lens}: root must match plan.totals`);
+			assert.deepEqual(tree.nodes[0].figures, budget.plans[0].totals, `${ars}/${lens}: root must match budget`);
+		}
+	}
 });
 
 test("fixture meets structural requirements and every lens tree sums to its parents", async () => {

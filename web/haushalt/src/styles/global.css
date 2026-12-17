@@ -84,12 +84,40 @@ code,
 	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
 }
 
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme]) .arbo-glass {
+		background: var(--surface);
+	}
+}
+
 @media (prefers-reduced-transparency: reduce) {
 	.arbo-glass {
 		background: var(--surface);
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
 	}
+}
+
+/* The light/dark button appears only once ThemeScript sets data-theme on <html>
+   and shows the icon of the theme a press switches to. */
+.theme-toggle {
+	display: none;
+	cursor: pointer;
+}
+
+:root[data-theme] .theme-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.theme-toggle .theme-sun,
+:root[data-theme="dark"] .theme-toggle .theme-moon {
+	display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .theme-sun {
+	display: block;
 }
 
 .arbo-surface {

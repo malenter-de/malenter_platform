@@ -1,10 +1,11 @@
 // Server-side render tests for BarRow.svelte using Svelte 5's own compiler and server renderer.
+// Also verifies that BarRow imports no catalogue, locale module, or formatter.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 
@@ -19,12 +20,11 @@ async function loadBarRow() {
 		generate: "server",
 		css: "injected",
 	});
-	// Rewrite bare and relative specifiers to file URLs so the compiled SSR module
+	// Rewrite bare specifiers to file URLs so the compiled SSR module
 	// can be imported from memory without creating temporary files.
 	const replacements = new Map([
 		["svelte/internal/server", import.meta.resolve("svelte/internal/server")],
 		["d3-scale", import.meta.resolve("d3-scale")],
-		["../lib/format.ts", pathToFileURL(path.join(pkgRoot, "src/lib/format.ts")).href],
 	]);
 	let code = compiled.js.code;
 	for (const [specifier, resolved] of replacements) {
@@ -37,12 +37,19 @@ async function loadBarRow() {
 	return mod.default;
 }
 
-test("BarRow renders plain label, short and exact amount, share and proportional SVG bar", async () => {
+test("BarRow imports no catalogue, locale module or formatter", async () => {
+	const source = await readFile(componentPath, "utf8");
+	assert.doesNotMatch(source, /from\s+["'][^"']*(?:copy|i18n|format)/);
+});
+
+test("BarRow renders plain label, pre-formatted amounts, share and proportional SVG bar", async () => {
 	const BarRow = await loadBarRow();
 	const { body } = render(BarRow, {
 		props: {
 			label: "Schule und Kultur",
-			amount: 10_000_000,
+			amountShort: `10,0${NBSP}Mio.${NBSP}€`,
+			amountExact: `10.000.000${NBSP}€`,
+			shareLabel: `50,0${NBSP}%`,
 			share: 0.5,
 		},
 	});
@@ -56,24 +63,36 @@ test("BarRow renders plain label, short and exact amount, share and proportional
 	assert.match(body, /<rect[^>]*class="bar-fill[^"]*"[^>]*width="50"/, "bar width must match share");
 });
 
-test("BarRow renders label as a link when href is given and clamps extreme shares", async () => {
+test("BarRow renders link, labelLang attribute for English pages, and clamps zero share", async () => {
 	const BarRow = await loadBarRow();
 	const { body } = render(BarRow, {
 		props: {
 			label: "Innere Verwaltung",
-			amount: 845_000,
+			labelLang: "de",
+			amountShort: `€845${NBSP}thousand`,
+			amountExact: "€845,000",
+			shareLabel: "35.0%",
 			share: 0.35,
-			href: "/2026/task/area-1/",
+			href: "/en/2026/task/area-1/",
 		},
 	});
 
-	assert.match(body, /<a[^>]*href="\/2026\/task\/area-1\/"[^>]*>Innere Verwaltung<\/a>/);
-	assert.ok(body.includes(`845${NBSP}Tsd.${NBSP}€`));
-	assert.ok(body.includes(`<span class="sr-only">845.000${NBSP}€</span>`));
+	assert.match(body, /<a[^>]*href="\/en\/2026\/task\/area-1\/"[^>]*lang="de"[^>]*>Innere Verwaltung<\/a>/);
+	assert.ok(body.includes(`€845${NBSP}thousand`));
+	assert.ok(body.includes('<span class="sr-only">€845,000</span>'));
+	assert.ok(body.includes("35.0%"));
 	assert.match(body, /<rect[^>]*class="bar-fill[^"]*"[^>]*width="35"/);
 
-	const zero = render(BarRow, {
-		props: { label: "Ohne Ausgaben", amount: 0, share: 0 },
+	const plainLang = render(BarRow, {
+		props: {
+			label: "Ohne Zuordnung",
+			labelLang: "de",
+			amountShort: "€0",
+			amountExact: "€0",
+			shareLabel: "0.0%",
+			share: 0,
+		},
 	});
-	assert.doesNotMatch(zero.body, /class="bar-fill/, "zero share draws no fill bar");
+	assert.match(plainLang.body, /<span class="bar-name[^"]*"[^>]*lang="de">Ohne Zuordnung<\/span>/);
+	assert.doesNotMatch(plainLang.body, /class="bar-fill/, "zero share draws no fill bar");
 });

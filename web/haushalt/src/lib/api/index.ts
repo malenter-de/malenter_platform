@@ -20,9 +20,18 @@ export type {
 	Release,
 	ResultFigures,
 	Role,
+	SelectedMunicipality,
 	Statement,
 	Table,
 	UnitDetail,
 	UnitRef,
 } from "./client.ts";
-export { getBudget, getLens, getPlan, getUnit, listBudgets, listDocuments } from "./client.ts";
+export {
+	getBudget,
+	getLens,
+	getPlan,
+	getUnit,
+	listBudgets,
+	listDocuments,
+	resolveMunicipality,
+} from "./client.ts";

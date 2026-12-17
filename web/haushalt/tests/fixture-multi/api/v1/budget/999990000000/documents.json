@@ -1,0 +1,24 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"documents": [
+		{
+			"plan_year": 2026,
+			"kind": "budget_plan",
+			"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"pages": 120,
+			"fetched_at": "2026-01-10T08:00:00Z",
+			"tables": 6,
+			"held_back": 0
+		}
+	]
+}

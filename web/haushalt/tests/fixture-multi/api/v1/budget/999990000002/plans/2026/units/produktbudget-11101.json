@@ -1,0 +1,85 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000002",
+		"name": "Nachbardorf"
+	},
+	"plan_year": 2026,
+	"document": {
+		"plan_year": 2026,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2026 der Gemeinde Nachbardorf",
+		"official_url": "https://example.invalid/nachbardorf/haushalt-2026.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+		"pages": 48,
+		"fetched_at": "2026-01-10T08:00:00Z",
+		"tables": 2,
+		"held_back": 0
+	},
+	"unit": {
+		"slug": "produktbudget-11101",
+		"level": "Produktbudget",
+		"key": "11101",
+		"code": "1.1.1",
+		"name": "Verwaltung Nachbardorf"
+	},
+	"trails": {
+		"task": [
+			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
+			{ "id": "area-1", "kind": "area", "label": "Innere Verwaltung" },
+			{ "id": "group-1-1", "kind": "group", "label": "Steuerung und Service" },
+			{ "id": "unit-produktbudget-11101", "kind": "unit", "label": "Verwaltung Nachbardorf" }
+		],
+		"department": [
+			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
+			{ "id": "unit-produktbudget-11101", "kind": "unit", "label": "Verwaltung Nachbardorf" }
+		]
+	},
+	"children": [],
+	"tables": [
+		{
+			"statement": "result",
+			"part": 1,
+			"detailed": false,
+			"pages": [12],
+			"check": "exact",
+			"columns": [{ "column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2026 }],
+			"lines": [
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 12,
+					"amounts": [3200000]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 12,
+					"amounts": [2000000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 12,
+					"amounts": [1200000]
+				}
+			]
+		}
+	]
+}

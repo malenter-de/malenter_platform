@@ -1,23 +1,6 @@
 ---
-// Placeholder glossary page until budget terms are compiled.
-// Visitor-facing texts are in German (AGENTS.md, haushalt-portal.md).
-import Layout from "../layouts/Layout.astro";
-import { listBudgets } from "../lib/api/index.ts";
-
-const budgetList = await listBudgets();
-const firstBudget = budgetList.budgets[0];
-if (!firstBudget) {
-	throw new Error("No municipality found in listBudgets() response.");
-}
+// "/glossar/": glossary page in German. Markup lives in src/views/Glossary.astro.
+import Glossary from "../views/Glossary.astro";
 ---
 
-<Layout
-	title="Glossar"
-	description={`Glossar zum offenen Haushalt von ${firstBudget.area.name} – diese Seite entsteht gerade.`}
-	municipality={firstBudget.area.name}
-	release={budgetList.release}
-	currentPath="/glossar/"
->
-	<h1>Glossar</h1>
-	<p>Diese Seite entsteht gerade.</p>
-</Layout>
+<Glossary locale="de" />

@@ -1,26 +1,28 @@
 <script lang="ts">
 // Single row of a ranked budget list (concept rule 3): label (link when given an address),
-// short euro amount with the exact euro amount as accessible text, share in percent, and
-// a build-time SVG bar proportional to the share. Uses only arbo_design custom properties.
+// pre-formatted short and exact amounts, pre-formatted share, and a build-time SVG bar
+// proportional to the numeric share. Imports no catalogue and knows no language.
 import { scaleLinear } from "d3-scale";
-import { formatEuroExact, formatEuroShort, formatShare } from "../lib/format.ts";
 
 interface Props {
 	label: string;
-	amount: number;
-	/** Fraction of the whole in [0, 1], e.g. 0.5 for 50 %. */
+	/** Optional language tag for the label (e.g. "de" for official German names on English pages). */
+	labelLang?: string;
+	/** Pre-formatted short euro amount shown visually, e.g. "10,0 Mio. €" or "€10.0 million". */
+	amountShort: string;
+	/** Pre-formatted exact euro amount for screen readers and tooltip. */
+	amountExact: string;
+	/** Pre-formatted share text, e.g. "50,0 %" or "50.0%". */
+	shareLabel: string;
+	/** Numeric fraction of the whole in [0, 1], used only to size the SVG bar. */
 	share: number;
 	/** Optional target URL; when present the label renders as a link. */
 	href?: string;
 }
 
-const { label, amount, share, href }: Props = $props();
+const { label, labelLang, amountShort, amountExact, shareLabel, share, href }: Props = $props();
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
-
-const shortAmount = $derived(formatEuroShort(amount));
-const exactAmount = $derived(formatEuroExact(amount));
-const shareText = $derived(formatShare(share));
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 </script>
 
@@ -28,17 +30,17 @@ const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 	<div class="bar-head">
 		<div class="bar-label">
 			{#if href}
-				<a class="bar-link" {href}>{label}</a>
+				<a class="bar-link" {href} lang={labelLang}>{label}</a>
 			{:else}
-				<span class="bar-name">{label}</span>
+				<span class="bar-name" lang={labelLang}>{label}</span>
 			{/if}
 		</div>
 		<div class="bar-values tnum">
-			<span class="bar-amount" title={exactAmount}>
-				<span aria-hidden="true">{shortAmount}</span>
-				<span class="sr-only">{exactAmount}</span>
+			<span class="bar-amount" title={amountExact}>
+				<span aria-hidden="true">{amountShort}</span>
+				<span class="sr-only">{amountExact}</span>
 			</span>
-			<span class="bar-share">{shareText}</span>
+			<span class="bar-share">{shareLabel}</span>
 		</div>
 	</div>
 	<div class="bar-track-wrap">
