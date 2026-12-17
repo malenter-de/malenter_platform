@@ -279,12 +279,16 @@ const viewSwitchItems = [
 										)}
 									</td>
 									<td class="num" data-trend-diff>
-										{row.diffShort && row.diffExact ? (
+										{row.diffShort ? (
 											<>
-												<span title={row.diffExact}>
-													<span aria-hidden="true">{row.diffShort}</span>
-													<span class="sr-only">{row.diffExact}</span>
-												</span>
+												{row.diffExact ? (
+													<span title={row.diffExact}>
+														<span aria-hidden="true">{row.diffShort}</span>
+														<span class="sr-only">{row.diffExact}</span>
+													</span>
+												) : (
+													<span>{row.diffShort}</span>
+												)}
 												{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
 												{row.diffHeldBack && (
 													<span class="held-back-mark" data-held-back-mark>

@@ -805,8 +805,9 @@ export function prepareTrendPage(
 
 		const diffVal = actualExpenses !== null && plannedExpenses !== null ? actualExpenses - plannedExpenses : null;
 		const diffHeldBack = diffVal !== null && hasHeldBack;
+		const diffIsZero = diffVal === 0;
 		const diffPct =
-			diffVal !== null && !diffHeldBack && plannedExpenses !== null && plannedExpenses > 0
+			diffVal !== null && !diffIsZero && !diffHeldBack && plannedExpenses !== null && plannedExpenses > 0
 				? formatSignedShareRounded(diffVal / plannedExpenses, locale)
 				: null;
 
@@ -847,8 +848,8 @@ export function prepareTrendPage(
 			plannedShort: plannedExpenses !== null ? formatEuroShort(plannedExpenses, locale) : null,
 			plannedExact: plannedExpenses !== null ? formatEuroExact(plannedExpenses, locale) : null,
 			plannedHeldBack,
-			diffShort: diffVal !== null ? formatSignedChange(diffVal, locale) : null,
-			diffExact: diffVal !== null ? formatSignedChangeExact(diffVal, locale) : null,
+			diffShort: diffVal === null ? null : diffIsZero ? t.compare.diffSame : formatSignedChange(diffVal, locale),
+			diffExact: diffVal === null || diffIsZero ? null : formatSignedChangeExact(diffVal, locale),
 			diffPct,
 			diffHeldBack,
 			hasHeldBack,
