@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -493,5 +493,68 @@ test("no real municipality name is hardcoded anywhere in src/", async () => {
 		const content = await readFile(filePath, "utf8");
 		const rel = path.relative(pkgRoot, filePath);
 		assert.equal(realPlacePattern.test(content), false, `Real municipality name found in ${rel}`);
+	}
+});
+
+test("lens node with empty or null figures shows a missing-figures note instead of 0 € (L2)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l2-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+		const taskPath = path.join(tmpApi, `v1/budget/${ars}/plans/${planYear}/lenses/task.json`);
+		const taskData = JSON.parse(await readFile(taskPath, "utf8"));
+		const branchUnit = taskData.nodes.find((n) => n.id === "unit-produktbudget-11201");
+		assert.ok(branchUnit, "Expected branch unit node unit-produktbudget-11201 in fixture");
+		branchUnit.figures = [];
+
+		const partialGroup = taskData.nodes.find((n) => n.id === "group-1-2");
+		assert.ok(partialGroup, "Expected branch node group-1-2 in fixture");
+		const planFig = partialGroup.figures.find((f) => f.role === "plan");
+		assert.ok(planFig, "Expected plan figure on group-1-2");
+		planFig.income = null;
+		await writeFile(taskPath, JSON.stringify(taskData, null, 2), "utf8");
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with missing lens figures failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, zeroText, noteText] of [
+			["de", "/2026/aufgabe/unit-produktbudget-11201/", `0${NBSP}€`, de.unitView.noResultPlanNote],
+			["en", "/en/2026/task/unit-produktbudget-11201/", "€0", en.unitView.noResultPlanNote],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			assert.ok(html.includes(noteText), `${locale} lens page with figures:[] must show missing-figures note`);
+			assert.doesNotMatch(
+				html,
+				/<dl\b[^>]*class="fig-strip/,
+				`${locale} lens page with figures:[] must not render a 0 € figures strip`,
+			);
+			const heroMatch = html.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i);
+			assert.ok(heroMatch, `${locale} lens page missing hero section`);
+			assert.equal(
+				heroMatch[1].includes(zeroText),
+				false,
+				`${locale} lens page with figures:[] must not print "${zeroText}" in hero`,
+			);
+		}
+
+		const dePartialHtml = await readFile(routeToDistFile("/2026/aufgabe/group-1-2/", tmpOut), "utf8");
+		const figStripMatch = dePartialHtml.match(/<dl\b[^>]*class="fig-strip[^"]*"[^>]*>([\s\S]*?)<\/dl>/i);
+		assert.ok(figStripMatch, "Partial-null group should still render its figures strip");
+		const firstCard = figStripMatch[1].match(/<div\b[^>]*class="fig-card[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+		assert.ok(firstCard, "Expected income fig-card");
+		assert.equal(
+			firstCard[1].includes(`0${NBSP}€`),
+			false,
+			"Lens node with income:null must not render 0 € for income",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
