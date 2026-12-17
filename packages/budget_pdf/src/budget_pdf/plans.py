@@ -156,7 +156,9 @@ class Table:
     `unit` is the most specific unit the page names (`Unit("", None, None, "")`
     for an overall plan); `parents` are the ones named above it, from the
     general down. `extra` holds the items listed below a total row, which are
-    no breakdown of it.
+    no breakdown of it. `notes` says what the reader placed from the page's
+    own evidence where the page misprints it (a row number), without making
+    the table incomplete.
     """
 
     statement: str
@@ -168,6 +170,7 @@ class Table:
     pages: list[int] = field(default_factory=list)
     extra: list[Item] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
     last: Row | Item | None = None
     row: Row | None = None
     supplement: int | None = None
@@ -527,6 +530,19 @@ def _unknown_words(words: list[str]) -> list[str]:
     return [word for word in words if UNKNOWN in word]
 
 
+def _fills_gap(number: int, previous: int, table: Table, below: list[Parsed]) -> bool:
+    """Whether a row printed with the number of the row above it is the row that is missing.
+
+    Row numbers rise by one down a page. A row printed as `n` right after
+    row `n`, with no row `n + 1` read and row `n + 2` the next one below it on
+    the same page, can only be row `n + 1`: every other reading leaves a gap
+    the form does not have. The plans 2021 and 2023 print row 39 of the
+    general finance product's financial plan as 38.
+    """
+    following = next((p.row for p in below if p.row is not None), None)
+    return number == previous and number + 1 not in table.rows and following == number + 2
+
+
 def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None:
     """Read the rows below the column-number line into the table.
 
@@ -535,7 +551,9 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
     amounts, continues the row or item above (its label or its account
     groups), also across a page break. A line with amounts but neither
     number is a memo line ("Nachrichtlich") or a page footer; it is not
-    read, and ends the label above it.
+    read, and ends the label above it. A row printed with the number of the
+    row above it is read as the missing row below it when the page leaves no
+    other reading (`_fills_gap`), and noted in `Table.notes`.
     """
     current = table.last
     last_y = None
@@ -546,13 +564,21 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
         if table.supplement is None
         else [c for c in layout.amounts if c.part in ("previous", "new")]
     )
-    for line in lines:
-        parsed = parse(line, layout)
+    parsed_lines = [parse(line, layout) for line in lines]
+    for index, (line, parsed) in enumerate(zip(lines, parsed_lines, strict=True)):
+        has_amounts = bool(parsed.amounts or parsed.unknown_amounts)
+        if (
+            parsed.row is not None
+            and has_amounts
+            and _fills_gap(parsed.row, previous, table, parsed_lines[index + 1 :])
+        ):
+            table.notes.append(f"page {page.number}: row {previous + 1} printed as {parsed.row}")
+            parsed.row = previous + 1
         if parsed.row is not None and parsed.row <= previous:
             # Row numbers rise down a page; a smaller one is part of a label,
             # unless the line carries amounts: then the source misnumbered the
             # row, and what follows it belongs to no row this reader knows.
-            if parsed.amounts or parsed.unknown_amounts:
+            if has_amounts:
                 table.problems.append(
                     f"page {page.number}: row number {parsed.row} again after {previous}"
                 )

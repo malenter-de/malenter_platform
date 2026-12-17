@@ -307,8 +307,12 @@ def format_check_notes(
     *,
     extra_notes: Sequence[str] = (),
 ) -> str | None:
-    """Format table problems, missing items and total differences into one note string."""
-    parts: list[str] = list(table.problems)
+    """Format table problems, placed rows, missing items and total differences into one note string.
+
+    The reader's notes (rows it placed where the page misprints the number)
+    are no problems: they explain an amount, and leave the status as it is.
+    """
+    parts: list[str] = [*table.problems, *table.notes]
     parts.extend(extra_notes)
     parts.extend(verdict.missing)
     parts.extend(

@@ -212,6 +212,51 @@ def test_a_row_number_printed_twice_is_reported(sheet, table_rows) -> None:
     assert check(table).status == "incomplete"
 
 
+def financing_rows(rows: dict[int, list[int]]) -> dict[int, list[int]]:
+    """Add the financing rows 37 to 43 below row 36, with a row 43 that holds."""
+    financing = {n: [1_000 * n + 3 * c for c in range(7)] for n in range(37, 43)}
+    financing[43] = [
+        sum(financing[n][c] for n in (37, 38, 39)) - sum(financing[n][c] for n in (40, 41, 42))
+        for c in range(7)
+    ]
+    return {**rows, **financing}
+
+
+def test_a_row_numbered_like_the_one_above_it_fills_the_gap_below(sheet, table_rows) -> None:
+    rows = financing_rows(table_rows("financial"))
+    plan = sheet("financial")
+    for number, values in rows.items():
+        printed = 38 if number == 39 else number
+        plan.row(printed, f"Zeile {number}", list(values))
+        if number == 39:
+            plan.item("6937000", "Kassenkredite", list(values))
+    [table] = read_tables([plan.page(305)]).tables
+
+    assert table.problems == []
+    assert table.notes == ["page 305: row 39 printed as 38"]
+    assert table.rows[39].label == "Zeile 39"
+    assert [item.number for item in table.rows[39].items] == ["6937000"]
+    assert table.rows[38].items == []
+    assert check(table).status == "exact"
+
+
+def test_a_repeated_row_number_with_no_row_below_it_on_the_page_is_reported(
+    sheet, table_rows
+) -> None:
+    rows = financing_rows(table_rows("financial"))
+    plan = sheet("financial")
+    for number, values in rows.items():
+        if number == 40:
+            first = plan.page(304)
+        plan.row(38 if number == 39 else number, f"Zeile {number}", list(values))
+    second = plan.page(305)
+    [table] = read_tables([first, second]).tables
+
+    assert table.problems == ["page 304: row number 38 again after 38"]
+    assert table.notes == []
+    assert check(table).status == "incomplete"
+
+
 def test_a_page_footer_is_no_row(sheet, table_rows) -> None:
     plan = sheet("result").rows(table_rows("result"))
     page_counter = plan.amounts([None, None, 93], 0) + plan.amounts([None, None, 621], 0)

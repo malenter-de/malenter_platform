@@ -1,7 +1,8 @@
 """A document's plans as three CSV files: tables, amounts, and outlined pages.
 
 `<stem>.tables.csv` has one line per table: what it is, where it stands,
-what the check found. `<stem>.amounts.csv` has one line per amount, in long
+what the check found, and what the reader placed where the page misprints
+it (`notes`). `<stem>.amounts.csv` has one line per amount, in long
 form, joined to its table by `table`: a row's amount has an empty `item`,
 an item's amount names the item and the row it is listed under.
 `<stem>.outlined.csv` has one line per outlined page whose text is drawn as
@@ -35,6 +36,7 @@ TABLE_FIELDS = [
     "problems",
     "supplement",
     "overall",
+    "notes",
 ]
 AMOUNT_FIELDS = [
     "table",
@@ -77,6 +79,7 @@ def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[
         "problems": "; ".join(table.problems + verdict.missing),
         "supplement": "" if table.supplement is None else table.supplement,
         "overall": "yes" if table.overall else "no",
+        "notes": "; ".join(table.notes),
     }
 
 
