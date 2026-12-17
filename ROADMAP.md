@@ -83,7 +83,7 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 | The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav` | `hh-web-actual` | `hh-web-ux2` |
 | The reader, `packages/budget_pdf/` | | `hh-supplement-reader` | `hh-supplement-outlines`; then the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader") |
 | Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api` | `hh-release-files`, `hh-finance-api` | the open low findings of this lane's reviews, as one package |
-| Database, `packages/malenter/` | `hh-harden-core` | | residents per year (data strand, step 7), once the dataset is in the catalogue |
+| Database, `packages/malenter/` and `packages/population/` | `hh-harden-core` | `hh-residents-db` | `hh-residents-api`, which belongs to the lane of answers and release |
 | Deploy, `.github/` and `scripts/` | | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run, so it is merged, tried and followed by the frozen answers as static files after the presentation of 2026-12-17 |
 
 Live is what was merged up to `hh-web-nav`, with the data release
@@ -118,6 +118,8 @@ wording and tests.
 | `hh-supplement-reader` | `budget_pdf` reads a supplementary budget's two forms and names pages drawn as outlines | | default | The three archived files give checked tables; the five yearly plans read as before |
 | `hh-supplement-outlines` | The pages a supplementary budget draws as outlines, read from the shapes themselves with no text recognition and no new dependency | `hh-supplement-reader` | default | The partial result plans of the 2026 supplementary budget are read and pass the form's arithmetic |
 | `hh-finance-api` | `Node.financial` and `Node.financial_kinds`: a node's financial plan, where investments and borrowing stand | the contract | default | Every node of the real release says what is paid for investments, and the general finance product what is borrowed |
+| `hh-residents-db` | `core.population` and `published.haushalt_population`, a reader for the statistical office's quarterly workbook, a loader, the roles' rights | the dataset `OPENDATA_SH/BEVOELKERUNG_GEMEINDEN` | deep | The eight official figures of 2018 to 2025 are rows of the database, each with its file and its census |
+| `hh-residents-api` | A budget release copies its municipality's residents; `FiscalYear.residents` in the answers; `population.csv` in the release folder | `hh-residents-db`, `hh-finance-api`, `hh-release-files` | default | Every fiscal year from 2019 to 2026 names its denominator and where it is from |
 | `hh-release-files` | `amounts.parquet` and `datapackage.json` in every release folder | `hh-harden-pipeline` | default | A release folder holds every file its specification names |
 | `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
