@@ -117,6 +117,19 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         )
     ]
 
+    held_back_entries = (
+        HeldBackTable(
+            unit_slug="produktgruppe-111",
+            level="Produktgruppe",
+            key="111",
+            statement="financial",
+            part=1,
+            reason="check failed (row 36 off)",
+            plan_year=2026,
+            unit_name="Verwaltung",
+        ),
+    )
+
     release_dir = write_release_files(
         tmp_path,
         label="2026-12-17.1",
@@ -129,6 +142,7 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         units_rows=units_rows,
         documents_rows=documents_rows,
         project_name="Open Budget Test",
+        held_back=held_back_entries,
     )
 
     assert release_dir == tmp_path / "haushalt" / "2026-12-17.1"
@@ -204,6 +218,20 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
     assert manifest["licence"] == "CC-BY-4.0"
     assert manifest["area"] == {"ars": "999990000000", "name": "Musterstadt"}
     assert manifest["note"] == "Initial release"
+    assert manifest["held_back"] == [
+        {
+            "plan_year": 2026,
+            "unit": {
+                "slug": "produktgruppe-111",
+                "level": "Produktgruppe",
+                "key": "111",
+                "name": "Verwaltung",
+            },
+            "statement": "financial",
+            "part": 1,
+            "reason": "check failed (row 36 off)",
+        }
+    ]
     manifest_files = {entry["path"]: entry for entry in manifest["files"]}
     assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
     for filename, entry in manifest_files.items():
@@ -614,7 +642,23 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
         "published.haushalt_amount",
     ]
     assert res.out_dir == tmp_path / "haushalt" / "2026-12-17.2"
-    assert (res.out_dir / "manifest.json").is_file()
+    manifest_path = res.out_dir / "manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["held_back"] == [
+        {
+            "plan_year": 2026,
+            "unit": {
+                "slug": "produktgruppe-111",
+                "level": "Produktgruppe",
+                "key": "111",
+                "name": "Steuerung",
+            },
+            "statement": "financial",
+            "part": 1,
+            "reason": "check failed (row 36 off)",
+        }
+    ]
     assert res.plans[0].tables_released == 2
     assert len(res.plans[0].held_back_tables) == 1
     assert res.plans[0].plan_year_totals == ResultTotals(income=500, expenses=400, result=100)
@@ -1646,3 +1690,20 @@ def test_format_release_summary_separates_blocking_and_other_year_differences() 
     assert "other-year structure differences (1 unit(s), not blocking):" in sec_2026
     assert "budgetgruppe-20" in sec_2026
     assert "[result 2024]" in sec_2026
+
+
+def test_write_release_files_defaults_manifest_held_back_to_empty_list(tmp_path: Path) -> None:
+    release_dir = write_release_files(
+        tmp_path,
+        label="2026-12-17.9",
+        released_at=datetime(2026, 12, 17, 14, 0, 0, tzinfo=UTC),
+        licence="CC-BY-4.0",
+        ars="999990000000",
+        area_name="Musterstadt",
+        note=None,
+        amounts_rows=[],
+        units_rows=[],
+        documents_rows=[],
+    )
+    manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["held_back"] == []

@@ -631,6 +631,29 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["release"] == "2026-12-17.1"
     assert manifest["licence"] == "CC-BY-4.0"
+    assert len(manifest["held_back"]) == 4
+    manifest_held_by_key = {
+        (entry["plan_year"], entry["unit"]["slug"], entry["statement"], entry["part"]): entry
+        for entry in manifest["held_back"]
+    }
+    assert manifest_held_by_key[(2026, "produktgruppe-111", "financial", 1)] == {
+        "plan_year": 2026,
+        "unit": {
+            "slug": "produktgruppe-111",
+            "level": "Produktgruppe",
+            "key": "111",
+            "name": "Steuerung",
+        },
+        "statement": "financial",
+        "part": 1,
+        "reason": "Reviewed: source page has misprinted heading",
+    }
+    assert "failed" in manifest_held_by_key[(2026, "produkt-71100", "result", 1)]["reason"]
+    assert (
+        "incomplete"
+        in manifest_held_by_key[(2026, "produktbudget-880101", "financial", 1)]["reason"]
+    )
+    assert "failed" in manifest_held_by_key[(2026, "produktbudget-990101", "result", 1)]["reason"]
     manifest_files = {entry["path"]: entry for entry in manifest["files"]}
     assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
     for filename, entry in manifest_files.items():
