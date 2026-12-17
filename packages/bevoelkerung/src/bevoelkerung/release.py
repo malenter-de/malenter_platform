@@ -10,7 +10,7 @@ folder ``<out>/bevoelkerung/<label>/``. Knows no municipality.
 from __future__ import annotations
 
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -85,23 +85,6 @@ class SourceInfo:
             "address": self.address,
             "licence": self.licence,
         }
-
-    @classmethod
-    def from_dict(cls, raw: Mapping[str, Any]) -> SourceInfo:
-        """Parse and validate a ``Source`` mapping."""
-        fields: dict[str, str] = {}
-        for key in ("title", "publisher", "address", "licence"):
-            value = raw.get(key)
-            if not isinstance(value, str) or not value.strip():
-                msg = f"source.{key} must be a non-empty string"
-                raise ValueError(msg)
-            fields[key] = value.strip()
-        return cls(
-            title=fields["title"],
-            publisher=fields["publisher"],
-            address=fields["address"],
-            licence=fields["licence"],
-        )
 
 
 @dataclass(frozen=True)
