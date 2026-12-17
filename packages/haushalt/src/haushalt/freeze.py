@@ -35,6 +35,7 @@ from haushalt.answers import (
 from malenter import config, db
 from malenter.freeze import (
     JSON_SCHEMA_2020_12,
+    YAML_ERROR,
     ContractValidationError,
     ContractValidator,
     resolve_default_spec,
@@ -218,6 +219,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         psycopg.Error,
         OSError,
         ValueError,
+        YAML_ERROR,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

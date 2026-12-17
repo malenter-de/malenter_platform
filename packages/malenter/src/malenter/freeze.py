@@ -21,6 +21,7 @@ import yaml
 from jsonschema.protocols import Validator
 
 JSON_SCHEMA_2020_12 = "https://json-schema.org/draft/2020-12/schema"
+YAML_ERROR: type[Exception] = yaml.YAMLError
 
 
 class ProblemError(LookupError):
@@ -327,17 +328,14 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
 
     Raises:
         FileNotFoundError: If ``spec_path`` does not exist.
-        ValueError: If the YAML cannot be parsed or lacks required OpenAPI fields.
+        yaml.YAMLError: If the YAML document cannot be parsed.
+        ValueError: If the contract structure is missing required OpenAPI fields.
     """
     if not spec_path.is_file():
         msg = f"OpenAPI contract file not found: {spec_path}"
         raise FileNotFoundError(msg)
 
-    try:
-        raw = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        msg = f"{spec_path}: failed to parse YAML: {exc}"
-        raise ValueError(msg) from exc
+    raw = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
 
     if not isinstance(raw, dict):
         msg = f"{spec_path}: expected a YAML mapping at top level"

@@ -47,7 +47,7 @@ from bevoelkerung.release import (
     release,
 )
 from malenter import config, db
-from malenter.freeze import ContractValidationError, ProblemError
+from malenter.freeze import YAML_ERROR, ContractValidationError, ProblemError
 from malenter.release import ReleaseError, validate_released_by
 
 
@@ -270,6 +270,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         psycopg.Error,
         OSError,
         ValueError,
+        YAML_ERROR,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
