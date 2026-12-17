@@ -9,7 +9,7 @@ import pytest
 
 from budget_pdf.__main__ import main
 from budget_pdf.checks import check
-from budget_pdf.export import write
+from budget_pdf.export import amount_lines, write
 from budget_pdf.plans import OVERALL_UNIT, read_tables
 from budget_pdf.text import Line, Page, Word
 
@@ -155,6 +155,12 @@ def test_accounts_financial_checks_subrows_and_omitted_zero_rows(
     assert 8 not in table.rows[48].amounts
     assert table.problems == []
     assert check(table).status == "exact"
+
+    # Sub-rows 35a..35c are emitted in amount_lines right after row 35.
+    emitted_rows = [line["row"] for line in amount_lines(1, table)]
+    unique_order = list(dict.fromkeys(emitted_rows))
+    idx_35 = unique_order.index(35)
+    assert unique_order[idx_35 + 1 : idx_35 + 4] == ["35a", "35b", "35c"]
 
 
 def test_accounts_one_cent_off_in_total_or_comparison_fails(accounts_sheet, accounts_rows) -> None:

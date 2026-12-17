@@ -9,7 +9,7 @@ import pytest
 
 from budget_pdf.export import amount_lines
 from budget_pdf.forms import RULES, totals
-from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
+from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.load import (
     LoadError,
     assign_slugs,
@@ -611,3 +611,80 @@ def test_map_reading_maps_annual_accounts_checks_cents_and_rounds_to_eur() -> No
         r13_carry.amount_eur,
         r13_carry.amount_cents,
     ) == ("carryover", 2025, 11, 1050)
+
+
+def test_map_reading_emits_financial_subrows_35a_to_35c() -> None:
+    """Financial accounts sub-rows 35a-35c are mapped right after row 35 with exact cents."""
+    cols = [
+        Column(4, "result", 2024, 266.0),
+        Column(5, "plan", 2025, 326.0),
+        Column(6, "result", 2025, 386.0),
+        Column(8, "carryover", 2026, 506.0),
+    ]
+    rows: dict[int, Row] = {}
+    for n in (1, 9, 10, 16, 17, 18, 26, 27, 34, 35, 36):
+        val = 10_000 if n in (1, 9, 17) else (0 if n in (10, 16, 18, 26, 27, 34, 35) else 7_000)
+        rows[n] = Row(
+            n,
+            88,
+            words=[f"Row {n}"],
+            amounts={4: val, 5: val, 6: val, 8: 0},
+            comparison=0,
+        )
+    subrows = {
+        "35a": SubRow(
+            "35a",
+            88,
+            words=["Einzahlungen", "fremde", "Mittel"],
+            amounts={4: 2_000, 5: 2_000, 6: 2_000, 8: 0},
+            operator="+",
+            comparison=0,
+        ),
+        "35b": SubRow(
+            "35b",
+            88,
+            words=["Auszahlungen", "fremde", "Mittel"],
+            amounts={4: -5_000, 5: -5_000, 6: -5_000, 8: 0},
+            operator="-",
+            comparison=0,
+        ),
+        "35c": SubRow(
+            "35c",
+            88,
+            words=["Saldo", "fremde", "Mittel"],
+            amounts={4: -3_000, 5: -3_000, 6: -3_000, 8: 0},
+            operator="=",
+            comparison=0,
+        ),
+    }
+    table = Table(
+        statement="financial",
+        year=2025,
+        unit=Unit("", None, None, ""),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        subrows=subrows,
+        pages=[88],
+        overall=True,
+        accounts=True,
+        cents=True,
+        comparison_column=7,
+    )
+
+    mapped = map_reading(Reading(tables=[table], pages=90))
+    [mapped_table] = mapped.tables
+    assert mapped_table.check_status == "exact"
+
+    sub_lines = [line for line in mapped_table.lines if line.item_no in ("35a", "35b", "35c")]
+    assert [(line.row_no, line.item_no, line.breakdown, line.is_total) for line in sub_lines] == [
+        (35, "35a", False, False),
+        (35, "35b", False, False),
+        (35, "35c", False, True),
+    ]
+    pos_35 = next(
+        line.position for line in mapped_table.lines if line.row_no == 35 and line.item_no is None
+    )
+    assert [line.position for line in sub_lines] == [pos_35 + 1, pos_35 + 2, pos_35 + 3]
+    actual_35c = next(a for a in sub_lines[2].amounts if a.column_no == 6)
+    assert (actual_35c.amount_eur, actual_35c.amount_cents) == (-30, -3_000)
