@@ -1546,3 +1546,103 @@ def test_release_requires_explicit_released_by_and_never_reads_os_user(
     dummy_conn: Any = object()
     with pytest.raises(ReleaseError, match="released_by"):
         release_mod.release(dummy_conn, instance, released_by="  ")
+
+
+def test_format_release_summary_separates_blocking_and_other_year_differences() -> None:
+    """Other-year structure differences appear under their own heading with unit count, apart from blockers."""
+    root_unit = PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt")
+    dept_a = PlanUnit("budgetgruppe-10", "Budgetgruppe", "10", None, "Amt 10")
+    dept_b = PlanUnit("budgetgruppe-20", "Budgetgruppe", "20", None, "Amt 20")
+
+    def col_err(kind: str, year: int, *, printed_inc: int, leaves_inc: int) -> ColumnMismatch:
+        return ColumnMismatch(
+            column=ColumnKey(kind=kind, fiscal_year=year),
+            printed=ResultTotals(printed_inc, 100, printed_inc - 100),
+            computed=ResultTotals(leaves_inc, 100, leaves_inc - 100),
+            tolerance=0,
+            leaf_count=2,
+        )
+
+    result = ReleaseResult(
+        released=True,
+        release_id=4,
+        label="2026-12-17.1",
+        released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+        released_by="tester",
+        licence="CC-BY-4.0",
+        note=None,
+        out_dir=Path("/tmp/out/haushalt/2026-12-17.1"),
+        plans=(
+            PlanReleaseSummary(
+                plan_year=2025,
+                load_id=1,
+                document_sha256="a" * 64,
+                released=False,
+                units=3,
+                tables_released=0,
+                held_back_tables=(),
+                structure_mismatches=(
+                    UnitMismatch(
+                        unit=root_unit,
+                        mismatches=(
+                            col_err("result", 2023, printed_inc=500, leaves_inc=480),
+                            col_err("plan", 2025, printed_inc=1000, leaves_inc=950),
+                        ),
+                    ),
+                    UnitMismatch(
+                        unit=dept_a,
+                        mismatches=(col_err("plan", 2024, printed_inc=300, leaves_inc=290),),
+                    ),
+                ),
+                totals={ColumnKey("plan", 2025): ResultTotals(950, 900, 50)},
+                plan_year_totals=ResultTotals(950, 900, 50),
+                rejection_reason="structure check failed",
+            ),
+            PlanReleaseSummary(
+                plan_year=2026,
+                load_id=2,
+                document_sha256="b" * 64,
+                released=True,
+                units=2,
+                tables_released=2,
+                held_back_tables=(),
+                structure_mismatches=(
+                    UnitMismatch(
+                        unit=dept_b,
+                        mismatches=(col_err("result", 2024, printed_inc=400, leaves_inc=395),),
+                    ),
+                ),
+                totals={ColumnKey("plan", 2026): ResultTotals(2000, 1800, 200)},
+                plan_year_totals=ResultTotals(2000, 1800, 200),
+            ),
+        ),
+    )
+
+    text = format_release_summary(result)
+    plan_2025_idx = text.index("plan 2025 [not released")
+    plan_2026_idx = text.index("plan 2026 [released]")
+    sec_2025 = text[plan_2025_idx:plan_2026_idx]
+    sec_2026 = text[plan_2026_idx:]
+
+    # Plan 2025 has a blocking heading (1 unit) and a separate other-years heading (2 units).
+    assert "blocking structure mismatches (1 unit(s)):" in sec_2025
+    assert "other-year structure differences (2 unit(s), not blocking):" in sec_2025
+    block_pos = sec_2025.index("blocking structure mismatches (1 unit(s)):")
+    other_pos = sec_2025.index("other-year structure differences (2 unit(s), not blocking):")
+    blocking_part = sec_2025[block_pos:other_pos]
+    other_part = sec_2025[other_pos:]
+
+    assert "[plan 2025]" in blocking_part
+    assert "[result 2023]" not in blocking_part
+    assert "budgetgruppe-10" not in blocking_part
+
+    assert "[result 2023]" in other_part
+    assert "[plan 2024]" in other_part
+    assert "budgetgruppe-10" in other_part
+    assert "[plan 2025]" not in other_part
+
+    # Plan 2026 is released (no blocking heading) and lists its 1 other-year unit under its heading.
+    assert "blocking structure mismatches" not in sec_2026
+    assert "other-year structure differences (1 unit(s), not blocking):" in sec_2026
+    assert "budgetgruppe-20" in sec_2026
+    assert "[result 2024]" in sec_2026
