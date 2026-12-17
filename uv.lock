@@ -188,11 +188,17 @@ name = "bevoelkerung"
 version = "0.1.0"
 source = { editable = "packages/bevoelkerung" }
 dependencies = [
+    { name = "malenter-platform" },
     { name = "openpyxl" },
+    { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "openpyxl", specifier = ">=3.1.5" }]
+requires-dist = [
+    { name = "malenter-platform", editable = "packages/malenter" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+]
 
 [[package]]
 name = "budget-pdf"

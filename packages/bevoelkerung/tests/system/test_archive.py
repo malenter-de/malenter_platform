@@ -6,13 +6,19 @@ the environment variable is unset.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from bevoelkerung.reader import read_workbook
+from malenter import db
 
+REPO_ROOT = Path(__file__).resolve().parents[4]
+MALENTE_INSTANCE_DIR = REPO_ROOT / "instances" / "malente"
 EXPECTED_TARGET_AGS = "01055028"
 EXPECTED_ARCHIVE_FIGURES: dict[date, tuple[int, str]] = {
     date(2018, 12, 31): (10773, "Zensus 2011"),
@@ -46,3 +52,57 @@ def test_archive_workbooks_parse_all_eight_years_and_match_expected_figures(
         observed[wb.reference_date] = (matches[0].total, wb.basis)
 
     assert observed == EXPECTED_ARCHIVE_FIGURES
+
+
+@pytest.mark.system
+@pytest.mark.timeout(60)
+def test_archive_loads_all_eight_years_into_database(
+    population_archive: Path,
+    database_url: str,
+    cli_database_env: dict[str, str],
+) -> None:
+    """Requirement 7: load all eight archived files into PostgreSQL and verify dates, counts and censuses."""
+    db.upgrade(database_url, "head")
+    xlsx_files = sorted(population_archive.glob("*-12-31/*.xlsx"))
+    assert len(xlsx_files) == 8
+
+    cmd = [
+        sys.executable,
+        "-m",
+        "bevoelkerung",
+        "load",
+        "--instance",
+        str(MALENTE_INSTANCE_DIR),
+        "--source",
+        "population",
+        "--fetched-at",
+        "2026-12-17",
+        *(str(p) for p in xlsx_files),
+    ]
+    first = subprocess.run(cmd, env=cli_database_env, capture_output=True, text=True, check=False)
+    assert first.returncode == 0, first.stderr
+    assert len(first.stdout.strip().splitlines()) == 8
+
+    with psycopg.connect(database_url) as conn:
+        rows = conn.execute(
+            """
+            SELECT p.reference_date, p.residents, p.male, p.female, p.basis, d.kind, d.official_url
+            FROM bevoelkerung.population p
+            JOIN core.document d ON d.id = p.document_id
+            ORDER BY p.reference_date
+            """
+        ).fetchall()
+
+    assert len(rows) == 8
+    observed: dict[date, tuple[int, str]] = {}
+    for ref_date, residents, male, female, basis, kind, official_url in rows:
+        assert male + female == residents
+        assert kind == "population"
+        assert official_url.startswith("https://")
+        observed[ref_date] = (residents, basis)
+    assert observed == EXPECTED_ARCHIVE_FIGURES
+
+    # Second load of the same eight files changes nothing.
+    second = subprocess.run(cmd, env=cli_database_env, capture_output=True, text=True, check=False)
+    assert second.returncode == 0, second.stderr
+    assert all(": unchanged " in line for line in second.stdout.strip().splitlines())

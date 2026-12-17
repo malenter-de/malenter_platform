@@ -150,3 +150,38 @@ def write_population_workbook(
 def build_workbook() -> Any:
     """Return the synthetic population workbook builder helper."""
     return write_population_workbook
+
+
+@pytest.fixture
+def musterstadt_dir(tmp_path: Path) -> Path:
+    """Create a synthetic test instance directory with ``instance.toml`` and ``sources/population.toml``."""
+    inst = tmp_path / "musterstadt"
+    sources = inst / "sources"
+    sources.mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        """
+[area]
+ars = "990550028028"
+name = "Musterstadt"
+level = "municipality"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    (sources / "population.toml").write_text(
+        """
+id = "musterland_population"
+title = "Bevölkerung der Gemeinden im Musterland"
+publisher = "Statistisches Landesamt Musterland"
+address = "https://opendata.example.invalid"
+licence = "DL-DE-BY-2.0"
+
+[files]
+"2021-12-31" = "https://stats.example.invalid/pop_2021.xlsx"
+"2022-12-31" = "https://stats.example.invalid/pop_2022.xlsx"
+"2025-12-31" = "https://stats.example.invalid/pop_2025.xlsx"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    return inst
