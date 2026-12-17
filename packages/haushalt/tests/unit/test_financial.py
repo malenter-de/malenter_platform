@@ -869,6 +869,18 @@ def test_financial_identity_helper_rejects_discrepancy_beyond_rounding() -> None
         _assert_financial_kinds_identity(nodes, rel, 2026)
 
 
+def test_financial_identity_helper_checks_financing_total_row_43() -> None:
+    """L2: flipping the sign of a financing kind (rows 37..42) must fail against printed row 43."""
+    rel = _build_financial_release()
+    ars = rel.release.ars
+    nodes = get_lens(rel, ars, 2026, "task")["nodes"]
+    fin_node = next(n for n in nodes if n["id"] == "produktbudget-61100")
+    row38 = next(k for k in fin_node["financial_kinds"] if k["row"] == 38)
+    row38["sign"] = -1
+    with pytest.raises(AssertionError, match="row 43"):
+        _assert_financial_kinds_identity(nodes, rel, 2026)
+
+
 def test_attach_kinds_financial_is_pure_and_does_not_mutate_input_nodes() -> None:
     nodes: list[dict[str, Any]] = [
         {
