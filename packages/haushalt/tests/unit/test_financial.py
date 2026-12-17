@@ -1561,3 +1561,103 @@ def test_task_lens_handles_financial_child_under_result_leaf_and_unmatched_area(
     # finanz-41101 and finanz-999 both reach root).
     assert task_by_id["root"]["financial"] == dept_by_id["root"]["financial"]
     assert task_by_id["root"]["financial_kinds"] == dept_by_id["root"]["financial_kinds"]
+
+
+def test_result_and_financial_share_shifted_column_ordering(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """L3: result and financial plans must follow the same printed-column ordering on shifted layouts."""
+    ars = "999990000000"
+    sha = "a" * 64
+    units = (
+        UnitRow(2026, "produktbudget-11110", "Produktbudget", "11110", "1.1.1.10", "Amt A", None),
+        UnitRow(2026, "produktbudget-11120", "Produktbudget", "11120", "1.1.1.20", "Amt B", None),
+    )
+
+    def _rows_for(
+        slug: str,
+        cols: tuple[tuple[int, str, int], ...],
+    ) -> list[AmountRow]:
+        out: list[AmountRow] = []
+        for col_no, kind, fy in cols:
+            for pos, (row_no, is_total, val) in enumerate(
+                ((1, False, 100), (10, True, 100), (11, False, 60), (18, True, 60), (26, True, 40)),
+                start=1,
+            ):
+                out.append(
+                    _make_amount(
+                        unit_slug=slug,
+                        statement="result",
+                        position=pos,
+                        row_no=row_no,
+                        is_total=is_total,
+                        label=f"Ergebnis {row_no}",
+                        column_no=col_no,
+                        kind=kind,
+                        fiscal_year=fy,
+                        amount_eur=val,
+                    )
+                )
+            for pos, (row_no, is_total, val) in enumerate(
+                ((1, False, 100), (9, True, 100), (17, True, 100), (36, True, 100)),
+                start=1,
+            ):
+                out.append(
+                    _make_amount(
+                        unit_slug=slug,
+                        statement="financial",
+                        position=pos,
+                        row_no=row_no,
+                        is_total=is_total,
+                        label=f"Finanz {row_no}",
+                        column_no=col_no,
+                        kind=kind,
+                        fiscal_year=fy,
+                        amount_eur=val,
+                    )
+                )
+        return out
+
+    # Unit A omits 2025 so 2026 sits at col 5; Unit B prints 2024 (4), 2025 (5), 2026 (6).
+    amounts = (
+        *_rows_for("produktbudget-11110", ((4, "result", 2024), (5, "plan", 2026))),
+        *_rows_for(
+            "produktbudget-11120",
+            ((4, "result", 2024), (5, "plan", 2025), (6, "plan", 2026)),
+        ),
+    )
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-17.4",
+            released_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=4,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=4,
+                held_back=0,
+            ),
+        ),
+        units=units,
+        amounts=amounts,
+    )
+
+    tree = get_lens(rel, ars, 2026, "task")
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", tree
+    )
+    root = tree["nodes"][0]
+    expected_cols = [(2024, "actual"), (2025, "previous_plan"), (2026, "plan")]
+    assert [(f["fiscal_year"], f["role"]) for f in root["financial"]] == expected_cols
+    assert [(f["fiscal_year"], f["role"]) for f in root["figures"]] == expected_cols
