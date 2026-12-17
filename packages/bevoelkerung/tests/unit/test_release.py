@@ -326,6 +326,9 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
                 ]
             return self
 
+        def executemany(self, _query: str, _params: Any) -> None:
+            return None
+
         def fetchone(self) -> Any:
             return self._one
 
@@ -525,3 +528,93 @@ def test_population_release_and_freeze_recipes_preserve_quoted_arguments(tmp_pat
         "--out",
         "/tmp/out dir/api",
     ]
+
+
+def test_release_reads_loaded_population_rows_only_once(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """``release()`` must read ``bevoelkerung.population`` once so concurrent loads cannot slip past checks (L6)."""
+    instance = load_instance(musterstadt_dir)
+    loaded_db_rows = [
+        (
+            r[0],
+            r[1],
+            r[2],
+            r[3],
+            r[4],
+            r[5],
+            r[6],
+            r[7],
+            r[8],
+            "musterland_population",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            SAMPLE_SOURCE.address,
+            SAMPLE_SOURCE.licence,
+        )
+        for r in SAMPLE_ROWS
+    ]
+
+    class _SingleReadCur:
+        def __init__(self) -> None:
+            self.population_reads = 0
+            self.inserted_rows: list[tuple[Any, ...]] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _SingleReadCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _SingleReadCur:
+            q = " ".join(query.split())
+            if "FROM bevoelkerung.population" in q:
+                self.population_reads += 1
+                self._all = list(loaded_db_rows)
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [row[1:] for row in self.inserted_rows]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "INSERT INTO published.bevoelkerung_population" in " ".join(query.split()):
+                self.inserted_rows = list(params)
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _SingleReadConn:
+        def __init__(self) -> None:
+            self.cur = _SingleReadCur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _SingleReadCur:
+            return self.cur
+
+    conn: Any = _SingleReadConn()
+    result = release(
+        conn,
+        instance,
+        out_dir=tmp_path,
+        released_by="releaser",
+        released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+    )
+    assert conn.cur.population_reads == 1
+    assert len(conn.cur.inserted_rows) == len(SAMPLE_ROWS)
+    assert result.rows == len(SAMPLE_ROWS)
