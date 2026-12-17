@@ -1,8 +1,11 @@
 <script lang="ts">
-// Single row of a ranked budget list (concept rule 3): label (link when given an address),
-// pre-formatted short and exact amounts, pre-formatted share, and a build-time SVG bar
+// Single row of a ranked budget list (concept rule 3): optional colour mark
+// matching its ring segment, label (link when given an address), pre-formatted
+// short and exact amounts, pre-formatted share, and a build-time SVG bar
 // proportional to the numeric share. Imports no catalogue and knows no language.
 import { scaleLinear } from "d3-scale";
+
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other";
 
 interface Props {
 	label: string;
@@ -18,17 +21,25 @@ interface Props {
 	share: number;
 	/** Optional target URL; when present the label renders as a link. */
 	href?: string;
+	/** Optional chart colour slot ("1".."8" or "other") matching a ring segment. */
+	colorSlot?: ChartSlot;
+	/** Optional secondary note below the bar (e.g. share of the whole budget). */
+	subLabel?: string;
 }
 
-const { label, labelLang, amountShort, amountExact, shareLabel, share, href }: Props = $props();
+const { label, labelLang, amountShort, amountExact, shareLabel, share, href, colorSlot, subLabel }: Props = $props();
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
+const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 </script>
 
-<div class="bar-row" data-bar-row>
+<div class={`bar-row ${slotClass}`} data-bar-row data-slot={colorSlot}>
 	<div class="bar-head">
 		<div class="bar-label">
+			{#if colorSlot}
+				<span class="bar-mark" aria-hidden="true"></span>
+			{/if}
 			{#if href}
 				<a class="bar-link" {href} lang={labelLang}>{label}</a>
 			{:else}
@@ -51,20 +62,24 @@ const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 			{/if}
 		</svg>
 	</div>
+	{#if subLabel}
+		<p class="bar-sub tnum">{subLabel}</p>
+	{/if}
 </div>
 
 <style>
 .bar-row {
 	display: grid;
-	gap: 0.45rem;
-	padding-block: 0.85rem;
+	gap: 0.4rem;
+	padding-block: 0.75rem;
+	padding-inline: 0.35rem;
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
 .bar-head {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	gap: 0.35rem 1rem;
 }
@@ -72,6 +87,17 @@ const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 .bar-label {
 	min-width: 0;
 	flex: 1 1 12rem;
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.bar-mark {
+	flex: none;
+	width: 0.85rem;
+	height: 0.85rem;
+	border-radius: 3px;
+	background: var(--arbo-chart-1);
 }
 
 .bar-link {
@@ -82,6 +108,7 @@ const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 	font-weight: 560;
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
 }
 
 .bar-link:hover {
@@ -91,6 +118,7 @@ const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 .bar-name {
 	color: var(--ink);
 	font-weight: 560;
+	overflow-wrap: anywhere;
 }
 
 .bar-values {
@@ -133,5 +161,66 @@ const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
 
 .bar-fill {
 	fill: var(--arbo-chart-1);
+}
+
+.slot-1 .bar-mark {
+	background: var(--arbo-chart-1);
+}
+.slot-1 .bar-fill {
+	fill: var(--arbo-chart-1);
+}
+.slot-2 .bar-mark {
+	background: var(--arbo-chart-2);
+}
+.slot-2 .bar-fill {
+	fill: var(--arbo-chart-2);
+}
+.slot-3 .bar-mark {
+	background: var(--arbo-chart-3);
+}
+.slot-3 .bar-fill {
+	fill: var(--arbo-chart-3);
+}
+.slot-4 .bar-mark {
+	background: var(--arbo-chart-4);
+}
+.slot-4 .bar-fill {
+	fill: var(--arbo-chart-4);
+}
+.slot-5 .bar-mark {
+	background: var(--arbo-chart-5);
+}
+.slot-5 .bar-fill {
+	fill: var(--arbo-chart-5);
+}
+.slot-6 .bar-mark {
+	background: var(--arbo-chart-6);
+}
+.slot-6 .bar-fill {
+	fill: var(--arbo-chart-6);
+}
+.slot-7 .bar-mark {
+	background: var(--arbo-chart-7);
+}
+.slot-7 .bar-fill {
+	fill: var(--arbo-chart-7);
+}
+.slot-8 .bar-mark {
+	background: var(--arbo-chart-8);
+}
+.slot-8 .bar-fill {
+	fill: var(--arbo-chart-8);
+}
+.slot-other .bar-mark {
+	background: var(--arbo-chart-other);
+}
+.slot-other .bar-fill {
+	fill: var(--arbo-chart-other);
+}
+
+.bar-sub {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--muted);
 }
 </style>

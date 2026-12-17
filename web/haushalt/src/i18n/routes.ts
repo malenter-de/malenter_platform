@@ -1,7 +1,8 @@
 // Every portal page and its address in each language, plus the matching
 // legal links on malenter.de. The navigation, language switch and hreflang
-// tags read this table; files in src/pages/ must sit where it says.
+// tags read this module; files in src/pages/ must sit where it says.
 
+import type { LensId, Statement } from "../lib/api/index.ts";
 import type { Locale } from "./locales.ts";
 
 export const routes = {
@@ -12,6 +13,84 @@ export const routes = {
 } as const satisfies Record<string, Record<Locale, string>>;
 
 export type PageKey = keyof typeof routes;
+
+export const lensPathSegment = {
+	task: { de: "aufgabe", en: "task" },
+	department: { de: "amt", en: "department" },
+} as const satisfies Record<LensId, Record<Locale, string>>;
+
+export const unitPathSegment = {
+	de: "einheit",
+	en: "unit",
+} as const satisfies Record<Locale, string>;
+
+export const glossaryTermIds = [
+	"haushaltsplan",
+	"ergebnisplan",
+	"finanzplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"ansatz",
+	"ist-ergebnis",
+	"finanzplanung",
+	"teilplan",
+	"produkt",
+	"produktbereich-produktgruppe",
+	"verpflichtungsermaechtigung",
+] as const;
+
+export type GlossaryTermId = (typeof glossaryTermIds)[number];
+
+function localePrefix(locale: Locale): string {
+	return locale === "de" ? "" : "/en";
+}
+
+/** Address of a lens root or a node with children under that lens. */
+export function lensRoute(locale: Locale, planYear: number, lens: LensId, nodeId?: string): string {
+	const base = `${localePrefix(locale)}/${planYear}/${lensPathSegment[lens][locale]}/`;
+	if (!nodeId || nodeId === "root") {
+		return base;
+	}
+	return `${base}${nodeId}/`;
+}
+
+/** Alternate addresses in all locales for a lens root or node page. */
+export function lensAlternates(planYear: number, lens: LensId, nodeId?: string): Record<Locale, string> {
+	return {
+		de: lensRoute("de", planYear, lens, nodeId),
+		en: lensRoute("en", planYear, lens, nodeId),
+	};
+}
+
+/** Address of a budget unit detail page. */
+export function unitRoute(locale: Locale, planYear: number, slug: string): string {
+	return `${localePrefix(locale)}/${planYear}/${unitPathSegment[locale]}/${slug}/`;
+}
+
+/** Alternate addresses in all locales for a unit detail page. */
+export function unitAlternates(planYear: number, slug: string): Record<Locale, string> {
+	return {
+		de: unitRoute("de", planYear, slug),
+		en: unitRoute("en", planYear, slug),
+	};
+}
+
+/** Address of the build-time CSV file for one table of a unit. */
+export function tableCsvRoute(
+	locale: Locale,
+	planYear: number,
+	slug: string,
+	statement: Statement,
+	part: number,
+): string {
+	return `${localePrefix(locale)}/${planYear}/${unitPathSegment[locale]}/${slug}/${statement}-${part}.csv`;
+}
+
+/** Address of the glossary page or a specific term anchor on it. */
+export function glossaryAnchor(locale: Locale, termId: GlossaryTermId): string {
+	return `${routes.glossary[locale]}#${termId}`;
+}
 
 export const legalLinks = {
 	imprint: {

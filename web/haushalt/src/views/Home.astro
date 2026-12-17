@@ -1,21 +1,21 @@
 ---
-// Shared start page view rendered for every supported locale.
-// Reads the configured municipality's newest plan and task lens from the data
-// module, formats figures in the page's locale, and marks German strings from
-// the API with lang="de" on English pages.
-import BarRow from "../components/BarRow.svelte";
+// Shared start page view rendered for every supported locale (requirement 1).
+// Headline question, one sentence with the year's planned expenses, then large
+// and central the ring-and-list LevelExplorer of the task lens's first level,
+// followed by planned income against expenses and result, onward links, and source.
+import LevelExplorer from "../components/LevelExplorer.svelte";
+import PictureSwitchScript from "../components/PictureSwitchScript.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
+import { glossaryAnchor, lensRoute, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
-import {
-	formatEuroExact,
-	formatEuroShort,
-	formatShare,
-	formatSignedChange,
-	formatSignedChangeExact,
-} from "../lib/format.ts";
+import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
+import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
+import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -27,52 +27,32 @@ const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
-if (budget.plans.length === 0) {
-	throw new Error(`No released budget plans found for ARS ${budget.area.ars}.`);
-}
-
-// Select the newest plan year explicitly even though the API orders newest first.
-const newestPlan = budget.plans.reduce((latest, candidate) =>
-	candidate.plan_year > latest.plan_year ? candidate : latest,
-);
+const newestPlan = selectNewestPlan(budget);
 const planYear = newestPlan.plan_year;
 
-const planFigures = newestPlan.totals.find((entry) => entry.role === "plan");
+const planFigures = getPlanFigure(newestPlan.totals);
 if (!planFigures || planFigures.income === null || planFigures.expenses === null || planFigures.result === null) {
 	throw new Error(`Plan ${planYear} for ARS ${budget.area.ars} has incomplete planned totals.`);
 }
 
 const taskLens = await getLens(budget.area.ars, planYear, "task");
-const rootNode = taskLens.nodes.find((node) => node.kind === "root");
-if (!rootNode) {
-	throw new Error(`Task lens for ${budget.area.ars}/${planYear} is missing its root node.`);
-}
+const taskIndex = indexLensTree(taskLens);
+const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
+const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
+const areasTermNotes = buildTermNotes(["produktbereich-produktgruppe", "produkt", ...explorerRoleIds], locale);
+const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
+const sourceTermNotes = buildTermNotes(["teilplan"], locale);
 
 const totalExpenses = planFigures.expenses;
-
-// Direct children of the root are the product areas (plus "unassigned" when present,
-// so the ranked shares add up to 100 % of the budget).
-const rankedAreas = taskLens.nodes
-	.filter((node) => node.parent === rootNode.id)
-	.map((node) => {
-		const planned = node.figures.find((entry) => entry.role === "plan");
-		const expenses = planned?.expenses ?? 0;
-		const share = totalExpenses > 0 ? expenses / totalExpenses : 0;
-		return {
-			id: node.id,
-			kind: node.kind,
-			label: node.label,
-			expenses,
-			share,
-		};
-	})
-	.sort((a, b) => b.expenses - a.expenses || a.label.localeCompare(b.label, "de-DE"));
-
-const resultLabel =
-	planFigures.result > 0 ? t.home.resultSurplus : planFigures.result < 0 ? t.home.resultDeficit : t.home.resultBalanced;
-
 const totalExpensesShort = formatEuroShort(totalExpenses, locale);
 const totalExpensesExact = formatEuroExact(totalExpenses, locale);
+
+const maxVs = Math.max(1, Math.abs(planFigures.income), Math.abs(planFigures.expenses));
+const incomeBarPct = Math.round((Math.max(0, planFigures.income) / maxVs) * 1000) / 10;
+const expensesBarPct = Math.round((Math.max(0, planFigures.expenses) / maxVs) * 1000) / 10;
+
+const resultSentence =
+	planFigures.result > 0 ? t.home.resultSurplus : planFigures.result < 0 ? t.home.resultDeficit : t.home.resultBalanced;
 
 const description = fill(t.meta.homeDescription, {
 	portalName: t.portalName,
@@ -80,11 +60,40 @@ const description = fill(t.meta.homeDescription, {
 	totalExpenses: totalExpensesShort,
 	planYear,
 });
+
+const onwardCards = [
+	{
+		href: lensRoute(locale, planYear, "task"),
+		title: t.home.onwardTaskTitle,
+		desc: t.home.onwardTaskDesc,
+	},
+	{
+		href: lensRoute(locale, planYear, "department"),
+		title: t.home.onwardDeptTitle,
+		desc: t.home.onwardDeptDesc,
+	},
+	{
+		href: routes.data[locale],
+		title: t.home.onwardDataTitle,
+		desc: t.home.onwardDataDesc,
+	},
+	{
+		href: routes.method[locale],
+		title: t.home.onwardMethodTitle,
+		desc: t.home.onwardMethodDesc,
+	},
+	{
+		href: routes.glossary[locale],
+		title: t.home.onwardGlossaryTitle,
+		desc: t.home.onwardGlossaryDesc,
+	},
+];
 ---
 
 <Layout
 	locale={locale}
 	page="home"
+	explorePlanYear={planYear}
 	description={description}
 	municipality={budget.area.name}
 	release={budget.release}
@@ -131,47 +140,10 @@ const description = fill(t.meta.homeDescription, {
 					) : null,
 				)}
 			</p>
-		</div>
-	</section>
-
-	<section class="section rule-top" aria-labelledby="overview-heading">
-		<div class="wrap section-stack">
-			<div class="section-head">
-				<h2 id="overview-heading" class="display-md">{fill(t.home.overviewHeading, { planYear })}</h2>
-				<p class="section-explainer">{t.home.overviewExplainer}</p>
-			</div>
-
-			<dl class="summary-grid">
-				<div class="summary-card arbo-surface">
-					<dt>{fill(t.home.plannedIncome, { planYear })}</dt>
-					<dd class="summary-value tnum" title={formatEuroExact(planFigures.income, locale)}>
-						<span aria-hidden="true">{formatEuroShort(planFigures.income, locale)}</span>
-						<span class="sr-only">{formatEuroExact(planFigures.income, locale)}</span>
-					</dd>
-					<dd class="summary-exact mono" aria-hidden="true">{formatEuroExact(planFigures.income, locale)}</dd>
-				</div>
-
-				<div class="summary-card arbo-surface">
-					<dt>{fill(t.home.plannedExpenses, { planYear })}</dt>
-					<dd class="summary-value tnum" title={formatEuroExact(planFigures.expenses, locale)}>
-						<span aria-hidden="true">{formatEuroShort(planFigures.expenses, locale)}</span>
-						<span class="sr-only">{formatEuroExact(planFigures.expenses, locale)}</span>
-					</dd>
-					<dd class="summary-exact mono" aria-hidden="true">{formatEuroExact(planFigures.expenses, locale)}</dd>
-				</div>
-
-				<div class="summary-card arbo-surface">
-					<dt>{fill(t.home.plannedResult, { planYear })}</dt>
-					<dd class="summary-value tnum" title={formatSignedChangeExact(planFigures.result, locale)}>
-						<span aria-hidden="true">{formatSignedChange(planFigures.result, locale)}</span>
-						<span class="sr-only">{formatSignedChangeExact(planFigures.result, locale)}</span>
-					</dd>
-					<dd class="summary-exact">
-						<span class="mono" aria-hidden="true">{formatSignedChangeExact(planFigures.result, locale)} · </span>
-						{resultLabel}
-					</dd>
-				</div>
-			</dl>
+			<p class="term-inline">
+				{t.home.planExplainer}{" "}
+				<a href={glossaryAnchor(locale, "haushaltsplan")}>{t.ui.glossaryLink}</a>
+			</p>
 		</div>
 	</section>
 
@@ -179,41 +151,119 @@ const description = fill(t.meta.homeDescription, {
 		<div class="wrap section-stack">
 			<div class="section-head">
 				<h2 id="areas-heading" class="display-md">{fill(t.home.areasHeading, { planYear })}</h2>
-				<p class="section-explainer">{fill(t.home.areasExplainer, { planYear })}</p>
+				<p class="section-explainer">
+					{t.home.areasExplainer}{" "}
+					<a href={glossaryAnchor(locale, "produktbereich-produktgruppe")}>{t.ui.glossaryLink}</a>
+				</p>
 			</div>
 
-			<ol class="ranked-list">
-				{rankedAreas.map((area) => (
+			<LevelExplorer
+				idPrefix={`home-${locale}-${planYear}`}
+				switchLegend={t.explorer.switchLegend}
+				labelRing={t.explorer.ring}
+				labelBars={t.explorer.bars}
+				labelYears={t.explorer.years}
+				centreAmountShort={explorer.centreAmountShort}
+				centreAmountExact={explorer.centreAmountExact}
+				centreLabel={explorer.centreLabel}
+				centreLabelLang={explorer.centreLabelLang}
+				barsNote={t.explorer.barsNote}
+				yearsLegend={explorer.yearsLegend}
+				sumSummaryPrefix={explorer.sumSummaryPrefix}
+				sumSummaryAmount={explorer.sumSummaryAmount}
+				sumSummaryDetail={explorer.sumSummaryDetail}
+				rows={explorer.rows}
+				segments={explorer.segments}
+				outerRing={null}
+				otherNote={explorer.otherNote}
+			/>
+			<PictureSwitchScript />
+			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="overview-heading">
+		<div class="wrap section-stack">
+			<div class="section-head">
+				<h2 id="overview-heading" class="display-md">{t.home.overviewHeading}</h2>
+				<p class="section-explainer">
+					{t.home.overviewExplainer}{" "}
+					<a href={glossaryAnchor(locale, "ergebnisplan")}>{t.ui.glossaryLink}</a>
+				</p>
+			</div>
+
+			<dl class="vs-list tnum">
+				<div class="vs-row arbo-surface">
+					<dt>{fill(t.home.plannedIncome, { planYear })}</dt>
+					<dd class="vs-body">
+						<span class="vs-amt" title={formatEuroExact(planFigures.income, locale)}>
+							<span aria-hidden="true">{formatEuroShort(planFigures.income, locale)}</span>
+							<span class="sr-only">{formatEuroExact(planFigures.income, locale)}</span>
+						</span>
+						<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+							<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
+							<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
+						</svg>
+						<span class="vs-exact mono" aria-hidden="true">{formatEuroExact(planFigures.income, locale)}</span>
+					</dd>
+				</div>
+
+				<div class="vs-row arbo-surface">
+					<dt>{fill(t.home.plannedExpenses, { planYear })}</dt>
+					<dd class="vs-body">
+						<span class="vs-amt" title={totalExpensesExact}>
+							<span aria-hidden="true">{totalExpensesShort}</span>
+							<span class="sr-only">{totalExpensesExact}</span>
+						</span>
+						<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+							<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
+							<rect class="vs-fill-exp" x="0" y="0" width={expensesBarPct} height="12" rx="3" />
+						</svg>
+						<span class="vs-exact mono" aria-hidden="true">{totalExpensesExact}</span>
+					</dd>
+				</div>
+
+				<div class="vs-row arbo-surface">
+					<dt>{fill(t.home.plannedResult, { planYear })}</dt>
+					<dd class="vs-result">
+						<span class="vs-amt" title={formatSignedChangeExact(planFigures.result, locale)}>
+							<span aria-hidden="true">{formatSignedChange(planFigures.result, locale)}</span>
+							<span class="sr-only">{formatSignedChangeExact(planFigures.result, locale)}</span>
+						</span>
+						<span class="vs-exact mono" aria-hidden="true">{formatSignedChangeExact(planFigures.result, locale)}</span>
+						<span class="vs-desc">{resultSentence}</span>
+					</dd>
+				</div>
+			</dl>
+			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="onward-heading">
+		<div class="wrap section-stack">
+			<h2 id="onward-heading" class="display-md">{t.home.onwardHeading}</h2>
+			<ul class="onward-grid">
+				{onwardCards.map((card) => (
 					<li>
-						<BarRow
-							label={area.label}
-							labelLang={dataLang}
-							amountShort={formatEuroShort(area.expenses, locale)}
-							amountExact={formatEuroExact(area.expenses, locale)}
-							shareLabel={formatShare(area.share, locale)}
-							share={area.share}
-						/>
+						<a class="onward-card arbo-surface" href={card.href}>
+							<strong>{card.title}</strong>
+							<span>{card.desc}</span>
+						</a>
 					</li>
 				))}
-			</ol>
+			</ul>
 
-			<p class="source-note">
-				{tokenize(t.home.sourceNote).map((part) =>
-					part.kind === "text" ? (
-						part.value
-					) : part.key === "documentTitle" ? (
-						dataLang ? (
-							<span lang={dataLang}>{newestPlan.document.title}</span>
-						) : (
-							newestPlan.document.title
-						)
-					) : part.key === "sourceLink" ? (
-						<a href={newestPlan.document.official_url} rel="noopener noreferrer">
-							{t.home.sourceLink}
-						</a>
-					) : null,
-				)}
-			</p>
+			<SourceNotice
+				heading={t.source.heading}
+				documentTitle={newestPlan.document.title}
+				documentTitleLang={dataLang}
+				pagesText={fill(t.source.pagesTotal, { pages: newestPlan.document.pages })}
+				officialUrl={newestPlan.document.official_url}
+				linkLabel={t.source.linkLabel}
+				leavingNotice={t.source.leavingNotice}
+				extraNote={t.source.partialPlansNote}
+			/>
+			<TermNotes items={sourceTermNotes} />
 		</div>
 	</section>
 </Layout>
@@ -221,8 +271,8 @@ const description = fill(t.meta.homeDescription, {
 <style>
 .hero-inner {
 	display: grid;
-	gap: 1.15rem;
-	max-width: 52rem;
+	gap: 1.05rem;
+	max-width: 54rem;
 }
 
 .eyebrow {
@@ -250,6 +300,19 @@ const description = fill(t.meta.homeDescription, {
 	font-weight: 650;
 }
 
+.term-inline {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+	max-width: 64ch;
+}
+
+.term-inline a,
+.section-explainer a {
+	color: var(--blue);
+	text-underline-offset: 0.2em;
+}
+
 .section-stack {
 	display: grid;
 	gap: 1.5rem;
@@ -263,64 +326,114 @@ const description = fill(t.meta.homeDescription, {
 .section-explainer {
 	margin: 0;
 	color: var(--muted);
-	max-width: 64ch;
+	max-width: 68ch;
 }
 
-.summary-grid {
+.vs-list {
 	margin: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
-	gap: 1rem;
+	gap: 0.9rem;
+	max-width: 52rem;
 }
 
-.summary-card {
-	padding: 1.25rem 1.35rem;
+.vs-row {
+	padding: 1.15rem 1.3rem;
 	display: grid;
-	gap: 0.35rem;
+	gap: 0.45rem;
 }
 
-.summary-card dt {
-	font-size: 0.9rem;
-	font-weight: 520;
+.vs-row dt {
+	font-size: 0.92rem;
+	font-weight: 600;
 	color: var(--muted);
 }
 
-.summary-card dd {
+.vs-row dd {
 	margin: 0;
 }
 
-.summary-value {
-	font-size: clamp(1.5rem, 3vw, 2rem);
+.vs-body {
+	display: grid;
+	grid-template-columns: minmax(7.5rem, auto) minmax(0, 1fr);
+	align-items: center;
+	gap: 0.35rem 1rem;
+}
+
+.vs-amt {
+	font-size: clamp(1.35rem, 2.5vw, 1.75rem);
 	font-weight: 650;
-	letter-spacing: -0.03em;
+	letter-spacing: -0.025em;
+	color: var(--ink);
+	white-space: nowrap;
+}
+
+.vs-bar {
+	display: block;
+	width: 100%;
+	height: 0.85rem;
+}
+
+.vs-track {
+	fill: var(--surface-3);
+}
+
+.vs-fill-inc {
+	fill: var(--arbo-chart-1);
+}
+
+.vs-fill-exp {
+	fill: var(--arbo-chart-2);
+}
+
+.vs-exact {
+	grid-column: 1 / -1;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.vs-result {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.vs-desc {
+	font-size: 0.94rem;
 	color: var(--ink);
 }
 
-.summary-exact {
-	font-size: 0.84rem;
-	color: var(--muted);
-}
-
-.ranked-list {
+.onward-grid {
 	list-style: none;
 	margin: 0;
 	padding: 0;
-	border-top: 1px solid var(--arbo-hairline);
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 1rem;
 }
 
-.source-note {
-	margin: 0;
-	font-size: 0.9rem;
-	color: var(--muted);
-	max-width: 72ch;
+.onward-card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	height: 100%;
+	min-height: var(--arbo-target);
+	padding: 1.05rem 1.2rem;
+	text-decoration: none;
+	color: var(--ink);
 }
 
-.source-note a {
+.onward-card:hover {
+	background: var(--surface-2);
+}
+
+.onward-card strong {
 	color: var(--blue);
+	font-weight: 620;
+	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
 
-.source-note a:hover {
-	color: var(--blue-hover);
+.onward-card span {
+	font-size: 0.88rem;
+	color: var(--muted);
 }
 </style>

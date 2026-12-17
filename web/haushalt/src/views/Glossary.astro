@@ -1,10 +1,13 @@
 ---
-// Shared glossary page view rendered for every supported locale.
+// Shared glossary page view rendered for every supported locale (requirement 10).
+// Every term has a stable anchor id; English entries keep the official German
+// term in brackets with lang="de".
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
 import { fill } from "../lib/text.ts";
+import { selectNewestPlanYear } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -13,16 +16,62 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
+const newestPlanYear = selectNewestPlanYear(selected.plan_years);
 ---
 
 <Layout
 	locale={locale}
 	page="glossary"
+	explorePlanYear={newestPlanYear}
 	title={t.pages.glossary.heading}
 	description={fill(t.meta.glossaryDescription, { municipality: selected.area.name })}
 	municipality={selected.area.name}
 	release={selected.release}
 >
 	<h1>{t.pages.glossary.heading}</h1>
-	<p>{t.pages.glossary.placeholder}</p>
+	<p class="lead">{t.pages.glossary.lead}</p>
+
+	<dl class="glossary-list">
+		{t.pages.glossary.terms.map((entry) => (
+			<div class="glossary-entry" id={entry.id}>
+				<dt>
+					{entry.term}
+					{entry.germanTerm && (
+						<>
+							{" ("}
+							<span lang="de">{entry.germanTerm}</span>
+							{")"}
+						</>
+					)}
+				</dt>
+				<dd>{entry.definition}</dd>
+			</div>
+		))}
+	</dl>
 </Layout>
+
+<style>
+.glossary-list {
+	margin: 2.25rem 0 0;
+	display: grid;
+	gap: 1.25rem;
+}
+
+.glossary-entry {
+	padding-top: 1rem;
+	border-top: 1px solid var(--arbo-hairline);
+	scroll-margin-top: 5.5rem;
+}
+
+.glossary-entry dt {
+	font-size: 1.08rem;
+	font-weight: 650;
+	color: var(--ink);
+}
+
+.glossary-entry dd {
+	margin: 0.35rem 0 0;
+	color: var(--muted);
+	line-height: 1.65;
+}
+</style>

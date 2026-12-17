@@ -1,0 +1,538 @@
+---
+// Shared view for a single budget unit (requirements 3, 7, 8, 9):
+// /{plan}/einheit/{slug}/ and /en/{plan}/unit/{slug}/.
+import BudgetTable from "../components/BudgetTable.svelte";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import Trail from "../components/Trail.astro";
+import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { type GlossaryTermId, glossaryAnchor, tableCsvRoute, unitAlternates, unitRoute } from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
+import { getPlannedExpenses, getPlanFigure, indexLensTree } from "../lib/budget.ts";
+import {
+	formatEuroExact,
+	formatEuroShort,
+	formatShare,
+	formatSignedChange,
+	formatSignedChangeExact,
+} from "../lib/format.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import { buildTermNotes, buildUnitTrail, collectRoleGlossaryIds, formatPages } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	planYear: number;
+	slug: string;
+}
+
+const { locale, planYear, slug } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const [plan, detail] = await Promise.all([
+	getPlan(selected.area.ars, planYear),
+	getUnit(selected.area.ars, planYear, slug),
+]);
+
+const [taskTree, deptTree] = await Promise.all([
+	plan.lenses.includes("task") ? getLens(selected.area.ars, planYear, "task") : Promise.resolve(null),
+	plan.lenses.includes("department") ? getLens(selected.area.ars, planYear, "department") : Promise.resolve(null),
+]);
+
+const taskIndex = taskTree ? indexLensTree(taskTree) : null;
+const deptIndex = deptTree ? indexLensTree(deptTree) : null;
+
+const taskTrailSteps =
+	taskIndex && detail.trails.task.length > 0
+		? buildUnitTrail(detail.trails.task, taskIndex, locale, planYear, "task", slug)
+		: [];
+const deptTrailSteps =
+	deptIndex && detail.trails.department.length > 0
+		? buildUnitTrail(detail.trails.department, deptIndex, locale, planYear, "department", slug)
+		: [];
+
+const primaryIndex = taskIndex ?? deptIndex;
+const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
+const nodeFigures = unitNode?.figures ?? [];
+const planFig = getPlanFigure(nodeFigures);
+
+const rootExpenses = primaryIndex ? getPlannedExpenses(primaryIndex.root) : 0;
+const parentNode = unitNode?.parent && primaryIndex ? primaryIndex.byId.get(unitNode.parent) : null;
+const parentExpenses = parentNode ? getPlannedExpenses(parentNode) : rootExpenses;
+const unitExpenses = planFig?.expenses ?? 0;
+const shareOfWhole = rootExpenses > 0 ? unitExpenses / rootExpenses : 0;
+const shareOfParent = parentExpenses > 0 ? unitExpenses / parentExpenses : 0;
+
+// Build chart data from the unit's result plan figures (requirement 7).
+const chartColumns = nodeFigures.map((fig) => ({
+	fiscalYear: fig.fiscal_year,
+	role: fig.role,
+	roleLabel: t.rolesShort[fig.role],
+	income: fig.income,
+	incomeShort: fig.income !== null ? formatEuroShort(fig.income, locale) : null,
+	expenses: fig.expenses,
+	expensesShort: fig.expenses !== null ? formatEuroShort(fig.expenses, locale) : null,
+}));
+
+const chartYearsSummary = chartColumns.map((c) => `${c.fiscalYear} (${t.roles[c.role]})`).join(", ");
+const chartAltSentence = fill(t.unitView.chartAltSentence, {
+	unitName: detail.unit.name,
+	years: chartYearsSummary,
+	planYear,
+	income: planFig?.income !== null && planFig?.income !== undefined ? formatEuroShort(planFig.income, locale) : "–",
+	expenses:
+		planFig?.expenses !== null && planFig?.expenses !== undefined ? formatEuroShort(planFig.expenses, locale) : "–",
+});
+
+// Build table view models (requirement 8).
+const preparedTables = detail.tables.map((table) => {
+	const partText = table.detailed
+		? fill(t.unitView.tableCaptionDetailed, { part: table.part })
+		: fill(t.unitView.tableCaptionPart, { part: table.part });
+	const pagesText = formatPages(table.pages, locale);
+	const statementName = t.statements[table.statement];
+	const captionTitle = `${statementName} (${partText})`;
+	const captionMeta = `${pagesText} · ${partText}`;
+	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
+
+	return {
+		id: `table-${table.statement}-${table.part}`,
+		captionTitle,
+		captionExplainer: t.statementExplainers[table.statement],
+		captionMeta,
+		glossaryHref: glossaryAnchor(locale, glossaryId),
+		columns: table.columns.map((col) => ({
+			roleLabel: t.roles[col.role],
+			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
+			isPlan: col.role === "plan",
+		})),
+		rows: table.lines.map((line) => ({
+			row: line.row,
+			item: line.item,
+			isTotal: line.total,
+			groups: line.groups,
+			label: line.label,
+			labelLang: dataLang,
+			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroExact(amt, locale))),
+		})),
+		checkVerdict: t.unitView.checks[table.check],
+		checkKind: table.check,
+		csvHref: tableCsvRoute(locale, planYear, slug, table.statement, table.part),
+	};
+});
+
+const allPages = detail.tables.flatMap((tbl) => tbl.pages);
+const unitPagesText = formatPages(allPages, locale);
+
+const unitHeroTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"teilplan",
+	"produkt",
+];
+if (!detail.tables.some((tbl) => tbl.statement === "result")) {
+	unitHeroTermIds.push("ergebnisplan");
+}
+const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
+const unitColumnTermNotes = buildTermNotes(
+	collectRoleGlossaryIds([
+		...chartColumns.map((col) => col.role),
+		...detail.tables.flatMap((tbl) => tbl.columns.map((col) => col.role)),
+	]),
+	locale,
+);
+
+const alternates = unitAlternates(planYear, slug);
+const description = fill(t.meta.unitDescription, {
+	unitName: detail.unit.name,
+	planYear,
+	municipality: detail.area.name,
+});
+---
+
+<Layout
+	locale={locale}
+	navCurrent="explore"
+	alternates={alternates}
+	explorePlanYear={planYear}
+	title={`${detail.unit.name} (${planYear})`}
+	description={description}
+	municipality={detail.area.name}
+	release={detail.release}
+	bleed={true}
+>
+	<section class="section hero">
+		<div class="wrap hero-stack">
+			<div class="trails-group">
+				{taskTrailSteps.length > 0 && (
+					<Trail items={taskTrailSteps} ariaLabel={t.ui.breadcrumbTask} prefixLabel={t.unitView.trailTaskPrefix} />
+				)}
+				{deptTrailSteps.length > 0 && (
+					<Trail
+						items={deptTrailSteps}
+						ariaLabel={t.ui.breadcrumbDepartment}
+						prefixLabel={t.unitView.trailDepartmentPrefix}
+					/>
+				)}
+			</div>
+
+			<p class="eyebrow mono">
+				<span lang={dataLang}>{detail.unit.level}</span>
+				{detail.unit.key && (
+					<>
+						{" · "}
+						<span>{fill(t.unitView.eyebrowKey, { key: detail.unit.key })}</span>
+					</>
+				)}
+				{detail.unit.code && (
+					<>
+						{" · "}
+						<span>{fill(t.unitView.eyebrowCode, { code: detail.unit.code })}</span>
+					</>
+				)}
+			</p>
+
+			<h1 class="display-lg">
+				{tokenize(t.unitView.heading).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "municipality" ? (
+						dataLang ? (
+							<span lang={dataLang}>{detail.area.name}</span>
+						) : (
+							detail.area.name
+						)
+					) : part.key === "planYear" ? (
+						planYear
+					) : part.key === "unitName" ? (
+						dataLang ? (
+							<span lang={dataLang}>{detail.unit.name}</span>
+						) : (
+							detail.unit.name
+						)
+					) : null,
+				)}
+			</h1>
+
+			{planFig && planFig.income !== null && planFig.expenses !== null && planFig.result !== null ? (
+				<>
+					<dl class="fig-strip tnum">
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.unitView.incomeLabel, { planYear })}</dt>
+							<dd title={formatEuroExact(planFig.income, locale)}>
+								<span aria-hidden="true">{formatEuroShort(planFig.income, locale)}</span>
+								<span class="sr-only">{formatEuroExact(planFig.income, locale)}</span>
+							</dd>
+							<dd class="fig-exact mono" aria-hidden="true">
+								{formatEuroExact(planFig.income, locale)}
+							</dd>
+						</div>
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.unitView.expensesLabel, { planYear })}</dt>
+							<dd title={formatEuroExact(planFig.expenses, locale)}>
+								<span aria-hidden="true">{formatEuroShort(planFig.expenses, locale)}</span>
+								<span class="sr-only">{formatEuroExact(planFig.expenses, locale)}</span>
+							</dd>
+							<dd class="fig-exact mono" aria-hidden="true">
+								{formatEuroExact(planFig.expenses, locale)}
+							</dd>
+						</div>
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.unitView.resultLabel, { planYear })}</dt>
+							<dd title={formatSignedChangeExact(planFig.result, locale)}>
+								<span aria-hidden="true">{formatSignedChange(planFig.result, locale)}</span>
+								<span class="sr-only">{formatSignedChangeExact(planFig.result, locale)}</span>
+							</dd>
+							<dd class="fig-exact mono" aria-hidden="true">
+								{formatSignedChangeExact(planFig.result, locale)}
+							</dd>
+						</div>
+					</dl>
+
+					{rootExpenses > 0 && (
+						<p class="share-sentence tnum">
+							{parentNode && parentNode.kind !== "root"
+								? tokenize(t.unitView.shareNestedSentence).map((part) =>
+										part.kind === "text" ? (
+											part.value
+										) : part.key === "unitName" ? (
+											<strong lang={dataLang}>{detail.unit.name}</strong>
+										) : part.key === "parentName" ? (
+											<span lang={dataLang}>{parentNode.label}</span>
+										) : part.key === "shareOfParent" ? (
+											<strong>{formatShare(shareOfParent, locale)}</strong>
+										) : part.key === "shareOfWhole" ? (
+											<strong>{formatShare(shareOfWhole, locale)}</strong>
+										) : part.key === "planYear" ? (
+											planYear
+										) : null,
+									)
+								: tokenize(t.unitView.shareTopSentence).map((part) =>
+										part.kind === "text" ? (
+											part.value
+										) : part.key === "unitName" ? (
+											<strong lang={dataLang}>{detail.unit.name}</strong>
+										) : part.key === "shareOfWhole" ? (
+											<strong>{formatShare(shareOfWhole, locale)}</strong>
+										) : part.key === "planYear" ? (
+											planYear
+										) : null,
+									)}
+						</p>
+					)}
+				</>
+			) : (
+				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
+			)}
+
+			<TermNotes heading={t.ui.termsHeading} items={unitHeroTermNotes} />
+		</div>
+	</section>
+
+	{chartColumns.length > 0 && (
+		<section class="section rule-top" aria-labelledby="unit-chart-heading">
+			<div class="wrap section-stack">
+				<h2 id="unit-chart-heading" class="display-md">
+					{t.unitView.chartSectionHeading}
+				</h2>
+				<UnitColumnsChart
+					idPrefix={`unit-chart-${locale}-${planYear}-${slug}`}
+					captionHeading={t.unitView.chartCaptionHeading}
+					captionSubject={detail.unit.name}
+					captionSubjectLang={dataLang}
+					captionLegend={t.unitView.chartCaptionLegend}
+					altSentence={chartAltSentence}
+					incomeLegend={t.unitView.chartIncomeLegend}
+					expensesLegend={t.unitView.chartExpensesLegend}
+					actualLegend={t.unitView.chartActualLegend}
+					plannedLegend={t.unitView.chartPlannedLegend}
+					planningLegend={t.unitView.chartPlanningLegend}
+					columns={chartColumns}
+				/>
+			</div>
+		</section>
+	)}
+
+	{detail.children.length > 0 && (
+		<section class="section rule-top" aria-labelledby="unit-children-heading">
+			<div class="wrap section-stack">
+				<div class="section-head">
+					<h2 id="unit-children-heading" class="display-md">
+						{t.unitView.childrenHeading}
+					</h2>
+					<p class="section-explainer">{t.unitView.childrenIntro}</p>
+				</div>
+				<ul class="child-units">
+					{detail.children.map((child) => {
+						const childNode = primaryIndex?.unitNodeBySlug.get(child.slug);
+						const childExp = childNode ? getPlannedExpenses(childNode) : null;
+						return (
+							<li class="child-unit-item arbo-surface">
+								<a href={unitRoute(locale, planYear, child.slug)} lang={dataLang}>
+									{child.name}
+								</a>
+								<span class="child-meta mono">
+									<span lang={dataLang}>{child.level}</span>
+									{child.key && ` · ${child.key}`}
+									{child.code && ` · ${child.code}`}
+								</span>
+								{childExp !== null && (
+									<span class="child-amt tnum" title={formatEuroExact(childExp, locale)}>
+										<span aria-hidden="true">{formatEuroShort(childExp, locale)}</span>
+										<span class="sr-only">{formatEuroExact(childExp, locale)}</span>
+									</span>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			</div>
+		</section>
+	)}
+
+	<section class="section rule-top" aria-labelledby="unit-tables-heading">
+		<div class="wrap unit-layout">
+			<div class="tables-col">
+				<h2 id="unit-tables-heading" class="display-md">{t.unitView.tablesHeading}</h2>
+				<TermNotes heading={t.ui.columnTermsHeading} items={unitColumnTermNotes} />
+				{preparedTables.map((tbl) => (
+					<BudgetTable
+						id={tbl.id}
+						captionTitle={tbl.captionTitle}
+						captionExplainer={tbl.captionExplainer}
+						captionMeta={tbl.captionMeta}
+						glossaryHref={tbl.glossaryHref}
+						glossaryLinkLabel={t.ui.glossaryLink}
+						rowHeader={t.unitView.tableRowHeader}
+						groupsHeader={t.unitView.tableGroupsHeader}
+						labelHeader={t.unitView.tableLabelHeader}
+						columns={tbl.columns}
+						rows={tbl.rows}
+						totalSrPrefix={t.unitView.tableTotalSrPrefix}
+						checkVerdict={tbl.checkVerdict}
+						checkKind={tbl.checkKind}
+						csvHref={tbl.csvHref}
+						csvLabel={t.unitView.csvLabel}
+						csvMeta={t.unitView.csvMeta}
+					/>
+				))}
+			</div>
+
+			<div class="source-col">
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={detail.document.title}
+					documentTitleLang={dataLang}
+					pagesText={unitPagesText}
+					officialUrl={detail.document.official_url}
+					linkLabel={t.source.linkLabel}
+					leavingNotice={t.source.leavingNotice}
+					apiLabel={t.source.apiLabel}
+					apiPath={`/v1/budget/${detail.area.ars}/plans/${planYear}/units/${slug}`}
+				/>
+			</div>
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero-stack {
+	display: grid;
+	gap: 1.05rem;
+}
+
+.trails-group {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--area-text);
+}
+
+.fig-strip {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 0.9rem;
+}
+
+.fig-card {
+	padding: 1rem 1.2rem;
+	display: grid;
+	gap: 0.25rem;
+}
+
+.fig-card dt {
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.fig-card dd {
+	margin: 0;
+	font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+	font-weight: 650;
+	letter-spacing: -0.025em;
+	color: var(--ink);
+}
+
+.fig-card .fig-exact {
+	font-size: 0.82rem;
+	font-weight: 450;
+	color: var(--muted);
+}
+
+.share-sentence,
+.no-result-note,
+.section-explainer {
+	margin: 0;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.share-sentence strong {
+	color: var(--ink);
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.35rem;
+}
+
+.section-head {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.child-units {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	gap: 0.85rem;
+}
+
+.child-unit-item {
+	padding: 0.9rem 1.1rem;
+	display: grid;
+	gap: 0.25rem;
+}
+
+.child-unit-item a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-underline-offset: 0.2em;
+}
+
+.child-unit-item a:hover {
+	color: var(--blue-hover);
+}
+
+.child-meta {
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+.child-amt {
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.unit-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 2rem;
+	align-items: start;
+}
+
+@media (min-width: 1024px) {
+	.unit-layout {
+		grid-template-columns: minmax(0, 1fr) 19rem;
+	}
+
+	.source-col {
+		position: sticky;
+		top: 5.5rem;
+	}
+}
+
+.tables-col {
+	display: grid;
+	gap: 2.5rem;
+	min-width: 0;
+}
+</style>

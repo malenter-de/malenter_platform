@@ -1,10 +1,12 @@
 ---
-// Shared method page view rendered for every supported locale.
+// Shared method page view rendered for every supported locale (requirement 5).
+import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
 import { fill } from "../lib/text.ts";
+import { buildTermNotes, selectNewestPlanYear } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -13,16 +15,58 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
+const newestPlanYear = selectNewestPlanYear(selected.plan_years);
+const methodTermNotes = buildTermNotes(
+	["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "teilplan", "produkt"],
+	locale,
+);
 ---
 
 <Layout
 	locale={locale}
 	page="method"
+	explorePlanYear={newestPlanYear}
 	title={t.pages.method.heading}
 	description={fill(t.meta.methodDescription, { municipality: selected.area.name })}
 	municipality={selected.area.name}
 	release={selected.release}
 >
 	<h1>{t.pages.method.heading}</h1>
-	<p>{t.pages.method.placeholder}</p>
+	<p class="lead">{t.pages.method.lead}</p>
+
+	<div class="method-sections">
+		{t.pages.method.sections.map((section) => (
+			<section class="method-item">
+				<h2 class="display-md">{section.heading}</h2>
+				<p>{section.body}</p>
+			</section>
+		))}
+	</div>
+
+	<div class="method-terms">
+		<TermNotes heading={t.ui.termsHeading} items={methodTermNotes} />
+	</div>
 </Layout>
+
+<style>
+.method-sections {
+	margin-top: 2.25rem;
+	display: grid;
+	gap: 1.85rem;
+}
+
+.method-item {
+	display: grid;
+	gap: 0.5rem;
+	padding-top: 1.25rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.method-item p {
+	margin: 0;
+}
+
+.method-terms {
+	margin-top: 2rem;
+}
+</style>

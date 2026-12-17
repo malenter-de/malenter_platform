@@ -1,13 +1,19 @@
-// Locale-aware number and date formatting using Intl (de-DE and en-GB).
-// German unit abbreviations ("Mio.", "Tsd.", "Mrd.") appear here alongside
-// their English words ("million", "thousand", "billion") because short euro
-// formatting is a locale-specific numeric convention (AGENTS.md).
+// Locale-aware number and date formatting using Intl.
+// Short scale unit words come from the language catalogues (src/copy/).
 
-import type { Locale } from "../i18n/locales.ts";
+import { copy } from "../copy/index.ts";
+import { type Locale, localeInfo } from "../i18n/locales.ts";
 
 const NBSP = "\u00A0";
 
+export interface ShortUnits {
+	billion: string;
+	million: string;
+	thousand: string;
+}
+
 interface LocaleFormatters {
+	currencyInPrefix: boolean;
 	exactEuro: Intl.NumberFormat;
 	signedExactEuro: Intl.NumberFormat;
 	shortDecimalEuro: Intl.NumberFormat;
@@ -15,11 +21,19 @@ interface LocaleFormatters {
 	shortIntegerEuro: Intl.NumberFormat;
 	signedShortIntegerEuro: Intl.NumberFormat;
 	percent: Intl.NumberFormat;
+	percentRounded: Intl.NumberFormat;
 	signedPercent: Intl.NumberFormat;
+	signedPercentRounded: Intl.NumberFormat;
 	date: Intl.DateTimeFormat;
 }
 
-function createFormatters(intlLocale: string, currencyInPrefix: boolean): LocaleFormatters {
+function createFormatters(intlLocale: string): LocaleFormatters {
+	const exactEuro = new Intl.NumberFormat(intlLocale, {
+		style: "currency",
+		currency: "EUR",
+		maximumFractionDigits: 0,
+	});
+	const currencyInPrefix = exactEuro.formatToParts(1)[0]?.type === "currency";
 	const shortDecOpts: Intl.NumberFormatOptions = currencyInPrefix
 		? { style: "currency", currency: "EUR", minimumFractionDigits: 1, maximumFractionDigits: 1 }
 		: { minimumFractionDigits: 1, maximumFractionDigits: 1 };
@@ -28,11 +42,8 @@ function createFormatters(intlLocale: string, currencyInPrefix: boolean): Locale
 		: { maximumFractionDigits: 0 };
 
 	return {
-		exactEuro: new Intl.NumberFormat(intlLocale, {
-			style: "currency",
-			currency: "EUR",
-			maximumFractionDigits: 0,
-		}),
+		currencyInPrefix,
+		exactEuro,
 		signedExactEuro: new Intl.NumberFormat(intlLocale, {
 			style: "currency",
 			currency: "EUR",
@@ -54,10 +65,19 @@ function createFormatters(intlLocale: string, currencyInPrefix: boolean): Locale
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1,
 		}),
+		percentRounded: new Intl.NumberFormat(intlLocale, {
+			style: "percent",
+			maximumFractionDigits: 0,
+		}),
 		signedPercent: new Intl.NumberFormat(intlLocale, {
 			style: "percent",
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1,
+			signDisplay: "exceptZero",
+		}),
+		signedPercentRounded: new Intl.NumberFormat(intlLocale, {
+			style: "percent",
+			maximumFractionDigits: 0,
 			signDisplay: "exceptZero",
 		}),
 		date: new Intl.DateTimeFormat(intlLocale, {
@@ -70,27 +90,22 @@ function createFormatters(intlLocale: string, currencyInPrefix: boolean): Locale
 }
 
 const formatters: Record<Locale, LocaleFormatters> = {
-	de: createFormatters("de-DE", false),
-	en: createFormatters("en-GB", true),
-};
-
-const shortUnits: Record<Locale, { billion: string; million: string; thousand: string }> = {
-	de: { billion: "Mrd.", million: "Mio.", thousand: "Tsd." },
-	en: { billion: "billion", million: "million", thousand: "thousand" },
+	de: createFormatters(localeInfo.de.intlLocale),
+	en: createFormatters(localeInfo.en.intlLocale),
 };
 
 function normalizeZero(value: number): number {
 	return Object.is(value, -0) || value === 0 ? 0 : value;
 }
 
-function formatScaled(scaled: number, unit: string, locale: Locale, formatter: Intl.NumberFormat): string {
-	if (locale === "en") {
+function formatScaled(scaled: number, unit: string, currencyInPrefix: boolean, formatter: Intl.NumberFormat): string {
+	if (currencyInPrefix) {
 		return `${formatter.format(scaled)}${NBSP}${unit}`;
 	}
 	return `${formatter.format(scaled)}${NBSP}${unit}${NBSP}€`;
 }
 
-function formatShortImpl(amount: number, locale: Locale, signed: boolean): string {
+function formatShortImpl(amount: number, locale: Locale, signed: boolean, units: ShortUnits): string {
 	const value = normalizeZero(amount);
 	const abs = Math.abs(value);
 	const fmt = formatters[locale];
@@ -101,16 +116,15 @@ function formatShortImpl(amount: number, locale: Locale, signed: boolean): strin
 
 	const dec = signed ? fmt.signedShortDecimalEuro : fmt.shortDecimalEuro;
 	const int = signed ? fmt.signedShortIntegerEuro : fmt.shortIntegerEuro;
-	const units = shortUnits[locale];
 
-	// Promote near-boundary values so e.g. 999,600 prints "1,0 Mio. €" / "€1.0 million".
+	// Promote near-boundary values so e.g. 999,600 scales up cleanly to the next order of magnitude.
 	if (abs >= 1_000_000_000 || Math.round(abs / 100_000) >= 10_000) {
-		return formatScaled(value / 1_000_000_000, units.billion, locale, dec);
+		return formatScaled(value / 1_000_000_000, units.billion, fmt.currencyInPrefix, dec);
 	}
 	if (abs >= 1_000_000 || Math.round(abs / 1_000) >= 1_000) {
-		return formatScaled(value / 1_000_000, units.million, locale, dec);
+		return formatScaled(value / 1_000_000, units.million, fmt.currencyInPrefix, dec);
 	}
-	return formatScaled(value / 1_000, units.thousand, locale, int);
+	return formatScaled(value / 1_000, units.thousand, fmt.currencyInPrefix, int);
 }
 
 /** Exact whole-euro form, e.g. "31.156.300 €" (de) or "€31,156,300" (en). */
@@ -119,8 +133,8 @@ export function formatEuroExact(amount: number, locale: Locale): string {
 }
 
 /** Short euro form for headlines and lists, exact below 10,000. */
-export function formatEuroShort(amount: number, locale: Locale): string {
-	return formatShortImpl(amount, locale, false);
+export function formatEuroShort(amount: number, locale: Locale, units: ShortUnits = copy[locale].format): string {
+	return formatShortImpl(amount, locale, false, units);
 }
 
 /** Share as a locale percentage from a fraction in [0, 1], e.g. 0.35 -> "35,0 %" / "35.0%". */
@@ -128,9 +142,19 @@ export function formatShare(share: number, locale: Locale): string {
 	return formatters[locale].percent.format(normalizeZero(share));
 }
 
-/** Signed change in short euro form, e.g. "+500 Tsd. €" / "+€500 thousand". */
-export function formatSignedChange(amount: number, locale: Locale): string {
-	return formatShortImpl(amount, locale, true);
+/** Whole-percent share for compact chart labels, e.g. 0.35 -> "35 %" / "35%". */
+export function formatShareRounded(share: number, locale: Locale): string {
+	return formatters[locale].percentRounded.format(normalizeZero(share));
+}
+
+/** Signed whole-percent change for compact chart labels, e.g. 0.06 -> "+6 %" / "+6%". */
+export function formatSignedShareRounded(delta: number, locale: Locale): string {
+	return formatters[locale].signedPercentRounded.format(normalizeZero(delta));
+}
+
+/** Signed change in short euro form. */
+export function formatSignedChange(amount: number, locale: Locale, units: ShortUnits = copy[locale].format): string {
+	return formatShortImpl(amount, locale, true, units);
 }
 
 /** Signed change in exact whole-euro form, e.g. "+500.000 €" / "+€500,000". */

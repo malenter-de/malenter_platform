@@ -17,8 +17,8 @@
 		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 		"pages": 120,
 		"fetched_at": "2026-01-10T08:00:00Z",
-		"tables": 6,
-		"held_back": 0
+		"tables": 17,
+		"held_back": 1
 	},
 	"unit": {
 		"slug": "produktbudget-11201",
@@ -29,17 +29,56 @@
 	},
 	"trails": {
 		"task": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "area-1", "kind": "area", "label": "Innere Verwaltung" },
-			{ "id": "group-1-1", "kind": "group", "label": "Steuerung und Service" },
-			{ "id": "unit-produktbudget-11201", "kind": "unit", "label": "Bürgerbüro und Wahlen" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-1",
+				"kind": "area",
+				"label": "Innere Verwaltung"
+			},
+			{
+				"id": "group-1-1",
+				"kind": "group",
+				"label": "Steuerung und Service"
+			},
+			{
+				"id": "unit-produktbudget-11201",
+				"kind": "unit",
+				"label": "Bürgerbüro und Wahlen"
+			}
 		],
 		"department": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "unit-produktbudget-11201", "kind": "unit", "label": "Bürgerbüro und Wahlen" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-11201",
+				"kind": "unit",
+				"label": "Bürgerbüro und Wahlen"
+			}
 		]
 	},
-	"children": [],
+	"children": [
+		{
+			"slug": "produktbudget-11202",
+			"level": "Produktbudget",
+			"key": "11202",
+			"code": "1.1.2.1",
+			"name": "Meldewesen"
+		},
+		{
+			"slug": "produktbudget-11203",
+			"level": "Produktbudget",
+			"key": "11203",
+			"code": "1.1.2.2",
+			"name": "Wahlen und Statistik"
+		}
+	],
 	"tables": [
 		{
 			"statement": "result",
@@ -48,9 +87,30 @@
 			"pages": [24],
 			"check": "exact",
 			"columns": [
-				{ "column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024 },
-				{ "column": 2, "kind": "plan", "role": "previous_plan", "fiscal_year": 2025 },
-				{ "column": 3, "kind": "plan", "role": "plan", "fiscal_year": 2026 }
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2027
+				}
 			],
 			"lines": [
 				{
@@ -61,7 +121,7 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 24,
-					"amounts": [400000, 400000, 400000]
+					"amounts": [400000, 400000, 400000, 400000]
 				},
 				{
 					"row": 18,
@@ -71,7 +131,7 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 24,
-					"amounts": [1400000, 1500000, 1500000]
+					"amounts": [1400000, 1500000, 1500000, 1600000]
 				},
 				{
 					"row": 26,
@@ -81,7 +141,152 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 24,
-					"amounts": [-1000000, -1100000, -1100000]
+					"amounts": [-1000000, -1100000, -1100000, -1200000]
+				}
+			]
+		},
+		{
+			"statement": "result",
+			"part": 2,
+			"detailed": true,
+			"pages": [25, 26],
+			"check": "rounding",
+			"columns": [
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2027
+				}
+			],
+			"lines": [
+				{
+					"row": 4,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["43"],
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"page": 25,
+					"amounts": [400000, 400000, 400000, 400000]
+				},
+				{
+					"row": 4,
+					"item": "4311000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["43"],
+					"label": "Verwaltungsgebühren Meldewesen",
+					"page": 25,
+					"amounts": [300000, 300000, 300000, 300000]
+				},
+				{
+					"row": 4,
+					"item": "4312000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["43"],
+					"label": "Kostenerstattungen Wahlen",
+					"page": 25,
+					"amounts": [100000, 100000, 100000, 100000]
+				},
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 25,
+					"amounts": [400000, 400000, 400000, 400000]
+				},
+				{
+					"row": 11,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["50"],
+					"label": "Personalaufwendungen",
+					"page": 26,
+					"amounts": [1000000, 1100000, 1100000, 1150000]
+				},
+				{
+					"row": 11,
+					"item": "5011000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["50"],
+					"label": "Dienstbezüge und Entgelte",
+					"page": 26,
+					"amounts": [800000, 880000, 880000, 920000]
+				},
+				{
+					"row": 11,
+					"item": "5012000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["50"],
+					"label": "Beiträge zur Sozialversicherung",
+					"page": 26,
+					"amounts": [200000, 220000, 220000, 230000]
+				},
+				{
+					"row": 13,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["52"],
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"page": 26,
+					"amounts": [400000, 400000, 400000, 450000]
+				},
+				{
+					"row": 15,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["53"],
+					"label": "Transferaufwendungen",
+					"page": 26,
+					"amounts": [null, null, null, null]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 26,
+					"amounts": [1400000, 1500000, 1500000, 1600000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 26,
+					"amounts": [-1000000, -1100000, -1100000, -1200000]
 				}
 			]
 		}

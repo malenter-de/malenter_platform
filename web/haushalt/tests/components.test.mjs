@@ -1,0 +1,496 @@
+// Server-side render tests for LevelExplorer, UnitColumnsChart and BudgetTable
+// using Svelte 5's compiler and server renderer, plus boundary verification
+// that no Svelte component imports catalogues, locales or formatters.
+
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { compile } from "svelte/compiler";
+import { render } from "svelte/server";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const componentsDir = path.join(pkgRoot, "src/components");
+
+async function compileSvelteToDataUrl(filePath, cache = new Map()) {
+	if (cache.has(filePath)) return cache.get(filePath);
+	const source = await readFile(filePath, "utf8");
+	const compiled = compile(source, {
+		filename: filePath,
+		generate: "server",
+		css: "injected",
+	});
+	let code = compiled.js.code;
+
+	// Recursively compile relative .svelte imports (e.g. BarRow.svelte inside LevelExplorer.svelte).
+	for (const match of [...code.matchAll(/from\s+["'](\.[^"']+\.svelte)["']/g)]) {
+		const relSpec = match[1];
+		const targetPath = path.resolve(path.dirname(filePath), relSpec);
+		const targetUrl = await compileSvelteToDataUrl(targetPath, cache);
+		code = code
+			.replaceAll(`'${relSpec}'`, JSON.stringify(targetUrl))
+			.replaceAll(`"${relSpec}"`, JSON.stringify(targetUrl));
+	}
+
+	for (const specifier of ["svelte/internal/server", "d3-scale", "d3-shape"]) {
+		const resolved = import.meta.resolve(specifier);
+		code = code
+			.replaceAll(`'${specifier}'`, JSON.stringify(resolved))
+			.replaceAll(`"${specifier}"`, JSON.stringify(resolved));
+	}
+
+	const url = `data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`;
+	cache.set(filePath, url);
+	return url;
+}
+
+async function loadSvelteComponent(filename) {
+	const url = await compileSvelteToDataUrl(path.join(componentsDir, filename));
+	const mod = await import(url);
+	return mod.default;
+}
+
+test("no Svelte component imports a catalogue, locale module, or formatter", async () => {
+	const entries = await readdir(componentsDir);
+	const svelteFiles = entries.filter((name) => name.endsWith(".svelte"));
+	assert.ok(svelteFiles.length >= 4, "Expected at least 4 Svelte components");
+	for (const file of svelteFiles) {
+		const source = await readFile(path.join(componentsDir, file), "utf8");
+		assert.doesNotMatch(source, /from\s+["'][^"']*(?:copy|i18n|format)/, `${file} must not import copy/i18n/format`);
+	}
+});
+
+test("LevelExplorer SSR renders 3-way switch, ring with outer context and 7+Other, bars, years, and full BarRow list", async () => {
+	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
+	const rows = Array.from({ length: 9 }, (_, i) => ({
+		id: `child-${i}`,
+		label: `Produkt ${i + 1}`,
+		labelLang: "de",
+		amountShort: `${9 - i}00 Tsd. €`,
+		amountExact: `${9 - i}00.000 €`,
+		shareLabel: "11,1 %",
+		share: (9 - i) / 45,
+		colorSlot: i < 7 ? String(i + 1) : "other",
+		segmentKey: i < 7 ? String(i) : "other",
+		href: `/2026/einheit/p-${i}/`,
+	}));
+	const segments = [
+		...rows.slice(0, 7).map((r, i) => ({
+			key: String(i),
+			label: r.label,
+			labelLang: "de",
+			isOther: false,
+			amountShort: r.amountShort,
+			amountExact: r.amountExact,
+			shareLabel: r.shareLabel,
+			shareDirectLabel: `${Math.round(r.share * 100)} %`,
+			share: r.share,
+			value: (9 - i) * 100_000,
+			colorSlot: r.colorSlot,
+			href: r.href,
+			yearValues: [
+				{ fiscalYear: 2024, role: "actual", value: (8 - i) * 100_000 },
+				{ fiscalYear: 2025, role: "previous_plan", value: (9 - i) * 95_000 },
+				{ fiscalYear: 2026, role: "plan", value: (9 - i) * 100_000 },
+			],
+			deltaLabel: "+5 %",
+		})),
+		{
+			key: "other",
+			label: "Übrige",
+			isOther: true,
+			amountShort: "300 Tsd. €",
+			amountExact: "300.000 €",
+			shareLabel: "6,7 %",
+			shareDirectLabel: "7 %",
+			share: 3 / 45,
+			value: 300_000,
+			colorSlot: "other",
+			yearValues: [
+				{ fiscalYear: 2024, role: "actual", value: 260_000 },
+				{ fiscalYear: 2025, role: "previous_plan", value: 280_000 },
+				{ fiscalYear: 2026, role: "plan", value: 300_000 },
+			],
+			deltaLabel: "+7 %",
+		},
+	];
+
+	const { body } = render(LevelExplorer, {
+		props: {
+			idPrefix: "test-exp",
+			switchLegend: "Darstellung",
+			labelRing: "Ring",
+			labelBars: "Balken",
+			labelYears: "Jahresvergleich",
+			centreAmountShort: "4,5 Mio. €",
+			centreAmountExact: "4.500.000 €",
+			centreLabel: "Schulträgeraufgaben",
+			centreLabelLang: "de",
+			barsNote: "Jeder Balken ist der Anteil an dieser Summe.",
+			yearsLegend: "2024 Ist-Ergebnis (voll), 2025 Vorjahresansatz (umrandet), 2026 Ansatz (schraffiert).",
+			sumSummaryPrefix: "Zusammen:",
+			sumSummaryAmount: "4,5 Mio. €",
+			sumSummaryDetail: "(genau 4.500.000 €)",
+			rows,
+			segments,
+			outerRing: {
+				slices: [
+					{ startAngle: 0, endAngle: Math.PI },
+					{ startAngle: Math.PI, endAngle: Math.PI * 2 },
+				],
+				highlight: { startAngle: 0, endAngle: Math.PI },
+				colorSlot: "1",
+				nodeName: "Schulträgeraufgaben",
+				nodeNameLang: "de",
+				shareNoteAfter: ": 50,0 % des Haushalts (äußerer Ring).",
+			},
+		},
+	});
+
+	assert.equal([...body.matchAll(/data-pic-choice="(ring|bars|years)"/g)].length, 3);
+	assert.match(body, /data-pic="ring"/);
+	assert.match(body, /data-pic="bars"/);
+	assert.match(body, /data-pic="years"/);
+	assert.equal([...body.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
+	assert.equal([...body.matchAll(/data-bar-row\b/g)].length, 9, "ranked list keeps all 9 rows");
+	assert.match(body, /class="ring-rest[^"]*"/, "outer context ring muted slices rendered");
+	assert.match(body, /class="ring-hl[^"]*"/, "outer context ring highlight rendered");
+	assert.match(body, /<a[^>]*tabindex="-1"[^>]*aria-hidden="true"[^>]*data-ring-segment="0"/);
+	assert.ok(body.includes("4,5 Mio. €"));
+	assert.ok(body.includes('<span class="sr-only">4.500.000 €</span>'));
+});
+
+test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bars, patterns and roles", async () => {
+	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
+	const { body } = render(UnitColumnsChart, {
+		props: {
+			idPrefix: "unit-ch",
+			captionHeading: "Erträge und Aufwendungen nach Spalte",
+			captionLegend: "Ist-Ergebnis voll, Ansatz schraffiert, Finanzplanung gestrichelt.",
+			altSentence: "Im Jahr 2026 stehen 600 Tsd. € Erträgen 3,0 Mio. € Aufwendungen gegenüber.",
+			incomeLegend: "Erträge",
+			expensesLegend: "Aufwendungen",
+			actualLegend: "Ist-Ergebnis (voll)",
+			plannedLegend: "Ansatz geplant (schraffiert)",
+			planningLegend: "Finanzplanung (gestrichelt)",
+			columns: [
+				{
+					fiscalYear: 2024,
+					role: "actual",
+					roleLabel: "Ist-Ergebnis",
+					income: 500_000,
+					incomeShort: "500 Tsd. €",
+					expenses: 2_800_000,
+					expensesShort: "2,8 Mio. €",
+				},
+				{
+					fiscalYear: 2026,
+					role: "plan",
+					roleLabel: "Ansatz",
+					income: 600_000,
+					incomeShort: "600 Tsd. €",
+					expenses: 3_000_000,
+					expensesShort: "3,0 Mio. €",
+				},
+				{
+					fiscalYear: 2027,
+					role: "planning",
+					roleLabel: "Finanzplanung",
+					income: 600_000,
+					incomeShort: "600 Tsd. €",
+					expenses: 3_100_000,
+					expensesShort: "3,1 Mio. €",
+				},
+			],
+		},
+	});
+
+	assert.match(body, /<figure\b[^>]*data-unit-chart/);
+	assert.match(body, /<figcaption\b[^>]*id="unit-ch-cap"/);
+	assert.match(body, /<svg\b[^>]*role="img"[^>]*aria-labelledby="unit-ch-title unit-ch-desc"/);
+	assert.match(body, /<title\b[^>]*id="unit-ch-title">Erträge und Aufwendungen/);
+	assert.match(body, /<desc\b[^>]*id="unit-ch-desc">Im Jahr 2026/);
+	assert.match(body, /<line\b[^>]*class="chart-axis[^"]*"/);
+	assert.match(body, /<pattern\b[^>]*id="unit-ch-hatch-inc"/);
+	assert.match(body, /<pattern\b[^>]*id="unit-ch-hatch-exp"/);
+	assert.ok(body.includes("Ist-Ergebnis"));
+	assert.ok(body.includes("Ansatz"));
+	assert.ok(body.includes("Finanzplanung"));
+	assert.ok(body.includes("3,0 Mio. €"));
+});
+
+test("UnitColumnsChart direct labels never overlap within or across 6 groups when income ≈ expenses (M3)", async () => {
+	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
+
+	function checkNoLabelOverlaps(svgHtml, caseName) {
+		const vbMatch = svgHtml.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+		assert.ok(vbMatch, `${caseName}: missing SVG viewBox`);
+		const vbW = Number.parseFloat(vbMatch[1]);
+		const vbH = Number.parseFloat(vbMatch[2]);
+
+		const labels = [];
+		for (const m of svgHtml.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/gi)) {
+			const attrs = m[1];
+			if (!/\bclass="[^"]*\bbar-val\b/.test(attrs)) continue;
+			const xMatch = attrs.match(/\bx="(-?[\d.]+)"/);
+			const yMatch = attrs.match(/\by="(-?[\d.]+)"/);
+			const anchorMatch = attrs.match(/\btext-anchor="([^"]+)"/);
+			assert.ok(xMatch && yMatch, `${caseName}: bar-val missing x/y`);
+			const x = Number.parseFloat(xMatch[1]);
+			const y = Number.parseFloat(yMatch[1]);
+			const anchor = anchorMatch ? anchorMatch[1] : "start";
+			const text = m[2].replace(/<[^>]+>/g, "").trim();
+			// Conservative glyph box at 11px font size (0.60em width, 12px height).
+			const width = text.length * 11 * 0.6;
+			const height = 12;
+			const left = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width : x;
+			const right = left + width;
+			const top = y - height + 2;
+			const bottom = y + 2;
+			assert.ok(
+				left >= -1 && right <= vbW + 1,
+				`${caseName}: label "${text}" [${left.toFixed(1)}, ${right.toFixed(1)}] outside viewBox width ${vbW}`,
+			);
+			assert.ok(
+				top >= -1 && bottom <= vbH + 1,
+				`${caseName}: label "${text}" [${top.toFixed(1)}, ${bottom.toFixed(1)}] outside viewBox height ${vbH}`,
+			);
+			labels.push({ text, x, y, left, right, top, bottom });
+		}
+
+		assert.ok(labels.length >= 12, `${caseName}: expected at least 12 bar-val labels, got ${labels.length}`);
+		for (let i = 0; i < labels.length; i++) {
+			for (let j = i + 1; j < labels.length; j++) {
+				const a = labels[i];
+				const b = labels[j];
+				const hGap = Math.max(b.left - a.right, a.left - b.right);
+				const vGap = Math.max(b.top - a.bottom, a.top - b.bottom);
+				assert.ok(
+					hGap >= 2 || vGap >= 2,
+					`${caseName}: labels "${a.text}" @(${a.x},${a.y}) and "${b.text}" @(${b.x},${b.y}) overlap (hGap=${hGap.toFixed(1)}, vGap=${vGap.toFixed(1)})`,
+				);
+			}
+		}
+	}
+
+	const sixColsEn = [
+		{
+			fiscalYear: 2024,
+			role: "actual",
+			roleLabel: "Actual",
+			income: 400_000,
+			incomeShort: "€400 thousand",
+			expenses: 410_000,
+			expensesShort: "€410 thousand",
+		},
+		{
+			fiscalYear: 2025,
+			role: "previous_plan",
+			roleLabel: "Prev. plan",
+			income: 405_000,
+			incomeShort: "€405 thousand",
+			expenses: 415_000,
+			expensesShort: "€415 thousand",
+		},
+		{
+			fiscalYear: 2026,
+			role: "plan",
+			roleLabel: "Plan",
+			income: 420_000,
+			incomeShort: "€420 thousand",
+			expenses: 420_000,
+			expensesShort: "€420 thousand",
+		},
+		{
+			fiscalYear: 2027,
+			role: "planning",
+			roleLabel: "Planning",
+			income: 425_000,
+			incomeShort: "€425 thousand",
+			expenses: 430_000,
+			expensesShort: "€430 thousand",
+		},
+		{
+			fiscalYear: 2028,
+			role: "planning",
+			roleLabel: "Planning",
+			income: 430_000,
+			incomeShort: "€430 thousand",
+			expenses: 435_000,
+			expensesShort: "€435 thousand",
+		},
+		{
+			fiscalYear: 2029,
+			role: "planning",
+			roleLabel: "Planning",
+			income: 440_000,
+			incomeShort: "€440 thousand",
+			expenses: 445_000,
+			expensesShort: "€445 thousand",
+		},
+	];
+
+	const sixColsDe = [
+		{
+			fiscalYear: 2024,
+			role: "actual",
+			roleLabel: "Ist-Ergebnis",
+			income: 400_000,
+			incomeShort: "400 Tsd. €",
+			expenses: 410_000,
+			expensesShort: "410 Tsd. €",
+		},
+		{
+			fiscalYear: 2025,
+			role: "previous_plan",
+			roleLabel: "Vorjahresansatz",
+			income: 405_000,
+			incomeShort: "405 Tsd. €",
+			expenses: 415_000,
+			expensesShort: "415 Tsd. €",
+		},
+		{
+			fiscalYear: 2026,
+			role: "plan",
+			roleLabel: "Ansatz",
+			income: 420_000,
+			incomeShort: "420 Tsd. €",
+			expenses: 420_000,
+			expensesShort: "420 Tsd. €",
+		},
+		{
+			fiscalYear: 2027,
+			role: "planning",
+			roleLabel: "Finanzplanung",
+			income: 425_000,
+			incomeShort: "425 Tsd. €",
+			expenses: 430_000,
+			expensesShort: "430 Tsd. €",
+		},
+		{
+			fiscalYear: 2028,
+			role: "planning",
+			roleLabel: "Finanzplanung",
+			income: 430_000,
+			incomeShort: "430 Tsd. €",
+			expenses: 435_000,
+			expensesShort: "435 Tsd. €",
+		},
+		{
+			fiscalYear: 2029,
+			role: "planning",
+			roleLabel: "Finanzplanung",
+			income: 440_000,
+			incomeShort: "440 Tsd. €",
+			expenses: 445_000,
+			expensesShort: "445 Tsd. €",
+		},
+	];
+
+	for (const [caseName, columns] of [
+		["en-6-cols", sixColsEn],
+		["de-6-cols", sixColsDe],
+	]) {
+		const { body } = render(UnitColumnsChart, {
+			props: {
+				idPrefix: `overlap-${caseName}`,
+				captionHeading: "Income and expenses by column",
+				captionLegend: "Legend",
+				altSentence: "Chart summary sentence.",
+				incomeLegend: "Income",
+				expensesLegend: "Expenses",
+				actualLegend: "Actual",
+				plannedLegend: "Plan",
+				planningLegend: "Planning",
+				columns,
+			},
+		});
+		checkNoLabelOverlaps(body, caseName);
+	}
+});
+
+test("BudgetTable SSR renders caption, indented items, total sr-only prefix, blank nulls, lang=de, verdict and CSV link", async () => {
+	const BudgetTable = await loadSvelteComponent("BudgetTable.svelte");
+	const { body } = render(BudgetTable, {
+		props: {
+			id: "tbl-1",
+			captionTitle: "Partial result plan (Part 2, detailed)",
+			captionExplainer: "Result plan: what running the municipality costs and brings in over a year.",
+			captionMeta: "Pages 25–26 · Part 2",
+			glossaryHref: "/en/glossary/#ergebnisplan",
+			glossaryLinkLabel: "Glossary",
+			rowHeader: "Row",
+			groupsHeader: "Group",
+			labelHeader: "Line",
+			columns: [
+				{ yearLabel: "2024", roleLabel: "Actual", isPlan: false },
+				{ yearLabel: "2026", roleLabel: "Plan", isPlan: true },
+			],
+			rows: [
+				{
+					row: 11,
+					item: null,
+					isTotal: false,
+					groups: ["50"],
+					label: "Personalaufwendungen",
+					labelLang: "de",
+					amounts: ["€1,000,000", "€1,100,000"],
+				},
+				{
+					row: 11,
+					item: "5011000",
+					isTotal: false,
+					groups: ["50"],
+					label: "Dienstbezüge und Entgelte",
+					labelLang: "de",
+					amounts: ["€800,000", null],
+				},
+				{
+					row: 18,
+					item: null,
+					isTotal: true,
+					groups: [],
+					label: "Summe der Aufwendungen",
+					labelLang: "de",
+					amounts: ["€1,400,000", "€1,500,000"],
+				},
+			],
+			totalSrPrefix: "Total",
+			checkVerdict: "Verified within euro rounding.",
+			checkKind: "rounding",
+			csvHref: "/en/2026/unit/produktbudget-11201/result-2.csv",
+			csvLabel: "Download table as CSV",
+			csvMeta: "UTF-8",
+		},
+	});
+
+	assert.match(body, /<table\b[^>]*class="budget-table/);
+	const captionMatch = body.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/);
+	assert.ok(captionMatch, "BudgetTable must render a <caption>");
+	assert.ok(captionMatch[1].includes("Partial result plan (Part 2, detailed)"), "caption must include title");
+	assert.ok(captionMatch[1].includes("Pages 25–26 · Part 2"), "caption must include pages and part");
+	assert.ok(
+		captionMatch[1].includes("Result plan: what running the municipality costs and brings in over a year."),
+		"caption must include the statement explainer sentence (L1)",
+	);
+	assert.match(
+		captionMatch[1],
+		/<a\b[^>]*href="\/en\/glossary\/#ergebnisplan"/,
+		"caption must include the glossary link beside the statement explainer (L1)",
+	);
+	assert.doesNotMatch(
+		body,
+		/<h2\b[^>]*>[\s\S]*Partial result plan/,
+		"BudgetTable must not duplicate caption title in an <h2> (L1)",
+	);
+	assert.match(body, /<tr[^>]*class="[^"]*\bis-item\b[^"]*"/);
+	assert.match(body, /<tr[^>]*class="[^"]*\bis-total\b[^"]*"/);
+	assert.match(body, /<span class="sr-only">Total:\s*<\/span>/);
+	assert.match(body, /<span\b[^>]*lang="de">Personalaufwendungen<\/span>/);
+	assert.match(body, /<td[^>]*class="cell-groups[^"]*"[^>]*lang="de"[^>]*>50<\/td>/);
+	// Null cell stays empty.
+	assert.match(body, /<td[^>]*class="cell-amount[^"]*\bis-plan\b[^"]*"[^>]*><\/td>/);
+	assert.ok(body.includes("Verified within euro rounding."));
+	assert.match(body, /<a[^>]*href="\/en\/2026\/unit\/produktbudget-11201\/result-2\.csv"[^>]*download/);
+});

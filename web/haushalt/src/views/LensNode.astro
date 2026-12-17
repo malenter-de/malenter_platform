@@ -1,0 +1,487 @@
+---
+// Shared view for every node that has children under either lens (requirement 2):
+// /{plan}/aufgabe/, /{plan}/aufgabe/{node}/, /{plan}/amt/, /{plan}/amt/{node}/
+// and their English counterparts under /en/.
+import LevelExplorer from "../components/LevelExplorer.svelte";
+import PictureSwitchScript from "../components/PictureSwitchScript.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import Trail from "../components/Trail.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { type GlossaryTermId, glossaryAnchor, lensAlternates, unitRoute } from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
+import { getPlannedExpenses, getPlanFigure, getTrail, indexLensTree, resolveLensSwitchHref } from "../lib/budget.ts";
+import {
+	formatEuroExact,
+	formatEuroShort,
+	formatShare,
+	formatSignedChange,
+	formatSignedChangeExact,
+} from "../lib/format.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	planYear: number;
+	lens: LensId;
+	nodeId?: string;
+}
+
+const { locale, planYear, lens, nodeId } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const plan = await getPlan(selected.area.ars, planYear);
+const tree = await getLens(selected.area.ars, planYear, lens);
+const index = indexLensTree(tree);
+
+const otherLens: LensId = lens === "task" ? "department" : "task";
+const hasOtherLens = plan.lenses.includes(otherLens);
+const otherIndex = hasOtherLens ? indexLensTree(await getLens(selected.area.ars, planYear, otherLens)) : null;
+
+const currentNode = nodeId ? index.byId.get(nodeId) : index.root;
+if (!currentNode) {
+	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${planYear}.`);
+}
+
+const isRoot = currentNode.kind === "root";
+const trailNodes = getTrail(index, currentNode.id);
+const trailSteps = buildLensTrail(trailNodes, locale, planYear, lens);
+
+const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : null;
+const rootExpenses = getPlannedExpenses(index.root);
+const parentExpenses = parentNode ? getPlannedExpenses(parentNode) : rootExpenses;
+const nodeFigures = getPlanFigure(currentNode.figures);
+const nodeExpenses = nodeFigures?.expenses ?? null;
+const nodeIncome = nodeFigures?.income ?? null;
+const nodeResult = nodeFigures?.result ?? null;
+const hasPlanFigures = nodeFigures !== null && (nodeIncome !== null || nodeExpenses !== null || nodeResult !== null);
+
+const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
+const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
+
+const explorer = prepareLevelExplorer(index, currentNode, locale, planYear, lens);
+
+const alternates = lensAlternates(planYear, lens, isRoot ? undefined : currentNode.id);
+const pageTitle = isRoot ? `${t.lenses[lens].name} ${planYear}` : `${currentNode.label} (${planYear})`;
+
+const description = fill(t.meta.lensDescription, {
+	nodeName: isRoot ? t.nodeKinds.root : currentNode.label,
+	planYear,
+	municipality: plan.area.name,
+	lensName: t.lenses[lens].name,
+	amount: nodeExpenses !== null ? formatEuroShort(nodeExpenses, locale) : t.lensView.notReported,
+});
+
+const lensSwitchItems = plan.lenses.map((candidate) => {
+	const isCurrent = candidate === lens;
+	const href = isCurrent
+		? alternates[locale]
+		: otherIndex
+			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, planYear)
+			: lensAlternates(planYear, candidate)[locale];
+	return {
+		id: candidate,
+		label: t.lenses[candidate].switchLabel,
+		href,
+		isCurrent,
+	};
+});
+
+const eyebrowText = currentNode.code
+	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[currentNode.kind], code: currentNode.code })
+	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[currentNode.kind] });
+
+const unitDetailHref =
+	currentNode.kind === "unit" && currentNode.unit ? unitRoute(locale, planYear, currentNode.unit.slug) : null;
+
+const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
+if (lens === "task") {
+	heroTermIds.push("produktbereich-produktgruppe", "produkt");
+}
+if (isRoot || unitDetailHref) {
+	heroTermIds.push("teilplan", "produkt");
+}
+const heroTermNotes = buildTermNotes(heroTermIds, locale);
+
+const explorerFigures =
+	currentNode.figures.length > 0
+		? currentNode.figures
+		: (index.childrenByParent.get(currentNode.id)?.[0]?.figures ?? []);
+const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role)), locale);
+---
+
+<Layout
+	locale={locale}
+	navCurrent="explore"
+	alternates={alternates}
+	explorePlanYear={planYear}
+	title={pageTitle}
+	description={description}
+	municipality={plan.area.name}
+	release={plan.release}
+	bleed={true}
+>
+	<section class="section hero">
+		<div class="wrap hero-stack">
+			<Trail items={trailSteps} ariaLabel={t.ui.breadcrumb} />
+
+			<p class="eyebrow mono">{eyebrowText}</p>
+
+			<h1 class="display-lg">
+				{isRoot
+					? tokenize(t.lenses[lens].rootHeading).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "municipality" ? (
+								dataLang ? (
+									<span lang={dataLang}>{plan.area.name}</span>
+								) : (
+									plan.area.name
+								)
+							) : part.key === "planYear" ? (
+								planYear
+							) : null,
+						)
+					: tokenize(t.lensView.nodeHeading).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "planYear" ? (
+								planYear
+							) : part.key === "nodeName" ? (
+								dataLang ? (
+									<span lang={dataLang}>{currentNode.label}</span>
+								) : (
+									currentNode.label
+								)
+							) : null,
+						)}
+			</h1>
+
+			<div class="lens-bar arbo-surface">
+				<span class="ctl-label">{t.lensView.lensControlLabel}</span>
+				<div class="lens-seg">
+					{lensSwitchItems.map((item) => (
+						<a href={item.href} aria-current={item.isCurrent ? "page" : undefined}>
+							{item.label}
+						</a>
+					))}
+				</div>
+				<p class="lens-explainer">
+					{t.lenses[lens].explainer}{" "}
+					{lens === "task" && <a href={glossaryAnchor(locale, "produktbereich-produktgruppe")}>{t.ui.glossaryLink}</a>}
+				</p>
+			</div>
+
+			{hasPlanFigures ? (
+				<>
+					<dl class="fig-strip tnum">
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.lensView.incomeLabel, { planYear })}</dt>
+							{nodeIncome !== null ? (
+								<>
+									<dd title={formatEuroExact(nodeIncome, locale)}>
+										<span aria-hidden="true">{formatEuroShort(nodeIncome, locale)}</span>
+										<span class="sr-only">{formatEuroExact(nodeIncome, locale)}</span>
+									</dd>
+									<dd class="fig-exact mono" aria-hidden="true">
+										{formatEuroExact(nodeIncome, locale)}
+									</dd>
+								</>
+							) : (
+								<dd class="fig-missing">{t.lensView.notReported}</dd>
+							)}
+						</div>
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.lensView.expensesLabel, { planYear })}</dt>
+							{nodeExpenses !== null ? (
+								<>
+									<dd title={formatEuroExact(nodeExpenses, locale)}>
+										<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+									</dd>
+									<dd class="fig-exact mono" aria-hidden="true">
+										{formatEuroExact(nodeExpenses, locale)}
+									</dd>
+								</>
+							) : (
+								<dd class="fig-missing">{t.lensView.notReported}</dd>
+							)}
+						</div>
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.lensView.resultLabel, { planYear })}</dt>
+							{nodeResult !== null ? (
+								<>
+									<dd title={formatSignedChangeExact(nodeResult, locale)}>
+										<span aria-hidden="true">{formatSignedChange(nodeResult, locale)}</span>
+										<span class="sr-only">{formatSignedChangeExact(nodeResult, locale)}</span>
+									</dd>
+									<dd class="fig-exact mono" aria-hidden="true">
+										{formatSignedChangeExact(nodeResult, locale)}
+									</dd>
+								</>
+							) : (
+								<dd class="fig-missing">{t.lensView.notReported}</dd>
+							)}
+						</div>
+					</dl>
+
+					{(isRoot || nodeExpenses !== null) && (
+						<p class="share-sentence tnum">
+							{isRoot
+								? fill(t.lensView.shareRootSentence, { planYear })
+								: parentNode && parentNode.kind !== "root"
+									? tokenize(t.lensView.shareNestedSentence).map((part) =>
+											part.kind === "text" ? (
+												part.value
+											) : part.key === "nodeName" ? (
+												<strong lang={dataLang}>{currentNode.label}</strong>
+											) : part.key === "parentName" ? (
+												<span lang={dataLang}>{parentNode.label}</span>
+											) : part.key === "shareOfParent" ? (
+												<strong>{formatShare(shareOfParent, locale)}</strong>
+											) : part.key === "shareOfWhole" ? (
+												<strong>{formatShare(shareOfWhole, locale)}</strong>
+											) : part.key === "planYear" ? (
+												planYear
+											) : null,
+										)
+									: tokenize(t.lensView.shareTopSentence).map((part) =>
+											part.kind === "text" ? (
+												part.value
+											) : part.key === "nodeName" ? (
+												<strong lang={dataLang}>{currentNode.label}</strong>
+											) : part.key === "shareOfWhole" ? (
+												<strong>{formatShare(shareOfWhole, locale)}</strong>
+											) : part.key === "planYear" ? (
+												planYear
+											) : null,
+										)}
+						</p>
+					)}
+				</>
+			) : (
+				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
+			)}
+
+			{unitDetailHref && (
+				<p class="unit-link-row">
+					<a class="unit-detail-link" href={unitDetailHref}>
+						{tokenize(t.lensView.unitDetailLink).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "unitName" ? (
+								<span lang={dataLang}>{currentNode.label}</span>
+							) : null,
+						)}
+					</a>
+				</p>
+			)}
+
+			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="children-heading">
+		<div class="wrap section-stack">
+			<h2 id="children-heading" class="display-md">{fill(t.lensView.childrenHeading, { planYear })}</h2>
+
+			<LevelExplorer
+				idPrefix={`lens-${locale}-${planYear}-${lens}-${currentNode.id}`}
+				switchLegend={t.explorer.switchLegend}
+				labelRing={t.explorer.ring}
+				labelBars={t.explorer.bars}
+				labelYears={t.explorer.years}
+				centreAmountShort={explorer.centreAmountShort}
+				centreAmountExact={explorer.centreAmountExact}
+				centreLabel={explorer.centreLabel}
+				centreLabelLang={explorer.centreLabelLang}
+				barsNote={t.explorer.barsNote}
+				yearsLegend={explorer.yearsLegend}
+				sumSummaryPrefix={explorer.sumSummaryPrefix}
+				sumSummaryAmount={explorer.sumSummaryAmount}
+				sumSummaryDetail={explorer.sumSummaryDetail}
+				rows={explorer.rows}
+				segments={explorer.segments}
+				outerRing={explorer.outerRing}
+				otherNote={explorer.otherNote}
+			/>
+			<PictureSwitchScript />
+			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
+
+			<SourceNotice
+				heading={t.source.heading}
+				documentTitle={plan.document.title}
+				documentTitleLang={dataLang}
+				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
+				officialUrl={plan.document.official_url}
+				linkLabel={t.source.linkLabel}
+				leavingNotice={t.source.leavingNotice}
+				extraNote={isRoot ? t.source.partialPlansNote : undefined}
+				apiLabel={t.source.apiLabel}
+				apiPath={`/v1/budget/${plan.area.ars}/plans/${planYear}/lenses/${lens}`}
+			/>
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero-stack {
+	display: grid;
+	gap: 1.15rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.lens-bar {
+	padding: 1rem 1.2rem;
+	display: grid;
+	gap: 0.55rem;
+	max-width: 52rem;
+}
+
+.ctl-label {
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--muted);
+}
+
+.lens-seg {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.lens-seg a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0 1rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	text-decoration: none;
+	font-size: 0.92rem;
+	font-weight: 560;
+}
+
+.lens-seg a:hover {
+	background: var(--surface-2);
+}
+
+.lens-seg a[aria-current="page"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+}
+
+.lens-seg a[aria-current="page"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.lens-explainer {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 64ch;
+}
+
+.lens-explainer a {
+	color: var(--blue);
+	text-underline-offset: 0.2em;
+}
+
+.fig-strip {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 0.9rem;
+}
+
+.fig-card {
+	padding: 1rem 1.2rem;
+	display: grid;
+	gap: 0.25rem;
+}
+
+.fig-card dt {
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.fig-card dd {
+	margin: 0;
+	font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+	font-weight: 650;
+	letter-spacing: -0.025em;
+	color: var(--ink);
+}
+
+.fig-card .fig-exact {
+	font-size: 0.82rem;
+	font-weight: 450;
+	color: var(--muted);
+}
+
+.fig-card .fig-missing {
+	font-size: 1rem;
+	font-weight: 500;
+	color: var(--muted);
+}
+
+.no-result-note {
+	margin: 0;
+	font-size: 1rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.share-sentence {
+	margin: 0;
+	font-size: 1rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.share-sentence strong {
+	color: var(--ink);
+}
+
+.unit-link-row {
+	margin: 0;
+}
+
+.unit-detail-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-underline-offset: 0.2em;
+}
+
+.unit-detail-link:hover {
+	color: var(--blue-hover);
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.5rem;
+}
+</style>

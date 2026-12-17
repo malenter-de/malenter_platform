@@ -62,7 +62,7 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		assert.equal(docs.documents[0].plan_year, 2026);
 
 		const plan = await getPlan("999990000000", 2026);
-		assert.equal(plan.units, 5);
+		assert.equal(plan.units, 15);
 		assert.deepEqual(plan.lenses, ["task", "department"]);
 
 		const taskLens = await getLens("999990000000", 2026, "task");

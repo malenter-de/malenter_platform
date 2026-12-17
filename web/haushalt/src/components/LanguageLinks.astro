@@ -7,20 +7,23 @@ import { type PageKey, routes } from "../i18n/routes.ts";
 
 interface Props {
 	locale: Locale;
-	/** The page's key in src/i18n/routes.ts. */
-	page: PageKey;
+	/** The page's key in src/i18n/routes.ts, when using a static route. */
+	page?: PageKey;
+	/** Explicit per-locale addresses for dynamic routes; overrides `page`. */
+	alternates?: Record<Locale, string>;
 	/** Accessible name of this language navigation, from src/copy/. */
 	label: string;
 }
 
-const { locale, page, label } = Astro.props;
+const { locale, page, alternates, label } = Astro.props;
+const targets = alternates ?? (page ? routes[page] : routes.home);
 ---
 
 {locales.length > 1 && (
 	<nav class="lang" aria-label={label}>
 		{locales.map((code) => (
 			<a
-				href={routes[page][code]}
+				href={targets[code]}
 				hreflang={code}
 				lang={localeInfo[code].htmlLang}
 				aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}

@@ -1,0 +1,15 @@
+---
+// "/en/{plan}/task/": task lens root in English. Markup lives in src/views/LensNode.astro.
+import { getLensRootPaths } from "../../../../lib/static-paths.ts";
+import LensNode from "../../../../views/LensNode.astro";
+
+export const getStaticPaths = () => getLensRootPaths("task");
+
+interface Props {
+	planYear: number;
+}
+
+const { planYear } = Astro.props;
+---
+
+<LensNode locale="en" planYear={planYear} lens="task" />

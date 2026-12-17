@@ -1,0 +1,103 @@
+---
+// Source citation block (requirement 9): document title, pages, link to
+// official_url with rel="noopener noreferrer external" and visible leaving-portal
+// notice. Never links or embeds a copy of the original document.
+interface Props {
+	heading?: string;
+	documentTitle: string;
+	documentTitleLang?: string;
+	pagesText?: string;
+	officialUrl: string;
+	linkLabel: string;
+	leavingNotice: string;
+	extraNote?: string;
+	apiLabel?: string;
+	apiPath?: string;
+}
+
+const {
+	heading,
+	documentTitle,
+	documentTitleLang,
+	pagesText,
+	officialUrl,
+	linkLabel,
+	leavingNotice,
+	extraNote,
+	apiLabel,
+	apiPath,
+} = Astro.props;
+---
+
+<aside class="source-box arbo-surface" data-source-notice>
+	{heading && <h2 class="source-heading">{heading}</h2>}
+	<p class="source-doc">
+		<strong lang={documentTitleLang}>{documentTitle}</strong>
+		{pagesText && <span> · {pagesText}</span>}
+	</p>
+	<p class="source-link-row">
+		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>
+		<span class="source-leaving">{leavingNotice}</span>
+	</p>
+	{extraNote && <p class="source-extra">{extraNote}</p>}
+	{apiLabel && apiPath && (
+		<p class="source-api">
+			{apiLabel} <code>{apiPath}</code>
+		</p>
+	)}
+</aside>
+
+<style>
+.source-box {
+	padding: 1.15rem 1.3rem;
+	display: grid;
+	gap: 0.55rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.source-box p {
+	margin: 0;
+}
+
+.source-heading {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.source-doc strong {
+	color: var(--ink);
+}
+
+.source-link-row {
+	display: grid;
+	gap: 0.15rem;
+}
+
+.source-ext {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	width: fit-content;
+	color: var(--blue);
+	font-weight: 600;
+	text-underline-offset: 0.2em;
+}
+
+.source-ext:hover {
+	color: var(--blue-hover);
+}
+
+.source-leaving {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.source-extra,
+.source-api {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+</style>

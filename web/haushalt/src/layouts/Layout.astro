@@ -10,15 +10,21 @@ import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
-import { legalLinks, type PageKey, routes } from "../i18n/routes.ts";
+import { legalLinks, lensRoute, type PageKey, routes } from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
 interface Props {
 	locale: Locale;
-	/** Active route key for navigation, language switch and hreflang tags. */
-	page: PageKey;
+	/** Active static route key for navigation, language switch and hreflang tags. */
+	page?: PageKey;
+	/** Active navigation section when on a dynamic explore/unit page. */
+	navCurrent?: PageKey | "explore";
+	/** Per-locale addresses for dynamic pages (lens and unit views); overrides `page` for alternates. */
+	alternates?: Record<Locale, string>;
+	/** Plan year for the header's Explore link. */
+	explorePlanYear: number;
 	/** Page title; omitted on the start page so the portal title stands alone. */
 	title?: string;
 	description: string;
@@ -30,9 +36,22 @@ interface Props {
 	bleed?: boolean;
 }
 
-const { locale, page, title, description, municipality, release, bleed = false } = Astro.props;
+const {
+	locale,
+	page,
+	navCurrent,
+	alternates,
+	explorePlanYear,
+	title,
+	description,
+	municipality,
+	release,
+	bleed = false,
+} = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const altUrls = alternates ?? (page ? routes[page] : routes.home);
+const activeNav = navCurrent ?? page;
 
 const fullTitle = title
 	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
@@ -41,12 +60,13 @@ const fullTitle = title
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
-const navOrder: readonly PageKey[] = ["home", "data", "method", "glossary"];
-const navItems = navOrder.map((key) => ({
-	key,
-	href: routes[key][locale],
-	label: t.nav[key],
-}));
+const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
+	{ key: "home", href: routes.home[locale], label: t.nav.home },
+	{ key: "explore", href: lensRoute(locale, explorePlanYear, "task"), label: t.nav.explore },
+	{ key: "data", href: routes.data[locale], label: t.nav.data },
+	{ key: "method", href: routes.method[locale], label: t.nav.method },
+	{ key: "glossary", href: routes.glossary[locale], label: t.nav.glossary },
+];
 ---
 
 <!doctype html>
@@ -57,8 +77,8 @@ const navItems = navOrder.map((key) => ({
 		<meta name="robots" content="noindex, nofollow">
 		<meta name="description" content={description}>
 		<title>{fullTitle}</title>
-		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(routes[page][code])} />)}
-		<link rel="alternate" hreflang="x-default" href={absolute(routes[page][defaultLocale])}>
+		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(altUrls[code])} />)}
+		<link rel="alternate" hreflang="x-default" href={absolute(altUrls[defaultLocale])}>
 		<ThemeScript />
 	</head>
 	<body>
@@ -72,13 +92,13 @@ const navItems = navOrder.map((key) => ({
 				</a>
 				<nav class="nav-links" aria-label={t.ui.mainNav}>
 					{navItems.map((item) => (
-						<a href={item.href} aria-current={page === item.key ? "page" : undefined}>
+						<a href={item.href} aria-current={activeNav === item.key ? "page" : undefined}>
 							{item.label}
 						</a>
 					))}
 				</nav>
 				<div class="nav-tools">
-					<LanguageLinks locale={locale} page={page} label={t.ui.languageNav} />
+					<LanguageLinks locale={locale} page={page} alternates={altUrls} label={t.ui.languageNav} />
 					<ThemeToggle
 						label={t.ui.themeToggle}
 						labelDark={t.ui.themeToggleToDark}

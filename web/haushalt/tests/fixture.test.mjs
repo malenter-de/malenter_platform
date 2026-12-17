@@ -188,6 +188,8 @@ test("fixture meets structural requirements and every lens tree sums to its pare
 			assert.equal(unassigned.length, 1, "task lens must have an unassigned node");
 
 			let unitWithBothTables = 0;
+			let unitWithDetailedItems = 0;
+			let unitWithChildren = 0;
 			for (const unitNode of units) {
 				assert.ok(unitNode.unit, `unit node "${unitNode.id}" must carry unit metadata`);
 				const detail = JSON.parse(
@@ -200,8 +202,18 @@ test("fixture meets structural requirements and every lens tree sums to its pare
 				if (statements.has("result") && statements.has("financial")) {
 					unitWithBothTables += 1;
 				}
+				if (detail.tables.some((t) => t.detailed && t.lines.some((line) => line.item !== null))) {
+					unitWithDetailedItems += 1;
+				}
+				if (detail.children.length > 0) {
+					unitWithChildren += 1;
+				}
 			}
 			assert.ok(unitWithBothTables >= 1, "at least one unit must carry both result and financial tables");
+			assert.ok(unitWithDetailedItems >= 1, "at least one unit must carry a detailed table with items");
+			assert.ok(unitWithChildren >= 1, "at least one unit must have units below it");
+			const maxSiblings = Math.max(...[...childrenByParent.values()].map((list) => list.length));
+			assert.ok(maxSiblings > 7, "task lens must include a level with more than seven children");
 		}
 	}
 });

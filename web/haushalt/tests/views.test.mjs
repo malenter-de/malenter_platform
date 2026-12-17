@@ -1,0 +1,746 @@
+// Comprehensive built-site verification tests covering every built HTML page
+// and CSV file in dist/ across both languages: route completeness, internal
+// link & anchor integrity, way-down ring/list/sum/share/trail invariants,
+// 3-way CSS picture switch, unit charts/tables/CSVs, official link notices,
+// zero external asset requests, accessibility, and cross-language separation.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
+import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvRoute, unitRoute } from "../src/i18n/routes.ts";
+import { getBranchNodes, getPlannedExpenses, indexLensTree } from "../src/lib/budget.ts";
+import { formatEuroExact } from "../src/lib/format.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const siteOrigin = "https://haushalt.malenter.de";
+
+async function loadFixtureJson(relPath) {
+	return JSON.parse(await readFile(path.join(fixtureApiRoot, relPath), "utf8"));
+}
+
+async function collectAllFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const fullPath = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectAllFiles(fullPath, baseDir)));
+		} else if (entry.isFile()) {
+			files.push(path.relative(baseDir, fullPath).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
+}
+
+function parseExactEuro(text, locale) {
+	// Handles German "3.000.000 €" / "-500.000 €" and English "€3,000,000" / "-€500,000".
+	const normalized = text.replace(/\u2212/g, "-").replace(/[^\d-]/g, "");
+	const value = Number.parseInt(normalized, 10);
+	assert.ok(!Number.isNaN(value), `Failed to parse exact euro amount "${text}" (${locale})`);
+	return value;
+}
+
+function parseSharePercent(text) {
+	const normalized = text
+		.replace(/\u2212/g, "-")
+		.replace(",", ".")
+		.replace(/[^\d.-]/g, "");
+	const value = Number.parseFloat(normalized);
+	assert.ok(!Number.isNaN(value), `Failed to parse share percentage "${text}"`);
+	return value;
+}
+
+/** Parse one RFC 4180 CSV line into cells. */
+function parseCsvLine(line) {
+	const cells = [];
+	let current = "";
+	let inQuotes = false;
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (inQuotes) {
+			if (ch === '"' && line[i + 1] === '"') {
+				current += '"';
+				i += 1;
+			} else if (ch === '"') {
+				inQuotes = false;
+			} else {
+				current += ch;
+			}
+		} else if (ch === '"') {
+			inQuotes = true;
+		} else if (ch === ",") {
+			cells.push(current);
+			current = "";
+		} else {
+			current += ch;
+		}
+	}
+	cells.push(current);
+	return cells;
+}
+
+function stripGermanTaggedElements(html) {
+	return html.replace(/<([a-z0-9-]+)\b[^>]*\blang="de"[^>]*>[\s\S]*?<\/\1>/gi, "");
+}
+
+function decodeHtmlEntities(text) {
+	return text.replaceAll("&#39;", "'").replaceAll("&apos;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+}
+
+function escapeRegExp(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractCataloguePhrases(obj) {
+	const phrases = new Set();
+	function walk(node) {
+		if (typeof node === "string") {
+			for (const chunk of node.split(/\{[^}]+\}/)) {
+				const cleaned = chunk.replace(/^[\s–·:,()./-]+|[\s–·:,()./-]+$/g, "").trim();
+				if (cleaned.includes(" ") && cleaned.length >= 8) {
+					phrases.add(cleaned);
+				}
+			}
+			return;
+		}
+		if (node && typeof node === "object") {
+			for (const value of Object.values(node)) walk(value);
+		}
+	}
+	walk(obj);
+	return phrases;
+}
+
+function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
+	if (typeof deNode === "string" && typeof enNode === "string") {
+		const deTrim = deNode.trim();
+		const enTrim = enNode.trim();
+		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
+			out.deOnly.add(deTrim);
+			out.enOnly.add(enTrim);
+		}
+		return out;
+	}
+	if (deNode && enNode && typeof deNode === "object" && typeof enNode === "object") {
+		for (const key of Object.keys(deNode)) {
+			if (key in enNode) collectDifferingLeaves(deNode[key], enNode[key], out);
+		}
+	}
+	return out;
+}
+
+test("built site covers every route, link, way-down invariant, unit table/CSV, source notice, and zero-external-request rule", async () => {
+	// Build into an isolated outDir so parallel test files never race on dist/.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-views-"));
+	try {
+		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: fixtureApiRoot },
+			encoding: "utf8",
+		});
+		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+		const routeToDistFile = (routePath) => {
+			const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+			return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+		};
+
+		const budgetList = await loadFixtureJson("v1/budget.json");
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+		const plan = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}.json`);
+		const docs = await loadFixtureJson(`v1/budget/${ars}/documents.json`);
+		const taskTree = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}/lenses/task.json`);
+		const deptTree = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}/lenses/department.json`);
+		const taskIndex = indexLensTree(taskTree);
+		const deptIndex = indexLensTree(deptTree);
+		const lensIndices = { task: taskIndex, department: deptIndex };
+
+		// 1. Enumerate every expected route in both languages and verify existence.
+		const expectedHtmlRoutes = [];
+		for (const locale of locales) {
+			for (const key of Object.keys(routes)) {
+				expectedHtmlRoutes.push({ route: routes[key][locale], locale, kind: key });
+			}
+			for (const lens of plan.lenses) {
+				const idx = lensIndices[lens];
+				for (const node of getBranchNodes(idx)) {
+					expectedHtmlRoutes.push({
+						route: lensRoute(locale, planYear, lens, node.kind === "root" ? undefined : node.id),
+						locale,
+						kind: "lens",
+						lens,
+						node,
+					});
+				}
+			}
+			for (const slug of taskIndex.unitNodeBySlug.keys()) {
+				expectedHtmlRoutes.push({
+					route: unitRoute(locale, planYear, slug),
+					locale,
+					kind: "unit",
+					slug,
+				});
+			}
+		}
+
+		const allDistFiles = await collectAllFiles(distDir);
+		const builtHtmlFiles = allDistFiles.filter((f) => f.endsWith(".html"));
+		assert.equal(
+			builtHtmlFiles.length,
+			expectedHtmlRoutes.length,
+			`Built HTML file count (${builtHtmlFiles.length}) must match expected routes (${expectedHtmlRoutes.length})`,
+		);
+
+		// Cache HTML contents for fragment/link verification.
+		const htmlByFile = new Map();
+		for (const entry of expectedHtmlRoutes) {
+			const filePath = routeToDistFile(entry.route);
+			await access(filePath);
+			htmlByFile.set(filePath, await readFile(filePath, "utf8"));
+		}
+
+		// Pin literal expected routes independent of src/i18n/routes.ts (L3), so a
+		// wrong localized path segment (e.g. /aufgabe/ on English pages) cannot slip through.
+		const literalExpectedHtmlRoutes = [
+			"/",
+			"/daten/",
+			"/methode/",
+			"/glossar/",
+			"/2026/aufgabe/",
+			"/2026/aufgabe/area-1/",
+			"/2026/aufgabe/group-2-1/",
+			"/2026/aufgabe/unit-produktbudget-11201/",
+			"/2026/amt/",
+			"/2026/amt/unit-produktbudget-11201/",
+			"/2026/einheit/produktbudget-11101/",
+			"/en/",
+			"/en/data/",
+			"/en/method/",
+			"/en/glossary/",
+			"/en/2026/task/",
+			"/en/2026/task/area-1/",
+			"/en/2026/task/group-2-1/",
+			"/en/2026/task/unit-produktbudget-11201/",
+			"/en/2026/department/",
+			"/en/2026/department/unit-produktbudget-11201/",
+			"/en/2026/unit/produktbudget-11101/",
+		];
+		for (const literalRoute of literalExpectedHtmlRoutes) {
+			await access(routeToDistFile(literalRoute));
+		}
+		const literalExpectedCsvRoutes = [
+			"/2026/einheit/produktbudget-11101/result-1.csv",
+			"/2026/einheit/produktbudget-11101/financial-1.csv",
+			"/en/2026/unit/produktbudget-11101/result-1.csv",
+			"/en/2026/unit/produktbudget-11101/financial-1.csv",
+		];
+		for (const literalCsv of literalExpectedCsvRoutes) {
+			await access(path.join(distDir, literalCsv.replace(/^\/+/, "")));
+		}
+
+		// Prepare cross-language checks across ALL built pages.
+		const dePhrases = extractCataloguePhrases(de);
+		const enPhrases = extractCataloguePhrases(en);
+		const deOnlyPhrases = [...dePhrases].filter((p) => !enPhrases.has(p));
+		const enOnlyPhrases = [...enPhrases].filter((p) => !dePhrases.has(p));
+		const leaves = collectDifferingLeaves(de, en);
+		const deLeafChecks = [...leaves.deOnly].map((value) => ({
+			value,
+			textRe: new RegExp(`<(?!title\\b)[a-z0-9-]+(?![^>]*\\blang="de")[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
+			ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
+		}));
+		const enLeafChecks = [...leaves.enOnly].map((value) => ({
+			value,
+			textRe: new RegExp(`<[a-z0-9-]+[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
+			ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
+		}));
+
+		const officialUrls = new Set(docs.documents.map((d) => d.official_url));
+
+		// 2. Global invariants across ALL built HTML pages.
+		for (const entry of expectedHtmlRoutes) {
+			const filePath = routeToDistFile(entry.route);
+			const html = htmlByFile.get(filePath);
+			const label = `${entry.locale}:${entry.route}`;
+			const t = entry.locale === "de" ? de : en;
+
+			// Right html lang & exactly one h1.
+			assert.match(
+				html,
+				new RegExp(`<html\\b[^>]*\\blang="${localeInfo[entry.locale].htmlLang}"`),
+				`${label}: html lang`,
+			);
+			const h1s = [...html.matchAll(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi)];
+			assert.equal(h1s.length, 1, `${label}: exactly one h1`);
+
+			// hreflang alternates exist and resolve to built files.
+			const hreflangs = new Map();
+			for (const m of html.matchAll(/<link\b[^>]*rel="alternate"[^>]*hreflang="([^"]+)"[^>]*href="([^"]+)"[^>]*>/gi)) {
+				hreflangs.set(m[1], m[2]);
+			}
+			assert.ok(hreflangs.has("de") && hreflangs.has("en") && hreflangs.has("x-default"), `${label}: hreflangs`);
+			assert.equal(hreflangs.get("x-default"), hreflangs.get(defaultLocale), `${label}: x-default -> de`);
+			for (const href of hreflangs.values()) {
+				const url = new URL(href);
+				assert.equal(url.origin, siteOrigin);
+				await access(routeToDistFile(url.pathname));
+			}
+
+			// No external .js, no astro-island, only allowed inline scripts.
+			assert.doesNotMatch(html, /<astro-island\b/i, `${label}: no astro-island`);
+			assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js files`);
+			const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+			const hasExplorer = html.includes("data-level-explorer");
+			assert.equal(scripts.length, hasExplorer ? 2 : 1, `${label}: inline script count`);
+			for (const s of scripts) {
+				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
+			}
+			assert.match(scripts[0][2], /prefers-color-scheme/, `${label}: first script is ThemeScript`);
+			if (hasExplorer) {
+				assert.match(scripts[1][2], /haushalt-picture/, `${label}: second script is PictureSwitchScript`);
+			}
+
+			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).
+			assert.doesNotMatch(html, /\bsrc\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external src`);
+			for (const linkTag of html.matchAll(/<link\b([^>]*)>/gi)) {
+				const attrs = linkTag[1];
+				if (/\brel\s*=\s*["'](?:stylesheet|preload|icon|modulepreload)["']/i.test(attrs)) {
+					assert.doesNotMatch(attrs, /\bhref\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external asset link`);
+				}
+			}
+
+			// No embedded document or local PDF link.
+			assert.doesNotMatch(html, /<(?:iframe|embed|object)\b/i, `${label}: no embedded documents`);
+			assert.doesNotMatch(html, /\bhref\s*=\s*["']\/[^"']*\.pdf(?:[?#][^"']*)?["']/i, `${label}: no local PDF link`);
+
+			// Every internal link (<a>) resolves to an existing file (and fragment id if present).
+			for (const anchor of html.matchAll(/<a\b([^>]*)>/gi)) {
+				const attrs = anchor[1];
+				const hrefMatch = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/i);
+				if (!hrefMatch) continue;
+				const href = hrefMatch[1];
+
+				if (officialUrls.has(href)) {
+					// Official document link: must carry rel="noopener noreferrer external" and visible leaving-portal notice.
+					const relMatch = attrs.match(/\brel\s*=\s*["']([^"']+)["']/i);
+					assert.ok(relMatch, `${label}: official link missing rel attribute`);
+					const relTokens = new Set(relMatch[1].split(/\s+/));
+					for (const reqToken of ["noopener", "noreferrer", "external"]) {
+						assert.ok(relTokens.has(reqToken), `${label}: official link rel missing "${reqToken}"`);
+					}
+					assert.ok(
+						decodeHtmlEntities(html).includes(t.source.leavingNotice),
+						`${label}: page with official link must show leaving notice`,
+					);
+					continue;
+				}
+
+				if (href.startsWith("#")) {
+					const frag = href.slice(1);
+					assert.match(html, new RegExp(`\\bid="${escapeRegExp(frag)}"`), `${label}: missing local anchor #${frag}`);
+					continue;
+				}
+
+				if (href.startsWith("/")) {
+					const [pathname, fragment] = href.split("#");
+					const isFileAsset = /\.[a-z0-9]+$/i.test(pathname);
+					const targetPath = isFileAsset ? path.join(distDir, pathname.replace(/^\/+/, "")) : routeToDistFile(pathname);
+					await access(targetPath);
+					if (fragment) {
+						const targetHtml = htmlByFile.get(targetPath) ?? (await readFile(targetPath, "utf8"));
+						assert.match(
+							targetHtml,
+							new RegExp(`\\bid="${escapeRegExp(fragment)}"`),
+							`${label}: broken fragment ${href} (id="${fragment}" not found)`,
+						);
+					}
+				}
+			}
+
+			// Every <figure> has a <figcaption> and accessible text alternative; every <svg> is accessible or aria-hidden.
+			for (const figMatch of html.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)) {
+				const figBody = figMatch[1];
+				assert.match(figBody, /<figcaption\b[^>]*>[\s\S]+?<\/figcaption>/i, `${label}: <figure> missing <figcaption>`);
+				const hasSvgAlt =
+					/<svg\b[^>]*role="img"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(figBody) ||
+					/<img\b[^>]*\balt="[^"]+"/i.test(figBody);
+				assert.ok(hasSvgAlt, `${label}: <figure> lacks a text alternative`);
+			}
+			for (const svgMatch of html.matchAll(/<svg\b([^>]*)>([\s\S]*?)<\/svg>/gi)) {
+				const isHidden = /\baria-hidden="true"/i.test(svgMatch[1]);
+				const hasRoleImg = /\brole="img"/i.test(svgMatch[1]) && /\baria-labelledby="[^"]+"/i.test(svgMatch[1]);
+				const hasTitle = /<title\b[^>]*>[\s\S]+?<\/title>/i.test(svgMatch[2]);
+				assert.ok(isHidden || (hasRoleImg && hasTitle), `${label}: <svg> lacks aria-hidden or accessible role/title`);
+			}
+
+			// Cross-language isolation across ALL 58 pages (checking <body>; <title>/<meta> cannot carry lang="de" on German API names).
+			const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+			assert.ok(bodyMatch, `${label}: missing <body>`);
+			const bodyHtml = bodyMatch[1];
+			if (entry.locale === "de") {
+				for (const phrase of enOnlyPhrases) {
+					assert.equal(bodyHtml.includes(phrase), false, `${label}: leaked English phrase "${phrase}"`);
+				}
+				for (const chk of enLeafChecks) {
+					assert.equal(chk.textRe.test(bodyHtml), false, `${label}: leaked English leaf "${chk.value}"`);
+					assert.equal(chk.ariaRe.test(bodyHtml), false, `${label}: leaked English aria-label "${chk.value}"`);
+				}
+			} else {
+				const stripped = stripGermanTaggedElements(bodyHtml);
+				for (const phrase of deOnlyPhrases) {
+					assert.equal(stripped.includes(phrase), false, `${label}: leaked German phrase "${phrase}"`);
+				}
+				for (const chk of deLeafChecks) {
+					assert.equal(chk.textRe.test(bodyHtml), false, `${label}: leaked German leaf "${chk.value}"`);
+					assert.equal(chk.ariaRe.test(bodyHtml), false, `${label}: leaked German aria-label "${chk.value}"`);
+				}
+			}
+		}
+
+		// Verify built CSS bundles make zero external requests (no http(s) url()/@import)
+		// and ship the CSS :has() rules that drive the no-JS 3-way picture switch (L3).
+		const builtCssFiles = allDistFiles.filter((f) => f.endsWith(".css"));
+		assert.ok(builtCssFiles.length > 0, "Expected built CSS files in dist/");
+		const cssByPath = new Map();
+		for (const cssRel of builtCssFiles) {
+			const css = await readFile(path.join(distDir, cssRel), "utf8");
+			cssByPath.set(`/${cssRel}`, css);
+			assert.doesNotMatch(css, /url\(\s*["']?(?:https?:)?\/\//i, `${cssRel}: external url()`);
+			assert.doesNotMatch(css, /@import\s+["'](?:https?:)?\/\//i, `${cssRel}: external @import`);
+		}
+		const allBuiltCss = [...cssByPath.values()].join("\n");
+		assert.match(
+			allBuiltCss,
+			/\.pic(?:\.[a-z0-9_-]+)?\{[^}]*display:\s*none/i,
+			"Built CSS must hide .pic panels by default (L3)",
+		);
+		for (const choice of ["ring", "bars", "years"]) {
+			assert.match(
+				allBuiltCss,
+				new RegExp(
+					`:has\\(input\\[data-pic-choice=["']?${choice}["']?\\](?:[^()]|\\([^()]*\\))*:checked\\)\\s*\\.pic-${choice}[^{]*\\{[^}]*display:\\s*block`,
+					"i",
+				),
+				`Built CSS must contain :has(input[data-pic-choice="${choice}"]:checked) rule showing .pic-${choice} (L3)`,
+			);
+		}
+
+		// 3. Way-down pages (Start + every lens branch page): rows, segments, shares, sums, switch, trail.
+		const explorerPages = [
+			...locales.map((locale) => ({
+				route: routes.home[locale],
+				locale,
+				isLensPage: false,
+				isRoot: true,
+				node: taskIndex.root,
+				children: taskIndex.childrenByParent.get(taskIndex.root.id) ?? [],
+			})),
+			...expectedHtmlRoutes
+				.filter((e) => e.kind === "lens")
+				.map((e) => ({
+					route: e.route,
+					locale: e.locale,
+					isLensPage: true,
+					isRoot: e.node.kind === "root",
+					lens: e.lens,
+					node: e.node,
+					children: lensIndices[e.lens].childrenByParent.get(e.node.id) ?? [],
+				})),
+		];
+
+		for (const page of explorerPages) {
+			const html = htmlByFile.get(routeToDistFile(page.route));
+			const label = `${page.locale}:${page.route}`;
+
+			// Switch radio buttons and all 3 pictures present without JS, and page links the :has() CSS bundle.
+			const linkedCss = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/gi)]
+				.map((m) => cssByPath.get(m[1]) ?? "")
+				.join("\n");
+			assert.match(
+				linkedCss,
+				/:has\(input\[data-pic-choice=["']?ring["']?\](?:[^()]|\([^()]*\))*:checked\)/i,
+				`${label}: linked CSS missing :has() switch rules (L3)`,
+			);
+			assert.equal(
+				[...html.matchAll(/<input\b[^>]*type="radio"[^>]*data-pic-choice="(ring|bars|years)"/gi)].length,
+				3,
+				`${label}: 3 switch radios`,
+			);
+			assert.match(html, /data-pic="ring"/, `${label}: ring picture present`);
+			assert.match(html, /data-pic="bars"/, `${label}: bars picture present`);
+			assert.match(html, /data-pic="years"/, `${label}: years picture present`);
+
+			// Row count === children.length; segment count === children.length or 7 + Other.
+			const barRows = [...html.matchAll(/<li\b[^>]*data-seg="[^"]+"[^>]*>([\s\S]*?)<\/li>/gi)];
+			assert.equal(barRows.length, page.children.length, `${label}: one BarRow per child`);
+			for (const rowMatch of barRows) {
+				assert.match(rowMatch[1], /\bdata-bar-row\b/, `${label}: each list item must render a BarRow`);
+			}
+
+			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
+			const expectedSegments = page.children.length > 7 ? 8 : page.children.length;
+			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
+			if (page.children.length > 7) {
+				assert.equal(ringSegments[7], "other", `${label}: 8th segment must be "other"`);
+				const otherWord = page.locale === "de" ? "Übrige" : "Other";
+				assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
+				// Every row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
+				const otherRows = barRows.slice(7);
+				assert.ok(otherRows.length === page.children.length - 7);
+				for (const rowMatch of otherRows) {
+					assert.ok(
+						rowMatch[0].includes(otherWord),
+						`${label}: row past 7th must name "${otherWord}" in text, not only by colour`,
+					);
+				}
+			}
+
+			// Outer context ring present below root, absent on root/Start.
+			if (page.isRoot) {
+				assert.doesNotMatch(html, /class="ring-hl\b/, `${label}: root should not render outer highlight ring`);
+			} else {
+				assert.match(html, /class="ring-rest\b/, `${label}: sublevel must render outer context ring`);
+				assert.match(html, /class="ring-hl\b/, `${label}: sublevel must render highlighted outer arc`);
+			}
+
+			// Rows add up to node's planned expenses; shares add up to 100% within rounding.
+			const rowExactMatches = [
+				...html.matchAll(/<span class="bar-amount[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+			];
+			assert.equal(rowExactMatches.length, page.children.length, `${label}: exact sr-only amount per row`);
+			const rowSum = rowExactMatches.reduce((sum, m) => sum + parseExactEuro(m[1], page.locale), 0);
+			assert.equal(rowSum, getPlannedExpenses(page.node), `${label}: row amounts must sum to node figure`);
+
+			const shareMatches = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)];
+			assert.equal(shareMatches.length, page.children.length, `${label}: share per row`);
+			const shareSum = shareMatches.reduce((sum, m) => sum + parseSharePercent(m[1]), 0);
+			assert.ok(
+				Math.abs(shareSum - 100) <= 0.5,
+				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
+			);
+
+			// Trail on lens pages: every step is a link and the last step is the page itself.
+			if (page.isLensPage) {
+				const trailMatch = html.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i);
+				assert.ok(trailMatch, `${label}: missing breadcrumb trail`);
+				const trailLinks = [...trailMatch[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
+				assert.ok(trailLinks.length >= 2, `${label}: trail must have at least 2 steps`);
+				const lastAttrs = trailLinks[trailLinks.length - 1][1];
+				assert.match(lastAttrs, /\baria-current="page"/, `${label}: last trail step must carry aria-current="page"`);
+				assert.match(
+					lastAttrs,
+					new RegExp(`\\bhref="${escapeRegExp(page.route)}"`),
+					`${label}: last trail step must point to the page itself`,
+				);
+			}
+		}
+
+		// Verify lens switch keeps branch unit on same unit and switches non-unit to other lens root.
+		const deTaskUnitBranch = htmlByFile.get(routeToDistFile("/2026/aufgabe/unit-produktbudget-11201/"));
+		assert.match(deTaskUnitBranch, /href="\/2026\/amt\/unit-produktbudget-11201\/"/);
+		const enTaskArea1 = htmlByFile.get(routeToDistFile("/en/2026/task/area-1/"));
+		assert.match(enTaskArea1, /href="\/en\/2026\/department\/"/);
+
+		// 4. Every unit page shows every line & amount of every fixture table, and the built CSV matches identically.
+		for (const slug of taskIndex.unitNodeBySlug.keys()) {
+			const unitDetail = await loadFixtureJson(`v1/budget/${ars}/plans/${planYear}/units/${slug}.json`);
+			for (const locale of locales) {
+				const route = unitRoute(locale, planYear, slug);
+				const html = htmlByFile.get(routeToDistFile(route));
+				const label = `${locale}:${route}`;
+
+				// Unit name, level, key/code, both trails, chart.
+				assert.ok(html.includes(unitDetail.unit.name), `${label}: unit name`);
+				assert.ok(html.includes(unitDetail.unit.level), `${label}: unit level`);
+				if (unitDetail.unit.key) assert.ok(html.includes(unitDetail.unit.key), `${label}: unit key`);
+				if (unitDetail.unit.code) assert.ok(html.includes(unitDetail.unit.code), `${label}: unit code`);
+				assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 2, `${label}: both lens trails`);
+				assert.match(html, /data-unit-chart/, `${label}: unit columns chart`);
+
+				// Child units listed if present.
+				for (const child of unitDetail.children) {
+					assert.ok(
+						html.includes(unitRoute(locale, planYear, child.slug)),
+						`${label}: must link to child unit ${child.slug}`,
+					);
+				}
+
+				// Every table line & amount in HTML and CSV.
+				for (const table of unitDetail.tables) {
+					for (const line of table.lines) {
+						assert.ok(html.includes(line.label), `${label}: missing line label "${line.label}"`);
+						if (locale === "en") {
+							assert.match(
+								html,
+								new RegExp(`<span\\b[^>]*lang="de"[^>]*>${escapeRegExp(line.label)}<\\/span>`),
+								`${label}: English unit page must mark printed line "${line.label}" with lang="de"`,
+							);
+						}
+						for (const amt of line.amounts) {
+							if (amt !== null) {
+								const formatted = formatEuroExact(amt, locale);
+								assert.ok(html.includes(formatted), `${label}: missing exact amount "${formatted}"`);
+							}
+						}
+					}
+
+					// Verify built CSV file exists and matches every row & amount identically.
+					const csvUrl = tableCsvRoute(locale, planYear, slug, table.statement, table.part);
+					assert.ok(html.includes(`href="${csvUrl}"`), `${label}: page must link to CSV ${csvUrl}`);
+					const csvPath = path.join(distDir, csvUrl.replace(/^\/+/, ""));
+					const csvText = await readFile(csvPath, "utf8");
+					const csvLines = csvText.trimEnd().split("\n");
+					assert.equal(
+						csvLines.length,
+						table.lines.length + 1,
+						`${csvUrl}: CSV must have 1 header line + ${table.lines.length} data lines`,
+					);
+					for (let i = 0; i < table.lines.length; i++) {
+						const line = table.lines[i];
+						const cells = parseCsvLine(csvLines[i + 1]);
+						assert.equal(cells[0], String(line.row), `${csvUrl} row ${i + 1}: row number`);
+						assert.equal(cells[1], line.item ?? "", `${csvUrl} row ${i + 1}: item`);
+						assert.equal(cells[2], line.groups.join(" "), `${csvUrl} row ${i + 1}: groups`);
+						assert.equal(cells[3], line.label, `${csvUrl} row ${i + 1}: label`);
+						assert.equal(cells[4], String(line.page), `${csvUrl} row ${i + 1}: page`);
+						const expectedAmounts = line.amounts.map((a) => (a === null ? "" : String(a)));
+						assert.deepEqual(cells.slice(5), expectedAmounts, `${csvUrl} row ${i + 1}: amounts`);
+					}
+				}
+			}
+		}
+
+		// 5. Data, Method, Glossary content checks in both languages.
+		for (const locale of locales) {
+			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
+			assert.ok(dataHtml.includes("2026-01-15.1"));
+			assert.ok(dataHtml.includes("CC-BY-4.0"));
+			assert.ok(dataHtml.includes("Haushaltsplan 2026 der Stadt Musterstadt"));
+			assert.ok(dataHtml.includes(">17<"), "Data page shows released table count");
+			assert.ok(dataHtml.includes(">1<"), "Data page shows held-back table count");
+			for (const ep of de.pages.data.apiEndpoints) {
+				assert.ok(dataHtml.includes(ep.path), `Data page (${locale}) must document API path ${ep.path}`);
+			}
+
+			const glossHtml = htmlByFile.get(routeToDistFile(routes.glossary[locale]));
+			for (const termId of glossaryTermIds) {
+				assert.match(glossHtml, new RegExp(`id="${termId}"`), `Glossary (${locale}) missing anchor #${termId}`);
+			}
+			if (locale === "de") {
+				for (const entry of de.pages.glossary.terms) {
+					assert.ok(glossHtml.includes(entry.definition), `German glossary missing definition for ${entry.id}`);
+				}
+			} else {
+				for (const entry of en.pages.glossary.terms) {
+					assert.match(
+						glossHtml,
+						new RegExp(`<span\\b[^>]*lang="de"[^>]*>${escapeRegExp(entry.germanTerm)}<\\/span>`),
+						`English glossary must show German term "${entry.germanTerm}" in brackets with lang="de"`,
+					);
+				}
+			}
+		}
+
+		// 6. Requirement 10 (M2): wherever a glossary term stands on a non-glossary page,
+		// that page carries its one-sentence explanation and a link to its glossary anchor.
+		const glossaryTermPatterns = {
+			de: {
+				haushaltsplan: /\bHaushaltsplan(?:s|es)?\b|\bHaushaltspläne(?:n)?\b/i,
+				ergebnisplan: /\b(?:Teil)?ergebnisplan(?:s|es)?\b|\bGesamtergebnisplan\b/i,
+				finanzplan: /\b(?:Teil)?finanzplan(?:s|es)?\b/i,
+				ertraege: /\bErträge(?:n)?\b/i,
+				aufwendungen: /\bAufwendungen\b/i,
+				ergebnis: /(?<![\p{L}-])Ergebnis(?![\p{L}-])/u,
+				ansatz: /\b(?:Vorjahres)?ansatz\b|\bAnsätze(?:n)?\b/i,
+				"ist-ergebnis": /\bIst-Ergebnis(?:se|sen)?\b/i,
+				finanzplanung: /\bFinanzplanung(?:sjahre)?\b/i,
+				teilplan: /\bTeilplan(?:s|es)?\b|\bTeilpläne(?:n)?\b/i,
+				produkt: /(?<![\p{L}-])Produkt(?:e|en|s)?(?![\p{L}-])/u,
+				"produktbereich-produktgruppe": /\bProduktbereich(?:e|en|s)?\b|\bProduktgruppe(?:n)?\b/i,
+				verpflichtungsermaechtigung: /\bVerpflichtungsermächtigung(?:en)?\b/i,
+			},
+			en: {
+				haushaltsplan: /\bbudget plans?\b/i,
+				ergebnisplan: /\b(?:partial )?result plans?\b/i,
+				finanzplan: /\b(?:partial )?financial plans?\b/i,
+				ertraege: /\bincome\b/i,
+				aufwendungen: /\bexpenses\b/i,
+				ergebnis: /\b(?<!actual )result(?! plan)\b/i,
+				ansatz: /\b(?:planned )?estimates?\b|\bprevious plan\b|\bplan \(planned\)/i,
+				"ist-ergebnis": /\bactual results?\b/i,
+				finanzplanung: /\bfinancial planning\b/i,
+				teilplan: /\bpartial plans?\b/i,
+				produkt: /\bproducts?\b(?! (?:area|group|framework))/i,
+				"produktbereich-produktgruppe": /\bproduct (?:areas?|groups?)\b/i,
+				verpflichtungsermaechtigung: /\bcommitment authorisations?\b/i,
+			},
+		};
+
+		const linkedTermsByLocale = { de: new Set(), en: new Set() };
+		const missingTermLinks = [];
+		const missingTermSentences = [];
+
+		for (const entry of expectedHtmlRoutes) {
+			if (entry.kind === "glossary") continue;
+			const html = htmlByFile.get(routeToDistFile(entry.route));
+			const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+			assert.ok(mainMatch, `${entry.locale}:${entry.route}: missing <main>`);
+			let mainHtml = mainMatch[1]
+				.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+				.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+			if (entry.locale === "en") {
+				mainHtml = stripGermanTaggedElements(mainHtml);
+			}
+			const mainText = decodeHtmlEntities(mainHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+			const glossaryEntries = (entry.locale === "de" ? de : en).pages.glossary.terms;
+
+			for (const termEntry of glossaryEntries) {
+				const pattern = glossaryTermPatterns[entry.locale][termEntry.id];
+				if (!pattern.test(mainText)) continue;
+
+				const expectedHref = glossaryAnchor(entry.locale, termEntry.id);
+				if (html.includes(`href="${expectedHref}"`)) {
+					linkedTermsByLocale[entry.locale].add(termEntry.id);
+				} else {
+					missingTermLinks.push(`${entry.locale}:${entry.route} -> #${termEntry.id}`);
+				}
+
+				const firstSentence = termEntry.definition.split(/(?<=\.)\s+/)[0];
+				if (!mainText.includes(firstSentence)) {
+					missingTermSentences.push(`${entry.locale}:${entry.route} -> #${termEntry.id}`);
+				}
+			}
+		}
+
+		assert.deepEqual(
+			missingTermLinks,
+			[],
+			`Pages using glossary terms without linking their anchor (showing first 10): ${missingTermLinks.slice(0, 10).join(", ")}`,
+		);
+		assert.deepEqual(
+			missingTermSentences,
+			[],
+			`Pages using glossary terms without their one-sentence explanation (showing first 10): ${missingTermSentences.slice(0, 10).join(", ")}`,
+		);
+		for (const locale of locales) {
+			for (const termId of glossaryTermIds) {
+				assert.ok(
+					linkedTermsByLocale[locale].has(termId),
+					`Glossary term #${termId} (${locale}) was never linked from any non-glossary page`,
+				);
+			}
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});

@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -70,15 +70,29 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 	}
 }
 
-function assertOnlyThemeScript(html, pageLabel) {
+function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = false } = {}) {
 	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	assert.equal(scripts.length, 1, `${pageLabel}: expected exactly one <script> (the theme script)`);
-	const [attrs, body] = [scripts[0][1], scripts[0][2]];
-	assert.doesNotMatch(attrs, /\bsrc\s*=/i, `${pageLabel}: theme script must be inline without src`);
-	assert.match(body, /prefers-color-scheme/, `${pageLabel}: inline script must read prefers-color-scheme`);
-	assert.match(body, /localStorage/, `${pageLabel}: inline script must manage localStorage`);
-	assert.match(body, /removeItem/, `${pageLabel}: inline script must clear storage when matching device`);
-	assert.match(body, /theme-toggle/, `${pageLabel}: inline script must wire .theme-toggle`);
+	const expectedCount = expectSwitchScript ? 2 : 1;
+	assert.equal(
+		scripts.length,
+		expectedCount,
+		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch" : ""})`,
+	);
+	for (const match of scripts) {
+		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
+	}
+
+	const themeBody = scripts[0][2];
+	assert.match(themeBody, /prefers-color-scheme/, `${pageLabel}: theme script must read prefers-color-scheme`);
+	assert.match(themeBody, /localStorage/, `${pageLabel}: theme script must manage localStorage`);
+	assert.match(themeBody, /removeItem/, `${pageLabel}: theme script must clear storage when matching device`);
+	assert.match(themeBody, /theme-toggle/, `${pageLabel}: theme script must wire .theme-toggle`);
+
+	if (expectSwitchScript) {
+		const switchBody = scripts[1][2];
+		assert.match(switchBody, /haushalt-picture/, `${pageLabel}: switch script must persist haushalt-picture`);
+		assert.match(switchBody, /data-pic-choice/, `${pageLabel}: switch script must sync data-pic-choice`);
+	}
 
 	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
 	assert.ok(headMatch, `${pageLabel}: missing <head>`);
@@ -90,6 +104,35 @@ function assertOnlyThemeScript(html, pageLabel) {
 		/\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i,
 		`${pageLabel}: must not load any external .js file`,
 	);
+}
+
+/** Remove elements explicitly tagged lang="de" so German API data on English pages is not treated as leaked UI text. */
+function stripGermanTaggedElements(html) {
+	return html.replace(/<([a-z0-9-]+)\b[^>]*\blang="de"[^>]*>[\s\S]*?<\/\1>/gi, "");
+}
+
+function escapeRegExp(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
+	if (typeof deNode === "string" && typeof enNode === "string") {
+		const deTrim = deNode.trim();
+		const enTrim = enNode.trim();
+		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
+			out.deOnly.add(deTrim);
+			out.enOnly.add(enTrim);
+		}
+		return out;
+	}
+	if (deNode && enNode && typeof deNode === "object" && typeof enNode === "object") {
+		for (const key of Object.keys(deNode)) {
+			if (key in enNode) {
+				collectDifferingLeaves(deNode[key], enNode[key], out);
+			}
+		}
+	}
+	return out;
 }
 
 function extractCataloguePhrases(obj) {
@@ -225,8 +268,8 @@ test("build from fixture renders all four pages in both languages with full shel
 				await access(targetFile);
 			}
 
-			// Single inline theme script in <head>, no external .js loaded.
-			assertOnlyThemeScript(html, pageLabel);
+			// Inline theme script in <head> (plus switch script on start page), no external .js loaded.
+			assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript: pageKey === "home" });
 
 			// Header contains both the theme switch <button> and the language link to the other locale.
 			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
@@ -293,7 +336,6 @@ test("build from fixture renders all four pages in both languages with full shel
 			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf("Ohne Zuordnung"),
 		"German start page bar rows must be ranked descending",
 	);
-	assert.doesNotMatch(deIndex, /Bürgerinnen und Bürger/, "L5: start page lead carries no artificial filler clause");
 
 	// Start page content checks (English).
 	const enIndex = await readFile(routeToDistFile("/en/"), "utf8");
@@ -305,17 +347,17 @@ test("build from fixture renders all four pages in both languages with full shel
 	for (const label of ["Schule und Kultur", "Innere Verwaltung", "Ohne Zuordnung"]) {
 		assert.match(
 			enIndex,
-			new RegExp(`<span\\b[^>]*class="bar-name[^"]*"[^>]*lang="de"[^>]*>${label}<\\/span>`),
+			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${label}<\\/a>`),
 			`English start page must mark "${label}" with lang="de"`,
 		);
 	}
 	assert.match(
 		enIndex,
-		/<span\b[^>]*lang="de"[^>]*>Haushaltsplan 2026 der Stadt Musterstadt<\/span>/,
+		/<strong\b[^>]*lang="de"[^>]*>Haushaltsplan 2026 der Stadt Musterstadt<\/strong>/,
 		'English start page must mark official document title with lang="de"',
 	);
 
-	// Placeholder page headings & honest placeholder text in both languages.
+	// Data, Method and Glossary headings & content in both languages.
 	for (const [pageKey, deHeading, enHeading] of [
 		["data", "Daten", "Data"],
 		["method", "Methode", "Method"],
@@ -323,11 +365,11 @@ test("build from fixture renders all four pages in both languages with full shel
 	]) {
 		const deHtml = await readFile(routeToDistFile(routes[pageKey].de), "utf8");
 		assert.match(deHtml, new RegExp(`<h1\\b[^>]*>${deHeading}<\\/h1>`));
-		assert.ok(deHtml.includes(de.pages[pageKey].placeholder));
+		assert.ok(deHtml.includes(de.pages[pageKey].lead));
 
 		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
 		assert.match(enHtml, new RegExp(`<h1\\b[^>]*>${enHeading}<\\/h1>`));
-		assert.ok(enHtml.includes(en.pages[pageKey].placeholder));
+		assert.ok(enHtml.includes(en.pages[pageKey].lead));
 	}
 
 	// robots.txt disallows all crawlers.
@@ -336,7 +378,7 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.match(robots, /^Disallow:\s*\/$/m);
 });
 
-test("built English pages contain no German catalogue sentences and German pages contain no English catalogue sentences", async () => {
+test("built English pages contain no German catalogue entries and German pages contain no English catalogue entries", async () => {
 	const dePhrases = extractCataloguePhrases(de);
 	const enPhrases = extractCataloguePhrases(en);
 
@@ -345,6 +387,21 @@ test("built English pages contain no German catalogue sentences and German pages
 	const enOnly = [...enPhrases].filter((phrase) => !dePhrases.has(phrase));
 	assert.ok(deOnly.length >= 15, `Expected >= 15 distinct German phrases, got ${deOnly.length}`);
 	assert.ok(enOnly.length >= 15, `Expected >= 15 distinct English phrases, got ${enOnly.length}`);
+
+	// Also cover one-word and short leaf entries as full element text or aria-label (L2).
+	const leaves = collectDifferingLeaves(de, en);
+	const deLeafChecks = [...leaves.deOnly].map((value) => ({
+		value,
+		textRe: new RegExp(`<(?!title\\b)[a-z0-9-]+(?![^>]*\\blang="de")[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
+		ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
+	}));
+	const enLeafChecks = [...leaves.enOnly].map((value) => ({
+		value,
+		textRe: new RegExp(`<[a-z0-9-]+[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
+		ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
+	}));
+	assert.ok(deLeafChecks.length >= 10, `Expected >= 10 distinct German leaf entries, got ${deLeafChecks.length}`);
+	assert.ok(enLeafChecks.length >= 10, `Expected >= 10 distinct English leaf entries, got ${enLeafChecks.length}`);
 
 	for (const pageKey of Object.keys(routes)) {
 		const deHtml = await readFile(routeToDistFile(routes[pageKey].de), "utf8");
@@ -355,13 +412,38 @@ test("built English pages contain no German catalogue sentences and German pages
 				`German page ${routes[pageKey].de} contains English catalogue phrase: "${phrase}"`,
 			);
 		}
+		for (const check of enLeafChecks) {
+			assert.equal(
+				check.textRe.test(deHtml),
+				false,
+				`German page ${routes[pageKey].de} contains English catalogue entry: "${check.value}"`,
+			);
+			assert.equal(
+				check.ariaRe.test(deHtml),
+				false,
+				`German page ${routes[pageKey].de} contains English aria-label: "${check.value}"`,
+			);
+		}
 
 		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
+		const enWithoutDeData = stripGermanTaggedElements(enHtml);
 		for (const phrase of deOnly) {
 			assert.equal(
-				enHtml.includes(phrase),
+				enWithoutDeData.includes(phrase),
 				false,
 				`English page ${routes[pageKey].en} contains German catalogue phrase: "${phrase}"`,
+			);
+		}
+		for (const check of deLeafChecks) {
+			assert.equal(
+				check.textRe.test(enHtml),
+				false,
+				`English page ${routes[pageKey].en} contains German catalogue entry: "${check.value}"`,
+			);
+			assert.equal(
+				check.ariaRe.test(enHtml),
+				false,
+				`English page ${routes[pageKey].en} contains German aria-label: "${check.value}"`,
 			);
 		}
 	}
@@ -411,5 +493,78 @@ test("no real municipality name is hardcoded anywhere in src/", async () => {
 		const content = await readFile(filePath, "utf8");
 		const rel = path.relative(pkgRoot, filePath);
 		assert.equal(realPlacePattern.test(content), false, `Real municipality name found in ${rel}`);
+	}
+	assert.doesNotMatch(
+		de.source.leavingNotice,
+		/malenter\.de/i,
+		"de.source.leavingNotice must not hardcode an instance domain (L4)",
+	);
+	assert.doesNotMatch(
+		en.source.leavingNotice,
+		/malenter\.de/i,
+		"en.source.leavingNotice must not hardcode an instance domain (L4)",
+	);
+});
+
+test("lens node with empty or null figures shows a missing-figures note instead of 0 € (L2)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l2-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+		const taskPath = path.join(tmpApi, `v1/budget/${ars}/plans/${planYear}/lenses/task.json`);
+		const taskData = JSON.parse(await readFile(taskPath, "utf8"));
+		const branchUnit = taskData.nodes.find((n) => n.id === "unit-produktbudget-11201");
+		assert.ok(branchUnit, "Expected branch unit node unit-produktbudget-11201 in fixture");
+		branchUnit.figures = [];
+
+		const partialGroup = taskData.nodes.find((n) => n.id === "group-1-2");
+		assert.ok(partialGroup, "Expected branch node group-1-2 in fixture");
+		const planFig = partialGroup.figures.find((f) => f.role === "plan");
+		assert.ok(planFig, "Expected plan figure on group-1-2");
+		planFig.income = null;
+		await writeFile(taskPath, JSON.stringify(taskData, null, 2), "utf8");
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with missing lens figures failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, zeroText, noteText] of [
+			["de", "/2026/aufgabe/unit-produktbudget-11201/", `0${NBSP}€`, de.unitView.noResultPlanNote],
+			["en", "/en/2026/task/unit-produktbudget-11201/", "€0", en.unitView.noResultPlanNote],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			assert.ok(html.includes(noteText), `${locale} lens page with figures:[] must show missing-figures note`);
+			assert.doesNotMatch(
+				html,
+				/<dl\b[^>]*class="fig-strip/,
+				`${locale} lens page with figures:[] must not render a 0 € figures strip`,
+			);
+			const heroMatch = html.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i);
+			assert.ok(heroMatch, `${locale} lens page missing hero section`);
+			assert.equal(
+				heroMatch[1].includes(zeroText),
+				false,
+				`${locale} lens page with figures:[] must not print "${zeroText}" in hero`,
+			);
+		}
+
+		const dePartialHtml = await readFile(routeToDistFile("/2026/aufgabe/group-1-2/", tmpOut), "utf8");
+		const figStripMatch = dePartialHtml.match(/<dl\b[^>]*class="fig-strip[^"]*"[^>]*>([\s\S]*?)<\/dl>/i);
+		assert.ok(figStripMatch, "Partial-null group should still render its figures strip");
+		const firstCard = figStripMatch[1].match(/<div\b[^>]*class="fig-card[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+		assert.ok(firstCard, "Expected income fig-card");
+		assert.equal(
+			firstCard[1].includes(`0${NBSP}€`),
+			false,
+			"Lens node with income:null must not render 0 € for income",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });

@@ -2,30 +2,57 @@
 // language catalogue must fill (en.ts): a missing key fails the type check.
 // Visitor-facing texts are German because the portal serves German pages (AGENTS.md).
 
+import type { GlossaryTermId } from "../i18n/routes.ts";
+import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
+
+export interface GlossaryEntry {
+	id: GlossaryTermId;
+	term: string;
+	/** Official German term in brackets on non-German pages; null on German pages. */
+	germanTerm: string | null;
+	definition: string;
+}
+
 export const de = {
 	portalName: "Offener Haushalt",
 	ui: {
 		skip: "Zum Inhalt springen",
 		mainNav: "Hauptnavigation",
 		languageNav: "Sprache",
+		breadcrumb: "Pfad im Haushalt",
+		breadcrumbTask: "Pfad nach Aufgabe",
+		breadcrumbDepartment: "Pfad nach Amt",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",
 		themeToggleToDark: "Zur dunklen Ansicht wechseln",
 		themeToggleToLight: "Zur hellen Ansicht wechseln",
+		glossaryLink: "Im Glossar nachlesen",
+		termsHeading: "Begriffe im Glossar",
+		columnTermsHeading: "Was die Spalten bedeuten (Glossar)",
 	},
 	nav: {
 		home: "Start",
+		explore: "Erkunden",
 		data: "Daten",
 		method: "Methode",
 		glossary: "Glossar",
+	},
+	format: {
+		billion: "Mrd.",
+		million: "Mio.",
+		thousand: "Tsd.",
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
 			"{portalName} {municipality}: geplante Erträge, geplante Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {planYear}.",
-		dataDescription: "Daten zum offenen Haushalt von {municipality} – diese Seite entsteht gerade.",
-		methodDescription: "Methode hinter dem offenen Haushalt von {municipality} – diese Seite entsteht gerade.",
-		glossaryDescription: "Glossar zum offenen Haushalt von {municipality} – diese Seite entsteht gerade.",
+		lensDescription:
+			"{nodeName} im Haushalt {planYear} von {municipality} ({lensName}): geplante Aufwendungen {amount}.",
+		unitDescription:
+			"{unitName} im Haushalt {planYear} von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
+		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
+		methodDescription: "Wie die Haushaltszahlen von {municipality} gelesen, geprüft und eingeordnet werden.",
+		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
 	},
 	footer: {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
@@ -34,36 +61,349 @@ export const de = {
 		imprint: "Impressum (malenter.de)",
 		privacy: "Datenschutz (malenter.de)",
 	},
+	roles: {
+		actual: "Ist-Ergebnis (tatsächlich)",
+		previous_plan: "Vorjahresansatz (geplant)",
+		plan: "Ansatz (geplant)",
+		planning: "Finanzplanung",
+		commitment: "Verpflichtungsermächtigung",
+	} satisfies Record<Role, string>,
+	rolesShort: {
+		actual: "Ist-Ergebnis",
+		previous_plan: "Vorjahresansatz",
+		plan: "Ansatz",
+		planning: "Finanzplanung",
+		commitment: "Verpflichtungserm.",
+	} satisfies Record<Role, string>,
+	statements: {
+		result: "Teilergebnisplan",
+		financial: "Teilfinanzplan",
+	} satisfies Record<Statement, string>,
+	statementExplainers: {
+		result: "Ergebnisplan: Was der laufende Betrieb in einem Jahr kostet und einbringt, einschließlich Abschreibungen.",
+		financial:
+			"Finanzplan: Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
+	} satisfies Record<Statement, string>,
+	nodeKinds: {
+		root: "Gesamthaushalt",
+		area: "Produktbereich",
+		group: "Produktgruppe",
+		unit: "Einheit",
+		unassigned: "Ohne Zuordnung",
+	} satisfies Record<NodeKind, string>,
+	lenses: {
+		task: {
+			name: "Nach Aufgabe",
+			rootTrail: "Nach Aufgabe ({planYear})",
+			switchLabel: "Nach Aufgabe",
+			explainer:
+				"Geordnet nach dem Produktrahmen des Landes (Produktbereich, Produktgruppe, Produkt) – vergleichbar über Jahre und Gemeinden.",
+			rootHeading: "Welche Aufgaben kosten {municipality} {planYear} wie viel?",
+		},
+		department: {
+			name: "Nach Amt",
+			rootTrail: "Nach Amt ({planYear})",
+			switchLabel: "Nach Amt",
+			explainer: "Geordnet nach den eigenen Budgets und Zuständigkeiten, wie der Haushaltsplan sie abdruckt.",
+			rootHeading: "Welche Bereiche verantworten {planYear} wie viel Geld?",
+		},
+	} satisfies Record<
+		LensId,
+		{ name: string; rootTrail: string; switchLabel: string; explainer: string; rootHeading: string }
+	>,
+	explorer: {
+		switchLegend: "Darstellung wählen",
+		ring: "Ring",
+		bars: "Balken",
+		years: "Jahresvergleich",
+		otherSegment: "Übrige",
+		otherSegmentWithCount: "{label} ({count})",
+		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
+		otherRowTag: "in der Grafik unter „Übrige“",
+		ringRootLabel: "Geplante Aufwendungen {planYear}",
+		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
+		barsNote: "Jeder Balken zeigt den Anteil an der Summe dieser Ebene; die volle Breite entspricht 100 %.",
+		yearsLegend:
+			"Je Eintrag von links nach rechts die Aufwendungen der Spalten ({columns}); volle Säule = tatsächlich, umrandet = Vorjahresansatz, schraffiert = Planjahr, gestrichelt = Finanzplanung. Höchste Säule: {maxAmount}.",
+		sumPrefix: "Zusammen:",
+		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
+		shareOfWholeSub: "{share} des gesamten Haushalts",
+	},
+	source: {
+		heading: "Quelle",
+		pagesSingle: "Seite {page}",
+		pagesRange: "Seiten {from}–{to}",
+		pagesList: "Seiten {pages}",
+		pagesTotal: "{pages} Seiten",
+		linkLabel: "Originaldokument beim Herausgeber öffnen",
+		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
+		partialPlansNote:
+			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
+		apiLabel: "Antwort der Schnittstelle:",
+	},
 	home: {
-		eyebrow: "Ergebnisplan {planYear} · geplant",
+		eyebrow: "Haushaltsplan {planYear} · Ergebnisplan · geplant",
 		heading: "Wofür gibt {municipality} {planYear} Geld aus?",
 		lead: "Im Haushaltsjahr {planYear} plant {municipality} laufende Ausgaben (geplante Aufwendungen) von {amount}.",
-		overviewHeading: "Ergebnisplan {planYear} im Überblick (geplant)",
-		overviewExplainer: "Ergebnisplan: was der laufende Betrieb in einem Jahr kostet und einbringt.",
-		plannedIncome: "Geplante Erträge ({planYear})",
-		plannedExpenses: "Geplante Aufwendungen ({planYear})",
-		plannedResult: "Geplantes Ergebnis ({planYear})",
-		resultSurplus: "geplanter Überschuss",
-		resultDeficit: "geplantes Defizit",
-		resultBalanced: "geplant ausgeglichen",
+		planExplainer:
+			"Haushaltsplan: Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
 		areasHeading: "Geplante Aufwendungen nach Aufgabenbereich ({planYear})",
-		areasExplainer: "Sortiert nach Höhe der geplanten Aufwendungen im Ergebnisplan {planYear}.",
-		sourceNote:
-			"Hinweis: Die gezeigten Summen sind die Summe der freigegebenen Teilpläne (nicht der abgedruckte Gesamthaushalt). Quelle: {documentTitle} – {sourceLink}.",
-		sourceLink: "Originaldokument beim Herausgeber (verlässt malenter.de)",
+		areasExplainer:
+			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
+		overviewHeading: "Reichen die geplanten Erträge für die geplanten Aufwendungen?",
+		overviewExplainer:
+			"Im Ergebnisplan stehen die geplanten Erträge (was der Gemeinde zusteht) den geplanten Aufwendungen (was der laufende Betrieb verbraucht) gegenüber.",
+		plannedIncome: "Geplante Erträge ({planYear}, geplant)",
+		plannedExpenses: "Geplante Aufwendungen ({planYear}, geplant)",
+		plannedResult: "Geplantes Ergebnis ({planYear}, geplant)",
+		resultSurplus: "geplanter Überschuss: die geplanten Erträge übersteigen die geplanten Aufwendungen.",
+		resultDeficit: "geplanter Fehlbetrag: die geplanten Aufwendungen übersteigen die geplanten Erträge.",
+		resultBalanced: "geplant ausgeglichen: Erträge und Aufwendungen sind gleich hoch.",
+		onwardHeading: "Wie geht es weiter?",
+		onwardTaskTitle: "Nach Aufgabe erkunden",
+		onwardTaskDesc: "Vom Produktbereich über die Produktgruppe bis zur einzelnen Zeile im Teilplan.",
+		onwardDeptTitle: "Nach Amt erkunden",
+		onwardDeptDesc: "Die eigenen Budgets der Gemeinde, so wie der Haushaltsplan sie gliedert.",
+		onwardDataTitle: "Daten und Schnittstelle",
+		onwardDataDesc: "Veröffentlichungsstand, Originaldokumente, Lizenz und alle API-Adressen.",
+		onwardMethodTitle: "Methode und Prüfung",
+		onwardMethodDesc: "Wie die Zahlen aus dem PDF gelesen, nachgerechnet und freigegeben werden.",
+		onwardGlossaryTitle: "Glossar",
+		onwardGlossaryDesc: "Alle Haushaltsbegriffe in je einem verständlichen Satz.",
+	},
+	lensView: {
+		lensControlLabel: "Sicht wechseln",
+		nodeHeading: "Wohin fließt {planYear} das Geld für „{nodeName}“?",
+		eyebrowWithCode: "{kind} {code}",
+		eyebrowPlain: "{kind}",
+		incomeLabel: "Erträge {planYear}, geplant",
+		expensesLabel: "Aufwendungen {planYear}, geplant",
+		resultLabel: "Ergebnis {planYear}, geplant",
+		notReported: "nicht ausgewiesen",
+		shareRootSentence:
+			"Diese Ebene zeigt den gesamten freigegebenen Ergebnisplan {planYear} (100,0 % der geplanten Aufwendungen).",
+		shareTopSentence: "{nodeName} macht {shareOfWhole} der geplanten Aufwendungen im Haushalt {planYear} aus.",
+		shareNestedSentence:
+			"{nodeName} macht {shareOfParent} der geplanten Aufwendungen von {parentName} und {shareOfWhole} des gesamten Haushalts {planYear} aus.",
+		unitDetailLink: "Zum Teilplan dieser Einheit ({unitName})",
+		childrenHeading: "Aufschlüsselung dieser Ebene ({planYear}, geplant)",
+	},
+	unitView: {
+		heading: "Wie viel plant {municipality} {planYear} für „{unitName}“?",
+		eyebrowKey: "Schlüssel {key}",
+		eyebrowCode: "Produktrahmen {code}",
+		trailsHeading: "Einordnung im Haushalt",
+		trailTaskPrefix: "Nach Aufgabe:",
+		trailDepartmentPrefix: "Nach Amt:",
+		incomeLabel: "Erträge {planYear}, geplant",
+		expensesLabel: "Aufwendungen {planYear}, geplant",
+		resultLabel: "Ergebnis {planYear}, geplant",
+		noResultPlanNote: "Für diese Einheit liegt im freigegebenen Datensatz kein Teilergebnisplan vor.",
+		shareNestedSentence:
+			"{unitName} macht {shareOfParent} von {parentName} und {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {planYear} aus.",
+		shareTopSentence:
+			"{unitName} macht {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {planYear} aus.",
+		chartSectionHeading: "Erträge und Aufwendungen im Zeitverlauf der Spalten",
+		chartCaptionHeading: "Erträge und Aufwendungen nach Spalte",
+		chartCaptionLegend:
+			"Je Spalte stehen Erträge links und Aufwendungen rechts. Tatsächliche Ergebnisse sind voll gefüllt, geplante Ansätze umrandet oder schraffiert, Finanzplanungsjahre gestrichelt.",
+		chartAltSentence:
+			"Säulendiagramm der Erträge und Aufwendungen von {unitName} über die Spalten {years}; im Planjahr {planYear} sind {income} Erträge und {expenses} Aufwendungen geplant.",
+		chartIncomeLegend: "Erträge",
+		chartExpensesLegend: "Aufwendungen",
+		chartActualLegend: "Ist-Ergebnis (volle Säule)",
+		chartPlannedLegend: "Ansatz, geplant (umrandet/schraffiert)",
+		chartPlanningLegend: "Finanzplanung (gestrichelt)",
+		childrenHeading: "Untergeordnete Einheiten",
+		childrenIntro: "Der Haushaltsplan weist unterhalb dieser Einheit die folgenden Teilpläne aus:",
+		tablesHeading: "Tabellen aus dem Haushaltsplan",
+		tableCaptionPart: "Teil {part}",
+		tableCaptionDetailed: "Teil {part}, aufgeschlüsselt",
+		tableRowHeader: "Zeile",
+		tableItemHeader: "Konto/Position",
+		tableGroupsHeader: "Kontengruppe",
+		tableLabelHeader: "Bezeichnung",
+		tablePageHeader: "Seite",
+		tableTotalSrPrefix: "Summe",
+		csvLabel: "Diese Tabelle als CSV herunterladen",
+		csvMeta: "(UTF-8, ganze Euro, eine Zeile je Tabellenzeile)",
+		checks: {
+			exact: "Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet und stimmen exakt.",
+			rounding:
+				"Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet; geringfügige Abweichungen liegen im Rahmen der Rundung von Cent auf ganze Euro.",
+		} satisfies Record<Check, string>,
 	},
 	pages: {
 		data: {
 			heading: "Daten",
-			placeholder: "Diese Seite entsteht gerade.",
+			lead: "Hier stehen der Veröffentlichungsstand, die eingelesenen Originaldokumente und alle Adressen der Lese-Schnittstelle (API).",
+			releaseHeading: "Aktuelle Veröffentlichung",
+			releaseLabel: "Release",
+			releaseDate: "Veröffentlicht am",
+			releaseLicence: "Datenlizenz",
+			documentsHeading: "Eingelesene Originaldokumente",
+			docPlanYear: "Haushaltsjahr",
+			docPages: "Umfang",
+			docFetched: "Abgerufen am",
+			docTablesReleased: "Freigegebene Tabellen",
+			docTablesHeldBack: "Zurückgehaltene Tabellen",
+			docSha256: "SHA-256 der gelesenen Datei",
+			downloadsHeading: "Datensatz-Dateien",
+			downloadsNotice:
+				"Gesamt-Downloads des Datensatzes (z. B. als Parquet oder Gesamt-CSV) sind noch nicht verfügbar und folgen in einem nächsten Schritt. Einzelne Tabellen lassen sich bereits auf jeder Einheitsseite als CSV herunterladen.",
+			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
+			apiIntro:
+				"Jede eingefrorene Antwort der Schnittstelle ist ohne Abfrageparameter abrufbar und liefert unter diesem Pfad (als JSON-Datei mit angehängtem .json) dieselben Daten wie ein laufender Server:",
+			apiEndpoints: [
+				{
+					path: "/v1/budget",
+					description: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
+				},
+				{
+					path: "/v1/budget/{ars}",
+					description: "Liefert alle freigegebenen Haushaltspläne einer Gemeinde samt Dokumenten und Gesamtsummen.",
+				},
+				{
+					path: "/v1/budget/{ars}/documents",
+					description:
+						"Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
+				},
+				{
+					path: "/v1/budget/{ars}/plans/{plan_year}",
+					description:
+						"Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
+				},
+				{
+					path: "/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
+					description: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
+				},
+				{
+					path: "/v1/budget/{ars}/plans/{plan_year}/units/{slug}",
+					description:
+						"Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
+				},
+			],
 		},
 		method: {
 			heading: "Methode",
-			placeholder: "Diese Seite entsteht gerade.",
+			lead: "Wie aus einem veröffentlichten Haushaltsplan-PDF geprüfte, nachvollziehbare Zahlen auf diesem Portal entstehen.",
+			sections: [
+				{
+					heading: "Automatisch aus dem offiziellen PDF gelesen",
+					body: "Ein Programm liest die Tabellenzeilen und Beträge direkt aus dem offiziellen PDF des Haushaltsplans. Jede Zeile behält dabei ihre Seitenzahl aus dem Dokument, damit Leserinnen und Leser jeden Wert im Original überprüfen können.",
+				},
+				{
+					heading: "Jede Summe wird nachgerechnet",
+					body: "Für jede einzelne Tabelle wird jede abgedruckte Summe rechnerisch überprüft. Eine Tabelle wird nur dann veröffentlicht, wenn alle Summen exakt aufgehen oder sich Abweichungen vollständig durch die Rundung von Cent auf ganze Euro erklären lassen. Tabellen, deren Summen nicht bestätigt werden können, werden zurückgehalten.",
+				},
+				{
+					heading: "Summe der Teilpläne statt gedrucktem Gesamthaushalt",
+					body: "Die auf diesem Portal angezeigten Gesamtsummen für den ganzen Haushalt sind die Summe der freigegebenen Teilpläne, nicht der separat abgedruckte Gesamtergebnisplan. So passen die oberen Ebenen rechnerisch genau zu den darunterliegenden Einheiten.",
+				},
+				{
+					heading: "Namen und Bezeichnungen wie abgedruckt",
+					body: "Namen von Gemeinden, Produkten, Budgets, Kontengruppen und Tabellenzeilen werden genau so angezeigt, wie sie im Originaldokument stehen. Das Portal ändert keine Beträge und erfindet keine eigenen Kategorien.",
+				},
+				{
+					heading: "Was noch nicht enthalten ist",
+					body: "Dieses Portal zeigt noch keine Zeitreihen über mehrere frühere Haushaltspläne hinweg, keine Beträge je Einwohnerin und Einwohner, keinen abgedruckten Gesamthaushalt und noch keine geprüften Jahresabschlüsse.",
+				},
+				{
+					heading: "Kein Organ der Gemeinde",
+					body: "Dieses Portal ist ein unabhängiges zivilgesellschaftliches Projekt und keine Einrichtung oder offizielle Seite der Gemeinde. Verbindlich ist stets das Originaldokument beim Herausgeber.",
+				},
+			],
 		},
 		glossary: {
 			heading: "Glossar",
-			placeholder: "Diese Seite entsteht gerade.",
+			lead: "Die wichtigsten Begriffe aus dem kommunalen Haushaltsplan, jeweils in einem kurzen Abschnitt erklärt.",
+			terms: [
+				{
+					id: "haushaltsplan",
+					term: "Haushaltsplan",
+					germanTerm: null,
+					definition:
+						"Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will. Die Gemeindevertretung beschließt ihn.",
+				},
+				{
+					id: "ergebnisplan",
+					term: "Ergebnisplan",
+					germanTerm: null,
+					definition:
+						"Was der laufende Betrieb in einem Jahr kostet und einbringt, einschließlich Abschreibungen. Er zeigt, ob die Gemeinde von ihrer Substanz lebt.",
+				},
+				{
+					id: "finanzplan",
+					term: "Finanzplan",
+					germanTerm: null,
+					definition:
+						"Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
+				},
+				{
+					id: "ertraege",
+					term: "Erträge",
+					germanTerm: null,
+					definition: "Was der Gemeinde in einem Jahr zusteht, zum Beispiel Steuern, Zuweisungen und Gebühren.",
+				},
+				{
+					id: "aufwendungen",
+					term: "Aufwendungen",
+					germanTerm: null,
+					definition:
+						"Was die Gemeinde in einem Jahr verbraucht, zum Beispiel für Personal, Sachleistungen und Abschreibungen.",
+				},
+				{
+					id: "ergebnis",
+					term: "Ergebnis",
+					germanTerm: null,
+					definition: "Erträge minus Aufwendungen. Positiv ist ein Überschuss, negativ ein Fehlbetrag.",
+				},
+				{
+					id: "ansatz",
+					term: "Ansatz",
+					germanTerm: null,
+					definition: "Der für ein Jahr geplante Betrag.",
+				},
+				{
+					id: "ist-ergebnis",
+					term: "Ist-Ergebnis",
+					germanTerm: null,
+					definition: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
+				},
+				{
+					id: "finanzplanung",
+					term: "Finanzplanung",
+					germanTerm: null,
+					definition:
+						"Die Vorschau auf die drei Jahre nach dem Haushaltsjahr. Sie ist eine Planung, kein Beschluss über Ausgaben.",
+				},
+				{
+					id: "teilplan",
+					term: "Teilplan",
+					germanTerm: null,
+					definition: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder einen Sachbereich.",
+				},
+				{
+					id: "produkt",
+					term: "Produkt",
+					germanTerm: null,
+					definition:
+						"Eine Leistung der Gemeinde, für die der Haushalt Erträge und Aufwendungen ausweist, zum Beispiel eine Schule oder die Feuerwehr.",
+				},
+				{
+					id: "produktbereich-produktgruppe",
+					term: "Produktbereich und Produktgruppe",
+					germanTerm: null,
+					definition:
+						"Die Ordnung der Produkte, die das Land für alle Gemeinden vorgibt. Damit lassen sich Aufgaben über Jahre und zwischen Gemeinden vergleichen.",
+				},
+				{
+					id: "verpflichtungsermaechtigung",
+					term: "Verpflichtungsermächtigung",
+					germanTerm: null,
+					definition: "Die Erlaubnis, schon jetzt Verträge zu schließen, die erst in späteren Jahren Geld kosten.",
+				},
+			] as GlossaryEntry[],
 		},
 	},
 };
