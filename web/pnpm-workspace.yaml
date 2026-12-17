@@ -1,0 +1,14 @@
+# One package per subdomain (ARCHITECTURE.md, "Repository layout").
+packages:
+  - haushalt
+
+# pnpm requires an explicit decision per package with an install script.
+# sharp fetches its libvips bindings here; Astro's image service needs them.
+allowBuilds:
+  sharp: true
+  esbuild: true
+
+# Supply-chain guard: never resolve a release younger than seven days (in
+# minutes). This holds for pnpm itself too: `packageManager` in package.json
+# must name a pnpm at least that old.
+minimumReleaseAge: 10080

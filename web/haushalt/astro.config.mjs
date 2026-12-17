@@ -1,0 +1,12 @@
+// @ts-check
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "astro/config";
+
+// https://astro.build/config
+export default defineConfig({
+	site: "https://haushalt.malenter.de",
+	// Astro 7 defaults to "jsx", which drops the whitespace between inline
+	// expressions; keep the Astro 6 behaviour.
+	compressHTML: true,
+	vite: { plugins: [tailwindcss()] },
+});

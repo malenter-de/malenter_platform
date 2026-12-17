@@ -1,0 +1,13 @@
+{
+	"name": "malenter-web",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"packageManager": "pnpm@12.24.0",
+	"scripts": {
+		"check": "pnpm -r check",
+		"fix": "pnpm -r fix",
+		"test:unit": "pnpm -r test:unit",
+		"build": "pnpm -r build"
+	}
+}
