@@ -15,12 +15,14 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
 
 from budget_pdf.forms import RULES
 from budget_pdf.plans import Column, Reading, Row, Table, Unit
+from haushalt import release as release_mod
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
 from haushalt.release import (
@@ -173,24 +175,27 @@ def _seed_dataset(conn: psycopg.Connection[object]) -> None:
     )
 
 
-def _build_valid_plan_reading(year: int) -> Reading:
-    """Build a synthetic reading exercising exact, rounding, failed, incomplete and hold-back."""
+def _build_valid_plan_reading(year: int, *, multiplier: int = 1) -> Reading:
+    """Build a synthetic reading exercising all parent rules, statuses, hold-backs and financial-only units."""
     res_cols = _columns("result", year)
     fin_cols = _columns("financial", year)
 
-    base_a = _scaled_base("result", res_cols, factor=10)
-    base_b = _scaled_base("result", res_cols, factor=20)
-    base_c = _scaled_base("result", res_cols, factor=5)
+    base_a = _scaled_base("result", res_cols, factor=10 * multiplier)
+    base_b = _scaled_base("result", res_cols, factor=20 * multiplier)
+    base_c = _scaled_base("result", res_cols, factor=5 * multiplier)
     base_total = _sum_bases(_sum_bases(base_a, base_b), base_c)
 
     unit_root = Unit("Gesamtbudget", None, None, "Gesamthaushalt")
+    unit_prefix_parent = Unit("Budgetgruppe", "11", None, "Steuerung gesamt")
     unit_a = Unit("Produktgruppe", "111", None, "Steuerung")
-    unit_b = Unit("Produkt", "61100", None, "Steuern und Zuweisungen")
+    unit_printed_parent = Unit("Budgetgruppe", "21", None, "Bildung")
     unit_printed = Unit("Produkt", "21100", "2.1.1.99", "Schulen")
+    unit_b = Unit("Produkt", "61100", None, "Steuern und Zuweisungen")
+    unit_fin_only = Unit("Produkt", "71100", None, "Nur Finanzplan")
     unit_incomplete = Unit("Produktbudget", "880101", None, "Unvollstaendiges Produkt")
     unit_failed = Unit("Produktbudget", "990101", None, "Fehlerhaftes Produkt")
 
-    # Root result table (exact, sum of unit_a + unit_b + unit_printed).
+    # Root result table (exact, sum of leaves unit_a + unit_b + unit_printed).
     t_root = Table(
         statement="result",
         year=year,
@@ -200,19 +205,29 @@ def _build_valid_plan_reading(year: int) -> Reading:
         rows=_rows_from_base("result", res_cols, base_total, page=1),
         pages=[1],
     )
-    # Child A result table (exact; no printed code -> derived "1.1.1"; parent -> gesamtbudget).
+    # Key-prefix parent ("11" is a proper prefix of unit_a's key "111"): exact, equals unit_a.
+    t_prefix_parent = Table(
+        statement="result",
+        year=year,
+        unit=unit_prefix_parent,
+        parents=[],
+        columns=res_cols,
+        rows=_rows_from_base("result", res_cols, base_a, page=2),
+        pages=[2],
+    )
+    # Child A result table (exact; no printed code -> derived "1.1.1"; parent via key prefix -> budgetgruppe-11).
     t_a_res = Table(
         statement="result",
         year=year,
         unit=unit_a,
         parents=[],
         columns=res_cols,
-        rows=_rows_from_base("result", res_cols, base_a, page=2),
-        pages=[2],
+        rows=_rows_from_base("result", res_cols, base_a, page=3),
+        pages=[3],
     )
     # Child B result table (rounding in past-year col 4 by +1 EUR, exact in plan year col 6;
-    # no printed code -> derived "6.1.1.00").
-    rows_b = _rows_from_base("result", res_cols, base_b, page=3)
+    # no printed code -> derived "6.1.1.00"; parent via root fallback -> gesamtbudget).
+    rows_b = _rows_from_base("result", res_cols, base_b, page=4)
     rows_b[10].amounts[4] += 1
     t_b_res = Table(
         statement="result",
@@ -221,17 +236,17 @@ def _build_valid_plan_reading(year: int) -> Reading:
         parents=[],
         columns=res_cols,
         rows=rows_b,
-        pages=[3],
+        pages=[4],
     )
-    # Child C result table (exact; printed code "2.1.1.99" must not be overwritten).
+    # Child C result table (exact; printed parent -> budgetgruppe-21; printed code "2.1.1.99" preserved).
     t_c_res = Table(
         statement="result",
         year=year,
         unit=unit_printed,
-        parents=[],
+        parents=[unit_printed_parent],
         columns=res_cols,
-        rows=_rows_from_base("result", res_cols, base_c, page=4),
-        pages=[4],
+        rows=_rows_from_base("result", res_cols, base_c, page=5),
+        pages=[5],
     )
     # Child B financial table (exact, allowed and released).
     t_b_fin = Table(
@@ -240,8 +255,10 @@ def _build_valid_plan_reading(year: int) -> Reading:
         unit=unit_b,
         parents=[],
         columns=fin_cols,
-        rows=_rows_from_base("financial", fin_cols, _scaled_base("financial", fin_cols, 5), page=5),
-        pages=[5],
+        rows=_rows_from_base(
+            "financial", fin_cols, _scaled_base("financial", fin_cols, 5 * multiplier), page=6
+        ),
+        pages=[6],
     )
     # Financial table for unit_a (exact, held back via corrections.toml!).
     t_a_fin = Table(
@@ -250,12 +267,40 @@ def _build_valid_plan_reading(year: int) -> Reading:
         unit=unit_a,
         parents=[],
         columns=fin_cols,
-        rows=_rows_from_base("financial", fin_cols, _scaled_base("financial", fin_cols, 3), page=6),
-        pages=[6],
+        rows=_rows_from_base(
+            "financial", fin_cols, _scaled_base("financial", fin_cols, 3 * multiplier), page=7
+        ),
+        pages=[7],
     )
-    # Incomplete financial table (missing total row 36 -> held back by check).
+    # Unit whose result table failed but financial table is exact: financial amounts are released,
+    # so unit_fin_only must also be published in published.haushalt_unit (no dangling unit_slug).
+    fin_only_failed_res = _rows_from_base(
+        "result", res_cols, _scaled_base("result", res_cols, 2 * multiplier), page=8
+    )
+    fin_only_failed_res[10].amounts[6] += 777
+    t_fin_only_res = Table(
+        statement="result",
+        year=year,
+        unit=unit_fin_only,
+        parents=[],
+        columns=res_cols,
+        rows=fin_only_failed_res,
+        pages=[8],
+    )
+    t_fin_only_fin = Table(
+        statement="financial",
+        year=year,
+        unit=unit_fin_only,
+        parents=[],
+        columns=fin_cols,
+        rows=_rows_from_base(
+            "financial", fin_cols, _scaled_base("financial", fin_cols, 4 * multiplier), page=9
+        ),
+        pages=[9],
+    )
+    # Incomplete financial table (missing total row 36 -> held back by check; unit excluded).
     incomplete_fin = _rows_from_base(
-        "financial", fin_cols, _scaled_base("financial", fin_cols, 2), page=7
+        "financial", fin_cols, _scaled_base("financial", fin_cols, 2 * multiplier), page=10
     )
     del incomplete_fin[36]
     t_incomplete = Table(
@@ -265,10 +310,12 @@ def _build_valid_plan_reading(year: int) -> Reading:
         parents=[unit_a],
         columns=fin_cols,
         rows=incomplete_fin,
-        pages=[7],
+        pages=[10],
     )
-    # Failed result table (row 10 off by +999 -> held back by check; unit excluded from published).
-    failed_res = _rows_from_base("result", res_cols, _scaled_base("result", res_cols, 1), page=8)
+    # Failed result table only (row 10 off by +999 -> held back by check; unit excluded).
+    failed_res = _rows_from_base(
+        "result", res_cols, _scaled_base("result", res_cols, 1 * multiplier), page=11
+    )
     failed_res[10].amounts[6] += 999
     t_failed = Table(
         statement="result",
@@ -277,12 +324,24 @@ def _build_valid_plan_reading(year: int) -> Reading:
         parents=[],
         columns=res_cols,
         rows=failed_res,
-        pages=[8],
+        pages=[11],
     )
 
     return Reading(
-        tables=[t_root, t_a_res, t_b_res, t_c_res, t_b_fin, t_a_fin, t_incomplete, t_failed],
-        pages=8,
+        tables=[
+            t_root,
+            t_prefix_parent,
+            t_a_res,
+            t_b_res,
+            t_c_res,
+            t_b_fin,
+            t_a_fin,
+            t_fin_only_res,
+            t_fin_only_fin,
+            t_incomplete,
+            t_failed,
+        ],
+        pages=11,
     )
 
 
@@ -423,13 +482,14 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     assert len(res.plans) == 1
     plan = res.plans[0]
     assert plan.released is True
-    assert plan.units == 4
-    assert plan.tables_released == 5
-    assert len(plan.held_back_tables) == 3
+    assert plan.units == 7
+    assert plan.tables_released == 7
+    assert len(plan.held_back_tables) == 4
     reasons = {(h.unit_slug, h.statement): h.reason for h in plan.held_back_tables}
     assert reasons[("produktgruppe-111", "financial")] == (
         "Reviewed: source page has misprinted heading"
     )
+    assert "failed" in reasons[("produkt-71100", "result")]
     assert "incomplete" in reasons[("produktbudget-880101", "financial")]
     assert "failed" in reasons[("produktbudget-990101", "result")]
 
@@ -459,21 +519,42 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             "FROM published.haushalt_document WHERE release_id = %s",
             (res.release_id,),
         ).fetchall()
-        assert pub_docs == [(2026, "1" * 64, 5, 3)]
+        assert pub_docs == [(2026, "1" * 64, 7, 4)]
 
+        # Exercises root fallback (gesamtbudget), key-prefix parent (budgetgruppe-11),
+        # printed parent (budgetgruppe-21), derived codes, preserved printed code and
+        # financial-only unit (produkt-71100).
         pub_units = conn.execute(
             "SELECT slug, code, parent_slug FROM published.haushalt_unit "
             "WHERE release_id = %s ORDER BY slug",
             (res.release_id,),
         ).fetchall()
         assert pub_units == [
+            ("budgetgruppe-11", None, "gesamtbudget"),
+            ("budgetgruppe-21", None, "gesamtbudget"),
             ("gesamtbudget", None, None),
-            ("produkt-21100", "2.1.1.99", "gesamtbudget"),
+            ("produkt-21100", "2.1.1.99", "budgetgruppe-21"),
             ("produkt-61100", "6.1.1.00", "gesamtbudget"),
-            ("produktgruppe-111", "1.1.1", "gesamtbudget"),
+            ("produkt-71100", "7.1.1.00", "gesamtbudget"),
+            ("produktgruppe-111", "1.1.1", "budgetgruppe-11"),
         ]
 
-        # Only the 5 allowed tables appear in published.haushalt_amount.
+        # Every unit_slug in published.haushalt_amount must exist in published.haushalt_unit.
+        dangling_slugs = conn.execute(
+            """
+            SELECT DISTINCT unit_slug
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            EXCEPT
+            SELECT slug
+            FROM published.haushalt_unit
+            WHERE release_id = %s
+            """,
+            (res.release_id, res.release_id),
+        ).fetchall()
+        assert dangling_slugs == []
+
+        # Only the 7 allowed tables appear in published.haushalt_amount, and every amount row matches haushalt.*.
         published_tables = conn.execute(
             "SELECT DISTINCT unit_slug, statement, check_status "
             "FROM published.haushalt_amount WHERE release_id = %s "
@@ -481,12 +562,49 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             (res.release_id,),
         ).fetchall()
         assert published_tables == [
+            ("budgetgruppe-11", "result", "exact"),
             ("gesamtbudget", "result", "exact"),
             ("produkt-21100", "result", "exact"),
             ("produkt-61100", "financial", "exact"),
             ("produkt-61100", "result", "rounding"),
+            ("produkt-71100", "financial", "exact"),
             ("produktgruppe-111", "result", "exact"),
         ]
+
+        published_amounts = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (res.release_id,),
+        ).fetchall()
+        expected_amounts = conn.execute(
+            """
+            SELECT
+                ar.ars, ld.plan_year, pt.statement, u.slug, pt.part, l.position, l.row_no,
+                l.item_no, l.breakdown, l.is_total, l.account_groups, l.label, a.column_no,
+                a.kind, a.fiscal_year, a.amount_eur, pt.check_status, d.sha256, l.page
+            FROM haushalt.plan_table pt
+            JOIN haushalt.load ld ON ld.id = pt.load_id
+            JOIN core.area ar ON ar.id = ld.area_id
+            JOIN core.document d ON d.id = ld.document_id
+            JOIN haushalt.unit u ON u.id = pt.unit_id
+            JOIN haushalt.line l ON l.table_id = pt.id
+            JOIN haushalt.amount a ON a.line_id = l.id
+            WHERE pt.load_id = %s
+              AND pt.check_status IN ('exact', 'rounding')
+              AND NOT (u.level = 'Produktgruppe' AND u.key = '111' AND pt.statement = 'financial')
+            ORDER BY ld.plan_year, pt.statement, u.slug, pt.part, l.position, a.column_no
+            """,
+            (load_res.load_id,),
+        ).fetchall()
+        assert published_amounts
+        assert published_amounts == expected_amounts
 
     # Verify files and manifest hashes on disk.
     release_dir = out_dir / "haushalt" / "2026-12-17.1"
@@ -503,7 +621,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     with (release_dir / "units.csv").open("r", encoding="utf-8", newline="") as fh:
         unit_csv_rows = list(csv.reader(fh))
     assert tuple(unit_csv_rows[0]) == UNITS_COLUMNS
-    assert len(unit_csv_rows) == 5  # header + 4 units
+    assert len(unit_csv_rows) == 8  # header + 7 units
 
     with (release_dir / "documents.csv").open("r", encoding="utf-8", newline="") as fh:
         doc_csv_rows = list(csv.reader(fh))
@@ -513,7 +631,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     with (release_dir / "amounts.csv").open("r", encoding="utf-8", newline="") as fh:
         amount_csv_rows = list(csv.reader(fh))
     assert tuple(amount_csv_rows[0]) == AMOUNTS_COLUMNS
-    assert len(amount_csv_rows) > 1
+    assert len(amount_csv_rows) == 1 + len(published_amounts)
 
 
 @pytest.mark.system
@@ -594,6 +712,39 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
 
     first_manifest_bytes = (out_dir / "haushalt" / "2026-12-17.1" / "manifest.json").read_bytes()
 
+    with psycopg.connect(database_url) as conn:
+        first_docs_before = conn.execute(
+            """
+            SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back
+            FROM published.haushalt_document
+            WHERE release_id = %s
+            ORDER BY plan_year, sha256
+            """,
+            (first.release_id,),
+        ).fetchall()
+        first_units_before = conn.execute(
+            """
+            SELECT plan_year, slug, level, key, code, name, parent_slug
+            FROM published.haushalt_unit
+            WHERE release_id = %s
+            ORDER BY plan_year, slug
+            """,
+            (first.release_id,),
+        ).fetchall()
+        first_amounts_before = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (first.release_id,),
+        ).fetchall()
+    assert first_amounts_before
+
     # Second release on the same day gets label 2026-12-17.2 and leaves 2026-12-17.1 untouched.
     ts2 = datetime(2026, 12, 17, 15, 0, 0, tzinfo=UTC)
     with psycopg.connect(database_url) as conn:
@@ -617,17 +768,53 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
         ).fetchall()
         assert doc_years == [(first.release_id, 2026), (second.release_id, 2026)]
 
-        # Earlier release's rows remain intact alongside the new release's rows.
-        first_amounts = conn.execute(
-            "SELECT count(*) FROM published.haushalt_amount WHERE release_id = %s",
+        # Earlier release's rows remain byte/value identical alongside the new release's rows.
+        first_docs_after = conn.execute(
+            """
+            SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back
+            FROM published.haushalt_document
+            WHERE release_id = %s
+            ORDER BY plan_year, sha256
+            """,
             (first.release_id,),
-        ).fetchone()
-        second_amounts = conn.execute(
-            "SELECT count(*) FROM published.haushalt_amount WHERE release_id = %s",
+        ).fetchall()
+        first_units_after = conn.execute(
+            """
+            SELECT plan_year, slug, level, key, code, name, parent_slug
+            FROM published.haushalt_unit
+            WHERE release_id = %s
+            ORDER BY plan_year, slug
+            """,
+            (first.release_id,),
+        ).fetchall()
+        first_amounts_after = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (first.release_id,),
+        ).fetchall()
+        second_amounts_after = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
             (second.release_id,),
-        ).fetchone()
-        assert first_amounts is not None and first_amounts[0] > 0
-        assert second_amounts == first_amounts
+        ).fetchall()
+        assert first_docs_after == first_docs_before
+        assert first_units_after == first_units_before
+        assert first_amounts_after == first_amounts_before
+        assert second_amounts_after == first_amounts_before
 
     assert (
         out_dir / "haushalt" / "2026-12-17.1" / "manifest.json"
@@ -689,3 +876,171 @@ def test_release_cli_command_end_to_end(
     assert "structure check: ok" in run.stdout
     assert "totals 2026:" in run.stdout
     assert "held back:" in run.stdout
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_release_enforces_release_role_even_on_superuser_connection(
+    database_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Even when connected as superuser without prior SET ROLE, ``release()`` runs as ``malenter_release``."""
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(tmp_path / "instance")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_res = load_reading(
+            conn,
+            _build_valid_plan_reading(2026),
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="5" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-16",
+        )
+
+    observed_role: list[str] = []
+    original_insert = release_mod._insert_published_plan
+
+    def probed_insert(cur: psycopg.Cursor[Any], **kwargs: Any) -> None:
+        role_row = cur.execute("SELECT current_user").fetchone()
+        assert role_row is not None
+        observed_role.append(str(role_row[0]))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), cur.connection.transaction():
+            cur.execute(
+                """
+                INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+                VALUES (%s, %s, 2026, 'budget_pdf', '0.1.0')
+                """,
+                (load_res.document_id, load_res.area_id),
+            )
+        original_insert(cur, **kwargs)
+
+    monkeypatch.setattr(release_mod, "_insert_published_plan", probed_insert)
+
+    with psycopg.connect(database_url) as conn:
+        before_row = conn.execute("SELECT current_user").fetchone()
+        assert before_row is not None
+        before_user = str(before_row[0])
+        conn.commit()
+
+        res = release(
+            conn,
+            instance,
+            released_by="tester",
+            released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+        )
+        assert res.released is True
+        assert observed_role == ["malenter_release"]
+
+        # SET LOCAL ROLE resets when the release transaction commits.
+        after_row = conn.execute("SELECT current_user").fetchone()
+        assert after_row is not None
+        assert str(after_row[0]) == before_user
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_release_uses_latest_of_two_loads_for_same_plan_year(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """When two loads exist for the same plan year, ``release()`` publishes only the latest load."""
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(tmp_path / "instance")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        first_load = load_reading(
+            conn,
+            _build_valid_plan_reading(2026, multiplier=1),
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="6" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-16",
+        )
+        second_load = load_reading(
+            conn,
+            _build_valid_plan_reading(2026, multiplier=2),
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="7" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-16",
+        )
+
+    assert second_load.load_id > first_load.load_id
+
+    with psycopg.connect(database_url) as conn:
+        res = release(
+            conn,
+            instance,
+            released_by="tester",
+            released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
+        )
+
+    assert res.released is True
+    assert len(res.plans) == 1
+    assert res.plans[0].load_id == second_load.load_id
+    assert res.plans[0].document_sha256 == "7" * 64
+
+    with psycopg.connect(database_url) as conn:
+        docs = conn.execute(
+            "SELECT plan_year, sha256 FROM published.haushalt_document WHERE release_id = %s",
+            (res.release_id,),
+        ).fetchall()
+        assert docs == [(2026, "7" * 64)]
+
+        # Compare published gesamtbudget plan-year row 10 against load 2's row 10.
+        pub_row10 = conn.execute(
+            """
+            SELECT amount_eur
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+              AND unit_slug = 'gesamtbudget'
+              AND statement = 'result'
+              AND row_no = 10
+              AND item_no IS NULL
+              AND kind = 'plan'
+              AND fiscal_year = 2026
+            """,
+            (res.release_id,),
+        ).fetchone()
+        load2_row10 = conn.execute(
+            """
+            SELECT a.amount_eur
+            FROM haushalt.amount a
+            JOIN haushalt.line l ON l.id = a.line_id
+            JOIN haushalt.plan_table pt ON pt.id = l.table_id
+            JOIN haushalt.unit u ON u.id = pt.unit_id
+            WHERE pt.load_id = %s
+              AND u.slug = 'gesamtbudget'
+              AND pt.statement = 'result'
+              AND l.row_no = 10
+              AND l.item_no IS NULL
+              AND a.kind = 'plan'
+              AND a.fiscal_year = 2026
+            """,
+            (second_load.load_id,),
+        ).fetchone()
+        assert pub_row10 is not None
+        assert pub_row10 == load2_row10

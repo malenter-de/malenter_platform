@@ -18,6 +18,7 @@ import hashlib
 import json
 import shutil
 import sys
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg.pq import TransactionStatus
 
 from haushalt.instance import (
     CorrectionsError,
@@ -52,6 +54,9 @@ from malenter import config, db
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
 CC_BY_4_0_URL = "https://creativecommons.org/licenses/by/4.0/"
+# The project and domain name is Malenter / malenter.de (ARCHITECTURE.md);
+# cloned instances can override it via [project] name in instance.toml.
+DEFAULT_PROJECT_NAME = "malenter.de"
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -206,8 +211,20 @@ class _LoadedTable:
 class _EvaluatedPlan:
     loaded: _LoadedPlan
     tree: PlanTree
+    published_unit_slugs: frozenset[str]
     candidate_table_ids: tuple[int, ...]
     summary: PlanReleaseSummary
+
+
+def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
+    """Return every unit slug to publish: units with figures, units with any released table, and their tree ancestors."""
+    selected = set(tree.has_figures) | released_unit_slugs
+    for slug in list(selected):
+        ancestor = tree.parent[slug]
+        while ancestor is not None and ancestor not in selected:
+            selected.add(ancestor)
+            ancestor = tree.parent[ancestor]
+    return frozenset(selected)
 
 
 def _default_released_by() -> str:
@@ -264,7 +281,7 @@ def render_license_text(
     project_name: str | None = None,
 ) -> str:
     """Render ``LICENSE.txt`` with CC BY 4.0 terms and two-part attribution guidance."""
-    project_label = project_name or "the open data platform project"
+    project_label = project_name or DEFAULT_PROJECT_NAME
     licence_line = (
         "Creative Commons Attribution 4.0 International (CC BY 4.0)"
         if licence == "CC-BY-4.0"
@@ -290,6 +307,96 @@ def render_license_text(
     )
 
 
+def _populate_release_dir(
+    target_dir: Path,
+    *,
+    label: str,
+    released_at: datetime,
+    licence: str,
+    ars: str,
+    area_name: str,
+    note: str | None,
+    amounts_rows: Sequence[Sequence[Any]],
+    units_rows: Sequence[Sequence[Any]],
+    documents_rows: Sequence[Sequence[Any]],
+    project_name: str | None = None,
+) -> None:
+    _write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
+    _write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
+    _write_csv(target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
+
+    license_text = render_license_text(
+        label=label,
+        licence=licence,
+        area_name=area_name,
+        ars=ars,
+        project_name=project_name,
+    )
+    (target_dir / "LICENSE.txt").write_text(license_text, encoding="utf-8", newline="\n")
+
+    file_entries: list[dict[str, Any]] = []
+    for filename in sorted(("LICENSE.txt", "amounts.csv", "documents.csv", "units.csv")):
+        file_bytes, digest = _file_digest_and_size(target_dir / filename)
+        file_entries.append({"path": filename, "bytes": file_bytes, "sha256": digest})
+
+    manifest = {
+        "dataset": DATASET_ID,
+        "release": label,
+        "released_at": _ensure_utc(released_at).isoformat(),
+        "licence": licence,
+        "area": {"ars": ars, "name": area_name},
+        "note": note,
+        "files": file_entries,
+    }
+    (target_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def _stage_release_files(
+    out_dir: Path,
+    *,
+    label: str,
+    released_at: datetime,
+    licence: str,
+    ars: str,
+    area_name: str,
+    note: str | None,
+    amounts_rows: Sequence[Sequence[Any]],
+    units_rows: Sequence[Sequence[Any]],
+    documents_rows: Sequence[Sequence[Any]],
+    project_name: str | None = None,
+) -> tuple[Path, Path]:
+    dataset_dir = out_dir / DATASET_ID
+    release_dir = dataset_dir / label
+    if release_dir.exists():
+        msg = f"Release output directory already exists: {release_dir}"
+        raise ReleaseError(msg)
+
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    staging_dir = Path(tempfile.mkdtemp(prefix=f".{label}.tmp-", dir=dataset_dir))
+    try:
+        _populate_release_dir(
+            staging_dir,
+            label=label,
+            released_at=released_at,
+            licence=licence,
+            ars=ars,
+            area_name=area_name,
+            note=note,
+            amounts_rows=amounts_rows,
+            units_rows=units_rows,
+            documents_rows=documents_rows,
+            project_name=project_name,
+        )
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
+    return staging_dir, release_dir
+
+
 def write_release_files(
     out_dir: Path,
     *,
@@ -306,55 +413,31 @@ def write_release_files(
 ) -> Path:
     """Write ``amounts.csv``, ``units.csv``, ``documents.csv``, ``LICENSE.txt`` and ``manifest.json``.
 
-    Creates ``<out_dir>/haushalt/<label>/`` and refuses to overwrite an existing
-    release directory.
+    Stages all files into a temporary directory under ``<out_dir>/haushalt/`` and
+    atomically renames it to ``<out_dir>/haushalt/<label>/``, refusing to overwrite
+    an existing release directory.
 
     Returns:
         Path to the created release directory ``<out_dir>/haushalt/<label>``.
     """
-    release_dir = out_dir / DATASET_ID / label
-    if release_dir.exists():
-        msg = f"Release output directory already exists: {release_dir}"
-        raise ReleaseError(msg)
-
-    release_dir.mkdir(parents=True, exist_ok=False)
+    staging_dir, release_dir = _stage_release_files(
+        out_dir,
+        label=label,
+        released_at=released_at,
+        licence=licence,
+        ars=ars,
+        area_name=area_name,
+        note=note,
+        amounts_rows=amounts_rows,
+        units_rows=units_rows,
+        documents_rows=documents_rows,
+        project_name=project_name,
+    )
     try:
-        _write_csv(release_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
-        _write_csv(release_dir / "units.csv", UNITS_COLUMNS, units_rows)
-        _write_csv(release_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
-
-        license_text = render_license_text(
-            label=label,
-            licence=licence,
-            area_name=area_name,
-            ars=ars,
-            project_name=project_name,
-        )
-        (release_dir / "LICENSE.txt").write_text(license_text, encoding="utf-8", newline="\n")
-
-        file_entries: list[dict[str, Any]] = []
-        for filename in sorted(("LICENSE.txt", "amounts.csv", "documents.csv", "units.csv")):
-            file_bytes, digest = _file_digest_and_size(release_dir / filename)
-            file_entries.append({"path": filename, "bytes": file_bytes, "sha256": digest})
-
-        manifest = {
-            "dataset": DATASET_ID,
-            "release": label,
-            "released_at": _ensure_utc(released_at).isoformat(),
-            "licence": licence,
-            "area": {"ars": ars, "name": area_name},
-            "note": note,
-            "files": file_entries,
-        }
-        (release_dir / "manifest.json").write_text(
-            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        staging_dir.rename(release_dir)
     except Exception:
-        shutil.rmtree(release_dir, ignore_errors=True)
+        shutil.rmtree(staging_dir, ignore_errors=True)
         raise
-
     return release_dir
 
 
@@ -639,6 +722,8 @@ def _evaluate_plans(
         mismatches = check_structure(tree, plan.plan_year)
         totals = plan_totals(tree)
         plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
+        released_table_unit_slugs = {slug_by_id[table.unit_id] for table in candidate_tables}
+        published_slugs = _published_unit_slugs(tree, released_table_unit_slugs)
 
         if not candidate_tables:
             plan_released = False
@@ -655,7 +740,7 @@ def _evaluate_plans(
             load_id=plan.load_id,
             document_sha256=plan.sha256,
             released=plan_released,
-            units=len(tree.has_figures),
+            units=len(published_slugs),
             tables_released=len(candidate_tables) if plan_released else 0,
             held_back_tables=tuple(held_back_records),
             structure_mismatches=mismatches,
@@ -667,6 +752,7 @@ def _evaluate_plans(
             _EvaluatedPlan(
                 loaded=plan,
                 tree=tree,
+                published_unit_slugs=published_slugs,
                 candidate_table_ids=tuple(table.table_id for table in candidate_tables),
                 summary=summary,
             )
@@ -727,7 +813,7 @@ def _insert_published_plan(
             evaluated.tree.parent[unit.slug],
         )
         for unit in evaluated.tree.units.values()
-        if unit.slug in evaluated.tree.has_figures
+        if unit.slug in evaluated.published_unit_slugs
     ]
     if unit_rows:
         cur.executemany(
@@ -888,87 +974,124 @@ def release(
         msg = "released_by must be a non-empty string"
         raise ReleaseError(msg)
 
-    timestamp = datetime.now(UTC) if released_at is None else _ensure_utc(released_at)
+    conn_info = getattr(connection, "info", None)
+    if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
+        status_name = getattr(
+            conn_info.transaction_status,
+            "name",
+            str(conn_info.transaction_status),
+        )
+        msg = (
+            "release() requires an idle connection outside an open transaction "
+            f"(got transaction status {status_name}); commit or roll back before calling release()"
+        )
+        raise ReleaseError(msg)
+
+    local_timestamp = datetime.now().astimezone() if released_at is None else released_at
+    label_date = local_timestamp.date().isoformat()
+    timestamp = _ensure_utc(local_timestamp)
     hold_backs = load_corrections(instance.root) if corrections is None else tuple(corrections)
 
-    with connection.transaction(), connection.cursor() as cur:
-        licence = _fetch_dataset_licence(cur)
-        area_name = _fetch_area_name(cur, instance)
-        loaded_plans = _fetch_current_plans(cur, instance.area.ars)
-        evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs)
-        passing = [item for item in evaluated if item.summary.released]
-        summaries = tuple(item.summary for item in evaluated)
+    staging_dir: Path | None = None
+    target_dir: Path | None = None
+    try:
+        with connection.transaction(), connection.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_release")
+            licence = _fetch_dataset_licence(cur)
+            area_name = _fetch_area_name(cur, instance)
+            loaded_plans = _fetch_current_plans(cur, instance.area.ars)
+            evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs)
+            passing = [item for item in evaluated if item.summary.released]
+            summaries = tuple(item.summary for item in evaluated)
 
-        if not passing:
-            return ReleaseResult(
-                released=False,
-                release_id=None,
-                label=None,
-                released_at=None,
-                released_by=actor,
-                licence=licence,
-                note=note,
-                out_dir=None,
-                plans=summaries,
+            if not passing:
+                return ReleaseResult(
+                    released=False,
+                    release_id=None,
+                    label=None,
+                    released_at=None,
+                    released_by=actor,
+                    licence=licence,
+                    note=note,
+                    out_dir=None,
+                    plans=summaries,
+                )
+
+            label = _next_release_label(cur, label_date)
+            rel_row = cur.execute(
+                """
+                INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (DATASET_ID, label, timestamp, actor, note),
+            ).fetchone()
+            if rel_row is None:
+                msg = "INSERT INTO core.release did not return an id"
+                raise RuntimeError(msg)
+            release_id = int(rel_row[0])
+
+            cur.execute(
+                """
+                INSERT INTO published.release
+                    (release_id, dataset_id, label, released_at, licence, ars, area_name, note)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    release_id,
+                    DATASET_ID,
+                    label,
+                    timestamp,
+                    licence,
+                    instance.area.ars,
+                    area_name,
+                    note,
+                ),
             )
 
-        label = _next_release_label(cur, timestamp.date().isoformat())
-        rel_row = cur.execute(
-            """
-            INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING id
-            """,
-            (DATASET_ID, label, timestamp, actor, note),
-        ).fetchone()
-        if rel_row is None:
-            msg = "INSERT INTO core.release did not return an id"
-            raise RuntimeError(msg)
-        release_id = int(rel_row[0])
+            for item in passing:
+                _insert_published_plan(
+                    cur,
+                    release_id=release_id,
+                    ars=instance.area.ars,
+                    instance=instance,
+                    evaluated=item,
+                )
 
-        cur.execute(
-            """
-            INSERT INTO published.release
-                (release_id, dataset_id, label, released_at, licence, ars, area_name, note)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                release_id,
-                DATASET_ID,
-                label,
-                timestamp,
-                licence,
-                instance.area.ars,
-                area_name,
-                note,
-            ),
-        )
+            if out_dir is not None:
+                amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(
+                    cur, release_id
+                )
+                staging_dir, target_dir = _stage_release_files(
+                    out_dir,
+                    label=label,
+                    released_at=timestamp,
+                    licence=licence,
+                    ars=instance.area.ars,
+                    area_name=area_name,
+                    note=note,
+                    amounts_rows=amounts_rows,
+                    units_rows=units_rows,
+                    documents_rows=documents_rows,
+                    project_name=instance.project_name,
+                )
+    except Exception:
+        if staging_dir is not None:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
 
-        for item in passing:
-            _insert_published_plan(
-                cur,
-                release_id=release_id,
-                ars=instance.area.ars,
-                instance=instance,
-                evaluated=item,
+    written_dir: Path | None = None
+    if staging_dir is not None and target_dir is not None:
+        try:
+            staging_dir.rename(target_dir)
+        except OSError as exc:
+            msg = (
+                f"Release {label} committed to the database (id {release_id}), "
+                f"but moving staged files from {staging_dir} to {target_dir} failed: {exc}. "
+                f"Staged files were kept at {staging_dir}."
             )
-
-        written_dir: Path | None = None
-        if out_dir is not None:
-            amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(cur, release_id)
-            written_dir = write_release_files(
-                out_dir,
-                label=label,
-                released_at=timestamp,
-                licence=licence,
-                ars=instance.area.ars,
-                area_name=area_name,
-                note=note,
-                amounts_rows=amounts_rows,
-                units_rows=units_rows,
-                documents_rows=documents_rows,
-                project_name=instance.project_name,
-            )
+            raise ReleaseError(msg) from exc
+        written_dir = target_dir
 
     return ReleaseResult(
         released=True,
