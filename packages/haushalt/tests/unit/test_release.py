@@ -706,3 +706,52 @@ def test_release_publishes_unit_and_ancestors_for_financial_only_released_table(
     for parent_slug in published_by_slug.values():
         assert parent_slug is None or parent_slug in published_by_slug
     assert res.plans[0].units == len(published_by_slug)
+
+
+def test_release_enforces_local_release_role_as_first_statement_in_transaction(
+    musterstadt_dir: Path,
+) -> None:
+    """``release()`` must issue ``SET LOCAL ROLE malenter_release`` before any query or write."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import load_instance
+
+    instance = load_instance(musterstadt_dir)
+    statements: list[str] = []
+
+    class _FakeCursor:
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCursor:
+            statements.append(" ".join(query.split()))
+            return self
+
+        def fetchone(self) -> Any:
+            return ("CC-BY-4.0",) if "core.dataset" in statements[-1] else ("Musterstadt",)
+
+        def fetchall(self) -> list[Any]:
+            return []
+
+    class _FakeConn:
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor()
+
+    conn: Any = _FakeConn()
+    res = release_mod.release(
+        conn,
+        instance,
+        released_by="tester",
+        released_at=datetime(2026, 12, 17, 13, 0, tzinfo=UTC),
+        corrections=(),
+    )
+    assert res.released is False
+    assert statements, "expected statements inside the release transaction"
+    assert statements[0] == "SET LOCAL ROLE malenter_release"
