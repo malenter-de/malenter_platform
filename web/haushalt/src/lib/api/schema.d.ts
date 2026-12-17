@@ -64,6 +64,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/budget/{ars}/accounts/{fiscal_year}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One fiscal year's annual accounts, its statements and cross-document checks.
+		 * @description The released annual accounts (Jahresabschluss) that close one fiscal year: the document, its columns (previous-year result, updated plan, actual result, carried-over authorisations), the overall result and financial statements by kind of income, expense or payment, and the cross-document checks computed during the release.
+		 */
+		get: operations["getAccounts"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/budget/{ars}/plans/{plan_year}": {
 		parameters: {
 			query?: never;
@@ -174,15 +194,15 @@ export interface components {
 		 */
 		Statement: "result" | "financial";
 		/**
-		 * @description What a column holds: `result` an actual result, `plan` a planned amount, `commitment` an authorisation to commit payments of later years.
+		 * @description What a column holds: `result` an actual result, `plan` a planned amount, `commitment` an authorisation to commit payments of later years, `carryover` authorisations carried over into the next fiscal year.
 		 * @enum {string}
 		 */
-		Kind: "result" | "plan" | "commitment";
+		Kind: "result" | "plan" | "commitment" | "carryover";
 		/**
-		 * @description A column's place in its plan, in words a reader understands: `actual` the result of a past year, `previous_plan` what was planned for the year before, `plan` the budget year itself, `planning` a later year of the financial planning, `commitment` an authorisation without a year.
+		 * @description A column's place in its document, in words a reader understands: `actual` the result of a year, `previous_plan` what was planned for the year before, `plan` the budget year itself, `planning` a later year of the financial planning, `commitment` an authorisation without a year, `updated_plan` the budget year's updated plan in annual accounts (fortgeschriebener Ansatz, including supplementary budgets and carried-over authorisations), `carryover` authorisations carried over into the next fiscal year.
 		 * @enum {string}
 		 */
-		Role: "actual" | "previous_plan" | "plan" | "planning" | "commitment";
+		Role: "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
 		/**
 		 * @description What recomputing a table's printed totals found: `exact` every total equals the sum of its rows, `rounding` some differ by no more than rounding of cents to euros explains.
 		 * @enum {string}
@@ -218,8 +238,9 @@ export interface components {
 			name: string;
 		};
 		Document: {
+			/** @description The fiscal year the document plans or, for annual accounts, closes. */
 			plan_year: number;
-			/** @description What the document is, `budget_plan` for a budget plan. */
+			/** @description What the document is: `budget_plan` for a budget plan, `supplementary_budget` for a supplementary budget, `annual_accounts` for annual accounts. */
 			kind: string;
 			/** @description The title the publisher gives it. */
 			title: string;
@@ -305,16 +326,77 @@ export interface components {
 			/** @description The fiscal years the released plans hold a figure for, oldest first, each with the best figure there is for it. A plan prints more than its own year: the result of the year two before it, the plan of the year before, and the financial planning of the years after. So one fiscal year stands in several plans, and a client that wants "the year 2024" asks here which plan and which column to read. In answers from release 2026-12-17.4 on. */
 			years?: components["schemas"]["FiscalYear"][];
 		};
-		/** @description One fiscal year and where its figures stand. `best` is the figure to show first, by this order: the actual result, from the newest released plan that prints one for the year; otherwise the year's own plan (`role` `plan` of the plan of that year); otherwise the plan of the year as the newest plan repeats it (`previous_plan`); otherwise the financial planning of the newest plan that reaches the year. `planned` is the year's plan as it was decided, by the same order without the actual result and without the financial planning, and null where no released plan holds it; where `best` is itself a plan, `planned` equals it. The units and lenses of a figure are those of the plan it is read from, so a year's actual result is ordered as the plan two years later orders the budget. */
+		/** @description One fiscal year and where its figures stand. `best` is the released plan column whose units and lenses a page uses, by this order: the actual result, from the newest released plan that prints one for the year; otherwise the year's own plan (`role` `plan` of the plan of that year); otherwise the plan of the year as the newest plan repeats it (`previous_plan`); otherwise the financial planning of the newest plan that reaches the year. `planned` is the year's plan as it was decided, by the same order without the actual result and without the financial planning, and null where no released plan holds it; where `best` is itself a plan, `planned` equals it. `accounts` holds the year's released annual accounts (Jahresabschluss), or null where none are released. `status` is `actual` whenever `accounts` is released, even where no plan prints a result for the year — in that case `best` still points at the year's plan (whose units and lenses exist) while `accounts` holds its actual result. The units and lenses of a plan figure are those of the plan it is read from, so a year's actual result in `best` is ordered as the plan two years later orders the budget. */
 		FiscalYear: {
 			fiscal_year: number;
 			/**
-			 * @description What `best` is: `actual` a result, `plan` a plan in force (`role` `plan` or `previous_plan`), `planning` a later year of a financial planning, which nobody has decided as a budget.
+			 * @description `actual` when annual accounts are released for the year or `best` is a plan's actual-result column; otherwise `plan` for a plan in force (`role` `plan` or `previous_plan`) or `planning` for a later year of a financial planning, which nobody has decided as a budget.
 			 * @enum {string}
 			 */
 			status: "actual" | "plan" | "planning";
 			best: components["schemas"]["YearSource"];
 			planned: components["schemas"]["YearSource"] | null;
+			/** @description The year's released annual accounts (Jahresabschluss), or null where no annual accounts are released for this year. Optional in the schema because earlier frozen answers lack it; every answer from now on carries it. */
+			accounts?: components["schemas"]["AccountsSummary"] | null;
+		};
+		/** @description Summary of one fiscal year's released annual accounts (Jahresabschluss), in whole euros rounded half away from zero from the cents checked in the document. */
+		AccountsSummary: {
+			/** @description SHA-256 of the annual accounts document, as in `listDocuments`. */
+			sha256: string;
+			/** @description The year's actual result (`role` `actual`): ordinary income (row 10), ordinary expenses (row 17) and annual result (row 22). */
+			totals: components["schemas"]["ResultFigures"];
+			/** @description The year's updated plan (`role` `plan`, fortgeschriebener Ansatz): ordinary income (row 10), ordinary expenses (row 17) and annual result (row 22). */
+			updated_plan: components["schemas"]["ResultFigures"];
+			/** @description The year's actual financial statement totals (`role` `actual`), or null where the financial statement was not released. */
+			financial: components["schemas"]["FinancialFigures"] | null;
+		};
+		/** @description One fiscal year's released annual accounts (Jahresabschluss): the document, its columns, its result and financial statements by kind of income, expense or payment (in whole euros, rounded half away from zero from the cents checked in the document), and the cross-document checks computed during the release. */
+		AnnualAccounts: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			/** @description The fiscal year these annual accounts close. */
+			fiscal_year: number;
+			document: components["schemas"]["Document"];
+			/** @description The columns of the annual accounts statements, in printed order: `actual` for previous-year and current-year results, `updated_plan` for the updated plan, `carryover` for authorisations carried over into the next year. */
+			columns: components["schemas"]["Column"][];
+			/** @description The overall result statement (Ergebnisrechnung) by kind of income and expense: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash). `feeds` is 10 for ordinary income, 17 for ordinary expenses, 21 for financial income and expenses; `sign` is 1 for income and -1 for expenses (with negative outflow rows normalised to positive magnitudes). Empty if the result statement was held back. */
+			result: components["schemas"]["KindFigures"][];
+			/** @description The overall financial statement (Finanzrechnung) by kind of payment: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash). `feeds` is 9, 16, 26, 34, 43 as in `Node.financial_kinds`; `sign` is 1 for inflows and -1 for outflows (with negative outflow rows normalised to positive magnitudes). Empty if the financial statement was held back. */
+			financial: components["schemas"]["KindFigures"][];
+			checks: components["schemas"]["AccountsChecks"];
+		};
+		/** @description Cross-document checks computed during the release for this fiscal year's annual accounts. Neither check blocks a release. */
+		AccountsChecks: {
+			/** @description Exact-cent check of this document's previous-year result column against the prior fiscal year's released annual accounts; null where the prior year's accounts are not released or this document omits the previous-year column. */
+			previous_year: components["schemas"]["PreviousYearCheck"] | null;
+			/** @description Comparisons against every released budget plan that prints a previous-year result column for this fiscal year, in whole euros, newest plan first. */
+			plan_comparisons: components["schemas"]["PlanComparisonCheck"][];
+		};
+		/** @description Exact-cent comparison of this document's previous-year result column against the prior year's released annual accounts (this previous-year column minus the prior year's accounts, in cents). */
+		PreviousYearCheck: {
+			/** @description The preceding fiscal year. */
+			prior_year: number;
+			prior_sha256: string;
+			/** @description True when all differences are zero to the cent. */
+			matches: boolean;
+			/** @description Difference in ordinary income (row 10) */
+			income_diff_cents: number;
+			/** @description Difference in ordinary expenses (row 17) */
+			expenses_diff_cents: number;
+			/** @description Difference in annual result (row 22) */
+			result_diff_cents: number;
+		};
+		/** @description Difference between a released budget plan's previous-year result column for this fiscal year and these annual accounts (plan minus accounts, in whole euros). */
+		PlanComparisonCheck: {
+			/** @description The budget year of the plan printing the previous-year result. */
+			plan_year: number;
+			plan_sha256: string;
+			/** @description Difference in ordinary income */
+			income_diff_eur: number;
+			/** @description Difference in ordinary expenses */
+			expenses_diff_eur: number;
+			/** @description Difference in annual result */
+			result_diff_eur: number;
 		};
 		/** @description Where a fiscal year's figures are read: a released plan and the column of it, with that column's totals of the whole budget. */
 		YearSource: {
@@ -563,6 +645,11 @@ export interface components {
 		 * @example 2026
 		 */
 		plan_year: number;
+		/**
+		 * @description The fiscal year the annual accounts close.
+		 * @example 2024
+		 */
+		fiscal_year: number;
 		/** @description The way of sorting the plan. A plan names the lenses it has in `getPlan`. */
 		lens: components["schemas"]["LensId"];
 		/**
@@ -652,6 +739,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["DocumentList"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getAccounts: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+				/**
+				 * @description The fiscal year the annual accounts close.
+				 * @example 2024
+				 */
+				fiscal_year: components["parameters"]["fiscal_year"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The annual accounts. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AnnualAccounts"];
 				};
 			};
 			404: components["responses"]["NotFound"];

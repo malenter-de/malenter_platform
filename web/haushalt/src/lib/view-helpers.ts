@@ -79,10 +79,12 @@ export function roleToGlossaryId(role: Role): GlossaryTermId {
 			return "ist-ergebnis";
 		case "previous_plan":
 		case "plan":
+		case "updated_plan":
 			return "ansatz";
 		case "planning":
 			return "finanzplanung";
 		case "commitment":
+		case "carryover":
 			return "verpflichtungsermaechtigung";
 	}
 }

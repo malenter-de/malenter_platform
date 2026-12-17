@@ -5,7 +5,7 @@
 // between actual, planned and planning years. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
 
-type ColumnRole = "actual" | "previous_plan" | "plan" | "planning" | "commitment";
+type ColumnRole = "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
 
 export interface UnitColumnBar {
 	fiscalYear: number;

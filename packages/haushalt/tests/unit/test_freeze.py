@@ -33,6 +33,7 @@ def test_every_frozen_answer_validates_against_contract(
         "getPlan",
         "getLens",
         "getUnit",
+        "getAccounts",
     }
 
     answers = build_frozen_answers(sample_release)
