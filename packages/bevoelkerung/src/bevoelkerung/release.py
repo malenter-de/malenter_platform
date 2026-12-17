@@ -184,13 +184,17 @@ def _populate_release_dir(
 ) -> None:
     table_spec = _load_population_table_spec(spec_tables_dir)
     released_utc = ensure_utc(released_at)
+    ordered_rows = sorted(
+        population_rows,
+        key=lambda row: (str(row[0]), row[2]) if len(row) >= 3 else ("", date.min),
+    )
 
-    write_csv(target_dir / "population.csv", POPULATION_COLUMNS, population_rows)
+    write_csv(target_dir / "population.csv", POPULATION_COLUMNS, ordered_rows)
     write_parquet(
         target_dir / "population.parquet",
         table_spec,
         POPULATION_COLUMNS,
-        population_rows,
+        ordered_rows,
     )
 
     license_text = render_license_text(

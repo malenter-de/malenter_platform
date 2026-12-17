@@ -104,6 +104,8 @@ def _verify_release_folder(
         csv_rows = list(csv.reader(fh))
     assert tuple(csv_rows[0]) == POPULATION_COLUMNS
     assert len(csv_rows) == 1 + expected_rows
+    csv_keys = [(row[0], row[2]) for row in csv_rows[1:]]
+    assert csv_keys == sorted(csv_keys)
 
     pq_bytes = (release_dir / "population.parquet").read_bytes()
     assert pq_bytes[:4] == b"PAR1"

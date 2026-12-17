@@ -5,7 +5,8 @@ named after it, never changed afterwards:
 
 ```
 bevoelkerung/<release>/              <release> is core.release.label, e.g. 2026-12-17.1
-  manifest.json                      the release, its source and every file below with its size and SHA-256
+  manifest.json                      the release, its source and every dataset file below
+                                     (excluding api/) with its size and SHA-256
   LICENSE.txt                        the licence of the data (DL-DE-BY-2.0) and how to credit the publisher
   population.csv   population.parquet
                                      published.bevoelkerung_population of this release, without release_id
@@ -21,7 +22,7 @@ bevoelkerung/<release>/              <release> is core.release.label, e.g. 2026-
 - **The data files are the dataset:** their columns are the table
   declaration in `spec/tables/published.bevoelkerung_population.yaml`,
   and whoever builds on the data builds on them.
-- **Parquet:** Zstandard-compressed (`zstd`, level 3), with exact types
+- **Parquet:** Zstandard-compressed (`zstd`), with exact types
   mapped from `spec/tables/published.bevoelkerung_population.yaml`
   (`reference_date` as `date`, `residents`/`male`/`female` as `int32`),
   matching `population.csv` row by row and cell by cell.
