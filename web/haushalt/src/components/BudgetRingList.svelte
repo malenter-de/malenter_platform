@@ -25,6 +25,7 @@ export interface RingListRow {
 export interface RingListSegment {
 	key: string;
 	label: string;
+	labelLang?: string;
 	isOther: boolean;
 	amountExact: string;
 	shareLabel: string;
@@ -103,12 +104,16 @@ const ringArcs = $derived.by(() => {
 								data-ring-segment={item.segment.key}
 								data-seg={item.segment.key}
 							>
-								<title>{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})</title>
+								<title lang={item.segment.labelLang}>
+									{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
+								</title>
 								<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 							</a>
 						{:else}
 							<g data-ring-segment={item.segment.key} data-seg={item.segment.key}>
-								<title>{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})</title>
+								<title lang={item.segment.labelLang}>
+									{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
+								</title>
 								<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
 							</g>
 						{/if}

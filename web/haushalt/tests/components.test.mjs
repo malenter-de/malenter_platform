@@ -777,7 +777,7 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 	]) {
 		// Clickable <a> segment AND non-clickable <g> segment both carry <title> with label, exact amount and share.
 		const aTitle = rendered.body.match(
-			/<a\b[^>]*data-ring-segment="0"[^>]*>[\s\S]*?<title>([^<]+)<\/title>[\s\S]*?<\/a>/i,
+			/<a\b[^>]*data-ring-segment="0"[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/a>/i,
 		);
 		assert.ok(aTitle, `${name}: clickable segment <a> must contain <title>`);
 		assert.ok(
@@ -785,7 +785,7 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 			`${name}: clickable <title> must name label, amount and share (got "${aTitle[1]}")`,
 		);
 		const gTitle = rendered.body.match(
-			/<g\b[^>]*data-ring-segment="other"[^>]*>[\s\S]*?<title>([^<]+)<\/title>[\s\S]*?<\/g>/i,
+			/<g\b[^>]*data-ring-segment="other"[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/i,
 		);
 		assert.ok(gTitle, `${name}: non-clickable segment <g> must contain <title>`);
 		assert.ok(
@@ -805,4 +805,81 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 		assert.match(css, /overflow-wrap\s*:\s*(?:anywhere|break-word)/i, `${name}: centre text must wrap cleanly`);
 	}
 	assert.match(explorerRender.body, /ring-box-outer/, "LevelExplorer with outerRing must apply .ring-box-outer");
+});
+
+test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item and PDF page columns, and marks breakdown === false", async () => {
+	const BudgetTable = await loadSvelteComponent("BudgetTable.svelte");
+	const { body } = render(BudgetTable, {
+		props: {
+			id: "tbl-f8",
+			captionTitle: "Teilergebnisplan (Teil 2, aufgeschlüsselt)",
+			captionExplainer: "Ergebnisplan",
+			captionMeta: "PDF-Seiten 25–26 · Beträge in Euro",
+			rowHeader: "Zeile",
+			itemHeader: "Konto/Position",
+			groupsHeader: "Kontengruppe",
+			labelHeader: "Bezeichnung",
+			pageHeader: "PDF-Seite",
+			showPageColumn: true,
+			notSummedLabel: "nicht summiert",
+			columns: [{ yearLabel: "2026", roleLabel: "Ansatz (geplant)", isActive: true }],
+			rows: [
+				{
+					row: 11,
+					item: null,
+					breakdown: null,
+					page: 25,
+					isTotal: false,
+					groups: ["50"],
+					label: "Personalaufwendungen",
+					amounts: ["1.000.000"],
+				},
+				{
+					row: 11,
+					item: "5011000",
+					breakdown: true,
+					page: 25,
+					isTotal: false,
+					groups: ["50"],
+					label: "Dienstbezüge",
+					amounts: ["800.000"],
+				},
+				{
+					row: 11,
+					item: "5099000",
+					breakdown: false,
+					page: 26,
+					isTotal: false,
+					groups: ["50"],
+					label: "davon nachrichtlich",
+					amounts: ["120.000"],
+				},
+			],
+			totalSrPrefix: "Summe",
+			checkVerdict: "Geprüft",
+			checkKind: "exact",
+			csvHref: "data:text/csv;charset=utf-8,a",
+			csvFileName: "t.csv",
+			csvLabel: "CSV",
+			csvMeta: "UTF-8",
+		},
+	});
+
+	assert.match(body, /<th[^>]*class="col-item\b[^"]*"[^>]*>Konto\/Position<\/th>/, "F8: separate item column header");
+	assert.match(body, /<th[^>]*class="col-page\b[^"]*"[^>]*>PDF-Seite<\/th>/, "F8: multi-page PDF-Seite column header");
+	// Row 11 must stay "11" in .cell-row even when item="5011000" is set!
+	const rowCells = [...body.matchAll(/<td[^>]*class="cell-row[^"]*"[^>]*>([^<]+)<\/td>/g)].map((m) => m[1].trim());
+	assert.deepEqual(
+		rowCells,
+		["11", "11", "11"],
+		"F8: .cell-row must keep row numbers instead of overwriting with item",
+	);
+	const itemCells = [...body.matchAll(/<td[^>]*class="cell-item[^"]*"[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+	assert.deepEqual(itemCells, ["", "5011000", "5099000"], "F8: .cell-item holds account/item numbers");
+	const pageCells = [...body.matchAll(/<td[^>]*class="cell-page[^"]*"[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+	assert.deepEqual(pageCells, ["25", "25", "26"], "F8: .cell-page holds row PDF page numbers");
+	// Non-breakdown row carries class + visible "(nicht summiert)" tag; breakdown=true row does not.
+	assert.match(body, /is-non-breakdown/, "F8: breakdown === false row carries is-non-breakdown class");
+	const nonBreakdownTags = [...body.matchAll(/data-non-breakdown-tag[^>]*>([^<]+)<\/span>/g)].map((m) => m[1].trim());
+	assert.deepEqual(nonBreakdownTags, ["(nicht summiert)"], "F8: only breakdown === false row carries not-summed tag");
 });

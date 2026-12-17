@@ -14,6 +14,8 @@ export interface TableColumnHeader {
 export interface TableRowData {
 	row: number;
 	item: string | null;
+	breakdown?: boolean | null;
+	page?: number;
 	isTotal: boolean;
 	groups: string[];
 	label: string;
@@ -29,8 +31,12 @@ interface Props {
 	glossaryHref?: string;
 	glossaryLinkLabel?: string;
 	rowHeader: string;
+	itemHeader?: string;
 	groupsHeader: string;
 	labelHeader: string;
+	pageHeader?: string;
+	showPageColumn?: boolean;
+	notSummedLabel?: string;
 	columns: TableColumnHeader[];
 	rows: TableRowData[];
 	totalSrPrefix: string;
@@ -50,8 +56,12 @@ const {
 	glossaryHref,
 	glossaryLinkLabel,
 	rowHeader,
+	itemHeader,
 	groupsHeader,
 	labelHeader,
+	pageHeader,
+	showPageColumn = false,
+	notSummedLabel,
 	columns,
 	rows,
 	totalSrPrefix,
@@ -63,7 +73,9 @@ const {
 	csvMeta,
 }: Props = $props();
 
+const hasItems = $derived(Boolean(itemHeader) && rows.some((r) => r.item !== null));
 const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
+const hasPages = $derived(Boolean(showPageColumn && pageHeader));
 </script>
 
 <div class="table-block" {id} data-budget-table>
@@ -87,10 +99,16 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 			<thead>
 				<tr>
 					<th scope="col" class="col-row">{rowHeader}</th>
+					{#if hasItems}
+						<th scope="col" class="col-item">{itemHeader}</th>
+					{/if}
 					{#if hasGroups}
 						<th scope="col" class="col-groups">{groupsHeader}</th>
 					{/if}
 					<th scope="col" class="col-label">{labelHeader}</th>
+					{#if hasPages}
+						<th scope="col" class="col-page">{pageHeader}</th>
+					{/if}
 					{#each columns as col, idx (idx)}
 						<th
 							scope="col"
@@ -108,8 +126,15 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 			</thead>
 			<tbody>
 				{#each rows as row, rowIdx (rowIdx)}
-					<tr class:is-total={row.isTotal} class:is-item={row.item !== null}>
-						<td class="cell-row mono">{row.item !== null ? row.item : row.row}</td>
+					<tr
+						class:is-total={row.isTotal}
+						class:is-item={row.item !== null}
+						class:is-non-breakdown={row.breakdown === false}
+					>
+						<td class="cell-row mono">{row.row}</td>
+						{#if hasItems}
+							<td class="cell-item mono">{row.item ?? ""}</td>
+						{/if}
 						{#if hasGroups}
 							<td class="cell-groups mono" lang={row.groups.length > 0 ? row.labelLang : undefined}>
 								{row.groups.join(", ")}
@@ -120,7 +145,14 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 								<span class="sr-only">{totalSrPrefix}: </span>
 							{/if}
 							<span lang={row.labelLang}>{row.label}</span>
+							{#if row.breakdown === false && notSummedLabel}
+								{" "}
+								<span class="row-not-summed" data-non-breakdown-tag>({notSummedLabel})</span>
+							{/if}
 						</th>
+						{#if hasPages}
+							<td class="cell-page mono">{row.page ?? ""}</td>
+						{/if}
 						{#each row.amounts as amount, colIdx (colIdx)}
 							<td
 								class="cell-amount"
@@ -243,8 +275,10 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 }
 
 .col-row,
+.col-item,
 .col-groups,
-.col-label {
+.col-label,
+.col-page {
 	text-align: left;
 }
 
@@ -304,10 +338,18 @@ tbody td.is-active {
 }
 
 .cell-row,
-.cell-groups {
+.cell-item,
+.cell-groups,
+.cell-page {
 	font-size: 0.8rem;
 	color: var(--muted);
 	white-space: nowrap;
+}
+
+.row-not-summed {
+	font-size: 0.78rem;
+	font-weight: 450;
+	color: var(--muted);
 }
 
 /* The label stays in place while the figures scroll under it, so a figure

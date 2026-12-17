@@ -652,7 +652,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				if (!hrefMatch) continue;
 				const href = hrefMatch[1];
 
-				if (officialUrls.has(href)) {
+				if (officialUrls.has(href.split("#")[0])) {
 					// Official document link: must carry rel="noopener noreferrer external" and visible leaving-portal notice.
 					const relMatch = attrs.match(/\brel\s*=\s*["']([^"']+)["']/i);
 					assert.ok(relMatch, `${label}: official link missing rel attribute`);
@@ -901,6 +901,32 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							html.includes(unitRoute(locale, v.fiscalYear, child.slug, v.view)),
 							`${label}: must link to child unit ${child.slug}`,
 						);
+					}
+
+					// Requirement 5: PDF #page= anchor, PDF-Seite/PDF page wording, and table jump links above first table.
+					const unitPages = unitDetail.tables.flatMap((tbl) => tbl.pages);
+					if (unitPages.length > 0) {
+						const minPage = Math.min(...unitPages);
+						assert.ok(
+							html.includes(`href="${unitDetail.document.official_url}#page=${minPage}"`),
+							`${label}: Req 5 — official PDF link must carry #page=${minPage}`,
+						);
+						const pdfPageWord = locale === "de" ? "PDF-Seite" : "PDF page";
+						assert.ok(html.includes(pdfPageWord), `${label}: Req 5 — unit page must say "${pdfPageWord}"`);
+					}
+					if (unitDetail.tables.length > 0) {
+						const jumpIdx = html.indexOf("data-table-jump-nav");
+						const firstTblIdx = html.indexOf("data-budget-table");
+						assert.ok(
+							jumpIdx >= 0 && jumpIdx < firstTblIdx,
+							`${label}: Req 5 — table jump nav must stand above the first table`,
+						);
+						for (const tbl of unitDetail.tables) {
+							assert.ok(
+								html.slice(jumpIdx, firstTblIdx).includes(`href="#table-${tbl.statement}-${tbl.part}"`),
+								`${label}: Req 5 — jump nav must link #table-${tbl.statement}-${tbl.part}`,
+							);
+						}
 					}
 
 					// Every table line & amount in HTML and CSV.

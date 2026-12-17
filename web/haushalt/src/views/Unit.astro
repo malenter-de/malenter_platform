@@ -198,12 +198,15 @@ const preparedTables = detail.tables.map((table) => {
 		rows: table.lines.map((line) => ({
 			row: line.row,
 			item: line.item,
+			breakdown: line.breakdown,
+			page: line.page,
 			isTotal: line.total,
 			groups: line.groups,
 			label: line.label,
 			labelLang: dataLang,
 			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 		})),
+		showPageColumn: new Set(table.pages).size > 1,
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
 		csvHref: tableCsvDataHref(serializeTableCsv(table, buildCsvHeaders(table, locale))),
@@ -213,6 +216,11 @@ const preparedTables = detail.tables.map((table) => {
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages);
 const unitPagesText = formatPages(allPages, locale);
+const firstUnitPage = allPages.length > 0 ? Math.min(...allPages) : null;
+const unitOfficialUrl =
+	firstUnitPage !== null
+		? `${detail.document.official_url.split("#")[0]}#page=${firstUnitPage}`
+		: detail.document.official_url;
 
 const unitHeroTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -504,6 +512,19 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			</div>
 
 			<div class="tables-col">
+				{preparedTables.length > 0 && (
+					<nav class="table-jump-nav" aria-label={t.unitView.tableJumpNav} data-table-jump-nav>
+						<ul class="table-jump-list">
+							{preparedTables.map((tbl) => (
+								<li>
+									<a class="table-jump-link" href={`#${tbl.id}`}>
+										{tbl.captionTitle}
+									</a>
+								</li>
+							))}
+						</ul>
+					</nav>
+				)}
 				{preparedTables.map((tbl) => (
 					<BudgetTable
 						id={tbl.id}
@@ -513,8 +534,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						glossaryHref={tbl.glossaryHref}
 						glossaryLinkLabel={t.ui.glossaryLink}
 						rowHeader={t.unitView.tableRowHeader}
+						itemHeader={t.unitView.tableItemHeader}
 						groupsHeader={t.unitView.tableGroupsHeader}
 						labelHeader={t.unitView.tableLabelHeader}
+						pageHeader={t.unitView.tablePageHeader}
+						showPageColumn={tbl.showPageColumn}
+						notSummedLabel={t.unitView.tableNotSummedTag}
 						columns={tbl.columns}
 						rows={tbl.rows}
 						totalSrPrefix={t.unitView.tableTotalSrPrefix}
@@ -536,7 +561,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					pagesText={unitPagesText}
 					columnText={sourceColumnText}
 					actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
-					officialUrl={detail.document.official_url}
+					officialUrl={unitOfficialUrl}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
@@ -714,6 +739,26 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	display: grid;
 	gap: 2.5rem;
 	min-width: 0;
+}
+
+.table-jump-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem 0.9rem;
+}
+
+.table-jump-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.9rem;
+	font-weight: 560;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
 }
 
 /* A phone: each figure is one short row, label left and amount right,
