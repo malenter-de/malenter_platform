@@ -347,27 +347,32 @@ def _figure_columns(figures: Sequence[Mapping[str, Any]]) -> tuple[tuple[int, st
 
 
 def attach_kinds(
-    nodes: Sequence[dict[str, Any]],
+    nodes: Sequence[Mapping[str, Any]],
     amounts: Sequence[AmountLike],
     *,
     ars: str,
     plan_year: int,
     rules: Sequence[Rule] | None = None,
-) -> None:
-    """Attach ``kinds`` to every node of a lens tree in place.
+) -> list[dict[str, Any]]:
+    """Return a copy of a lens tree with ``kinds`` attached to every node.
 
-    A unit node with its own result table carries the kinds of its first result
-    table. A node above units (root, area, group, unassigned, or a container
-    unit without its own result table) sums the kinds of the exact leaves below
-    it that its ``figures`` sum. A unit without a result table and without
-    descendant leaves carries an empty list.
+    Pure function: leaves the input ``nodes`` sequence and its node mappings
+    untouched. A unit node with its own result table carries the kinds of its
+    first result table. A node above units (root, area, group, unassigned, or
+    a container unit without its own result table) sums the kinds of the exact
+    leaves below it that its ``figures`` sum. A unit without a result table
+    and without descendant leaves carries an empty list.
 
     Args:
-        nodes: Mutable lens-tree node dictionaries produced by ``get_lens``.
+        nodes: Lens-tree node mappings produced by ``get_lens``.
         amounts: Released amount rows (typically ``PublishedRelease.amounts``).
         ars: Municipality regional key of the release.
         plan_year: Plan year of the lens tree.
         rules: Optional form rules overriding ``budget_pdf.forms.RULES["result"]``.
+
+    Returns:
+        New list of node dictionaries in the same order as ``nodes``, each
+        carrying a ``kinds`` entry.
     """
     specs = form_kinds(rules)
 
@@ -382,7 +387,7 @@ def attach_kinds(
         slug: tuple(parts[min(parts)]) for slug, parts in result_parts_by_unit.items()
     }
 
-    nodes_by_id: dict[str, dict[str, Any]] = {str(node["id"]): node for node in nodes}
+    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
     children_by_id: dict[str, list[str]] = defaultdict(list)
     for node in nodes:
         parent_id = node["parent"]
@@ -393,6 +398,7 @@ def attach_kinds(
     visited: set[str] = set()
     has_figs: dict[str, bool] = {}
     descendant_leaves: dict[str, tuple[str, ...]] = {}
+    kinds_by_id: dict[str, list[dict[str, Any]]] = {}
 
     def _visit(node_id: str) -> None:
         if node_id in visited:
@@ -423,19 +429,23 @@ def attach_kinds(
             descendant_leaves[node_id] = tuple(leaves)
 
         if slug is not None and slug in first_result_by_unit:
-            node["kinds"] = _unit_kinds_from_specs(first_result_by_unit[slug], specs)
+            kinds_by_id[node_id] = _unit_kinds_from_specs(first_result_by_unit[slug], specs)
         elif descendant_leaves[node_id]:
-            leaf_nodes = [nodes_by_id[leaf_id] for leaf_id in descendant_leaves[node_id]]
-            node["kinds"] = sum_kinds(
-                [ln["kinds"] for ln in leaf_nodes],
-                leaf_columns=[_figure_columns(ln["figures"]) for ln in leaf_nodes],
+            leaf_ids = descendant_leaves[node_id]
+            kinds_by_id[node_id] = sum_kinds(
+                [kinds_by_id[leaf_id] for leaf_id in leaf_ids],
+                leaf_columns=[
+                    _figure_columns(nodes_by_id[leaf_id]["figures"]) for leaf_id in leaf_ids
+                ],
                 target_columns=_figure_columns(node["figures"]),
             )
         else:
-            node["kinds"] = []
+            kinds_by_id[node_id] = []
 
         visiting.remove(node_id)
         visited.add(node_id)
 
     for node in nodes:
         _visit(str(node["id"]))
+
+    return [{**node, "kinds": kinds_by_id[str(node["id"])]} for node in nodes]
