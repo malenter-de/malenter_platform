@@ -81,11 +81,18 @@ def _create_instance_with_datasets(root: Path) -> Path:
     return root
 
 
+def _format_expected_csv_rows(rows: list[tuple[Any, ...]]) -> list[list[str]]:
+    return [
+        ["" if v is None else (v.isoformat() if isinstance(v, date) else str(v)) for v in row]
+        for row in rows
+    ]
+
+
 def _verify_release_folder(
     release_dir: Path,
     *,
     expected_label: str,
-    expected_rows: int,
+    expected_rows: list[tuple[Any, ...]],
     expected_source: SourceInfo,
 ) -> None:
     expected_files = {
@@ -103,7 +110,7 @@ def _verify_release_folder(
     with (release_dir / "population.csv").open("r", encoding="utf-8", newline="") as fh:
         csv_rows = list(csv.reader(fh))
     assert tuple(csv_rows[0]) == POPULATION_COLUMNS
-    assert len(csv_rows) == 1 + expected_rows
+    assert csv_rows[1:] == _format_expected_csv_rows(expected_rows)
     csv_keys = [(row[0], row[2]) for row in csv_rows[1:]]
     assert csv_keys == sorted(csv_keys)
 
@@ -113,7 +120,7 @@ def _verify_release_folder(
     assert b"\x28\xb5\x2f\xfd" in pq_bytes
     df = pl.read_parquet(release_dir / "population.parquet")
     assert tuple(df.columns) == POPULATION_COLUMNS
-    assert df.height == expected_rows
+    assert df.height == len(expected_rows)
     assert df.schema["reference_date"] == pl.Date
     assert df.schema["residents"] == pl.Int32
     for pq_row, csv_row in zip(df.iter_rows(), csv_rows[1:], strict=True):
@@ -322,6 +329,41 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         check=False,
     )
     assert load_run.returncode == 0, load_run.stderr
+    wb_2021_sha = hashlib.sha256(wb_2021.read_bytes()).hexdigest()
+    wb_2025_v1_sha = hashlib.sha256(wb_2025_v1.read_bytes()).hexdigest()
+    with psycopg.connect(database_url) as conn:
+        loaded_docs = {
+            row[0]: row[1].strip()
+            for row in conn.execute("SELECT official_url, sha256 FROM core.document").fetchall()
+        }
+    assert loaded_docs == {
+        "https://stats.example.invalid/pop_2021.xlsx": wb_2021_sha,
+        "https://stats.example.invalid/pop_2025.xlsx": wb_2025_v1_sha,
+    }
+    expected_rel_1_rows: list[tuple[Any, ...]] = [
+        (
+            "990550028028",
+            "Musterstadt",
+            date(2021, 12, 31),
+            1000,
+            490,
+            510,
+            "Zensus 2011",
+            "https://stats.example.invalid/pop_2021.xlsx",
+            wb_2021_sha,
+        ),
+        (
+            "990550028028",
+            "Musterstadt",
+            date(2025, 12, 31),
+            1050,
+            500,
+            550,
+            "Zensus 2022",
+            "https://stats.example.invalid/pop_2025.xlsx",
+            wb_2025_v1_sha,
+        ),
+    ]
 
     # 4. Release #1 under SET ROLE malenter_release (verify role cannot write bevoelkerung.*).
     ts_1 = datetime(2026, 12, 17, 11, 0, tzinfo=UTC)
@@ -348,7 +390,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
     _verify_release_folder(
         rel_1.out_dir,
         expected_label="2026-12-17.1",
-        expected_rows=2,
+        expected_rows=expected_rel_1_rows,
         expected_source=expected_source,
     )
     rel_1_csv_snapshot = (rel_1.out_dir / "population.csv").read_bytes()
@@ -361,6 +403,21 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         table_title="Tabelle 1: Bevölkerung am 31. Dezember 2025 nach Gemeinden und Kreisen",
         rows=[("99055028", "Musterstadt", 505, 555, 1060)],
     )
+    wb_2025_v2_sha = hashlib.sha256(wb_2025_v2.read_bytes()).hexdigest()
+    expected_rel_2_rows: list[tuple[Any, ...]] = [
+        expected_rel_1_rows[0],
+        (
+            "990550028028",
+            "Musterstadt",
+            date(2025, 12, 31),
+            1060,
+            505,
+            555,
+            "Zensus 2022",
+            "https://stats.example.invalid/pop_2025.xlsx",
+            wb_2025_v2_sha,
+        ),
+    ]
     load_run_2 = subprocess.run(
         [
             sys.executable,
@@ -411,25 +468,64 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
     _verify_release_folder(
         rel_2_dir,
         expected_label=rel_2_label,
-        expected_rows=2,
+        expected_rows=expected_rel_2_rows,
         expected_source=expected_source,
     )
-    # Release #1 files and DB rows stayed completely untouched.
+    # Release #1 files and every DB column stayed completely untouched; Release #2 has every updated column.
     assert (rel_1.out_dir / "population.csv").read_bytes() == rel_1_csv_snapshot
     with psycopg.connect(database_url) as conn:
-        rel_1_residents = conn.execute(
-            """
-            SELECT reference_date, residents
-            FROM published.bevoelkerung_population
-            WHERE release_id = %s
-            ORDER BY reference_date
-            """,
-            (rel_1.release_id,),
-        ).fetchall()
-        assert rel_1_residents == [
-            (date(2021, 12, 31), 1000),
-            (date(2025, 12, 31), 1050),
+        rel_1_db_rows = [
+            (
+                row[0].strip(),
+                row[1],
+                row[2],
+                row[3],
+                row[4],
+                row[5],
+                row[6],
+                row[7],
+                row[8].strip(),
+            )
+            for row in conn.execute(
+                """
+                SELECT ars, area_name, reference_date, residents, male, female, basis, official_url, sha256
+                FROM published.bevoelkerung_population
+                WHERE release_id = %s
+                ORDER BY ars ASC, reference_date ASC
+                """,
+                (rel_1.release_id,),
+            ).fetchall()
         ]
+        assert rel_1_db_rows == expected_rel_1_rows
+
+        rel_2_id_row = conn.execute(
+            "SELECT release_id FROM published.release WHERE dataset_id = 'bevoelkerung' AND label = %s",
+            (rel_2_label,),
+        ).fetchone()
+        assert rel_2_id_row is not None
+        rel_2_db_rows = [
+            (
+                row[0].strip(),
+                row[1],
+                row[2],
+                row[3],
+                row[4],
+                row[5],
+                row[6],
+                row[7],
+                row[8].strip(),
+            )
+            for row in conn.execute(
+                """
+                SELECT ars, area_name, reference_date, residents, male, female, basis, official_url, sha256
+                FROM published.bevoelkerung_population
+                WHERE release_id = %s
+                ORDER BY ars ASC, reference_date ASC
+                """,
+                (rel_2_id_row[0],),
+            ).fetchall()
+        ]
+        assert rel_2_db_rows == expected_rel_2_rows
 
     # 6. Answer and freeze under SET ROLE malenter_api (published.* only).
     validator = load_contract_validator(OPENAPI_SPEC)
@@ -454,9 +550,25 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
 
         pop = get_population(conn, "990550028028", release=rel_1.label, source=expected_source)
         validator.validate("getPopulation", "/v1/population/990550028028", pop)
-        assert [(f["reference_date"], f["residents"], f["basis"]) for f in pop["figures"]] == [
-            ("2021-12-31", 1000, "Zensus 2011"),
-            ("2025-12-31", 1050, "Zensus 2022"),
+        assert pop["figures"] == [
+            {
+                "reference_date": "2021-12-31",
+                "residents": 1000,
+                "male": 490,
+                "female": 510,
+                "basis": "Zensus 2011",
+                "official_url": "https://stats.example.invalid/pop_2021.xlsx",
+                "sha256": wb_2021_sha,
+            },
+            {
+                "reference_date": "2025-12-31",
+                "residents": 1050,
+                "male": 500,
+                "female": 550,
+                "basis": "Zensus 2022",
+                "official_url": "https://stats.example.invalid/pop_2025.xlsx",
+                "sha256": wb_2025_v1_sha,
+            },
         ]
 
         with pytest.raises(ProblemError) as missing_area:
@@ -510,4 +622,23 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         (rel_2_dir / "api" / "v1" / "population" / "990550028028.json").read_text(encoding="utf-8")
     )
     validator.validate("getPopulation", "/v1/population/990550028028", pop_2)
-    assert [f["residents"] for f in pop_2["figures"]] == [1000, 1060]
+    assert pop_2["figures"] == [
+        {
+            "reference_date": "2021-12-31",
+            "residents": 1000,
+            "male": 490,
+            "female": 510,
+            "basis": "Zensus 2011",
+            "official_url": "https://stats.example.invalid/pop_2021.xlsx",
+            "sha256": wb_2021_sha,
+        },
+        {
+            "reference_date": "2025-12-31",
+            "residents": 1060,
+            "male": 505,
+            "female": 555,
+            "basis": "Zensus 2022",
+            "official_url": "https://stats.example.invalid/pop_2025.xlsx",
+            "sha256": wb_2025_v2_sha,
+        },
+    ]

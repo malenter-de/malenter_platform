@@ -288,6 +288,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
             self.has_dataset = has_dataset
             self.loaded_rows = loaded_rows
             self.statements: list[str] = []
+            self.inserted_rows: list[tuple[Any, ...]] = []
             self._one: Any = None
             self._all: list[Any] = []
 
@@ -313,22 +314,23 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
             elif "FROM published.bevoelkerung_population" in q:
                 self._all = [
                     (
-                        f"{r[0]}  ",
-                        r[1],
-                        r[2],
-                        r[3],
-                        r[4],
-                        r[5],
-                        r[6],
-                        r[7],
-                        f"{r[8]} ",
+                        f"{row[1]}  ",
+                        row[2],
+                        row[3],
+                        row[4],
+                        row[5],
+                        row[6],
+                        row[7],
+                        row[8],
+                        f"{row[9]} ",
                     )
-                    for r in SAMPLE_ROWS
+                    for row in self.inserted_rows
                 ]
             return self
 
-        def executemany(self, _query: str, _params: Any) -> None:
-            return None
+        def executemany(self, query: str, params: Any) -> None:
+            if "INSERT INTO published.bevoelkerung_population" in " ".join(query.split()):
+                self.inserted_rows = [tuple(row) for row in params]
 
         def fetchone(self) -> Any:
             return self._one
@@ -405,6 +407,13 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
     assert result.last_date == date(2025, 12, 31)
     assert result.out_dir == tmp_path / "bevoelkerung" / "2026-12-18.2"
     assert (result.out_dir / "population.parquet").is_file()
+    assert ok_conn.cur.inserted_rows == [(2, *r) for r in SAMPLE_ROWS]
+    with (result.out_dir / "population.csv").open("r", encoding="utf-8", newline="") as fh:
+        csv_rows = list(csv.reader(fh))
+    assert csv_rows[1:] == [
+        ["" if v is None else (v.isoformat() if isinstance(v, date) else str(v)) for v in row]
+        for row in SAMPLE_ROWS
+    ]
     assert "2026-12-18.2" in format_release_summary(result)
 
 
@@ -617,7 +626,7 @@ def test_release_reads_loaded_population_rows_only_once(
         released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
     )
     assert conn.cur.population_reads == 1
-    assert len(conn.cur.inserted_rows) == len(SAMPLE_ROWS)
+    assert conn.cur.inserted_rows == [(1, *r) for r in SAMPLE_ROWS]
     assert result.rows == len(SAMPLE_ROWS)
 
 
