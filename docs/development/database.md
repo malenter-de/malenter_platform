@@ -91,9 +91,17 @@ against a database shared with another application. Beyond the four schemas
   when present) and revokes `TEMPORARY` on the database from `PUBLIC`, while
   granting `USAGE` on `public` only to `malenter_owner`, `malenter_loader` and
   `malenter_release` so `malenter_api` cannot inherit access outside
-  `published`. `downgrade base` revokes those `public` grants from the
-  platform roles and restores `USAGE` on `public` and `TEMPORARY` on the
-  database to `PUBLIC`.
+  `published`.
+- On `downgrade base` from revision `0003` or later, revision `0003`'s
+  downgrade revokes those `public` grants from the platform roles and restores
+  **only** `USAGE` on `public` and `TEMPORARY` on the database to PostgreSQL's
+  defaults for `PUBLIC` — prior ACLs are not snapshotted and `PUBLIC` rights on
+  other schemas (such as `topology`, `tiger` or `tiger_data`) are not restored.
+  Because revision `0001` is immutable, stopping at `0002` after downgrading
+  from `0003` leaves `PUBLIC` (and therefore `malenter_api`) with `USAGE` on
+  `public` and `TEMPORARY` until upgraded back to `0003`; conversely,
+  downgrading a database that never reached `0003` straight to `base` leaves
+  revision `0001`'s `PUBLIC` revocations in place.
 
 ## Loading a budget plan
 

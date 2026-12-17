@@ -167,6 +167,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Revoke malenter_owner default privileges, return ownership, and restore public/TEMPORARY ACLs."""
+    """Revoke malenter_owner default privileges, return ownership, and restore default public/TEMPORARY ACLs.
+
+    Because revision 0001 is immutable, this downgrade is where PostgreSQL's
+    default ``PUBLIC`` grants (``USAGE`` on ``public`` and ``TEMPORARY`` on the
+    database) are restored — prior ACLs are not snapshotted and other schemas
+    (such as ``topology`` or ``tiger``) are not touched. Stopping at revision
+    ``0002`` after downgrading from ``0003`` therefore leaves ``PUBLIC`` (and
+    ``malenter_api``) with ``USAGE`` on ``public`` and ``TEMPORARY`` until
+    re-upgraded to ``0003``.
+    """
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)
