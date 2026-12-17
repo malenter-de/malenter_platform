@@ -331,7 +331,7 @@ export const en: Copy = {
 				},
 				{
 					heading: "What is not here yet",
-					body: "This portal does not yet show multi-year series across earlier budget plans, figures per resident, the printed overall plan, or audited annual accounts.",
+					body: "This portal does not yet show multi-year series across earlier budget plans, figures per resident, the printed overall plan, or audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan during the year, the portal still shows the original plan. The expenses of a task do not include what other parts of the administration charge it internally (internal charges). Those amounts stand in the tables of each unit; an overview in the budget plan that counts them therefore gives higher expenses.",
 				},
 				{
 					heading: "Not a body of the municipality",

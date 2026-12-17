@@ -246,7 +246,7 @@ export interface components {
 			/** @description The year the column is for; null for a commitment column. */
 			fiscal_year: number | null;
 		};
-		/** @description The three totals of a result plan in one column, in whole euros: income is row 10 of the model form, expenses row 18, result row 26 (negative: a deficit). */
+		/** @description The three totals of a result plan in one column, in whole euros: income is row 10 of the model form, expenses row 18, result row 26 (negative: a deficit). Income and expenses are the ordinary ones only. The result also holds the financial result (interest) and the charges between units, so it is not income minus expenses, and a unit that works for others, or is charged by them, costs more or less than its expenses say: a plan's own overview that counts the charges prints another figure. Both are in the node's `kinds`, the rows with `feeds` 22 and 26. */
 		ResultFigures: {
 			fiscal_year: number;
 			role: components["schemas"]["Role"];

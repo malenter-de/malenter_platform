@@ -94,7 +94,8 @@ wording and tests.
 | `hh-harden-pipeline` | Loader, release and API answers: open findings; registering a dataset as a command; who released, said and not guessed; held-back tables in the manifest | milestone 1 | default | A plan goes from PDF to release folder by documented commands alone |
 | `hh-deploy-harden` | The upload by content hash, the archive unpacked safely, the smoke test as a script, the workflow read as an attacker would, the database tests in CI | milestone 1 | deep | A second deploy of an unchanged portal uploads nothing; a changed figure of equal length is uploaded |
 | `hh-web-ux1` | The year in every page's header, a start page per year, the change over a period within a plan, the dataset's files on the data page | milestone 1 | default | [haushalt-portal.md](docs/ideas/haushalt-portal.md), rule 6, within one plan |
-| `hh-web-ux2` | What the reviews of 2026-12-17 find for residents, council members and assistive technology | the reviews | default | Their blockers and violations are closed |
+| `hh-web-ux2` | What the reviews of 2026-12-17 find for residents, council members, assistive technology and an unfamiliar agent | the reviews, `hh-web-ux1`, `hh-explain-web` | default | Their blockers and violations are closed; every address a page prints answers |
+| `hh-release-files` | `amounts.parquet` and `datapackage.json` in every release folder | `hh-harden-pipeline` | default | A release folder holds every file its specification names |
 | `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
 
@@ -166,27 +167,35 @@ adds:
 - **The portal names addresses that do not answer.** The data page, and
   the source notice of every unit and level, print paths of the read
   API; the static site serves none of them, and the frozen answers of
-  the release stay behind in the deploy. Either they are served as
-  static files under the addresses the pages print, or no page prints
-  one. Until then the pages overstate what is there.
+  the release stay behind in the deploy. Decided (Kyell, 2026-12-17):
+  the deploy serves them as static files under `/daten/<label>/api/`,
+  and every page prints the full address as a link (`hh-web-ux2`).
+  Until then the pages overstate what is there.
 - **Internal charges are not in "expenses".** A unit's expenses are row
   18 of its partial result plan; what other units charge it (row 25)
   shows only in its result. Product group 5.5.1 reads 28,200 € of
   expenses for 2026 beside a result of -517,500 €, where the plan's own
   overview prints 521,400 €. Across the plan 2026 the charges are
   3,137,500 € on either side, so the totals hold and the shares of the
-  ring do not say what a task costs. The contract gains the two
-  figures, and the portal decides in the open which one a share is of.
+  ring do not say what a task costs. The answers carry the charges
+  already, as the `kinds` that feed row 26. Decided (Kyell,
+  2026-12-17): the ring and the shares stay on ordinary expenses, which
+  alone add up to the plan's total, and every level names beside them
+  what is charged internally (`hh-web-ux2`); the method page says so
+  today.
 - **A supplementary budget is not mentioned.** The source lists a first
   supplementary plan for 2026; the portal shows the original plan
-  without a word. The method page says so, and the
+  without a word. The method page says so since 2026-12-17; the
   interface later lists documents that are known and not read.
 - **No way in for a machine.** No `llms.txt`, no served OpenAPI
   document, no dataset description in the pages, and the data page
-  gives paths without host and without the municipality's key.
+  gives paths without host and without the municipality's key. All
+  four are requirements of `hh-web-ux2` now, not a matter for the
+  launch.
 - **The release folder is short of its specification:** no
   `amounts.parquet`, no `datapackage.json`
-  ([spec/release/haushalt/](spec/release/haushalt/README.md)).
+  ([spec/release/haushalt/](spec/release/haushalt/README.md)); the
+  package `hh-release-files` writes them.
 
 ### By hand (Kyell)
 

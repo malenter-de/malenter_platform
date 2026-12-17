@@ -351,7 +351,7 @@ export const de = {
 				},
 				{
 					heading: "Was noch nicht enthalten ist",
-					body: "Dieses Portal zeigt noch keine Zeitreihen über mehrere frühere Haushaltspläne hinweg, keine Beträge je Einwohnerin und Einwohner, keinen abgedruckten Gesamthaushalt und noch keine geprüften Jahresabschlüsse.",
+					body: "Dieses Portal zeigt noch keine Zeitreihen über mehrere frühere Haushaltspläne hinweg, keine Beträge je Einwohnerin und Einwohner, keinen abgedruckten Gesamthaushalt und noch keine geprüften Jahresabschlüsse. Nachtragshaushalte sind noch nicht eingelesen: Ändert die Gemeinde einen Plan im laufenden Jahr, zeigt das Portal weiter den ursprünglichen Plan. Die Aufwendungen einer Aufgabe enthalten nicht, was andere Bereiche der Verwaltung ihr intern in Rechnung stellen (interne Leistungsbeziehungen). Diese Beträge stehen in den Tabellen der einzelnen Einheit; eine Übersicht im Haushaltsplan, die sie mitzählt, nennt deshalb höhere Aufwendungen.",
 				},
 				{
 					heading: "Kein Organ der Gemeinde",
