@@ -45,6 +45,34 @@ contracts live in [spec/tables/](../../spec/tables/).
    `uv run python -m malenter db current` prints the revision currently
    applied.
 
+### Who runs migrations
+
+- **Bootstrap and cluster/database privileges** (revisions `0001`–`0003`: the
+  PostGIS extension, the cluster-wide `NOLOGIN` roles, the database-wide
+  `PUBLIC` revocations and ownership transfer) must be run by a superuser
+  (such as `malenter` in the Compose setup).
+- **Schema objects in later revisions** must be created as `malenter_owner`.
+  Revision `0003` transfers ownership of `core`, `haushalt`, `intake` and
+  `published` (and all tables, views and sequences in them) to `malenter_owner`
+  and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner` to that role.
+  Whoever runs a later migration — a superuser or a login role that is a member
+  of `malenter_owner` — must execute table and sequence DDL under
+  `SET LOCAL ROLE malenter_owner` (or `SET ROLE malenter_owner`) so new objects
+  inherit the role grants regardless of which login account connects.
+
+## Roles and privileges
+
+The migrations maintain four `NOLOGIN` roles (see
+[ARCHITECTURE.md](../../ARCHITECTURE.md), "Release"). After revision `0002`,
+their rights are pinned table by table in the database test suite:
+
+| Role | Schemas (`USAGE`) | Table and sequence rights |
+|---|---|---|
+| `malenter_owner` | `public`, owns `core`, `haushalt`, `intake`, `published` | Owns every object in the four platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `intake` | `SELECT` on all of `core`; `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`, no `UPDATE`/`DELETE`); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt` and `intake` (with their sequences). Read-only on `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `published` | `SELECT` on `core` and `haushalt`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published`, nothing elsewhere, and no `TEMPORARY` table creation. |
+
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
