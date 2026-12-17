@@ -347,6 +347,7 @@ def freeze_release(
         validator.validate(operation_id, address, payload)
 
     written: list[Path] = []
+    written_resolved: set[Path] = set()
     for _operation_id, address, payload in answers:
         relative = address.lstrip("/") + ".json"
         target = out_dir / relative
@@ -354,6 +355,22 @@ def freeze_release(
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         target.write_text(encoded, encoding="utf-8")
         written.append(target)
+        written_resolved.add(target.resolve())
+
+    # Prune stale files and empty subdirectories left behind by an earlier freeze.
+    if out_dir.is_dir():
+        for existing in list(out_dir.rglob("*")):
+            if existing.is_file() and existing.resolve() not in written_resolved:
+                existing.unlink()
+        dirs = sorted(
+            (path for path in out_dir.rglob("*") if path.is_dir()),
+            key=lambda path: len(path.parts),
+            reverse=True,
+        )
+        for directory in dirs:
+            if not any(directory.iterdir()):
+                directory.rmdir()
+
     return written
 
 
