@@ -127,7 +127,7 @@ def test_upgrade_head_matches_every_table_declaration(
                     col_description(c.oid, a.attnum) AS comment,
                     pg_get_serial_sequence(
                         quote_ident(n.nspname) || '.' || quote_ident(c.relname),
-                        a.attname,
+                        a.attname
                     )
                 FROM pg_attribute a
                 JOIN pg_class c ON c.oid = a.attrelid
