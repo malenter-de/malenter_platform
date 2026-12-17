@@ -13,7 +13,7 @@ from psycopg import sql
 from sqlalchemy.engine import make_url
 
 from malenter.config import DATABASE_URL_ENV
-from malenter.db import sqlalchemy_url
+from malenter.db import psycopg_url
 
 SPEC_TABLES_DIR = Path(__file__).resolve().parents[3] / "spec" / "tables"
 TEST_DATABASE_URL_ENV = "MALENTER_TEST_DATABASE_URL"
@@ -37,12 +37,10 @@ def database_url() -> Iterator[str]:
     if not admin_url:
         pytest.skip(f"{TEST_DATABASE_URL_ENV} is not set")
 
-    parsed = make_url(sqlalchemy_url(admin_url))
+    parsed = make_url(psycopg_url(admin_url))
     db_name = f"malenter_test_{secrets.token_hex(8)}"
-    admin_conninfo = parsed.set(drivername="postgresql").render_as_string(hide_password=False)
-    test_conninfo = parsed.set(drivername="postgresql", database=db_name).render_as_string(
-        hide_password=False
-    )
+    admin_conninfo = parsed.render_as_string(hide_password=False)
+    test_conninfo = parsed.set(database=db_name).render_as_string(hide_password=False)
 
     with psycopg.connect(admin_conninfo, autocommit=True) as conn:
         conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(db_name)))

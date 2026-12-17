@@ -668,7 +668,11 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             if schema in {"haushalt", "intake"}:
                 return write
             if schema == "core":
-                return write if name in {"source", "document"} else {"SELECT"}
+                if name in {"source", "document"}:
+                    return write
+                if name == "area":
+                    return {"SELECT", "INSERT"}
+                return {"SELECT"}
             return set()
         if role == "malenter_release":
             if schema == "published":

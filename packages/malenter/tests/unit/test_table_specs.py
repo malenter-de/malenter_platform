@@ -300,3 +300,23 @@ def test_initial_revision_sets_and_revokes_default_privileges_for_future_tables(
         assert downgrade_sql.index(f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema}") < (
             downgrade_sql.index(f"DROP SCHEMA IF EXISTS {schema};")
         )
+
+
+@pytest.mark.unit
+def test_loader_core_area_insert_grant_is_upgraded_and_revoked_on_downgrade() -> None:
+    """Revision 0002 grants malenter_loader INSERT on core.area and revokes it before drop."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    assert "GRANT INSERT ON TABLE core.area TO malenter_loader;" in upgrade_sql
+    assert "GRANT USAGE, SELECT ON SEQUENCE core.area_id_seq TO malenter_loader;" in upgrade_sql
+    assert downgrade_sql.index("REVOKE INSERT ON TABLE core.area FROM malenter_loader;") < (
+        downgrade_sql.index("DROP TABLE IF EXISTS core.area;")
+    )
