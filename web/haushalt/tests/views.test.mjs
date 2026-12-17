@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
-import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvRoute, unitRoute } from "../src/i18n/routes.ts";
+import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvFileName, unitRoute } from "../src/i18n/routes.ts";
 import { getBranchNodes, getPlannedExpenses, indexLensTree } from "../src/lib/budget.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 
@@ -238,15 +238,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		for (const literalRoute of literalExpectedHtmlRoutes) {
 			await access(routeToDistFile(literalRoute));
 		}
-		const literalExpectedCsvRoutes = [
-			"/2026/einheit/produktbudget-11101/result-1.csv",
-			"/2026/einheit/produktbudget-11101/financial-1.csv",
-			"/en/2026/unit/produktbudget-11101/result-1.csv",
-			"/en/2026/unit/produktbudget-11101/financial-1.csv",
-		];
-		for (const literalCsv of literalExpectedCsvRoutes) {
-			await access(path.join(distDir, literalCsv.replace(/^\/+/, "")));
-		}
+		// A table's CSV travels inside its page: the build writes no CSV file.
+		const csvFiles = (await readdir(distDir, { recursive: true })).filter((name) => name.endsWith(".csv"));
+		assert.deepEqual(csvFiles, [], "the build must write no CSV file");
 
 		// Prepare cross-language checks across ALL built pages.
 		const dePhrases = extractCataloguePhrases(de);
@@ -615,11 +609,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						}
 					}
 
-					// Verify built CSV file exists and matches every row & amount identically.
-					const csvUrl = tableCsvRoute(locale, planYear, slug, table.statement, table.part);
-					assert.ok(html.includes(`href="${csvUrl}"`), `${label}: page must link to CSV ${csvUrl}`);
-					const csvPath = path.join(distDir, csvUrl.replace(/^\/+/, ""));
-					const csvText = await readFile(csvPath, "utf8");
+					// The download link carries the table's CSV, and it matches every row & amount.
+					const csvUrl = tableCsvFileName(planYear, slug, table.statement, table.part);
+					const csvLink = html.match(
+						new RegExp(`href="data:text/csv;charset=utf-8,([^"]*)"[^>]*download="${csvUrl.replaceAll(".", "\\.")}"`),
+					);
+					assert.ok(csvLink, `${label}: page must carry the download link ${csvUrl}`);
+					const csvText = decodeURIComponent(csvLink[1].replaceAll("&#39;", "'").replaceAll("&amp;", "&"));
 					const csvLines = csvText.trimEnd().split("\n");
 					assert.equal(
 						csvLines.length,

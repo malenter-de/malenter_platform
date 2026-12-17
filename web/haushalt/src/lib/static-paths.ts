@@ -1,4 +1,4 @@
-// Shared Astro getStaticPaths() generators for dynamic lens, unit, and CSV
+// Shared Astro getStaticPaths() generators for dynamic lens and unit
 // routes. Reads frozen answers solely through src/lib/api/.
 
 import { getBudget, getLens, getPlan, getUnit, type LensId, resolveMunicipality, type Statement } from "./api/index.ts";
@@ -72,41 +72,6 @@ export async function getUnitPaths() {
 				params: { plan: String(plan.plan_year), slug },
 				props: { planYear: plan.plan_year, slug },
 			});
-		}
-	}
-	return paths;
-}
-
-/** Static paths for unit table CSV endpoints: /{plan}/einheit/{slug}/{statement}-{part}.csv. */
-export async function getTableCsvPaths() {
-	const selected = await resolveMunicipality();
-	const budget = await getBudget(selected.area.ars);
-	const paths: {
-		params: { plan: string; slug: string; table: string };
-		props: { ars: string; planYear: number; slug: string; statement: Statement; part: number };
-	}[] = [];
-
-	for (const planSummary of budget.plans) {
-		const plan = await getPlan(budget.area.ars, planSummary.plan_year);
-		const slugs = await collectUnitSlugs(budget.area.ars, plan.plan_year, plan.lenses);
-		for (const slug of slugs) {
-			const detail = await getUnit(budget.area.ars, plan.plan_year, slug);
-			for (const table of detail.tables) {
-				paths.push({
-					params: {
-						plan: String(plan.plan_year),
-						slug,
-						table: `${table.statement}-${table.part}`,
-					},
-					props: {
-						ars: budget.area.ars,
-						planYear: plan.plan_year,
-						slug,
-						statement: table.statement,
-						part: table.part,
-					},
-				});
-			}
 		}
 	}
 	return paths;

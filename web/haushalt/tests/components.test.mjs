@@ -459,7 +459,8 @@ test("BudgetTable SSR renders caption, indented items, total sr-only prefix, bla
 			totalSrPrefix: "Total",
 			checkVerdict: "Verified within euro rounding.",
 			checkKind: "rounding",
-			csvHref: "/en/2026/unit/produktbudget-11201/result-2.csv",
+			csvHref: "data:text/csv;charset=utf-8,Row%2CLabel%0A1%2CTaxes",
+			csvFileName: "2026-produktbudget-11201-result-2.csv",
 			csvLabel: "Download table as CSV",
 			csvMeta: "UTF-8",
 		},
@@ -492,5 +493,8 @@ test("BudgetTable SSR renders caption, indented items, total sr-only prefix, bla
 	// Null cell stays empty.
 	assert.match(body, /<td[^>]*class="cell-amount[^"]*\bis-plan\b[^"]*"[^>]*><\/td>/);
 	assert.ok(body.includes("Verified within euro rounding."));
-	assert.match(body, /<a[^>]*href="\/en\/2026\/unit\/produktbudget-11201\/result-2\.csv"[^>]*download/);
+	assert.match(
+		body,
+		/<a[^>]*href="data:text\/csv;charset=utf-8,Row%2CLabel%0A1%2CTaxes"[^>]*download="2026-produktbudget-11201-result-2\.csv"/,
+	);
 });

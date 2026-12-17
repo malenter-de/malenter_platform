@@ -8,10 +8,17 @@ import Trail from "../components/Trail.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, glossaryAnchor, tableCsvRoute, unitAlternates, unitRoute } from "../i18n/routes.ts";
+import {
+	type GlossaryTermId,
+	glossaryAnchor,
+	tableCsvDataHref,
+	tableCsvFileName,
+	unitAlternates,
+	unitRoute,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
-import { getPlannedExpenses, getPlanFigure, indexLensTree } from "../lib/budget.ts";
+import { getPlannedExpenses, getPlanFigure, indexLensTree, serializeTableCsv } from "../lib/budget.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -20,7 +27,13 @@ import {
 	formatSignedChangeExact,
 } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, buildUnitTrail, collectRoleGlossaryIds, formatPages } from "../lib/view-helpers.ts";
+import {
+	buildCsvHeaders,
+	buildTermNotes,
+	buildUnitTrail,
+	collectRoleGlossaryIds,
+	formatPages,
+} from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -123,7 +136,8 @@ const preparedTables = detail.tables.map((table) => {
 		})),
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
-		csvHref: tableCsvRoute(locale, planYear, slug, table.statement, table.part),
+		csvHref: tableCsvDataHref(serializeTableCsv(table, buildCsvHeaders(table, locale))),
+		csvFileName: tableCsvFileName(planYear, slug, table.statement, table.part),
 	};
 });
 
@@ -398,6 +412,7 @@ const description = fill(t.meta.unitDescription, {
 						checkVerdict={tbl.checkVerdict}
 						checkKind={tbl.checkKind}
 						csvHref={tbl.csvHref}
+						csvFileName={tbl.csvFileName}
 						csvLabel={t.unitView.csvLabel}
 						csvMeta={t.unitView.csvMeta}
 					/>

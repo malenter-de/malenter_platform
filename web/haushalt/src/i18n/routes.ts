@@ -76,15 +76,18 @@ export function unitAlternates(planYear: number, slug: string): Record<Locale, s
 	};
 }
 
-/** Address of the build-time CSV file for one table of a unit. */
-export function tableCsvRoute(
-	locale: Locale,
-	planYear: number,
-	slug: string,
-	statement: Statement,
-	part: number,
-): string {
-	return `${localePrefix(locale)}/${planYear}/${unitPathSegment[locale]}/${slug}/${statement}-${part}.csv`;
+/** The file name a unit's table is saved under when a reader downloads it as CSV. */
+export function tableCsvFileName(planYear: number, slug: string, statement: Statement, part: number): string {
+	return `${planYear}-${slug}-${statement}-${part}.csv`;
+}
+
+/**
+ * A table's CSV as the address of a download link. The text travels inside
+ * the page, so a table needs no file of its own on the server and the link
+ * works without JavaScript.
+ */
+export function tableCsvDataHref(csv: string): string {
+	return `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
 }
 
 /** Address of the glossary page or a specific term anchor on it. */

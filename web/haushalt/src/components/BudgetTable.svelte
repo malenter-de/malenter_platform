@@ -37,6 +37,7 @@ interface Props {
 	checkVerdict: string;
 	checkKind: "exact" | "rounding";
 	csvHref: string;
+	csvFileName: string;
 	csvLabel: string;
 	csvMeta: string;
 }
@@ -57,6 +58,7 @@ const {
 	checkVerdict,
 	checkKind,
 	csvHref,
+	csvFileName,
 	csvLabel,
 	csvMeta,
 }: Props = $props();
@@ -137,7 +139,7 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 		</div>
 
 		<p class="csv-bar">
-			<a class="csv-link" href={csvHref} download>{csvLabel}</a>
+			<a class="csv-link" href={csvHref} download={csvFileName}>{csvLabel}</a>
 			<span class="csv-meta">{csvMeta}</span>
 		</p>
 	</div>

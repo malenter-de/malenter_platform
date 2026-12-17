@@ -11,7 +11,8 @@ import {
 	glossaryAnchor,
 	lensAlternates,
 	lensRoute,
-	tableCsvRoute,
+	tableCsvDataHref,
+	tableCsvFileName,
 	unitAlternates,
 	unitRoute,
 } from "../src/i18n/routes.ts";
@@ -48,14 +49,12 @@ test("route builders emit plain German paths and /en/ English paths", () => {
 		de: "/2026/einheit/produktbudget-11101/",
 		en: "/en/2026/unit/produktbudget-11101/",
 	});
+	assert.equal(tableCsvFileName(2026, "produktbudget-11101", "result", 1), "2026-produktbudget-11101-result-1.csv");
 	assert.equal(
-		tableCsvRoute("de", 2026, "produktbudget-11101", "result", 1),
-		"/2026/einheit/produktbudget-11101/result-1.csv",
+		decodeURIComponent(tableCsvDataHref('Zeile,"Erträge, gesamt"\n1,5').split(",").slice(1).join(",")),
+		'Zeile,"Erträge, gesamt"\n1,5',
 	);
-	assert.equal(
-		tableCsvRoute("en", 2026, "produktbudget-11101", "financial", 1),
-		"/en/2026/unit/produktbudget-11101/financial-1.csv",
-	);
+	assert.ok(tableCsvDataHref("a").startsWith("data:text/csv;charset=utf-8,"));
 	assert.equal(glossaryAnchor("de", "ergebnisplan"), "/glossar/#ergebnisplan");
 	assert.equal(glossaryAnchor("en", "ergebnisplan"), "/en/glossary/#ergebnisplan");
 });
