@@ -629,3 +629,71 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
         assert mapped.status_counts["failed"] == 0
         assert mapped.status_counts["incomplete"] == 0
         assert mapped.status_counts["exact"] == len(mapped.tables)
+
+
+def test_fiscal_year_stays_plan_status_when_accounts_result_is_held_back(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Financial-only accounts (result statement held back) must not upgrade status to 'actual'."""
+    ars = sample_release.release.ars
+    sha_2025 = "f" * 64
+    fetched = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
+    doc_2025 = DocumentRow(
+        plan_year=2025,
+        kind="annual_accounts",
+        title="Jahresabschluss 2025",
+        official_url="https://example.invalid/ja-2025.pdf",
+        sha256=sha_2025,
+        pages=90,
+        fetched_at=fetched,
+        tables=1,
+        held_back=1,
+        held_back_tables=(
+            HeldBackRow(
+                unit_slug="jahresabschluss",
+                level="Jahresabschluss",
+                key=None,
+                unit_name="Jahresabschluss",
+                statement="result",
+                part=1,
+                reason="check failed",
+            ),
+        ),
+    )
+    unit_2025 = UnitRow(
+        plan_year=2025,
+        slug="jahresabschluss",
+        level="Jahresabschluss",
+        key=None,
+        code=None,
+        name="Jahresabschluss",
+        parent_slug=None,
+    )
+    fin_only = [
+        row
+        for row in _accounts_amounts(ars, 2025, sha_2025, include_financial=True)
+        if row.statement == "financial"
+    ]
+    combined = replace(
+        sample_release,
+        documents=(*sample_release.documents, doc_2025),
+        units=(*sample_release.units, unit_2025),
+        amounts=(*sample_release.amounts, *fin_only),
+    )
+
+    budget = get_budget(combined, ars)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getBudget", f"/v1/budget/{ars}", budget
+    )
+    by_year = {entry["fiscal_year"]: entry for entry in budget["years"]}
+    assert by_year[2025]["accounts"] is not None
+    assert by_year[2025]["accounts"]["totals"] == {
+        "fiscal_year": 2025,
+        "role": "actual",
+        "income": None,
+        "expenses": None,
+        "result": None,
+    }
+    assert by_year[2025]["accounts"]["financial"] is not None
+    assert by_year[2025]["status"] == "plan"
