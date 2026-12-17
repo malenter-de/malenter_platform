@@ -253,14 +253,15 @@ def build_plan_tree(
     )
 
 
-def _sum_leaves(
+def _sum_leaves_with_count(
     units: Mapping[str, PlanUnit],
     leaves: Sequence[str],
     column: ColumnKey,
-) -> ResultTotals:
+) -> tuple[ResultTotals, int]:
     income = 0
     expenses = 0
     result = 0
+    count = 0
     for leaf_slug in leaves:
         figures = units[leaf_slug].result_figures
         if figures is None or column not in figures:
@@ -269,7 +270,17 @@ def _sum_leaves(
         income += totals.income
         expenses += totals.expenses
         result += totals.result
-    return ResultTotals(income=income, expenses=expenses, result=result)
+        count += 1
+    return ResultTotals(income=income, expenses=expenses, result=result), count
+
+
+def _sum_leaves(
+    units: Mapping[str, PlanUnit],
+    leaves: Sequence[str],
+    column: ColumnKey,
+) -> ResultTotals:
+    totals, _count = _sum_leaves_with_count(units, leaves, column)
+    return totals
 
 
 def plan_totals(tree: PlanTree) -> dict[ColumnKey, ResultTotals]:
@@ -318,13 +329,12 @@ def check_structure(tree: PlanTree, plan_year: int) -> tuple[UnitMismatch, ...]:
             continue
 
         leaves = tree.leaves_by_unit[slug]
-        leaf_count = len(leaves)
         col_mismatches: list[ColumnMismatch] = []
         for column in sorted(unit.result_figures, key=column_sort_key):
             printed = unit.result_figures[column]
-            computed = _sum_leaves(tree.units, leaves, column)
+            computed, contributing_leaves = _sum_leaves_with_count(tree.units, leaves, column)
             is_plan_year_col = column.kind == "plan" and column.fiscal_year == plan_year
-            tolerance = 0 if is_plan_year_col else leaf_count // 2
+            tolerance = 0 if is_plan_year_col else contributing_leaves // 2
             if not _within_tolerance(printed, computed, tolerance):
                 col_mismatches.append(
                     ColumnMismatch(
@@ -332,7 +342,7 @@ def check_structure(tree: PlanTree, plan_year: int) -> tuple[UnitMismatch, ...]:
                         printed=printed,
                         computed=computed,
                         tolerance=tolerance,
-                        leaf_count=leaf_count,
+                        leaf_count=contributing_leaves,
                     )
                 )
         if col_mismatches:
