@@ -23,6 +23,8 @@ from typing import Any
 
 import psycopg
 
+from haushalt.kinds import attach_kinds
+
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
 
@@ -1185,6 +1187,8 @@ def get_lens(
     else:
         areas_table = load_product_areas() if product_areas is None else product_areas
         nodes = _build_task_nodes(data, ctx, areas_table)
+
+    nodes = attach_kinds(nodes, data.amounts, ars=data.release.ars, plan_year=plan_year)
 
     return {
         "release": _release_dict(data.release),
