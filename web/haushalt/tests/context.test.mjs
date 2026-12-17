@@ -61,6 +61,17 @@ function stripTags(html) {
 		.trim();
 }
 
+function domText(html) {
+	return html
+		.replace(/<[^>]+>/g, "")
+		.replaceAll("&#39;", "'")
+		.replaceAll("&apos;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&amp;", "&")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 function parseAnchors(fragmentHtml) {
 	return [...fragmentHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => {
 		const attrs = m[1];
@@ -539,12 +550,18 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				const noteLinks = parseAnchors(tagBody);
 				assert.equal(noteLinks.length, 1, `${label}: Req 7 — fallback basis note must have exactly one link`);
 				await access(routeToDistFile(distDir, noteLinks[0].href));
-				// L1: rendered text (with tags stripped) must not insert whitespace before comma or full stop.
-				const plainFallbackNote = stripTags(tagBody);
+				// L1: rendered text (browser textContent, tags stripped without synthetic spaces)
+				// must not insert whitespace before comma or full stop, and <a> must have no edge whitespace.
+				const plainFallbackNote = domText(tagBody);
 				assert.doesNotMatch(
 					plainFallbackNote,
 					/\s+[,.]/,
 					`${label}: L1 — fallback basis note must not contain a space before comma or full stop: "${plainFallbackNote}"`,
+				);
+				assert.doesNotMatch(
+					noteLinks[0].rawInner,
+					/^\s|\s$/,
+					`${label}: L1 — fallback link must not contain leading/trailing whitespace inside <a>`,
 				);
 			}
 
@@ -638,7 +655,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			const links = parseAnchors(m[1]);
 			assert.equal(links.length, 1, `Req 7: ${fallbackRoute} fallback note must hold exactly one link`);
 			assert.equal(links[0].href, expectedHref, `Req 7: ${fallbackRoute} fallback link target`);
-			const plainNote = stripTags(m[1]);
+			const plainNote = domText(m[1]);
 			if (forbiddenKeyClaim) {
 				assert.doesNotMatch(
 					plainNote,
@@ -691,7 +708,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				noteMatch[1].includes(`href="${planAncestorHref}"`),
 				`${locale}: basis note links to ${planAncestorHref}`,
 			);
-			const plainUnitNote = stripTags(noteMatch[1]);
+			const plainUnitNote = domText(noteMatch[1]);
 			assert.doesNotMatch(
 				plainUnitNote,
 				/\s+[,.]/,

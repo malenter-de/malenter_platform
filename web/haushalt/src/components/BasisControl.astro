@@ -35,6 +35,11 @@ type Props =
 	  };
 
 const props = Astro.props;
+const link = props.kind === "note" ? props.link : undefined;
+const href = link?.href ?? "";
+const label = link?.label ?? "";
+const lang = link?.labelLang;
+const suffix = link?.suffix ?? "";
 ---
 
 {props.kind === "switch" ? (
@@ -52,20 +57,22 @@ const props = Astro.props;
 			))}
 		</ul>
 	</nav>
-) : (
+) : link && lang ? (
 	<p class="basis-note" data-basis-note={props.reason}>
 		{[
 			props.textBefore,
-			props.link ? (
-				<a class="basis-note-link" href={props.link.href}>
-					{[
-						props.link.labelLang ? <span lang={props.link.labelLang}>{props.link.label}</span> : props.link.label,
-						props.link.suffix,
-					]}
-				</a>
-			) : null,
+			// biome-ignore format: single-line <a> prevents Astro from emitting an underlined trailing space before punctuation
+			<a class="basis-note-link" href={href}>{[<span lang={lang}>{label}</span>, suffix]}</a>,
 			props.textAfter ?? null,
 		]}
+	</p>
+) : link ? (
+	<p class="basis-note" data-basis-note={props.reason}>
+		{[props.textBefore, <a class="basis-note-link" href={href}>{`${label}${suffix}`}</a>, props.textAfter ?? null]}
+	</p>
+) : (
+	<p class="basis-note" data-basis-note={props.reason}>
+		{props.textBefore}
 	</p>
 )}
 
