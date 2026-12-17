@@ -94,20 +94,33 @@ class StatementLeaves:
 def resolve_statement_leaves(
     nodes: Sequence[Mapping[str, Any]],
     units_with_statement: Collection[str],
+    *,
+    leaf_units: Collection[str] | None = None,
+    extra_leaves: Mapping[str, Sequence[str]] | None = None,
 ) -> StatementLeaves:
     """Walk a lens tree bottom-up to identify statement-owning units and leaves.
 
     A unit node is a leaf for a statement when it has its own table of that
-    statement and no descendant below it has one. Ancestors above units (and
-    container units without their own table) aggregate the exact leaves below
-    them, never double-counting an intermediate unit that prints its own table.
+    statement (and, when ``leaf_units`` is given, belongs to the plan's
+    statement leaves) and no descendant below it contributes a leaf. Ancestors
+    above units (and container units without their own table) aggregate the
+    exact leaf unit slugs below them — including any off-tree leaves attributed
+    via ``extra_leaves`` — never double-counting an intermediate unit that
+    prints its own table.
 
     Args:
         nodes: Lens-tree node mappings with ``id``, ``parent``, ``kind`` and ``unit``.
         units_with_statement: Unit slugs that have a released table for the statement.
+        leaf_units: Optional explicit set of plan-wide leaf unit slugs for the
+            statement. When provided, an on-tree unit with its own table still
+            keeps ``has_own = True`` (so it prints its own table) but only enters
+            ancestor sums if its slug is in ``leaf_units``.
+        extra_leaves: Optional mapping from host node id to off-tree leaf unit
+            slugs attributed to that node (and its ancestors).
 
     Returns:
-        Resolved :class:`StatementLeaves` for every node in ``nodes``.
+        Resolved :class:`StatementLeaves` for every node in ``nodes``, with
+        ``descendant_leaves`` holding leaf unit slugs.
 
     Raises:
         ValueError: If ``nodes`` contains a parent cycle.
@@ -141,17 +154,20 @@ def resolve_statement_leaves(
         unit = node["unit"]
         slug = str(unit["slug"]) if node["kind"] == "unit" and unit is not None else None
         own = slug is not None and slug in units_with_statement
+        eligible_leaf = own if leaf_units is None else (slug is not None and slug in leaf_units)
+        extra = tuple(extra_leaves.get(node_id, ())) if extra_leaves is not None else ()
         child_has = any(has_figs[cid] for cid in child_ids)
         has_own[node_id] = own
-        has_figs[node_id] = own or child_has
-        is_leaf = own and not child_has
+        has_figs[node_id] = eligible_leaf or child_has or bool(extra)
+        is_leaf = eligible_leaf and not child_has and not extra
 
-        if is_leaf:
-            descendant_leaves[node_id] = (node_id,)
+        if is_leaf and slug is not None:
+            descendant_leaves[node_id] = (slug,)
         else:
             leaves: list[str] = []
             for cid in child_ids:
                 leaves.extend(descendant_leaves[cid])
+            leaves.extend(extra)
             descendant_leaves[node_id] = tuple(leaves)
 
         visiting.remove(node_id)
@@ -501,6 +517,9 @@ def attach_kinds(
     plan_year: int,
     statement: Statement = "result",
     rules: Sequence[Rule] | None = None,
+    leaf_units: Collection[str] | None = None,
+    extra_leaves: Mapping[str, Sequence[str]] | None = None,
+    extra_leaf_columns: Mapping[str, Sequence[ColumnKey]] | None = None,
 ) -> list[dict[str, Any]]:
     """Return a copy of a lens tree with ``kinds`` or ``financial_kinds`` attached.
 
@@ -520,6 +539,12 @@ def attach_kinds(
             to ``figures``; ``"financial"`` attaches ``financial_kinds`` aligned
             to ``financial``.
         rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        leaf_units: Optional explicit set of plan-wide leaf unit slugs for
+            ``statement`` (passed through to :func:`resolve_statement_leaves`).
+        extra_leaves: Optional mapping from host node id to off-tree leaf unit
+            slugs attributed to that node (and its ancestors).
+        extra_leaf_columns: Optional ``(fiscal_year, role)`` column keys per
+            off-tree leaf unit slug referenced in ``extra_leaves``.
 
     Returns:
         New list of node dictionaries in the same order as ``nodes``, each
@@ -542,31 +567,47 @@ def attach_kinds(
         if first_rows:
             first_rows_by_unit[slug] = first_rows
 
-    tree = resolve_statement_leaves(nodes, first_rows_by_unit)
-    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
-    kinds_by_id: dict[str, list[dict[str, Any]]] = {}
+    tree = resolve_statement_leaves(
+        nodes,
+        first_rows_by_unit,
+        leaf_units=leaf_units,
+        extra_leaves=extra_leaves,
+    )
+    unit_node_by_slug: dict[str, Mapping[str, Any]] = {
+        str(node["unit"]["slug"]): node
+        for node in nodes
+        if node["kind"] == "unit" and node["unit"] is not None
+    }
+    unit_kinds_by_slug: dict[str, list[dict[str, Any]]] = {}
 
+    def _get_unit_kinds(slug: str) -> list[dict[str, Any]]:
+        cached = unit_kinds_by_slug.get(slug)
+        if cached is not None:
+            return cached
+        computed = _unit_kinds_from_specs(
+            first_rows_by_unit[slug],
+            specs,
+            include_commitment=include_commitment,
+        )
+        unit_kinds_by_slug[slug] = computed
+        return computed
+
+    def _get_leaf_columns(slug: str) -> tuple[ColumnKey, ...]:
+        if extra_leaf_columns is not None and slug in extra_leaf_columns:
+            return tuple(extra_leaf_columns[slug])
+        return _figure_columns(unit_node_by_slug[slug][figures_key])
+
+    kinds_by_id: dict[str, list[dict[str, Any]]] = {}
     for node in nodes:
         node_id = str(node["id"])
         if tree.has_own[node_id]:
             slug = str(node["unit"]["slug"])
-            kinds_by_id[node_id] = _unit_kinds_from_specs(
-                first_rows_by_unit[slug],
-                specs,
-                include_commitment=include_commitment,
-            )
-
-    for node in nodes:
-        node_id = str(node["id"])
-        if node_id in kinds_by_id:
-            continue
-        leaf_ids = tree.descendant_leaves[node_id]
-        if leaf_ids:
+            kinds_by_id[node_id] = _get_unit_kinds(slug)
+        elif tree.descendant_leaves[node_id]:
+            leaf_slugs = tree.descendant_leaves[node_id]
             kinds_by_id[node_id] = sum_kinds(
-                [kinds_by_id[leaf_id] for leaf_id in leaf_ids],
-                leaf_columns=[
-                    _figure_columns(nodes_by_id[leaf_id][figures_key]) for leaf_id in leaf_ids
-                ],
+                [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
+                leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
                 target_columns=_figure_columns(node[figures_key]),
             )
         else:

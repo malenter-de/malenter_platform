@@ -15,7 +15,7 @@ import re
 import tomllib
 import weakref
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import resources
@@ -273,6 +273,7 @@ class _PlanContext:
     totals: tuple[_ResultFigures, ...]
     financial_column_keys: tuple[tuple[int | None, str], ...]
     own_financial: Mapping[str, tuple[_FinancialFigures, ...]]
+    financial_leaves: frozenset[str]
     group_names: Mapping[str, str]
 
 
@@ -899,12 +900,110 @@ def _sum_financial(
     return tuple(summed)
 
 
+def _extra_financial_leaves_by_node(
+    nodes: Sequence[Mapping[str, Any]],
+    ctx: _PlanContext,
+) -> dict[str, list[str]]:
+    """Map off-tree plan financial leaves to their deepest non-unit host node in ``nodes``.
+
+    In the ``department`` lens every unit is already a node so this returns ``{}``.
+    In the ``task`` lens, a plan financial leaf that is not a result leaf (such as a
+    financial-only unit or a container printing the sole financial plan of its
+    subtree) is attributed to its framework group/area, or — when codeless — to the
+    lowest common non-unit ancestor of its task-lens descendants (falling back to
+    ``unassigned`` or ``root``), so both lenses always agree at the root without
+    altering the task tree's node set.
+    """
+    present_slugs = {
+        str(node["unit"]["slug"])
+        for node in nodes
+        if node["kind"] == "unit" and node["unit"] is not None
+    }
+    off_tree = [slug for slug in sorted(ctx.financial_leaves) if slug not in present_slugs]
+    if not off_tree:
+        return {}
+
+    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
+    unit_node_id_by_slug: dict[str, str] = {
+        str(node["unit"]["slug"]): str(node["id"])
+        for node in nodes
+        if node["kind"] == "unit" and node["unit"] is not None
+    }
+
+    def _ancestors_from_root(node_id: str) -> list[str]:
+        chain: list[str] = []
+        current: str | None = node_id
+        while current is not None:
+            chain.append(current)
+            parent = nodes_by_id[current]["parent"]
+            current = None if parent is None else str(parent)
+        chain.reverse()
+        return chain
+
+    def _lca_above_units(node_ids: Sequence[str]) -> str:
+        chains = [_ancestors_from_root(nid) for nid in node_ids]
+        lca = ROOT_NODE_ID
+        for level_ids in zip(*chains, strict=False):
+            if len(set(level_ids)) == 1:
+                lca = level_ids[0]
+            else:
+                break
+        while nodes_by_id[lca]["kind"] == "unit":
+            parent = nodes_by_id[lca]["parent"]
+            if parent is None:
+                return ROOT_NODE_ID
+            lca = str(parent)
+        return lca
+
+    def _descendant_task_nodes(unit_slug: str) -> list[str]:
+        found: list[str] = []
+        stack = [child.slug for child in ctx.children_by_parent.get(unit_slug, ())]
+        while stack:
+            cur = stack.pop()
+            node_id = unit_node_id_by_slug.get(cur)
+            if node_id is not None:
+                found.append(node_id)
+            stack.extend(child.slug for child in ctx.children_by_parent.get(cur, ()))
+        return found
+
+    extra_by_node: dict[str, list[str]] = defaultdict(list)
+    for slug in off_tree:
+        unit = ctx.units_by_slug[slug]
+        parsed = _parse_framework_code(unit.code)
+        if parsed is not None:
+            area_code, group_code = parsed
+            if group_code is not None and _group_node_id(group_code) in nodes_by_id:
+                host = _group_node_id(group_code)
+            elif _area_node_id(area_code) in nodes_by_id:
+                host = _area_node_id(area_code)
+            else:
+                host = ROOT_NODE_ID
+        else:
+            desc_nodes = _descendant_task_nodes(slug)
+            if desc_nodes:
+                host = _lca_above_units(desc_nodes)
+            elif UNASSIGNED_NODE_ID in nodes_by_id:
+                host = UNASSIGNED_NODE_ID
+            else:
+                host = ROOT_NODE_ID
+        extra_by_node[host].append(slug)
+
+    return dict(extra_by_node)
+
+
 def _attach_financial(
     nodes: Sequence[Mapping[str, Any]],
     ctx: _PlanContext,
+    *,
+    leaf_units: Collection[str] | None = None,
+    extra_leaves: Mapping[str, Sequence[str]] | None = None,
 ) -> list[dict[str, Any]]:
-    tree = resolve_statement_leaves(nodes, ctx.own_financial)
-    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
+    tree = resolve_statement_leaves(
+        nodes,
+        ctx.own_financial,
+        leaf_units=leaf_units,
+        extra_leaves=extra_leaves,
+    )
 
     attached: list[dict[str, Any]] = []
     for node in nodes:
@@ -913,12 +1012,8 @@ def _attach_financial(
             slug = str(node["unit"]["slug"])
             figs = ctx.own_financial[slug]
         elif tree.descendant_leaves[node_id]:
-            leaf_slugs = [
-                str(nodes_by_id[leaf_id]["unit"]["slug"])
-                for leaf_id in tree.descendant_leaves[node_id]
-            ]
             figs = _sum_financial(
-                [ctx.own_financial[leaf_slug] for leaf_slug in leaf_slugs],
+                [ctx.own_financial[leaf_slug] for leaf_slug in tree.descendant_leaves[node_id]],
                 ctx.financial_column_keys,
             )
         else:
@@ -1069,11 +1164,13 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         )
     )
 
-    # Walk bottom-up to detect cycles, identify leaves and compute recursive figures.
+    # Walk bottom-up to detect cycles, identify result and financial leaves, and compute figures.
     visiting: set[str] = set()
     visited: set[str] = set()
     has_figures: dict[str, bool] = {}
     is_leaf: dict[str, bool] = {}
+    has_fin_figures: dict[str, bool] = {}
+    is_fin_leaf: dict[str, bool] = {}
     descendant_leaves: dict[str, tuple[str, ...]] = {}
     unit_figures: dict[str, tuple[_ResultFigures, ...]] = {}
 
@@ -1094,6 +1191,11 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         has_figures[slug] = has_own_result or child_has_figs
         leaf = has_own_result and not child_has_figs
         is_leaf[slug] = leaf
+
+        has_own_fin = slug in own_financial
+        child_has_fin = any(has_fin_figures[child.slug] for child in children)
+        has_fin_figures[slug] = has_own_fin or child_has_fin
+        is_fin_leaf[slug] = has_own_fin and not child_has_fin
 
         if leaf:
             descendant_leaves[slug] = (slug,)
@@ -1122,6 +1224,8 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     all_leaf_figures = [own_figures[slug] for slug, leaf in is_leaf.items() if leaf]
     totals = _sum_figures(all_leaf_figures, figure_column_keys)
 
+    financial_leaves = frozenset(slug for slug, leaf in is_fin_leaf.items() if leaf)
+
     return _PlanContext(
         plan_year=plan_year,
         document=plan_doc,
@@ -1136,6 +1240,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         totals=totals,
         financial_column_keys=financial_column_keys,
         own_financial=own_financial,
+        financial_leaves=financial_leaves,
         group_names=index.group_names,
     )
 
@@ -1543,7 +1648,18 @@ def get_lens(
         areas_table = load_product_areas() if product_areas is None else product_areas
         nodes = _build_task_nodes(data, ctx, areas_table)
 
-    nodes = _attach_financial(nodes, ctx)
+    extra_fin_leaves = _extra_financial_leaves_by_node(nodes, ctx)
+    extra_fin_cols = {
+        slug: tuple((entry.fiscal_year, entry.role) for entry in ctx.own_financial[slug])
+        for slugs in extra_fin_leaves.values()
+        for slug in slugs
+    }
+    nodes = _attach_financial(
+        nodes,
+        ctx,
+        leaf_units=ctx.financial_leaves,
+        extra_leaves=extra_fin_leaves,
+    )
     nodes = attach_kinds(nodes, data.amounts, ars=data.release.ars, plan_year=plan_year)
     nodes = attach_kinds(
         nodes,
@@ -1551,6 +1667,9 @@ def get_lens(
         ars=data.release.ars,
         plan_year=plan_year,
         statement="financial",
+        leaf_units=ctx.financial_leaves,
+        extra_leaves=extra_fin_leaves,
+        extra_leaf_columns=extra_fin_cols,
     )
 
     return {
