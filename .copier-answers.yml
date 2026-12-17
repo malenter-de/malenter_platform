@@ -9,7 +9,7 @@ include_github_actions: true
 include_rust: false
 include_typst: false
 include_vision_roadmap: true
-include_web: false
+include_web: true
 license: MIT
 project_kind: monorepo
 project_name: malenter_platform

@@ -84,6 +84,31 @@ jobs:
         with:
           just-version: "1.59.0"
 
+      # The web package, where there is a package.json at the root or, failing
+      # that, in web/ -- the same order scripts/stacks.py looks in. pnpm's
+      # release comes from packageManager in that package.json, the pin the
+      # lockfile was written with. pnpm goes first: setup-node's pnpm cache
+      # asks it for the store path. A Playwright browser for test:e2e is the
+      # project's runner setup (scripts/ci-setup.sh, below).
+      - name: Install pnpm
+        if: hashFiles('package.json', 'web/package.json') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ hashFiles('package.json') != '' && 'package.json' || 'web/package.json' }}
+
+      - name: Install Node
+        if: hashFiles('package.json', 'web/package.json') != ''
+        # zizmor: ignore[cache-poisoning] -- a tag run publishes nothing (see the top)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: ${{ hashFiles('package.json') != '' && 'pnpm-lock.yaml' || 'web/pnpm-lock.yaml' }}
+
+      - name: Install web dependencies
+        if: hashFiles('package.json', 'web/package.json') != ''
+        run: if [ -f package.json ]; then pnpm install --frozen-lockfile; else pnpm --dir web install --frozen-lockfile; fi
+
       # The project's own runner setup: system packages, a binary a test
       # drives. This workflow is merged on every template update, so a step
       # the project adds here conflicts sooner or later; scripts/ci-setup.sh
@@ -137,6 +162,31 @@ jobs:
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
         with:
           just-version: "1.59.0"
+
+      # The web package, where there is a package.json at the root or, failing
+      # that, in web/ -- the same order scripts/stacks.py looks in. pnpm's
+      # release comes from packageManager in that package.json, the pin the
+      # lockfile was written with. pnpm goes first: setup-node's pnpm cache
+      # asks it for the store path. A Playwright browser for test:e2e is the
+      # project's runner setup (scripts/ci-setup.sh, below).
+      - name: Install pnpm
+        if: hashFiles('package.json', 'web/package.json') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ hashFiles('package.json') != '' && 'package.json' || 'web/package.json' }}
+
+      - name: Install Node
+        if: hashFiles('package.json', 'web/package.json') != ''
+        # zizmor: ignore[cache-poisoning] -- a tag run publishes nothing (see the top)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: ${{ hashFiles('package.json') != '' && 'pnpm-lock.yaml' || 'web/pnpm-lock.yaml' }}
+
+      - name: Install web dependencies
+        if: hashFiles('package.json', 'web/package.json') != ''
+        run: if [ -f package.json ]; then pnpm install --frozen-lockfile; else pnpm --dir web install --frozen-lockfile; fi
 
       # The project's own runner setup: system packages, a binary a test
       # drives. This workflow is merged on every template update, so a step
