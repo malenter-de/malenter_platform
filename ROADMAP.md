@@ -158,6 +158,36 @@ For the deploy: an upload replaces the style sheets before the pages
 that name them, so for some minutes pages stand unstyled. Assets go up
 first and old ones are deleted last.
 
+An assistant that did not know the project was asked on 2026-12-17
+whether the portal offers an interface for agents. It read the data
+page, reported a documented HTTP API, and never reached one. What that
+adds:
+
+- **The portal names addresses that do not answer.** The data page, and
+  the source notice of every unit and level, print paths of the read
+  API; the static site serves none of them, and the frozen answers of
+  the release stay behind in the deploy. Either they are served as
+  static files under the addresses the pages print, or no page prints
+  one. Until then the pages overstate what is there.
+- **Internal charges are not in "expenses".** A unit's expenses are row
+  18 of its partial result plan; what other units charge it (row 25)
+  shows only in its result. Product group 5.5.1 reads 28,200 € of
+  expenses for 2026 beside a result of -517,500 €, where the plan's own
+  overview prints 521,400 €. Across the plan 2026 the charges are
+  3,137,500 € on either side, so the totals hold and the shares of the
+  ring do not say what a task costs. The contract gains the two
+  figures, and the portal decides in the open which one a share is of.
+- **A supplementary budget is not mentioned.** The source lists a first
+  supplementary plan for 2026; the portal shows the original plan
+  without a word. The method page says so, and the
+  interface later lists documents that are known and not read.
+- **No way in for a machine.** No `llms.txt`, no served OpenAPI
+  document, no dataset description in the pages, and the data page
+  gives paths without host and without the municipality's key.
+- **The release folder is short of its specification:** no
+  `amounts.parquet`, no `datapackage.json`
+  ([spec/release/haushalt/](spec/release/haushalt/README.md)).
+
 ### By hand (Kyell)
 
 - The subdomain `haushalt.malenter.de` at All-Inkl with an FTP user of
