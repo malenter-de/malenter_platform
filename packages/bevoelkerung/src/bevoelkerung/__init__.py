@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from bevoelkerung.answers import (
-    MissingSourceMetadataError,
     PopulationRow,
     PublishedPopulationRelease,
     get_population,
@@ -55,7 +54,6 @@ __all__ = [
     "InstanceConfig",
     "InstanceConfigError",
     "LoadError",
-    "MissingSourceMetadataError",
     "MunicipalityPopulation",
     "PopulationLoadResult",
     "PopulationReleaseResult",

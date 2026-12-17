@@ -7,7 +7,7 @@ Usage::
     python -m bevoelkerung release --instance <dir> --out <dir> \\
         --released-by <name> [--note <text>]
     python -m bevoelkerung freeze --release <label|latest> --out <dir> \\
-        [--spec <path>] [--manifest <path>]
+        [--spec <path>]
 
 Reads the database connection URL from :mod:`malenter.config`
 (``MALENTER_DATABASE_URL``) and nowhere else. Exits ``0`` on success and ``1``
@@ -23,7 +23,6 @@ from pathlib import Path
 
 import psycopg
 
-from bevoelkerung.answers import MissingSourceMetadataError
 from bevoelkerung.freeze import (
     DEFAULT_SPEC_PATH,
     freeze_release,
@@ -140,12 +139,6 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
     )
-    freeze_parser.add_argument(
-        "--manifest",
-        type=Path,
-        default=None,
-        help="Optional path to the release's manifest.json when freezing outside <release_dir>/api.",
-    )
     return parser
 
 
@@ -196,10 +189,6 @@ def _run_freeze(args: argparse.Namespace) -> list[Path]:
     # Validate the OpenAPI contract before opening a database connection.
     load_contract_validator(spec_path)
 
-    if args.manifest is not None and not args.manifest.is_file():
-        msg = f"Release manifest not found: {args.manifest}"
-        raise FileNotFoundError(msg)
-
     url = config.database_url()
     conninfo = db.psycopg_url(url)
     with psycopg.connect(conninfo) as conn:
@@ -208,7 +197,6 @@ def _run_freeze(args: argparse.Namespace) -> list[Path]:
             args.out,
             release=args.release,
             spec_path=spec_path,
-            manifest_path=args.manifest,
         )
 
 
@@ -241,7 +229,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         ReleaseError,
         ProblemError,
         ContractValidationError,
-        MissingSourceMetadataError,
         psycopg.Error,
         OSError,
         ValueError,

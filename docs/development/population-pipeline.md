@@ -124,9 +124,9 @@ This runs `uv run --locked python -m bevoelkerung release ...`:
   that may `SET LOCAL ROLE malenter_release`.
 - **Does:** opens a single transaction as `malenter_release`, writes a new row
   in `core.release` and `published.release` with label `YYYY-MM-DD.<n>`, copies
-  the instance's area's rows from `bevoelkerung.population` into
-  `published.bevoelkerung_population`, and atomically writes
-  `<out>/bevoelkerung/<label>/` containing `population.csv`,
+  the release's source into `published.source` and the instance's area's rows
+  from `bevoelkerung.population` into `published.bevoelkerung_population`, and
+  atomically writes `<out>/bevoelkerung/<label>/` containing `population.csv`,
   `population.parquet`, `datapackage.json`, `LICENSE.txt` (crediting the
   publisher under the source's licence) and `manifest.json`
   ([spec/release/bevoelkerung/README.md](../../spec/release/bevoelkerung/README.md)).
@@ -151,17 +151,9 @@ This runs `uv run --locked python -m bevoelkerung freeze ...`:
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
   contract ([spec/api/bevoelkerung.openapi.yaml](../../spec/api/bevoelkerung.openapi.yaml);
   override with `--spec <path>` if needed).
-- **Source attribution metadata:** the contract requires a `source` object
-  (`title`, `publisher`, `address`, `licence`) on every answer, while
-  `published.release` and `published.bevoelkerung_population` do not store
-  source title, publisher or landing-page address and `malenter_api` cannot
-  read `core.source`. When `--out` is `<release_dir>/api`, `freeze` reads
-  `source` from the sibling `<release_dir>/manifest.json` written in Step 3,
-  checks its metadata against `published.release`, verifies the SHA-256
-  checksums of the release files, and compares `LICENSE.txt` byte for byte
-  against the rendered attribution for `source`. When freezing to another
-  directory without a sibling manifest, pass
-  `--manifest <release_dir>/manifest.json`.
+- **Reads:** `published.release`, `published.source` and
+  `published.bevoelkerung_population` only (`SELECT` under `malenter_api`), so
+  `--out` may point to `<release_dir>/api` or any other directory.
 - **Prints / exits:** validates every frozen answer (`listPopulationAreas` at
   `v1/population.json` and `getPopulation` at `v1/population/<ars>.json`)
   against the OpenAPI contract before writing, prunes stale `*.json` files

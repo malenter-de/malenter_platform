@@ -33,12 +33,14 @@ from malenter.freeze import is_valid_uri
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
     ReleaseError,
+    SourceRow,
     build_manifest_files,
     commit_staged_dir,
     ensure_utc,
     fetch_area_name,
     fetch_dataset_licence,
     insert_release_rows,
+    insert_release_sources,
     license_title_and_url,
     next_release_label,
     require_idle_connection,
@@ -334,7 +336,7 @@ def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
     )
 
 
-def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> SourceInfo:
+def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> tuple[str, SourceInfo]:
     sources_by_id: dict[str, SourceInfo] = {}
     for row in loaded_rows:
         source_id = str(row[9])
@@ -385,7 +387,7 @@ def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> SourceInfo:
                 "is not a valid URI (required by the read-API contract)."
             )
             raise ReleaseError(msg)
-    return source
+    return source_id, source
 
 
 def release(
@@ -478,7 +480,7 @@ def release(
                 )
                 raise ReleaseError(msg)
 
-            source = _resolve_single_source(loaded_rows)
+            source_id, source = _resolve_single_source(loaded_rows)
             dates = [row[2] for row in loaded_rows]
             first_date: date = min(dates)
             last_date: date = max(dates)
@@ -494,6 +496,19 @@ def release(
                 ars=instance.area.ars,
                 area_name=area_name,
                 note=note,
+            )
+            insert_release_sources(
+                cur,
+                release_id,
+                [
+                    SourceRow(
+                        source_id=source_id,
+                        title=source.title,
+                        publisher=source.publisher,
+                        address=source.address,
+                        licence=source.licence,
+                    )
+                ],
             )
 
             rows_to_insert = [

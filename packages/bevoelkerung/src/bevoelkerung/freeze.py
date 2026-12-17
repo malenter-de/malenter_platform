@@ -17,13 +17,10 @@ from bevoelkerung.answers import (
     get_population,
     list_population_areas,
     load_release,
-    load_source_from_manifest,
 )
-from bevoelkerung.release import DATASET_ID, SourceInfo
 from malenter.freeze import (
     ContractValidationError,
     ContractValidator,
-    load_published_release_row,
     resolve_default_spec,
     write_frozen_answers,
 )
@@ -79,16 +76,11 @@ def freeze_release(
     *,
     release: str = "latest",
     spec_path: Path = DEFAULT_SPEC_PATH,
-    source_info: SourceInfo | None = None,
-    manifest_path: Path | None = None,
 ) -> list[Path]:
     """Validate and write every frozen population read-API answer to ``out_dir``.
 
     Every answer is validated against ``spec_path`` before any file is written.
-    When ``source_data`` is a database connection, checks ``manifest_path`` (or
-    a sibling ``<out_dir>/../manifest.json`` when present) against the released
-    row in ``published.release`` and its hashed release files so the frozen
-    answer's attribution stays bound to the release.
+    Database reads touch only ``published.*``, so this works under ``malenter_api``.
 
     Args:
         source_data: Either an in-memory :class:`PublishedPopulationRelease` or
@@ -96,46 +88,16 @@ def freeze_release(
         out_dir: Output root directory (files land at ``<out_dir>/<address>.json``).
         release: Release label or ``"latest"`` (used when ``source_data`` is a connection).
         spec_path: Path to the OpenAPI 3.1 contract YAML file.
-        source_info: Optional explicit :class:`SourceInfo` metadata; if a
-            release manifest is also present, both must agree.
-        manifest_path: Optional path to the release's ``manifest.json`` when
-            freezing outside ``<release_dir>/api``.
 
     Returns:
         List of written JSON file paths in deterministic order.
     """
     validator = load_contract_validator(spec_path)
-    if isinstance(source_data, PublishedPopulationRelease):
-        data = source_data
-    else:
-        with source_data.cursor() as cur:
-            rel_row = load_published_release_row(cur, DATASET_ID, release)
-
-        if manifest_path is not None and not manifest_path.is_file():
-            msg = f"Release manifest not found: {manifest_path}"
-            raise FileNotFoundError(msg)
-
-        candidate_manifest = (
-            manifest_path if manifest_path is not None else out_dir.parent / "manifest.json"
-        )
-        manifest_source = load_source_from_manifest(
-            candidate_manifest,
-            expected_release=rel_row,
-        )
-        if (
-            source_info is not None
-            and manifest_source is not None
-            and source_info != manifest_source
-        ):
-            msg = (
-                f"Provided source metadata disagrees with release manifest {candidate_manifest} "
-                f"for release {rel_row.label!r}"
-            )
-            raise ValueError(msg)
-
-        resolved_source = source_info if source_info is not None else manifest_source
-        data = load_release(source_data, release=rel_row.label, source=resolved_source)
-
+    data = (
+        source_data
+        if isinstance(source_data, PublishedPopulationRelease)
+        else load_release(source_data, release=release)
+    )
     answers = build_frozen_answers(data)
     return write_frozen_answers(
         answers,
