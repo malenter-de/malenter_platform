@@ -175,18 +175,19 @@ function relaxHorizontalKeys(desiredXs: number[], minX: number, maxX: number, mi
 	return xs;
 }
 
-// Desktop horizontal flow geometry (single proportional scale for all bands).
-const DESK_W = 960;
-const DESK_TOP = 64;
-const DESK_FLOW_H = 300;
-const DESK_GAP = 10;
-const DESK_LEFT_X = 252;
+// Desktop horizontal flow geometry (single proportional scale for all bands and the middle expenses bar;
+// viewBox 800 units wide so 14px labels still render >= 12px right at the 48rem breakpoint).
+const DESK_W = 800;
+const DESK_TOP = 72;
+const DESK_FLOW_H = 320;
+const DESK_GAP = 12;
+const DESK_LEFT_X = 240;
 const DESK_BAR_W = 14;
-const DESK_MID_X = 472;
+const DESK_MID_X = 392;
 const DESK_MID_W = 16;
-const DESK_RIGHT_X = 694;
-const DESK_LEFT_LABEL_X = 242;
-const DESK_RIGHT_LABEL_X = 718;
+const DESK_RIGHT_X = 546;
+const DESK_LEFT_LABEL_X = 230;
+const DESK_RIGHT_LABEL_X = 570;
 
 const desk = $derived.by(() => {
 	if (!model.available) return null;
@@ -198,6 +199,8 @@ const desk = $derived.by(() => {
 	const maxStackH = Math.max(leftStackH, rightStackH, DESK_FLOW_H);
 
 	const midY = DESK_TOP + (maxStackH - DESK_FLOW_H) / 2;
+	const midExpensesH = model.middle.amount * scale;
+	const midSurplusH = Math.max(0, DESK_FLOW_H - midExpensesH);
 	let leftCursor = DESK_TOP + (maxStackH - leftStackH) / 2;
 	let midLeftCursor = midY;
 
@@ -214,7 +217,7 @@ const desk = $derived.by(() => {
 		const cx = (x1 + x2) / 2;
 		const path = `M${r1(x1)},${r1(y1)} C${r1(cx)},${r1(y1)} ${r1(cx)},${r1(my1)} ${r1(x2)},${r1(my1)} L${r1(x2)},${r1(my2)} C${r1(cx)},${r1(my2)} ${r1(cx)},${r1(y2)} ${r1(x1)},${r1(y2)} Z`;
 		const nameLines = wrapLines(band.label, 28);
-		const blockH = (nameLines.length + 1) * 14 + 2;
+		const blockH = (nameLines.length + 1) * 17 + 4;
 		return {
 			band,
 			barY: r1(y1),
@@ -228,11 +231,11 @@ const desk = $derived.by(() => {
 
 	const leftLabelYs = relaxVerticalLabels(
 		rawLeft.map((item) => ({ desiredY: item.centerY, height: item.blockH })),
-		DESK_TOP - 8,
+		DESK_TOP - 4,
 	);
 	const leftItems = rawLeft.map((item, idx) => {
 		const labelCenterY = leftLabelYs[idx];
-		const firstLineY = labelCenterY - (item.nameLines.length * 14) / 2;
+		const firstLineY = labelCenterY - (item.nameLines.length * 17) / 2;
 		return {
 			...item,
 			labelCenterY: r1(labelCenterY),
@@ -256,8 +259,8 @@ const desk = $derived.by(() => {
 		const x2 = DESK_RIGHT_X;
 		const cx = (x1 + x2) / 2;
 		const path = `M${r1(x1)},${r1(my1)} C${r1(cx)},${r1(my1)} ${r1(cx)},${r1(y1)} ${r1(x2)},${r1(y1)} L${r1(x2)},${r1(y2)} C${r1(cx)},${r1(y2)} ${r1(cx)},${r1(my2)} ${r1(x1)},${r1(my2)} Z`;
-		const nameLines = wrapLines(band.label, 27);
-		const blockH = (nameLines.length + 1) * 14 + 2;
+		const nameLines = wrapLines(band.label, 28);
+		const blockH = (nameLines.length + 1) * 17 + 4;
 		return {
 			band,
 			barY: r1(y1),
@@ -271,11 +274,11 @@ const desk = $derived.by(() => {
 
 	const rightLabelYs = relaxVerticalLabels(
 		rawRight.map((item) => ({ desiredY: item.centerY, height: item.blockH })),
-		DESK_TOP - 8,
+		DESK_TOP - 4,
 	);
 	const rightItems = rawRight.map((item, idx) => {
 		const labelCenterY = rightLabelYs[idx];
-		const firstLineY = labelCenterY - (item.nameLines.length * 14) / 2;
+		const firstLineY = labelCenterY - (item.nameLines.length * 17) / 2;
 		return {
 			...item,
 			labelCenterY: r1(labelCenterY),
@@ -287,8 +290,8 @@ const desk = $derived.by(() => {
 
 	const maxBottom = Math.max(
 		DESK_TOP + maxStackH + 20,
-		...leftItems.map((i) => i.bottomY + 14),
-		...rightItems.map((i) => i.bottomY + 14),
+		...leftItems.map((i) => i.bottomY + 16),
+		...rightItems.map((i) => i.bottomY + 16),
 	);
 
 	return {
@@ -297,7 +300,9 @@ const desk = $derived.by(() => {
 		midX: DESK_MID_X,
 		midY: r1(midY),
 		midW: DESK_MID_W,
-		midH: DESK_FLOW_H,
+		midExpensesH: r1(midExpensesH),
+		midSurplusY: r1(midY + midExpensesH),
+		midSurplusH: r1(midSurplusH),
 		midCenterX: DESK_MID_X + DESK_MID_W / 2,
 		leftItems,
 		rightItems,
@@ -312,9 +317,10 @@ const MOB_GAP = 4;
 const MOB_BAR_H = 12;
 const MOB_TOP_BAR_Y = 60;
 const MOB_MID_Y = 144;
-const MOB_MID_H = 44;
-const MOB_BOT_BAR_Y = 260;
-const MOB_H = 334;
+const MOB_MID_H = 48;
+const MOB_MID_BAR_H = 6;
+const MOB_BOT_BAR_Y = 264;
+const MOB_H = 338;
 const MOB_CHAR_W = 6.4;
 
 function fitMobileLabel(text: string, barW: number): string[] | null {
@@ -412,6 +418,9 @@ const mob = $derived.by(() => {
 	});
 	const botItems = layoutMobileRowAnnotations(rawBot);
 
+	const midExpensesW = model.middle.amount * scale;
+	const midSurplusW = Math.max(0, availBarW - midExpensesW);
+
 	return {
 		width: MOB_W,
 		height: MOB_H,
@@ -419,6 +428,11 @@ const mob = $derived.by(() => {
 		midY: MOB_MID_Y,
 		midW: r1(availBarW),
 		midH: MOB_MID_H,
+		midBarY: MOB_MID_Y + MOB_MID_H - MOB_MID_BAR_H,
+		midBarH: MOB_MID_BAR_H,
+		midExpensesW: r1(midExpensesW),
+		midSurplusX: r1(midX + midExpensesW),
+		midSurplusW: r1(midSurplusW),
 		topItems,
 		botItems,
 	};
@@ -510,8 +524,8 @@ const mobIds = $derived(
 						</pattern>
 					</defs>
 
-					<text class="col-hdr" x={DESK_LEFT_LABEL_X} y="22" text-anchor="end">{model.sideFromLabel}</text>
-					<text class="col-hdr" x={DESK_RIGHT_LABEL_X} y="22" text-anchor="start">{model.sideToLabel}</text>
+					<text class="col-hdr" x={DESK_LEFT_LABEL_X} y="24" text-anchor="end">{model.sideFromLabel}</text>
+					<text class="col-hdr" x={DESK_RIGHT_LABEL_X} y="24" text-anchor="start">{model.sideToLabel}</text>
 
 					<!-- Tab order 1: Left bands (income kinds in row order, plus optional shortfall) -->
 					{#each desk.leftItems as item (item.band.id)}
@@ -557,14 +571,14 @@ const mobIds = $derived(
 								lang={item.band.labelLang}
 							>
 								{#each item.nameLines as line, lIdx (lIdx)}
-									<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+									<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 								{/each}
-								<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="14">{item.band.amountShort}</tspan>
+								<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 							</text>
 						</g>
 					{/each}
 
-					<!-- Tab order 2: Middle node -->
+					<!-- Tab order 2: Middle node (ordinary expenses bar on the picture's single scale) -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<g
 						class="flow-node flow-node-middle"
@@ -575,9 +589,16 @@ const mobIds = $derived(
 						data-flow-detail={model.middle.detailText}
 					>
 						<title>{model.middle.title}</title>
-						<text class="mid-lbl" x={desk.midCenterX} y="20" text-anchor="middle">{model.middle.label}</text>
-						<text class="mid-amt tnum" x={desk.midCenterX} y="38" text-anchor="middle">{model.middle.amountShort}</text>
-						<rect class="flow-middle-bar" x={desk.midX} y={desk.midY} width={desk.midW} height={desk.midH} rx="2" />
+						<text class="mid-lbl" x={desk.midCenterX} y="24" text-anchor="middle">{model.middle.label}</text>
+						<text class="mid-amt tnum" x={desk.midCenterX} y="44" text-anchor="middle">{model.middle.amountShort}</text>
+						<rect
+							class="flow-middle-bar"
+							x={desk.midX}
+							y={desk.midY}
+							width={desk.midW}
+							height={desk.midExpensesH}
+							rx="2"
+						/>
 					</g>
 
 					<!-- Tab order 3: Right bands (task areas largest first, plus optional surplus) -->
@@ -621,9 +642,9 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
-										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
-									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="14">{item.band.amountShort}</tspan>
+									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</a>
 						{:else}
@@ -638,6 +659,16 @@ const mobIds = $derived(
 								data-flow-detail={item.band.detailText}
 							>
 								<title lang={item.band.labelLang}>{item.band.title}</title>
+								{#if item.band.kind === "surplus" && desk.midSurplusH > 0}
+									<rect
+										class="flow-middle-surplus bar-surplus"
+										x={desk.midX}
+										y={desk.midSurplusY}
+										width={desk.midW}
+										height={desk.midSurplusH}
+										fill={`url(#${deskIds.surplusPat})`}
+									/>
+								{/if}
 								<path
 									class={`flow-ribbon ribbon-${item.band.kind}`}
 									d={item.path}
@@ -669,9 +700,9 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
-										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
-									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="14">{item.band.amountShort}</tspan>
+									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</g>
 						{/if}
@@ -774,8 +805,9 @@ const mobIds = $derived(
 					>
 						<title>{model.middle.title}</title>
 						<rect class="flow-middle-box" x={mob.midX} y={mob.midY} width={mob.midW} height={mob.midH} rx="4" />
-						<text class="mob-mid-lbl" x={MOB_W / 2} y={mob.midY + 18} text-anchor="middle">{model.middle.label}</text>
-						<text class="mob-mid-amt tnum" x={MOB_W / 2} y={mob.midY + 35} text-anchor="middle">
+						<rect class="flow-middle-bar" x={mob.midX} y={mob.midBarY} width={mob.midExpensesW} height={mob.midBarH} />
+						<text class="mob-mid-lbl" x={MOB_W / 2} y={mob.midY + 17} text-anchor="middle">{model.middle.label}</text>
+						<text class="mob-mid-amt tnum" x={MOB_W / 2} y={mob.midY + 34} text-anchor="middle">
 							{model.middle.amountShort}
 						</text>
 					</g>
@@ -806,7 +838,7 @@ const mobIds = $derived(
 									<text
 										class="mob-lbl mob-lbl-link"
 										x={r1(item.centerX)}
-										y="288"
+										y="292"
 										text-anchor="middle"
 										lang={item.band.labelLang}
 									>
@@ -820,9 +852,9 @@ const mobIds = $derived(
 										x1={r1(item.centerX)}
 										y1={MOB_BOT_BAR_Y + MOB_BAR_H + 1}
 										x2={item.keyX}
-										y2="281"
+										y2="285"
 									/>
-									<text class="mob-key tnum" x={item.keyX} y="295" text-anchor="middle">{item.band.key}</text>
+									<text class="mob-key tnum" x={item.keyX} y="299" text-anchor="middle">{item.band.key}</text>
 								{/if}
 							</a>
 						{:else}
@@ -837,6 +869,16 @@ const mobIds = $derived(
 								data-flow-detail={item.band.detailText}
 							>
 								<title lang={item.band.labelLang}>{item.band.title}</title>
+								{#if item.band.kind === "surplus" && mob.midSurplusW > 0}
+									<rect
+										class="flow-middle-surplus bar-surplus"
+										x={mob.midSurplusX}
+										y={mob.midBarY}
+										width={mob.midSurplusW}
+										height={mob.midBarH}
+										fill={`url(#${mobIds.surplusPat})`}
+									/>
+								{/if}
 								<path
 									class={`flow-ribbon ribbon-${item.band.kind}`}
 									d={item.path}
@@ -851,7 +893,7 @@ const mobIds = $derived(
 									fill={item.band.kind === "surplus" ? `url(#${mobIds.surplusPat})` : undefined}
 								/>
 								{#if item.labelLines}
-									<text class="mob-lbl" x={r1(item.centerX)} y="288" text-anchor="middle" lang={item.band.labelLang}>
+									<text class="mob-lbl" x={r1(item.centerX)} y="292" text-anchor="middle" lang={item.band.labelLang}>
 										{#each item.labelLines as line, lIdx (lIdx)}
 											<tspan x={r1(item.centerX)} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
@@ -862,15 +904,15 @@ const mobIds = $derived(
 										x1={r1(item.centerX)}
 										y1={MOB_BOT_BAR_Y + MOB_BAR_H + 1}
 										x2={item.keyX}
-										y2="281"
+										y2="285"
 									/>
-									<text class="mob-key tnum" x={item.keyX} y="295" text-anchor="middle">{item.band.key}</text>
+									<text class="mob-key tnum" x={item.keyX} y="299" text-anchor="middle">{item.band.key}</text>
 								{/if}
 							</g>
 						{/if}
 					{/each}
 
-					<text class="mob-side-hdr" x={MOB_W / 2} y="324" text-anchor="middle">{model.sideToLabel}</text>
+					<text class="mob-side-hdr" x={MOB_W / 2} y="328" text-anchor="middle">{model.sideToLabel}</text>
 				</svg>
 
 				<div class="flow-tip arbo-surface" data-flow-tip role="status" aria-live="polite" hidden></div>
@@ -1127,11 +1169,24 @@ const mobIds = $derived(
 	height: auto;
 }
 
+.flow-svg-desktop {
+	max-width: 60rem;
+	margin-inline: auto;
+}
+
 .flow-svg-mobile {
 	display: none;
 }
 
-.col-hdr,
+.col-hdr {
+	fill: var(--muted);
+	font-family: var(--body);
+	font-size: 14px;
+	font-weight: 650;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+
 .mob-side-hdr {
 	fill: var(--muted);
 	font-family: var(--body);
@@ -1141,7 +1196,13 @@ const mobIds = $derived(
 	text-transform: uppercase;
 }
 
-.mid-lbl,
+.mid-lbl {
+	fill: var(--ink);
+	font-family: var(--body);
+	font-size: 14.5px;
+	font-weight: 620;
+}
+
 .mob-mid-lbl {
 	fill: var(--ink);
 	font-family: var(--body);
@@ -1149,7 +1210,13 @@ const mobIds = $derived(
 	font-weight: 620;
 }
 
-.mid-amt,
+.mid-amt {
+	fill: var(--ink);
+	font-family: var(--body);
+	font-size: 15.5px;
+	font-weight: 700;
+}
+
 .mob-mid-amt {
 	fill: var(--ink);
 	font-family: var(--body);
@@ -1237,7 +1304,7 @@ const mobIds = $derived(
 .flow-lbl {
 	fill: var(--ink);
 	font-family: var(--body);
-	font-size: 12px;
+	font-size: 14px;
 	font-weight: 540;
 }
 
@@ -1253,7 +1320,7 @@ const mobIds = $derived(
 
 .flow-lbl-amt {
 	fill: var(--muted);
-	font-size: 11.5px;
+	font-size: 14px;
 	font-weight: 500;
 }
 

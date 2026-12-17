@@ -613,7 +613,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		Number.isFinite(dimOpacity) && dimOpacity > 0 && dimOpacity < 0.5,
 		`Rule 2 / L3: dimmed band opacity must be in (0, 0.5), got ${dimOpacity}`,
 	);
-	const activeRuleMatch = head.match(/\.flow-wrap\.has-active[^{]*\.flow-band[^{]*\.is-active[^{]*\{([^}]*)\}/s);
+	const activeRuleMatch = head.match(/\.flow-wrap\.has-active[^{]*\.flow-band[^{:(]*\.is-active[^{]*\{([^}]*)\}/s);
 	assert.ok(activeRuleMatch, "Rule 2 / L3: missing CSS rule keeping active band opaque");
 	assert.equal(
 		Number.parseFloat(activeRuleMatch[1].match(/opacity\s*:\s*([\d.]+)/)?.[1] ?? "NaN"),

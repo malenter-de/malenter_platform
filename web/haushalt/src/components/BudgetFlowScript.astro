@@ -56,7 +56,9 @@
 		wrap.addEventListener("pointermove", (ev) => {
 			if (ev.pointerType !== "touch" && activeId && hitOf(ev)) place(ev.clientX, ev.clientY);
 		});
-		wrap.addEventListener("pointerleave", clear);
+		wrap.addEventListener("pointerleave", (ev) => {
+			if (ev.pointerType !== "touch") clear();
+		});
 		wrap.addEventListener("focusin", (ev) => {
 			const hit = hitOf(ev);
 			if (hit) activate(hit.dataset.flowId, hit, null);
