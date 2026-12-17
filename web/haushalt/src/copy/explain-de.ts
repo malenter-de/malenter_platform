@@ -8,7 +8,7 @@ export type FigureMode = "actual" | "planned";
 
 export const explainMethodDe = {
 	heading: "Was steckt dahinter? – automatisch berechnet",
-	body: "Die Erklärungen auf der Startseite sowie unter jedem Bereich und jeder Einheit werden rein rechnerisch erzeugt. Grundlage sind die Zeilen des Plans für den laufenden Betrieb (Ergebnisplan) in der jeweils gezeigten Spalte. Sie listen alle Aufwendungsarten mit einem Betrag ungleich 0 € auf und zeigen die Deckung durch eigene Erträge. Wo der zugrunde liegende Haushaltsplan eine frühere Spalte auf gleicher Grundlage enthält, nennen sie außerdem die Veränderung zum Vorjahr. Eine kleine Tabelle führt danach von den Erträgen bis zum Überschuss oder Fehlbetrag. Es kommt kein Sprachmodell zum Einsatz, und die Aussagen bewerten nichts.",
+	body: "Die Abschnitte „Was steckt dahinter?“ schreibt niemand von Hand. Ein Programm erzeugt sie aus den Zahlen des Plans: Es zählt jede Art von Ausgaben mit einem Betrag ungleich 0 € auf, zeigt, wie viel davon eigene Einnahmen decken, und nennt, was sich gegenüber dem Vorjahr geändert hat. Es nutzt keine künstliche Intelligenz und bewertet nichts.",
 };
 
 export const explainDe = {

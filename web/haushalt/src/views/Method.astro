@@ -5,6 +5,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import Layout from "../layouts/Layout.astro";
 import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import { externalLinks } from "../i18n/routes.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -109,6 +110,11 @@ const methodTermNotes = buildTermNotes(
 					</li>
 				))}
 			</ul>
+			<p>
+				<a href={`${externalLinks.sourceCode}/tree/main/instances`} data-method-corrections-link>
+					{t.pages.method.correctionsLink}
+				</a>
+			</p>
 		</section>
 	</div>
 

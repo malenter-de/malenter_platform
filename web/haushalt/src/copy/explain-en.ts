@@ -5,7 +5,7 @@ import type { ExplainCopy } from "./explain-de.ts";
 
 export const explainMethodEn = {
 	heading: "What is behind this figure? – computed by arithmetic",
-	body: "The explanations on the start page and on every area and unit page are computed purely by arithmetic. They read directly from the rows of the operating plan (result plan) in the column shown. They list every non-zero expense kind and show how own income covers spending. Where the source budget plan holds an earlier column on the same basis, they also state the change against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
+	body: "Nobody writes the sections “What is behind this figure?” by hand. A program builds them from the plan’s figures: it lists every kind of expense that is not zero, shows how much of it the area’s own income covers, and names what changed since the year before. It uses no artificial intelligence and judges nothing.",
 };
 
 export const explainEn: ExplainCopy = {
