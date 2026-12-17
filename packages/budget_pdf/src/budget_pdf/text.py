@@ -94,6 +94,15 @@ class Line:
         return " ".join(w.text for w in self.words)
 
 
+def _has_written_columns(page_lines: list[Line]) -> bool:
+    """Return whether the text layer already contains a table's column-number line."""
+    for line in page_lines:
+        texts = [w.text.rstrip(",") for w in line.words]
+        if len(texts) >= 4 and texts == [str(n) for n in range(1, len(texts) + 1)]:
+            return True
+    return False
+
+
 @dataclass
 class Page:
     """The lines of one page, top to bottom."""
@@ -111,7 +120,7 @@ class Page:
     @property
     def outlined(self) -> bool:
         """Whether the page draws its text as filled curves rather than characters."""
-        if self.decoded:
+        if self.decoded or _has_written_columns(self.lines):
             return False
         characters = sum(len(word.text) for line in self.lines for word in line.words)
         return self.curves >= OUTLINED_MIN_CURVES and characters * 2 < self.curves
