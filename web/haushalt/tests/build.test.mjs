@@ -494,6 +494,16 @@ test("no real municipality name is hardcoded anywhere in src/", async () => {
 		const rel = path.relative(pkgRoot, filePath);
 		assert.equal(realPlacePattern.test(content), false, `Real municipality name found in ${rel}`);
 	}
+	assert.doesNotMatch(
+		de.source.leavingNotice,
+		/malenter\.de/i,
+		"de.source.leavingNotice must not hardcode an instance domain (L4)",
+	);
+	assert.doesNotMatch(
+		en.source.leavingNotice,
+		/malenter\.de/i,
+		"en.source.leavingNotice must not hardcode an instance domain (L4)",
+	);
 });
 
 test("lens node with empty or null figures shows a missing-figures note instead of 0 € (L2)", async () => {
