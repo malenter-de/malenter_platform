@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
@@ -311,7 +312,12 @@ def test_release_helpers_label_rows_manifest_license_and_staging(tmp_path: Path)
 
     cur: Any = _FakeCur()
     assert next_release_label(cur, "sample", "2026-12-17") == "2026-12-17.10"
-    assert fetch_dataset_licence(cur, "sample", tmp_path) == "CC-BY-4.0"
+    assert (
+        fetch_dataset_licence(
+            cur, "sample", tmp_path, register_command="python -m malenter.register"
+        )
+        == "CC-BY-4.0"
+    )
     assert fetch_area_name(cur, "999990000000", "Fallback") == "Musterstadt"
     rel_id = insert_release_rows(
         cur,
@@ -585,3 +591,26 @@ def test_load_contract_validator_propagates_yaml_error_on_malformed_yaml(tmp_pat
     bad_spec.write_text("openapi: [unclosed\n", encoding="utf-8")
     with pytest.raises(yaml.YAMLError):
         load_contract_validator(bad_spec)
+
+
+def test_shared_malenter_modules_name_no_application_or_municipality_and_require_register_command(
+    tmp_path: Path,
+) -> None:
+    """Core release/export/freeze/register modules stay application- and municipality-neutral (L2, L4)."""
+    src_dir = Path(__file__).resolve().parents[2] / "src" / "malenter"
+    forbidden = re.compile(r"\b(malente|haushalt|bevoelkerung)\b", re.IGNORECASE)
+    for filename in ("register.py", "export.py", "release.py", "freeze.py"):
+        text = (src_dir / filename).read_text(encoding="utf-8")
+        assert forbidden.search(text) is None, (
+            f"{filename} must not name a municipality or application"
+        )
+
+    class _DummyCur:
+        def execute(self, _q: str, _p: Any = None) -> _DummyCur:
+            return self
+
+        def fetchone(self) -> Any:
+            return None
+
+    with pytest.raises(TypeError):
+        fetch_dataset_licence(_DummyCur(), "sample", tmp_path)  # type: ignore[arg-type,missing-argument]
