@@ -963,3 +963,197 @@ def test_answers_do_not_share_mutable_state_between_calls(
     assert get_lens(sample_release, ars, 2026, "department") == dept_before
     assert get_lens(sample_release, ars, 2026, "task") == task_before
     assert get_budget(sample_release, ars) == budget_before
+
+
+def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_names(
+    sample_release: PublishedRelease,
+) -> None:
+    """Scoped plan-year DB loads must match in-memory answers, including cross-year group labels."""
+    ars = sample_release.release.ars
+    rel = sample_release.release
+    rel_row = (
+        rel.release_id,
+        rel.dataset_id,
+        rel.label,
+        rel.released_at,
+        rel.licence,
+        rel.ars,
+        rel.area_name,
+        rel.note,
+    )
+    doc_rows = [
+        (
+            d.plan_year,
+            d.kind,
+            d.title,
+            d.official_url,
+            d.sha256,
+            d.pages,
+            d.fetched_at,
+            d.tables,
+            d.held_back,
+        )
+        for d in sample_release.documents
+    ]
+    unit_rows = [
+        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        for u in sample_release.units
+    ]
+
+    def _amount_tuple(a: AmountRow) -> tuple[Any, ...]:
+        return (
+            a.ars,
+            a.plan_year,
+            a.statement,
+            a.unit_slug,
+            a.part,
+            a.position,
+            a.row_no,
+            a.item_no,
+            a.breakdown,
+            a.is_total,
+            list(a.account_groups),
+            a.label,
+            a.column_no,
+            a.kind,
+            a.fiscal_year,
+            a.amount_eur,
+            a.check_status,
+            a.document_sha256,
+            a.page,
+        )
+
+    class _YearFilteringCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: Any = []
+
+        def __enter__(self) -> _YearFilteringCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _YearFilteringCursor:
+            compact = " ".join(query.split())
+            if "FROM published.release" in compact:
+                self._one = rel_row
+            elif "FROM published.haushalt_document" in compact:
+                self._all = doc_rows
+            elif "FROM published.haushalt_unit" in compact:
+                self._all = unit_rows
+            elif "FROM published.haushalt_amount" in compact:
+                if "plan_year = %s" in compact:
+                    target_year = int(params[1])
+                    self._all = [
+                        _amount_tuple(a)
+                        for a in sample_release.amounts
+                        if a.plan_year == target_year
+                    ]
+                else:
+                    self._all = [_amount_tuple(a) for a in sample_release.amounts]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> Any:
+            return self._all
+
+    class _YearFilteringConn:
+        def cursor(self) -> _YearFilteringCursor:
+            return _YearFilteringCursor()
+
+    conn: Any = _YearFilteringConn()
+    assert get_plan(conn, ars, 2025) == get_plan(sample_release, ars, 2025)
+    task_2025 = get_lens(conn, ars, 2025, "task")
+    assert task_2025 == get_lens(sample_release, ars, 2025, "task")
+    # Plan 2025 has no group-1.1.1 unit of its own; it must still borrow 2026's label.
+    by_id = {node["id"]: node for node in task_2025["nodes"]}
+    assert by_id["group-1-1-1"]["label"] == "Innere Verwaltung"
+    assert get_lens(conn, ars, 2025, "department") == get_lens(
+        sample_release, ars, 2025, "department"
+    )
+    assert get_unit(conn, ars, 2025, "produktbudget-11110") == get_unit(
+        sample_release, ars, 2025, "produktbudget-11110"
+    )
+
+
+def test_build_frozen_answers_handles_large_release_with_exact_totals(
+    sample_release: PublishedRelease,
+) -> None:
+    """Freezing 300 units (~12,000 amounts) completes rapidly and computes exact totals."""
+    from haushalt.freeze import build_frozen_answers
+
+    ars = sample_release.release.ars
+    doc = sample_release.documents[0]
+    unit_count = 300
+    units: list[UnitRow] = []
+    amounts: list[AmountRow] = []
+    for idx in range(1, unit_count + 1):
+        slug = f"produktbudget-{idx:05d}"
+        area_digit = ((idx - 1) % 6) + 1
+        code = f"{area_digit}.1.1.{idx:02d}"
+        units.append(
+            UnitRow(2026, slug, "Produktbudget", f"{idx:05d}", code, f"Einheit {idx}", None)
+        )
+        for col_no, (kind, fy) in enumerate(
+            (("result", 2024), ("plan", 2025), ("plan", 2026), ("plan", 2027)), start=1
+        ):
+            for pos, (row_no, is_total, val) in enumerate(
+                (
+                    (1, False, 100),
+                    (2, False, 50),
+                    (3, False, 50),
+                    (10, True, 200),
+                    (11, False, 120),
+                    (12, False, 80),
+                    (13, False, 50),
+                    (18, True, 250),
+                    (19, True, -50),
+                    (26, True, -50),
+                ),
+                start=1,
+            ):
+                amounts.append(
+                    AmountRow(
+                        ars=ars,
+                        plan_year=2026,
+                        statement="result",
+                        unit_slug=slug,
+                        part=1,
+                        position=pos,
+                        row_no=row_no,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=is_total,
+                        account_groups=(),
+                        label=f"Zeile {row_no}",
+                        column_no=col_no,
+                        kind=kind,
+                        fiscal_year=fy,
+                        amount_eur=val,
+                        check_status="exact",
+                        document_sha256=doc.sha256,
+                        page=idx,
+                    )
+                )
+
+    large = replace(
+        sample_release,
+        documents=(doc,),
+        units=tuple(units),
+        amounts=tuple(amounts),
+    )
+    answers = build_frozen_answers(large)
+    # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getPlan + 2 getLens + 300 getUnit = 306
+    assert len(answers) == 6 + unit_count
+    plan_payload = next(payload for op, _addr, payload in answers if op == "getPlan")
+    plan_2026 = next(t for t in plan_payload["totals"] if t["fiscal_year"] == 2026)
+    assert plan_2026 == {
+        "fiscal_year": 2026,
+        "role": "plan",
+        "income": 200 * unit_count,
+        "expenses": 250 * unit_count,
+        "result": -50 * unit_count,
+    }
