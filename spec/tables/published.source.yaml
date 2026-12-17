@@ -3,8 +3,7 @@ description: >-
   The sources a release drew from, copied from `core.source` when the
   release is written, so that an answer can name whom the figures are
   from without reading anything but `published`. One row per release
-  and source. A release written before this table existed has no rows
-  here.
+  and source.
 primary_key: [release_id, source_id]
 columns:
   - name: release_id

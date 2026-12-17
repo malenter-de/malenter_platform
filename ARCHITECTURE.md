@@ -193,7 +193,7 @@ platform connects to it:
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
 | `haushalt`, `bevoelkerung`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
-| `published` | The released versions and their sources (`published.source`), written by the release and nothing else; the one schema the API reads |
+| `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
 
 **The joins come from shared keys, not from the shared database.** The
 `core` tables are the most important decision of the platform:
