@@ -16,7 +16,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentsRoute,
-	frozenApiRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
@@ -611,7 +610,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					heldBackHref={detail.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={detail.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiRoute(
+					apiHref={frozenApiUrl(
+						Astro.site,
 						detail.release.label,
 						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
 					)}

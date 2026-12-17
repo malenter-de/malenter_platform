@@ -678,6 +678,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					continue;
 				}
 
+				const fullFrozenApiPrefix = `${siteOrigin}/daten/${budgetList.release.label}/api/`;
+				if (href.startsWith(fullFrozenApiPrefix)) {
+					const apiRel = href.slice(fullFrozenApiPrefix.length);
+					await access(path.join(fixtureApiRoot, apiRel));
+					continue;
+				}
+
 				if (href.startsWith("/")) {
 					if (deployedDatasetUrls.has(href)) {
 						continue;
@@ -1028,8 +1035,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`/daten/${budgetList.release.label}/api/v1/budget/${ars}/plans/2026.json`,
 				`/daten/${budgetList.release.label}/api/v1/budget/${ars}/plans/2026/lenses/task.json`,
 			];
-			for (const href of expectedFrozenEndpoints) {
-				assert.ok(dataHtml.includes(`href="${href}"`), `Data page (${locale}) must link frozen API file ${href}`);
+			for (const relHref of expectedFrozenEndpoints) {
+				const fullHref = `${siteOrigin}${relHref}`;
+				assert.ok(
+					dataHtml.includes(`href="${fullHref}"`),
+					`Data page (${locale}) must link frozen API file ${fullHref}`,
+				);
 			}
 
 			// Requirement 5: data page links every release file under /daten/<release.label>/
