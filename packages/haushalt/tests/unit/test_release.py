@@ -973,3 +973,239 @@ def test_release_leaves_no_output_directory_if_commit_fails(
     dataset_dir = tmp_path / "haushalt"
     if dataset_dir.exists():
         assert list(dataset_dir.iterdir()) == []
+
+
+def test_cli_runs_real_release_and_writes_files_without_mocking_release(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Exercise ``main()`` through the real ``release()`` pipeline and file writer."""
+    from contextlib import contextmanager
+
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    sha = "e" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        5,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [(1, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [(100, 1, "result", 1, "exact", None)]
+            elif "FROM haushalt.line" in q:
+                self._all = [
+                    (100, 10, "plan", 2026, 500),
+                    (100, 18, "plan", 2026, 400),
+                    (100, 26, "plan", 2026, 100),
+                ]
+            elif "FROM core.release" in q or "FROM published.haushalt_amount" in q:
+                self._all = []
+            elif "FROM published.haushalt_unit" in q:
+                self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM published.haushalt_document" in q:
+                self._all = [
+                    (
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        5,
+                        fetched,
+                        1,
+                        0,
+                    )
+                ]
+            return self
+
+        def executemany(self, _query: str, _params: Any) -> None:
+            return None
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __enter__(self) -> _FakeConn:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor()
+
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql://u:p@127.0.0.1:5433/db")
+    monkeypatch.setattr(release_mod.psycopg, "connect", lambda _url: _FakeConn())
+
+    rc = main(
+        [
+            "--instance",
+            str(musterstadt_dir),
+            "--out",
+            str(tmp_path),
+            "--note",
+            "CLI real release",
+            "--released-by",
+            "cli-tester",
+        ]
+    )
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert "plan 2026 [released]: 1 units, 1 tables released, 0 held back" in captured.out
+    assert "totals 2026: income 500 EUR, expenses 400 EUR, result 100 EUR" in captured.out
+    release_dirs = list((tmp_path / "haushalt").iterdir())
+    assert len(release_dirs) == 1
+    assert (release_dirs[0] / "manifest.json").is_file()
+    assert "malenter.de" in (release_dirs[0] / "LICENSE.txt").read_text(encoding="utf-8")
+
+
+def test_system_test_synthetic_readings_match_map_reading_and_structure() -> None:
+    """Verify the synthetic Reading fixtures in tests/system/test_release.py without a database."""
+    import importlib.util
+
+    from haushalt.load import map_reading
+    from haushalt.structure import build_plan_tree, check_structure, derive_framework_code
+
+    system_test_path = Path(__file__).resolve().parents[1] / "system" / "test_release.py"
+    spec = importlib.util.spec_from_file_location("_haushalt_sys_test_release", system_test_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    mapped_valid = map_reading(mod._build_valid_plan_reading(2026))
+    assert mapped_valid.status_counts == {"exact": 7, "rounding": 1, "failed": 2, "incomplete": 1}
+
+    res_figs: dict[str, dict[ColumnKey, ResultTotals]] = {}
+    released_unit_slugs: set[str] = set()
+    for table in mapped_valid.tables:
+        unit = mapped_valid.units[table.unit_index]
+        # Mirror the system test's hold_back on produktgruppe-111 financial.
+        if unit.slug == "produktgruppe-111" and table.statement == "financial":
+            continue
+        if table.check_status not in ("exact", "rounding"):
+            continue
+        released_unit_slugs.add(unit.slug)
+        if table.statement == "result" and unit.slug not in res_figs:
+            by_col: dict[ColumnKey, dict[int, int]] = {}
+            for line in table.lines:
+                if line.item_no is None and line.row_no in (10, 18, 26):
+                    for amt in line.amounts:
+                        by_col.setdefault(ColumnKey(amt.kind, amt.fiscal_year), {})[line.row_no] = (
+                            amt.amount_eur
+                        )
+            res_figs[unit.slug] = {
+                col: ResultTotals(v[10], v[18], v[26]) for col, v in by_col.items()
+            }
+
+    plan_units = [
+        PlanUnit(
+            slug=u.slug,
+            level=u.level,
+            key=u.key,
+            code=u.code,
+            name=u.name,
+            printed_parent_slug=None
+            if u.parent_index is None
+            else mapped_valid.units[u.parent_index].slug,
+            result_figures=res_figs.get(u.slug),
+        )
+        for u in mapped_valid.units
+    ]
+    tree = build_plan_tree(plan_units)
+    published_slugs = release_mod._published_unit_slugs(tree, released_unit_slugs)
+    pub_units = sorted(
+        (
+            u.slug,
+            derive_framework_code(
+                level=u.level,
+                key=u.key,
+                printed_code=u.code,
+                key_levels=("Produktgruppe", "Produkt"),
+            ),
+            tree.parent[u.slug],
+        )
+        for u in tree.units.values()
+        if u.slug in published_slugs
+    )
+    assert pub_units == [
+        ("budgetgruppe-11", None, "gesamtbudget"),
+        ("budgetgruppe-21", None, "gesamtbudget"),
+        ("gesamtbudget", None, None),
+        ("produkt-21100", "2.1.1.99", "budgetgruppe-21"),
+        ("produkt-61100", "6.1.1.00", "gesamtbudget"),
+        ("produkt-71100", "7.1.1.00", "gesamtbudget"),
+        ("produktgruppe-111", "1.1.1", "budgetgruppe-11"),
+    ]
+    assert check_structure(tree, 2026) == ()
+
+    mapped_broken = map_reading(mod._build_broken_structure_reading(2025))
+    assert mapped_broken.status_counts == {"exact": 3, "rounding": 0, "failed": 0, "incomplete": 0}
+    broken_figs: dict[str, dict[ColumnKey, ResultTotals]] = {}
+    for table in mapped_broken.tables:
+        unit = mapped_broken.units[table.unit_index]
+        by_col = {}
+        for line in table.lines:
+            if line.item_no is None and line.row_no in (10, 18, 26):
+                for amt in line.amounts:
+                    by_col.setdefault(ColumnKey(amt.kind, amt.fiscal_year), {})[line.row_no] = (
+                        amt.amount_eur
+                    )
+        broken_figs[unit.slug] = {
+            col: ResultTotals(v[10], v[18], v[26]) for col, v in by_col.items()
+        }
+    broken_tree = build_plan_tree(
+        [
+            PlanUnit(
+                u.slug,
+                u.level,
+                u.key,
+                u.code,
+                u.name,
+                None if u.parent_index is None else mapped_broken.units[u.parent_index].slug,
+                broken_figs.get(u.slug),
+            )
+            for u in mapped_broken.units
+        ]
+    )
+    assert [m.unit.slug for m in check_structure(broken_tree, 2025)] == ["gesamtbudget"]
