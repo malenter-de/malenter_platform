@@ -75,6 +75,11 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 		segmentKey: i < 7 ? String(i) : "other",
 		href: `/2026/einheit/p-${i}/`,
 	}));
+	const periodColumns = [
+		{ fiscalYear: 2024, role: "actual", heading: "Ist 2024", isActual: true },
+		{ fiscalYear: 2025, role: "previous_plan", heading: "Plan 2025", isActual: false },
+		{ fiscalYear: 2026, role: "plan", heading: "Plan 2026", isActual: false },
+	];
 	const segments = [
 		...rows.slice(0, 7).map((r, i) => ({
 			key: String(i),
@@ -94,7 +99,17 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 				{ fiscalYear: 2025, role: "previous_plan", value: (9 - i) * 95_000 },
 				{ fiscalYear: 2026, role: "plan", value: (9 - i) * 100_000 },
 			],
+			fromAmountShort: `${(9 - i) * 95} Tsd. €`,
+			toAmountShort: r.amountShort,
+			changeShort: `+${(9 - i) * 5} Tsd. €`,
 			deltaLabel: "+5 %",
+			change: (9 - i) * 5_000,
+			sparkPaths: ["M8 22 L88 6"],
+			sparkPoints: [
+				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 8, y: 22 },
+				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
+			],
+			sparkAlt: `Verlauf für ${r.label}: Plan 2025 ${(9 - i) * 95} Tsd. €, Plan 2026 ${r.amountShort}.`,
 		})),
 		{
 			key: "other",
@@ -112,7 +127,17 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 				{ fiscalYear: 2025, role: "previous_plan", value: 280_000 },
 				{ fiscalYear: 2026, role: "plan", value: 300_000 },
 			],
+			fromAmountShort: "280 Tsd. €",
+			toAmountShort: "300 Tsd. €",
+			changeShort: "+20 Tsd. €",
 			deltaLabel: "+7 %",
+			change: 20_000,
+			sparkPaths: ["M8 22 L88 6"],
+			sparkPoints: [
+				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 8, y: 22 },
+				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
+			],
+			sparkAlt: "Verlauf für Übrige: Plan 2025 280 Tsd. €, Plan 2026 300 Tsd. €.",
 		},
 	];
 
@@ -121,17 +146,24 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 			idPrefix: "test-exp",
 			switchLegend: "Darstellung",
 			labelRing: "Ring",
-			labelYears: "Veränderung zum Vorjahr",
+			labelYears: "Veränderung",
 			centreAmountShort: "4,5 Mio. €",
 			centreAmountExact: "4.500.000 €",
 			centreLabel: "Schulträgeraufgaben",
 			centreLabelLang: "de",
-			yearsLegend: "Wofür ist 2026 mehr oder weniger Geld eingeplant als 2025?",
+			periodLegend: "Zeitraum",
+			periodFromLabel: "Von",
+			periodToLabel: "Bis",
+			periodColumns,
+			defaultFromIdx: 1,
+			defaultToIdx: 2,
+			changeCaption: "Veränderung von Plan 2025 bis Plan 2026.",
 			changeHeadName: "Bereich",
-			changeHeadPrev: "Geplant 2025",
-			changeHeadPlan: "Geplant 2026",
+			changeHeadCourse: "Verlauf",
 			changeHeadDelta: "Veränderung",
-			changeNone: "kein Vorjahreswert",
+			changeNone: "kein Wert für diesen Zeitraum",
+			notReportedLabel: "nicht ausgewiesen",
+			periodDataJson: JSON.stringify({ columns: periodColumns, rows: [] }),
 			sumSummaryPrefix: "Zusammen:",
 			sumSummaryAmount: "4,5 Mio. €",
 			sumSummaryDetail: "(genau 4.500.000 €)",
@@ -158,8 +190,8 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 	// The change table: one row per segment, each naming its entry, with the
 	// two years and the change as text, not only as a bar.
 	assert.equal([...body.matchAll(/data-change-row="/g)].length, 8, "one change row per segment");
-	assert.match(body, /<th scope="col"[^>]*>Geplant 2025<\/th>/);
-	assert.match(body, /<th scope="col"[^>]*>Geplant 2026<\/th>/);
+	assert.match(body, /<th scope="col"[^>]*>Plan 2025<\/th>/);
+	assert.match(body, /<th scope="col"[^>]*>Plan 2026<\/th>/);
 	assert.equal([...body.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
 	assert.equal([...body.matchAll(/data-bar-row\b/g)].length, 9, "ranked list keeps all 9 rows");
 	assert.match(body, /class="ring-rest[^"]*"/, "outer context ring muted slices rendered");
@@ -174,6 +206,10 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 	// Shares chosen so 0..4 are well above 0.35 rad (~5.6%) and 5..7 are well below (3%, 2%, 1%).
 	const shares = [0.32, 0.24, 0.18, 0.12, 0.08, 0.03, 0.02, 0.01];
 	const total = 10_000_000;
+	const periodColumns = [
+		{ fiscalYear: 2025, role: "previous_plan", heading: "Plan 2025", isActual: false },
+		{ fiscalYear: 2026, role: "plan", heading: "Plan 2026", isActual: false },
+	];
 	const segments = shares.map((share, i) => {
 		const isOther = i === 7;
 		const key = isOther ? "other" : String(i);
@@ -195,11 +231,17 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 				{ fiscalYear: 2025, role: "previous_plan", value: val },
 				{ fiscalYear: 2026, role: "plan", value: val },
 			],
-			prevAmountShort: `${Math.round(val / 1000)} Tsd. €`,
-			planAmountShort: `${Math.round(val / 1000)} Tsd. €`,
+			fromAmountShort: `${Math.round(val / 1000)} Tsd. €`,
+			toAmountShort: `${Math.round(val / 1000)} Tsd. €`,
 			changeShort: "0 €",
 			changeExact: "0 €",
 			change: 0,
+			sparkPaths: ["M8 14 L88 14"],
+			sparkPoints: [
+				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 8, y: 14 },
+				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 14 },
+			],
+			sparkAlt: `Verlauf für ${isOther ? "Übrige" : `Bereich ${i + 1}`}.`,
 		};
 	});
 	const rows = segments.map((seg, i) => ({
@@ -223,12 +265,19 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 			centreAmountShort: "10,0 Mio. €",
 			centreAmountExact: "10.000.000 €",
 			centreLabel: "Gesamthaushalt",
-			yearsLegend: "Vergleich",
+			periodLegend: "Zeitraum",
+			periodFromLabel: "Von",
+			periodToLabel: "Bis",
+			periodColumns,
+			defaultFromIdx: 0,
+			defaultToIdx: 1,
+			changeCaption: "Vergleich",
 			changeHeadName: "Bereich",
-			changeHeadPrev: "Plan 2025",
-			changeHeadPlan: "Plan 2026",
+			changeHeadCourse: "Verlauf",
 			changeHeadDelta: "Veränderung",
 			changeNone: "kein Wert",
+			notReportedLabel: "nicht ausgewiesen",
+			periodDataJson: JSON.stringify({ columns: periodColumns, rows: [] }),
 			sumSummaryPrefix: "Zusammen:",
 			sumSummaryAmount: "10,0 Mio. €",
 			sumSummaryDetail: "(genau 10.000.000 €)",

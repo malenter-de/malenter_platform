@@ -462,7 +462,7 @@ const description = fill(t.meta.unitDescription, {
 .fig-strip {
 	margin: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 	gap: 0.9rem;
 }
 
@@ -524,7 +524,7 @@ const description = fill(t.meta.unitDescription, {
 	margin: 0;
 	padding: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
 	gap: 0.85rem;
 }
 

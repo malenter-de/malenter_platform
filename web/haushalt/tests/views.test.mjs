@@ -580,6 +580,17 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`Built CSS must contain :has(input[data-pic-choice="${choice}"]:checked) rule showing .pic-${choice} (L3)`,
 			);
 		}
+		// Requirement 4 (Phones): built CSS folds first year and sparkline below the entry name on narrow screens.
+		assert.match(
+			allBuiltCss,
+			/@media\s*\((?:max-width:\s*639px|width\s*<=\s*639px)\)/i,
+			"Built CSS must contain the narrow-screen media query for phones (360px)",
+		);
+		assert.match(
+			allBuiltCss,
+			/grid-template-areas:\s*["']name to delta["']\s*["']from spark bar["']/i,
+			"Built CSS must fold first year and sparkline below the entry name on phones",
+		);
 
 		// 3. Way-down pages (Start + per-year Start + every lens branch page): rows, segments, shares, sums, switch, trail.
 		const explorerPages = [

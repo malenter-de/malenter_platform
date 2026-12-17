@@ -4,6 +4,7 @@
 // and central the ring-and-list LevelExplorer of the task lens's first level,
 // followed by planned income against expenses and result, onward links, and source.
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -50,7 +51,10 @@ const taskLens = await getLens(budget.area.ars, planYear, "task");
 const taskIndex = indexLensTree(taskLens);
 const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
 const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
-const areasTermNotes = buildTermNotes(["produktbereich-produktgruppe", "produkt", ...explorerRoleIds], locale);
+const areasTermNotes = buildTermNotes(
+	["produktbereich-produktgruppe", "produkt", "ist-ergebnis", "ansatz", "finanzplanung", ...explorerRoleIds],
+	locale,
+);
 const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
 const sourceTermNotes = buildTermNotes(["teilplan"], locale);
 
@@ -190,12 +194,19 @@ const onwardCards = [
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
-				yearsLegend={explorer.yearsLegend}
+				periodLegend={t.explorer.periodLegend}
+				periodFromLabel={t.explorer.periodFrom}
+				periodToLabel={t.explorer.periodTo}
+				periodColumns={explorer.periodColumns}
+				defaultFromIdx={explorer.defaultFromIdx}
+				defaultToIdx={explorer.defaultToIdx}
+				changeCaption={explorer.changeCaption}
 				changeHeadName={t.explorer.changeHeadName}
-				changeHeadPrev={explorer.changeHeadPrev}
-				changeHeadPlan={explorer.changeHeadPlan}
+				changeHeadCourse={t.explorer.changeHeadCourse}
 				changeHeadDelta={t.explorer.changeHeadDelta}
 				changeNone={t.explorer.changeNone}
+				notReportedLabel={t.lensView.notReported}
+				periodDataJson={explorer.periodDataJson}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
@@ -205,6 +216,7 @@ const onwardCards = [
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
 		</div>
 	</section>
@@ -457,7 +469,7 @@ const onwardCards = [
 	margin: 0;
 	padding: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 	gap: 1rem;
 }
 

@@ -21,6 +21,7 @@ import {
 } from "../src/i18n/routes.ts";
 import {
 	computeOuterRingContext,
+	computeSparklineGeometry,
 	getBranchNodes,
 	getTrail,
 	groupLevelChildren,
@@ -242,4 +243,29 @@ test("serializeTableCsv writes header plus one line per table line with blank nu
 		},
 	);
 	assert.equal(quotedCsv.trimEnd().split("\n")[1], '1,,40 41,"Steuern, ""Abgaben""",5,100,,200,300');
+});
+
+test("computeSparklineGeometry emits one point per non-null year with actual/planned flags and splits null gaps", () => {
+	const cols = [
+		{ fiscalYear: 2024, role: "actual" },
+		{ fiscalYear: 2025, role: "previous_plan" },
+		{ fiscalYear: 2026, role: "plan" },
+		{ fiscalYear: 2027, role: "planning" },
+	];
+	const full = computeSparklineGeometry([100, 150, 200, 250], cols);
+	assert.equal(full.points.length, 4);
+	assert.equal(full.points[0].isActual, true);
+	assert.equal(full.points[1].isActual, false);
+	assert.equal(full.points[2].isActual, false);
+	assert.equal(full.points[3].isActual, false);
+	assert.equal(full.paths.length, 1);
+
+	// Gap in the middle splits into two paths and omits the null point.
+	const gapped = computeSparklineGeometry([100, 120, null, 200], cols);
+	assert.equal(gapped.points.length, 3);
+	assert.equal(gapped.paths.length, 1);
+	assert.equal(
+		gapped.points.some((p) => p.fiscalYear === 2026),
+		false,
+	);
 });

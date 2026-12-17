@@ -188,16 +188,16 @@ test("PeriodScript recomputes amounts, changes, bars, sparkline points and missi
 			{ fiscalYear: 2027, role: "planning", heading: "Planung 2027", isActual: false },
 		],
 		rows: [
-			{ key: "0", label: "Schule und Kultur", values: [9_200_000, 9_600_000, 10_000_000, 10_400_000] },
-			{ key: "1", label: "Innere Verwaltung", values: [6_400_000, 6_800_000, 7_000_000, 7_300_000] },
-			{ key: "2", label: "Neuer Bereich", values: [null, null, 500_000, 600_000] },
+			{ key: "0", values: [9_200_000, 9_600_000, 10_000_000, 10_400_000] },
+			{ key: "1", values: [6_400_000, 6_800_000, 7_000_000, 7_300_000] },
+			{ key: "2", values: [null, null, 500_000, 600_000] },
 		],
 		text: {
 			captionTemplate:
 				"Veränderung von {from} bis {to}. Gefüllte Punkte zeigen Ist-Ergebnisse, offene Punkte geplante Werte.",
 			noFigure: "kein Wert für diesen Zeitraum",
 			notReported: "nicht ausgewiesen",
-			sparkTemplate: "Verlauf für {label}: {points}.",
+			sparkTemplate: "Verlauf: {points}.",
 			sparkPointTemplate: "{col} {amount}",
 			sparkMissingTemplate: "{col} {notReported}",
 		},

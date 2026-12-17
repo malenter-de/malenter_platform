@@ -3,6 +3,7 @@
 // /{plan}/aufgabe/, /{plan}/aufgabe/{node}/, /{plan}/amt/, /{plan}/amt/{node}/
 // and their English counterparts under /en/.
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -117,7 +118,10 @@ const explorerFigures =
 	currentNode.figures.length > 0
 		? currentNode.figures
 		: (index.childrenByParent.get(currentNode.id)?.[0]?.figures ?? []);
-const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role)), locale);
+const columnTermNotes = buildTermNotes(
+	["ist-ergebnis", "ansatz", "finanzplanung", ...collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role))],
+	locale,
+);
 ---
 
 <Layout
@@ -303,12 +307,19 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
-				yearsLegend={explorer.yearsLegend}
+				periodLegend={t.explorer.periodLegend}
+				periodFromLabel={t.explorer.periodFrom}
+				periodToLabel={t.explorer.periodTo}
+				periodColumns={explorer.periodColumns}
+				defaultFromIdx={explorer.defaultFromIdx}
+				defaultToIdx={explorer.defaultToIdx}
+				changeCaption={explorer.changeCaption}
 				changeHeadName={t.explorer.changeHeadName}
-				changeHeadPrev={explorer.changeHeadPrev}
-				changeHeadPlan={explorer.changeHeadPlan}
+				changeHeadCourse={t.explorer.changeHeadCourse}
 				changeHeadDelta={t.explorer.changeHeadDelta}
 				changeNone={t.explorer.changeNone}
+				notReportedLabel={t.lensView.notReported}
+				periodDataJson={explorer.periodDataJson}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
@@ -318,6 +329,7 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
 
@@ -418,7 +430,7 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 .fig-strip {
 	margin: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 	gap: 0.9rem;
 }
 
