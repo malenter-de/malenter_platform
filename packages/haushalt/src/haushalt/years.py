@@ -77,9 +77,11 @@ def fiscal_years(
     "commitment"``) and columns without a ``fiscal_year`` are ignored.
 
     When ``accounts`` maps a fiscal year to its released ``AccountsSummary``,
-    ``FiscalYear.accounts`` carries that summary and ``FiscalYear.status`` is
-    ``"actual"`` even if ``best`` is a plan column; otherwise ``accounts`` is
-    ``None``.
+    ``FiscalYear.accounts`` carries that summary, and ``FiscalYear.status`` is
+    upgraded to ``"actual"`` when ``accounts.totals`` carries at least one
+    non-null result figure (so a financial-only accounts release whose result
+    statement was held back does not mislabel a plan as actual); otherwise
+    ``accounts`` is ``None``.
 
     Args:
         plans: Released plans of one area in any order, each with
@@ -151,7 +153,11 @@ def fiscal_years(
             else None
         )
         acc_summary = None if accounts is None else accounts.get(fy)
-        status = "actual" if acc_summary is not None else _STATUS_BY_ROLE[best.role]
+        acc_totals = None if acc_summary is None else acc_summary.get("totals")
+        has_accounts_result = isinstance(acc_totals, Mapping) and any(
+            acc_totals.get(key) is not None for key in ("income", "expenses", "result")
+        )
+        status = "actual" if has_accounts_result else _STATUS_BY_ROLE[best.role]
         result.append(
             {
                 "fiscal_year": fy,
