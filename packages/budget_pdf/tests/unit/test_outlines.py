@@ -105,3 +105,20 @@ def test_alphabet_refuses_unknown_or_ambiguous_shapes() -> None:
     ambiguous = Alphabet(entries=[(bar_low, "X"), (bar_high, "Y")])
     assert ambiguous.lookup(bar) is None
     assert UNKNOWN == "\ufffd"
+
+
+def test_alphabet_refuses_near_tie_even_at_small_distance() -> None:
+    # Two distinct characters kept apart during clustering (~0.026 apart) with a
+    # probe sitting almost midway (~0.013 from each): lookup must refuse instead
+    # of picking the marginally closer character.
+    bar_i = _compute_shape([_box_curve(0.0, 0.0, 0.8, 5.76)], ascender=6.0, baseline=0.0)
+    bar_l = _compute_shape([_box_curve(0.0, 0.0, 0.8, 5.89)], ascender=6.0, baseline=0.0)
+    probe = _compute_shape([_box_curve(0.0, 0.0, 0.8, 5.824)], ascender=6.0, baseline=0.0)
+    alphabet = Alphabet(entries=[(bar_i, "I"), (bar_l, "l")])
+
+    d_i = _shape_distance(probe, bar_i, {})
+    d_l = _shape_distance(probe, bar_l, {})
+    assert d_i < 0.02
+    assert d_l < 0.02
+    assert abs(d_i - d_l) < 0.004
+    assert alphabet.lookup(probe) is None
