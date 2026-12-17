@@ -23,7 +23,7 @@ import psycopg
 
 from budget_pdf.checks import Verdict, check
 from budget_pdf.forms import totals
-from budget_pdf.plans import Item, Reading, Row, Table, Unit, read_tables
+from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
 
@@ -350,7 +350,7 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
     unknown_kind_columns: set[int] = set()
 
     def build_line(
-        entry: Row | Item,
+        entry: Row | Item | SubRow,
         *,
         row_no: int,
         item_no: str | None,
@@ -398,7 +398,28 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
             amounts=tuple(amounts),
         )
 
+    subrows_by_row: dict[int, list[SubRow]] = {}
+    for code in sorted(table.subrows):
+        subrow = table.subrows[code]
+        match = SUBROW.fullmatch(code)
+        parent_no = int(match.group(1)) if match else 0
+        subrows_by_row.setdefault(parent_no, []).append(subrow)
+
+    def append_subrows(parent_no: int, subrows: Sequence[SubRow]) -> None:
+        for subrow in subrows:
+            lines.append(
+                build_line(
+                    subrow,
+                    row_no=parent_no,
+                    item_no=subrow.code,
+                    breakdown=False,
+                    is_total=subrow.code == "35c" or subrow.operator == "=",
+                )
+            )
+
     for row in table.rows.values():
+        for parent_no in sorted(k for k in subrows_by_row if k < row.number):
+            append_subrows(parent_no, subrows_by_row.pop(parent_no))
         lines.append(
             build_line(
                 row,
@@ -418,6 +439,10 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     is_total=False,
                 )
             )
+        if row.number in subrows_by_row:
+            append_subrows(row.number, subrows_by_row.pop(row.number))
+    for parent_no in sorted(subrows_by_row):
+        append_subrows(parent_no, subrows_by_row[parent_no])
     for item in table.extra:
         lines.append(
             build_line(
