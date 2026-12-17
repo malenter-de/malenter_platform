@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
@@ -762,3 +763,16 @@ def test_release_rejects_non_uri_source_address_before_inserting_release(
         release(conn, instance, out_dir=tmp_path, released_by="releaser")
     assert conn.cur.inserted_core_release is False
     assert not (tmp_path / "bevoelkerung").exists()
+
+
+def test_bevoelkerung_package_names_no_municipality_or_other_application() -> None:
+    """No source file under ``packages/bevoelkerung/src/`` names a municipality or other dataset (L3)."""
+    src_dir = Path(__file__).resolve().parents[2] / "src" / "bevoelkerung"
+    py_files = sorted(src_dir.rglob("*.py"))
+    assert py_files
+    forbidden = re.compile(r"\b(malente|haushalt)\b", re.IGNORECASE)
+    for path in py_files:
+        text = path.read_text(encoding="utf-8")
+        assert forbidden.search(text) is None, (
+            f"{path.relative_to(src_dir)} must not name a municipality or another dataset"
+        )

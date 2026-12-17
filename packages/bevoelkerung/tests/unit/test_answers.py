@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -147,6 +148,38 @@ def test_get_population_orders_oldest_first_preserves_nulls_and_rejects_unknown_
     assert err_info.value.allowed == ("990550001001", "990550028028")
 
 
+_RELATION_REF_RE = re.compile(
+    r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)",
+    re.IGNORECASE,
+)
+_QUALIFIED_IDENT_RE = re.compile(r"\b([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b", re.IGNORECASE)
+_ALIAS_RE = re.compile(
+    r"\b(?:FROM|JOIN)\s+[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?\s+(?:AS\s+)?([a-z_][a-z0-9_]*)\b",
+    re.IGNORECASE,
+)
+_STRING_LITERAL_RE = re.compile(r"'(?:''|[^'])*'")
+_SQL_KEYWORDS = frozenset(
+    {
+        "WHERE",
+        "ORDER",
+        "GROUP",
+        "LIMIT",
+        "JOIN",
+        "INNER",
+        "LEFT",
+        "RIGHT",
+        "FULL",
+        "CROSS",
+        "ON",
+        "USING",
+        "UNION",
+        "HAVING",
+        "SET",
+    }
+)
+_ALLOWED_RELATIONS = frozenset({"published.release", "published.bevoelkerung_population"})
+
+
 def test_load_release_reads_only_published_strips_char_padding_and_requires_source() -> None:
     cet = timezone(timedelta(hours=2))
     rel_ts = datetime(2026, 12, 17, 16, 30, tzinfo=cet)
@@ -166,10 +199,29 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
 
         def execute(self, query: str, _params: Any = None) -> _FakeApiRoleCur:
             q = " ".join(query.split())
-            if not q.upper().startswith("SELECT "):
+            q_no_strings = _STRING_LITERAL_RE.sub("''", q)
+            if not q_no_strings.upper().startswith("SELECT "):
                 msg = f"permission denied for non-SELECT statement under malenter_api: {q}"
                 raise psycopg.errors.InsufficientPrivilege(msg)
-            if "FROM published.release" in q:
+
+            relations = {rel.lower() for rel in _RELATION_REF_RE.findall(q_no_strings)}
+            if not relations or not relations.issubset(_ALLOWED_RELATIONS):
+                msg = (
+                    f"permission denied for relation outside published schema: {sorted(relations)}"
+                )
+                raise psycopg.errors.InsufficientPrivilege(msg)
+
+            aliases = {
+                alias.lower()
+                for alias in _ALIAS_RE.findall(q_no_strings)
+                if alias.upper() not in _SQL_KEYWORDS
+            }
+            for qualifier, _name in _QUALIFIED_IDENT_RE.findall(q_no_strings):
+                if qualifier.lower() not in (aliases | {"published"}):
+                    msg = f"permission denied for schema/qualifier {qualifier!r} under malenter_api"
+                    raise psycopg.errors.InsufficientPrivilege(msg)
+
+            if relations == {"published.release"}:
                 self._one = (
                     1,
                     "bevoelkerung",
@@ -180,7 +232,7 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
                     "Musterstadt",
                     None,
                 )
-            elif "FROM published.bevoelkerung_population" in q:
+            elif relations == {"published.bevoelkerung_population"}:
                 self._all = [
                     (
                         "990550028028  ",
@@ -195,7 +247,7 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
                     )
                 ]
             else:
-                msg = f"permission denied for relation outside published schema: {q}"
+                msg = f"unexpected multi-table query under fake malenter_api cursor: {q}"
                 raise psycopg.errors.InsufficientPrivilege(msg)
             return self
 
@@ -211,6 +263,17 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
 
         def cursor(self) -> _FakeApiRoleCur:
             return self.cur
+
+    # Self-check: the fake cursor refuses joins or schema-qualified access outside published.*.
+    probe_cur = _FakeApiRoleCur()
+    for forbidden_sql in (
+        "SELECT * FROM published.release JOIN core.source ON true",
+        "SELECT * FROM core.source",
+        "SELECT core.source.title FROM published.release",
+        "DELETE FROM published.release",
+    ):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            probe_cur.execute(forbidden_sql)
 
     conn: Any = _FakeConn()
     with pytest.raises(MissingSourceMetadataError, match=r"published"):
