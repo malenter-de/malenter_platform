@@ -611,11 +611,31 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     END
     $$
     """,
-    # Revoke default PUBLIC privileges on the four schemas
+    # Revoke default PUBLIC privileges on the four schemas, any other non-system schemas
+    # (public, topology, tiger, ...), and TEMPORARY on the database so malenter_api has
+    # no inherited rights outside published.
     "REVOKE ALL ON SCHEMA core, haushalt, intake, published FROM PUBLIC",
     "REVOKE ALL ON ALL TABLES IN SCHEMA core, haushalt, intake, published FROM PUBLIC",
     "REVOKE ALL ON ALL SEQUENCES IN SCHEMA core, haushalt, intake, published FROM PUBLIC",
-    # malenter_loader: reads core; writes core.source, core.document, haushalt, intake; no right in published
+    """
+    DO $$
+    DECLARE
+        schema_name text;
+    BEGIN
+        FOR schema_name IN
+            SELECT nspname
+            FROM pg_namespace
+            WHERE nspname NOT IN ('pg_catalog', 'information_schema')
+              AND left(nspname, 3) <> 'pg_'
+        LOOP
+            EXECUTE 'REVOKE ALL ON SCHEMA ' || quote_ident(schema_name) || ' FROM PUBLIC';
+        END LOOP;
+        EXECUTE 'REVOKE TEMPORARY ON DATABASE ' || quote_ident(current_database()) || ' FROM PUBLIC';
+    END
+    $$
+    """,
+    # malenter_loader: reads core (and public for PostGIS); writes core.source, core.document, haushalt, intake; no right in published
+    "GRANT USAGE ON SCHEMA public TO malenter_loader",
     "GRANT USAGE ON SCHEMA core TO malenter_loader",
     "GRANT SELECT ON ALL TABLES IN SCHEMA core TO malenter_loader",
     "GRANT INSERT, UPDATE, DELETE ON TABLE core.source, core.document TO malenter_loader",
@@ -626,7 +646,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "GRANT USAGE ON SCHEMA intake TO malenter_loader",
     "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA intake TO malenter_loader",
     "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA intake TO malenter_loader",
-    # malenter_release: reads core and haushalt; writes core.release and published
+    # malenter_release: reads core, haushalt (and public for PostGIS); writes core.release and published
+    "GRANT USAGE ON SCHEMA public TO malenter_release",
     "GRANT USAGE ON SCHEMA core TO malenter_release",
     "GRANT SELECT ON ALL TABLES IN SCHEMA core TO malenter_release",
     "GRANT INSERT, UPDATE, DELETE ON TABLE core.release TO malenter_release",
