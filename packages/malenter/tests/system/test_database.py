@@ -38,6 +38,7 @@ ALL_TABLE_PRIVILEGES = (
     "TRIGGER",
 )
 ALL_SEQUENCE_PRIVILEGES = ("USAGE", "SELECT", "UPDATE")
+ALL_SCHEMA_PRIVILEGES = ("USAGE", "CREATE")
 
 
 class _RollbackSavepoint(Exception):
@@ -673,35 +674,54 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
 @pytest.mark.timeout(30)
 def test_role_privileges_match_contract_for_every_relation_and_future_tables(
     database_url: str,
+    role_privilege_contract: Any,
 ) -> None:
-    """Requirement 5 + default privileges: check every relation in ``pg_class`` and future tables."""
+    """Requirement 5 + L1 + default privileges: pin every right of all three roles table by table."""
     db.upgrade(database_url, "head")
 
-    def expected_privs(role: str, schema: str, name: str) -> set[str]:
+    def expected_future_table_privs(role: str, schema: str) -> set[str]:
         write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if role == "malenter_loader":
             if schema in {"haushalt", "intake"}:
                 return write
-            if schema == "core":
-                if name in {"source", "document"}:
-                    return write
-                if name == "area":
-                    return {"SELECT", "INSERT"}
-                return {"SELECT"}
-            return set()
+            return {"SELECT"} if schema == "core" else set()
         if role == "malenter_release":
             if schema == "published":
                 return write
-            if schema == "core":
-                return write if name == "release" else {"SELECT"}
-            if schema == "haushalt":
-                return {"SELECT"}
-            return set()
+            return {"SELECT"} if schema in {"core", "haushalt"} else set()
         if role == "malenter_api":
             return {"SELECT"} if schema == "published" else set()
         return set()
 
     with psycopg.connect(database_url) as conn:
+        # 1. Pin schema privileges (USAGE, CREATE) across every non-system schema.
+        non_system_schemas = conn.execute(
+            """
+            SELECT oid, nspname::text
+            FROM pg_namespace
+            WHERE nspname NOT IN ('pg_catalog', 'information_schema')
+              AND left(nspname, 3) <> 'pg_'
+            ORDER BY nspname
+            """
+        ).fetchall()
+        actual_schema_names = {name for _, name in non_system_schemas}
+        assert set(role_privilege_contract.schemas).issubset(actual_schema_names)
+        for oid, schema_name in non_system_schemas:
+            schema_contract = role_privilege_contract.schemas.get(schema_name, {})
+            for role in role_privilege_contract.roles:
+                want = schema_contract.get(role, frozenset())
+                for priv in ALL_SCHEMA_PRIVILEGES:
+                    row = conn.execute(
+                        "SELECT has_schema_privilege(%s, %s::oid, %s)",
+                        (role, oid, priv),
+                    ).fetchone()
+                    assert row is not None
+                    assert row[0] is (priv in want), (
+                        f"{role} {priv} on schema {schema_name}: "
+                        f"expected {priv in want}, got {row[0]}"
+                    )
+
+        # 2. Pin every table and view in the four platform schemas against the explicit matrix.
         relations = conn.execute(
             """
             SELECT c.oid, n.nspname::text, c.relname::text
@@ -712,19 +732,55 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             """,
             (list(PLATFORM_SCHEMAS),),
         ).fetchall()
-        assert relations
+        actual_relations = {f"{schema}.{name}": oid for oid, schema, name in relations}
+        assert set(actual_relations) == set(role_privilege_contract.relations), (
+            "Relation set drifted from pinned privilege contract: "
+            f"{set(actual_relations) ^ set(role_privilege_contract.relations)}"
+        )
 
-        for oid, schema, name in relations:
-            for role in PLATFORM_ROLES:
-                want = expected_privs(role, schema, name)
-                for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+        for fqname, oid in sorted(actual_relations.items()):
+            rel_contract = role_privilege_contract.relations[fqname]
+            for role in role_privilege_contract.roles:
+                want = rel_contract[role]
+                for priv in ALL_TABLE_PRIVILEGES:
                     row = conn.execute(
                         "SELECT has_table_privilege(%s, %s::oid, %s)",
                         (role, oid, priv),
                     ).fetchone()
                     assert row is not None
                     assert row[0] is (priv in want), (
-                        f"{role} {priv} on {schema}.{name}: expected {priv in want}, got {row[0]}"
+                        f"{role} {priv} on {fqname}: expected {priv in want}, got {row[0]}"
+                    )
+
+        # 3. Pin every sequence in the four platform schemas against the explicit matrix.
+        sequences = conn.execute(
+            """
+            SELECT c.oid, n.nspname::text, c.relname::text
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ANY(%s) AND c.relkind = 'S'
+            ORDER BY n.nspname, c.relname
+            """,
+            (list(PLATFORM_SCHEMAS),),
+        ).fetchall()
+        actual_sequences = {f"{schema}.{name}": oid for oid, schema, name in sequences}
+        assert set(actual_sequences) == set(role_privilege_contract.sequences), (
+            "Sequence set drifted from pinned privilege contract: "
+            f"{set(actual_sequences) ^ set(role_privilege_contract.sequences)}"
+        )
+
+        for fqname, oid in sorted(actual_sequences.items()):
+            seq_contract = role_privilege_contract.sequences[fqname]
+            for role in role_privilege_contract.roles:
+                want = seq_contract[role]
+                for priv in ALL_SEQUENCE_PRIVILEGES:
+                    row = conn.execute(
+                        "SELECT has_sequence_privilege(%s, %s::oid, %s)",
+                        (role, oid, priv),
+                    ).fetchone()
+                    assert row is not None
+                    assert row[0] is (priv in want), (
+                        f"{role} {priv} on sequence {fqname}: expected {priv in want}, got {row[0]}"
                     )
 
         # Verify malenter_owner exists as NOLOGIN and owns the four schemas and all relations.
@@ -786,7 +842,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             )
             for role in PLATFORM_ROLES:
                 for schema, name in probe_tables:
-                    want = expected_privs(role, schema, name)
+                    want = expected_future_table_privs(role, schema)
                     for priv in ALL_TABLE_PRIVILEGES:
                         row = conn.execute(
                             "SELECT has_table_privilege(%s, %s, %s)",

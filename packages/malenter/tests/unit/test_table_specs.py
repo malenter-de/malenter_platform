@@ -366,3 +366,184 @@ def test_owner_role_carries_default_privileges_and_schema_ownership(
         table = spec["table"]
         assert f"ALTER TABLE {table} OWNER TO malenter_owner;" in upgrade_sql
     assert "ALTER VIEW haushalt.current_load OWNER TO malenter_owner;" in upgrade_sql
+
+
+def _split_sql_statements(sql_text: str) -> list[str]:
+    """Split offline migration SQL into top-level statements, keeping ``$$`` blocks intact."""
+    statements: list[str] = []
+    current: list[str] = []
+    in_dollar = False
+    in_single = False
+    i = 0
+    length = len(sql_text)
+    while i < length:
+        ch = sql_text[i]
+        if not in_single and sql_text[i : i + 2] == "$$":
+            in_dollar = not in_dollar
+            current.append("$$")
+            i += 2
+            continue
+        if not in_dollar and ch == "'":
+            current.append(ch)
+            if in_single and i + 1 < length and sql_text[i + 1] == "'":
+                current.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+            i += 1
+            continue
+        if not in_dollar and not in_single and ch == ";":
+            stmt = "".join(current).strip()
+            if stmt:
+                statements.append(stmt)
+            current = []
+            i += 1
+            continue
+        current.append(ch)
+        i += 1
+    tail = "".join(current).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
+def _evaluate_migration_privileges(
+    upgrade_sql: str,
+    roles: tuple[str, ...],
+) -> tuple[
+    dict[str, dict[str, frozenset[str]]],
+    dict[str, dict[str, frozenset[str]]],
+    dict[str, dict[str, frozenset[str]]],
+]:
+    """Replay offline upgrade DDL and compute per-table, per-sequence and per-schema grants."""
+    role_set = set(roles)
+    relations: dict[str, dict[str, set[str]]] = {}
+    sequences: dict[str, dict[str, set[str]]] = {}
+    schemas: dict[str, dict[str, set[str]]] = {
+        "public": {r: set() for r in roles},
+    }
+
+    create_schema_re = re.compile(r"^CREATE\s+SCHEMA\s+([a-z_][a-z0-9_]*)$", re.IGNORECASE)
+    create_table_re = re.compile(
+        r"^CREATE\s+TABLE\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\((.*)\)$",
+        re.IGNORECASE | re.DOTALL,
+    )
+    serial_col_re = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s+serial\b", re.IGNORECASE | re.MULTILINE)
+    create_view_re = re.compile(
+        r"^CREATE\s+VIEW\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+AS\b",
+        re.IGNORECASE,
+    )
+    acl_re = re.compile(
+        r"^(GRANT|REVOKE)\s+([A-Z,\s]+?)\s+ON\s+"
+        r"(SCHEMA|TABLE|SEQUENCE|ALL\s+TABLES\s+IN\s+SCHEMA|ALL\s+SEQUENCES\s+IN\s+SCHEMA)\s+"
+        r"(.+?)\s+(?:TO|FROM)\s+(.+)$",
+        re.IGNORECASE,
+    )
+
+    for raw_stmt in _split_sql_statements(upgrade_sql):
+        lines = [line for line in raw_stmt.splitlines() if not line.lstrip().startswith("--")]
+        stmt = "\n".join(lines).strip()
+        if not stmt:
+            continue
+
+        if match := create_schema_re.match(stmt):
+            schemas.setdefault(match.group(1), {r: set() for r in roles})
+            continue
+
+        if match := create_table_re.match(stmt):
+            schema_name, table_name, body = match.groups()
+            fqname = f"{schema_name}.{table_name}"
+            relations[fqname] = {r: set() for r in roles}
+            for col_match in serial_col_re.finditer(body):
+                seq_fqname = f"{schema_name}.{table_name}_{col_match.group(1)}_seq"
+                sequences[seq_fqname] = {r: set() for r in roles}
+            continue
+
+        if match := create_view_re.match(stmt):
+            fqname = f"{match.group(1)}.{match.group(2)}"
+            relations[fqname] = {r: set() for r in roles}
+            continue
+
+        upper = stmt.upper()
+        targets_platform_role = any(role in stmt for role in roles)
+        if upper.startswith("ALTER DEFAULT PRIVILEGES"):
+            continue
+        if upper.startswith("DO "):
+            assert not (targets_platform_role and "GRANT " in upper), (
+                f"Dynamic GRANT inside DO block targeting platform role: {stmt}"
+            )
+            continue
+        if not (upper.startswith("GRANT ") or upper.startswith("REVOKE ")):
+            continue
+
+        acl_match = acl_re.match(" ".join(stmt.split()))
+        if acl_match is None:
+            assert not targets_platform_role, (
+                f"Unrecognised privilege statement targeting platform role: {stmt}"
+            )
+            continue
+
+        action, priv_text, target_kind, targets_text, grantees_text = acl_match.groups()
+        grantees = [g.strip() for g in grantees_text.split(",") if g.strip() in role_set]
+        if not grantees:
+            continue
+
+        privs = {p.strip().upper() for p in priv_text.split(",") if p.strip()}
+        kind = " ".join(target_kind.upper().split())
+        targets = [t.strip() for t in targets_text.split(",") if t.strip()]
+
+        if kind == "SCHEMA":
+            buckets = [schemas.setdefault(t, {r: set() for r in roles}) for t in targets]
+        elif kind == "TABLE":
+            buckets = [relations[t] for t in targets]
+        elif kind == "SEQUENCE":
+            buckets = [sequences[t] for t in targets]
+        elif kind == "ALL TABLES IN SCHEMA":
+            buckets = [
+                priv_map for fq, priv_map in relations.items() if fq.split(".")[0] in targets
+            ]
+        elif kind == "ALL SEQUENCES IN SCHEMA":
+            buckets = [
+                priv_map for fq, priv_map in sequences.items() if fq.split(".")[0] in targets
+            ]
+        else:
+            raise AssertionError(f"Unhandled privilege target kind {kind!r}: {stmt}")
+
+        for bucket in buckets:
+            for grantee in grantees:
+                if action.upper() == "GRANT":
+                    bucket[grantee].update(privs)
+                else:
+                    bucket[grantee].difference_update(privs)
+
+    return (
+        {fq: {r: frozenset(p) for r, p in m.items()} for fq, m in relations.items()},
+        {fq: {r: frozenset(p) for r, p in m.items()} for fq, m in sequences.items()},
+        {s: {r: frozenset(p) for r, p in m.items()} for s, m in schemas.items()},
+    )
+
+
+@pytest.mark.unit
+def test_migration_history_matches_pinned_table_by_table_role_privilege_contract(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Offline DDL replay pins every right of all three roles table by table."""
+    declared_tables = {spec["table"] for _, spec in _load_specs(spec_tables_dir)}
+    assert declared_tables.issubset(role_privilege_contract.relations), (
+        f"Declared tables missing from privilege contract: "
+        f"{sorted(declared_tables - set(role_privilege_contract.relations))}"
+    )
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    actual_relations, actual_sequences, actual_schemas = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+
+    assert actual_relations == role_privilege_contract.relations
+    assert actual_sequences == role_privilege_contract.sequences
+    assert actual_schemas == role_privilege_contract.schemas
