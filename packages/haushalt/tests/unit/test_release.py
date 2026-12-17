@@ -2287,3 +2287,361 @@ def test_write_release_files_finds_spec_tables_from_other_working_directory(
     release_dir = _write_sample_release(tmp_path / "out", sample_release)
     assert (release_dir / "amounts.parquet").is_file()
     assert (release_dir / "datapackage.json").is_file()
+
+
+def test_compute_accounts_checks_verifies_previous_year_cents_and_plan_diffs() -> None:
+    """Previous-year check runs to the exact cent; plan comparison reports whole-EUR diffs."""
+    from haushalt.release import compute_accounts_checks
+
+    sha_2023 = "1" * 64
+    sha_2024 = "2" * 64
+    sha_2025 = "3" * 64
+    sha_plan_2025 = "4" * 64
+    sha_plan_2026 = "5" * 64
+
+    accounts_by_year = {
+        2023: (
+            sha_2023,
+            {ColumnKey("result", 2023): ResultTotals(income=1000, expenses=900, result=100)},
+            {
+                ColumnKey("result", 2023): ResultTotals(
+                    income=100_040, expenses=90_010, result=10_030
+                )
+            },
+        ),
+        2024: (
+            sha_2024,
+            {
+                ColumnKey("result", 2023): ResultTotals(income=1000, expenses=900, result=100),
+                ColumnKey("result", 2024): ResultTotals(income=1200, expenses=1300, result=-100),
+            },
+            {
+                # Exact cent match with 2023 accounts!
+                ColumnKey("result", 2023): ResultTotals(
+                    income=100_040, expenses=90_010, result=10_030
+                ),
+                ColumnKey("result", 2024): ResultTotals(
+                    income=120_000, expenses=130_000, result=-10_000
+                ),
+            },
+        ),
+        2025: (
+            sha_2025,
+            {
+                ColumnKey("result", 2024): ResultTotals(income=1200, expenses=1300, result=-100),
+                ColumnKey("result", 2025): ResultTotals(income=1500, expenses=1400, result=100),
+            },
+            {
+                # 1-cent mismatch on result_diff against 2024 accounts (non-blocking).
+                ColumnKey("result", 2024): ResultTotals(
+                    income=120_000, expenses=130_000, result=-10_001
+                ),
+                ColumnKey("result", 2025): ResultTotals(
+                    income=150_000, expenses=140_000, result=10_000
+                ),
+            },
+        ),
+    }
+
+    plans = (
+        PlanReleaseSummary(
+            plan_year=2025,
+            load_id=1,
+            document_sha256=sha_plan_2025,
+            released=True,
+            units=1,
+            tables_released=2,
+            held_back_tables=(),
+            structure_mismatches=(),
+            totals={
+                ColumnKey("result", 2023): ResultTotals(income=1005, expenses=902, result=103),
+                ColumnKey("plan", 2025): ResultTotals(income=1500, expenses=1500, result=0),
+            },
+            plan_year_totals=ResultTotals(income=1500, expenses=1500, result=0),
+        ),
+        PlanReleaseSummary(
+            plan_year=2026,
+            load_id=2,
+            document_sha256=sha_plan_2026,
+            released=True,
+            units=1,
+            tables_released=2,
+            held_back_tables=(),
+            structure_mismatches=(),
+            totals={
+                ColumnKey("result", 2024): ResultTotals(income=1190, expenses=1310, result=-120),
+                ColumnKey("plan", 2026): ResultTotals(income=1600, expenses=1500, result=100),
+            },
+            plan_year_totals=ResultTotals(income=1600, expenses=1500, result=100),
+        ),
+    )
+
+    checks = compute_accounts_checks(accounts_by_year, plans)
+
+    assert len(checks.previous_year) == 2
+    chk_2024, chk_2025 = checks.previous_year
+    assert (chk_2024.fiscal_year, chk_2024.prior_year, chk_2024.prior_sha256, chk_2024.matches) == (
+        2024,
+        2023,
+        sha_2023,
+        True,
+    )
+    assert (
+        chk_2024.income_diff_cents,
+        chk_2024.expenses_diff_cents,
+        chk_2024.result_diff_cents,
+    ) == (
+        0,
+        0,
+        0,
+    )
+    assert (chk_2025.fiscal_year, chk_2025.prior_year, chk_2025.matches) == (2025, 2024, False)
+    assert chk_2025.result_diff_cents == -1
+
+    assert len(checks.plan_comparisons) == 2
+    cmp_2023 = next(c for c in checks.plan_comparisons if c.fiscal_year == 2023)
+    assert (
+        cmp_2023.plan_year,
+        cmp_2023.plan_sha256,
+        cmp_2023.income_diff_eur,
+        cmp_2023.expenses_diff_eur,
+        cmp_2023.result_diff_eur,
+    ) == (2025, sha_plan_2025, 5, 2, 3)
+
+    cmp_2024 = next(c for c in checks.plan_comparisons if c.fiscal_year == 2024)
+    assert (
+        cmp_2024.plan_year,
+        cmp_2024.plan_sha256,
+        cmp_2024.income_diff_eur,
+        cmp_2024.expenses_diff_eur,
+        cmp_2024.result_diff_eur,
+    ) == (2026, sha_plan_2026, -10, 10, -20)
+
+
+def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
+    musterstadt_dir: Path,
+) -> None:
+    """Annual accounts release alongside plans for the same year, hold back failing tables, and persist checks."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 17, 13, 0, tzinfo=UTC)
+    sha_acc_2023 = "a" * 64
+    sha_acc_2024 = "b" * 64
+    sha_plan_2025 = "c" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+            self.check_rows: list[tuple[Any, ...]] = []
+            self.held_back_rows: list[tuple[Any, ...]] = []
+            self.doc_rows: list[tuple[Any, ...]] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif q.startswith("INSERT INTO published.haushalt_document"):
+                self.doc_rows.append(tuple(params))
+            elif "FROM haushalt.current_load" in q:
+                # Verify query distinguishes documents by (plan_year, kind).
+                assert "DISTINCT ON (cl.plan_year, d.kind)" in q
+                self._all = [
+                    (
+                        1,
+                        10,
+                        1,
+                        2023,
+                        "annual_accounts",
+                        "Jahresabschluss 2023",
+                        "https://example.invalid/ja-2023.pdf",
+                        sha_acc_2023,
+                        92,
+                        fetched,
+                    ),
+                    (
+                        2,
+                        11,
+                        1,
+                        2024,
+                        "annual_accounts",
+                        "Jahresabschluss 2024",
+                        "https://example.invalid/ja-2024.pdf",
+                        sha_acc_2024,
+                        95,
+                        fetched,
+                    ),
+                    (
+                        3,
+                        12,
+                        1,
+                        2025,
+                        "budget_plan",
+                        "Haushaltsplan 2025",
+                        "https://example.invalid/plan-2025.pdf",
+                        sha_plan_2025,
+                        120,
+                        fetched,
+                    ),
+                ]
+            elif "FROM haushalt.unit" in q:
+                load_id = params[0]
+                if load_id in (1, 2):
+                    self._all = [
+                        (
+                            load_id * 10,
+                            "jahresabschluss",
+                            "Jahresabschluss",
+                            None,
+                            None,
+                            "Jahresabschluss",
+                            None,
+                        )
+                    ]
+                else:
+                    self._all = [
+                        (30, "gesamtbudget", "Gesamtbudget", None, None, "Gesamthaushalt", None),
+                        (31, "produktbudget-100", "Produktbudget", "100", "1.1.1", "Amt", 30),
+                    ]
+            elif "FROM haushalt.plan_table" in q:
+                load_id = params[0]
+                if load_id == 1:
+                    self._all = [
+                        (101, 10, "result", 1, "exact", None),
+                        (102, 10, "financial", 1, "exact", None),
+                    ]
+                elif load_id == 2:
+                    self._all = [
+                        (201, 20, "result", 1, "exact", None),
+                        # Hold back failing financial table on 2024 accounts.
+                        (202, 20, "financial", 1, "failed", "row 36 off"),
+                    ]
+                else:
+                    self._all = [
+                        (301, 30, "result", 1, "exact", None),
+                        (302, 31, "result", 1, "exact", None),
+                    ]
+            elif "FROM haushalt.line" in q and "a.amount_cents" in q:
+                table_ids = set(params[0])
+                out: list[Any] = []
+                if 101 in table_ids:
+                    out.extend(
+                        [
+                            (101, 10, "result", 2023, 1000, 100_020),
+                            (101, 17, "result", 2023, 900, 90_010),
+                            (101, 22, "result", 2023, 100, 10_010),
+                        ]
+                    )
+                if 201 in table_ids:
+                    out.extend(
+                        [
+                            (201, 10, "result", 2023, 1000, 100_020),
+                            (201, 17, "result", 2023, 900, 90_010),
+                            (201, 22, "result", 2023, 100, 10_010),
+                            (201, 10, "result", 2024, 1200, 120_000),
+                            (201, 17, "result", 2024, 1100, 110_000),
+                            (201, 22, "result", 2024, 100, 10_000),
+                        ]
+                    )
+                self._all = out
+            elif "FROM haushalt.line" in q:
+                self._all = [
+                    (301, 10, "result", 2023, 1004),
+                    (301, 18, "result", 2023, 901),
+                    (301, 26, "result", 2023, 103),
+                    (301, 10, "plan", 2025, 1300),
+                    (301, 18, "plan", 2025, 1250),
+                    (301, 26, "plan", 2025, 50),
+                    (302, 10, "result", 2023, 1004),
+                    (302, 18, "result", 2023, 901),
+                    (302, 26, "result", 2023, 103),
+                    (302, 10, "plan", 2025, 1300),
+                    (302, 18, "plan", 2025, 1250),
+                    (302, 26, "plan", 2025, 50),
+                ]
+            elif "FROM core.release" in q:
+                self._all = []
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "published.haushalt_accounts_check" in query:
+                self.check_rows.extend(tuple(p) for p in params)
+            elif "published.haushalt_held_back" in query:
+                self.held_back_rows.extend(tuple(p) for p in params)
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.cur = _FakeCursor()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return self.cur
+
+    conn: Any = _FakeConn()
+    res = release_mod.release(
+        conn,
+        instance,
+        released_by="tester",
+        released_at=released,
+        corrections=(),
+    )
+
+    assert res.released is True
+    assert len(res.plans) == 3
+    assert len(conn.cur.doc_rows) == 3
+    assert len(conn.cur.held_back_rows) == 1
+    assert conn.cur.held_back_rows[0][1:4] == (sha_acc_2024, "jahresabschluss", "Jahresabschluss")
+    # Persisted checks: 1 previous_year (2024 vs 2023 in cents) + 1 plan_comparison (2023 vs plan 2025 in eur).
+    assert len(conn.cur.check_rows) == 2
+    by_kind = {row[2]: row for row in conn.cur.check_rows}
+    assert by_kind["previous_year"] == (
+        1,
+        2024,
+        "previous_year",
+        2023,
+        sha_acc_2023,
+        0,
+        0,
+        0,
+        "cents",
+    )
+    assert by_kind["plan_comparison"] == (
+        1,
+        2023,
+        "plan_comparison",
+        2025,
+        sha_plan_2025,
+        4,
+        1,
+        3,
+        "eur",
+    )
+
+    summary = release_mod.format_release_summary(res)
+    assert "accounts 2023 [released]" in summary
+    assert "accounts 2024 [released]" in summary
+    assert "previous-year" in summary
+    assert "plan 2025" in summary
