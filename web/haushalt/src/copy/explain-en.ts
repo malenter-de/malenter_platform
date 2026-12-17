@@ -5,14 +5,15 @@ import type { ExplainCopy } from "./explain-de.ts";
 
 export const explainMethodEn = {
 	heading: "What is behind this figure? – computed by arithmetic",
-	body: "The explanations on each budget page are computed purely by arithmetic from the rows of the result plan. They list the main expense kinds, how own income covers them, and how they changed against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
+	body: "The explanations on the start page and on every area and unit page are computed purely by arithmetic from the rows of the result plan. They list every non-zero expense kind, show how own income covers spending, and state the change against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
 };
 
 export const explainEn: ExplainCopy = {
 	heading: "What is behind this figure?",
 	footnoteText:
-		"These statements are computed from the rows of the result plan; they describe the figures without judging them.",
+		"These statements are computed from the rows of the result plan. They describe the figures without judging them.",
 	footnoteLink: "Read the method",
+	percentBelowMin: "under 0.1%",
 	kinds: {
 		"1": "Taxes",
 		"2": "Grants and allocations (funds from state, federal and district level)",
@@ -43,26 +44,38 @@ export const explainEn: ExplainCopy = {
 	},
 	coverage: {
 		heading: "What pays for it?",
-		rootSurplus:
-			"Across the whole {planYear} budget, planned income ({income}) covers planned expenses ({expenses}) in full, leaving a surplus of {surplus}.",
-		rootDeficit:
-			"Across the whole {planYear} budget, planned income ({income}) falls short of planned expenses ({expenses}), leaving a deficit of {deficit}.",
-		rootBalanced:
-			"Across the whole {planYear} budget, planned income ({income}) and planned expenses ({expenses}) are exactly balanced.",
-		deficit:
-			"Own income of {income} covers {share} of the expenses; {generalFunds} comes from general municipal funds (taxes and general grants).",
-		deficitNoIncome:
-			"This area has no own income; {generalFunds} comes in full from general municipal funds (taxes and general grants).",
-		surplus:
-			"This area brings in more ({income}) than it costs ({expenses}), contributing {surplus} to the rest of the budget.",
-		balanced:
-			"Own income of {income} covers planned expenses ({expenses}) in full; no general municipal funds are needed.",
-		empty: "Neither own income nor expenses are planned here for {planYear}.",
+		rootOrdinarySurplus: "In the {planYear} budget, planned income ({income}) exceeds planned expenses ({expenses}).",
+		rootOrdinaryDeficit: "In the {planYear} budget, planned income ({income}) is below planned expenses ({expenses}).",
+		rootOrdinaryBalanced: "In the {planYear} budget, planned income ({income}) equals planned expenses ({expenses}).",
+		rootResultSurplus: "This leaves a planned surplus of {surplus}.",
+		rootResultDeficit: "This leaves a planned deficit of {deficit}.",
+		rootResultBalanced: "The whole budget is balanced.",
+		rootResultSurplusAdjusted:
+			"After interest and internal charges ({nonOrdinary}), this leaves a surplus of {surplus}.",
+		rootResultDeficitAdjusted:
+			"After interest and internal charges ({nonOrdinary}), this leaves a deficit of {deficit}.",
+		rootResultBalancedAdjusted: "After interest and internal charges ({nonOrdinary}), the budget is balanced.",
+		unitEmpty: "Neither own income nor expenses are planned here for {planYear}.",
+		unitOrdinarySurplus: "Own income ({income}) exceeds operating expenses ({expenses}).",
+		unitOrdinaryBalanced: "Own income ({income}) covers operating expenses ({expenses}) in full.",
+		unitOrdinaryDeficit: "Own income ({income}) covers {share} of operating expenses ({expenses}).",
+		unitOrdinaryNoIncome: "This area has no own income towards expenses ({expenses}).",
+		unitOrdinaryNegativeIncome: "Own income is negative ({income}) against expenses of {expenses}.",
+		unitResultSurplus: "This area brings in more than it costs, contributing {surplus} to the budget.",
+		unitResultDeficit: "General municipal funds (taxes and general grants) cover the remaining {generalFunds}.",
+		unitResultBalanced: "No general municipal funds are needed.",
+		unitResultSurplusAdjusted:
+			"With interest and internal charges ({nonOrdinary}), this area brings in more than it costs ({surplus}).",
+		unitResultDeficitAdjusted:
+			"After interest and internal charges ({nonOrdinary}), {generalFunds} comes from general municipal funds.",
+		unitResultBalancedAdjusted: "With interest and internal charges ({nonOrdinary}), this area is balanced.",
+		financialLabel: "Interest (financial result)",
+		internalLabel: "Internal charges between units (net)",
 		generalFundsLabel: "General municipal funds (taxes and general grants)",
 	},
 	change: {
 		heading: "What changed compared with the year before?",
-		unavailable: "The budget plan gives no figure for the year before here, so no change can be computed.",
+		unavailable: "The budget plan gives no figure for the year before here. No change can be computed.",
 		upWithPercent: "Compared with {prevYear}, planned {planYear} expenses rise by {absAmount} ({signedPercent}).",
 		upWithoutPercent: "Compared with {prevYear}, planned {planYear} expenses rise by {absAmount}.",
 		downWithPercent: "Compared with {prevYear}, planned {planYear} expenses fall by {absAmount} ({signedPercent}).",
@@ -91,7 +104,7 @@ export const explainEn: ExplainCopy = {
 			},
 			ordinary_expenses: {
 				label: "Operating spending (ordinary expenses)",
-				note: "What day-to-day operations cost; this amount is subtracted.",
+				note: "What day-to-day operations cost. This amount is subtracted.",
 			},
 			ordinary_balance: {
 				label: "Operating balance (ordinary balance)",
@@ -99,12 +112,12 @@ export const explainEn: ExplainCopy = {
 			},
 			financial_result: {
 				label: "Interest (financial result)",
-				noteZero: "Interest received minus interest paid; no interest is planned here.",
+				noteZero: "Interest received minus interest paid. No interest is planned here.",
 				noteDetail: "Interest received ({received}) minus interest paid ({paid}).",
 			},
 			internal_charges: {
 				label: "Internal charges between units",
-				noteZero: "Charges between municipal units (received minus charged); €0 here.",
+				noteZero: "Charges between municipal units (received minus charged). Here the figure is €0.",
 				noteDetail: "Charges between municipal units: {received} received minus {charged} charged.",
 			},
 			result: {

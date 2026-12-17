@@ -115,7 +115,8 @@ test("composition sorts largest first, omits zeros with count, and keeps negativ
 	const exp = explainNode(node);
 	assert.ok(exp);
 	assert.equal(exp.composition.totalExpenses, 1_000_000);
-	assert.equal(exp.composition.omittedZeroCount, 2);
+	assert.equal(exp.composition.omittedZeroCount, 1);
+	assert.equal(exp.composition.omittedUnprintedCount, 1);
 	assert.deepEqual(
 		exp.composition.items.map((item) => [item.row, item.amount]),
 		[
@@ -613,6 +614,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				en: "/en/",
 				pictureMarker: "data-level-explorer",
 				hasOtherKinds: true,
+				expectChildMoverLinks: 3,
 			},
 			{
 				nodeId: "group-2-1",
@@ -620,6 +622,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				en: "/en/2026/task/group-2-1/",
 				pictureMarker: "data-level-explorer",
 				expectNewChild: "Kulturförderung",
+				expectChildMoverLinks: 3,
 			},
 			{
 				nodeId: "unit-produktbudget-11201",
@@ -628,6 +631,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				pictureMarker: "data-level-explorer",
 				expectEndedChild: "Wahlen und Statistik",
 				expectFlat: true,
+				expectChildMoverLinks: 1,
 			},
 			{
 				nodeId: "unit-produktbudget-11101",
@@ -688,12 +692,14 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				assert.ok(picIdx >= 0 && expIdx > picIdx, `${label}: Explain must sit below picture`);
 				assert.ok(lastTermsIdx > expIdx, `${label}: Explain must sit above glossary notes`);
 
-				// Language-specific section heading & footnote.
+				// Language-specific section heading, part headings & footnote.
 				const t = locale === "de" ? de.explain : en.explain;
 				assert.ok(html.includes(t.heading), `${label}: missing localized heading "${t.heading}"`);
+				assert.ok(html.includes(t.coverage.heading), `${label}: missing coverage heading "${t.coverage.heading}"`);
+				assert.ok(html.includes(t.change.heading), `${label}: missing change heading "${t.change.heading}"`);
 				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
 
-				// Part 1: Composition amounts sum to node expenses, shares sum to 100% within rounding.
+				// Part 1: Composition amounts sum to node expenses, rounded shares sum to exact 100.0%.
 				const compMatch = html.match(/<ol\b[^>]*data-explain-composition[^>]*>([\s\S]*?)<\/ol>/i);
 				assert.ok(compMatch, `${label}: missing composition list`);
 				const compExactAmounts = [
@@ -706,7 +712,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					parseSharePercent(m[1]),
 				);
 				const shareSum = compShares.reduce((a, b) => a + b, 0);
-				assert.ok(Math.abs(shareSum - 100) <= 0.5, `${label}: composition shares must sum to 100% (got ${shareSum})`);
+				assert.ok(Math.abs(shareSum - 100) < 0.05, `${label}: composition shares must sum to 100.0% (got ${shareSum})`);
 				if (spec.expectNegativeKind) {
 					assert.ok(
 						compExactAmounts.some((v) => v < 0),
@@ -717,11 +723,23 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					assert.match(html, /data-explain-zero-note/, `${label}: expected omitted-zero sentence`);
 				}
 
-				// Part 2: Surplus unit wording.
+				// Part 2: Coverage list reconciles to expenses for non-root deficit/balanced nodes; surplus unit wording.
+				if (node.kind !== "root" && planFig.result <= 0) {
+					const covListMatch = html.match(/<ul\b[^>]*data-explain-coverage[^>]*>([\s\S]*?)<\/ul>/i);
+					assert.ok(covListMatch, `${label}: missing coverage list`);
+					const covAmts = [
+						...covListMatch[1].matchAll(/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+					].map((m) => parseExactEuro(m[1]));
+					assert.equal(
+						covAmts.reduce((a, b) => a + b, 0),
+						planFig.expenses,
+						`${label}: coverage list entries must sum to expenses`,
+					);
+				}
 				if (spec.expectSurplusUnit) {
 					const covMatch = html.match(/<p\b[^>]*data-explain-coverage-summary[^>]*>([\s\S]*?)<\/p>/i);
 					assert.ok(covMatch);
-					const phrase = locale === "de" ? "mehr ein, als er kostet" : "brings in more";
+					const phrase = locale === "de" ? "mehr ein, als er kostet" : "brings in more than it costs";
 					assert.ok(covMatch[1].includes(phrase), `${label}: surplus unit must say "${phrase}"`);
 				}
 
@@ -765,9 +783,20 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 						assert.equal(expectedDelta, 0, `${label}: kind movers may only be omitted when no kind changed`);
 					}
 
+					if (spec.expectChildMoverLinks) {
+						const childMoversMatch = html.match(/<ul\b[^>]*data-explain-child-movers[^>]*>([\s\S]*?)<\/ul>/i);
+						assert.ok(childMoversMatch, `${label}: missing child movers list (L1)`);
+						const links = [...childMoversMatch[1].matchAll(/<a\b[^>]*href="(\/[^"]+)"[^>]*>/gi)];
+						assert.equal(
+							links.length,
+							spec.expectChildMoverLinks,
+							`${label}: expected ${spec.expectChildMoverLinks} child mover links (L1)`,
+						);
+					}
 					if (spec.expectNewChild) {
 						const shiftsMatch = html.match(/<ul\b[^>]*data-explain-child-shifts[^>]*>([\s\S]*?)<\/ul>/i);
 						assert.ok(shiftsMatch, `${label}: missing child shifts list`);
+						assert.match(shiftsMatch[1], /<a\b[^>]*href="\/[^"]+"[^>]*>/i, `${label}: new child must be a link (L1)`);
 						assert.ok(shiftsMatch[1].includes(spec.expectNewChild), `${label}: missing new child name`);
 						const newWord = locale === "de" ? "neu eingeplant" : "newly planned";
 						assert.ok(shiftsMatch[1].includes(newWord), `${label}: new child must be labelled "${newWord}"`);
@@ -775,6 +804,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					if (spec.expectEndedChild) {
 						const shiftsMatch = html.match(/<ul\b[^>]*data-explain-child-shifts[^>]*>([\s\S]*?)<\/ul>/i);
 						assert.ok(shiftsMatch, `${label}: missing child shifts list`);
+						assert.match(shiftsMatch[1], /<a\b[^>]*href="\/[^"]+"[^>]*>/i, `${label}: ended child must be a link (L1)`);
 						assert.ok(shiftsMatch[1].includes(spec.expectEndedChild), `${label}: missing ended child name`);
 						const endedWord = locale === "de" ? "nicht mehr eingeplant" : "no longer planned";
 						assert.ok(shiftsMatch[1].includes(endedWord), `${label}: ended child must be labelled "${endedWord}"`);

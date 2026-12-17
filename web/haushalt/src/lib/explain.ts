@@ -1,12 +1,12 @@
 // Pure arithmetic explanation engine for a budget node and its direct children.
 // Answers four questions from Node.kinds and Node.figures alone:
-// 1. Composition: what the plan-year expenses are made of, by kind.
-// 2. Coverage: how own income and general funds pay for the expenses.
+// 1. Composition: what the plan-year expenses are made of, by kind (rounded shares sum to 100.0%).
+// 2. Coverage: how ordinary income, interest/internal charges and general funds relate to expenses and result.
 // 3. Change: how plan-year expenses moved against previous_plan, by kind and by child.
 // 4. Bridge: from ordinary income and expenses via financial result and internal charges to the result.
 //
 // No text, no formatting, no catalogue, no filesystem or network access:
-// numbers, signs, and structural keys only.
+// numbers, signs, rounding decisions, and structural keys only.
 
 import type { KindFigures, Node, ResultFigures } from "./api/index.ts";
 
@@ -28,20 +28,33 @@ export const KIND_MOVERS_COVERAGE_DEN = 5;
 /** Maximum number of continuing children listed as largest movers. */
 export const MAX_CHILD_MOVERS = 3;
 
+/** Tenths-of-a-percent scale (1 unit = 0.1%, 1,000 units = 100.0%). */
+export const PERCENT_TENTHS_SCALE = 1_000;
+
+export type PercentDisplay = { kind: "exact"; fraction: number } | { kind: "below_min"; minFraction: number };
+
 export interface CompositionItem {
 	row: number;
 	printedLabel: string;
 	amount: number;
-	/** Signed fraction of totalExpenses (sums to 1 when totalExpenses !== 0); null when totalExpenses === 0. */
+	/** Exact signed fraction of totalExpenses; null when totalExpenses === 0. */
 	share: number | null;
+	/** Largest-remainder rounded 0.1% share summing to 1.0 (100.0%); null when totalExpenses === 0. */
+	shareRounded: number | null;
 }
 
 export interface Composition {
 	planYear: number;
 	totalExpenses: number;
 	items: CompositionItem[];
+	/** Count of expense kinds explicitly printed as 0 EUR in the plan year. */
 	omittedZeroCount: number;
+	/** Count of expense kinds whose plan-year amount is null (not printed in that column). */
+	omittedUnprintedCount: number;
 }
+
+export type BalanceStatus = "surplus" | "deficit" | "balanced";
+export type OrdinaryCoverageStatus = BalanceStatus | "empty";
 
 export type CoverageStatus =
 	| "root_surplus"
@@ -60,12 +73,31 @@ export interface CoverageItem {
 	shareOfExpenses: number | null;
 }
 
+export type CoverageEntryKind = "income" | "financial" | "internal" | "general_funds";
+
+export interface CoverageEntry {
+	kind: CoverageEntryKind;
+	row: number | null;
+	printedLabel: string | null;
+	/** Signed euro contribution; for non-root nodes with result <= 0, entries sum to expenses. */
+	amount: number;
+}
+
 export interface Coverage {
 	isRoot: boolean;
 	status: CoverageStatus;
+	/** Relation of ordinary income (row 10) to ordinary expenses (row 18) alone. */
+	ordinaryStatus: OrdinaryCoverageStatus;
+	/** Sign of the overall result (row 26), including financial result and internal charges. */
+	resultStatus: BalanceStatus;
 	planYear: number;
 	income: number;
 	expenses: number;
+	ordinaryBalance: number;
+	financialResult: number;
+	internalResult: number;
+	/** financialResult + internalResult (the blocks between ordinary balance and result). */
+	nonOrdinaryResult: number;
 	result: number;
 	/** Positive amount remaining to be covered from general municipal funds (-result when non-root and result < 0). */
 	generalFundsNeeded: number;
@@ -73,9 +105,13 @@ export interface Coverage {
 	surplusAmount: number;
 	/** Positive deficit amount (-result when result < 0, else 0). */
 	deficitAmount: number;
-	/** Ordinary income divided by ordinary expenses when expenses > 0; null otherwise. */
+	/** Ordinary income divided by ordinary expenses only when 0 < income < expenses; null otherwise. */
 	coverageShare: number | null;
+	/** Rounded 0.1% display decision for coverageShare; never rounds a non-zero share down to 0.0%. */
+	coverageShareDisplay: PercentDisplay | null;
 	incomeItems: CoverageItem[];
+	/** Reconciled coverage entries (income kinds, non-zero financial/internal blocks, and general funds). */
+	entries: CoverageEntry[];
 }
 
 export type ChangeDirection = "up" | "down" | "flat";
@@ -117,6 +153,8 @@ export interface AvailableChange {
 	delta: number;
 	/** Signed fractional change (delta / previousExpenses) when previousExpenses > 0; null otherwise. */
 	percentChange: number | null;
+	/** Rounded 0.1% display decision; non-zero changes smaller than 0.05% report below_min instead of 0.0%. */
+	percentDisplay: PercentDisplay | null;
 	direction: ChangeDirection;
 	kindMovers: KindChangeItem[];
 	otherKinds: OtherKindsChange | null;
@@ -209,32 +247,86 @@ function sumKindsBySign(kinds: readonly KindFigures[], feeds: number, sign: 1 | 
 	return total;
 }
 
-/** Build Part 1: plan-year ordinary expense composition by kind, largest first, omitting zeros. */
+/**
+ * Round a ratio to 0.1% (one tenth of a percent), refusing to round a non-zero
+ * numerator down to 0.0% by returning `below_min` instead.
+ */
+export function roundPercentDisplay(numerator: number, denominator: number): PercentDisplay | null {
+	if (denominator <= 0) return null;
+	if (numerator === 0) return { kind: "exact", fraction: 0 };
+	const fraction = numerator / denominator;
+	const roundedTenths = Math.round(fraction * PERCENT_TENTHS_SCALE);
+	if (roundedTenths === 0) {
+		return { kind: "below_min", minFraction: 1 / PERCENT_TENTHS_SCALE };
+	}
+	return { kind: "exact", fraction: roundedTenths / PERCENT_TENTHS_SCALE };
+}
+
+/**
+ * Round exact item shares to 0.1% using largest-remainder (Hamilton) apportionment
+ * so that the rounded percentages sum to exactly 100.0% (1,000 tenths).
+ */
+export function roundCompositionShares(items: readonly { row: number; amount: number }[], total: number): number[] {
+	if (total === 0 || items.length === 0) return [];
+	const exactTenths = items.map((item) => (item.amount / total) * PERCENT_TENTHS_SCALE);
+	const floors = exactTenths.map((value) => Math.floor(value));
+	const remainders = exactTenths.map((value, idx) => value - floors[idx]);
+	const floorSum = floors.reduce((sum, value) => sum + value, 0);
+	const deficit = Math.round(PERCENT_TENTHS_SCALE - floorSum);
+
+	const order = items.map((_, idx) => idx);
+	order.sort(
+		(a, b) =>
+			remainders[b] - remainders[a] ||
+			Math.abs(items[b].amount) - Math.abs(items[a].amount) ||
+			items[a].row - items[b].row,
+	);
+
+	const tenths = [...floors];
+	if (deficit > 0) {
+		for (let i = 0; i < deficit && i < order.length; i++) {
+			tenths[order[i]] += 1;
+		}
+	} else if (deficit < 0) {
+		for (let i = 0; i < -deficit && i < order.length; i++) {
+			tenths[order[order.length - 1 - i]] -= 1;
+		}
+	}
+	return tenths.map((t) => t / PERCENT_TENTHS_SCALE);
+}
+
+/** Build Part 1: plan-year ordinary expense composition by kind, largest first, omitting zeros and unprinted rows. */
 export function computeComposition(kinds: readonly KindFigures[], planIndex: number, planYear: number): Composition {
-	const nonZero: CompositionItem[] = [];
+	const nonZero: { row: number; printedLabel: string; amount: number }[] = [];
 	let omittedZeroCount = 0;
+	let omittedUnprintedCount = 0;
 
 	for (const kind of kinds) {
 		if (kind.feeds !== FEEDS_ORDINARY_EXPENSES) continue;
-		const amount = kindAmountAt(kind, planIndex) ?? 0;
-		if (amount === 0) {
+		const raw = kindAmountAt(kind, planIndex);
+		if (raw === null) {
+			omittedUnprintedCount += 1;
+			continue;
+		}
+		if (raw === 0) {
 			omittedZeroCount += 1;
 			continue;
 		}
 		nonZero.push({
 			row: kind.row,
 			printedLabel: kind.label,
-			amount,
-			share: null,
+			amount: raw,
 		});
 	}
 
 	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
-	const items = nonZero.map((item) => ({
+	const roundedShares = totalExpenses !== 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
+	const items: CompositionItem[] = nonZero.map((item, idx) => ({
 		...item,
 		share: totalExpenses !== 0 ? item.amount / totalExpenses : null,
+		shareRounded: totalExpenses !== 0 ? (roundedShares[idx] ?? null) : null,
 	}));
 
 	return {
@@ -242,6 +334,7 @@ export function computeComposition(kinds: readonly KindFigures[], planIndex: num
 		totalExpenses,
 		items,
 		omittedZeroCount,
+		omittedUnprintedCount,
 	};
 }
 
@@ -294,7 +387,7 @@ export function computeBridge(
 	};
 }
 
-/** Build Part 2: how own income and general municipal funds cover the plan-year expenses. */
+/** Build Part 2: how own income, interest/internal charges and general funds cover the plan-year expenses. */
 export function computeCoverage(
 	node: Node,
 	kinds: readonly KindFigures[],
@@ -304,6 +397,10 @@ export function computeCoverage(
 	const isRoot = node.kind === "root";
 	const income = bridge.ordinaryIncome;
 	const expenses = bridge.ordinaryExpenses;
+	const ordinaryBalance = bridge.ordinaryBalance;
+	const financialResult = bridge.financialResult;
+	const internalResult = bridge.internalResult;
+	const nonOrdinaryResult = financialResult + internalResult;
 	const result = bridge.result;
 
 	const rawIncomeItems: CoverageItem[] = [];
@@ -321,12 +418,22 @@ export function computeCoverage(
 	}
 	rawIncomeItems.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
+	const isEmpty = !isRoot && expenses === 0 && income === 0 && result === 0 && nonOrdinaryResult === 0;
+	const ordinaryStatus: OrdinaryCoverageStatus = isEmpty
+		? "empty"
+		: ordinaryBalance > 0
+			? "surplus"
+			: ordinaryBalance < 0
+				? "deficit"
+				: "balanced";
+	const resultStatus: BalanceStatus = result > 0 ? "surplus" : result < 0 ? "deficit" : "balanced";
+
 	let status: CoverageStatus;
 	if (isRoot) {
 		status = result > 0 ? "root_surplus" : result < 0 ? "root_deficit" : "root_balanced";
-	} else if (expenses === 0 && income === 0 && result === 0) {
+	} else if (isEmpty) {
 		status = "empty";
-	} else if (result > 0 || (income > expenses && result >= 0)) {
+	} else if (result > 0) {
 		status = "surplus";
 	} else if (result === 0) {
 		status = "balanced";
@@ -334,18 +441,47 @@ export function computeCoverage(
 		status = "deficit";
 	}
 
+	const generalFundsNeeded = !isRoot && result < 0 ? -result : 0;
+	const coverageShare = expenses > 0 && income > 0 && income < expenses ? income / expenses : null;
+	const coverageShareDisplay =
+		expenses > 0 && income > 0 && income < expenses ? roundPercentDisplay(income, expenses) : null;
+
+	const entries: CoverageEntry[] = rawIncomeItems.map((item) => ({
+		kind: "income",
+		row: item.row,
+		printedLabel: item.printedLabel,
+		amount: item.amount,
+	}));
+	if (financialResult !== 0) {
+		entries.push({ kind: "financial", row: null, printedLabel: null, amount: financialResult });
+	}
+	if (internalResult !== 0) {
+		entries.push({ kind: "internal", row: null, printedLabel: null, amount: internalResult });
+	}
+	if (generalFundsNeeded > 0) {
+		entries.push({ kind: "general_funds", row: null, printedLabel: null, amount: generalFundsNeeded });
+	}
+
 	return {
 		isRoot,
 		status,
+		ordinaryStatus,
+		resultStatus,
 		planYear: bridge.planYear,
 		income,
 		expenses,
+		ordinaryBalance,
+		financialResult,
+		internalResult,
+		nonOrdinaryResult,
 		result,
-		generalFundsNeeded: !isRoot && result < 0 ? -result : 0,
+		generalFundsNeeded,
 		surplusAmount: Math.max(result, 0),
 		deficitAmount: result < 0 ? -result : 0,
-		coverageShare: expenses > 0 ? income / expenses : null,
+		coverageShare,
+		coverageShareDisplay,
 		incomeItems: rawIncomeItems,
+		entries,
 	};
 }
 
@@ -386,6 +522,7 @@ export function computeChange(
 	const planExpenses = planFigure.expenses;
 	const delta = planExpenses - previousExpenses;
 	const percentChange = previousExpenses > 0 ? delta / previousExpenses : null;
+	const percentDisplay = roundPercentDisplay(delta, previousExpenses);
 	const direction = classifyChangeDirection(delta, percentChange);
 
 	// Kind contributions to ordinary expenses (feeds === 18).
@@ -493,6 +630,7 @@ export function computeChange(
 		planExpenses,
 		delta,
 		percentChange,
+		percentDisplay,
 		direction,
 		kindMovers,
 		otherKinds,

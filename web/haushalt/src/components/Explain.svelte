@@ -115,6 +115,22 @@ const {
 }: ExplainProps = $props();
 </script>
 
+{#snippet amountSpan(amt: ExplainAmount)}
+	<span class="amt tnum" title={amt.exact}
+		><span aria-hidden="true">{amt.short}</span><span class="sr-only">{amt.exact}</span></span
+	>
+{/snippet}
+
+{#snippet inlineSegments(segments: readonly InlineSegment[])}
+	{#each segments as seg, idx (idx)}
+		{#if seg.kind === "text"}
+			{seg.value}
+		{:else}
+			{@render amountSpan(seg)}
+		{/if}
+	{/each}
+{/snippet}
+
 <section class="explain" aria-labelledby={headingId} data-explain>
 	<h2 id={headingId} class="display-md">{heading}</h2>
 
@@ -122,18 +138,7 @@ const {
 		<div class="explain-part arbo-surface" data-explain-part="composition">
 			<h3 class="explain-part-heading">{composition.heading}</h3>
 			{#if composition.introSegments}
-				<p class="explain-sentence">
-					{#each composition.introSegments as seg, idx (idx)}
-						{#if seg.kind === "text"}
-							{seg.value}
-						{:else}
-							<span class="amt tnum" title={seg.exact}>
-								<span aria-hidden="true">{seg.short}</span>
-								<span class="sr-only">{seg.exact}</span>
-							</span>
-						{/if}
-					{/each}
-				</p>
+				<p class="explain-sentence">{@render inlineSegments(composition.introSegments)}</p>
 			{/if}
 			{#if composition.emptyNote}
 				<p class="explain-sentence">{composition.emptyNote}</p>
@@ -146,14 +151,11 @@ const {
 								<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
 								{#if item.printedLabel}
 									{" "}
-									<span class="kind-printed"> (<span lang={item.printedLabelLang}>{item.printedLabel}</span>) </span>
+									<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
 								{/if}
 							</span>
 							<span class="explain-row-val tnum">
-								<span class="amt" title={item.amount.exact}>
-									<span aria-hidden="true">{item.amount.short}</span>
-									<span class="sr-only">{item.amount.exact}</span>
-								</span>
+								{@render amountSpan(item.amount)}
 								{#if item.shareLabel}
 									<span class="explain-share">{item.shareLabel}</span>
 								{/if}
@@ -169,18 +171,7 @@ const {
 
 		<div class="explain-part arbo-surface" data-explain-part="coverage">
 			<h3 class="explain-part-heading">{coverage.heading}</h3>
-			<p class="explain-sentence" data-explain-coverage-summary>
-				{#each coverage.summarySegments as seg, idx (idx)}
-					{#if seg.kind === "text"}
-						{seg.value}
-					{:else}
-						<span class="amt tnum" title={seg.exact}>
-							<span aria-hidden="true">{seg.short}</span>
-							<span class="sr-only">{seg.exact}</span>
-						</span>
-					{/if}
-				{/each}
-			</p>
+			<p class="explain-sentence" data-explain-coverage-summary>{@render inlineSegments(coverage.summarySegments)}</p>
 			{#if coverage.items.length > 0}
 				<ul class="explain-list" data-explain-coverage>
 					{#each coverage.items as item, idx (idx)}
@@ -189,15 +180,10 @@ const {
 								<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
 								{#if item.printedLabel}
 									{" "}
-									<span class="kind-printed"> (<span lang={item.printedLabelLang}>{item.printedLabel}</span>) </span>
+									<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
 								{/if}
 							</span>
-							<span class="explain-row-val tnum">
-								<span class="amt" title={item.amount.exact}>
-									<span aria-hidden="true">{item.amount.short}</span>
-									<span class="sr-only">{item.amount.exact}</span>
-								</span>
-							</span>
+							<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
 						</li>
 					{/each}
 				</ul>
@@ -209,18 +195,7 @@ const {
 			{#if !change.available && change.unavailableNote}
 				<p class="explain-sentence" data-explain-change-unavailable>{change.unavailableNote}</p>
 			{:else}
-				<p class="explain-sentence" data-explain-change-summary>
-					{#each change.summarySegments as seg, idx (idx)}
-						{#if seg.kind === "text"}
-							{seg.value}
-						{:else}
-							<span class="amt tnum" title={seg.exact}>
-								<span aria-hidden="true">{seg.short}</span>
-								<span class="sr-only">{seg.exact}</span>
-							</span>
-						{/if}
-					{/each}
-				</p>
+				<p class="explain-sentence" data-explain-change-summary>{@render inlineSegments(change.summarySegments)}</p>
 
 				{#if change.kindMovers.length > 0}
 					<div class="explain-subblock">
@@ -232,17 +207,10 @@ const {
 										<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
 										{#if item.printedLabel}
 											{" "}
-											<span class="kind-printed">
-												(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)
-											</span>
+											<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
 										{/if}
 									</span>
-									<span class="explain-row-val tnum">
-										<span class="amt" title={item.amount.exact}>
-											<span aria-hidden="true">{item.amount.short}</span>
-											<span class="sr-only">{item.amount.exact}</span>
-										</span>
-									</span>
+									<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
 								</li>
 							{/each}
 						</ul>
@@ -262,12 +230,7 @@ const {
 											<span class="kind-name" lang={child.labelLang}>{child.label}</span>
 										{/if}
 									</span>
-									<span class="explain-row-val tnum">
-										<span class="amt" title={child.amount.exact}>
-											<span aria-hidden="true">{child.amount.short}</span>
-											<span class="sr-only">{child.amount.exact}</span>
-										</span>
-									</span>
+									<span class="explain-row-val tnum">{@render amountSpan(child.amount)}</span>
 								</li>
 							{/each}
 						</ul>
@@ -287,18 +250,7 @@ const {
 											<span class="kind-name" lang={shift.labelLang}>{shift.label}</span>
 										{/if}
 									</span>
-									<span class="explain-shift-detail">
-										{#each shift.detailSegments as seg, sIdx (sIdx)}
-											{#if seg.kind === "text"}
-												{seg.value}
-											{:else}
-												<span class="amt tnum" title={seg.exact}>
-													<span aria-hidden="true">{seg.short}</span>
-													<span class="sr-only">{seg.exact}</span>
-												</span>
-											{/if}
-										{/each}
-									</span>
+									<span class="explain-shift-detail">{@render inlineSegments(shift.detailSegments)}</span>
 								</li>
 							{/each}
 						</ul>
@@ -330,25 +282,9 @@ const {
 										<span class="sr-only">{bridge.totalSrPrefix}: </span>
 									{/if}
 									<span class="bridge-label">{row.label}</span>
-									<span class="bridge-note">
-										{#each row.noteSegments as seg, nIdx (nIdx)}
-											{#if seg.kind === "text"}
-												{seg.value}
-											{:else}
-												<span class="amt tnum" title={seg.exact}>
-													<span aria-hidden="true">{seg.short}</span>
-													<span class="sr-only">{seg.exact}</span>
-												</span>
-											{/if}
-										{/each}
-									</span>
+									<span class="bridge-note">{@render inlineSegments(row.noteSegments)}</span>
 								</th>
-								<td class="col-num cell-num">
-									<span class="amt" title={row.amount.exact}>
-										<span aria-hidden="true">{row.amount.short}</span>
-										<span class="sr-only">{row.amount.exact}</span>
-									</span>
-								</td>
+								<td class="col-num cell-num">{@render amountSpan(row.amount)}</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -358,8 +294,7 @@ const {
 	</div>
 
 	<p class="explain-footnote" data-explain-footnote>
-		{footnoteText}{" "}
-		<a class="explain-inline-link" href={methodHref}>{footnoteLink}</a>.
+		{footnoteText} <a class="explain-inline-link" href={methodHref}>{footnoteLink}</a>.
 	</p>
 </section>
 

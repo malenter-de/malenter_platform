@@ -18,7 +18,7 @@ import type { Locale } from "../i18n/locales.ts";
 import { routes } from "../i18n/routes.ts";
 import type { LensId, Node } from "./api/index.ts";
 import { getChildTargetHref, type LensIndex } from "./budget.ts";
-import { explainNode } from "./explain.ts";
+import { explainNode, type PercentDisplay } from "./explain.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -53,8 +53,13 @@ function formatPercent(fraction: number, locale: Locale): string {
 	return typographicMinus(formatShare(fraction, locale));
 }
 
-function formatSignedPercent(fraction: number, locale: Locale): string {
-	return typographicMinus(formatSignedShareChange(fraction, locale));
+function formatPercentDisplay(display: PercentDisplay, locale: Locale, signed: boolean): string {
+	if (display.kind === "below_min") {
+		return copy[locale].explain.percentBelowMin;
+	}
+	return signed
+		? typographicMinus(formatSignedShareChange(display.fraction, locale))
+		: formatPercent(display.fraction, locale);
 }
 
 function renderSegments(template: string, slots: Record<string, string | number | ExplainAmount>): InlineSegment[] {
@@ -124,7 +129,7 @@ export function prepareExplainProps(
 	const dataLang = locale === "de" ? undefined : "de";
 	const childById = new Map(children.map((child) => [child.id, child]));
 
-	// Part 1: Composition of ordinary expenses.
+	// Part 1: Composition of ordinary expenses (using largest-remainder rounded shares).
 	const shownExpenseRows = new Set<number>();
 	const compositionItems: ExplainCompositionItem[] = data.composition.items.map((item) => {
 		shownExpenseRows.add(item.row);
@@ -132,7 +137,7 @@ export function prepareExplainProps(
 		return {
 			...names,
 			amount: unsignedAmount(item.amount, locale),
-			shareLabel: item.share !== null ? formatPercent(item.share, locale) : undefined,
+			shareLabel: item.shareRounded !== null ? formatPercent(item.shareRounded, locale) : undefined,
 		};
 	});
 
@@ -143,75 +148,116 @@ export function prepareExplainProps(
 				? t.composition.zeroOmittedOne
 				: fill(t.composition.zeroOmittedMany, { count: data.composition.omittedZeroCount });
 
-	// Part 2: Coverage (what pays for it).
+	// Part 2: Coverage (what pays for it) — ordinary income vs expenses first, then overall result.
+	const cov = data.coverage;
+	const incomeAmt = unsignedAmount(cov.income, locale);
+	const expensesAmt = unsignedAmount(cov.expenses, locale);
+	const nonOrdAmt = signedAmount(cov.nonOrdinaryResult, locale);
+	const adjusted = cov.nonOrdinaryResult !== 0;
+
 	let coverageSummarySegments: InlineSegment[];
-	switch (data.coverage.status) {
-		case "root_surplus":
-			coverageSummarySegments = renderSegments(t.coverage.rootSurplus, {
-				planYear,
-				income: unsignedAmount(data.coverage.income, locale),
-				expenses: unsignedAmount(data.coverage.expenses, locale),
-				surplus: unsignedAmount(data.coverage.surplusAmount, locale),
+	if (cov.isRoot) {
+		const ordinaryTpl =
+			cov.ordinaryStatus === "surplus"
+				? t.coverage.rootOrdinarySurplus
+				: cov.ordinaryStatus === "deficit"
+					? t.coverage.rootOrdinaryDeficit
+					: t.coverage.rootOrdinaryBalanced;
+		const ordinarySegs = renderSegments(ordinaryTpl, {
+			planYear,
+			income: incomeAmt,
+			expenses: expensesAmt,
+		});
+
+		let resultTpl: string;
+		if (cov.resultStatus === "surplus") {
+			resultTpl = adjusted ? t.coverage.rootResultSurplusAdjusted : t.coverage.rootResultSurplus;
+		} else if (cov.resultStatus === "deficit") {
+			resultTpl = adjusted ? t.coverage.rootResultDeficitAdjusted : t.coverage.rootResultDeficit;
+		} else {
+			resultTpl = adjusted ? t.coverage.rootResultBalancedAdjusted : t.coverage.rootResultBalanced;
+		}
+		const resultSegs = renderSegments(resultTpl, {
+			nonOrdinary: nonOrdAmt,
+			surplus: unsignedAmount(cov.surplusAmount, locale),
+			deficit: unsignedAmount(cov.deficitAmount, locale),
+		});
+		coverageSummarySegments = [...ordinarySegs, { kind: "text", value: " " }, ...resultSegs];
+	} else if (cov.ordinaryStatus === "empty") {
+		coverageSummarySegments = renderSegments(t.coverage.unitEmpty, { planYear });
+	} else {
+		let ordinarySegs: InlineSegment[];
+		if (cov.ordinaryStatus === "surplus") {
+			ordinarySegs = renderSegments(t.coverage.unitOrdinarySurplus, {
+				income: incomeAmt,
+				expenses: expensesAmt,
 			});
-			break;
-		case "root_deficit":
-			coverageSummarySegments = renderSegments(t.coverage.rootDeficit, {
-				planYear,
-				income: unsignedAmount(data.coverage.income, locale),
-				expenses: unsignedAmount(data.coverage.expenses, locale),
-				deficit: unsignedAmount(data.coverage.deficitAmount, locale),
+		} else if (cov.ordinaryStatus === "balanced") {
+			ordinarySegs = renderSegments(t.coverage.unitOrdinaryBalanced, {
+				income: incomeAmt,
+				expenses: expensesAmt,
 			});
-			break;
-		case "root_balanced":
-			coverageSummarySegments = renderSegments(t.coverage.rootBalanced, {
-				planYear,
-				income: unsignedAmount(data.coverage.income, locale),
-				expenses: unsignedAmount(data.coverage.expenses, locale),
+		} else if (cov.income === 0) {
+			ordinarySegs = renderSegments(t.coverage.unitOrdinaryNoIncome, {
+				expenses: expensesAmt,
 			});
-			break;
-		case "surplus":
-			coverageSummarySegments = renderSegments(t.coverage.surplus, {
-				income: unsignedAmount(data.coverage.income, locale),
-				expenses: unsignedAmount(data.coverage.expenses, locale),
-				surplus: unsignedAmount(data.coverage.surplusAmount, locale),
+		} else if (cov.income < 0 || cov.coverageShareDisplay === null) {
+			ordinarySegs = renderSegments(t.coverage.unitOrdinaryNegativeIncome, {
+				income: incomeAmt,
+				expenses: expensesAmt,
 			});
-			break;
-		case "balanced":
-			coverageSummarySegments = renderSegments(t.coverage.balanced, {
-				income: unsignedAmount(data.coverage.income, locale),
-				expenses: unsignedAmount(data.coverage.expenses, locale),
+		} else {
+			ordinarySegs = renderSegments(t.coverage.unitOrdinaryDeficit, {
+				income: incomeAmt,
+				share: formatPercentDisplay(cov.coverageShareDisplay, locale, false),
+				expenses: expensesAmt,
 			});
-			break;
-		case "empty":
-			coverageSummarySegments = renderSegments(t.coverage.empty, { planYear });
-			break;
-		case "deficit":
-			if (data.coverage.income <= 0 || data.coverage.coverageShare === null) {
-				coverageSummarySegments = renderSegments(t.coverage.deficitNoIncome, {
-					generalFunds: unsignedAmount(data.coverage.generalFundsNeeded, locale),
-				});
-			} else {
-				coverageSummarySegments = renderSegments(t.coverage.deficit, {
-					income: unsignedAmount(data.coverage.income, locale),
-					share: formatPercent(data.coverage.coverageShare, locale),
-					generalFunds: unsignedAmount(data.coverage.generalFundsNeeded, locale),
-				});
-			}
-			break;
+		}
+
+		let resultTpl: string;
+		if (cov.resultStatus === "surplus") {
+			resultTpl = adjusted ? t.coverage.unitResultSurplusAdjusted : t.coverage.unitResultSurplus;
+		} else if (cov.resultStatus === "deficit") {
+			resultTpl = adjusted ? t.coverage.unitResultDeficitAdjusted : t.coverage.unitResultDeficit;
+		} else {
+			resultTpl = adjusted ? t.coverage.unitResultBalancedAdjusted : t.coverage.unitResultBalanced;
+		}
+		const resultSegs = renderSegments(resultTpl, {
+			nonOrdinary: nonOrdAmt,
+			surplus: unsignedAmount(cov.surplusAmount, locale),
+			generalFunds: unsignedAmount(cov.generalFundsNeeded, locale),
+		});
+		coverageSummarySegments = [...ordinarySegs, { kind: "text", value: " " }, ...resultSegs];
 	}
 
-	const coverageItems: ExplainCoverageItem[] = data.coverage.incomeItems.map((item) => ({
-		...resolveKindDisplay(item.row, item.printedLabel, locale, true),
-		amount: unsignedAmount(item.amount, locale),
-		isGeneralFunds: false,
-	}));
-	if (data.coverage.status === "deficit" && data.coverage.generalFundsNeeded > 0) {
-		coverageItems.push({
+	const coverageItems: ExplainCoverageItem[] = cov.entries.map((entry) => {
+		if (entry.kind === "income" && entry.row !== null && entry.printedLabel !== null) {
+			return {
+				...resolveKindDisplay(entry.row, entry.printedLabel, locale, true),
+				amount: unsignedAmount(entry.amount, locale),
+				isGeneralFunds: false,
+			};
+		}
+		if (entry.kind === "financial") {
+			return {
+				everydayName: t.coverage.financialLabel,
+				amount: signedAmount(entry.amount, locale),
+				isGeneralFunds: false,
+			};
+		}
+		if (entry.kind === "internal") {
+			return {
+				everydayName: t.coverage.internalLabel,
+				amount: signedAmount(entry.amount, locale),
+				isGeneralFunds: false,
+			};
+		}
+		return {
 			everydayName: t.coverage.generalFundsLabel,
-			amount: unsignedAmount(data.coverage.generalFundsNeeded, locale),
+			amount: unsignedAmount(entry.amount, locale),
 			isGeneralFunds: true,
-		});
-	}
+		};
+	});
 
 	// Part 3: Change against previous_plan.
 	let changeSection: ExplainProps["change"];
@@ -230,8 +276,8 @@ export function prepareExplainProps(
 		};
 	} else {
 		const chg = data.change;
-		const hasPct = chg.percentChange !== null;
-		const pctText = chg.percentChange !== null ? formatSignedPercent(chg.percentChange, locale) : "";
+		const hasPct = chg.percentDisplay !== null;
+		const pctText = chg.percentDisplay !== null ? formatPercentDisplay(chg.percentDisplay, locale, true) : "";
 		const absAmt = unsignedAmount(Math.abs(chg.delta), locale);
 		const sgnAmt = signedAmount(chg.delta, locale);
 
