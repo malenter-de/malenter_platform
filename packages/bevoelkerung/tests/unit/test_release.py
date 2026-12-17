@@ -1093,3 +1093,8 @@ def test_release_rejects_blank_source_title(
         release(conn, instance, out_dir=tmp_path, released_by="releaser")
     assert conn.cur.inserted_core_release is False
     assert not (tmp_path / "bevoelkerung").exists()
+
+
+def test_source_info_has_no_unused_manifest_from_dict_parser() -> None:
+    """``SourceInfo.from_dict`` was only for manifest parsing and is removed (L3)."""
+    assert not hasattr(SourceInfo, "from_dict")
