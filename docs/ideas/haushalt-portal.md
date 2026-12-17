@@ -119,22 +119,29 @@ first screen is simple, and nothing is hidden behind it.
     version in easy language is a later step.
 14. **A header that says where you are, a footer that holds the rest**
     (2026-12-17): the header tells a reader on every page where they are
-    (portal, municipality, budget year, planned or actual) and holds
-    what is needed from every page — back to the year's overview,
-    another year, language and theme, the figures as data, and what they
-    rest on. Its main navigation carries three entries in order: Start
-    (Home), Data, Method. There is no separate Explore entry (the start
-    page is the entry point, with the lens switch at its ring) and no
-    top-level Glossary entry (terms are explained and linked where they
-    stand). On narrow screens (at most 48 rem) the header shows no
-    navigation row — only the brand row (brand, the other language,
-    theme switch) and a wrapping year bar — and every page the header
-    links stands in the footer as well. One footer navigation, directly
-    reachable via a second skip link, arranges the rest in three groups:
-    understanding the budget (start, glossary, method), using the data
-    (data and downloads, source documents, data licence, source code),
-    and project and legal (project site, legal notice and contact,
-    privacy statement).
+    (portal, municipality, and on year pages the budget year and, from
+    48 rem, whether the figures are planned or actual) and holds what is
+    needed from every page — back to the year's overview, another year,
+    language and theme, the figures as data, and what they rest on. On
+    every page of a year the header holds one year with its neighbours
+    and the list of all years (closed until opened); whether the figures
+    are planned or actual is said as text in the header from 48 rem
+    (hidden below 48 rem) and chosen on the page, never as a control in
+    the header. Pages outside a year hold no year control in the header.
+    Its main navigation carries three entries in order: Start (Home),
+    Data, Method. There is no separate Explore entry (the start page is
+    the entry point, with the lens switch at its ring) and no top-level
+    Glossary entry (terms are explained and linked where they stand). On
+    narrow screens (below 48 rem) the header shows no navigation row —
+    only the brand row (brand, the other language, theme switch) and, on
+    a year page, the year with its neighbours and the list of all years
+    as a second row — and every page the header links stands in the
+    footer as well. One footer navigation, directly reachable via a
+    second skip link, arranges the rest in three groups: understanding
+    the budget (start, glossary, method), using the data (data and
+    downloads, source documents, data licence, source code), and project
+    and legal (project site, legal notice and contact, privacy
+    statement).
 
 ## Three ways through one budget
 
