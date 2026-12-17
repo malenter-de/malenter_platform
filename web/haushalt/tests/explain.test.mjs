@@ -15,7 +15,7 @@ import { render } from "svelte/server";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { classifyChangeDirection, explainNode } from "../src/lib/explain.ts";
+import { classifyChangeDirection, explainNode, roundPercentDisplay } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1121,4 +1121,107 @@ test("Explain.svelte renders no visible space between short amount and sr-only e
 		/<span\b[^>]*aria-hidden="true"[^>]*>[^<]+<\/span>\s+<span\b[^>]*class="sr-only"/,
 		"Explain.svelte must not put whitespace between aria-hidden short amount and sr-only exact amount",
 	);
+});
+
+test("roundPercentDisplay rounds symmetrically half away from zero for rises and falls (L1)", () => {
+	const pos = roundPercentDisplay(125, 10_000);
+	const neg = roundPercentDisplay(-125, 10_000);
+	assert.deepEqual(pos, { kind: "exact", fraction: 0.013 });
+	assert.deepEqual(neg, { kind: "exact", fraction: -0.013 });
+});
+
+test("children with income in one year and expenses in the other are continuing movers, not new or ended (L3)", () => {
+	const parent = makeNode({ id: "parent-l3", kind: "group", unit: null });
+	const makeChild = (id, label, prevInc, prevExp, planInc, planExp) => ({
+		id,
+		parent: "parent-l3",
+		kind: "unit",
+		label,
+		code: null,
+		unit: { slug: id, level: "Produktbudget", key: null, code: null, name: label },
+		figures: [
+			{
+				fiscal_year: 2025,
+				role: "previous_plan",
+				income: prevInc,
+				expenses: prevExp,
+				result: (prevInc ?? 0) - (prevExp ?? 0),
+			},
+			{
+				fiscal_year: 2026,
+				role: "plan",
+				income: planInc,
+				expenses: planExp,
+				result: (planInc ?? 0) - (planExp ?? 0),
+			},
+		],
+	});
+
+	const children = [
+		// Had income (50k) and 0 expenses in 2025, 100k expenses in 2026 -> NOT new!
+		makeChild("c-had-income", "Einheit mit Vorjahresertrag", 50_000, 0, 50_000, 100_000),
+		// Keeps income (50k) in 2026 while expenses drop from 100k to 0 -> NOT ended!
+		makeChild("c-keeps-income", "Einheit behält Ertrag", 50_000, 100_000, 50_000, 0),
+		// Truly new (nothing in 2025, expenses in 2026).
+		makeChild("c-truly-new", "Einheit echt neu", null, null, 0, 80_000),
+		// Truly ended (expenses in 2025, 0 income and 0 expenses in 2026).
+		makeChild("c-truly-ended", "Einheit echt weg", 20_000, 70_000, 0, 0),
+	];
+
+	const exp = explainNode(parent, children);
+	assert.ok(exp?.change.available);
+	assert.deepEqual(
+		exp.change.newChildren.map((c) => c.id),
+		["c-truly-new"],
+		"child with previous income must not be classified as new",
+	);
+	assert.deepEqual(
+		exp.change.endedChildren.map((c) => c.id),
+		["c-truly-ended"],
+		"child keeping income must not be classified as ended",
+	);
+	assert.deepEqual(
+		exp.change.childMovers.map((c) => [c.id, c.delta]),
+		[
+			["c-had-income", 100_000],
+			["c-keeps-income", -100_000],
+		],
+	);
+});
+
+test("zero-omitted note drops 'weitere'/'other' when no expense kinds were listed above it (L4)", () => {
+	const node = makeNode({
+		id: "root",
+		parent: null,
+		kind: "root",
+		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: 0 }],
+		kinds: [
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [0] },
+			{ row: 13, label: "Sach- und Dienstleistungen", sign: -1, feeds: 18, amounts: [0] },
+		],
+	});
+	const idx = indexLensTree({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [node],
+	});
+	const deNote = prepareExplainProps(node, idx, "de", 2026, "task")?.composition.zeroOmittedNote ?? "";
+	const enNote = prepareExplainProps(node, idx, "en", 2026, "task")?.composition.zeroOmittedNote ?? "";
+	assert.equal(deNote.includes("weitere"), false, `DE note without preceding list must not say "weitere": ${deNote}`);
+	assert.equal(enNote.includes("other"), false, `EN note without preceding list must not say "other": ${enNote}`);
+});
+
+test("composition sets share and shareRounded to null when totalExpenses <= 0 (L5)", () => {
+	const negTotalNode = makeNode({
+		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: -50_000, result: 50_000 }],
+		kinds: [{ row: 16, label: "Sonstige ordentliche Aufwendungen", sign: -1, feeds: 18, amounts: [-50_000] }],
+	});
+	const exp = explainNode(negTotalNode);
+	assert.ok(exp);
+	assert.equal(exp.composition.totalExpenses, -50_000);
+	assert.equal(exp.composition.items.length, 1);
+	assert.equal(exp.composition.items[0].share, null);
+	assert.equal(exp.composition.items[0].shareRounded, null);
 });
