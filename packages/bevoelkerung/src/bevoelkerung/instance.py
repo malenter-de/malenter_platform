@@ -16,6 +16,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from malenter.register import DatasetConfig, parse_datasets
+
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -41,6 +43,8 @@ class InstanceConfig:
 
     root: Path
     area: AreaConfig
+    project_name: str | None = None
+    datasets: tuple[DatasetConfig, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -172,9 +176,20 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         allowed = ", ".join(sorted(AREA_LEVELS))
         raise _field_error(path, "area.level", f"must be one of ({allowed}), got {level!r}")
 
+    project_name: str | None = None
+    if "project" in raw:
+        project_raw = raw["project"]
+        if not isinstance(project_raw, Mapping):
+            raise _field_error(path, "project", "must be a table")
+        project_name = _optional_non_empty_str(project_raw, "name", path, "project.name")
+
+    datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
+
     return InstanceConfig(
         root=instance_dir,
         area=AreaConfig(ars=ars, name=name, level=level),
+        project_name=project_name,
+        datasets=datasets,
     )
 
 

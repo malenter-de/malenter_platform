@@ -29,3 +29,11 @@ title = "Haushalt der Gemeinde Malente"
 description = "Teilpläne (Ergebnis- und Finanzpläne) aus den amtlichen Haushaltsplänen der Gemeinde Malente, maschinenlesbar erfasst und rechnerisch geprüft."
 licence = "CC-BY-4.0"
 cadence = "yearly"
+
+[datasets.bevoelkerung]
+# The dataset's entry in core.dataset, written by `python -m haushalt.register` or `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+title = "Bevölkerung der Gemeinde Malente"
+description = "Amtliche Einwohnerzahlen der Gemeinde Malente nach Stichtagen aus dem Statistischen Bericht A I 2 des Statistischen Amtes für Hamburg und Schleswig-Holstein."
+licence = "DL-DE-BY-2.0"
+cadence = "yearly"
