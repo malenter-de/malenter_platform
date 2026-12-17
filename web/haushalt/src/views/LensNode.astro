@@ -56,7 +56,13 @@ import {
 } from "../lib/format.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
+import {
+	buildLensTrail,
+	buildTermNotes,
+	collectRoleGlossaryIds,
+	displayNodeLabel,
+	prepareLevelExplorer,
+} from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -117,7 +123,9 @@ const trailNodes = getTrail(index, currentNode.id);
 const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view);
 const parentStep = trailSteps[trailSteps.length - 2];
 
+const currentDisp = displayNodeLabel(currentNode, locale);
 const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : null;
+const parentDisp = parentNode ? displayNodeLabel(parentNode, locale) : null;
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
 const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
@@ -177,10 +185,10 @@ const pageTitle = isRoot
 	? lens === "task"
 		? fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })
 		: `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
-	: `${currentNode.label} (${fiscalYear}, ${statusTag})`;
+	: `${currentDisp.label} (${fiscalYear}, ${statusTag})`;
 
 const description = fill(t.meta.lensDescription[mode], {
-	nodeName: isRoot ? t.nodeKinds.root : currentNode.label,
+	nodeName: isRoot ? t.nodeKinds.root : currentDisp.label,
 	year: fiscalYear,
 	municipality: plan.area.name,
 	lensName: t.lenses[lens].name,
@@ -277,10 +285,10 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 							) : part.key === "year" ? (
 								fiscalYear
 							) : part.key === "nodeName" ? (
-								dataLang ? (
-									<span lang={dataLang}>{currentNode.label}</span>
+								currentDisp.labelLang ? (
+									<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
 								) : (
-									currentNode.label
+									currentDisp.label
 								)
 							) : null,
 						)}
@@ -345,14 +353,14 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						<p class="share-sentence tnum">
 							{isRoot
 								? fill(lensCopy.shareRootSentence, { year: fiscalYear })
-								: parentNode && parentNode.kind !== "root"
+								: parentNode && parentDisp && parentNode.kind !== "root"
 									? tokenize(lensCopy.shareNestedSentence).map((part) =>
 											part.kind === "text" ? (
 												part.value
 											) : part.key === "nodeName" ? (
-												<strong lang={dataLang}>{currentNode.label}</strong>
+												<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
 											) : part.key === "parentName" ? (
-												<span lang={dataLang}>{parentNode.label}</span>
+												<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
 											) : part.key === "shareOfParent" ? (
 												<strong>{formatShare(shareOfParent, locale)}</strong>
 											) : part.key === "shareOfWhole" ? (
@@ -365,7 +373,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 											part.kind === "text" ? (
 												part.value
 											) : part.key === "nodeName" ? (
-												<strong lang={dataLang}>{currentNode.label}</strong>
+												<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
 											) : part.key === "shareOfWhole" ? (
 												<strong>{formatShare(shareOfWhole, locale)}</strong>
 											) : part.key === "year" ? (

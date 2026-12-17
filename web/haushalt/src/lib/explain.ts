@@ -139,8 +139,11 @@ export interface ChildChangeItem {
 	delta: number;
 }
 
+export type ChangeUnavailableReason = "no_column" | "different_basis" | "missing_previous" | "missing_target";
+
 export interface UnavailableChange {
 	available: false;
+	reason: ChangeUnavailableReason;
 	planYear: number;
 	previousYear: number | null;
 }
@@ -500,7 +503,7 @@ export function classifyChangeDirection(delta: number, percentChange: number | n
 	return delta > 0 ? "up" : "down";
 }
 
-/** Build Part 3: change of ordinary expenses against the immediately preceding column of the same plan. */
+/** Build Part 3: change of ordinary expenses against the immediately preceding same-basis column of the same plan. */
 export function computeChange(
 	node: Node,
 	kinds: readonly KindFigures[],
@@ -512,12 +515,22 @@ export function computeChange(
 	const prevIndex = targetIndex > 0 ? targetIndex - 1 : -1;
 
 	if (prevIndex === -1) {
-		return { available: false, planYear, previousYear: null };
+		return { available: false, reason: "no_column", planYear, previousYear: null };
 	}
 
 	const prevFigure = node.figures[prevIndex];
-	if (prevFigure.expenses === null || targetFigure.expenses === null) {
-		return { available: false, planYear, previousYear: prevFigure.fiscal_year };
+	const targetIsActual = targetFigure.role === "actual";
+	const prevIsActual = prevFigure.role === "actual";
+	// Never compare planned figures against actual results (actual L1).
+	if (targetIsActual !== prevIsActual) {
+		return { available: false, reason: "different_basis", planYear, previousYear: prevFigure.fiscal_year };
+	}
+
+	if (targetFigure.expenses === null) {
+		return { available: false, reason: "missing_target", planYear, previousYear: prevFigure.fiscal_year };
+	}
+	if (prevFigure.expenses === null) {
+		return { available: false, reason: "missing_previous", planYear, previousYear: prevFigure.fiscal_year };
 	}
 
 	const previousExpenses = prevFigure.expenses;

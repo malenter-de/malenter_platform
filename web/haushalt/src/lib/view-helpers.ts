@@ -32,7 +32,7 @@ import {
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
-import type { Budget, Column, FiscalYear, LensId, Node, NodeRef, Role, Table } from "./api/index.ts";
+import type { Budget, Column, FiscalYear, LensId, Node, NodeKind, NodeRef, Role, Table } from "./api/index.ts";
 import {
 	type ColumnRef,
 	type CsvHeaders,
@@ -56,6 +56,21 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { fill } from "./text.ts";
+
+/**
+ * Resolve the display label and optional `lang` tag for a node.
+ * Official printed names stay German (`lang="de"` on English pages), whereas the
+ * synthetic `unassigned` bucket translates into the page language (Req 8).
+ */
+export function displayNodeLabel(
+	node: { kind: NodeKind; label: string },
+	locale: Locale,
+): { label: string; labelLang?: string } {
+	if (node.kind === "unassigned" && locale !== "de") {
+		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
+	}
+	return { label: node.label, labelLang: locale === "de" ? undefined : "de" };
+}
 
 /** Map a budget column role to its corresponding glossary term id. */
 export function roleToGlossaryId(role: Role): GlossaryTermId {
@@ -149,7 +164,6 @@ export function buildLensTrail(
 	view: YearViewMode = "default",
 ): TrailStep[] {
 	const t = copy[locale];
-	const dataLang = locale === "de" ? undefined : "de";
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
@@ -168,9 +182,10 @@ export function buildLensTrail(
 	}
 	for (const node of trailNodes) {
 		if (node.kind === "root") continue;
+		const disp = displayNodeLabel(node, locale);
 		steps.push({
-			label: node.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			href: lensRoute(locale, fiscalYear, lens, node.id, view),
 		});
 	}
@@ -188,7 +203,6 @@ export function buildUnitTrail(
 	view: YearViewMode = "default",
 ): TrailStep[] {
 	const t = copy[locale];
-	const dataLang = locale === "de" ? undefined : "de";
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
@@ -208,11 +222,12 @@ export function buildUnitTrail(
 	for (let idx = 0; idx < trailRefs.length; idx++) {
 		const step = trailRefs[idx];
 		if (step.kind === "root") continue;
+		const disp = displayNodeLabel(step, locale);
 		const isLast = idx === trailRefs.length - 1;
 		if (isLast) {
 			steps.push({
-				label: step.label,
-				labelLang: dataLang,
+				label: disp.label,
+				labelLang: disp.labelLang,
 				href: unitRoute(locale, fiscalYear, unitSlug, view),
 			});
 		} else {
@@ -220,9 +235,9 @@ export function buildUnitTrail(
 				? lensRoute(locale, fiscalYear, lens, step.id, view)
 				: lensRoute(locale, fiscalYear, lens, undefined, view);
 			steps.push({
-				label: step.label,
-				labelLang: dataLang,
-				ariaLabel: `${step.label} (${t.lenses[lens].name})`,
+				label: disp.label,
+				labelLang: disp.labelLang,
+				ariaLabel: `${disp.label} (${t.lenses[lens].name})`,
 				href,
 			});
 		}
@@ -283,10 +298,11 @@ export function prepareLevelExplorer(
 				subParts.push(t.explorer.otherRowTag);
 			}
 		}
+		const disp = displayNodeLabel(item.node, locale);
 		return {
 			id: item.node.id,
-			label: item.node.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			amountShort: reported ? formatEuroShort(item.expenses, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
 			shareLabel: reported ? formatShare(item.share, locale) : "–",
@@ -300,13 +316,15 @@ export function prepareLevelExplorer(
 	});
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
+		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
+		const disp = segNode ? displayNodeLabel(segNode, locale) : null;
 		const label = seg.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
-			: seg.label;
+			: (disp?.label ?? seg.label);
 		return {
 			key: seg.key,
 			label,
-			labelLang: seg.isOther ? undefined : dataLang,
+			labelLang: seg.isOther ? undefined : disp ? disp.labelLang : dataLang,
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
 			amountExact: formatEuroExact(seg.expenses, locale),
@@ -329,14 +347,15 @@ export function prepareLevelExplorer(
 				})
 			: undefined;
 
+	const nodeDisp = displayNodeLabel(node, locale);
 	const outerCtx = computeOuterRingContext(index, node.id, col);
 	const outerRing: OuterRingProps | null = outerCtx
 		? {
 				slices: outerCtx.slices,
 				highlight: outerCtx.highlight,
 				colorSlot: outerCtx.colorSlot,
-				nodeName: node.label,
-				nodeNameLang: dataLang,
+				nodeName: nodeDisp.label,
+				nodeNameLang: nodeDisp.labelLang,
 				shareNoteAfter: fill(t.explorer.outerRingNote, {
 					share: formatShare(outerCtx.shareOfWhole, locale),
 				}),
@@ -365,8 +384,8 @@ export function prepareLevelExplorer(
 		otherNote,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : node.label,
-		centreLabelLang: isRoot ? undefined : dataLang,
+		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : nodeDisp.label,
+		centreLabelLang: isRoot ? undefined : nodeDisp.labelLang,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,

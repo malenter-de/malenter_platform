@@ -883,3 +883,64 @@ test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item a
 	const nonBreakdownTags = [...body.matchAll(/data-non-breakdown-tag[^>]*>([^<]+)<\/span>/g)].map((m) => m[1].trim());
 	assert.deepEqual(nonBreakdownTags, ["(nicht summiert)"], "F8: only breakdown === false row carries not-summed tag");
 });
+
+test("F13: UnitColumnsChart renders distinct legend swatches for actual, previous_plan, plan and planning", async () => {
+	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
+	const { body } = render(UnitColumnsChart, {
+		props: {
+			idPrefix: "test-f13",
+			captionHeading: "Income and expenses by column",
+			captionLegend: "Legend",
+			altSentence: "Alt",
+			incomeLegend: "Income",
+			expensesLegend: "Expenses",
+			actualLegend: "Actual result (solid column)",
+			previousPlanLegend: "Previous plan, planned (outlined)",
+			plannedLegend: "Estimate, planned (hatched)",
+			planningLegend: "Financial planning, planned (dashed)",
+			columns: [
+				{
+					fiscalYear: 2024,
+					role: "actual",
+					roleLabel: "Actual",
+					income: 100,
+					expenses: 120,
+					incomeShort: "€100",
+					expensesShort: "€120",
+				},
+				{
+					fiscalYear: 2025,
+					role: "previous_plan",
+					roleLabel: "Prev",
+					income: 110,
+					expenses: 130,
+					incomeShort: "€110",
+					expensesShort: "€130",
+				},
+				{
+					fiscalYear: 2026,
+					role: "plan",
+					roleLabel: "Plan",
+					income: 120,
+					expenses: 140,
+					incomeShort: "€120",
+					expensesShort: "€140",
+				},
+				{
+					fiscalYear: 2027,
+					role: "planning",
+					roleLabel: "Planning",
+					income: 130,
+					expenses: 150,
+					incomeShort: "€130",
+					expensesShort: "€150",
+				},
+			],
+		},
+	});
+	assert.match(body, /leg-actual/, "F13: actual swatch");
+	assert.match(body, /leg-prev/, "F13: previous_plan swatch");
+	assert.match(body, /leg-planned/, "F13: plan swatch");
+	assert.match(body, /leg-planning/, "F13: planning swatch");
+	assert.ok(body.includes("Previous plan, planned (outlined)"), "F13: previous_plan legend label");
+});

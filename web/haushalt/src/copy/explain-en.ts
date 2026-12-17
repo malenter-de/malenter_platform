@@ -5,7 +5,7 @@ import type { ExplainCopy } from "./explain-de.ts";
 
 export const explainMethodEn = {
 	heading: "What is behind this figure? – computed by arithmetic",
-	body: "The explanations on the start page and on every area and unit page are computed purely by arithmetic. They read directly from the rows of the operating plan (result plan) in the column shown. They list every non-zero expense kind and show how own income covers spending. Where the source budget plan holds an earlier column, they also state the change against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
+	body: "The explanations on the start page and on every area and unit page are computed purely by arithmetic. They read directly from the rows of the operating plan (result plan) in the column shown. They list every non-zero expense kind and show how own income covers spending. Where the source budget plan holds an earlier column on the same basis, they also state the change against the year before. A short table then steps from income to the surplus or deficit. No language model is used, and the statements do not judge.",
 };
 
 export const explainEn: ExplainCopy = {
@@ -62,12 +62,14 @@ export const explainEn: ExplainCopy = {
 		},
 	},
 	coverage: {
-		financialLabel: "Interest (financial result)",
+		financialLabel: "Interest",
 		internalLabel: "Internal charges between units (net)",
 		generalFundsLabel: "General municipal funds (taxes and general grants)",
+		nonOrdinaryPlus: "plus {amount}",
+		nonOrdinaryMinus: "minus {amount}",
 		modes: {
 			planned: {
-				heading: "What pays for it?",
+				heading: "What pays for it? (planned)",
 				rootOrdinarySurplus: "In the {year} budget, planned income ({income}) exceeds planned expenses ({expenses}).",
 				rootOrdinaryDeficit: "In the {year} budget, planned income ({income}) is below planned expenses ({expenses}).",
 				rootOrdinaryBalanced: "In the {year} budget, planned income ({income}) equals planned expenses ({expenses}).",
@@ -84,18 +86,23 @@ export const explainEn: ExplainCopy = {
 				unitOrdinaryBalanced: "Own income ({income}) covers operating expenses ({expenses}) in full.",
 				unitOrdinaryDeficit: "Own income ({income}) covers {share} of operating expenses ({expenses}).",
 				unitOrdinaryNoIncome: "This area has no own income towards expenses ({expenses}).",
+				unitOrdinaryNoIncomeUnit: "This unit has no own income towards expenses ({expenses}).",
 				unitOrdinaryNegativeIncome: "Own income is negative ({income}) against expenses of {expenses}.",
 				unitResultSurplus: "This area brings in more than it costs, contributing {surplus} to the budget.",
+				unitResultSurplusUnit: "This unit brings in more than it costs, contributing {surplus} to the budget.",
 				unitResultDeficit: "General municipal funds (taxes and general grants) cover the remaining {generalFunds}.",
 				unitResultBalanced: "No general municipal funds are needed.",
 				unitResultSurplusAdjusted:
 					"With interest and internal charges ({nonOrdinary}), this area brings in more than it costs, contributing {surplus}.",
+				unitResultSurplusAdjustedUnit:
+					"With interest and internal charges ({nonOrdinary}), this unit brings in more than it costs, contributing {surplus}.",
 				unitResultDeficitAdjusted:
 					"After interest and internal charges ({nonOrdinary}), {generalFunds} comes from general municipal funds.",
 				unitResultBalancedAdjusted: "With interest and internal charges ({nonOrdinary}), this area is balanced.",
+				unitResultBalancedAdjustedUnit: "With interest and internal charges ({nonOrdinary}), this unit is balanced.",
 			},
 			actual: {
-				heading: "What paid for it?",
+				heading: "What paid for it? (actual)",
 				rootOrdinarySurplus: "In the {year} budget, actual income ({income}) exceeded actual expenses ({expenses}).",
 				rootOrdinaryDeficit: "In the {year} budget, actual income ({income}) was below actual expenses ({expenses}).",
 				rootOrdinaryBalanced: "In the {year} budget, actual income ({income}) equalled actual expenses ({expenses}).",
@@ -112,38 +119,50 @@ export const explainEn: ExplainCopy = {
 				unitOrdinaryBalanced: "Own income ({income}) covered operating expenses ({expenses}) in full.",
 				unitOrdinaryDeficit: "Own income ({income}) covered {share} of operating expenses ({expenses}).",
 				unitOrdinaryNoIncome: "This area had no own income towards expenses ({expenses}).",
+				unitOrdinaryNoIncomeUnit: "This unit had no own income towards expenses ({expenses}).",
 				unitOrdinaryNegativeIncome: "Own income was negative ({income}) against expenses of {expenses}.",
 				unitResultSurplus: "This area brought in more than it cost, contributing {surplus} to the budget.",
+				unitResultSurplusUnit: "This unit brought in more than it cost, contributing {surplus} to the budget.",
 				unitResultDeficit: "General municipal funds (taxes and general grants) covered the remaining {generalFunds}.",
 				unitResultBalanced: "No general municipal funds were needed.",
 				unitResultSurplusAdjusted:
 					"With interest and internal charges ({nonOrdinary}), this area brought in more than it cost, contributing {surplus}.",
+				unitResultSurplusAdjustedUnit:
+					"With interest and internal charges ({nonOrdinary}), this unit brought in more than it cost, contributing {surplus}.",
 				unitResultDeficitAdjusted:
 					"After interest and internal charges ({nonOrdinary}), {generalFunds} came from general municipal funds.",
 				unitResultBalancedAdjusted: "With interest and internal charges ({nonOrdinary}), this area was balanced.",
+				unitResultBalancedAdjustedUnit: "With interest and internal charges ({nonOrdinary}), this unit was balanced.",
 			},
 		},
 	},
 	change: {
 		heading: "What changed compared with the year before?",
-		unavailable: "The budget plan gives no figure for the year before here. No change can be computed.",
+		unavailable: "The budget plan gives no figure for the year before ({prevYear}) here. No change can be computed.",
+		unavailableTarget: "The budget plan reports no expenses here for {year}. No change can be computed.",
 		kindsLead: "Which kinds drive the change?",
 		otherKindsLabel: "other kinds combined",
 		childrenLead: "Areas with the largest change:",
+		childrenLeadUnit: "Sub-units with the largest change:",
 		modes: {
 			planned: {
-				upWithPercent: "Compared with {prevYear}, planned {year} expenses rise by {absAmount} ({signedPercent}).",
-				upWithoutPercent: "Compared with {prevYear}, planned {year} expenses rise by {absAmount}.",
-				downWithPercent: "Compared with {prevYear}, planned {year} expenses fall by {absAmount} ({signedPercent}).",
-				downWithoutPercent: "Compared with {prevYear}, planned {year} expenses fall by {absAmount}.",
+				heading: "What changed compared with the previous plan? (planned)",
+				upWithPercent:
+					"Compared with the {prevYear} plan, planned {year} expenses rise by {absAmount} ({signedPercent}).",
+				upWithoutPercent: "Compared with the {prevYear} plan, planned {year} expenses rise by {absAmount}.",
+				downWithPercent:
+					"Compared with the {prevYear} plan, planned {year} expenses fall by {absAmount} ({signedPercent}).",
+				downWithoutPercent: "Compared with the {prevYear} plan, planned {year} expenses fall by {absAmount}.",
 				flatWithPercent:
-					"Compared with {prevYear}, planned {year} expenses stay nearly unchanged ({signedAmount}, {signedPercent}).",
-				flatWithoutPercent: "Compared with {prevYear}, planned {year} expenses stay nearly unchanged ({signedAmount}).",
+					"Compared with the {prevYear} plan, planned {year} expenses stay nearly unchanged ({signedAmount}, {signedPercent}).",
+				flatWithoutPercent:
+					"Compared with the {prevYear} plan, planned {year} expenses stay nearly unchanged ({signedAmount}).",
 				shiftsLead: "Newly planned or no longer planned (a move between units is not a real rise):",
 				childNewDetail: "newly planned: {planAmount} (nothing planned the year before)",
 				childEndedDetail: "no longer planned ({prevAmount} the year before, now {planAmount})",
 			},
 			actual: {
+				heading: "What changed compared with the year before? (actual)",
 				upWithPercent: "Compared with {prevYear}, actual {year} expenses rose by {absAmount} ({signedPercent}).",
 				upWithoutPercent: "Compared with {prevYear}, actual {year} expenses rose by {absAmount}.",
 				downWithPercent: "Compared with {prevYear}, actual {year} expenses fell by {absAmount} ({signedPercent}).",
@@ -161,11 +180,12 @@ export const explainEn: ExplainCopy = {
 	bridge: {
 		heading: "From income to result ({year})",
 		regionLabel: "Bridge from income to result {year}",
-		colStep: "Operating plan block (result plan)",
+		colStep: "Operating plan block",
 		totalSrPrefix: "Result",
 		modes: {
 			planned: {
-				caption: "How the planned {year} result is built from the operating plan (result plan).",
+				heading: "From income to result ({year}, planned)",
+				caption: "How the planned {year} result is built from the operating plan blocks.",
 				colAmount: "Amount {year} (planned)",
 				rows: {
 					ordinary_income: {
@@ -173,7 +193,7 @@ export const explainEn: ExplainCopy = {
 						note: "What day-to-day operations are planned to bring in.",
 					},
 					ordinary_expenses: {
-						label: "Operating spending (ordinary expenses)",
+						label: "Operating spending",
 						note: "What day-to-day operations cost. This amount is subtracted.",
 					},
 					ordinary_balance: {
@@ -197,7 +217,8 @@ export const explainEn: ExplainCopy = {
 				},
 			},
 			actual: {
-				caption: "How the actual {year} result was built from the operating plan (result plan).",
+				heading: "From income to result ({year}, actual)",
+				caption: "How the actual {year} result was built from the operating plan blocks.",
 				colAmount: "Amount {year} (actual)",
 				rows: {
 					ordinary_income: {
@@ -205,7 +226,7 @@ export const explainEn: ExplainCopy = {
 						note: "What day-to-day operations brought in.",
 					},
 					ordinary_expenses: {
-						label: "Operating spending (ordinary expenses)",
+						label: "Operating spending",
 						note: "What day-to-day operations cost. This amount is subtracted.",
 					},
 					ordinary_balance: {

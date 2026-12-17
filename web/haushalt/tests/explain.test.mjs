@@ -710,7 +710,10 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					html.includes(t.coverage.modes.planned.heading),
 					`${label}: missing coverage heading "${t.coverage.modes.planned.heading}"`,
 				);
-				assert.ok(html.includes(t.change.heading), `${label}: missing change heading "${t.change.heading}"`);
+				assert.ok(
+					html.includes(t.change.modes.planned.heading),
+					`${label}: missing change heading "${t.change.modes.planned.heading}"`,
+				);
 				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
 
 				// Part 1: Composition amounts sum to node expenses, rounded shares sum to exact 100.0%.
@@ -770,7 +773,12 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				if (spec.expectSurplusUnit) {
 					const covMatch = html.match(/<p\b[^>]*data-explain-coverage-summary[^>]*>([\s\S]*?)<\/p>/i);
 					assert.ok(covMatch);
-					const phrase = locale === "de" ? "mehr ein, als er kostet" : "brings in more than it costs";
+					const phrase =
+						locale === "de"
+							? node.kind === "unit"
+								? "mehr ein, als sie kostet"
+								: "mehr ein, als er kostet"
+							: "brings in more than it costs";
 					assert.ok(covMatch[1].includes(phrase), `${label}: surplus unit must say "${phrase}"`);
 				}
 
@@ -1411,4 +1419,141 @@ test("explainNode and prepareExplainProps on an actual column omit change when n
 	assert.doesNotMatch(deHtml, /\bgeplant|\bplant\b/i, "DE actual Explain never says geplant/plant");
 	assert.match(enHtml, /was built|brought in|figure was/, "EN actual Explain uses past tense");
 	assert.doesNotMatch(enHtml, /\bplanned\b/i, "EN actual Explain never says planned");
+});
+
+test("Requirement 8, Explain L1-L6 & Actual L1: single bracketed terms, mode words in all h3, no cross-basis change, distinct missing-target copy, verbal nonOrdinary sign, unit wording, and non-zero German method copy", async () => {
+	const Explain = await loadExplainComponent();
+	// Explain L3: German method text says non-zero expense kinds ("ungleich 0 €").
+	assert.ok(
+		de.pages.method.sections.some((s) => s.body.includes("ungleich 0 €")),
+		"Explain L3: German method text must say non-zero expense kinds",
+	);
+	// F14 & F18 copy checks.
+	assert.equal(en.nodeKinds.unassigned, "Not assigned");
+	assert.equal(en.roles.plan, "Estimate (planned)");
+	assert.equal(en.overview.planCardBalanced, "balanced plan");
+	assert.equal(en.lensView.lensControlLabel, "Group by");
+	assert.equal(de.lensView.lensControlLabel, "Gliederung wählen");
+	assert.equal(en.unitView.chartSectionHeading, "Income and expenses over time");
+	assert.equal(de.unitView.chartSectionHeading, "Erträge und Aufwendungen nach Jahren");
+	assert.equal(en.unitView.tableLabelHeader, "Description");
+	assert.equal(de.source.linkLabel.includes("beim Herausgeber"), false, "F18: no generic masculine beim Herausgeber");
+
+	// Node with actual 2024, previous_plan 2025, plan 2026 + interest & internal charges.
+	const unitNode = makeNode({
+		id: "unit-l6",
+		kind: "unit",
+		figures: [
+			{ fiscal_year: 2024, role: "actual", income: 0, expenses: 900_000, result: -950_000 },
+			{ fiscal_year: 2025, role: "previous_plan", income: 0, expenses: 950_000, result: -1_000_000 },
+			{ fiscal_year: 2026, role: "plan", income: 0, expenses: 1_000_000, result: -1_050_000 },
+		],
+		kinds: [
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [900_000, 950_000, 1_000_000] },
+			{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [50_000, 50_000, 50_000] },
+		],
+	});
+	const idx = indexLensTree({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: unitNode.figures,
+			},
+			{ ...unitNode, parent: "root" },
+		],
+	});
+
+	// Actual L1: previous_plan (2025) sits right after actual (2024) -> MUST NOT compare planned against actual!
+	const prevPlanCol = { fiscalYear: 2025, role: "previous_plan" };
+	const crossBasisExp = explainNode(unitNode, [], prevPlanCol);
+	assert.equal(crossBasisExp?.change.available, false);
+	assert.equal(crossBasisExp?.change.reason, "different_basis", "Actual L1: never compare plan against actual");
+	const crossBasisProps = prepareExplainProps(unitNode, idx, "de", 2025, "task", "exp", prevPlanCol, "plan", false);
+	assert.equal(crossBasisProps?.change, null, "Actual L1: change section omitted across bases");
+
+	// Plan 2026 vs previous_plan 2025: same basis!
+	const planCol = { fiscalYear: 2026, role: "plan" };
+	for (const [locale, modeWord, unitPhrase, planPrevPhrase, bracketTerms] of [
+		[
+			"de",
+			"geplant",
+			"Diese Einheit",
+			"Gegenüber dem Plan 2025",
+			["(Ergebnisplan)", "(ordentliche Aufwendungen)", "(Finanzergebnis)"],
+		],
+		[
+			"en",
+			"planned",
+			"This unit",
+			"Compared with the 2025 plan",
+			["(result plan)", "(ordinary expenses)", "(financial result)"],
+		],
+	]) {
+		const props = prepareExplainProps(unitNode, idx, locale, 2026, "task", "exp", planCol, "default", false);
+		assert.ok(props);
+		const html = render(Explain, { props }).body;
+		const plainText = html
+			.replace(/<!--[\s\S]*?-->/g, "")
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ");
+
+		// L1: each bracketed technical term appears at most once in the whole Explain section.
+		for (const term of bracketTerms) {
+			const count = plainText.split(term).length - 1;
+			assert.ok(count <= 1, `${locale} L1: bracketed term ${term} appeared ${count} times (max 1)`);
+		}
+
+		// L2: every <h3> carries the mode word ("geplant"/"planned").
+		const h3s = [...html.matchAll(/<h3\b[^>]*>([\s\S]*?)<\/h3>/gi)].map((m) =>
+			m[1]
+				.replace(/<!--[\s\S]*?-->/g, "")
+				.replace(/<[^>]+>/g, "")
+				.trim(),
+		);
+		assert.equal(h3s.length, 4, `${locale} L2: expected 4 h3 subheadings`);
+		for (const h3 of h3s) {
+			assert.ok(h3.toLowerCase().includes(modeWord), `${locale} L2: h3 "${h3}" must include "${modeWord}"`);
+		}
+
+		// Actual L1: names the previous figure as a plan.
+		assert.ok(
+			plainText.includes(planPrevPhrase),
+			`${locale} Actual L1: must say "${planPrevPhrase}" (got "${plainText}")`,
+		);
+
+		// L5: nonOrdinary sign expressed in words ("minus ..."), not bare "(−50 Tsd. €)".
+		assert.match(plainText, /\(minus\s+/i, `${locale} L5: negative nonOrdinary must say "minus ..." in words`);
+
+		// L6: unit page uses unit wording ("Diese Einheit"/"This unit"), not "Dieser Bereich"/"This area".
+		assert.ok(plainText.includes(unitPhrase), `${locale} L6: unit Explain must say "${unitPhrase}"`);
+		assert.equal(
+			plainText.includes(locale === "de" ? "Dieser Bereich" : "This area"),
+			false,
+			`${locale} L6: unit Explain must not say area`,
+		);
+	}
+
+	// L4: distinguish missing target expenses from missing previous-year expenses.
+	const missingTargetNode = makeNode({
+		figures: [
+			{ fiscal_year: 2025, role: "previous_plan", income: 100_000, expenses: 200_000, result: -100_000 },
+			{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: null, result: null },
+		],
+		kinds: [{ row: 4, label: "Gebühren", sign: 1, feeds: 10, amounts: [100_000, 100_000] }],
+	});
+	const mtExp = explainNode(missingTargetNode);
+	assert.equal(mtExp?.change.available, false);
+	assert.equal(mtExp?.change.reason, "missing_target", "L4: missing target must report reason=missing_target");
+	const mtPropsDe = prepareExplainProps(missingTargetNode, idx, "de", 2026, "task");
+	assert.ok(mtPropsDe?.change?.unavailableNote?.includes("2026"), "L4 DE: missing target note names 2026");
+	assert.equal(mtPropsDe?.change?.unavailableNote?.includes("Vorjahr"), false, "L4 DE: must not blame previous year");
 });

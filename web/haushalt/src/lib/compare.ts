@@ -46,6 +46,7 @@ import {
 } from "./format.ts";
 import { fill } from "./text.ts";
 import {
+	displayNodeLabel,
 	formatHeldBackDetail,
 	OVERVIEW_CHART_MIN_YEARS,
 	type OverviewSourceEntry,
@@ -543,7 +544,6 @@ export function preparePartsCompare(
 	const t = copy[locale];
 	const cmp = t.compare;
 	const ov = t.overview;
-	const dataLang = locale === "de" ? undefined : "de";
 
 	const pagePlan = plansByYear.get(ctx.source.plan_year);
 	const children = sortChildrenByExpenses(index.childrenByParent.get(currentNode.id) ?? [], ctx.column);
@@ -610,10 +610,11 @@ export function preparePartsCompare(
 					reasonText: cmp.reasons.no_year_in_release,
 				};
 
+		const childDisp = displayNodeLabel(child, locale);
 		return {
 			id: child.id,
-			label: child.label,
-			labelLang: dataLang,
+			label: childDisp.label,
+			labelLang: childDisp.labelLang,
 			href: getChildTargetHref(child, index, locale, ctx.fiscalYear, lens, ctx.view),
 			currentAmountShort: partExpenses !== null ? formatEuroShort(partExpenses, locale) : null,
 			currentAmountExact: partExpenses !== null ? formatEuroExact(partExpenses, locale) : null,
