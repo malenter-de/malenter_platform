@@ -193,7 +193,11 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
         raise LoadError(msg)
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    reading = read_tables(read_pages(path))
+    try:
+        reading = read_tables(read_pages(path))
+    except Exception as exc:
+        msg = f"Failed to read PDF {path}: {exc}"
+        raise LoadError(msg) from exc
     return reading, digest, file_bytes
 
 
