@@ -127,7 +127,12 @@ as a question about what the plans print:
 6. **The annual accounts 2019 to 2025:** the actual totals, and the
    balance sheet with the debt.
 7. **Residents per year** from the official statistics, as a source of
-   its own, for figures per resident.
+   its own, for figures per resident. The denominator is the official
+   population on 31 December of the year before the budget year
+   (Kyell, 2026-12-17): it exists for every municipality, which the
+   three other figures in circulation for Malente do not (the one the
+   fiscal equalisation uses, the one the plan's preliminary report
+   prints, and the municipality's own count including second homes).
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:
