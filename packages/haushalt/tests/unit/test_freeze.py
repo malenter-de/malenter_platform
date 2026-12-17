@@ -163,3 +163,47 @@ def test_freeze_cli_errors_without_database_url_or_missing_spec(
     )
     assert code_missing_spec == 1
     assert "missing.yaml" in capsys.readouterr().err
+
+
+def test_freeze_release_removes_stale_files_and_keeps_existing_on_validation_error(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    ars = sample_release.release.ars
+    out_dir = tmp_path / "api"
+
+    freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
+    stale_unit_file = out_dir / f"v1/budget/{ars}/plans/2026/units/sonderbudget-900.json"
+    assert stale_unit_file.is_file()
+
+    # Second release drops unit sonderbudget-900 and the entire 2025 plan.
+    trimmed = replace(
+        sample_release,
+        release=replace(sample_release.release, label="2026-12-17.2"),
+        documents=tuple(d for d in sample_release.documents if d.plan_year == 2026),
+        units=tuple(
+            u for u in sample_release.units if u.plan_year == 2026 and u.slug != "sonderbudget-900"
+        ),
+        amounts=tuple(
+            a
+            for a in sample_release.amounts
+            if a.plan_year == 2026 and a.unit_slug != "sonderbudget-900"
+        ),
+    )
+    written = freeze_release(trimmed, out_dir, spec_path=haushalt_openapi_spec)
+    expected_paths = {p.relative_to(out_dir).as_posix() for p in written}
+    actual_paths = {p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file()}
+
+    assert actual_paths == expected_paths
+    assert not stale_unit_file.exists()
+    assert not (out_dir / f"v1/budget/{ars}/plans/2025").exists()
+
+    # A failing validation afterwards must leave the existing valid directory untouched.
+    invalid = replace(trimmed, release=replace(trimmed.release, label="bad-label"))
+    with pytest.raises(ContractValidationError):
+        freeze_release(invalid, out_dir, spec_path=haushalt_openapi_spec)
+    after_error_paths = {
+        p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file()
+    }
+    assert after_error_paths == expected_paths
