@@ -153,3 +153,33 @@ uv run --locked python -m haushalt.freeze \
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/releases/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
+
+## A fiscal year's best figure
+
+Each released budget plan prints columns for several fiscal years — typically an
+actual result from two years earlier (`actual`), the preceding year's plan
+(`previous_plan`), its own budget year (`plan`), and later financial-planning
+years (`planning`). Because the same fiscal year therefore appears in multiple
+released plans, `getBudget` (`v1/budget/<ars>.json`) carries a `years` list
+(oldest fiscal year first, ignoring commitment columns without a year) naming
+which plan and column to read for each fiscal year:
+
+- **`best`** picks the first available source in this order:
+  1. `actual` from the newest released plan that prints a result for the year;
+  2. `plan` from the year's own released plan;
+  3. `previous_plan` from the newest later plan that repeats the year's plan;
+  4. `planning` from the newest plan whose financial planning reaches the year.
+- **`status`** states what `best` is: `actual`, `plan` (for either `plan` or
+  `previous_plan`), or `planning`.
+- **`planned`** follows the same order without `actual` and without `planning`,
+  and is `null` when neither exists (where `best` is itself a plan, `planned`
+  equals it).
+- **`totals`** on each source repeats that column's `ResultFigures` object from
+  the chosen plan's `totals`.
+
+The pure selection rule lives in `fiscal_years` inside
+[packages/haushalt/src/haushalt/years.py](../../packages/haushalt/src/haushalt/years.py),
+is wired into `get_budget` in
+[packages/haushalt/src/haushalt/answers.py](../../packages/haushalt/src/haushalt/answers.py),
+and matches the `Budget.years`, `FiscalYear` and `YearSource` schemas in
+[spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml).

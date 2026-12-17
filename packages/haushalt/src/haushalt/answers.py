@@ -25,6 +25,7 @@ from typing import Any
 import psycopg
 
 from haushalt.kinds import attach_kinds
+from haushalt.years import fiscal_years
 
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
@@ -1270,6 +1271,7 @@ def get_budget(
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plans": plans,
+        "years": fiscal_years(plans),
     }
 
 
