@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
-import { glossaryTermIds, lensRoute, routes, tableCsvRoute, unitRoute } from "../src/i18n/routes.ts";
+import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvRoute, unitRoute } from "../src/i18n/routes.ts";
 import { getBranchNodes, getPlannedExpenses, indexLensTree } from "../src/lib/budget.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 
@@ -580,6 +580,96 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					`English glossary must show German term "${entry.germanTerm}" in brackets with lang="de"`,
 				);
 			}
+		}
+	}
+
+	// 6. Requirement 10 (M2): wherever a glossary term stands on a non-glossary page,
+	// that page carries its one-sentence explanation and a link to its glossary anchor.
+	const glossaryTermPatterns = {
+		de: {
+			haushaltsplan: /\bHaushaltsplan(?:s|es)?\b|\bHaushaltspläne(?:n)?\b/i,
+			ergebnisplan: /\b(?:Teil)?ergebnisplan(?:s|es)?\b|\bGesamtergebnisplan\b/i,
+			finanzplan: /\b(?:Teil)?finanzplan(?:s|es)?\b/i,
+			ertraege: /\bErträge(?:n)?\b/i,
+			aufwendungen: /\bAufwendungen\b/i,
+			ergebnis: /(?<![\p{L}-])Ergebnis(?![\p{L}-])/u,
+			ansatz: /\b(?:Vorjahres)?ansatz\b|\bAnsätze(?:n)?\b/i,
+			"ist-ergebnis": /\bIst-Ergebnis(?:se|sen)?\b/i,
+			finanzplanung: /\bFinanzplanung(?:sjahre)?\b/i,
+			teilplan: /\bTeilplan(?:s|es)?\b|\bTeilpläne(?:n)?\b/i,
+			produkt: /(?<![\p{L}-])Produkt(?:e|en|s)?(?![\p{L}-])/u,
+			"produktbereich-produktgruppe": /\bProduktbereich(?:e|en|s)?\b|\bProduktgruppe(?:n)?\b/i,
+			verpflichtungsermaechtigung: /\bVerpflichtungsermächtigung(?:en)?\b/i,
+		},
+		en: {
+			haushaltsplan: /\bbudget plans?\b/i,
+			ergebnisplan: /\b(?:partial )?result plans?\b/i,
+			finanzplan: /\b(?:partial )?financial plans?\b/i,
+			ertraege: /\bincome\b/i,
+			aufwendungen: /\bexpenses\b/i,
+			ergebnis: /\b(?<!actual )result(?! plan)\b/i,
+			ansatz: /\b(?:planned )?estimates?\b|\bprevious plan\b|\bplan \(planned\)/i,
+			"ist-ergebnis": /\bactual results?\b/i,
+			finanzplanung: /\bfinancial planning\b/i,
+			teilplan: /\bpartial plans?\b/i,
+			produkt: /\bproducts?\b(?! (?:area|group|framework))/i,
+			"produktbereich-produktgruppe": /\bproduct (?:areas?|groups?)\b/i,
+			verpflichtungsermaechtigung: /\bcommitment authorisations?\b/i,
+		},
+	};
+
+	const linkedTermsByLocale = { de: new Set(), en: new Set() };
+	const missingTermLinks = [];
+	const missingTermSentences = [];
+
+	for (const entry of expectedHtmlRoutes) {
+		if (entry.kind === "glossary") continue;
+		const html = htmlByFile.get(routeToDistFile(entry.route));
+		const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+		assert.ok(mainMatch, `${entry.locale}:${entry.route}: missing <main>`);
+		let mainHtml = mainMatch[1]
+			.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+			.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+		if (entry.locale === "en") {
+			mainHtml = stripGermanTaggedElements(mainHtml);
+		}
+		const mainText = decodeHtmlEntities(mainHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+		const glossaryEntries = (entry.locale === "de" ? de : en).pages.glossary.terms;
+
+		for (const termEntry of glossaryEntries) {
+			const pattern = glossaryTermPatterns[entry.locale][termEntry.id];
+			if (!pattern.test(mainText)) continue;
+
+			const expectedHref = glossaryAnchor(entry.locale, termEntry.id);
+			if (html.includes(`href="${expectedHref}"`)) {
+				linkedTermsByLocale[entry.locale].add(termEntry.id);
+			} else {
+				missingTermLinks.push(`${entry.locale}:${entry.route} -> #${termEntry.id}`);
+			}
+
+			const firstSentence = termEntry.definition.split(/(?<=\.)\s+/)[0];
+			if (!mainText.includes(firstSentence)) {
+				missingTermSentences.push(`${entry.locale}:${entry.route} -> #${termEntry.id}`);
+			}
+		}
+	}
+
+	assert.deepEqual(
+		missingTermLinks,
+		[],
+		`Pages using glossary terms without linking their anchor (showing first 10): ${missingTermLinks.slice(0, 10).join(", ")}`,
+	);
+	assert.deepEqual(
+		missingTermSentences,
+		[],
+		`Pages using glossary terms without their one-sentence explanation (showing first 10): ${missingTermSentences.slice(0, 10).join(", ")}`,
+	);
+	for (const locale of locales) {
+		for (const termId of glossaryTermIds) {
+			assert.ok(
+				linkedTermsByLocale[locale].has(termId),
+				`Glossary term #${termId} (${locale}) was never linked from any non-glossary page`,
+			);
 		}
 	}
 });
