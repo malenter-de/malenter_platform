@@ -12,7 +12,7 @@ import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import { dataDocumentsRoute, datasetFileRoute, externalLinks, type PageKey, routes, urlHost } from "../i18n/routes.ts";
-import type { Release } from "../lib/api/index.ts";
+import { getReleaseFileList, type Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import type { PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -89,6 +89,9 @@ interface FooterGroup {
 	links: FooterLink[];
 }
 
+const releaseFiles = await getReleaseFileList();
+const hasLicenceFile = releaseFiles.includes("LICENSE.txt");
+
 const footerGroups: FooterGroup[] = [
 	{
 		id: "foot-understand",
@@ -105,10 +108,14 @@ const footerGroups: FooterGroup[] = [
 		links: [
 			{ href: routes.data[locale], label: t.footer.links.data },
 			{ href: dataDocumentsRoute(locale), label: t.footer.links.documents },
-			{
-				href: datasetFileRoute(release.label, "LICENSE.txt"),
-				label: fill(t.footer.links.licence, { licence: release.licence }),
-			},
+			...(hasLicenceFile
+				? [
+						{
+							href: datasetFileRoute(release.label, "LICENSE.txt"),
+							label: fill(t.footer.links.licence, { licence: release.licence }),
+						},
+					]
+				: []),
 			{
 				href: externalLinks.sourceCode,
 				label: fill(t.footer.links.sourceCode, { host: urlHost(externalLinks.sourceCode) }),
