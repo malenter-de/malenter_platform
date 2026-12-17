@@ -54,9 +54,9 @@ from malenter import config, db
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
 CC_BY_4_0_URL = "https://creativecommons.org/licenses/by/4.0/"
-# The project and domain name is Malenter / malenter.de (ARCHITECTURE.md);
-# cloned instances can override it via [project] name in instance.toml.
-DEFAULT_PROJECT_NAME = "malenter.de"
+# Neutral fallback when an instance omits [project] name in instance.toml;
+# package code names neither a municipality nor a specific deployment.
+DEFAULT_PROJECT_NAME = "this open data platform"
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
