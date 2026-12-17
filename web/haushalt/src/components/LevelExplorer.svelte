@@ -1,8 +1,7 @@
 <script lang="ts">
-// Ring, bars, and year-comparison picture with a CSS-only (:has) radio switch
-// and ranked BarRow list (concept rule 3). Renders pure build-time SVG with
+// The ring with its ranked BarRow list, and the change on the year before as
+// a table, behind a CSS-only (:has) radio switch (concept rule 3). Renders pure build-time SVG with
 // d3-shape arcs and d3-scale; imports no catalogue or formatter.
-import { scaleBand, scaleLinear } from "d3-scale";
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
 
@@ -44,6 +43,12 @@ export interface ExplorerSegment {
 	href?: string;
 	yearValues: YearValue[];
 	deltaLabel?: string;
+	/** The change picture: the year before, the plan year, and what lies between. */
+	prevAmountShort?: string;
+	planAmountShort: string;
+	changeShort?: string;
+	changeExact?: string;
+	change: number | null;
 }
 
 export interface OuterRingProps {
@@ -59,14 +64,17 @@ interface Props {
 	idPrefix: string;
 	switchLegend: string;
 	labelRing: string;
-	labelBars: string;
 	labelYears: string;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang?: string;
-	barsNote: string;
 	yearsLegend: string;
+	changeHeadName: string;
+	changeHeadPrev: string;
+	changeHeadPlan: string;
+	changeHeadDelta: string;
+	changeNone: string;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
@@ -81,14 +89,17 @@ const {
 	idPrefix,
 	switchLegend,
 	labelRing,
-	labelBars,
 	labelYears,
 	centreAmountShort,
 	centreAmountExact,
 	centreLabel,
 	centreLabelLang,
-	barsNote,
 	yearsLegend,
+	changeHeadName,
+	changeHeadPrev,
+	changeHeadPlan,
+	changeHeadDelta,
+	changeNone,
 	sumSummaryPrefix,
 	sumSummaryAmount,
 	sumSummaryDetail,
@@ -143,52 +154,20 @@ const outerPaths = $derived.by(() => {
 	};
 });
 
-// Compact horizontal bars for the "Bars" option (each bar = share of the whole level).
-const barWidthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
+// The change picture: one bar per entry, from a middle line to the right for
+// more than the year before and to the left for less, all on one scale.
+const CHG_W = 200;
+const CHG_MID = CHG_W / 2;
+const CHG_REACH = 94;
 
-// Small multiples for the "Comparison of years" option: every group shares the
-// same y-scale so bar heights compare directly across segments, while HTML text
-// labels wrap cleanly beside each group's colour mark and delta.
-const YR_W = 84;
-const YR_H = 68;
-const YR_TOP = 6;
-const YR_BASE_Y = 64;
-
-const yearsLayout = $derived.by(() => {
-	const allVals = segments.flatMap((seg) => seg.yearValues.map((v) => (v.value !== null && v.value > 0 ? v.value : 0)));
-	const maxVal = Math.max(1, ...allVals);
-	const yScale = scaleLinear().domain([0, maxVal]).range([YR_BASE_Y, YR_TOP]);
-
+const changeLayout = $derived.by(() => {
+	const largest = Math.max(1, ...segments.map((seg) => Math.abs(seg.change ?? 0)));
 	return segments.map((seg) => {
-		const cols = seg.yearValues;
-		const colBand = scaleBand<number>()
-			.domain(cols.map((_, idx) => idx))
-			.range([4, YR_W - 4])
-			.paddingInner(0.18)
-			.paddingOuter(0.08);
-		const bw = Math.min(18, colBand.bandwidth());
-		const gap = Math.max(2, bw * 0.18);
-		const totalBarsWidth = cols.length > 0 ? cols.length * bw + (cols.length - 1) * gap : 0;
-		const startOffset = Math.max(4, (YR_W - totalBarsWidth) / 2);
-		const step = bw + gap;
-
-		const bars = cols.map((col, idx) => {
-			const val = col.value !== null && col.value > 0 ? col.value : 0;
-			const y = yScale(val);
-			const height = Math.max(val > 0 ? 2 : 0, YR_BASE_Y - y);
-			return {
-				x: Math.round((startOffset + idx * step) * 10) / 10,
-				y: Math.round(y * 10) / 10,
-				width: Math.round(bw * 10) / 10,
-				height: Math.round(height * 10) / 10,
-				role: col.role,
-				fiscalYear: col.fiscalYear,
-			};
-		});
-
+		const width = seg.change === null ? 0 : Math.round((Math.abs(seg.change) / largest) * CHG_REACH * 10) / 10;
 		return {
 			segment: seg,
-			bars,
+			width,
+			x: seg.change !== null && seg.change < 0 ? CHG_MID - width : CHG_MID,
 		};
 	});
 });
@@ -210,9 +189,6 @@ const radioName = $derived(`${idPrefix}-picture`);
 				checked
 			>
 			<label for={`${idPrefix}-ring`}>{labelRing}</label>
-
-			<input type="radio" class="sr-only" name={radioName} id={`${idPrefix}-bars`} value="bars" data-pic-choice="bars">
-			<label for={`${idPrefix}-bars`}>{labelBars}</label>
 
 			<input
 				type="radio"
@@ -297,90 +273,59 @@ const radioName = $derived(`${idPrefix}-picture`);
 				{/if}
 			</div>
 
-			<div class="pic pic-bars" data-pic="bars" aria-hidden="true">
-				<div class="bars-panel">
-					{#each segments as seg (seg.key)}
-						<div class={`pb slot-${seg.colorSlot}`} data-seg={seg.key}>
-							<span class="pb-name">
-								<span class="pb-mark"></span>
-								<span lang={seg.labelLang}>{seg.label}</span>
-							</span>
-							<span class="pb-row">
-								<svg
-									class="pb-svg"
-									viewBox="0 0 100 12"
-									preserveAspectRatio="none"
-									aria-hidden="true"
-									focusable="false"
-								>
-									<rect class="pb-track" x="0" y="0" width="100" height="12" rx="3" />
-									{#if barWidthScale(seg.share) > 0}
-										<rect
-											class="pb-fill"
-											x="0"
-											y="0"
-											width={Math.round(barWidthScale(seg.share) * 100) / 100}
-											height="12"
-											rx="3"
-										/>
-									{/if}
-								</svg>
-								<span class="pb-pct tnum">{seg.shareLabel}</span>
-							</span>
-						</div>
-					{/each}
-					<p class="bars-note">{barsNote}</p>
-				</div>
-			</div>
-
 			<div class="pic pic-years" data-pic="years">
 				<p class="years-legend">{yearsLegend}</p>
-				<div class="years-grid">
-					{#each yearsLayout as group (group.segment.key)}
-						<div
-							class={`yr-group slot-${group.segment.colorSlot}`}
-							data-seg={group.segment.key}
-							data-year-group={group.segment.key}
-						>
-							<svg class="yr-svg" viewBox={`0 0 ${YR_W} ${YR_H}`} aria-hidden="true" focusable="false">
-								<defs>
-									<pattern
-										id={`${idPrefix}-hatch-${group.segment.key}`}
-										width="6"
-										height="6"
-										patternUnits="userSpaceOnUse"
-										patternTransform="rotate(45)"
-									>
-										<line x1="0" y1="0" x2="0" y2="6" class={`hatch-line slot-${group.segment.colorSlot}`} />
-									</pattern>
-								</defs>
-								<line x1="2" x2={YR_W - 2} y1={YR_BASE_Y} y2={YR_BASE_Y} class="years-axis" />
-								{#each group.bars as bar, idx (idx)}
-									{#if bar.role === "actual"}
-										<rect class="yr-bar yr-actual" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
-									{:else if bar.role === "previous_plan"}
-										<rect class="yr-bar yr-prev" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
-									{:else if bar.role === "plan"}
-										<rect
-											class="yr-bar yr-plan"
-											x={bar.x}
-											y={bar.y}
-											width={bar.width}
-											height={bar.height}
-											fill={`url(#${idPrefix}-hatch-${group.segment.key})`}
-										/>
+				<div class="chg-wrap">
+					<table class="chg-table tnum">
+						<thead>
+							<tr>
+								<th scope="col">{changeHeadName}</th>
+								<th scope="col" class="chg-num">{changeHeadPrev}</th>
+								<th scope="col" class="chg-num">{changeHeadPlan}</th>
+								<th scope="col" class="chg-num" colspan="2">{changeHeadDelta}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each changeLayout as item (item.segment.key)}
+								<tr
+									class={`slot-${item.segment.colorSlot}`}
+									data-seg={item.segment.key}
+									data-change-row={item.segment.key}
+								>
+									<th scope="row">
+										<span class="chg-name">
+											<span class="pb-mark" aria-hidden="true"></span>
+											{#if item.segment.href}
+												<a href={item.segment.href} lang={item.segment.labelLang}>{item.segment.label}</a>
+											{:else}
+												<span lang={item.segment.labelLang}>{item.segment.label}</span>
+											{/if}
+										</span>
+									</th>
+									<td class="chg-num">{item.segment.prevAmountShort ?? "–"}</td>
+									<td class="chg-num chg-plan">{item.segment.planAmountShort}</td>
+									{#if item.segment.changeShort}
+										<td class="chg-num chg-delta" title={item.segment.changeExact}>
+											<strong>{item.segment.changeShort}</strong>
+											{#if item.segment.deltaLabel}
+												<span class="chg-pct">{item.segment.deltaLabel}</span>
+											{/if}
+										</td>
 									{:else}
-										<rect class="yr-bar yr-planning" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
+										<td class="chg-num chg-none">{changeNone}</td>
 									{/if}
-								{/each}
-							</svg>
-							<span class="yr-head">
-								<span class="pb-mark" aria-hidden="true"></span>
-								<span class="yr-name" lang={group.segment.labelLang}>{group.segment.label}</span>
-							</span>
-							<span class="yr-delta tnum">{group.segment.deltaLabel ?? group.segment.shareDirectLabel}</span>
-						</div>
-					{/each}
+									<td class="chg-bar">
+										<svg viewBox={`0 0 ${CHG_W} 14`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+											<line class="chg-axis" x1={CHG_MID} x2={CHG_MID} y1="0" y2="14" />
+											{#if item.width > 0}
+												<rect class="chg-fill" x={item.x} y="2" width={item.width} height="10" rx="2" />
+											{/if}
+										</svg>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
 				</div>
 			</div>
 		</div>
@@ -506,9 +451,22 @@ const radioName = $derived(`${idPrefix}-picture`);
 }
 
 .level-explorer:has(input[data-pic-choice="ring"]:checked) .pic-ring,
-.level-explorer:has(input[data-pic-choice="bars"]:checked) .pic-bars,
 .level-explorer:has(input[data-pic-choice="years"]:checked) .pic-years {
 	display: block;
+}
+
+/* The change table names every entry and leads on by its own links: it takes
+   the whole width, and the ranked list beside the ring steps aside. */
+.level-explorer:has(input[data-pic-choice="years"]:checked) .explorer-grid {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.level-explorer:has(input[data-pic-choice="years"]:checked) .explorer-list {
+	display: none;
+}
+
+.level-explorer:has(input[data-pic-choice="years"]:checked) .pics {
+	position: static;
 }
 
 .ring-box {
@@ -605,29 +563,6 @@ const radioName = $derived(`${idPrefix}-picture`);
 	background: var(--arbo-chart-other);
 }
 
-.bars-panel {
-	display: grid;
-	gap: 0.65rem;
-	padding: 1rem 1.1rem;
-	border: 1px solid var(--arbo-hairline);
-	border-radius: var(--radius-box);
-	background: var(--surface);
-}
-
-.pb {
-	display: grid;
-	gap: 0.25rem;
-	padding: 0.2rem 0.25rem;
-}
-
-.pb-name {
-	display: flex;
-	align-items: center;
-	gap: 0.45rem;
-	font-size: 0.88rem;
-	color: var(--ink);
-}
-
 .pb-mark {
 	flex: none;
 	width: 0.75rem;
@@ -635,113 +570,93 @@ const radioName = $derived(`${idPrefix}-picture`);
 	border-radius: 3px;
 }
 
-.pb-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 3.7rem;
+.years-legend {
+	margin: 0 0 1rem;
+	max-width: 62ch;
+	color: var(--muted);
+	font-size: 0.95rem;
+}
+
+.chg-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.chg-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.98rem;
+}
+
+.chg-table th,
+.chg-table td {
+	padding: 0.7rem 0.75rem;
+	border-bottom: 1px solid var(--arbo-border);
+	text-align: left;
+	vertical-align: middle;
+}
+
+.chg-table thead th {
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.chg-table .chg-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.chg-table tbody th {
+	font-weight: 560;
+}
+
+.chg-name {
+	display: flex;
 	align-items: center;
 	gap: 0.6rem;
+	min-height: var(--arbo-target);
 }
 
-.pb-svg {
-	display: block;
-	width: 100%;
-	height: 0.75rem;
-}
-
-.pb-track {
-	fill: var(--surface-3);
-}
-
-.pb-pct {
-	text-align: right;
-	font-size: 0.88rem;
+.chg-plan {
 	font-weight: 600;
-	color: var(--ink);
 }
 
-.bars-note {
-	margin: 0.35rem 0 0;
-	font-size: 0.84rem;
+.chg-pct {
+	display: block;
 	color: var(--muted);
-}
-
-.years-legend {
-	margin: 0 0 0.75rem;
 	font-size: 0.86rem;
-	line-height: 1.45;
+}
+
+.chg-none {
 	color: var(--muted);
+	font-size: 0.86rem;
 }
 
-.years-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
-	gap: 0.75rem 0.65rem;
+.chg-bar {
+	width: 34%;
+	min-width: 9rem;
 }
 
-.yr-group {
-	display: grid;
-	align-content: start;
-	gap: 0.3rem;
-	padding: 0.5rem 0.55rem;
-	border-radius: var(--radius);
-	border: 1px solid var(--arbo-hairline);
-	background: var(--surface);
-}
-
-.yr-svg {
+.chg-bar svg {
 	display: block;
 	width: 100%;
-	height: auto;
+	height: 0.9rem;
 }
 
-.yr-head {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.35rem;
-}
-
-.yr-head .pb-mark {
-	margin-top: 0.2rem;
-}
-
-.yr-name {
-	font-size: 0.78rem;
-	line-height: 1.3;
-	font-weight: 560;
-	color: var(--ink);
-	overflow-wrap: anywhere;
-}
-
-.yr-delta {
-	font-size: 0.78rem;
-	color: var(--muted);
-}
-
-.years-axis {
+.chg-axis {
 	stroke: var(--arbo-border-strong);
-	stroke-width: 1.25;
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
 }
 
-.hatch-line {
-	stroke-width: 2;
+.chg-fill {
+	fill: var(--blue);
 }
 
-.yr-prev {
-	fill: none;
-	stroke-width: 1.8;
-}
-
-.yr-plan {
-	stroke-width: 2.2;
-}
-
-.yr-planning {
-	fill: none;
-	stroke-width: 1.6;
-	stroke-dasharray: 3 2;
-}
-
-/* Direct chart token assignments per slot (no intermediate custom properties). */
 .ring-seg.slot-1,
 .ring-hl.slot-1,
 .slot-1 .pb-fill,

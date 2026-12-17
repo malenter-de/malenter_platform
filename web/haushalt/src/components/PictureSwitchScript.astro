@@ -1,5 +1,5 @@
 ---
-// Tiny inline script that persists the reader's picture choice ("ring", "bars",
+// Tiny inline script that persists the reader's picture choice ("ring" or
 // "years") from page to page via localStorage. The switch itself works purely
 // through CSS (:has) without JavaScript; this script only restores and saves it.
 ---
@@ -7,7 +7,7 @@
 <script is:inline>
 (() => {
 	const STORAGE_KEY = "haushalt-picture";
-	const VALID = new Set(["ring", "bars", "years"]);
+	const VALID = new Set(["ring", "years"]);
 	const readStored = () => {
 		try {
 			const value = localStorage.getItem(STORAGE_KEY);

@@ -102,17 +102,19 @@ export const en: Copy = {
 	explorer: {
 		switchLegend: "Choose view",
 		ring: "Ring",
-		bars: "Bars",
-		years: "Year comparison",
+		years: "Change on the year before",
 		otherSegment: "Other",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",
 		otherRowTag: "grouped under “Other” in the chart",
 		ringRootLabel: "Planned expenses {planYear}",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
-		barsNote: "Each bar shows the share of this level's total; full width equals 100%.",
 		yearsLegend:
-			"For each entry from left to right, expenses across columns ({columns}); solid column = actual, outlined = previous plan, hatched = plan year, dashed = planning. Tallest column: {maxAmount}.",
+			"Where is more or less money planned for {planYear} than for {prevYear}? The planned expenses of both years are compared. A bar to the right means more is planned, to the left less.",
+		changeHeadName: "Area",
+		changeHeadYear: "Planned {year}",
+		changeHeadDelta: "Change",
+		changeNone: "no figure for the year before",
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
 		sumDetailUndistributed:

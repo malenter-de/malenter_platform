@@ -418,7 +418,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			/\.pic(?:\.[a-z0-9_-]+)?\{[^}]*display:\s*none/i,
 			"Built CSS must hide .pic panels by default (L3)",
 		);
-		for (const choice of ["ring", "bars", "years"]) {
+		for (const choice of ["ring", "years"]) {
 			assert.match(
 				allBuiltCss,
 				new RegExp(
@@ -466,12 +466,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`${label}: linked CSS missing :has() switch rules (L3)`,
 			);
 			assert.equal(
-				[...html.matchAll(/<input\b[^>]*type="radio"[^>]*data-pic-choice="(ring|bars|years)"/gi)].length,
-				3,
-				`${label}: 3 switch radios`,
+				[...html.matchAll(/<input\b[^>]*type="radio"[^>]*data-pic-choice="(ring|years)"/gi)].length,
+				2,
+				`${label}: 2 switch radios`,
 			);
 			assert.match(html, /data-pic="ring"/, `${label}: ring picture present`);
-			assert.match(html, /data-pic="bars"/, `${label}: bars picture present`);
 			assert.match(html, /data-pic="years"/, `${label}: years picture present`);
 
 			// Row count === children.length; segment count === children.length or 7 + Other.
@@ -500,8 +499,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Years picture (F3): every group carries its segment's label in text, matching the ranked list (not colour/position alone).
-			const yearGroups = [...html.matchAll(/<([a-z0-9-]+)\b[^>]*\bdata-year-group="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi)];
-			assert.equal(yearGroups.length, expectedSegments, `${label}: year-group count`);
+			const yearGroups = [...html.matchAll(/<(tr)\b[^>]*\bdata-change-row="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi)];
+			assert.equal(yearGroups.length, expectedSegments, `${label}: change-row count`);
 			const rowLabels = barRows.map((rowMatch) => {
 				const lbl = rowMatch[1].match(
 					/<(?:a|span)\b[^>]*class="bar-(?:link|name)[^"]*"[^>]*>([\s\S]*?)<\/(?:a|span)>/i,
@@ -516,7 +515,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					segKey === "other" ? (page.locale === "de" ? "Übrige" : "Other") : rowLabels[Number.parseInt(segKey, 10)];
 				assert.ok(
 					grpBody.includes(expectedName),
-					`${label}: data-year-group="${segKey}" must name "${expectedName}" in text, not only by colour (F3)`,
+					`${label}: data-change-row="${segKey}" must name "${expectedName}" in text, not only by colour (F3)`,
 				);
 			}
 

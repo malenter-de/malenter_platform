@@ -35,6 +35,8 @@ import {
 	formatEuroShort,
 	formatShare,
 	formatShareRounded,
+	formatSignedChange,
+	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
 import { fill } from "./text.ts";
@@ -217,6 +219,8 @@ export interface PreparedLevelExplorer {
 	centreLabel: string;
 	centreLabelLang: string | undefined;
 	yearsLegend: string;
+	changeHeadPrev: string;
+	changeHeadPlan: string;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
@@ -286,6 +290,12 @@ export function prepareLevelExplorer(
 			const delta = (planFig.expenses - prevFig.expenses) / prevFig.expenses;
 			deltaLabel = formatSignedShareRounded(delta, locale);
 		}
+		// The change picture: what was planned for the year before, what is
+		// planned now, and the difference in euros. An entry the year before
+		// does not print has no change to show.
+		const prevExpenses = prevFig?.expenses ?? null;
+		const planExpenses = planFig?.expenses ?? null;
+		const change = prevExpenses !== null && planExpenses !== null ? planExpenses - prevExpenses : null;
 
 		const label = seg.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
@@ -306,6 +316,11 @@ export function prepareLevelExplorer(
 			href: seg.href,
 			yearValues,
 			deltaLabel,
+			prevAmountShort: prevExpenses !== null ? formatEuroShort(prevExpenses, locale) : undefined,
+			planAmountShort: formatEuroShort(planExpenses ?? seg.expenses, locale),
+			changeShort: change !== null ? formatSignedChange(change, locale) : undefined,
+			changeExact: change !== null ? formatSignedChangeExact(change, locale) : undefined,
+			change,
 		};
 	});
 
@@ -334,11 +349,10 @@ export function prepareLevelExplorer(
 		: null;
 
 	const firstFigures = node.figures.length > 0 ? node.figures : (grouped.segments[0]?.figures ?? []);
-	const columnsDesc = firstFigures.map((fig) => `${fig.fiscal_year} ${t.roles[fig.role]}`).join(", ");
-	const yearsLegend = fill(t.explorer.yearsLegend, {
-		columns: columnsDesc,
-		maxAmount: formatEuroShort(maxColumnValue, locale),
-	});
+	const prevYear = firstFigures.find((fig) => fig.role === "previous_plan")?.fiscal_year ?? planYear - 1;
+	const yearsLegend = fill(t.explorer.yearsLegend, { planYear, prevYear });
+	const changeHeadPrev = fill(t.explorer.changeHeadYear, { year: prevYear });
+	const changeHeadPlan = fill(t.explorer.changeHeadYear, { year: planYear });
 
 	const levelTotal = grouped.totalExpenses;
 	const exactAmount = formatEuroExact(levelTotal, locale);
@@ -363,6 +377,8 @@ export function prepareLevelExplorer(
 		centreLabel: isRoot ? fill(t.explorer.ringRootLabel, { planYear }) : node.label,
 		centreLabelLang: isRoot ? undefined : dataLang,
 		yearsLegend,
+		changeHeadPrev,
+		changeHeadPlan,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,

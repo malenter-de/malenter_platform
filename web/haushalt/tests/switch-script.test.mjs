@@ -22,7 +22,6 @@ test("PictureSwitchScript persists choice across pages, clears on default, and h
 		const listeners = new Map();
 		const inputs = {
 			ring: { checked: true, dataset: { picChoice: "ring" } },
-			bars: { checked: false, dataset: { picChoice: "bars" } },
 			years: { checked: false, dataset: { picChoice: "years" } },
 		};
 		const localStorage = {
@@ -78,17 +77,20 @@ test("PictureSwitchScript persists choice across pages, clears on default, and h
 	fresh.select("ring");
 	assert.equal(fresh.storage.has("haushalt-picture"), false);
 
-	// Next page with "bars" stored restores bars automatically.
-	const restored = createEnv({ stored: "bars" });
-	assert.equal(restored.inputs.bars.checked, true);
+	// Next page with "years" stored restores it automatically.
+	const restored = createEnv({ stored: "years" });
+	assert.equal(restored.inputs.years.checked, true);
 
-	// Unknown stored value is ignored.
-	const unknown = createEnv({ stored: "bogus" });
-	assert.equal(unknown.inputs.bars.checked, false);
-	assert.equal(unknown.inputs.years.checked, false);
+	// An unknown stored value is ignored, and so is "bars", a picture the
+	// portal no longer has but a reader's browser may still remember.
+	for (const stale of ["bogus", "bars"]) {
+		const unknown = createEnv({ stored: stale });
+		assert.equal(unknown.inputs.ring.checked, true);
+		assert.equal(unknown.inputs.years.checked, false);
+	}
 
 	// Blocked storage does not throw.
 	const blocked = createEnv({ storageThrows: true });
-	blocked.select("bars");
-	assert.equal(blocked.inputs.bars.checked, true);
+	blocked.select("years");
+	assert.equal(blocked.inputs.years.checked, true);
 });

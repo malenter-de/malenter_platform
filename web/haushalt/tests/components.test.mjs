@@ -61,7 +61,7 @@ test("no Svelte component imports a catalogue, locale module, or formatter", asy
 	}
 });
 
-test("LevelExplorer SSR renders 3-way switch, ring with outer context and 7+Other, bars, years, and full BarRow list", async () => {
+test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other, the change table, and full BarRow list", async () => {
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
 	const rows = Array.from({ length: 9 }, (_, i) => ({
 		id: `child-${i}`,
@@ -121,14 +121,17 @@ test("LevelExplorer SSR renders 3-way switch, ring with outer context and 7+Othe
 			idPrefix: "test-exp",
 			switchLegend: "Darstellung",
 			labelRing: "Ring",
-			labelBars: "Balken",
-			labelYears: "Jahresvergleich",
+			labelYears: "Veränderung zum Vorjahr",
 			centreAmountShort: "4,5 Mio. €",
 			centreAmountExact: "4.500.000 €",
 			centreLabel: "Schulträgeraufgaben",
 			centreLabelLang: "de",
-			barsNote: "Jeder Balken ist der Anteil an dieser Summe.",
-			yearsLegend: "2024 Ist-Ergebnis (voll), 2025 Vorjahresansatz (umrandet), 2026 Ansatz (schraffiert).",
+			yearsLegend: "Wofür ist 2026 mehr oder weniger Geld eingeplant als 2025?",
+			changeHeadName: "Bereich",
+			changeHeadPrev: "Geplant 2025",
+			changeHeadPlan: "Geplant 2026",
+			changeHeadDelta: "Veränderung",
+			changeNone: "kein Vorjahreswert",
 			sumSummaryPrefix: "Zusammen:",
 			sumSummaryAmount: "4,5 Mio. €",
 			sumSummaryDetail: "(genau 4.500.000 €)",
@@ -148,10 +151,15 @@ test("LevelExplorer SSR renders 3-way switch, ring with outer context and 7+Othe
 		},
 	});
 
-	assert.equal([...body.matchAll(/data-pic-choice="(ring|bars|years)"/g)].length, 3);
+	assert.equal([...body.matchAll(/data-pic-choice="(ring|years)"/g)].length, 2);
+	assert.doesNotMatch(body, /data-pic(?:-choice)?="bars"/, "the bars picture repeated the list and is gone");
 	assert.match(body, /data-pic="ring"/);
-	assert.match(body, /data-pic="bars"/);
 	assert.match(body, /data-pic="years"/);
+	// The change table: one row per segment, each naming its entry, with the
+	// two years and the change as text, not only as a bar.
+	assert.equal([...body.matchAll(/data-change-row="/g)].length, 8, "one change row per segment");
+	assert.match(body, /<th scope="col"[^>]*>Geplant 2025<\/th>/);
+	assert.match(body, /<th scope="col"[^>]*>Geplant 2026<\/th>/);
 	assert.equal([...body.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
 	assert.equal([...body.matchAll(/data-bar-row\b/g)].length, 9, "ranked list keeps all 9 rows");
 	assert.match(body, /class="ring-rest[^"]*"/, "outer context ring muted slices rendered");

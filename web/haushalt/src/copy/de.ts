@@ -115,17 +115,19 @@ export const de = {
 	explorer: {
 		switchLegend: "Darstellung wählen",
 		ring: "Ring",
-		bars: "Balken",
-		years: "Jahresvergleich",
+		years: "Veränderung zum Vorjahr",
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
 		otherRowTag: "in der Grafik unter „Übrige“",
 		ringRootLabel: "Geplante Aufwendungen {planYear}",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
-		barsNote: "Jeder Balken zeigt den Anteil an der Summe dieser Ebene; die volle Breite entspricht 100 %.",
 		yearsLegend:
-			"Je Eintrag von links nach rechts die Aufwendungen der Spalten ({columns}); volle Säule = tatsächlich, umrandet = Vorjahresansatz, schraffiert = Planjahr, gestrichelt = Finanzplanung. Höchste Säule: {maxAmount}.",
+			"Wofür ist {planYear} mehr oder weniger Geld eingeplant als {prevYear}? Verglichen werden die geplanten Aufwendungen beider Jahre. Ein Balken nach rechts heißt: mehr eingeplant, nach links: weniger.",
+		changeHeadName: "Bereich",
+		changeHeadYear: "Geplant {year}",
+		changeHeadDelta: "Veränderung",
+		changeNone: "kein Vorjahreswert",
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
 		sumDetailUndistributed:
