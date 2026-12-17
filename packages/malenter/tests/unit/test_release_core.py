@@ -577,3 +577,11 @@ def test_contract_validator_checks_iso_date_format(tmp_path: Path) -> None:
     for bad_day in ("2025-02-30", "31.12.2025", "20251231", "2025-12-31T00:00:00Z", "not-a-date"):
         with pytest.raises(ContractValidationError, match="day"):
             validator.validate("getDated", "/v1/dated", {"day": bad_day})
+
+
+def test_load_contract_validator_propagates_yaml_error_on_malformed_yaml(tmp_path: Path) -> None:
+    """Malformed YAML in an OpenAPI contract raises ``yaml.YAMLError`` (preserving pre-refactor behaviour)."""
+    bad_spec = tmp_path / "broken.openapi.yaml"
+    bad_spec.write_text("openapi: [unclosed\n", encoding="utf-8")
+    with pytest.raises(yaml.YAMLError):
+        load_contract_validator(bad_spec)
