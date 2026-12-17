@@ -38,9 +38,10 @@ first screen is simple, and nothing is hidden behind it.
    the ring is never the only way. With more than about seven parts the
    smallest are drawn as one segment and stay single rows in the list.
    **The picture is the reader's choice** (Kyell, 2026-12-17), as on the
-   federal portal: a switch offers the ring, the ranked bars alone, and
-   the comparison of years; the list stays in each, and the choice
-   carries over from level to level.
+   federal portal: a switch offers the ring and the change over time
+   (rule 6), and the choice carries over from level to level. Ranked
+   bars alone are no picture of their own: beside the list they said
+   the same thing twice.
    **Why a ring** (Kyell, 2026-12-17): it is the one form that shows the
    share of the whole at a glance and keeps that context while one goes
    deeper, as the federal portal's does; its weakness there, 26 slices
@@ -50,8 +51,24 @@ first screen is simple, and nothing is hidden behind it.
    so a view can be linked, shared and cited.
 5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
    in every heading and legend, never by colour alone.
-6. **Time is a view of its own:** a unit over the years, plan beside
-   actual, the gap as the story. It is not mixed into the hierarchy.
+6. **The year is the portal's fixed point, and time is a view of its
+   own** (Kyell, 2026-12-17). Every page says in its header which budget
+   year it shows and whether the figures are planned or actual, as every
+   card in Silvasonic says which time range it follows; the way to the
+   other years is there too, on every page.
+   **The change over time is read over a period the reader chooses:**
+   from one year to another, by default from the year before to the
+   plan year. Per entry it shows the first year, the last year, the
+   change between them in euros and percent, and the course of the
+   years in between as a small line whose points are filled where the
+   figure is an actual result and open where it is planned. A period,
+   not a pair: ten years are few enough to show the way between two of
+   them, and the way is what tells a one-off from a trend. A period of
+   several plans needs the years linked, so it exists under the lens by
+   task, whose order is the same in every plan; under the lens by
+   department it reaches as far as one plan's own columns. The default
+   stands in the page without JavaScript; choosing another period loads
+   the figures in the browser.
 7. **Figures a person can hold:** euros per resident beside every large
    amount, and amounts written out ("31,2 Mio. €"), with the exact
    figure in the table.
@@ -108,7 +125,7 @@ finance.
 | **Start** | One sentence with the year's total, planned income against spending and the result; the six task areas as ring and ranked list with euros and euros per resident; later the largest changes against the year before; ways on to data, method and glossary | 1, per resident and changes with 2 |
 | **Explore** | Ring and list one level at a time, with trail, lens and the switch between result plan and financial plan, each named in words | 1 |
 | **A unit** (area, group, product) | Its income, spending and result; the rows of its plans with every column the plan prints (the actual result two years back, the year before, the plan, the planning years); the source page; the check's verdict | 1 |
-| **Over the years** | A unit's amounts through every year, plan beside actual | 2 |
+| **Over the years** | The change over a chosen period (rule 6): within one plan's columns from the first version, across plans once the years are linked | 1 within a plan, 2 across plans |
 | **Data** | Downloads of every release, the API, the licence, how to cite | 1 |
 | **Method** | Where the numbers come from, how they are checked, what is missing, what was corrected | 1 |
 | **Glossary** | Every term used, in a sentence | 1, grows |

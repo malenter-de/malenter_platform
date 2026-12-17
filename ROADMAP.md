@@ -92,7 +92,10 @@ as a question about what the plans print:
    check every plan's departments against them.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
-   reorganised.
+   reorganised. With it the read API gains the series of an area or a
+   product group across the plans, each year with its actual result
+   where one exists and its plan otherwise, and the portal its chosen
+   period ([haushalt-portal.md](docs/ideas/haushalt-portal.md), rule 6).
 4. **Corrections of the source:** a reviewed file in the instance's
    configuration for what the document itself gets wrong (row 39
    printed as 38), applied visibly, never silently.
