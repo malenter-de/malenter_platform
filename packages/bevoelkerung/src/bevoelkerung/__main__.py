@@ -4,10 +4,12 @@ Usage::
 
     python -m bevoelkerung load --instance <dir> --source <id> \\
         --fetched-at <ISO date or time> <file>...
+    python -m bevoelkerung release --instance <dir> --out <dir> \\
+        --released-by <name> [--note <text>]
 
 Reads the database connection URL from :mod:`malenter.config`
-(``MALENTER_DATABASE_URL``) and nowhere else. Exits ``0`` when all files are
-loaded and ``1`` on any error, printing the reason to ``stderr``.
+(``MALENTER_DATABASE_URL``) and nowhere else. Exits ``0`` on success and ``1``
+on any error, printing the reason to ``stderr``.
 """
 
 from __future__ import annotations
@@ -28,7 +30,13 @@ from bevoelkerung.load import (
     prepare_files,
 )
 from bevoelkerung.reader import WorkbookError
+from bevoelkerung.release import (
+    PopulationReleaseResult,
+    format_release_summary,
+    release,
+)
 from malenter import config, db
+from malenter.release import ReleaseError, validate_released_by
 
 
 def format_summary(result: PopulationLoadResult) -> str:
@@ -73,6 +81,33 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="file",
         help="One or more official population .xlsx workbooks to read and load.",
     )
+
+    release_parser = subparsers.add_parser(
+        "release",
+        help="Release loaded population figures into published and write the dataset files.",
+    )
+    release_parser.add_argument(
+        "--instance",
+        type=Path,
+        required=True,
+        help="Path to the instance directory (containing instance.toml).",
+    )
+    release_parser.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Output root directory; dataset files are written into <out>/bevoelkerung/<label>/.",
+    )
+    release_parser.add_argument(
+        "--released-by",
+        required=True,
+        help="Name of the person releasing this version (recorded in core.release).",
+    )
+    release_parser.add_argument(
+        "--note",
+        default=None,
+        help="Optional release note describing what changed since the previous release.",
+    )
     return parser
 
 
@@ -103,6 +138,21 @@ def _run_load(args: argparse.Namespace) -> tuple[PopulationLoadResult, ...]:
         )
 
 
+def _run_release(args: argparse.Namespace) -> PopulationReleaseResult:
+    actor = validate_released_by(args.released_by)
+    instance = load_instance(args.instance)
+    url = config.database_url()
+    conninfo = db.psycopg_url(url)
+    with psycopg.connect(conninfo) as conn:
+        return release(
+            conn,
+            instance,
+            out_dir=args.out,
+            released_by=actor,
+            note=args.note,
+        )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``python -m bevoelkerung`` CLI.
 
@@ -118,11 +168,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             results = _run_load(args)
             for result in results:
                 print(format_summary(result))
+        elif args.command == "release":
+            rel_result = _run_release(args)
+            print(format_release_summary(rel_result))
     except (
         config.ConfigError,
         InstanceConfigError,
         WorkbookError,
         LoadError,
+        ReleaseError,
         psycopg.Error,
         OSError,
         ValueError,
