@@ -178,21 +178,6 @@ async function createSyntheticApi(targetDir, planSpecs) {
 		await mkdir(path.join(planDir, "lenses"), { recursive: true });
 		await mkdir(path.join(planDir, "units"), { recursive: true });
 
-		await writeFile(
-			path.join(arsDir, "plans", `${py}.json`),
-			JSON.stringify({
-				release,
-				area,
-				plan_year: py,
-				document: doc,
-				units: 1,
-				columns: cols,
-				totals,
-				lenses: ["task"],
-			}),
-			"utf8",
-		);
-
 		const unitRef = {
 			slug: "produktbudget-11101",
 			level: "Produktbudget",
@@ -200,6 +185,32 @@ async function createSyntheticApi(targetDir, planSpecs) {
 			code: "1.1.1",
 			name: "Verwaltung",
 		};
+		const childUnitRef = {
+			slug: "produktbudget-11102",
+			level: "Produkt",
+			key: "11102",
+			code: "1.1.1.1",
+			name: "Kanzlei",
+		};
+		const hasDept = Boolean(spec.withDepartmentLens);
+		const lenses = hasDept ? ["task", "department"] : ["task"];
+		const unitCount = hasDept ? 2 : 1;
+
+		await writeFile(
+			path.join(arsDir, "plans", `${py}.json`),
+			JSON.stringify({
+				release,
+				area,
+				plan_year: py,
+				document: doc,
+				units: unitCount,
+				columns: cols,
+				totals,
+				lenses,
+			}),
+			"utf8",
+		);
+
 		const nodes = [
 			{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: totals },
 			{
@@ -220,57 +231,142 @@ async function createSyntheticApi(targetDir, planSpecs) {
 				unit: unitRef,
 				figures: totals,
 			},
+			...(hasDept
+				? [
+						{
+							id: "unit-produktbudget-11102",
+							parent: "unit-produktbudget-11101",
+							kind: "unit",
+							label: "Kanzlei",
+							code: "1.1.1.1",
+							unit: childUnitRef,
+							figures: totals,
+						},
+					]
+				: []),
 		];
 		await writeFile(
 			path.join(planDir, "lenses/task.json"),
 			JSON.stringify({ release, area, plan_year: py, lens: "task", nodes }),
 			"utf8",
 		);
+		if (hasDept) {
+			const deptNodes = [
+				{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: totals },
+				{
+					id: "dept-1",
+					parent: "root",
+					kind: "department",
+					label: "Amt I",
+					code: "I",
+					unit: null,
+					figures: totals,
+				},
+				{
+					id: "unit-produktbudget-11101",
+					parent: "dept-1",
+					kind: "unit",
+					label: "Verwaltung",
+					code: "1.1.1",
+					unit: unitRef,
+					figures: totals,
+				},
+				{
+					id: "unit-produktbudget-11102",
+					parent: "unit-produktbudget-11101",
+					kind: "unit",
+					label: "Kanzlei",
+					code: "1.1.1.1",
+					unit: childUnitRef,
+					figures: totals,
+				},
+			];
+			await writeFile(
+				path.join(planDir, "lenses/department.json"),
+				JSON.stringify({ release, area, plan_year: py, lens: "department", nodes: deptNodes }),
+				"utf8",
+			);
+		}
+		const makeUnitPayload = (ref, taskTrail, deptTrail, children) => ({
+			release,
+			area,
+			plan_year: py,
+			document: doc,
+			unit: ref,
+			trails: { task: taskTrail, department: deptTrail },
+			children,
+			tables: [
+				{
+					statement: "result",
+					part: 1,
+					detailed: false,
+					pages: [10],
+					check: "exact",
+					columns: cols,
+					lines: [
+						{
+							row: 18,
+							item: null,
+							breakdown: null,
+							total: true,
+							groups: [],
+							label: "Summe der Aufwendungen",
+							page: 10,
+							amounts: totals.map((t) => t.expenses),
+						},
+					],
+				},
+			],
+		});
 		await writeFile(
 			path.join(planDir, "units/produktbudget-11101.json"),
-			JSON.stringify({
-				release,
-				area,
-				plan_year: py,
-				document: doc,
-				unit: unitRef,
-				trails: {
-					task: [
+			JSON.stringify(
+				makeUnitPayload(
+					unitRef,
+					[
 						{ id: "root", kind: "root", label: "Gesamthaushalt" },
 						{ id: "area-1", kind: "area", label: "Innere Verwaltung" },
 						{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
 					],
-					department: [
-						{ id: "root", kind: "root", label: "Gesamthaushalt" },
-						{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
-					],
-				},
-				children: [],
-				tables: [
-					{
-						statement: "result",
-						part: 1,
-						detailed: false,
-						pages: [10],
-						check: "exact",
-						columns: cols,
-						lines: [
-							{
-								row: 18,
-								item: null,
-								breakdown: null,
-								total: true,
-								groups: [],
-								label: "Summe der Aufwendungen",
-								page: 10,
-								amounts: totals.map((t) => t.expenses),
-							},
-						],
-					},
-				],
-			}),
+					hasDept
+						? [
+								{ id: "root", kind: "root", label: "Gesamthaushalt" },
+								{ id: "dept-1", kind: "department", label: "Amt I" },
+								{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+							]
+						: [
+								{ id: "root", kind: "root", label: "Gesamthaushalt" },
+								{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+							],
+					hasDept ? [childUnitRef] : [],
+				),
+			),
 			"utf8",
 		);
+		if (hasDept) {
+			await writeFile(
+				path.join(planDir, "units/produktbudget-11102.json"),
+				JSON.stringify(
+					makeUnitPayload(
+						childUnitRef,
+						[
+							{ id: "root", kind: "root", label: "Gesamthaushalt" },
+							{ id: "area-1", kind: "area", label: "Innere Verwaltung" },
+							{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+							{ id: "unit-produktbudget-11102", kind: "unit", label: "Kanzlei" },
+						],
+						[
+							{ id: "root", kind: "root", label: "Gesamthaushalt" },
+							{ id: "dept-1", kind: "department", label: "Amt I" },
+							{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+							{ id: "unit-produktbudget-11102", kind: "unit", label: "Kanzlei" },
+						],
+						[],
+					),
+				),
+				"utf8",
+			);
+		}
 	}
 
 	const years = computeFiscalYears(plans);
@@ -303,9 +399,9 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 		const allCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
 		const cssRules = extractCssRules(allCss);
 
-		// Requirement 6 CSS: .header-basis hidden below 48rem and visible from 48rem.
+		// Requirement 6 CSS: .header-basis hidden below 48rem and visible from 48rem (exact class boundary, L8).
 		const basisHiddenBelow48 = cssRules.find((r) => {
-			if (!r.media || !/\.header-basis\b/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
+			if (!r.media || !/\.header-basis(?![\w-])/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
 				return false;
 			}
 			const m = r.media.match(/(?:max-width\s*:\s*|width\s*<=\s*)([\d.]+)rem/i);
@@ -313,13 +409,13 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 		});
 		assert.ok(basisHiddenBelow48, "Req 6: .header-basis must be hidden below 48rem");
 		const basisHiddenGlobally = cssRules.find(
-			(r) => r.media === null && /\.header-basis\b/.test(r.selector) && /display\s*:\s*none/i.test(r.body),
+			(r) => r.media === null && /\.header-basis(?![\w-])/.test(r.selector) && /display\s*:\s*none/i.test(r.body),
 		);
 		assert.equal(basisHiddenGlobally, undefined, "Req 6: .header-basis must be visible from 48rem");
 
-		// Requirement 9 CSS: below 48rem .year-menu stays in flow (no fixed/absolute); from 48rem it has max-height and overflow-y: auto.
+		// Requirement 9 CSS: below 48rem .year-menu itself stays in flow (no fixed/absolute); from 48rem .year-menu itself has max-height and overflow-y: auto (exact class boundary, L8).
 		for (const r of cssRules) {
-			if (!/\.year-menu\b/.test(r.selector)) continue;
+			if (!/\.year-menu(?![\w-])/.test(r.selector)) continue;
 			const isMin48 = r.media !== null && /(?:min-width\s*:\s*48rem|width\s*>=\s*48rem)/i.test(r.media);
 			if (!isMin48) {
 				assert.doesNotMatch(
@@ -333,7 +429,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			(r) =>
 				r.media !== null &&
 				/(?:min-width\s*:\s*48rem|width\s*>=\s*48rem)/i.test(r.media) &&
-				/\.year-menu\b/.test(r.selector) &&
+				/\.year-menu(?![\w-])/.test(r.selector) &&
 				/max-height\s*:/i.test(r.body) &&
 				/overflow-y\s*:\s*auto/i.test(r.body),
 		);
@@ -716,6 +812,52 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			);
 		}
 
+		// 2b) Hard-coded expected hrefs on department-lens pages (L2: actual, /plan/, root, EN).
+		for (const [route, expectedPrev, expectedNext, expectedOtherBasis] of [
+			["/2024/amt/", "/2023/amt/", "/2025/amt/", "/2024/plan/amt/"],
+			[
+				"/2024/amt/unit-produktbudget-11201/",
+				"/2023/amt/unit-produktbudget-11201/",
+				"/2025/amt/unit-produktbudget-11201/",
+				"/2024/plan/amt/unit-produktbudget-11201/",
+			],
+			[
+				"/2024/plan/amt/unit-produktbudget-11201/",
+				"/2023/amt/unit-produktbudget-11201/",
+				"/2025/amt/unit-produktbudget-11201/",
+				"/2024/amt/unit-produktbudget-11201/",
+			],
+			[
+				"/en/2024/department/unit-produktbudget-11201/",
+				"/en/2023/department/unit-produktbudget-11201/",
+				"/en/2025/department/unit-produktbudget-11201/",
+				"/en/2024/plan/department/unit-produktbudget-11201/",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.match(
+				html,
+				new RegExp(`href="${expectedPrev.replaceAll("/", "\\/")}"[^>]*data-year-neighbor="prev"`),
+				`L2: ${route} prev neighbour must point to ${expectedPrev}`,
+			);
+			assert.doesNotMatch(
+				html,
+				new RegExp(`href="${expectedPrev.replaceAll("/", "\\/")}"[^>]*data-year-fallback`),
+				`L2: ${route} prev neighbour must not mark fallback`,
+			);
+			assert.match(
+				html,
+				new RegExp(`href="${expectedNext.replaceAll("/", "\\/")}"[^>]*data-year-neighbor="next"`),
+				`L2: ${route} next neighbour must point to ${expectedNext}`,
+			);
+			const sw = html.match(/<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>/i);
+			assert.ok(sw, `L2: ${route} must render two-link basis switch`);
+			assert.ok(
+				sw[1].includes(`href="${expectedOtherBasis}"`),
+				`L2: ${route} basis switch must link to ${expectedOtherBasis}`,
+			);
+		}
+
 		// 3) Data page fiscal-years table names "kein geprüfter Jahresabschluss" / "no audited annual account" on actual rows.
 		for (const [locale, route, caveat] of [
 			["de", "/daten/", de.source.noAuditedAccount],
@@ -834,6 +976,76 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 			);
 			const detailsBody = navBody.match(/<details\b[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			assert.equal(parseAnchors(detailsBody).length, 3, `${locale}: all 3 navigable years still listed in <details>`);
+		}
+		// 4) Department-lens missing in older plan (L2 + M1): plan 2026 carries task + department (with dept-1 and branch unit-produktbudget-11101);
+		// plan 2025 carries task only (with area-1 and leaf unit-produktbudget-11101).
+		const apiDept = path.join(tmpBase, "api-dept");
+		const outDept = path.join(tmpBase, "dist-dept");
+		await createSyntheticApi(apiDept, [
+			{
+				planYear: 2026,
+				withDepartmentLens: true,
+				columns: [
+					{ fiscalYear: 2024, role: "actual" },
+					{ fiscalYear: 2025, role: "previous_plan" },
+					{ fiscalYear: 2026, role: "plan" },
+				],
+			},
+			{
+				planYear: 2025,
+				withDepartmentLens: false,
+				columns: [
+					{ fiscalYear: 2023, role: "actual" },
+					{ fiscalYear: 2024, role: "previous_plan" },
+					{ fiscalYear: 2025, role: "plan" },
+				],
+			},
+		]);
+		runAstroBuild(apiDept, outDept);
+
+		for (const [route, expectedPrev2023, expectedPlanFallbackHref, expectedBasisNote] of [
+			[
+				"/2024/amt/",
+				"/2023/",
+				"/2024/plan/",
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+			],
+			[
+				"/2024/amt/dept-1/",
+				"/2023/",
+				"/2024/plan/",
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+			],
+			[
+				"/2024/amt/unit-produktbudget-11101/",
+				"/2023/aufgabe/area-1/",
+				"/2024/plan/aufgabe/area-1/",
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Innere Verwaltung, geplant.",
+			],
+			[
+				"/en/2024/department/unit-produktbudget-11101/",
+				"/en/2023/task/area-1/",
+				"/en/2024/plan/task/area-1/",
+				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Innere Verwaltung, planned.",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(outDept, route), "utf8");
+			assert.match(
+				html,
+				new RegExp(
+					`href="${expectedPrev2023.replaceAll("/", "\\/")}"[^>]*data-year-neighbor="prev"[^>]*data-year-fallback`,
+				),
+				`L2 (missing department lens): ${route} prev neighbour 2023 must fall back to ${expectedPrev2023}`,
+			);
+			const noteMatch = html.match(
+				/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
+			);
+			assert.ok(noteMatch, `M1/L2: ${route} must render fallback basis note after <h1>`);
+			const links = parseAnchors(noteMatch[1]);
+			assert.equal(links.length, 1, `M1/L2: ${route} fallback note has one link`);
+			assert.equal(links[0].href, expectedPlanFallbackHref, `M1/L2: ${route} fallback note target`);
+			assert.doesNotMatch(links[0].rawInner, /^\s|\s$/, `L1: ${route} fallback link has no edge spaces`);
+			assert.equal(domText(noteMatch[1]), expectedBasisNote, `M1/L1: ${route} neutral level fallback text`);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

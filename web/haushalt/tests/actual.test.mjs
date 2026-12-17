@@ -188,6 +188,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				fiscalYear: fy.fiscal_year,
 				view: "default",
 				source: fy.best,
+				otherSource: hasBothYearViews(fy) ? fy.planned : null,
 				isActual: fy.status === "actual",
 				hasBoth: hasBothYearViews(fy),
 				isRootAlias: false,
@@ -197,6 +198,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					fiscalYear: fy.fiscal_year,
 					view: "plan",
 					source: fy.planned,
+					otherSource: fy.best,
 					isActual: false,
 					hasBoth: true,
 					isRootAlias: false,
@@ -330,12 +332,35 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						);
 					}
 
-					// On-page basis control directly after <h1>: two-link <nav> when place exists in both bases, else p[data-basis-note].
+					// On-page basis control directly after <h1>: two-link <nav> whenever the place exists in both bases
+					// (verified independently from fixture plans/trees), else p[data-basis-note].
 					const afterH1 = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*(<(?:nav|p)\b[^>]*>[\s\S]*?<\/(?:nav|p)>)/i);
 					assert.ok(afterH1, `${label}: missing basis control directly after <h1>`);
 					const switchEl = afterH1[1].match(/^<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>$/i);
 					const noteEl = afterH1[1].match(/^<p\b[^>]*data-basis-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>$/i);
-					if (v.hasBoth && switchEl) {
+					let placeExistsInOtherBasis = false;
+					if (v.hasBoth && v.otherSource) {
+						const otherPlan = plansByYear.get(v.otherSource.plan_year);
+						const otherIndices = treesByPlan.get(v.otherSource.plan_year);
+						if (spec.kind === "start") {
+							placeExistsInOtherBasis = true;
+						} else if (spec.kind === "lens") {
+							const otherTree = otherPlan.lenses.includes(spec.lens) ? otherIndices[spec.lens] : null;
+							placeExistsInOtherBasis = Boolean(
+								otherTree?.byId.has(spec.node.id) &&
+									(spec.node.kind === "root" || (otherTree.childrenByParent.get(spec.node.id)?.length ?? 0) > 0),
+							);
+						} else if (spec.kind === "unit") {
+							placeExistsInOtherBasis =
+								otherIndices.task.unitNodeBySlug.has(spec.slug) ||
+								otherIndices.department.unitNodeBySlug.has(spec.slug);
+						}
+					}
+					if (v.hasBoth && placeExistsInOtherBasis) {
+						assert.ok(
+							switchEl,
+							`${label}: hasBoth page whose place exists in both bases must render basis switch <nav>`,
+						);
 						const links = [...switchEl[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => ({
 							attrs: m[1],
 							href: m[1].match(/\bhref="([^"]+)"/i)?.[1],
@@ -353,7 +378,19 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 							await access(routeToDistFile(distDir, l.href));
 						}
 					} else {
+						assert.equal(
+							switchEl,
+							null,
+							`${label}: page without in-place other basis must not render basis switch <nav>`,
+						);
 						assert.ok(noteEl, `${label}: year page without in-place switch must hold p[data-basis-note] after <h1>`);
+						if (v.hasBoth) {
+							assert.equal(
+								noteEl[1],
+								"fallback",
+								`${label}: hasBoth page missing in other basis must use fallback note`,
+							);
+						}
 					}
 				}
 

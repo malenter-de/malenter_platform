@@ -30,10 +30,7 @@ import {
 	getTrail,
 	hasBothYearViews,
 	indexLensTree,
-	resolveLensTarget,
-	resolveUnitTarget,
 	selectStartYear,
-	selectTargetYearView,
 } from "../src/lib/budget.ts";
 import { formatEuroPlain, formatEuroShort, formatSignedChange, formatSignedShareRounded } from "../src/lib/format.ts";
 
@@ -492,63 +489,84 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					}
 
 					const targetFy = navigableYears.find((y) => y.fiscal_year === targetYear);
-					const { view: targetView, source: targetSource } = selectTargetYearView(entry.isActual, targetFy);
-					// Exact target resolution checks per rule 3 for other years.
+					// Independent rule-3 oracle (no call into selectTargetYearView / resolveLensTarget / resolveUnitTarget):
+					// same basis when the target year carries it, otherwise default; same place -> nearest task ancestor -> year root.
+					const targetView = !entry.isActual && targetFy.status === "actual" && targetFy.planned ? "plan" : "default";
+					const targetSource = targetView === "plan" ? targetFy.planned : targetFy.best;
+					const resolveIndependentTaskAncestor = (trail, targetTaskIndex) => {
+						for (let i = trail.length - 2; i >= 1; i--) {
+							const anc = trail[i];
+							if (targetTaskIndex.byId.has(anc.id) && (targetTaskIndex.childrenByParent.get(anc.id)?.length ?? 0) > 0) {
+								return lensRoute(entry.locale, targetYear, "task", anc.id, targetView);
+							}
+						}
+						return yearRoute(entry.locale, targetYear, targetView);
+					};
+					let expectedHref;
+					let expectedFallback = false;
 					if (entry.kind === "yearHome") {
-						const expected =
+						expectedHref =
 							targetYear === entry.fiscalYear ? entry.route : yearRoute(entry.locale, targetYear, targetView);
-						assert.equal(targetHref, expected, `${label}: year switch to ${targetYear} target`);
 					} else if (entry.kind === "lens") {
 						if (targetYear === entry.fiscalYear) {
-							assert.equal(targetHref, entry.route, `${label}: current year switch points to self`);
+							expectedHref = entry.route;
 						} else {
-							const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
-							const curTaskTrail =
-								entry.lens === "task"
-									? getTrail(curIndices.task, entry.node.id)
-									: entry.node.kind === "unit" &&
-											entry.node.unit &&
-											curIndices.task.unitNodeBySlug.has(entry.node.unit.slug)
-										? getTrail(curIndices.task, curIndices.task.unitNodeBySlug.get(entry.node.unit.slug).id)
-										: curIndices.task.byId.has(entry.node.id)
-											? getTrail(curIndices.task, entry.node.id)
-											: [];
+							const targetPlan = plansByYear.get(targetSource.plan_year);
 							const otherIndices = lensIndicesByYear.get(targetSource.plan_year);
-							const expected = resolveLensTarget(
-								entry.node,
-								entry.lens,
-								curTaskTrail,
-								otherIndices[entry.lens],
-								otherIndices.task,
-								entry.locale,
-								targetYear,
-								targetView,
-							).href;
-							assert.equal(targetHref, expected, `${label}: lens year switch to ${targetYear} target`);
+							const otherLensTree = targetPlan.lenses.includes(entry.lens) ? otherIndices[entry.lens] : null;
+							const existsAsBranch = Boolean(
+								otherLensTree?.byId.has(entry.node.id) &&
+									(entry.node.kind === "root" || (otherLensTree.childrenByParent.get(entry.node.id)?.length ?? 0) > 0),
+							);
+							if (existsAsBranch) {
+								expectedHref = lensRoute(
+									entry.locale,
+									targetYear,
+									entry.lens,
+									entry.node.kind === "root" ? undefined : entry.node.id,
+									targetView,
+								);
+							} else {
+								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
+								const curTaskTrail =
+									entry.lens === "task"
+										? getTrail(curIndices.task, entry.node.id)
+										: entry.node.kind === "unit" &&
+												entry.node.unit &&
+												curIndices.task.unitNodeBySlug.has(entry.node.unit.slug)
+											? getTrail(curIndices.task, curIndices.task.unitNodeBySlug.get(entry.node.unit.slug).id)
+											: curIndices.task.byId.has(entry.node.id)
+												? getTrail(curIndices.task, entry.node.id)
+												: [];
+								expectedHref = resolveIndependentTaskAncestor(curTaskTrail, otherIndices.task);
+								expectedFallback = true;
+							}
 						}
 					} else if (entry.kind === "unit") {
 						if (targetYear === entry.fiscalYear) {
-							assert.equal(targetHref, entry.route, `${label}: current year switch points to self`);
+							expectedHref = entry.route;
 						} else {
-							const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
-							const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
-							const curTaskTrail = curTaskUnit ? getTrail(curIndices.task, curTaskUnit.id) : [];
 							const otherIndices = lensIndicesByYear.get(targetSource.plan_year);
 							const hasUnit =
 								otherIndices.task.unitNodeBySlug.has(entry.slug) ||
 								otherIndices.department.unitNodeBySlug.has(entry.slug);
-							const expected = resolveUnitTarget(
-								entry.slug,
-								curTaskTrail,
-								hasUnit,
-								otherIndices.task,
-								entry.locale,
-								targetYear,
-								targetView,
-							).href;
-							assert.equal(targetHref, expected, `${label}: unit year switch to ${targetYear} target`);
+							if (hasUnit) {
+								expectedHref = unitRoute(entry.locale, targetYear, entry.slug, targetView);
+							} else {
+								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
+								const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
+								const curTaskTrail = curTaskUnit ? getTrail(curIndices.task, curTaskUnit.id) : [];
+								expectedHref = resolveIndependentTaskAncestor(curTaskTrail, otherIndices.task);
+								expectedFallback = true;
+							}
 						}
 					}
+					assert.equal(targetHref, expectedHref, `${label}: year switch to ${targetYear} target`);
+					assert.equal(
+						/\bdata-year-fallback\b/i.test(attrs),
+						expectedFallback,
+						`${label}: year switch to ${targetYear} data-year-fallback flag`,
+					);
 				}
 			} else {
 				assert.doesNotMatch(
