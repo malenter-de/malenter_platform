@@ -12,6 +12,7 @@ import type {
 	LensId,
 	LensTree,
 	Node,
+	NodeRef,
 	ResultFigures,
 	Role,
 	Table,
@@ -238,91 +239,153 @@ export function resolveLensSwitchHref(
 	return lensRoute(locale, fiscalYear, targetLens, undefined, view);
 }
 
-/**
- * Target address when switching from a way-down node to another fiscal year
- * under the same lens: keep the same node id when the target year has a branch
- * page with that id under the same lens, otherwise fall back to that year's
- * root of the lens.
- */
-export function resolveLensYearSwitchHref(
-	currentNode: Node,
-	lens: LensId,
-	targetIndex: LensIndex | null,
-	locale: Locale,
-	targetYear: number,
-	targetView: YearViewMode = "default",
-): string {
-	if (!targetIndex) {
-		return yearRoute(locale, targetYear, targetView);
-	}
-	if (currentNode.kind === "root") {
-		return lensRoute(locale, targetYear, lens, undefined, targetView);
-	}
-	if (targetIndex.byId.has(currentNode.id) && hasChildren(targetIndex, currentNode.id)) {
-		return lensRoute(locale, targetYear, lens, currentNode.id, targetView);
-	}
-	return lensRoute(locale, targetYear, lens, undefined, targetView);
+/** Result of resolving a place (lens node or unit) in another year or basis by rule 3. */
+export interface ResolvedPlaceTarget {
+	href: string;
+	isFallback: boolean;
+	/** Printed label of the resolved ancestor node when falling back, or null when falling back to the year's root. */
+	fallbackTargetLabel: string | null;
 }
 
 /**
- * Target address when switching from a unit page to another fiscal year:
- * keep the same unit slug where the target year has it, otherwise fall back
- * to that year's root of the task lens.
+ * Choose the target view (`default` or `plan`) and its source for a target fiscal
+ * year: keep the current basis if the target year holds it, otherwise fall back
+ * to the target year's default (`best`).
  */
-export function resolveUnitYearSwitchHref(
+export function selectTargetYearView(
+	currentIsActual: boolean,
+	target: FiscalYear,
+): { view: YearViewMode; source: YearSource } {
+	if (!currentIsActual && hasBothYearViews(target) && target.planned) {
+		return { view: "plan", source: target.planned };
+	}
+	return { view: "default", source: target.best };
+}
+
+/**
+ * Walk a task-lens ancestor chain (nearest ancestor first, excluding the page's
+ * own node and root) to find the nearest level held by `targetTaskIndex`,
+ * falling back to the year's root when none matches.
+ */
+function resolveTaskAncestorFallback(
+	taskAncestorsNearestFirst: readonly Pick<NodeRef, "id" | "label">[],
+	targetTaskIndex: LensIndex | null,
+	locale: Locale,
+	targetYear: number,
+	targetView: YearViewMode,
+): ResolvedPlaceTarget {
+	if (targetTaskIndex) {
+		for (const ancestor of taskAncestorsNearestFirst) {
+			if (ancestor.id === "root") continue;
+			const match = targetTaskIndex.byId.get(ancestor.id);
+			if (!match || match.kind === "root") continue;
+			if (hasChildren(targetTaskIndex, match.id)) {
+				return {
+					href: lensRoute(locale, targetYear, "task", match.id, targetView),
+					isFallback: true,
+					fallbackTargetLabel: match.label,
+				};
+			}
+			if (match.kind === "unit" && match.unit) {
+				return {
+					href: unitRoute(locale, targetYear, match.unit.slug, targetView),
+					isFallback: true,
+					fallbackTargetLabel: match.label,
+				};
+			}
+		}
+	}
+	return {
+		href: yearRoute(locale, targetYear, targetView),
+		isFallback: true,
+		fallbackTargetLabel: null,
+	};
+}
+
+/**
+ * Resolve a lens page (`/{year}/{lens}/[{node}/]`) in a target year and view:
+ * keep the same node id under the same lens if the target view holds a branch
+ * page for it; or, for a unit node held as a leaf in the target view, keep the
+ * same unit slug at its unit page without fallback; otherwise walk the node's
+ * trail by task to the nearest ancestor held by the target view; otherwise fall
+ * back to the year's root.
+ */
+export function resolveLensTarget(
+	currentNode: Node,
+	lens: LensId,
+	currentTaskTrail: readonly Pick<NodeRef, "id" | "label">[],
+	targetLensIndex: LensIndex | null,
+	targetTaskIndex: LensIndex | null,
+	locale: Locale,
+	targetYear: number,
+	targetView: YearViewMode = "default",
+	targetUnitSlugs?: ReadonlySet<string>,
+): ResolvedPlaceTarget {
+	if (currentNode.kind === "root") {
+		if (targetLensIndex) {
+			return {
+				href: lensRoute(locale, targetYear, lens, undefined, targetView),
+				isFallback: false,
+				fallbackTargetLabel: null,
+			};
+		}
+		return {
+			href: yearRoute(locale, targetYear, targetView),
+			isFallback: true,
+			fallbackTargetLabel: null,
+		};
+	}
+	if (targetLensIndex?.byId.has(currentNode.id) && hasChildren(targetLensIndex, currentNode.id)) {
+		return {
+			href: lensRoute(locale, targetYear, lens, currentNode.id, targetView),
+			isFallback: false,
+			fallbackTargetLabel: null,
+		};
+	}
+	if (currentNode.kind === "unit" && currentNode.unit) {
+		const slug = currentNode.unit.slug;
+		const targetHoldsUnit =
+			targetUnitSlugs !== undefined
+				? targetUnitSlugs.has(slug)
+				: Boolean(targetLensIndex?.unitNodeBySlug.has(slug) || targetTaskIndex?.unitNodeBySlug.has(slug));
+		if (targetHoldsUnit) {
+			return {
+				href: unitRoute(locale, targetYear, slug, targetView),
+				isFallback: false,
+				fallbackTargetLabel: null,
+			};
+		}
+	}
+	const ancestorsNearestFirst = currentTaskTrail
+		.filter((step) => step.id !== currentNode.id && step.id !== "root")
+		.reverse();
+	return resolveTaskAncestorFallback(ancestorsNearestFirst, targetTaskIndex, locale, targetYear, targetView);
+}
+
+/**
+ * Resolve a unit detail page (`/{year}/einheit/{slug}/`) in a target year and
+ * view: keep the same unit slug if the target view holds it; otherwise walk
+ * `unitTaskTrail` (root first, unit last) to the nearest ancestor held by the
+ * target view; otherwise fall back to the year's root.
+ */
+export function resolveUnitTarget(
 	slug: string,
+	unitTaskTrail: readonly Pick<NodeRef, "id" | "label">[],
 	targetHasUnit: boolean,
+	targetTaskIndex: LensIndex | null,
 	locale: Locale,
 	targetYear: number,
 	targetView: YearViewMode = "default",
-): string {
+): ResolvedPlaceTarget {
 	if (targetHasUnit) {
-		return unitRoute(locale, targetYear, slug, targetView);
+		return {
+			href: unitRoute(locale, targetYear, slug, targetView),
+			isFallback: false,
+			fallbackTargetLabel: null,
+		};
 	}
-	return lensRoute(locale, targetYear, "task", undefined, targetView);
-}
-
-/**
- * Target address when switching between the actual and planned views of the
- * same fiscal year from a lens page: keep the same node id under the same lens
- * where it exists there, otherwise go to that view's start page.
- */
-export function resolveViewSwitchLensHref(
-	currentNode: Node,
-	lens: LensId,
-	otherIndex: LensIndex | null,
-	locale: Locale,
-	fiscalYear: number,
-	targetView: YearViewMode,
-): string {
-	if (!otherIndex) {
-		return yearRoute(locale, fiscalYear, targetView);
-	}
-	if (currentNode.kind === "root") {
-		return lensRoute(locale, fiscalYear, lens, undefined, targetView);
-	}
-	if (otherIndex.byId.has(currentNode.id) && hasChildren(otherIndex, currentNode.id)) {
-		return lensRoute(locale, fiscalYear, lens, currentNode.id, targetView);
-	}
-	return yearRoute(locale, fiscalYear, targetView);
-}
-
-/**
- * Target address when switching between the actual and planned views of the
- * same fiscal year from a unit page: keep the same unit slug where it exists
- * there, otherwise go to that view's start page.
- */
-export function resolveViewSwitchUnitHref(
-	slug: string,
-	otherHasUnit: boolean,
-	locale: Locale,
-	fiscalYear: number,
-	targetView: YearViewMode,
-): string {
-	if (otherHasUnit) {
-		return unitRoute(locale, fiscalYear, slug, targetView);
-	}
-	return yearRoute(locale, fiscalYear, targetView);
+	const ancestorsNearestFirst = unitTaskTrail.slice(0, -1).reverse();
+	return resolveTaskAncestorFallback(ancestorsNearestFirst, targetTaskIndex, locale, targetYear, targetView);
 }
 
 export interface RankedChildItem {

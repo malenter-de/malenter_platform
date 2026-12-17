@@ -9,7 +9,6 @@ import LanguageLinks from "../components/LanguageLinks.astro";
 import PlanYears from "../components/PlanYears.astro";
 import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
-import ViewSwitch from "../components/ViewSwitch.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import {
@@ -177,6 +176,25 @@ const footerGroups: FooterGroup[] = [
 							</a>
 						))}
 					</nav>
+					{planHeader && (
+						<div class="header-context" data-header-context>
+							<PlanYears
+								label={t.ui.planYears}
+								currentYear={planHeader.fiscalYear}
+								allYearsHeading={t.ui.allYearsHeading}
+								fallbackLegend={t.ui.yearFallbackLabel}
+								prevNeighbor={planHeader.prevNeighbor}
+								nextNeighbor={planHeader.nextNeighbor}
+								items={planHeader.items}
+								decadeGroups={planHeader.decadeGroups}
+								hasNeighborFallback={planHeader.hasNeighborFallback}
+								hasMenuFallback={planHeader.hasMenuFallback}
+							/>
+							<span class="header-basis" data-header-basis>
+								{planHeader.basisLabel}
+							</span>
+						</div>
+					)}
 					<div class="nav-tools">
 						<LanguageLinks locale={locale} page={page} alternates={altUrls} label={t.ui.languageNav} />
 						<ThemeToggle
@@ -186,17 +204,6 @@ const footerGroups: FooterGroup[] = [
 						/>
 					</div>
 				</div>
-				{planHeader && (
-					<div class="header-plan" data-header-plan>
-						<span class="header-plan-status tnum">
-							{fill(t.ui.headerYearBadge, { year: planHeader.fiscalYear, status: planHeader.statusLabel })}
-						</span>
-						<div class="header-plan-controls">
-							{planHeader.viewSwitch && <ViewSwitch label={t.ui.viewSwitchLabel} items={planHeader.viewSwitch} />}
-							<PlanYears label={t.ui.planYears} items={planHeader.items} />
-						</div>
-					</div>
-				)}
 			</header>
 		</div>
 
@@ -282,27 +289,17 @@ const footerGroups: FooterGroup[] = [
 	padding-block: 0.45rem;
 }
 
-.header-plan {
+.header-context {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: 0.4rem 1rem;
-	padding-block: 0.35rem 0.5rem;
-	border-top: 1px solid var(--arbo-hairline);
+	gap: 0.35rem 0.65rem;
 }
 
-.header-plan-status {
+.header-basis {
 	font-size: 0.86rem;
-	font-weight: 620;
-	color: var(--area-text);
-}
-
-.header-plan-controls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.4rem 0.9rem;
+	font-weight: 560;
+	color: var(--muted);
 }
 
 .brand {
@@ -506,8 +503,8 @@ const footerGroups: FooterGroup[] = [
 	}
 }
 
-/* A phone: the header holds the brand row and the wrapping year bar,
-   with no navigation row; every page link stands in the footer. */
+/* A phone: the header holds the brand row and, on year pages, the year row
+   below it, with no navigation row; every page link stands in the footer. */
 @media (max-width: 47.99rem) {
 	.site-nav {
 		position: static;
@@ -539,28 +536,16 @@ const footerGroups: FooterGroup[] = [
 		display: none;
 	}
 
-	/* The year of the page and the way to the others: a small line and
-	   the wrapping row of years, close together. */
-	.header-plan {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 0.3rem 0.6rem;
-		padding-block: 0.3rem 0.45rem;
+	.header-context {
+		order: 3;
+		flex: 1 0 100%;
+		justify-content: center;
+		padding-block: 0.25rem 0.4rem;
+		border-top: 1px solid var(--arbo-hairline);
 	}
 
-	/* The year's line and the switch between result and plan share a
-	   row; the years take the rows below, across the whole width. */
-	.header-plan-controls {
-		display: contents;
-	}
-
-	.header-plan-controls :global(.plan-years) {
-		grid-column: 1 / -1;
-	}
-
-	.header-plan-status {
-		font-size: 0.78rem;
+	.header-basis {
+		display: none;
 	}
 }
 </style>

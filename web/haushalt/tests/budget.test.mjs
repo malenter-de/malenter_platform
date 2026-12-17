@@ -28,12 +28,11 @@ import {
 	groupLevelChildren,
 	indexLensTree,
 	resolveLensSwitchHref,
-	resolveLensYearSwitchHref,
-	resolveUnitYearSwitchHref,
-	resolveViewSwitchLensHref,
-	resolveViewSwitchUnitHref,
+	resolveLensTarget,
+	resolveUnitTarget,
 	resolveYearContext,
 	selectStartYear,
+	selectTargetYearView,
 	serializeTableCsv,
 } from "../src/lib/budget.ts";
 
@@ -143,7 +142,21 @@ test("resolveLensSwitchHref keeps units on the same unit and falls back to the o
 	);
 });
 
-test("resolveLensYearSwitchHref and resolveUnitYearSwitchHref keep matching targets and fall back to root", async () => {
+test("selectTargetYearView, resolveLensTarget and resolveUnitTarget follow rule 3 resolution order", async () => {
+	const budget = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/budget/999990000000.json"), "utf8"),
+	);
+	const byYear = new Map(budget.years.map((y) => [y.fiscal_year, y]));
+	// Planned page -> actual year with planned keeps planned basis (/plan/).
+	assert.equal(selectTargetYearView(false, byYear.get(2024)).view, "plan");
+	// Planned page -> actual year without planned falls back to default (actual).
+	assert.equal(selectTargetYearView(false, byYear.get(2023)).view, "default");
+	// Planned page -> plan-only year keeps default (planned).
+	assert.equal(selectTargetYearView(false, byYear.get(2025)).view, "default");
+	// Actual page -> actual year keeps default (actual); plan-only year falls back to default (plan).
+	assert.equal(selectTargetYearView(true, byYear.get(2023)).view, "default");
+	assert.equal(selectTargetYearView(true, byYear.get(2025)).view, "default");
+
 	const task2026 = indexLensTree(await loadJson("lenses/task.json"));
 	const task2025 = indexLensTree(
 		JSON.parse(
@@ -154,43 +167,156 @@ test("resolveLensYearSwitchHref and resolveUnitYearSwitchHref keep matching targ
 		),
 	);
 
-	// Node existing as a branch in both years keeps the same node id.
-	assert.equal(
-		resolveLensYearSwitchHref(task2026.byId.get("area-1"), "task", task2025, "de", 2025),
-		"/2025/aufgabe/area-1/",
+	// Node existing as a branch in both years keeps the same node id without fallback.
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("area-1"),
+			"task",
+			getTrail(task2026, "area-1"),
+			task2025,
+			task2025,
+			"de",
+			2025,
+			"default",
+		),
+		{ href: "/2025/aufgabe/area-1/", isFallback: false, fallbackTargetLabel: null },
 	);
-	assert.equal(
-		resolveLensYearSwitchHref(task2026.byId.get("unit-produktbudget-11201"), "task", task2025, "en", 2025),
-		"/en/2025/task/unit-produktbudget-11201/",
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("unit-produktbudget-11201"),
+			"task",
+			getTrail(task2026, "unit-produktbudget-11201"),
+			task2025,
+			task2025,
+			"en",
+			2025,
+			"default",
+		),
+		{ href: "/en/2025/task/unit-produktbudget-11201/", isFallback: false, fallbackTargetLabel: null },
 	);
 
-	// Node absent in 2025 (unassigned) falls back to 2025's lens root.
-	assert.equal(
-		resolveLensYearSwitchHref(task2026.byId.get("unassigned"), "task", task2025, "de", 2025),
-		"/2025/aufgabe/",
+	// Node absent in target view (unassigned) has no non-root task ancestor -> falls back to year's root.
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("unassigned"),
+			"task",
+			getTrail(task2026, "unassigned"),
+			task2025,
+			task2025,
+			"de",
+			2024,
+			"plan",
+		),
+		{ href: "/2024/plan/", isFallback: true, fallbackTargetLabel: null },
 	);
 
-	// Unit existing in target year keeps its slug; absent unit falls back to task lens root.
-	assert.equal(
-		resolveUnitYearSwitchHref("produktbudget-11101", true, "de", 2025),
-		"/2025/einheit/produktbudget-11101/",
+	// Unit existing in target view keeps its slug without fallback.
+	assert.deepEqual(
+		resolveUnitTarget(
+			"produktbudget-11101",
+			getTrail(task2026, "unit-produktbudget-11101"),
+			true,
+			task2025,
+			"de",
+			2025,
+		),
+		{ href: "/2025/einheit/produktbudget-11101/", isFallback: false, fallbackTargetLabel: null },
 	);
-	assert.equal(resolveUnitYearSwitchHref("produktbudget-11203", false, "de", 2025), "/2025/aufgabe/");
-	assert.equal(resolveUnitYearSwitchHref("produktbudget-21199", false, "en", 2026), "/en/2026/task/");
-	// View switch keeps matching node/unit and falls back to that view's start when absent.
-	assert.equal(
-		resolveViewSwitchLensHref(task2026.byId.get("area-1"), "task", task2025, "de", 2024, "plan"),
-		"/2024/plan/aufgabe/area-1/",
+	// Unit absent in target view walks its trail by task to the nearest held ancestor.
+	assert.deepEqual(
+		resolveUnitTarget(
+			"produktbudget-11203",
+			getTrail(task2026, "unit-produktbudget-11203"),
+			false,
+			task2025,
+			"de",
+			2024,
+			"plan",
+		),
+		{
+			href: "/2024/plan/aufgabe/unit-produktbudget-11201/",
+			isFallback: true,
+			fallbackTargetLabel: "Bürgerbüro und Wahlen",
+		},
 	);
-	assert.equal(
-		resolveViewSwitchLensHref(task2026.byId.get("unassigned"), "task", task2025, "de", 2024, "plan"),
-		"/2024/plan/",
+	assert.deepEqual(
+		resolveUnitTarget(
+			"produktbudget-21199",
+			getTrail(task2025, "unit-produktbudget-21199"),
+			false,
+			task2026,
+			"en",
+			2024,
+			"default",
+		),
+		{ href: "/en/2024/task/group-2-1/", isFallback: true, fallbackTargetLabel: "Schulträgeraufgaben" },
 	);
-	assert.equal(
-		resolveViewSwitchUnitHref("produktbudget-11101", true, "en", 2024, "plan"),
-		"/en/2024/plan/unit/produktbudget-11101/",
+	// Unit whose only task ancestor (unassigned) is also absent in target falls back to year's root.
+	assert.deepEqual(
+		resolveUnitTarget(
+			"produktbudget-90001",
+			getTrail(task2026, "unit-produktbudget-90001"),
+			false,
+			task2025,
+			"en",
+			2024,
+			"plan",
+		),
+		{ href: "/en/2024/plan/", isFallback: true, fallbackTargetLabel: null },
 	);
-	assert.equal(resolveViewSwitchUnitHref("produktbudget-11203", false, "en", 2024, "plan"), "/en/2024/plan/");
+
+	// M1: a unit that is a branch on a lens page in one plan and a leaf in the target plan keeps its unit page without fallback.
+	const leafOnlyTarget = indexLensTree({
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2025,
+		lens: "task",
+		nodes: [
+			{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [] },
+			{ id: "area-1", parent: "root", kind: "area", label: "Innere Verwaltung", code: "1", unit: null, figures: [] },
+			{
+				id: "unit-produktbudget-11201",
+				parent: "area-1",
+				kind: "unit",
+				label: "Bürgerbüro und Wahlen",
+				code: "1.1.2",
+				unit: {
+					slug: "produktbudget-11201",
+					level: "Produktbudget",
+					key: "11201",
+					code: "1.1.2",
+					name: "Bürgerbüro und Wahlen",
+				},
+				figures: [],
+			},
+		],
+	});
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("unit-produktbudget-11201"),
+			"task",
+			getTrail(task2026, "unit-produktbudget-11201"),
+			leafOnlyTarget,
+			leafOnlyTarget,
+			"de",
+			2025,
+			"default",
+		),
+		{ href: "/2025/einheit/produktbudget-11201/", isFallback: false, fallbackTargetLabel: null },
+	);
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("unit-produktbudget-11201"),
+			"department",
+			getTrail(task2026, "unit-produktbudget-11201"),
+			null,
+			leafOnlyTarget,
+			"en",
+			2024,
+			"plan",
+		),
+		{ href: "/en/2024/plan/unit/produktbudget-11201/", isFallback: false, fallbackTargetLabel: null },
+	);
 });
 
 test("getNavigableYears, selectStartYear and resolveYearContext exclude planning years and resolve both views", async () => {

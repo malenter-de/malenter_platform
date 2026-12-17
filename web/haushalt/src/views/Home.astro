@@ -5,6 +5,7 @@
 // LevelExplorer of the task lens's first level, income vs expenses and result
 // (with one-line plan comparison on actual years that have a planned source),
 // onward links, and source notice naming document and column.
+import BasisControl from "../components/BasisControl.astro";
 import Explain from "../components/Explain.svelte";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -29,7 +30,7 @@ import { getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/ind
 import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
-import { buildHomePlanHeader } from "../lib/plan-header.ts";
+import { buildYearHomeContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
 
@@ -58,7 +59,7 @@ const activePlan = budget.plans.find((p) => p.plan_year === sourcePlanYear);
 if (!activePlan) {
 	throw new Error(`Source plan ${sourcePlanYear} not found for ARS ${budget.area.ars}.`);
 }
-const planHeader = buildHomePlanHeader(budget, ctx, isRootHome, locale);
+const yearContext = isRootHome ? null : buildYearHomeContext(budget, ctx, locale);
 
 const activeTotals = ctx.source.totals;
 const activeIncome = activeTotals.income;
@@ -208,7 +209,7 @@ const onwardCards = [
 	page={isRootHome ? "home" : undefined}
 	navCurrent={isRootHome ? undefined : "home"}
 	alternates={isRootHome ? undefined : yearAlternates(fiscalYear, ctx.view)}
-	planHeader={planHeader}
+	planHeader={yearContext?.planHeader}
 	title={isRootHome ? undefined : fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })}
 	description={description}
 	municipality={budget.area.name}
@@ -236,6 +237,7 @@ const onwardCards = [
 					) : null,
 				)}
 			</h1>
+			{yearContext && <BasisControl {...yearContext.basisControl} />}
 			<p class="lead">
 				{tokenize(homeCopy.lead).map((part) =>
 					part.kind === "text" ? (

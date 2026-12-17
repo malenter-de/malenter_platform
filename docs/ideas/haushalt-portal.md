@@ -52,10 +52,11 @@ first screen is simple, and nothing is hidden behind it.
 5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
    in every heading and legend, never by colour alone.
 6. **The year is the portal's fixed point, and time is a view of its
-   own** (Kyell, 2026-12-17). Every page says in its header which budget
-   year it shows and whether the figures are planned or actual, as every
-   card in Silvasonic says which time range it follows; the way to the
-   other years is there too, on every page.
+   own** (Kyell, 2026-12-17). Every page of a year says in its header
+   which budget year it shows and, from 48 rem, whether the figures are
+   planned or actual, as every card in Silvasonic says which time range
+   it follows; the way to the other years is there too, on every page of
+   a year (pages outside a year hold no year control in the header).
    **A year shows what was really spent, as far as that is known**
    (Kyell, 2026-12-17). The year in the header is the fiscal year, not
    the plan's year, and what a page shows for it by default is the best
@@ -63,13 +64,14 @@ first screen is simple, and nothing is hidden behind it.
    one, otherwise the plan in force, which is the supplementary budget
    once it is read and the plan before that. What residents ask first
    is what was spent; what was planned is the second question, one
-   switch away on every page of a year that has both, and the
+   switch away on every page of a year that holds the place in both
+   bases (and otherwise a note linking to the level above), and the
    comparison of the two is a view of its own. The start page stays on
    the newest budget year, the one being decided and spent now, which
-   has a plan and no result yet (Kyell, 2026-12-17); every earlier year
-   is one step away in the header. An actual result here is
-   the one a later plan prints for the year, two years on; the page
-   says which document it is from, and that it is no audited annual
+   has a plan and no result yet (Kyell, 2026-12-17); on any page of a
+   year, every other year is reached from the header. An actual result
+   here is the one a later plan prints for the year, two years on; the
+   page says which document it is from, and that it is no audited annual
    account until those are read.
    **The change over time is read over a period the reader chooses:**
    from one year to another, by default from the year before to the
@@ -119,22 +121,30 @@ first screen is simple, and nothing is hidden behind it.
     version in easy language is a later step.
 14. **A header that says where you are, a footer that holds the rest**
     (2026-12-17): the header tells a reader on every page where they are
-    (portal, municipality, budget year, planned or actual) and holds
-    what is needed from every page — back to the year's overview,
-    another year, language and theme, the figures as data, and what they
-    rest on. Its main navigation carries three entries in order: Start
-    (Home), Data, Method. There is no separate Explore entry (the start
-    page is the entry point, with the lens switch at its ring) and no
-    top-level Glossary entry (terms are explained and linked where they
-    stand). On narrow screens (at most 48 rem) the header shows no
-    navigation row — only the brand row (brand, the other language,
-    theme switch) and a wrapping year bar — and every page the header
-    links stands in the footer as well. One footer navigation, directly
-    reachable via a second skip link, arranges the rest in three groups:
-    understanding the budget (start, glossary, method), using the data
-    (data and downloads, source documents, data licence, source code),
-    and project and legal (project site, legal notice and contact,
-    privacy statement).
+    (portal, municipality, and on year pages the budget year and, from
+    48 rem, whether the figures are planned or actual) and holds what is
+    needed from every page — back to the overview, language and theme,
+    the figures as data, and what they rest on — plus, on year pages,
+    the way to another year. On every page of a year the header holds
+    one year with its neighbours and the list of all years (closed until
+    opened); whether the figures are planned or actual is said as text
+    in the header from 48 rem (hidden below 48 rem) and chosen on the
+    page, never as a control in the header. Pages outside a year hold no
+    year control in the header.
+    Its main navigation carries three entries in order: Start (Home),
+    Data, Method. There is no separate Explore entry (the start page is
+    the entry point, with the lens switch at its ring) and no top-level
+    Glossary entry (terms are explained and linked where they stand). On
+    narrow screens (below 48 rem) the header shows no navigation row —
+    only the brand row (brand, the other language, theme switch) and, on
+    a year page, the year with its neighbours and the list of all years
+    as a second row — and every page the header links stands in the
+    footer as well. One footer navigation, directly reachable via a
+    second skip link, arranges the rest in three groups: understanding
+    the budget (start, glossary, method), using the data (data and
+    downloads, source documents, data licence, source code), and project
+    and legal (project site, legal notice and contact, privacy
+    statement).
 
 ## Three ways through one budget
 

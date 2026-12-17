@@ -441,32 +441,36 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`${label}: year switch must live in the header, not in <main>`,
 			);
 
-			if (entry.fiscalYear !== null) {
-				assert.match(headerHtml, /data-header-plan\b/, `${label}: year page header must render year bar`);
-				const expectedBadge =
-					entry.locale === "de"
-						? `Jahr ${entry.fiscalYear} · ${entry.isActual ? "tatsächlich" : "geplant"}`
-						: `Year ${entry.fiscalYear} · ${entry.isActual ? "actual" : "planned"}`;
-				assert.ok(headerHtml.includes(expectedBadge), `${label}: header must show "${expectedBadge}"`);
+			if (entry.fiscalYear !== null && entry.kind !== "home") {
+				assert.match(headerHtml, /data-header-context\b/, `${label}: year page header must render year context`);
+				const expectedBasis =
+					entry.locale === "de" ? (entry.isActual ? "tatsächlich" : "geplant") : entry.isActual ? "actual" : "planned";
+				assert.match(
+					headerHtml,
+					new RegExp(`<span\\b[^>]*data-header-basis[^>]*>\\s*${expectedBasis}\\s*<\\/span>`),
+					`${label}: header must show basis word "${expectedBasis}"`,
+				);
 				const yearSwitches = [...headerHtml.matchAll(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/gi)];
-				assert.equal(yearSwitches.length, 1, `${label}: header must contain exactly one year switch`);
-				const yearSwitchHtml = yearSwitches[0][1];
-				const currentMarks = [...yearSwitchHtml.matchAll(/\baria-current="[^"]+"/gi)];
-				assert.equal(currentMarks.length, 1, `${label}: year switch must have exactly one aria-current`);
+				assert.equal(yearSwitches.length, 1, `${label}: header must contain exactly one year nav`);
+				const yearDetailsMatch = yearSwitches[0][1].match(/<details\b[^>]*>([\s\S]*?)<\/details>/i);
+				assert.ok(yearDetailsMatch, `${label}: year nav must contain a <details>`);
+				const yearDetailsHtml = yearDetailsMatch[1];
+				const currentMarks = [...yearDetailsHtml.matchAll(/\baria-current="[^"]+"/gi)];
+				assert.equal(currentMarks.length, 1, `${label}: year list must have exactly one aria-current`);
 
-				const yearLinks = [...yearSwitchHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => {
+				const yearLinks = [...yearDetailsHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => {
 					const numMatch = m[2].match(/<span\b[^>]*class="year-num[^"]*"[^>]*>\s*(\d{4})\s*<\/span>/i);
-					assert.ok(numMatch, `${label}: year switch link missing .year-num`);
+					assert.ok(numMatch, `${label}: year list link missing .year-num`);
 					return { attrs: m[1], year: Number.parseInt(numMatch[1], 10) };
 				});
 				assert.deepEqual(
 					yearLinks.map((m) => m.year),
 					navigableYears.map((y) => y.fiscal_year),
-					`${label}: year switch must list every navigable fiscal year newest first`,
+					`${label}: year list must list every navigable fiscal year newest first`,
 				);
 				for (const { attrs, year: targetYear } of yearLinks) {
 					const hrefMatch = attrs.match(/\bhref="([^"]+)"/);
-					assert.ok(hrefMatch, `${label}: year switch link for ${targetYear} missing href`);
+					assert.ok(hrefMatch, `${label}: year list link for ${targetYear} missing href`);
 					const targetHref = hrefMatch[1];
 					await access(routeToDistFile(targetHref));
 
@@ -485,57 +489,105 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					}
 
 					const targetFy = navigableYears.find((y) => y.fiscal_year === targetYear);
-					// Exact target resolution checks for other years.
-					if (entry.kind === "home" || entry.kind === "yearHome") {
-						const expected =
-							entry.kind === "home" && targetYear === entry.fiscalYear
-								? routes.home[entry.locale]
-								: targetYear === entry.fiscalYear
-									? yearRoute(entry.locale, targetYear, entry.view)
-									: yearRoute(entry.locale, targetYear, "default");
-						assert.equal(targetHref, expected, `${label}: year switch to ${targetYear} target`);
+					// Independent rule-3 oracle (no call into selectTargetYearView / resolveLensTarget / resolveUnitTarget):
+					// same basis when the target year carries it, otherwise default; same place -> nearest task ancestor -> year root.
+					const targetView = !entry.isActual && targetFy.status === "actual" && targetFy.planned ? "plan" : "default";
+					const targetSource = targetView === "plan" ? targetFy.planned : targetFy.best;
+					const resolveIndependentTaskAncestor = (trail, targetTaskIndex) => {
+						for (let i = trail.length - 2; i >= 1; i--) {
+							const anc = trail[i];
+							if (targetTaskIndex.byId.has(anc.id) && (targetTaskIndex.childrenByParent.get(anc.id)?.length ?? 0) > 0) {
+								return lensRoute(entry.locale, targetYear, "task", anc.id, targetView);
+							}
+						}
+						return yearRoute(entry.locale, targetYear, targetView);
+					};
+					let expectedHref;
+					let expectedFallback = false;
+					if (entry.kind === "yearHome") {
+						expectedHref =
+							targetYear === entry.fiscalYear ? entry.route : yearRoute(entry.locale, targetYear, targetView);
 					} else if (entry.kind === "lens") {
 						if (targetYear === entry.fiscalYear) {
-							assert.equal(targetHref, entry.route, `${label}: current year switch points to self`);
+							expectedHref = entry.route;
 						} else {
-							const otherIndices = lensIndicesByYear.get(targetFy.best.plan_year);
-							const otherIndex = otherIndices[entry.lens];
-							let expected;
-							if (entry.node.kind === "root") {
-								expected = lensRoute(entry.locale, targetYear, entry.lens);
-							} else if (
-								otherIndex.byId.has(entry.node.id) &&
-								(otherIndex.childrenByParent.get(entry.node.id)?.length ?? 0) > 0
-							) {
-								expected = lensRoute(entry.locale, targetYear, entry.lens, entry.node.id);
+							const targetPlan = plansByYear.get(targetSource.plan_year);
+							const otherIndices = lensIndicesByYear.get(targetSource.plan_year);
+							const otherLensTree = targetPlan.lenses.includes(entry.lens) ? otherIndices[entry.lens] : null;
+							const existsAsBranch = Boolean(
+								otherLensTree?.byId.has(entry.node.id) &&
+									(entry.node.kind === "root" || (otherLensTree.childrenByParent.get(entry.node.id)?.length ?? 0) > 0),
+							);
+							const existsAsUnit = Boolean(
+								entry.node.kind === "unit" &&
+									entry.node.unit &&
+									(otherIndices.task.unitNodeBySlug.has(entry.node.unit.slug) ||
+										otherIndices.department.unitNodeBySlug.has(entry.node.unit.slug)),
+							);
+							if (existsAsBranch) {
+								expectedHref = lensRoute(
+									entry.locale,
+									targetYear,
+									entry.lens,
+									entry.node.kind === "root" ? undefined : entry.node.id,
+									targetView,
+								);
+							} else if (existsAsUnit) {
+								expectedHref = unitRoute(entry.locale, targetYear, entry.node.unit.slug, targetView);
 							} else {
-								expected = lensRoute(entry.locale, targetYear, entry.lens);
+								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
+								const curTaskTrail =
+									entry.lens === "task"
+										? getTrail(curIndices.task, entry.node.id)
+										: entry.node.kind === "unit" &&
+												entry.node.unit &&
+												curIndices.task.unitNodeBySlug.has(entry.node.unit.slug)
+											? getTrail(curIndices.task, curIndices.task.unitNodeBySlug.get(entry.node.unit.slug).id)
+											: curIndices.task.byId.has(entry.node.id)
+												? getTrail(curIndices.task, entry.node.id)
+												: [];
+								expectedHref = resolveIndependentTaskAncestor(curTaskTrail, otherIndices.task);
+								expectedFallback = true;
 							}
-							assert.equal(targetHref, expected, `${label}: lens year switch to ${targetYear} target`);
 						}
 					} else if (entry.kind === "unit") {
 						if (targetYear === entry.fiscalYear) {
-							assert.equal(targetHref, entry.route, `${label}: current year switch points to self`);
+							expectedHref = entry.route;
 						} else {
-							const otherIndices = lensIndicesByYear.get(targetFy.best.plan_year);
+							const otherIndices = lensIndicesByYear.get(targetSource.plan_year);
 							const hasUnit =
 								otherIndices.task.unitNodeBySlug.has(entry.slug) ||
 								otherIndices.department.unitNodeBySlug.has(entry.slug);
-							const expected = hasUnit
-								? unitRoute(entry.locale, targetYear, entry.slug)
-								: lensRoute(entry.locale, targetYear, "task");
-							assert.equal(targetHref, expected, `${label}: unit year switch to ${targetYear} target`);
+							if (hasUnit) {
+								expectedHref = unitRoute(entry.locale, targetYear, entry.slug, targetView);
+							} else {
+								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
+								const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
+								const curTaskTrail = curTaskUnit ? getTrail(curIndices.task, curTaskUnit.id) : [];
+								expectedHref = resolveIndependentTaskAncestor(curTaskTrail, otherIndices.task);
+								expectedFallback = true;
+							}
 						}
 					}
+					assert.equal(targetHref, expectedHref, `${label}: year switch to ${targetYear} target`);
+					assert.equal(
+						/\bdata-year-fallback\b/i.test(attrs),
+						expectedFallback,
+						`${label}: year switch to ${targetYear} data-year-fallback flag`,
+					);
 				}
 			} else {
-				assert.doesNotMatch(headerHtml, /data-header-plan\b/, `${label}: non-year page must show no header year bar`);
-				assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: non-year page must show no year switch`);
+				assert.doesNotMatch(
+					headerHtml,
+					/data-header-context\b/,
+					`${label}: page outside /{year}/ must show no header year context`,
+				);
+				assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: page outside /{year}/ must show no year nav`);
 				for (const fy of navigableYears) {
 					assert.doesNotMatch(
 						headerHtml,
 						new RegExp(`>${fy.fiscal_year}<`),
-						`${label}: non-year page header must not display year ${fy.fiscal_year}`,
+						`${label}: page outside /{year}/ header must not display year ${fy.fiscal_year}`,
 					);
 				}
 			}

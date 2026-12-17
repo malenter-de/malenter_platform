@@ -91,7 +91,11 @@ const dataTermNotes = buildTermNotes(
 									)}
 								</th>
 								<td>{t.roles[fy.best.role]}</td>
-								<td>{fill(t.pages.data.yearsSourcePlan, { planYear: fy.best.plan_year })}</td>
+								<td>
+									{fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
+										planYear: fy.best.plan_year,
+									})}
+								</td>
 							</tr>
 						))}
 					</tbody>
