@@ -1,0 +1,18 @@
+// Minimal ambient types for the Node built-ins used solely by src/lib/api/client.ts
+// (@types/node is not in devDependencies).
+
+declare module "node:fs/promises" {
+	export function readFile(path: string, encoding: "utf8"): Promise<string>;
+}
+
+declare module "node:path" {
+	const path: {
+		join(...paths: string[]): string;
+		resolve(...paths: string[]): string;
+	};
+	export default path;
+}
+
+declare const process: {
+	readonly env: Record<string, string | undefined>;
+};

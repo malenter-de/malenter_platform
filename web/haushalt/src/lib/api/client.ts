@@ -1,0 +1,128 @@
+// Data client for the read API's frozen answers.
+// This is the only module in the package that knows where API answers come from:
+// it reads JSON files under HAUSHALT_API_DIR at each operation's path + ".json".
+
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { components, operations } from "./schema";
+
+export type Area = components["schemas"]["Area"];
+export type Budget = operations["getBudget"]["responses"]["200"]["content"]["application/json"];
+export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"]["application/json"];
+export type Check = components["schemas"]["Check"];
+export type Column = components["schemas"]["Column"];
+export type Document = components["schemas"]["Document"];
+export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
+export type Kind = components["schemas"]["Kind"];
+export type LensId = components["schemas"]["LensId"];
+export type LensTree = operations["getLens"]["responses"]["200"]["content"]["application/json"];
+export type Line = components["schemas"]["Line"];
+export type Node = components["schemas"]["Node"];
+export type NodeKind = components["schemas"]["NodeKind"];
+export type NodeRef = components["schemas"]["NodeRef"];
+export type Plan = operations["getPlan"]["responses"]["200"]["content"]["application/json"];
+export type PlanSummary = components["schemas"]["PlanSummary"];
+export type Release = components["schemas"]["Release"];
+export type ResultFigures = components["schemas"]["ResultFigures"];
+export type Role = components["schemas"]["Role"];
+export type Statement = components["schemas"]["Statement"];
+export type Table = components["schemas"]["Table"];
+export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
+export type UnitRef = components["schemas"]["UnitRef"];
+
+const ARS_PATTERN = /^[0-9]{12}$/;
+const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const ALLOWED_LENSES: ReadonlySet<string> = new Set<LensId>(["task", "department"]);
+
+function resolveApiDir(): string {
+	const raw = process.env.HAUSHALT_API_DIR;
+	if (!raw || raw.trim() === "") {
+		throw new Error(
+			"Environment variable HAUSHALT_API_DIR is not set; point it at the directory of frozen API answers.",
+		);
+	}
+	return path.resolve(raw.trim());
+}
+
+function assertArs(ars: string): void {
+	if (!ARS_PATTERN.test(ars)) {
+		throw new Error(`Invalid ARS "${ars}": expected a 12-digit regional key.`);
+	}
+}
+
+function assertPlanYear(planYear: number): void {
+	if (!Number.isInteger(planYear) || planYear < 1900 || planYear > 9999) {
+		throw new Error(`Invalid plan_year "${String(planYear)}": expected an integer budget year.`);
+	}
+}
+
+function assertLens(lens: LensId): void {
+	if (!ALLOWED_LENSES.has(lens)) {
+		throw new Error(`Invalid lens "${String(lens)}": allowed values are task, department.`);
+	}
+}
+
+function assertSlug(slug: string): void {
+	if (!SLUG_PATTERN.test(slug)) {
+		throw new Error(`Invalid unit slug "${slug}": expected lowercase alphanumeric segments separated by hyphens.`);
+	}
+}
+
+async function readFrozenJson<T>(operationPath: string): Promise<T> {
+	const apiDir = resolveApiDir();
+	const relativeFile = `${operationPath.replace(/^\/+/, "")}.json`;
+	const filePath = path.join(apiDir, relativeFile);
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	try {
+		return JSON.parse(content) as T;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+}
+
+/** List every municipality with a released budget and its plan years. */
+export async function listBudgets(): Promise<BudgetList> {
+	return readFrozenJson<BudgetList>("/v1/budget");
+}
+
+/** Read one municipality's released plans, newest first. */
+export async function getBudget(ars: string): Promise<Budget> {
+	assertArs(ars);
+	return readFrozenJson<Budget>(`/v1/budget/${ars}`);
+}
+
+/** List the official documents for a municipality, newest plan first. */
+export async function listDocuments(ars: string): Promise<DocumentList> {
+	assertArs(ars);
+	return readFrozenJson<DocumentList>(`/v1/budget/${ars}/documents`);
+}
+
+/** Read one budget plan with its columns, totals and lenses. */
+export async function getPlan(ars: string, planYear: number): Promise<Plan> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	return readFrozenJson<Plan>(`/v1/budget/${ars}/plans/${planYear}`);
+}
+
+/** Read a plan's node tree under one lens (`task` or `department`). */
+export async function getLens(ars: string, planYear: number, lens: LensId): Promise<LensTree> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	assertLens(lens);
+	return readFrozenJson<LensTree>(`/v1/budget/${ars}/plans/${planYear}/lenses/${lens}`);
+}
+
+/** Read one budget unit with its trails, children and line-by-line tables. */
+export async function getUnit(ars: string, planYear: number, slug: string): Promise<UnitDetail> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	assertSlug(slug);
+	return readFrozenJson<UnitDetail>(`/v1/budget/${ars}/plans/${planYear}/units/${slug}`);
+}

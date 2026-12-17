@@ -6,8 +6,10 @@
 	"license": "MIT",
 	"scripts": {
 		"dev": "astro dev",
-		"build": "astro build",
-		"check": "biome check && astro check && astro build",
+		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+		"gen:api": "node scripts/gen-api.mjs",
+		"gen:api:check": "node scripts/gen-api.mjs --check",
+		"check": "biome check && pnpm run gen:api:check && ASTRO_TELEMETRY_DISABLED=1 astro check && ASTRO_TELEMETRY_DISABLED=1 astro build",
 		"fix": "biome check --write",
 		"test:unit": "node --test"
 	},
