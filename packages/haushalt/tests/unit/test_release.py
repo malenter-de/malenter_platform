@@ -9,9 +9,13 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import jsonschema
+import polars as pl
 import pytest
+import yaml
 
 from haushalt import release as release_mod
+from haushalt.answers import PublishedRelease
 from haushalt.release import (
     AMOUNTS_COLUMNS,
     DOCUMENTS_COLUMNS,
@@ -146,7 +150,15 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
     )
 
     assert release_dir == tmp_path / "haushalt" / "2026-12-17.1"
-    expected_files = {"amounts.csv", "units.csv", "documents.csv", "LICENSE.txt", "manifest.json"}
+    expected_files = {
+        "amounts.csv",
+        "amounts.parquet",
+        "units.csv",
+        "documents.csv",
+        "datapackage.json",
+        "LICENSE.txt",
+        "manifest.json",
+    }
     assert {p.name for p in release_dir.iterdir()} == expected_files
 
     # Check LF-only line endings and exact CSV formatting rules.
@@ -233,7 +245,14 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         }
     ]
     manifest_files = {entry["path"]: entry for entry in manifest["files"]}
-    assert set(manifest_files) == {"LICENSE.txt", "amounts.csv", "documents.csv", "units.csv"}
+    assert [entry["path"] for entry in manifest["files"]] == [
+        "LICENSE.txt",
+        "amounts.csv",
+        "amounts.parquet",
+        "datapackage.json",
+        "documents.csv",
+        "units.csv",
+    ]
     for filename, entry in manifest_files.items():
         content = (release_dir / filename).read_bytes()
         assert entry["bytes"] == len(content)
@@ -1187,6 +1206,8 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
     release_dirs = list((tmp_path / "haushalt").iterdir())
     assert len(release_dirs) == 1
     assert (release_dirs[0] / "manifest.json").is_file()
+    assert (release_dirs[0] / "amounts.parquet").is_file()
+    assert (release_dirs[0] / "datapackage.json").is_file()
     license_text = (release_dirs[0] / "LICENSE.txt").read_text(encoding="utf-8")
     assert "malente" not in license_text.lower()
     assert release_mod.DEFAULT_PROJECT_NAME in license_text
@@ -1523,6 +1544,8 @@ def test_release_keeps_staged_files_and_names_path_when_post_commit_rename_fails
     assert {p.name for p in staging_dir.iterdir()} == {
         "LICENSE.txt",
         "amounts.csv",
+        "amounts.parquet",
+        "datapackage.json",
         "documents.csv",
         "manifest.json",
         "units.csv",
@@ -1707,3 +1730,550 @@ def test_write_release_files_defaults_manifest_held_back_to_empty_list(tmp_path:
     )
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["held_back"] == []
+
+
+def _sample_release_export_rows(
+    sample_release: PublishedRelease,
+) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+    amounts_rows = [
+        (
+            a.ars,
+            a.plan_year,
+            a.statement,
+            a.unit_slug,
+            a.part,
+            a.position,
+            a.row_no,
+            a.item_no,
+            a.breakdown,
+            a.is_total,
+            list(a.account_groups),
+            a.label,
+            a.column_no,
+            a.kind,
+            a.fiscal_year,
+            a.amount_eur,
+            a.check_status,
+            a.document_sha256,
+            a.page,
+        )
+        for a in sample_release.amounts
+    ]
+    units_rows = [
+        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        for u in sample_release.units
+    ]
+    documents_rows = [
+        (
+            d.plan_year,
+            d.kind,
+            d.title,
+            d.official_url,
+            d.sha256,
+            d.pages,
+            d.fetched_at,
+            d.tables,
+            d.held_back,
+        )
+        for d in sample_release.documents
+    ]
+    return amounts_rows, units_rows, documents_rows
+
+
+def _write_sample_release(
+    out_dir: Path,
+    sample_release: PublishedRelease,
+    *,
+    licence: str | None = None,
+    spec_tables_dir: Path | None = None,
+) -> Path:
+    rel = sample_release.release
+    amounts_rows, units_rows, documents_rows = _sample_release_export_rows(sample_release)
+    return write_release_files(
+        out_dir,
+        label=rel.label,
+        released_at=rel.released_at,
+        licence=rel.licence if licence is None else licence,
+        ars=rel.ars,
+        area_name=rel.area_name,
+        note=rel.note,
+        amounts_rows=amounts_rows,
+        units_rows=units_rows,
+        documents_rows=documents_rows,
+        spec_tables_dir=spec_tables_dir,
+    )
+
+
+def _format_parquet_value_like_csv(value: Any, dtype: pl.DataType) -> str:
+    if value is None:
+        return ""
+    if dtype == pl.List(pl.String):
+        assert isinstance(value, list)
+        return " ".join(value)
+    if dtype == pl.Boolean:
+        assert isinstance(value, bool)
+        return "true" if value else "false"
+    if dtype.is_integer():
+        assert isinstance(value, int) and not isinstance(value, bool)
+        return str(value)
+    assert isinstance(value, str)
+    return value
+
+
+def test_amounts_parquet_matches_csv_cell_by_cell_with_declared_types_zstd_and_determinism(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+) -> None:
+    """``amounts.parquet`` matches ``amounts.csv`` cell by cell, uses declared types, zstd and deterministic bytes."""
+    release_a = _write_sample_release(tmp_path / "run_a", sample_release)
+    release_b = _write_sample_release(tmp_path / "run_b", sample_release)
+
+    parquet_path = release_a / "amounts.parquet"
+    csv_path = release_a / "amounts.csv"
+    raw_a = parquet_path.read_bytes()
+    raw_b = (release_b / "amounts.parquet").read_bytes()
+
+    # Deterministic: two releases of the same data produce byte-identical Parquet, datapackage and manifest.
+    assert raw_a == raw_b
+    assert (release_a / "datapackage.json").read_bytes() == (
+        release_b / "datapackage.json"
+    ).read_bytes()
+    assert (release_a / "manifest.json").read_bytes() == (release_b / "manifest.json").read_bytes()
+
+    # Valid Parquet magic and RFC 8878 Zstandard frame magic inside compressed pages.
+    assert raw_a[:4] == b"PAR1"
+    assert raw_a[-4:] == b"PAR1"
+    assert b"\x28\xb5\x2f\xfd" in raw_a
+
+    df = pl.read_parquet(parquet_path)
+    expected_schema = {
+        "ars": pl.String,
+        "plan_year": pl.Int32,
+        "statement": pl.String,
+        "unit_slug": pl.String,
+        "part": pl.Int16,
+        "position": pl.Int32,
+        "row_no": pl.Int32,
+        "item_no": pl.String,
+        "breakdown": pl.Boolean,
+        "is_total": pl.Boolean,
+        "account_groups": pl.List(pl.String),
+        "label": pl.String,
+        "column_no": pl.Int16,
+        "kind": pl.String,
+        "fiscal_year": pl.Int32,
+        "amount_eur": pl.Int64,
+        "check_status": pl.String,
+        "document_sha256": pl.String,
+        "page": pl.Int32,
+    }
+    assert tuple(df.columns) == AMOUNTS_COLUMNS
+    assert dict(df.schema) == expected_schema
+
+    with csv_path.open("r", encoding="utf-8", newline="") as fh:
+        csv_rows = list(csv.reader(fh))
+    assert tuple(csv_rows[0]) == AMOUNTS_COLUMNS
+    csv_data = csv_rows[1:]
+    assert df.height == len(csv_data)
+    assert df.height > 0
+
+    # Confirm the fixture actually exercises nulls, booleans, arrays, negative amounts and numeric strings.
+    assert df["item_no"].null_count() > 0
+    assert df["item_no"].drop_nulls().len() > 0
+    assert df["breakdown"].null_count() > 0
+    assert df["fiscal_year"].null_count() > 0
+    assert (df["amount_eur"] < 0).any()
+
+    # Cell-by-cell comparison in exact row and column order.
+    dtypes = [df.schema[name] for name in AMOUNTS_COLUMNS]
+    for row_idx, (pq_row, csv_row) in enumerate(zip(df.iter_rows(), csv_data, strict=True)):
+        for col_idx, (col_name, dtype, pq_val, csv_val) in enumerate(
+            zip(AMOUNTS_COLUMNS, dtypes, pq_row, csv_row, strict=True)
+        ):
+            if csv_val == "" and col_name != "account_groups":
+                assert pq_val is None, (
+                    f"row {row_idx} col {col_idx} ({col_name}): empty CSV field must be null in Parquet, got {pq_val!r}"
+                )
+            formatted = _format_parquet_value_like_csv(pq_val, dtype)
+            assert formatted == csv_val, (
+                f"row {row_idx} col {col_idx} ({col_name}): parquet={pq_val!r} != csv={csv_val!r}"
+            )
+
+
+def test_amounts_parquet_preserves_declared_schema_when_empty(tmp_path: Path) -> None:
+    """An empty release still writes a valid zero-row ``amounts.parquet`` with declared types."""
+    release_dir = write_release_files(
+        tmp_path,
+        label="2026-12-17.1",
+        released_at=datetime(2026, 12, 17, 14, 0, 0, tzinfo=UTC),
+        licence="CC-BY-4.0",
+        ars="999990000000",
+        area_name="Musterstadt",
+        note=None,
+        amounts_rows=[],
+        units_rows=[],
+        documents_rows=[],
+    )
+    df = pl.read_parquet(release_dir / "amounts.parquet")
+    assert df.height == 0
+    assert tuple(df.columns) == AMOUNTS_COLUMNS
+    assert df.schema["plan_year"] == pl.Int32
+    assert df.schema["page"] == pl.Int32
+    assert df.schema["amount_eur"] == pl.Int64
+    assert df.schema["ars"] == pl.String
+    assert df.schema["account_groups"] == pl.List(pl.String)
+
+
+_FRICTIONLESS_V1_PACKAGE_SCHEMA: dict[str, Any] = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["profile", "name", "version", "created", "licenses", "resources"],
+    "properties": {
+        "profile": {"const": "tabular-data-package"},
+        "name": {"type": "string", "pattern": "^[-a-z0-9._/]+$"},
+        "version": {"type": "string", "minLength": 1},
+        "created": {"type": "string", "minLength": 10},
+        "licenses": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": {"type": "string", "pattern": "^[-a-zA-Z0-9._]+$"},
+                    "title": {"type": "string", "minLength": 1},
+                    "path": {"type": "string", "minLength": 1},
+                },
+            },
+        },
+        "resources": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+                "type": "object",
+                "required": [
+                    "profile",
+                    "name",
+                    "path",
+                    "format",
+                    "mediatype",
+                    "encoding",
+                    "bytes",
+                    "hash",
+                    "dialect",
+                    "schema",
+                ],
+                "properties": {
+                    "profile": {"const": "tabular-data-resource"},
+                    "name": {"type": "string", "pattern": "^[-a-z0-9._/]+$"},
+                    "description": {"type": "string", "minLength": 1},
+                    "path": {"type": "string", "pattern": r"\.csv$"},
+                    "format": {"const": "csv"},
+                    "mediatype": {"const": "text/csv"},
+                    "encoding": {"const": "utf-8"},
+                    "bytes": {"type": "integer", "minimum": 0},
+                    "hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                    "dialect": {
+                        "type": "object",
+                        "required": ["delimiter", "lineTerminator", "header"],
+                        "properties": {
+                            "delimiter": {"const": ","},
+                            "lineTerminator": {"const": "\n"},
+                            "header": {"const": True},
+                        },
+                    },
+                    "schema": {
+                        "type": "object",
+                        "required": ["fields", "missingValues"],
+                        "properties": {
+                            "missingValues": {"const": [""]},
+                            "primaryKey": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {"type": "string", "minLength": 1},
+                            },
+                            "fields": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                    "type": "object",
+                                    "required": ["name", "type", "title", "description"],
+                                    "properties": {
+                                        "name": {"type": "string", "minLength": 1},
+                                        "type": {
+                                            "enum": [
+                                                "string",
+                                                "integer",
+                                                "boolean",
+                                                "datetime",
+                                            ]
+                                        },
+                                        "title": {"type": "string", "minLength": 1},
+                                        "description": {"type": "string", "minLength": 1},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+
+
+def _validate_csv_rows_against_table_schema(
+    csv_rows: list[list[str]], schema: dict[str, Any]
+) -> None:
+    fields = schema["fields"]
+    missing = set(schema["missingValues"])
+    for row_idx, row in enumerate(csv_rows):
+        assert len(row) == len(fields), f"row {row_idx} width mismatch"
+        for field, cell in zip(fields, row, strict=True):
+            constraints = field.get("constraints", {})
+            if cell in missing:
+                assert not constraints.get("required", False), (
+                    f"row {row_idx} field {field['name']!r}: required field is empty"
+                )
+                continue
+            field_type = field["type"]
+            if field_type == "integer":
+                int(cell)
+            elif field_type == "boolean":
+                allowed_bool = set(field.get("trueValues", ["true"])) | set(
+                    field.get("falseValues", ["false"])
+                )
+                assert cell in allowed_bool, f"row {row_idx} field {field['name']!r}: {cell!r}"
+            elif field_type == "datetime":
+                parsed = datetime.fromisoformat(cell)
+                assert parsed.tzinfo is not None
+            if "enum" in constraints:
+                assert cell in constraints["enum"], (
+                    f"row {row_idx} field {field['name']!r}: {cell!r} not in {constraints['enum']}"
+                )
+            if "minLength" in constraints:
+                assert len(cell) >= constraints["minLength"]
+            if "maxLength" in constraints:
+                assert len(cell) <= constraints["maxLength"]
+
+
+def test_datapackage_json_validates_against_csv_headers_rows_and_table_specs(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+) -> None:
+    """``datapackage.json`` is valid Frictionless v1 matching CSV headers, hashes and ``spec/tables/``."""
+    release_dir = _write_sample_release(tmp_path / "ccby", sample_release)
+    dp_path = release_dir / "datapackage.json"
+    dp_raw = dp_path.read_bytes()
+    assert b"\r\n" not in dp_raw
+    assert dp_raw.endswith(b"\n")
+
+    dp = json.loads(dp_raw.decode("utf-8"))
+    jsonschema.Draft202012Validator(_FRICTIONLESS_V1_PACKAGE_SCHEMA).validate(dp)
+
+    assert dp["name"] == "haushalt"
+    assert dp["version"] == sample_release.release.label
+    assert dp["created"] == sample_release.release.released_at.isoformat()
+    assert datetime.fromisoformat(dp["created"]).tzinfo is not None
+
+    license_text = (release_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    assert dp["licenses"] == [
+        {
+            "name": "CC-BY-4.0",
+            "title": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+            "path": release_mod.CC_BY_4_0_URL,
+        }
+    ]
+    assert dp["licenses"][0]["name"] in license_text
+    assert dp["licenses"][0]["title"] in license_text
+    assert dp["licenses"][0]["path"] in license_text
+
+    assert [res["path"] for res in dp["resources"]] == [
+        "amounts.csv",
+        "units.csv",
+        "documents.csv",
+    ]
+    spec_files = {
+        "amounts.csv": "published.haushalt_amount.yaml",
+        "units.csv": "published.haushalt_unit.yaml",
+        "documents.csv": "published.haushalt_document.yaml",
+    }
+
+    for resource in dp["resources"]:
+        csv_path = release_dir / resource["path"]
+        csv_bytes = csv_path.read_bytes()
+        assert resource["bytes"] == len(csv_bytes)
+        assert resource["hash"] == f"sha256:{hashlib.sha256(csv_bytes).hexdigest()}"
+
+        with csv_path.open("r", encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        header = rows[0]
+        schema_fields = resource["schema"]["fields"]
+        assert [f["name"] for f in schema_fields] == header
+
+        raw_spec = yaml.safe_load(
+            (SPEC_TABLES_DIR / spec_files[resource["path"]]).read_text(encoding="utf-8")
+        )
+        assert resource["description"] == raw_spec["description"].strip()
+        spec_cols = [c for c in raw_spec["columns"] if c["name"] != "release_id"]
+        assert len(schema_fields) == len(spec_cols)
+        for field, spec_col in zip(schema_fields, spec_cols, strict=True):
+            assert field["name"] == spec_col["name"]
+            assert field["description"] == spec_col["description"].strip()
+            assert field["title"]
+            if "unit" in spec_col:
+                assert field["unit"] == spec_col["unit"]
+            if "codes" in spec_col:
+                assert field["constraints"]["enum"] == spec_col["codes"]
+
+        _validate_csv_rows_against_table_schema(rows[1:], resource["schema"])
+
+    # Non-CC-BY-4.0 licence stays consistent with LICENSE.txt.
+    custom_dir = _write_sample_release(tmp_path / "cc0", sample_release, licence="CC0-1.0")
+    custom_dp = json.loads((custom_dir / "datapackage.json").read_text(encoding="utf-8"))
+    custom_lic = (custom_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    assert custom_dp["licenses"] == [{"name": "CC0-1.0", "title": "CC0-1.0"}]
+    assert "SPDX: CC0-1.0" in custom_lic
+
+
+def test_datapackage_reads_descriptions_dynamically_from_spec_tables(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+) -> None:
+    """Table and column descriptions come from ``spec/tables/`` at runtime, never copied into code."""
+    custom_specs = tmp_path / "specs"
+    custom_specs.mkdir()
+    sentinels = {
+        "published.haushalt_amount.yaml": ("Sentinel amounts table.", "Sentinel amount eur."),
+        "published.haushalt_unit.yaml": ("Sentinel units table.", "Sentinel unit slug."),
+        "published.haushalt_document.yaml": ("Sentinel docs table.", "Sentinel doc title."),
+    }
+    for filename, (table_desc, col_desc) in sentinels.items():
+        parsed = yaml.safe_load((SPEC_TABLES_DIR / filename).read_text(encoding="utf-8"))
+        parsed["description"] = table_desc
+        for col in parsed["columns"]:
+            if col["name"] in {"amount_eur", "slug", "title"}:
+                col["description"] = col_desc
+        (custom_specs / filename).write_text(
+            yaml.safe_dump(parsed, sort_keys=False), encoding="utf-8"
+        )
+
+    release_dir = _write_sample_release(
+        tmp_path / "out", sample_release, spec_tables_dir=custom_specs
+    )
+    dp = json.loads((release_dir / "datapackage.json").read_text(encoding="utf-8"))
+    by_path = {res["path"]: res for res in dp["resources"]}
+    assert by_path["amounts.csv"]["description"] == "Sentinel amounts table."
+    assert by_path["units.csv"]["description"] == "Sentinel units table."
+    assert by_path["documents.csv"]["description"] == "Sentinel docs table."
+
+    amount_fields = {f["name"]: f for f in by_path["amounts.csv"]["schema"]["fields"]}
+    unit_fields = {f["name"]: f for f in by_path["units.csv"]["schema"]["fields"]}
+    doc_fields = {f["name"]: f for f in by_path["documents.csv"]["schema"]["fields"]}
+    assert amount_fields["amount_eur"]["description"] == "Sentinel amount eur."
+    assert unit_fields["slug"]["description"] == "Sentinel unit slug."
+    assert doc_fields["title"]["description"] == "Sentinel doc title."
+
+    # Verify package source files do not copy YAML descriptions into code.
+    pkg_src = Path(__file__).resolve().parents[2] / "src" / "haushalt"
+    source_blob = (pkg_src / "export.py").read_text(encoding="utf-8") + (
+        pkg_src / "release.py"
+    ).read_text(encoding="utf-8")
+    for filename in sentinels:
+        raw_spec = yaml.safe_load((SPEC_TABLES_DIR / filename).read_text(encoding="utf-8"))
+        for col in raw_spec["columns"]:
+            if col["name"] == "release_id":
+                continue
+            assert col["description"].strip() not in source_blob
+
+
+def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+) -> None:
+    """``amounts.csv``, ``units.csv``, ``documents.csv`` and ``LICENSE.txt`` stay byte-for-byte unchanged."""
+    # Pinned from unmodified HEAD on build_sample_release() before adding Parquet and Data Package export.
+    expected_existing = {
+        "LICENSE.txt": (
+            903,
+            "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
+        ),
+        "amounts.csv": (
+            30016,
+            "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def",
+        ),
+        "documents.csv": (
+            499,
+            "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
+        ),
+        "units.csv": (
+            778,
+            "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
+        ),
+    }
+
+    release_dir = _write_sample_release(tmp_path, sample_release)
+    for filename, (expected_bytes, expected_sha256) in expected_existing.items():
+        content = (release_dir / filename).read_bytes()
+        assert len(content) == expected_bytes, f"{filename}: byte count changed"
+        assert hashlib.sha256(content).hexdigest() == expected_sha256, (
+            f"{filename}: SHA-256 changed"
+        )
+
+    manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
+    by_path = {entry["path"]: entry for entry in manifest["files"]}
+    assert set(by_path) == set(expected_existing) | {"amounts.parquet", "datapackage.json"}
+    for filename, entry in by_path.items():
+        content = (release_dir / filename).read_bytes()
+        assert entry["bytes"] == len(content)
+        assert entry["sha256"] == hashlib.sha256(content).hexdigest()
+
+
+def test_write_release_files_rejects_missing_or_mismatched_table_spec(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+) -> None:
+    """Missing or mismatched ``spec/tables/`` files raise ``ReleaseError`` and leave no output."""
+    out_missing = tmp_path / "out_missing"
+    with pytest.raises(ReleaseError, match="not found"):
+        _write_sample_release(
+            out_missing,
+            sample_release,
+            spec_tables_dir=tmp_path / "does_not_exist",
+        )
+    assert not (out_missing / "haushalt" / sample_release.release.label).exists()
+
+    bad_specs = tmp_path / "bad_specs"
+    bad_specs.mkdir()
+    for filename in (
+        "published.haushalt_amount.yaml",
+        "published.haushalt_unit.yaml",
+        "published.haushalt_document.yaml",
+    ):
+        parsed = yaml.safe_load((SPEC_TABLES_DIR / filename).read_text(encoding="utf-8"))
+        if filename == "published.haushalt_unit.yaml":
+            parsed["columns"] = [c for c in parsed["columns"] if c["name"] != "parent_slug"]
+        (bad_specs / filename).write_text(yaml.safe_dump(parsed, sort_keys=False), encoding="utf-8")
+
+    out_bad = tmp_path / "out_bad"
+    with pytest.raises(ReleaseError, match="do not match export columns"):
+        _write_sample_release(out_bad, sample_release, spec_tables_dir=bad_specs)
+    assert not (out_bad / "haushalt" / sample_release.release.label).exists()
+    if (out_bad / "haushalt").exists():
+        assert list((out_bad / "haushalt").iterdir()) == []
+
+
+def test_write_release_files_finds_spec_tables_from_other_working_directory(
+    tmp_path: Path,
+    sample_release: PublishedRelease,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Running outside the repository root still locates ``spec/tables/`` via the package path."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    release_dir = _write_sample_release(tmp_path / "out", sample_release)
+    assert (release_dir / "amounts.parquet").is_file()
+    assert (release_dir / "datapackage.json").is_file()
