@@ -35,6 +35,10 @@ first screen is simple, and nothing is hidden behind it.
    screen reader, and it is the table the accessibility rules ask for;
    the ring is never the only way. With more than about seven parts the
    smallest are drawn as one segment and stay single rows in the list.
+   **The picture is the reader's choice** (Kyell, 2026-12-17), as on the
+   federal portal: a switch offers the ring, the ranked bars alone, and
+   the comparison of years; the list stays in each, and the choice
+   carries over from level to level.
    **Why a ring** (Kyell, 2026-12-17): it is the one form that shows the
    share of the whole at a glance and keeps that context while one goes
    deeper, as the federal portal's does; its weakness there, 26 slices
