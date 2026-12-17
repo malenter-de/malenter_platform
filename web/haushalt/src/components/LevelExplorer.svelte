@@ -492,7 +492,9 @@ const radioName = $derived(`${idPrefix}-picture`);
 
 @media (min-width: 900px) {
 	.explorer-grid {
-		grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
+		/* The picture is the first thing a reader looks at: it gets the
+		   larger share of a wide page. */
+		grid-template-columns: minmax(22rem, 31rem) minmax(0, 1fr);
 		column-gap: 2.5rem;
 	}
 

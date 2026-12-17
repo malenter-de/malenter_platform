@@ -188,6 +188,7 @@ class _PlanContext:
     unit_figures: Mapping[str, tuple[dict[str, Any], ...]]
     is_leaf: Mapping[str, bool]
     totals: tuple[dict[str, Any], ...]
+    group_names: Mapping[str, str]
 
 
 def load_product_areas(path: Path | None = None) -> dict[str, str]:
@@ -805,13 +806,35 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         unit_figures=unit_figures,
         is_leaf=is_leaf,
         totals=totals,
+        group_names=_release_group_names(data),
     )
+
+
+def _release_group_names(data: PublishedRelease) -> dict[str, str]:
+    """Return, per framework code, the name a plan of the release prints for it.
+
+    A plan that breaks its product groups down into products prints no unit
+    for the group itself, and so no name. Another plan of the same release
+    may: the newest plan that has exactly one name for a code lends it.
+    """
+    names: dict[str, str] = {}
+    for plan_year in sorted({unit.plan_year for unit in data.units}, reverse=True):
+        by_code: dict[str, set[str]] = defaultdict(set)
+        for unit in data.units:
+            if unit.plan_year == plan_year and unit.code:
+                by_code[unit.code].add(unit.name)
+        for code, found in by_code.items():
+            if code not in names and len(found) == 1:
+                names[code] = next(iter(found))
+    return names
 
 
 def _group_label(ctx: _PlanContext, group_code: str) -> str:
     matching_names = {unit.name for unit in ctx.units_by_slug.values() if unit.code == group_code}
     if len(matching_names) == 1:
         return next(iter(matching_names))
+    if group_code in ctx.group_names:
+        return ctx.group_names[group_code]
     # German domain fallback required by the contract/brief.
     return f"Produktgruppe {group_code}"
 

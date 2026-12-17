@@ -291,8 +291,6 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 					</a>
 				</p>
 			)}
-
-			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 		</div>
 	</section>
 
@@ -321,6 +319,7 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
 
 			<SourceNotice

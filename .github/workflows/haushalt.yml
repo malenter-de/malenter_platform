@@ -126,6 +126,11 @@ jobs:
           # stops at the first match and lftp's broken pipe would count as
           # "not there" under pipefail.
           listing="$(ftp "cls -1")"
+          # A new webspace holds the host's own placeholder page and nothing
+          # else: that counts as empty, and the mirror removes it.
+          if [ "$listing" = "index.htm" ]; then
+            listing=""
+          fi
           if [ -n "$listing" ] && ! grep -qx '_astro/\?' <<<"$listing"; then
             echo "The target folder is not empty and holds no _astro/: refusing to mirror over it." >&2
             echo "$listing" | head -20 >&2
