@@ -77,13 +77,17 @@ def main(argv: list[str] | None = None) -> int:
         supplements = sorted({t.supplement for t in reading.tables if t.supplement is not None})
         if supplements:
             summary += f"; supplement {', '.join(str(n) for n in supplements)}"
+        doc_tag = ""
+        if reading.document_kind is not None:
+            year_part = f" {reading.year}" if reading.year is not None else ""
+            doc_tag = f"[{reading.document_kind}{year_part}] "
         outlined = (
             f"{len(reading.outlined)} outlined (pages {format_pages(reading.outlined)})"
             if reading.outlined
             else "0 outlined"
         )
         sys.stdout.write(
-            f"{pdf.name}: {reading.pages} pages, {len(reading.tables)} tables ({summary}); "
+            f"{pdf.name}: {doc_tag}{reading.pages} pages, {len(reading.tables)} tables ({summary}); "
             f"{reading.repaired} characters repaired, {reading.unknown} unknown, {outlined} "
             f"-> {tables_path}\n"
         )

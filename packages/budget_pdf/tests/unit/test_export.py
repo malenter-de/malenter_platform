@@ -111,9 +111,15 @@ def test_export_keeps_existing_column_order_and_appends_supplement_fields(
             "supplement",
             "overall",
             "notes",
+            "kind",
         ]
         [table_row] = list(table_reader)
-    assert (table_row["supplement"], table_row["overall"], table_row["level"]) == ("1", "yes", "")
+    assert (
+        table_row["supplement"],
+        table_row["overall"],
+        table_row["level"],
+        table_row["kind"],
+    ) == ("1", "yes", "", "supplementary_budget")
 
     with amounts_path.open(encoding="utf-8", newline="") as handle:
         amount_reader = csv.DictReader(handle)

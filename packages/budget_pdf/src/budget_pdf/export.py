@@ -37,6 +37,7 @@ TABLE_FIELDS = [
     "supplement",
     "overall",
     "notes",
+    "kind",
 ]
 AMOUNT_FIELDS = [
     "table",
@@ -53,6 +54,15 @@ AMOUNT_FIELDS = [
     "part",
 ]
 OUTLINED_FIELDS = ["document_sha256", "page"]
+
+
+def _format_amount(value: int, *, cents: bool) -> int | str:
+    """Format an amount for CSV: whole euros as int, or cents as decimal EUR string."""
+    if not cents:
+        return value
+    euros, rem = divmod(abs(value), 100)
+    sign = "-" if value < 0 else ""
+    return f"{sign}{euros}.{rem:02d}"
 
 
 def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[str, object]:
@@ -80,6 +90,7 @@ def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[
         "supplement": "" if table.supplement is None else table.supplement,
         "overall": "yes" if table.overall else "no",
         "notes": "; ".join(table.notes),
+        "kind": table.document_kind,
     }
 
 
@@ -102,7 +113,7 @@ def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
                     "column": column.number,
                     "kind": column.kind or "",
                     "year": column.year or "",
-                    "amount": entry.amounts[column.number],
+                    "amount": _format_amount(entry.amounts[column.number], cents=table.cents),
                     "page": entry.page,
                     "part": column.part or "",
                 }
