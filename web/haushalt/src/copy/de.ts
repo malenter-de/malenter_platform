@@ -127,6 +127,10 @@ export const de = {
 			"Je Eintrag von links nach rechts die Aufwendungen der Spalten ({columns}); volle Säule = tatsächlich, umrandet = Vorjahresansatz, schraffiert = Planjahr, gestrichelt = Finanzplanung. Höchste Säule: {maxAmount}.",
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
+		sumDetailUndistributed:
+			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt).",
+		sumDetailMismatch:
+			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, Differenz {diffExact}).",
 		shareOfWholeSub: "{share} des gesamten Haushalts",
 	},
 	source: {

@@ -114,6 +114,10 @@ export const en: Copy = {
 			"For each entry from left to right, expenses across columns ({columns}); solid column = actual, outlined = previous plan, hatched = plan year, dashed = planning. Tallest column: {maxAmount}.",
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
+		sumDetailUndistributed:
+			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units).",
+		sumDetailMismatch:
+			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, difference {diffExact}).",
 		shareOfWholeSub: "{share} of the whole budget",
 	},
 	source: {

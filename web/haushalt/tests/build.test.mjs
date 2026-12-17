@@ -719,7 +719,7 @@ test("lens page where parent expenses exceed sum of sub-units keeps 100% shares 
 
 			const sumMatch = html.match(/<p\b[^>]*class="rank-sum[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
 			assert.ok(sumMatch, `${locale}: missing rank-sum paragraph`);
-			const sumText = sumMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+			const sumText = sumMatch[1].replace(/<[^>]+>/g, " ").replace(/[ \t\r\n]+/g, " ");
 			assert.equal(
 				sumText.includes(falseClaim),
 				false,
