@@ -19,9 +19,10 @@ ideas. The landing page itself is `~/code/web/malenter.de`, a site of its
 own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
 - **Little is built yet:** `malenter.discover`, which finds a source's
-  documents and what changed, and
-  [`budget_pdf`](packages/budget_pdf/README.md), which reads the partial
-  plans of a budget PDF and checks their totals. The rest of
+  documents and what changed; `malenter.db` and its migrations for the
+  platform database; [`budget_pdf`](packages/budget_pdf/README.md), which
+  reads the partial plans of a budget PDF and checks their totals; and
+  `haushalt`, which loads a reading into the database. The rest of
   [ARCHITECTURE.md](ARCHITECTURE.md) is the plan; a decision in it is
   Kyell's, and the commit that changes one changes the document with it.
 - **An application package depends on the core package `malenter`,
