@@ -661,12 +661,27 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		// 5. Data, Method, Glossary content checks in both languages.
 		for (const locale of locales) {
+			const t = locale === "de" ? de : en;
 			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
 			assert.ok(dataHtml.includes("2026-01-15.1"));
 			assert.ok(dataHtml.includes("CC-BY-4.0"));
-			assert.ok(dataHtml.includes("Haushaltsplan 2026 der Stadt Musterstadt"));
-			assert.ok(dataHtml.includes(">17<"), "Data page shows released table count");
-			assert.ok(dataHtml.includes(">1<"), "Data page shows held-back table count");
+			for (const doc of docs.documents) {
+				assert.ok(dataHtml.includes(doc.title), `Data page (${locale}) missing document title "${doc.title}"`);
+				assert.match(
+					dataHtml,
+					new RegExp(
+						`<dt\\b[^>]*>${escapeRegExp(t.pages.data.docTablesReleased)}<\\/dt>\\s*<dd\\b[^>]*>${doc.tables}<\\/dd>`,
+					),
+					`Data page (${locale}) must pair docTablesReleased dt with dd=${doc.tables} (L4)`,
+				);
+				assert.match(
+					dataHtml,
+					new RegExp(
+						`<dt\\b[^>]*>${escapeRegExp(t.pages.data.docTablesHeldBack)}<\\/dt>\\s*<dd\\b[^>]*>${doc.held_back}<\\/dd>`,
+					),
+					`Data page (${locale}) must pair docTablesHeldBack dt with dd=${doc.held_back} (L4)`,
+				);
+			}
 			for (const ep of de.pages.data.apiEndpoints) {
 				assert.ok(dataHtml.includes(ep.path), `Data page (${locale}) must document API path ${ep.path}`);
 			}
