@@ -2,9 +2,10 @@
 
 Run as `python -m budget_pdf <pdf>... --out <dir>`. For each document it
 prints how many tables were read (with any supplement number), how their check
-fared, repaired and unknown character counts and any outlined pages, then every
-table that failed its check or could not be read whole, with the reason and its
-pages, and any skipped plan page.
+fared, repaired and unknown character counts and any outlined pages, then the
+notes of every table where the reader placed a misprinted row, every table that
+failed its check or could not be read whole, with the reason and its pages, and
+any skipped plan page.
 
 Exit status: 0 when every table was read and every printed total holds (to
 the euro or within rounding) and no plan page was skipped, 1 when a table
@@ -93,15 +94,20 @@ def main(argv: list[str] | None = None) -> int:
                 f"{conflicts}\n"
             )
         for table, verdict in zip(reading.tables, verdicts, strict=True):
-            if verdict.status not in NEEDS_A_PERSON:
-                continue
-            attention = True
             unit = (
                 "overall"
                 if table.overall
                 else " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
             )
             supp = f" supplement {table.supplement}" if table.supplement is not None else ""
+            if table.notes:
+                sys.stdout.write(
+                    f"  note: {table.statement}{supp} {unit}, pages {table.pages}: "
+                    f"{'; '.join(table.notes)}\n"
+                )
+            if verdict.status not in NEEDS_A_PERSON:
+                continue
+            attention = True
             reasons = table.problems + verdict.missing
             reasons += [
                 f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed}"

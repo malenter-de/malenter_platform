@@ -28,7 +28,7 @@ It writes three files per document:
 
 | File | One line per | Holds |
 |---|---|---|
-| `<name>.tables.csv` | table | the document's SHA-256, statement, year, the budget unit and the units above it, pages, the check's status, its differences and problems, `supplement`, `overall` |
+| `<name>.tables.csv` | table | the document's SHA-256, statement, year, the budget unit and the units above it, pages, the check's status, its differences and problems, `supplement`, `overall`, `notes` |
 | `<name>.amounts.csv` | amount | table, row, item, account groups, label, column with kind and year, the amount in whole euros, page, `part` |
 | `<name>.outlined.csv` | outlined page | the document's SHA-256 and page number of every page drawn as vector curves without a usable text layer |
 
@@ -37,6 +37,15 @@ the accounts a detailed plan breaks a row into, or the products of a
 department's plan. `breakdown` says whether the row is the sum of its
 items (`yes`) or the items merely follow a total row (`no`, the loans and
 repayments of the general finance product).
+
+A row number the page misprints is placed only where the page leaves no
+other reading: a row printed with the number of the row right above it,
+with the next number missing and the one after it the next row below on
+the same page, is that missing row. `notes` says so (`page 305: row 39
+printed as 38`, the general finance product in the plans 2021 and 2023),
+and the table's totals are checked as usual, so a wrong placement would
+fail them. Any other repeated or falling row number is a problem of its
+table.
 
 The check's status:
 

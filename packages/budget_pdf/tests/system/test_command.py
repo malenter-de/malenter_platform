@@ -23,8 +23,8 @@ PLANS = [f"Haushaltsplan_{year}.pdf" for year in (2021, 2023, 2024, 2025, 2026)]
 # Baseline measured on main before supplementary budget support:
 # stem -> (exit_code, tables, verdicts by status, amounts).
 YEARLY_EXPECTED = {
-    "Haushaltsplan_2021": (1, 127, {"exact": 79, "rounding": 47, "incomplete": 1}, 32_396),
-    "Haushaltsplan_2023": (1, 128, {"exact": 86, "rounding": 41, "incomplete": 1}, 26_574),
+    "Haushaltsplan_2021": (0, 127, {"exact": 80, "rounding": 47}, 32_403),
+    "Haushaltsplan_2023": (0, 128, {"exact": 87, "rounding": 41}, 26_583),
     "Haushaltsplan_2024": (0, 126, {"exact": 74, "rounding": 52}, 26_090),
     "Haushaltsplan_2025": (0, 138, {"exact": 84, "rounding": 54}, 28_511),
     "Haushaltsplan_2026": (0, 258, {"exact": 172, "rounding": 86}, 52_998),
@@ -119,11 +119,16 @@ SUPPLEMENT_2026_PARTIAL_11179_FIGURES = {
 }
 
 # Tables the source itself gets wrong, which the reader reports instead of
-# guessing: in both years the general finance product prints row 39
-# ("Aufnahme von Kassenkrediten") with the number 38.
-KNOWN = {
-    ("Haushaltsplan_2021", "financial", "612"),
-    ("Haushaltsplan_2023", "financial", "61200"),
+# guessing: none at present.
+KNOWN: set[tuple[str, str, str]] = set()
+
+# Rows the source misnumbers and the reader places from the page's own
+# evidence: in both years the general finance product prints row 39
+# ("Aufnahme von Kassenkrediten") with the number 38, between rows 38 and 40.
+# Row 43 then holds exactly, which confirms the placement.
+NOTED = {
+    ("Haushaltsplan_2021", "financial", "612"): "page 305: row 39 printed as 38",
+    ("Haushaltsplan_2023", "financial", "61200"): "page 373: row 39 printed as 38",
 }
 
 
@@ -161,6 +166,7 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
         assert "skipped page" not in out, (plan, out)
 
     needing_a_person = set()
+    noted = {}
     for plan in PLANS:
         stem = plan.removesuffix(".pdf")
         _, want_tables, want_statuses, want_amounts = YEARLY_EXPECTED[stem]
@@ -174,6 +180,8 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
             assert table["overall"] == "no", table
             if table["status"] == "incomplete":
                 needing_a_person.add((stem, table["statement"], table["key"]))
+            if table["notes"]:
+                noted[(stem, table["statement"], table["key"])] = table["notes"]
         with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
             amounts = list(csv.DictReader(handle))
         assert len(amounts) == want_amounts, plan
@@ -181,6 +189,7 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
             outlined = [int(row["page"]) for row in csv.DictReader(handle)]
         assert outlined == YEARLY_OUTLINED[stem], plan
     assert needing_a_person == KNOWN
+    assert noted == NOTED
 
 
 @pytest.mark.timeout(1800)

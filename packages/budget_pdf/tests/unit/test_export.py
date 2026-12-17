@@ -41,7 +41,12 @@ def test_tables_and_amounts_are_written_with_their_source(tmp_path, sheet, table
         "120101",
         "1.1.1.20",
     )
-    assert (line["pages"], line["status"], line["problems"]) == ("584", "exact", "")
+    assert (line["pages"], line["status"], line["problems"], line["notes"]) == (
+        "584",
+        "exact",
+        "",
+        "",
+    )
     amounts = read(amounts_path)
     assert len(amounts) == 6 * (len(rows) + 2)
     first = amounts[0]
@@ -105,6 +110,7 @@ def test_export_keeps_existing_column_order_and_appends_supplement_fields(
             "problems",
             "supplement",
             "overall",
+            "notes",
         ]
         [table_row] = list(table_reader)
     assert (table_row["supplement"], table_row["overall"], table_row["level"]) == ("1", "yes", "")
