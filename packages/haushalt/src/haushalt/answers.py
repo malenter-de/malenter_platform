@@ -809,13 +809,40 @@ def _sum_statement_figures(
     return tuple(summed)
 
 
-def _order_statement_columns(
-    cols_by_key: Mapping[tuple[int | None, str], _ColumnSpec],
+def _collect_statement_columns(
+    table_columns: Sequence[Sequence[_ColumnSpec]],
+    *,
+    by_key_max: bool,
 ) -> tuple[_ColumnSpec, ...]:
-    """Order unique ``(fiscal_year, role)`` columns by their widest printed ``column_no``."""
+    """Collect plan-wide columns across tables in printed order.
+
+    Args:
+        table_columns: One sequence of extracted table columns per unit table.
+        by_key_max: When ``False`` (result plan), preserve the contract's
+            existing first-seen-by-``column_no`` rule so result-plan answers
+            stay byte-for-byte identical even on shifted layouts. When ``True``
+            (financial plan), key by ``(fiscal_year, role)`` keeping each key's
+            widest printed ``column_no`` so commitment columns keep their place
+            when some units omit them.
+    """
+    if not by_key_max:
+        by_no: dict[int, _ColumnSpec] = {}
+        for columns in table_columns:
+            for col in columns:
+                if col.column_no not in by_no:
+                    by_no[col.column_no] = col
+        return tuple(by_no[col_no] for col_no in sorted(by_no))
+
+    by_key: dict[tuple[int | None, str], _ColumnSpec] = {}
+    for columns in table_columns:
+        for col in columns:
+            col_key = (col.fiscal_year, col.role)
+            existing = by_key.get(col_key)
+            if existing is None or col.column_no > existing.column_no:
+                by_key[col_key] = col
     return tuple(
         sorted(
-            cols_by_key.values(),
+            by_key.values(),
             key=lambda col: (
                 col.column_no,
                 1 if col.fiscal_year is None else 0,
@@ -826,15 +853,21 @@ def _order_statement_columns(
     )
 
 
-def _record_statement_columns(
-    cols_by_key: dict[tuple[int | None, str], _ColumnSpec],
+def _unique_column_keys(
     columns: Sequence[_ColumnSpec],
-) -> None:
+    *,
+    include_commitment: bool,
+) -> tuple[tuple[int | None, str], ...]:
+    seen: set[tuple[int | None, str]] = set()
+    ordered: list[tuple[int | None, str]] = []
     for col in columns:
-        col_key = (col.fiscal_year, col.role)
-        existing = cols_by_key.get(col_key)
-        if existing is None or col.column_no > existing.column_no:
-            cols_by_key[col_key] = col
+        if not include_commitment and col.fiscal_year is None:
+            continue
+        key = (col.fiscal_year, col.role)
+        if key not in seen:
+            seen.add(key)
+            ordered.append(key)
+    return tuple(ordered)
 
 
 def _extra_financial_leaves_by_node(
@@ -1043,9 +1076,9 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     # Extract each unit's first result and financial tables (smallest part) and collect columns.
     first_result_by_unit: dict[str, tuple[AmountRow, ...]] = {}
     own_figures: dict[str, tuple[_StatementFigures, ...]] = {}
-    result_cols_by_key: dict[tuple[int | None, str], _ColumnSpec] = {}
+    result_table_columns: list[tuple[_ColumnSpec, ...]] = []
     own_financial: dict[str, tuple[_StatementFigures, ...]] = {}
-    fin_cols_by_key: dict[tuple[int | None, str], _ColumnSpec] = {}
+    financial_table_columns: list[tuple[_ColumnSpec, ...]] = []
 
     for slug in units_by_slug:
         unit_amounts = amounts_by_unit.get(slug, ())
@@ -1064,9 +1097,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             own_figures[slug] = _extract_unit_statement_figures(
                 first_rows, plan_year, _RESULT_ROW_FIELDS, include_commitment=False
             )
-            _record_statement_columns(
-                result_cols_by_key, _extract_table_columns(first_rows, plan_year)
-            )
+            result_table_columns.append(_extract_table_columns(first_rows, plan_year))
 
         if financial_parts:
             first_fin_part = min(financial_parts)
@@ -1074,16 +1105,13 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             own_financial[slug] = _extract_unit_statement_figures(
                 first_fin_rows, plan_year, _FINANCIAL_ROW_FIELDS, include_commitment=True
             )
-            _record_statement_columns(
-                fin_cols_by_key, _extract_table_columns(first_fin_rows, plan_year)
-            )
+            financial_table_columns.append(_extract_table_columns(first_fin_rows, plan_year))
 
-    plan_columns = _order_statement_columns(result_cols_by_key)
-    figure_column_keys: tuple[tuple[int | None, str], ...] = tuple(
-        (col.fiscal_year, col.role) for col in plan_columns if col.fiscal_year is not None
-    )
-    financial_column_keys: tuple[tuple[int | None, str], ...] = tuple(
-        (col.fiscal_year, col.role) for col in _order_statement_columns(fin_cols_by_key)
+    plan_columns = _collect_statement_columns(result_table_columns, by_key_max=False)
+    figure_column_keys = _unique_column_keys(plan_columns, include_commitment=False)
+    financial_column_keys = _unique_column_keys(
+        _collect_statement_columns(financial_table_columns, by_key_max=True),
+        include_commitment=True,
     )
 
     # Walk bottom-up to detect cycles, identify result and financial leaves, and compute figures.
