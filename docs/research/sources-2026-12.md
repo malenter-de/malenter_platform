@@ -37,6 +37,33 @@ that covers it.
 under § 5 UrhG; for council papers and minutes that is disputed, and
 minutes carry personal data.
 
+## Budget history before 2020
+
+The finance page reaches back to the budget plan 2020 and the annual
+accounts 2019 (`instances/malente/sources/budget_documents.state.json`).
+The municipality never put an older plan online: its earlier site's
+finance pages (archived 2020 and 2023) link 2020 as the first plan.
+What exists for earlier years, checked 2026-12-17:
+
+| Source | Address | Years | What it holds | Licence |
+|---|---|---|---|---|
+| Wegweiser Kommune, finance indicators *(verified)* | `https://www.wegweiser-kommune.de/data-api/rest/export/finanzen+malente+2006-2024+tabelle.csv` (Latin-1, `;`) | 2006–2024 | 28 indicators in EUR per inhabitant: current revenue and spending, investment, debt in the core budget, liquidity credits, Grundsteuer B and Gewerbesteuer with their rates, income tax share, key allocations, district levy, personnel | CC0 |
+| Old malente.de, Internet Archive *(verified)* | `https://web.archive.org/web/2023id_/http://www.malente.de/docs/<file>` with `haushaltssatzung_2010.pdf`, `haushaltssatzung_2012.pdf`, `haushaltsatzung_2013.pdf`, `i_nachtragshaushaltssatzung_der_gemeinde_malente_fr_das_haushaltsjahr_2011.pdf`, `ii_nachtragshaushaltssatzung_der_gemeinde_malente_fr_das_haushaltsjahr_2012.pdf`, `jahresabschluss_2008_kurverwaltung.pdf`, `jahresabschluss_2008_gemeindewerke.pdf` | 2008–2013 | Budget statutes with their totals (still cameral: Verwaltungshaushalt 2010 income EUR 11,747,800, spending EUR 14,810,900), credits, tax rates, posts; the notices of the 2008 accounts of Kurverwaltung and Gemeindewerke. `haushaltssatzung_2011_1.pdf` and `1_nachtragshaushaltssatzung_2009.pdf` are listed but not retrievable | § 5 UrhG (official notices) |
+| Old malente.de, later files *(verified)* | Same prefix: `haushaltsplan_2020.pdf`, `hh-plan_2021_endfassung_001.pdf`, `haushaltsplan_2022_gesamt.pdf` | 2020–2022 | Other editions of plans the finance page has today (0.9–1 MB against 6–21 MB) | — |
+| Kommunaler Finanzausgleich, Land SH *(verified)* | `https://transparenz.schleswig-holstein.de/api/3/action/package_search?q=Finanzausgleich%20Schl%C3%BCsselzuweisungen`, annexes `…anlage_03.2_steuerkraft_gemeinden.pdf` and `…anlage_04.2_gem.-schlsselzuw._gemeinden.pdf` | 2020–2026 | Per municipality: inhabitants, tax capacity, key allocations (row `55028 Malente`) | CC BY-ND 4.0 |
+| Statistikamt Nord, Realsteuervergleich (series L II 7) *(verified)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j20_SH.pdf` (also `j04` … `j22`, older ones on `epub.sub.uni-hamburg.de` and `statistischebibliothek.de`) | 2004 on | Per municipality: tax base, tax rates, tax revenue. 2020 has text rows for Malente; 2004 lists "Steuereinnahmekraft nach Gemeinden" but yields almost no text, so its tables are likely images (OCR needed) | — |
+| Statistikamt Nord, municipal debt *(verified)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH-2020.pdf`; series L III 1, e.g. `https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00010916/L_III_1_j_2004_S.pdf` | 2004 on | Debt of the core budget per municipality (2004: EUR 6,355,587) | — |
+| Statistikamt Nord, Finanzausgleich (series L II 9) *(unverified)* | `epub.sub.uni-hamburg.de`, e.g. `…/2016/52581/pdf/L_II_9_j15_SH.pdf` | 2015 on | Tax capacity and key allocations; the host refused our requests (403) | — |
+| Regionalstatistik.de | GENESIS tables on municipal finance and taxes | — | Refused us (403); needs a free account | dl-de/by-2.0 |
+
+Not reached: the old council system at `www.malente.de/bi/` and
+`/buergerinformationssystem/` (ALLRIS 3, archived 2013–2023) may hold
+older budget drafts; the Internet Archive was offline for its listing on
+2026-12-17. The 2008 accounts of the Kurverwaltung and the Gemeindewerke
+are notices only; the full accounts of the municipal companies would be
+in the Unternehmensregister, not searched. Anything older or more
+detailed is a request under the IZG-SH ([budget-2026-12.md](budget-2026-12.md)).
+
 ## Calendars around the municipality
 
 | Source | Address | Format | Coverage | Licence |
