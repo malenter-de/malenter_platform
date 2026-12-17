@@ -17,10 +17,10 @@
 		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 		"pages": 120,
 		"fetched_at": "2026-01-10T08:00:00Z",
-		"tables": 6,
-		"held_back": 0
+		"tables": 17,
+		"held_back": 1
 	},
-	"units": 5,
+	"units": 15,
 	"columns": [
 		{
 			"column": 1,
@@ -39,6 +39,12 @@
 			"kind": "plan",
 			"role": "plan",
 			"fiscal_year": 2026
+		},
+		{
+			"column": 4,
+			"kind": "plan",
+			"role": "planning",
+			"fiscal_year": 2027
 		}
 	],
 	"totals": [
@@ -62,6 +68,13 @@
 			"income": 20500000,
 			"expenses": 20000000,
 			"result": 500000
+		},
+		{
+			"fiscal_year": 2027,
+			"role": "planning",
+			"income": 20900000,
+			"expenses": 20800000,
+			"result": 100000
 		}
 	],
 	"lenses": ["task", "department"]

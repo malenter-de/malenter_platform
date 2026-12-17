@@ -39,6 +39,13 @@
 					"income": 20500000,
 					"expenses": 20000000,
 					"result": 500000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20900000,
+					"expenses": 20800000,
+					"result": 100000
 				}
 			]
 		},
@@ -76,6 +83,13 @@
 					"income": 600000,
 					"expenses": 3000000,
 					"result": -2400000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 600000,
+					"expenses": 3100000,
+					"result": -2500000
 				}
 			]
 		},
@@ -113,6 +127,101 @@
 					"income": 400000,
 					"expenses": 1500000,
 					"result": -1100000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 400000,
+					"expenses": 1600000,
+					"result": -1200000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11202",
+			"parent": "unit-produktbudget-11201",
+			"kind": "unit",
+			"label": "Meldewesen",
+			"code": "1.1.2.1",
+			"unit": {
+				"slug": "produktbudget-11202",
+				"level": "Produktbudget",
+				"key": "11202",
+				"code": "1.1.2.1",
+				"name": "Meldewesen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 900000,
+					"result": -600000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 300000,
+					"expenses": 1050000,
+					"result": -750000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11203",
+			"parent": "unit-produktbudget-11201",
+			"kind": "unit",
+			"label": "Wahlen und Statistik",
+			"code": "1.1.2.2",
+			"unit": {
+				"slug": "produktbudget-11203",
+				"level": "Produktbudget",
+				"key": "11203",
+				"code": "1.1.2.2",
+				"name": "Wahlen und Statistik"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 100000,
+					"expenses": 550000,
+					"result": -450000
 				}
 			]
 		},
@@ -150,6 +259,13 @@
 					"income": 400000,
 					"expenses": 2500000,
 					"result": -2100000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 400000,
+					"expenses": 2600000,
+					"result": -2200000
 				}
 			]
 		},
@@ -170,23 +286,382 @@
 				{
 					"fiscal_year": 2024,
 					"role": "actual",
-					"income": 1800000,
-					"expenses": 9200000,
-					"result": -7400000
+					"income": 500000,
+					"expenses": 2800000,
+					"result": -2300000
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
-					"income": 1900000,
-					"expenses": 9600000,
-					"result": -7700000
+					"income": 550000,
+					"expenses": 2900000,
+					"result": -2350000
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
-					"income": 2000000,
-					"expenses": 10000000,
-					"result": -8000000
+					"income": 600000,
+					"expenses": 3000000,
+					"result": -2400000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 600000,
+					"expenses": 3100000,
+					"result": -2500000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21102",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Gemeinschaftsschule",
+			"code": "2.1.2",
+			"unit": {
+				"slug": "produktbudget-21102",
+				"level": "Produktbudget",
+				"key": "21102",
+				"code": "2.1.2",
+				"name": "Gemeinschaftsschule"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 450000,
+					"expenses": 2300000,
+					"result": -1850000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 480000,
+					"expenses": 2400000,
+					"result": -1920000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 500000,
+					"expenses": 2500000,
+					"result": -2000000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 500000,
+					"expenses": 2600000,
+					"result": -2100000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21103",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Schulgebäude",
+			"code": "2.1.3",
+			"unit": {
+				"slug": "produktbudget-21103",
+				"level": "Produktbudget",
+				"key": "21103",
+				"code": "2.1.3",
+				"name": "Schulgebäude"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 1400000,
+					"result": -1100000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 1450000,
+					"result": -1150000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 1500000,
+					"result": -1200000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 300000,
+					"expenses": 1550000,
+					"result": -1250000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21104",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Offene Ganztagsschule",
+			"code": "2.1.4",
+			"unit": {
+				"slug": "produktbudget-21104",
+				"level": "Produktbudget",
+				"key": "21104",
+				"code": "2.1.4",
+				"name": "Offene Ganztagsschule"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 180000,
+					"expenses": 900000,
+					"result": -720000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 190000,
+					"expenses": 950000,
+					"result": -760000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 200000,
+					"expenses": 1000000,
+					"result": -800000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 200000,
+					"expenses": 1050000,
+					"result": -850000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21105",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Schülerbeförderung",
+			"code": "2.1.5",
+			"unit": {
+				"slug": "produktbudget-21105",
+				"level": "Produktbudget",
+				"key": "21105",
+				"code": "2.1.5",
+				"name": "Schülerbeförderung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 130000,
+					"expenses": 650000,
+					"result": -520000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 140000,
+					"expenses": 680000,
+					"result": -540000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 150000,
+					"expenses": 700000,
+					"result": -550000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 150000,
+					"expenses": 720000,
+					"result": -570000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21106",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Schulsozialarbeit",
+			"code": "2.1.6",
+			"unit": {
+				"slug": "produktbudget-21106",
+				"level": "Produktbudget",
+				"key": "21106",
+				"code": "2.1.6",
+				"name": "Schulsozialarbeit"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 90000,
+					"expenses": 450000,
+					"result": -360000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 95000,
+					"expenses": 480000,
+					"result": -385000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 100000,
+					"expenses": 520000,
+					"result": -420000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21107",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Bücherei",
+			"code": "2.1.7",
+			"unit": {
+				"slug": "produktbudget-21107",
+				"level": "Produktbudget",
+				"key": "21107",
+				"code": "2.1.7",
+				"name": "Bücherei"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 80000,
+					"expenses": 360000,
+					"result": -280000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 80000,
+					"expenses": 380000,
+					"result": -300000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 80000,
+					"expenses": 400000,
+					"result": -320000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 80000,
+					"expenses": 410000,
+					"result": -330000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21108",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Heimatmuseum",
+			"code": "2.1.8",
+			"unit": {
+				"slug": "produktbudget-21108",
+				"level": "Produktbudget",
+				"key": "21108",
+				"code": "2.1.8",
+				"name": "Heimatmuseum"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 50000,
+					"expenses": 220000,
+					"result": -170000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 50000,
+					"expenses": 230000,
+					"result": -180000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 50000,
+					"expenses": 250000,
+					"result": -200000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 50000,
+					"expenses": 260000,
+					"result": -210000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21109",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Kulturförderung",
+			"code": "2.1.9",
+			"unit": {
+				"slug": "produktbudget-21109",
+				"level": "Produktbudget",
+				"key": "21109",
+				"code": "2.1.9",
+				"name": "Kulturförderung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 20000,
+					"expenses": 120000,
+					"result": -100000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 15000,
+					"expenses": 130000,
+					"result": -115000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20000,
+					"expenses": 150000,
+					"result": -130000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20000,
+					"expenses": 190000,
+					"result": -170000
 				}
 			]
 		},
@@ -224,6 +699,13 @@
 					"income": 17100000,
 					"expenses": 3000000,
 					"result": 14100000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 17500000,
+					"expenses": 3100000,
+					"result": 14400000
 				}
 			]
 		}
