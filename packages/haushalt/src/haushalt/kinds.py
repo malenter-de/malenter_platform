@@ -1,21 +1,24 @@
-"""Derive and aggregate result-plan kinds of income and expense from the model form.
+"""Derive and aggregate result-plan and financial-plan kinds from the model forms.
 
-Pure functions with no database dependency. Which rows of a result plan are
-kinds, how each enters the final result (``sign``), and which total row it is
-summed into first (``feeds``) are derived directly from
-:data:`budget_pdf.forms.RULES`.
+Pure functions with no database dependency. Which rows of a statement are kinds,
+how each enters the form's totals (``sign``), and which total row it is summed
+into first (``feeds``) are derived directly from :data:`budget_pdf.forms.RULES`.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from budget_pdf.forms import RULES, Rule
 
 Sign = Literal[1, -1]
+Statement = Literal["result", "financial"]
+ColumnKey = tuple[int | None, str]
+
+_VALID_STATEMENTS: frozenset[str] = frozenset(("result", "financial"))
 
 
 class AmountLike(Protocol):
@@ -73,26 +76,149 @@ class KindSpec:
     feeds: int
 
 
-def form_kinds(rules: Sequence[Rule] | None = None) -> tuple[KindSpec, ...]:
-    """Derive every kind row's ``sign`` and ``feeds`` from a form's total rules.
+@dataclass(frozen=True)
+class StatementLeaves:
+    """Resolved statement ownership and descendant leaves for every node of a lens tree.
 
-    Expands the form's last total rule recursively: a row subtracted once has
-    ``sign = -1``, subtracted twice ``sign = 1``, and ``feeds`` is the total
-    row whose rule directly adds or subtracts the row. Total rows themselves
-    and rows not named by any rule (such as "of which" rows) are excluded.
+    Attributes:
+        has_own: Mapping from node id to whether that node is a unit with its
+            own table of the statement.
+        descendant_leaves: Mapping from node id to the tuple of descendant leaf
+            unit slugs that contribute to its aggregate (its own unit slug when
+            it is a leaf).
+    """
+
+    has_own: Mapping[str, bool]
+    descendant_leaves: Mapping[str, tuple[str, ...]]
+
+
+def resolve_statement_leaves(
+    nodes: Sequence[Mapping[str, Any]],
+    units_with_statement: Collection[str],
+    *,
+    leaf_units: Collection[str] | None = None,
+    extra_leaves: Mapping[str, Sequence[str]] | None = None,
+) -> StatementLeaves:
+    """Walk a lens tree bottom-up to identify statement-owning units and leaves.
+
+    A unit node is a leaf for a statement when it has its own table of that
+    statement (and, when ``leaf_units`` is given, belongs to the plan's
+    statement leaves) and no descendant below it contributes a leaf. Ancestors
+    above units (and container units without their own table) aggregate the
+    exact leaf unit slugs below them — including any off-tree leaves attributed
+    via ``extra_leaves`` — never double-counting an intermediate unit that
+    prints its own table.
 
     Args:
-        rules: Sequence of form rules whose last element is the form's final
-            total. Defaults to ``budget_pdf.forms.RULES["result"]``.
+        nodes: Lens-tree node mappings with ``id``, ``parent``, ``kind`` and ``unit``.
+        units_with_statement: Unit slugs that have a released table for the statement.
+        leaf_units: Optional explicit set of plan-wide leaf unit slugs for the
+            statement. When provided, an on-tree unit with its own table still
+            keeps ``has_own = True`` (so it prints its own table) but only enters
+            ancestor sums if its slug is in ``leaf_units``.
+        extra_leaves: Optional mapping from host node id to off-tree leaf unit
+            slugs attributed to that node (and its ancestors).
+
+    Returns:
+        Resolved :class:`StatementLeaves` for every node in ``nodes``, with
+        ``descendant_leaves`` holding leaf unit slugs.
+
+    Raises:
+        ValueError: If ``nodes`` contains a parent cycle.
+    """
+    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
+    children_by_id: dict[str, list[str]] = defaultdict(list)
+    for node in nodes:
+        parent_id = node["parent"]
+        if parent_id is not None:
+            children_by_id[str(parent_id)].append(str(node["id"]))
+
+    visiting: set[str] = set()
+    visited: set[str] = set()
+    has_figs: dict[str, bool] = {}
+    has_own: dict[str, bool] = {}
+    descendant_leaves: dict[str, tuple[str, ...]] = {}
+
+    def _visit(node_id: str) -> None:
+        if node_id in visited:
+            return
+        if node_id in visiting:
+            msg = f"Cycle detected in lens tree involving node {node_id!r}"
+            raise ValueError(msg)
+        visiting.add(node_id)
+
+        child_ids = children_by_id.get(node_id, [])
+        for cid in child_ids:
+            _visit(cid)
+
+        node = nodes_by_id[node_id]
+        unit = node["unit"]
+        slug = str(unit["slug"]) if node["kind"] == "unit" and unit is not None else None
+        own = slug is not None and slug in units_with_statement
+        eligible_leaf = own if leaf_units is None else (slug is not None and slug in leaf_units)
+        extra = tuple(extra_leaves.get(node_id, ())) if extra_leaves is not None else ()
+        child_has = any(has_figs[cid] for cid in child_ids)
+        has_own[node_id] = own
+        has_figs[node_id] = eligible_leaf or child_has or bool(extra)
+        is_leaf = eligible_leaf and not child_has and not extra
+
+        if is_leaf and slug is not None:
+            descendant_leaves[node_id] = (slug,)
+        else:
+            leaves: list[str] = []
+            for cid in child_ids:
+                leaves.extend(descendant_leaves[cid])
+            leaves.extend(extra)
+            descendant_leaves[node_id] = tuple(leaves)
+
+        visiting.remove(node_id)
+        visited.add(node_id)
+
+    for node in nodes:
+        _visit(str(node["id"]))
+
+    return StatementLeaves(has_own=has_own, descendant_leaves=descendant_leaves)
+
+
+def _require_statement(statement: str) -> Statement:
+    if statement not in _VALID_STATEMENTS:
+        msg = f"Unsupported statement {statement!r}: expected 'result' or 'financial'"
+        raise ValueError(msg)
+    return "result" if statement == "result" else "financial"
+
+
+def form_kinds(
+    rules: Sequence[Rule] | None = None,
+    *,
+    statement: Statement = "result",
+) -> tuple[KindSpec, ...]:
+    """Derive every kind row's ``sign`` and ``feeds`` from a form's total rules.
+
+    Expands every top-level total rule (every total not referenced by another
+    rule, such as row 26 of the result plan or rows 36 and 43 of the financial
+    plan) recursively: a row subtracted once has ``sign = -1``, subtracted twice
+    ``sign = 1``, and ``feeds`` is the total row whose rule directly adds or
+    subtracts the row. Total rows themselves and rows not named by any rule
+    (such as "of which" rows) are excluded.
+
+    Args:
+        rules: Sequence of form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        statement: Statement whose model form to read when ``rules`` is ``None``
+            (``"result"`` or ``"financial"``).
 
     Returns:
         Derived :class:`KindSpec` entries in the form's ascending row order.
 
     Raises:
-        ValueError: If two rules define the same total row, the rules contain
-            a cycle, or a non-total row enters the final total more than once.
+        ValueError: If ``statement`` is unsupported, two rules define the same
+            total row, the rules contain a cycle, or a non-total row enters a
+            top-level total more than once.
     """
-    active_rules = RULES["result"] if rules is None else tuple(rules)
+    if rules is None:
+        valid_statement = _require_statement(statement)
+        active_rules: tuple[Rule, ...] = RULES[valid_statement]
+    else:
+        active_rules = tuple(rules)
     if not active_rules:
         return ()
 
@@ -103,14 +229,24 @@ def form_kinds(rules: Sequence[Rule] | None = None) -> tuple[KindSpec, ...]:
             raise ValueError(msg)
         rules_by_total[rule.total] = rule
 
+    referenced_totals = {
+        term for rule in active_rules for term in rule.terms if term in rules_by_total
+    }
+    root_totals = [rule.total for rule in active_rules if rule.total not in referenced_totals]
+    if not root_totals:
+        msg = f"Cycle in form rules involving total row {active_rules[0].total}"
+        raise ValueError(msg)
+
     derived: dict[int, KindSpec] = {}
     visiting: set[int] = set()
+    expanded_totals: set[int] = set()
 
     def _expand(total_row: int, current_sign: Sign) -> None:
         if total_row in visiting:
             msg = f"Cycle in form rules involving total row {total_row}"
             raise ValueError(msg)
         visiting.add(total_row)
+        expanded_totals.add(total_row)
         rule = rules_by_total[total_row]
 
         signed_terms: tuple[tuple[int, Sign], ...] = (
@@ -129,15 +265,25 @@ def form_kinds(rules: Sequence[Rule] | None = None) -> tuple[KindSpec, ...]:
 
         visiting.remove(total_row)
 
-    _expand(active_rules[-1].total, 1)
+    for root_total in root_totals:
+        _expand(root_total, 1)
+
+    unvisited = [rule.total for rule in active_rules if rule.total not in expanded_totals]
+    if unvisited:
+        msg = f"Cycle in form rules involving total row {unvisited[0]}"
+        raise ValueError(msg)
+
     return tuple(derived[row] for row in sorted(derived))
 
 
-def _select_first_result_rows(rows: Sequence[AmountLike]) -> tuple[AmountLike, ...]:
-    """Return the rows of the smallest ``part`` with ``statement == 'result'``."""
+def _select_first_statement_rows(
+    rows: Sequence[AmountLike],
+    statement: Statement = "result",
+) -> tuple[AmountLike, ...]:
+    """Return the rows of the smallest ``part`` matching ``statement``."""
     by_part: dict[int, list[AmountLike]] = defaultdict(list)
     for row in rows:
-        if row.statement == "result":
+        if row.statement == statement:
             by_part[row.part].append(row)
     if not by_part:
         return ()
@@ -145,13 +291,17 @@ def _select_first_result_rows(rows: Sequence[AmountLike]) -> tuple[AmountLike, .
 
 
 def _unit_kinds_from_specs(
-    first_result_rows: Sequence[AmountLike],
+    first_rows: Sequence[AmountLike],
     specs: Sequence[KindSpec],
+    *,
+    include_commitment: bool = False,
 ) -> list[dict[str, Any]]:
-    if not first_result_rows or not specs:
+    if not first_rows or not specs:
         return []
 
-    col_nos = sorted({row.column_no for row in first_result_rows if row.fiscal_year is not None})
+    col_nos = sorted(
+        {row.column_no for row in first_rows if include_commitment or row.fiscal_year is not None}
+    )
     if not col_nos:
         return []
 
@@ -159,9 +309,11 @@ def _unit_kinds_from_specs(
     amounts_by_row: dict[int, dict[int, int]] = defaultdict(dict)
     label_by_row: dict[int, str] = {}
 
-    ordered_rows = sorted(first_result_rows, key=lambda r: (r.position, r.column_no))
+    ordered_rows = sorted(first_rows, key=lambda r: (r.position, r.column_no))
     for row in ordered_rows:
-        if row.item_no is not None or row.fiscal_year is None:
+        if row.item_no is not None:
+            continue
+        if not include_commitment and row.fiscal_year is None:
             continue
         if row.row_no not in specs_by_row:
             continue
@@ -188,34 +340,42 @@ def _unit_kinds_from_specs(
 def unit_kinds(
     unit_rows: Sequence[AmountLike],
     *,
+    statement: Statement = "result",
     rules: Sequence[Rule] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build ``KindFigures`` entries for a single unit from its first result table.
+    """Build ``KindFigures`` entries for a single unit from its first table of ``statement``.
 
-    Selects the unit's first result table (smallest ``part`` with
-    ``statement == "result"``), ignores item lines and columns without a
-    ``fiscal_year``, and returns one entry per printed kind row in the model
-    form's order. Returns an empty list for a unit without a result table.
+    Selects the unit's first table (smallest ``part`` matching ``statement``),
+    ignores item lines, skips commitment columns without a ``fiscal_year`` for
+    ``"result"`` (keeping them in printed order for ``"financial"``), and returns
+    one entry per printed kind row in the model form's order. Returns an empty
+    list for a unit without a table of ``statement``.
 
     Args:
         unit_rows: Amount rows for one unit (either all its rows or already
-            filtered to its first result table).
-        rules: Optional form rules overriding ``budget_pdf.forms.RULES["result"]``.
+            filtered to its first table of ``statement``).
+        statement: Statement to extract (``"result"`` or ``"financial"``).
+        rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
 
     Returns:
         List of ``KindFigures`` dictionaries matching the OpenAPI contract.
     """
-    first_rows = _select_first_result_rows(unit_rows)
+    valid_statement = _require_statement(statement)
+    first_rows = _select_first_statement_rows(unit_rows, valid_statement)
     if not first_rows:
         return []
-    return _unit_kinds_from_specs(first_rows, form_kinds(rules))
+    return _unit_kinds_from_specs(
+        first_rows,
+        form_kinds(rules, statement=valid_statement),
+        include_commitment=(valid_statement == "financial"),
+    )
 
 
 def sum_kinds(
     leaf_kinds: Sequence[Sequence[Mapping[str, Any]]],
     *,
-    leaf_columns: Sequence[Sequence[tuple[int, str]]] | None = None,
-    target_columns: Sequence[tuple[int, str]] | None = None,
+    leaf_columns: Sequence[Sequence[ColumnKey]] | None = None,
+    target_columns: Sequence[ColumnKey] | None = None,
 ) -> list[dict[str, Any]]:
     """Aggregate ``KindFigures`` across the leaves below a tree node.
 
@@ -227,10 +387,11 @@ def sum_kinds(
     Args:
         leaf_kinds: One sequence of ``KindFigures`` dictionaries per leaf.
         leaf_columns: Optional sequence of ``(fiscal_year, role)`` column keys
-            per leaf, aligned with each leaf's ``figures``. When omitted, all
-            non-empty leaves must share the same positional columns.
+            per leaf, aligned with each leaf's figures (``fiscal_year`` may be
+            ``None`` for a commitment column). When omitted, all non-empty
+            leaves must share the same positional columns.
         target_columns: Optional ``(fiscal_year, role)`` column keys for the
-            returned node, aligned with the node's ``figures``. Required when
+            returned node, aligned with the node's figures. Required when
             ``leaf_columns`` is provided.
 
     Returns:
@@ -271,7 +432,7 @@ def _sum_kinds_positional(
     if col_count is None:
         return []
 
-    synthetic_cols = tuple((idx, "col") for idx in range(col_count))
+    synthetic_cols: tuple[ColumnKey, ...] = tuple((idx, "col") for idx in range(col_count))
     return _sum_kinds_by_key(
         leaf_kinds,
         [synthetic_cols for _ in leaf_kinds],
@@ -281,15 +442,15 @@ def _sum_kinds_positional(
 
 def _sum_kinds_by_key(
     leaf_kinds: Sequence[Sequence[Mapping[str, Any]]],
-    leaf_columns: Sequence[Sequence[tuple[int, str]]],
-    target_columns: Sequence[tuple[int, str]],
+    leaf_columns: Sequence[Sequence[ColumnKey]],
+    target_columns: Sequence[ColumnKey],
 ) -> list[dict[str, Any]]:
     if not target_columns:
         return []
 
     meta_by_row: dict[int, tuple[int, int]] = {}
     label_counts: dict[int, Counter[str]] = defaultdict(Counter)
-    values_by_row_col: dict[int, dict[tuple[int, str], list[int]]] = defaultdict(
+    values_by_row_col: dict[int, dict[ColumnKey, list[int]]] = defaultdict(
         lambda: defaultdict(list)
     )
 
@@ -342,8 +503,11 @@ def _sum_kinds_by_key(
     return aggregated
 
 
-def _figure_columns(figures: Sequence[Mapping[str, Any]]) -> tuple[tuple[int, str], ...]:
-    return tuple((int(entry["fiscal_year"]), str(entry["role"])) for entry in figures)
+def _figure_columns(figures: Sequence[Mapping[str, Any]]) -> tuple[ColumnKey, ...]:
+    return tuple(
+        (None if entry["fiscal_year"] is None else int(entry["fiscal_year"]), str(entry["role"]))
+        for entry in figures
+    )
 
 
 def attach_kinds(
@@ -352,96 +516,102 @@ def attach_kinds(
     *,
     ars: str,
     plan_year: int,
+    statement: Statement = "result",
     rules: Sequence[Rule] | None = None,
+    leaf_units: Collection[str] | None = None,
+    extra_leaves: Mapping[str, Sequence[str]] | None = None,
+    extra_leaf_columns: Mapping[str, Sequence[ColumnKey]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Return a copy of a lens tree with ``kinds`` attached to every node.
+    """Return a copy of a lens tree with ``kinds`` or ``financial_kinds`` attached.
 
     Pure function: leaves the input ``nodes`` sequence and its node mappings
-    untouched. A unit node with its own result table carries the kinds of its
-    first result table. A node above units (root, area, group, unassigned, or
-    a container unit without its own result table) sums the kinds of the exact
-    leaves below it that its ``figures`` sum. A unit without a result table
-    and without descendant leaves carries an empty list.
+    untouched. A unit node with its own table of ``statement`` carries the kinds
+    of its first table. A node above units (root, area, group, unassigned, or a
+    container unit without its own table) sums the kinds of the exact leaves
+    below it that its figures sum. A unit without a table and without descendant
+    leaves carries an empty list.
 
     Args:
         nodes: Lens-tree node mappings produced by ``get_lens``.
         amounts: Released amount rows (typically ``PublishedRelease.amounts``).
         ars: Municipality regional key of the release.
         plan_year: Plan year of the lens tree.
-        rules: Optional form rules overriding ``budget_pdf.forms.RULES["result"]``.
+        statement: Statement to attach: ``"result"`` attaches ``kinds`` aligned
+            to ``figures``; ``"financial"`` attaches ``financial_kinds`` aligned
+            to ``financial``.
+        rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        leaf_units: Optional explicit set of plan-wide leaf unit slugs for
+            ``statement`` (passed through to :func:`resolve_statement_leaves`).
+        extra_leaves: Optional mapping from host node id to off-tree leaf unit
+            slugs attributed to that node (and its ancestors).
+        extra_leaf_columns: Optional ``(fiscal_year, role)`` column keys per
+            off-tree leaf unit slug referenced in ``extra_leaves``.
 
     Returns:
         New list of node dictionaries in the same order as ``nodes``, each
-        carrying a ``kinds`` entry.
+        carrying a ``kinds`` (or ``financial_kinds``) entry.
     """
+    valid_statement = _require_statement(statement)
+    specs = form_kinds(rules, statement=valid_statement)
+    include_commitment = valid_statement == "financial"
+    figures_key = "figures" if valid_statement == "result" else "financial"
+    kinds_key = "kinds" if valid_statement == "result" else "financial_kinds"
+
     rows_by_unit: dict[str, list[AmountLike]] = defaultdict(list)
     for row in amounts:
-        if row.ars == ars and row.plan_year == plan_year:
+        if row.ars == ars and row.plan_year == plan_year and row.statement == valid_statement:
             rows_by_unit[row.unit_slug].append(row)
 
-    units_with_result = {
-        slug for slug, unit_rows in rows_by_unit.items() if _select_first_result_rows(unit_rows)
+    first_rows_by_unit: dict[str, tuple[AmountLike, ...]] = {}
+    for slug, unit_rows in rows_by_unit.items():
+        first_rows = _select_first_statement_rows(unit_rows, valid_statement)
+        if first_rows:
+            first_rows_by_unit[slug] = first_rows
+
+    tree = resolve_statement_leaves(
+        nodes,
+        first_rows_by_unit,
+        leaf_units=leaf_units,
+        extra_leaves=extra_leaves,
+    )
+    unit_node_by_slug: dict[str, Mapping[str, Any]] = {
+        str(node["unit"]["slug"]): node
+        for node in nodes
+        if node["kind"] == "unit" and node["unit"] is not None
     }
+    unit_kinds_by_slug: dict[str, list[dict[str, Any]]] = {}
 
-    nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
-    children_by_id: dict[str, list[str]] = defaultdict(list)
-    for node in nodes:
-        parent_id = node["parent"]
-        if parent_id is not None:
-            children_by_id[str(parent_id)].append(str(node["id"]))
+    def _get_unit_kinds(slug: str) -> list[dict[str, Any]]:
+        cached = unit_kinds_by_slug.get(slug)
+        if cached is not None:
+            return cached
+        computed = _unit_kinds_from_specs(
+            first_rows_by_unit[slug],
+            specs,
+            include_commitment=include_commitment,
+        )
+        unit_kinds_by_slug[slug] = computed
+        return computed
 
-    visiting: set[str] = set()
-    visited: set[str] = set()
-    has_figs: dict[str, bool] = {}
-    descendant_leaves: dict[str, tuple[str, ...]] = {}
+    def _get_leaf_columns(slug: str) -> tuple[ColumnKey, ...]:
+        if extra_leaf_columns is not None and slug in extra_leaf_columns:
+            return tuple(extra_leaf_columns[slug])
+        return _figure_columns(unit_node_by_slug[slug][figures_key])
+
     kinds_by_id: dict[str, list[dict[str, Any]]] = {}
-
-    def _visit(node_id: str) -> None:
-        if node_id in visited:
-            return
-        if node_id in visiting:
-            msg = f"Cycle detected in lens tree involving node {node_id!r}"
-            raise ValueError(msg)
-        visiting.add(node_id)
-
-        child_ids = children_by_id.get(node_id, [])
-        for cid in child_ids:
-            _visit(cid)
-
-        node = nodes_by_id[node_id]
-        unit = node["unit"]
-        slug = str(unit["slug"]) if node["kind"] == "unit" and unit is not None else None
-        has_own_result = slug is not None and slug in units_with_result
-        child_has_figs = any(has_figs[cid] for cid in child_ids)
-        has_figs[node_id] = has_own_result or child_has_figs
-        is_leaf = has_own_result and not child_has_figs
-
-        if is_leaf:
-            descendant_leaves[node_id] = (node_id,)
-        else:
-            leaves: list[str] = []
-            for cid in child_ids:
-                leaves.extend(descendant_leaves[cid])
-            descendant_leaves[node_id] = tuple(leaves)
-
-        if slug is not None and slug in units_with_result:
-            kinds_by_id[node_id] = unit_kinds(rows_by_unit[slug], rules=rules)
-        elif descendant_leaves[node_id]:
-            leaf_ids = descendant_leaves[node_id]
+    for node in nodes:
+        node_id = str(node["id"])
+        if tree.has_own[node_id]:
+            slug = str(node["unit"]["slug"])
+            kinds_by_id[node_id] = _get_unit_kinds(slug)
+        elif tree.descendant_leaves[node_id]:
+            leaf_slugs = tree.descendant_leaves[node_id]
             kinds_by_id[node_id] = sum_kinds(
-                [kinds_by_id[leaf_id] for leaf_id in leaf_ids],
-                leaf_columns=[
-                    _figure_columns(nodes_by_id[leaf_id]["figures"]) for leaf_id in leaf_ids
-                ],
-                target_columns=_figure_columns(node["figures"]),
+                [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
+                leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
+                target_columns=_figure_columns(node[figures_key]),
             )
         else:
             kinds_by_id[node_id] = []
 
-        visiting.remove(node_id)
-        visited.add(node_id)
-
-    for node in nodes:
-        _visit(str(node["id"]))
-
-    return [{**node, "kinds": kinds_by_id[str(node["id"])]} for node in nodes]
+    return [{**node, kinds_key: kinds_by_id[str(node["id"])]} for node in nodes]
