@@ -90,9 +90,11 @@ Live since 2026-12-17, 21:09, is everything merged up to
 `hh-web-compare`, with the data release `2026-12-17.5`: a year shows
 its result where one is known, the header holds one year, the start
 page is an overview of all years, and a level states its comparison.
-Not live: the frozen answers as files (the next upload is the first
-that carries them) and the dataset `bevoelkerung`, which is released
-on the local database and published nowhere yet.
+The frozen answers of the read API are served as files under
+`/daten/2026-12-17.5/api/v1/` since 21:32 (run 50146722183, the first
+of the changed upload; 22 minutes although no page had changed). Not
+live: the dataset `bevoelkerung`, which is released on the local
+database and published nowhere yet.
 
 The portal's structure of year, result and plan, order and comparison
 was worked out on 2026-12-17 after the owner rejected a header that
