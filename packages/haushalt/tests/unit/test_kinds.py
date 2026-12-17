@@ -199,41 +199,60 @@ def _assert_kinds_identity(
         all_exact = bool(contributing_slugs) and all(
             first_table_check[s] == "exact" for s in contributing_slugs
         )
-        leaf_count = max(len(contributing_slugs), 1)
+        leaf_col_index: dict[str, dict[tuple[int, str], int]] = {
+            s: {
+                (entry["fiscal_year"], entry["role"]): idx
+                for idx, entry in enumerate(nodes_by_id[s]["figures"])
+            }
+            for s in contributing_slugs
+        }
 
         for col_idx, fig in enumerate(figures):
-            inc_vals = [
+            col_key = (fig["fiscal_year"], fig["role"])
+            inc_sum = sum(
                 k["amounts"][col_idx]
                 for k in kinds
                 if k["feeds"] == income_row and k["amounts"][col_idx] is not None
-            ]
-            exp_vals = [
+            )
+            exp_sum = sum(
                 k["amounts"][col_idx]
                 for k in kinds
                 if k["feeds"] == expenses_row and k["amounts"][col_idx] is not None
-            ]
-            signed_vals = [
+            )
+            res_sum = sum(
                 k["sign"] * k["amounts"][col_idx]
                 for k in kinds
                 if k["amounts"][col_idx] is not None
-            ]
+            )
 
-            inc_sum = sum(inc_vals)
-            exp_sum = sum(exp_vals)
-            res_sum = sum(signed_vals)
+            inc_cells = 0
+            exp_cells = 0
+            all_cells = 0
+            for s in contributing_slugs:
+                s_col = leaf_col_index[s].get(col_key)
+                if s_col is None:
+                    continue
+                for k in nodes_by_id[s]["kinds"]:
+                    if k["amounts"][s_col] is None:
+                        continue
+                    all_cells += 1
+                    if k["feeds"] == income_row:
+                        inc_cells += 1
+                    elif k["feeds"] == expenses_row:
+                        exp_cells += 1
 
             if fig["income"] is not None:
-                inc_tol = 0.0 if all_exact else 0.5 * (len(inc_vals) * leaf_count + leaf_count)
+                inc_tol = 0.0 if all_exact else 0.5 * inc_cells
                 assert abs(inc_sum - fig["income"]) <= inc_tol, (
                     f"{node['id']} col {col_idx}: income kinds sum {inc_sum} != {fig['income']}"
                 )
             if fig["expenses"] is not None:
-                exp_tol = 0.0 if all_exact else 0.5 * (len(exp_vals) * leaf_count + leaf_count)
+                exp_tol = 0.0 if all_exact else 0.5 * exp_cells
                 assert abs(exp_sum - fig["expenses"]) <= exp_tol, (
                     f"{node['id']} col {col_idx}: expenses kinds sum {exp_sum} != {fig['expenses']}"
                 )
             if fig["result"] is not None:
-                res_tol = 0.0 if all_exact else 0.5 * (len(signed_vals) * leaf_count + leaf_count)
+                res_tol = 0.0 if all_exact else 0.5 * all_cells
                 assert abs(res_sum - fig["result"]) <= res_tol, (
                     f"{node['id']} col {col_idx}: signed kinds sum {res_sum} != {fig['result']}"
                 )
