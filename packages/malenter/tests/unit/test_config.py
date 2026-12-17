@@ -49,6 +49,28 @@ def test_sqlalchemy_url_normalizes_postgresql_schemes(raw: str, expected: str) -
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "postgresql+psycopg://user:p%25ss@127.0.0.1:5433/malenter",
+            "postgresql://user:p%25ss@127.0.0.1:5433/malenter",
+        ),
+        (
+            "postgres://user:secret@127.0.0.1:5433/malenter",
+            "postgresql://user:secret@127.0.0.1:5433/malenter",
+        ),
+        (
+            "postgresql://user:secret@127.0.0.1:5433/malenter",
+            "postgresql://user:secret@127.0.0.1:5433/malenter",
+        ),
+    ],
+)
+def test_psycopg_url_normalizes_postgresql_schemes(raw: str, expected: str) -> None:
+    assert db.psycopg_url(raw) == expected
+
+
+@pytest.mark.unit
 def test_cli_exits_with_error_naming_env_var_when_unset(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

@@ -45,19 +45,41 @@ contracts live in [spec/tables/](../../spec/tables/).
    `uv run python -m malenter db current` prints the revision currently
    applied.
 
+## Loading a budget plan
+
+With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
+`malenter_loader` rights) and the schema migrated, load a budget PDF with:
+
+```sh
+just budget-load \
+  --instance instances/<name> \
+  --source <id> \
+  --plan-year <year> \
+  --fetched-at <ISO date or time> \
+  path/to/Haushaltsplan_<year>.pdf
+```
+
+This runs `uv run --locked python -m haushalt load ...`, parses the PDF with
+`budget_pdf`, matches the file against `instances/<name>/sources/<id>.state.json`,
+and writes the reading in one transaction. Loading the same document again
+creates a new `haushalt.load` row while leaving earlier loads untouched;
+`haushalt.current_load` advances to the new load. Every parsed table is stored
+regardless of its check status (`exact`, `rounding`, `failed`, `incomplete`);
+the release decides what is published.
+
 ## Running the database tests
 
 `just test-db` starts a throwaway container on a free loopback port, waits
-until it accepts connections, runs `just test-system packages/malenter`
-against it and removes the container afterwards whether the tests pass or
-fail.
+until it accepts connections, runs
+`just test-system packages/malenter packages/haushalt` against it and removes
+the container afterwards whether the tests pass or fail.
 
 To run the same tests against an existing server, pass a superuser connection
 URL in `MALENTER_TEST_DATABASE_URL`:
 
 ```sh
 MALENTER_TEST_DATABASE_URL="postgresql://postgres:<password>@127.0.0.1:5433/postgres" \
-  just test-system packages/malenter
+  just test-system packages/malenter packages/haushalt
 ```
 
 Each test creates a fresh database with a random name and drops it on

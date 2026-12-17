@@ -35,6 +35,22 @@ def sqlalchemy_url(database_url: str) -> str:
     return url.render_as_string(hide_password=False)
 
 
+def psycopg_url(database_url: str) -> str:
+    """Normalise a PostgreSQL URL for direct ``psycopg.connect()`` calls.
+
+    Args:
+        database_url: A PostgreSQL connection URL (``postgresql://``,
+            ``postgres://``, or ``postgresql+psycopg://``).
+
+    Returns:
+        A libpq-compatible ``postgresql://`` URL string.
+    """
+    url = make_url(database_url)
+    if url.drivername in {"postgresql+psycopg", "postgres"}:
+        url = url.set(drivername="postgresql")
+    return url.render_as_string(hide_password=False)
+
+
 def alembic_config(database_url: str) -> Config:
     """Build an Alembic configuration pointing at the packaged migrations.
 

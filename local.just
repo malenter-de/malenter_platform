@@ -40,6 +40,11 @@ sources:
 budget-pdf +pdfs:
     uv run --locked python -m budget_pdf {{pdfs}} --out _workspace/budget_pdf
 
+# Read a budget PDF and load it into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+budget-load *args:
+    uv run --locked python -m haushalt load {{args}}
+
 # Write the glyph maps budget_pdf repairs fonts with, from the fonts installed here
 [group('data')]
 glyph-maps:
@@ -103,4 +108,4 @@ test-db:
         podman logs "$cid" >&2 || true
         exit 1
     fi
-    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter
+    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt

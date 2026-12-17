@@ -1,0 +1,160 @@
+"""Unit tests for ``python -m haushalt`` CLI validation and output formatting."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from haushalt.__main__ import format_summary, main
+from haushalt.load import LoadResult
+
+pytestmark = pytest.mark.unit
+
+
+def test_format_summary_includes_load_id_counts_and_all_statuses() -> None:
+    result = LoadResult(
+        load_id=7,
+        area_id=1,
+        source_id="musterstadt_budget_documents",
+        document_id=3,
+        units=5,
+        tables=4,
+        lines=119,
+        amounts=738,
+        statuses={"exact": 2, "rounding": 1, "failed": 0, "incomplete": 1},
+    )
+    line = format_summary(result)
+    assert "\n" not in line
+    assert line == (
+        "load 7: 5 units, 4 tables (2 exact, 1 rounding, 0 failed, 1 incomplete), "
+        "119 lines, 738 amounts"
+    )
+
+
+def test_cli_exits_1_when_database_url_is_unset(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pdf = tmp_path / "Haushaltsplan_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+    monkeypatch.delenv("MALENTER_DATABASE_URL", raising=False)
+
+    code = main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "2026-12-16",
+            str(pdf),
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert code == 1
+    assert captured.out == ""
+    assert "MALENTER_DATABASE_URL" in captured.err
+
+
+def test_cli_exits_1_when_file_not_in_source_state(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pdf = tmp_path / "Unbekannt_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
+
+    code = main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "2026-12-16",
+            str(pdf),
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert code == 1
+    assert captured.out == ""
+    assert "Unbekannt_2026.pdf" in captured.err
+
+
+def test_cli_exits_1_on_invalid_fetched_at_or_missing_pdf(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pdf = tmp_path / "Haushaltsplan_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+
+    code_date = main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "not-a-date",
+            str(pdf),
+        ]
+    )
+    assert code_date == 1
+    assert "fetched_at" in capsys.readouterr().err
+
+    code_missing = main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "2026-12-16",
+            str(tmp_path / "missing.pdf"),
+        ]
+    )
+    assert code_missing == 1
+    assert "missing.pdf" in capsys.readouterr().err
+
+
+def test_cli_rejects_database_url_flag(tmp_path: Path, musterstadt_dir: Path) -> None:
+    pdf = tmp_path / "Haushaltsplan_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+    with pytest.raises(SystemExit) as exc_info:
+        main(
+            [
+                "load",
+                "--instance",
+                str(musterstadt_dir),
+                "--source",
+                "budget_documents",
+                "--plan-year",
+                "2026",
+                "--fetched-at",
+                "2026-12-16",
+                "--database-url",
+                "postgresql://u:p@127.0.0.1:5433/malenter",
+                str(pdf),
+            ]
+        )
+    assert exc_info.value.code == 2
