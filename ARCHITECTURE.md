@@ -191,7 +191,7 @@ platform connects to it:
 | Schema | Holds |
 |---|---|
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
-| `haushalt`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
+| `haushalt`, `bevoelkerung`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
 | `published` | The released versions only, written by the release and nothing else; the one schema the API reads |
 
@@ -207,6 +207,29 @@ platform connects to it:
   licence, source, coverage in space and time, and its cadence. The
   DCAT-AP.de feed, the `search_datasets` tool and the portal pages are
   all generated from it.
+
+**A dataset stands alone** (Kyell, 2026-12-17). Every dataset is built
+the same way: a domain schema for what is loaded, tables in `published`
+for what is released, a package named after it that loads, releases and
+answers it. No dataset's tables, release or answers carry another's
+figures: the residents of a municipality are a dataset beside the
+budget, not a column of it. What crosses datasets is joined by the
+shared keys, by whoever asks: a page, an analysis, an agent. **Why:** a
+copy of one dataset inside another has to be kept in step, ties each to
+the other's release, and is the special case the next dataset would
+have to know about.
+
+**The store and the interface are not shaped by a page.** The tables
+are normalised and say what the source says; an interface has two kinds
+of answers and tells them apart: data, the released rows as they are
+(documents, units, tables, amounts), which change only with a release,
+and views, figures worked out from them for a reader (a tree with its
+sums, a year's best figure, the kinds of income and expense), which may
+change as readers need. A view is never the only way to a figure: every
+amount in a view can be read as data. Readers and loaders may be as
+intricate as their sources are; what they hand on is plain. **Why:** a
+portal is rebuilt in days as long as what it reads stays put (Kyell,
+2026-12-17).
 
 ## Cadence
 
