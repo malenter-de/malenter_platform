@@ -197,6 +197,14 @@ these steps, each still to be checked against the documents:
   measures the plans print after the partial plans;
 - for the reader: the memo rows below a partial result plan are not
   read, and "(= Zeilen 10 / 18)" loses its stroke.
+- for the reader and the answers: borrowing and repayment are empty in
+  every answer of the real release (checked 2026-12-17 after
+  `hh-finance-api`). The plans do not print rows 37 to 43 for the
+  general finance product; they list the loans as accounts below row
+  36 (6927000 and its neighbours), which the reader keeps as items
+  after a total and no answer shows. The merge message of
+  `hh-finance-api` says otherwise and is wrong in that sentence.
+  Investments are right: 14,084,100 € paid out in the plan 2026.
 
 For the deploy: an upload replaces the style sheets before the pages
 that name them, so for some minutes pages stand unstyled. Assets go up
