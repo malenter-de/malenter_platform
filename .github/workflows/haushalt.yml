@@ -25,6 +25,11 @@ on:
         description: "Tag of the GitHub release that holds the data (haushalt-data-<label>)"
         type: string
         required: true
+      population:
+        description: "Tag of the GitHub release of the population figures (bevoelkerung-data-<label>); empty for none"
+        type: string
+        required: false
+        default: ""
       smoke:
         description: "Check the address after the upload (off while its certificate is not issued yet)"
         type: boolean
@@ -82,6 +87,29 @@ jobs:
           test -f "$RUNNER_TEMP/release/api/v1/budget.json"
           test -f "$RUNNER_TEMP/release/manifest.json"
           echo "LABEL=${TAG#haushalt-data-}" >> "$GITHUB_ENV"
+      # The population figures are a dataset of their own (ARCHITECTURE.md,
+      # "A dataset stands alone"): released, served and cited apart from the
+      # budget, and joined to it only where a page asks for a figure per
+      # resident.
+      - name: Fetch the population release
+        if: inputs.population != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.population }}
+        run: |
+          set -euo pipefail
+          if ! grep -qxE 'bevoelkerung-data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+' <<<"$TAG"; then
+            echo "Not a tag of a population data release: $TAG" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/population"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern bevoelkerung-release.tar.gz --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/bevoelkerung-release.tar.gz" -C "$RUNNER_TEMP/population"
+          test -f "$RUNNER_TEMP/population/api/v1/population.json"
+          test -f "$RUNNER_TEMP/population/manifest.json"
+          echo "POPULATION_LABEL=${TAG#bevoelkerung-data-}" >> "$GITHUB_ENV"
+          echo "BEVOELKERUNG_API_DIR=$RUNNER_TEMP/population/api" >> "$GITHUB_ENV"
       # The gate of the package: nothing is uploaded that does not pass it.
       # Its own build runs on the fixture; the build that goes out follows.
       - run: pnpm --dir web/haushalt run check
@@ -98,6 +126,13 @@ jobs:
           # reader fetches /daten/<label>/api/v1/... as it stands.
           cp -r "$RUNNER_TEMP/release/api" "web/haushalt/dist/daten/$LABEL/api"
           test -f "web/haushalt/dist/daten/$LABEL/api/v1/budget.json"
+          if [ -n "${POPULATION_LABEL:-}" ]; then
+            target="web/haushalt/dist/daten/bevoelkerung/$POPULATION_LABEL"
+            mkdir -p "$target"
+            find "$RUNNER_TEMP/population" -maxdepth 1 -type f -exec cp {} "$target/" \;
+            cp -r "$RUNNER_TEMP/population/api" "$target/api"
+            test -f "$target/api/v1/population.json"
+          fi
           test -f web/haushalt/dist/index.html
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
       - name: Upload dist/
@@ -160,3 +195,7 @@ jobs:
           curl -fsS --max-time 30 -o /dev/null "https://haushalt.malenter.de/daten/$LABEL/manifest.json"
           answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/$LABEL/api/v1/budget.json")"
           grep -q "$LABEL" <<<"$answer"
+          if [ -n "${POPULATION_LABEL:-}" ]; then
+            answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/bevoelkerung/$POPULATION_LABEL/api/v1/population.json")"
+            grep -q "$POPULATION_LABEL" <<<"$answer"
+          fi
