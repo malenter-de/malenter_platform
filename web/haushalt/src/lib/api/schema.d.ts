@@ -333,6 +333,24 @@ export interface components {
 			unit: components["schemas"]["UnitRef"] | null;
 			/** @description The node's result plan, one entry per column of the plan: for a unit as printed, for a node above units the sum of the units below it. Empty for a unit without a result plan. */
 			figures: components["schemas"]["ResultFigures"][];
+			/** @description The node's result plan by kind of income and expense: one entry per row of the model form that is no total and that a total adds or subtracts, in the form's order. For a unit as printed, for a node above units the sum of the leaves below it, so the kinds of a node add up to its `figures` and explain them: what an amount is made of, and which kind moved when it changed. Empty for a unit without a result plan. */
+			kinds?: components["schemas"]["KindFigures"][];
+		};
+		/** @description One kind of income or expense across a node's columns: a row of the result plan's model form, such as taxes, staff or depreciation. */
+		KindFigures: {
+			/** @description The row's number in the model form. */
+			row: number;
+			/** @description The row's label as the plan prints it, `Personalaufwendungen`. */
+			label: string;
+			/**
+			 * @description How the row enters the result (row 26 of the form): 1 for a row that raises it (income of every kind), -1 for a row that lowers it (expenses of every kind).
+			 * @enum {integer}
+			 */
+			sign: 1 | -1;
+			/** @description The total row the form adds this row into first: 10 for ordinary income, 18 for ordinary expenses, 22 for the financial result (interest received and paid), 26 for internal charges between units. With `sign` it tells the four blocks of the result apart. */
+			feeds: number;
+			/** @description Whole euros, one per entry of the node's `figures`, in the same order; null where no unit below prints the row in that column. */
+			amounts: (number | null)[];
 		};
 		UnitDetail: {
 			release: components["schemas"]["Release"];
