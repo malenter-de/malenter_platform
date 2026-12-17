@@ -8,6 +8,8 @@ interface Props {
 	documentTitle: string;
 	documentTitleLang?: string;
 	pagesText?: string;
+	columnText?: string;
+	actualCaveat?: string;
 	officialUrl: string;
 	linkLabel: string;
 	leavingNotice: string;
@@ -24,6 +26,8 @@ const {
 	documentTitle,
 	documentTitleLang,
 	pagesText,
+	columnText,
+	actualCaveat,
 	officialUrl,
 	linkLabel,
 	leavingNotice,
@@ -41,6 +45,16 @@ const {
 		<strong lang={documentTitleLang}>{documentTitle}</strong>
 		{pagesText && <span> · {pagesText}</span>}
 	</p>
+	{columnText && (
+		<p class="source-column" data-source-column>
+			{columnText}
+		</p>
+	)}
+	{actualCaveat && (
+		<p class="source-caveat" data-source-actual-caveat>
+			{actualCaveat}
+		</p>
+	)}
 	<p class="source-link-row">
 		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>
 		<span class="source-leaving">{leavingNotice}</span>
@@ -78,6 +92,16 @@ const {
 
 .source-doc strong {
 	color: var(--ink);
+}
+
+.source-column {
+	font-weight: 540;
+	color: var(--ink);
+}
+
+.source-caveat {
+	font-size: 0.86rem;
+	color: var(--muted);
 }
 
 .source-link-row {

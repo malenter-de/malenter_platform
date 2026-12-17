@@ -13,9 +13,15 @@ export const en: Copy = {
 		footerNav: "Footer",
 		languageNav: "Language",
 		breadcrumb: "Path in budget",
-		planYears: "Budget year",
-		planStatusPlanned: "planned",
-		headerPlanBadge: "Budget year {planYear} · {status}",
+		planYears: "Fiscal year",
+		yearStatusActual: "actual",
+		yearStatusPlanned: "planned",
+		yearBarShortActual: "actual",
+		yearBarShortPlan: "planned",
+		headerYearBadge: "Year {year} · {status}",
+		viewSwitchLabel: "View",
+		viewActual: "Actual",
+		viewPlanned: "Planned",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
 		themeToggle: "Switch between light and dark view",
@@ -37,13 +43,23 @@ export const en: Copy = {
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
-		planHomeTitle: "Budget {planYear}",
+		yearHomeTitle: {
+			actual: "Budget {year} (actual)",
+			planned: "Budget {year} (planned)",
+		},
 		pageTitle: "{title} – {portalName} {municipality}",
-		homeDescription:
-			"{portalName} {municipality}: planned income, planned expenses ({totalExpenses}) and task areas for {planYear}.",
-		lensDescription: "{nodeName} in the {planYear} budget of {municipality} ({lensName}): planned expenses {amount}.",
+		homeDescription: {
+			actual:
+				"{portalName} {municipality}: actual income, actual expenses ({totalExpenses}) and task areas for {year}.",
+			planned:
+				"{portalName} {municipality}: planned income, planned expenses ({totalExpenses}) and task areas for {year}.",
+		},
+		lensDescription: {
+			actual: "{nodeName} in the {year} budget of {municipality} ({lensName}): actual expenses {amount}.",
+			planned: "{nodeName} in the {year} budget of {municipality} ({lensName}): planned expenses {amount}.",
+		},
 		unitDescription:
-			"{unitName} in the {planYear} budget of {municipality}: partial plans, figures by column and official document source.",
+			"{unitName} in the {year} budget of {municipality}: partial plans, figures by column and official document source.",
 		dataDescription: "Released open budget data, official source documents and API endpoints for {municipality}.",
 		methodDescription: "How budget figures for {municipality} are extracted, verified and structured.",
 		glossaryDescription: "Municipal budget terms explained in plain sentences.",
@@ -117,18 +133,24 @@ export const en: Copy = {
 	lenses: {
 		task: {
 			name: "By task",
-			rootTrail: "By task ({planYear})",
+			rootTrail: "By task ({year})",
 			switchLabel: "By task",
 			explainer:
 				"Ordered by the state product framework (product area, product group, product) – comparable across years and municipalities.",
-			rootHeading: "How much do municipal tasks cost {municipality} in {planYear}?",
+			rootHeading: {
+				actual: "How much did municipal tasks cost {municipality} in {year}?",
+				planned: "How much do municipal tasks cost {municipality} in {year}?",
+			},
 		},
 		department: {
 			name: "By department",
-			rootTrail: "By department ({planYear})",
+			rootTrail: "By department ({year})",
 			switchLabel: "By department",
 			explainer: "Ordered by the municipality's own budgets and responsibilities as printed in the budget plan.",
-			rootHeading: "How much does each department account for in {planYear}?",
+			rootHeading: {
+				actual: "How much did each department account for in {year}?",
+				planned: "How much does each department account for in {year}?",
+			},
 		},
 	},
 	explorer: {
@@ -139,7 +161,10 @@ export const en: Copy = {
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",
 		otherRowTag: "grouped under “Other” in the chart",
-		ringRootLabel: "Planned expenses {planYear}",
+		ringRootLabel: {
+			actual: "Actual expenses {year}",
+			planned: "Planned expenses {year}",
+		},
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		periodLegend: "Choose period",
 		periodFrom: "From",
@@ -168,6 +193,14 @@ export const en: Copy = {
 		pagesRange: "Pages {from}–{to}",
 		pagesList: "Pages {pages}",
 		pagesTotal: "{pages} pages",
+		sourceColumn: {
+			actual: "Budget plan {sourcePlanYear}, column Actual result {year}",
+			previous_plan: "Budget plan {sourcePlanYear}, column Previous plan {year}",
+			plan: "Budget plan {sourcePlanYear}, column Plan {year}",
+			planning: "Budget plan {sourcePlanYear}, column Financial planning {year}",
+			commitment: "Budget plan {sourcePlanYear}, column Commitment authorisation",
+		},
+		actualCaveat: "This is the actual result as a later budget plan prints it, not an audited annual account.",
 		linkLabel: "Open official document at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
 		methodLinkLabel: "How these figures are read and checked",
@@ -176,23 +209,10 @@ export const en: Copy = {
 		apiLabel: "API endpoint:",
 	},
 	home: {
-		eyebrow: "Budget plan {planYear} · Result plan · planned",
-		heading: "What is {municipality} planning to spend in {planYear}?",
-		lead: "In the {planYear} budget year, {municipality} plans operating spending (planned expenses) of {amount}.",
-		planExplainer:
-			"Budget plan: The municipality's plan for one year: what it intends to take in and what it plans to spend money on.",
-		areasHeading: "Planned expenses by task area ({planYear})",
 		areasExplainer:
 			"Product areas and product groups sort tasks by the state framework. Select an entry to explore deeper into the budget.",
-		overviewHeading: "Does planned income cover planned expenses?",
-		overviewExplainer:
-			"In the result plan, planned income (what is due to the municipality) stands against planned expenses (what running the municipality consumes).",
-		plannedIncome: "Planned income ({planYear}, planned)",
-		plannedExpenses: "Planned expenses ({planYear}, planned)",
-		plannedResult: "Planned result ({planYear}, planned)",
-		resultSurplus: "planned surplus, interest and internal charges included.",
-		resultDeficit: "planned deficit, interest and internal charges included.",
-		resultBalanced: "planned balanced: planned income equals planned expenses.",
+		planComparisonLine: "Planned in the {plannedPlanYear} budget plan: {planned} ({diff}).",
+		planComparisonLink: "Switch to the planned {year} view",
 		onwardHeading: "Where to go next",
 		onwardTaskTitle: "Explore by task",
 		onwardTaskDesc: "From product area and product group down to every line of a partial plan.",
@@ -204,43 +224,86 @@ export const en: Copy = {
 		onwardMethodDesc: "How figures are read from the PDF, recomputed and released.",
 		onwardGlossaryTitle: "Glossary",
 		onwardGlossaryDesc: "Every municipal budget term explained in plain language.",
+		modes: {
+			planned: {
+				eyebrow: "Year {year} · Result plan · planned",
+				heading: "What is {municipality} planning to spend in {year}?",
+				lead: "In the {year} budget year, {municipality} plans operating spending (planned expenses) of {amount}.",
+				heroTermId: "haushaltsplan",
+				heroTermExplainer:
+					"Budget plan: The municipality's plan for one year: what it intends to take in and what it plans to spend money on.",
+				areasHeading: "Planned expenses by task area ({year})",
+				overviewHeading: "Does planned income cover planned expenses?",
+				overviewExplainer:
+					"In the result plan, planned income (what is due to the municipality) stands against planned expenses (what running the municipality consumes).",
+				incomeLabel: "Income {year}, planned",
+				expensesLabel: "Expenses {year}, planned",
+				resultLabel: "Result {year}, planned",
+				resultSurplus: "planned surplus, interest and internal charges included.",
+				resultDeficit: "planned deficit, interest and internal charges included.",
+				resultBalanced: "planned balanced: planned income equals planned expenses.",
+			},
+			actual: {
+				eyebrow: "Year {year} · Result plan · actual",
+				heading: "What did {municipality} spend in {year}?",
+				lead: "In the {year} fiscal year, {municipality} had operating spending (actual expenses) of {amount}.",
+				heroTermId: "ist-ergebnis",
+				heroTermExplainer: "Actual result: The amount that actually occurred in a completed year.",
+				areasHeading: "Actual expenses by task area ({year})",
+				overviewHeading: "Did actual income cover actual expenses?",
+				overviewExplainer:
+					"In the result plan, actual income (what was due to the municipality) stands against actual expenses (what running the municipality consumed).",
+				incomeLabel: "Income {year}, actual",
+				expensesLabel: "Expenses {year}, actual",
+				resultLabel: "Result {year}, actual",
+				resultSurplus: "actual surplus, interest and internal charges included.",
+				resultDeficit: "actual deficit, interest and internal charges included.",
+				resultBalanced: "balanced: actual income equalled actual expenses.",
+			},
+		},
 	},
 	lensView: {
 		lensControlLabel: "Switch lens",
-		nodeHeading: "Where does the {planYear} budget for “{nodeName}” go?",
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
-		incomeLabel: "Income {planYear}, planned",
-		expensesLabel: "Expenses {planYear}, planned",
-		resultLabel: "Result {planYear}, planned",
 		notReported: "not reported",
-		shareRootSentence: "This level shows the whole released {planYear} result plan (100.0% of planned expenses).",
-		shareTopSentence: "{nodeName} accounts for {shareOfWhole} of planned expenses in the {planYear} budget.",
-		shareNestedSentence:
-			"{nodeName} accounts for {shareOfParent} of planned expenses in {parentName} and {shareOfWhole} of the whole {planYear} budget.",
 		unitDetailLink: "View this unit's partial plan ({unitName})",
-		childrenHeading: "Breakdown of this level ({planYear}, planned)",
+		modes: {
+			planned: {
+				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
+				incomeLabel: "Income {year}, planned",
+				expensesLabel: "Expenses {year}, planned",
+				resultLabel: "Result {year}, planned",
+				shareRootSentence: "This level shows the whole released {year} result plan (100.0% of planned expenses).",
+				shareTopSentence: "{nodeName} accounts for {shareOfWhole} of planned expenses in the {year} budget.",
+				shareNestedSentence:
+					"{nodeName} accounts for {shareOfParent} of planned expenses in {parentName} and {shareOfWhole} of the whole {year} budget.",
+				childrenHeading: "Breakdown of this level ({year}, planned)",
+			},
+			actual: {
+				nodeHeading: "Where did the {year} budget for “{nodeName}” go?",
+				incomeLabel: "Income {year}, actual",
+				expensesLabel: "Expenses {year}, actual",
+				resultLabel: "Result {year}, actual",
+				shareRootSentence: "This level shows the whole released {year} actual result (100.0% of actual expenses).",
+				shareTopSentence: "{nodeName} accounted for {shareOfWhole} of actual expenses in the {year} budget.",
+				shareNestedSentence:
+					"{nodeName} accounted for {shareOfParent} of actual expenses in {parentName} and {shareOfWhole} of the whole {year} budget.",
+				childrenHeading: "Breakdown of this level ({year}, actual)",
+			},
+		},
 	},
 	unitView: {
-		heading: "How much does {municipality} plan for “{unitName}” in {planYear}?",
 		eyebrowKey: "Key {key}",
 		eyebrowCode: "Framework code {code}",
 		trailsHeading: "Place in the budget",
 		trailTaskPrefix: "By task:",
 		trailDepartmentPrefix: "By department:",
-		incomeLabel: "Income {planYear}, planned",
-		expensesLabel: "Expenses {planYear}, planned",
-		resultLabel: "Result {planYear}, planned",
 		noResultPlanNote: "No partial result plan is included for this unit in the released dataset.",
-		shareNestedSentence:
-			"{unitName} accounts for {shareOfParent} of {parentName} and {shareOfWhole} of planned expenses across the whole {planYear} budget.",
-		shareTopSentence: "{unitName} accounts for {shareOfWhole} of planned expenses across the whole {planYear} budget.",
 		chartSectionHeading: "Income and expenses across the plan's columns",
 		chartCaptionHeading: "Income and expenses by column",
 		chartCaptionLegend:
 			"In each column group, income is on the left and expenses on the right. Actual results are solid, planned estimates outlined or hatched, and planning years dashed.",
-		chartAltSentence:
-			"Grouped column chart of income and expenses for {unitName} across {years}; in the {planYear} plan year, income is planned at {income} and expenses at {expenses}.",
 		chartIncomeLegend: "Income",
 		chartExpensesLegend: "Expenses",
 		chartActualLegend: "Actual (solid column)",
@@ -265,6 +328,30 @@ export const en: Copy = {
 			rounding:
 				"Verified: every printed total in this table was recomputed; small differences are explained by rounding cents to whole euros.",
 		},
+		modes: {
+			planned: {
+				heading: "How much does {municipality} plan for “{unitName}” in {year}?",
+				incomeLabel: "Income {year}, planned",
+				expensesLabel: "Expenses {year}, planned",
+				resultLabel: "Result {year}, planned",
+				shareNestedSentence:
+					"{unitName} accounts for {shareOfParent} of {parentName} and {shareOfWhole} of planned expenses across the whole {year} budget.",
+				shareTopSentence: "{unitName} accounts for {shareOfWhole} of planned expenses across the whole {year} budget.",
+				chartAltSentence:
+					"Grouped column chart of income and expenses for {unitName} across {years}; for {year}, income is planned at {income} and expenses at {expenses}.",
+			},
+			actual: {
+				heading: "How much did {municipality} spend on “{unitName}” in {year}?",
+				incomeLabel: "Income {year}, actual",
+				expensesLabel: "Expenses {year}, actual",
+				resultLabel: "Result {year}, actual",
+				shareNestedSentence:
+					"{unitName} accounted for {shareOfParent} of {parentName} and {shareOfWhole} of actual expenses across the whole {year} budget.",
+				shareTopSentence: "{unitName} accounted for {shareOfWhole} of actual expenses across the whole {year} budget.",
+				chartAltSentence:
+					"Grouped column chart of income and expenses for {unitName} across {years}; for {year}, actual income was {income} and actual expenses were {expenses}.",
+			},
+		},
 	},
 	pages: {
 		data: {
@@ -274,6 +361,14 @@ export const en: Copy = {
 			releaseLabel: "Release",
 			releaseDate: "Released on",
 			releaseLicence: "Data licence",
+			yearsHeading: "Fiscal years at a glance",
+			yearsCaption:
+				"For each fiscal year, this table names the best available figure and the budget plan it is read from.",
+			yearsRegionLabel: "Fiscal years table",
+			yearsColYear: "Fiscal year",
+			yearsColBest: "Best figure",
+			yearsColPlan: "Read from",
+			yearsSourcePlan: "Budget plan {planYear}",
 			documentsHeading: "Official source documents",
 			docPlanYear: "Budget year",
 			docPages: "Length",
@@ -306,7 +401,8 @@ export const en: Copy = {
 				},
 				{
 					path: "/v1/budget/{ars}",
-					description: "Returns every released budget plan of one municipality with its documents and overall totals.",
+					description:
+						"Returns every released budget plan of one municipality with its documents, overall totals and fiscal-year mapping.",
 				},
 				{
 					path: "/v1/budget/{ars}/documents",
@@ -330,6 +426,10 @@ export const en: Copy = {
 			heading: "Method",
 			lead: "How published municipal budget PDFs become verified, traceable figures on this portal.",
 			sections: [
+				{
+					heading: "Which figure a year shows – actual result before plan",
+					body: "The year in the header is the fiscal year, not the year of a single document. Every page shows the best available figure for that year: the actual result once a later budget plan prints one, otherwise the adopted estimate. Residents ask first what was spent; what was originally planned remains one switch away in the header whenever a year has both. An actual result is read from the result column of a later budget plan and follows that plan's structure; it is not an audited annual account. Years that appear only in financial planning have not been adopted as a budget and have no page of their own. The start page always shows the newest year with an actual result or an adopted plan.",
+				},
 				{
 					heading: "Read automatically from the official PDF",
 					body: "A program reads the table rows and amounts directly from the official budget plan PDF. Every line keeps its page number from the document so readers can check any figure in the original file.",

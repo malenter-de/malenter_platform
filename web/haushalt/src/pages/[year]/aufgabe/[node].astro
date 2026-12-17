@@ -1,0 +1,16 @@
+---
+// "/{year}/aufgabe/{node}/": non-root branch node under the task lens in German (default/best view).
+import { getLensNodePaths } from "../../../lib/static-paths.ts";
+import LensNode from "../../../views/LensNode.astro";
+
+export const getStaticPaths = () => getLensNodePaths("task", "default");
+
+interface Props {
+	fiscalYear: number;
+	nodeId: string;
+}
+
+const { fiscalYear, nodeId } = Astro.props;
+---
+
+<LensNode locale="de" fiscalYear={fiscalYear} lens="task" nodeId={nodeId} view="default" />

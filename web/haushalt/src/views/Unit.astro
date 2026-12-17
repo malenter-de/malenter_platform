@@ -1,12 +1,14 @@
 ---
-// Shared view for a single budget unit (requirements 3, 7, 8, 9):
-// /{plan}/einheit/{slug}/ and /en/{plan}/unit/{slug}/.
+// Shared view for a single budget unit in both the default (`best`) and
+// explicit `/plan/` views: /{year}/einheit/{slug}/, /{year}/plan/einheit/{slug}/
+// and their English counterparts under /en/.
 import BudgetTable from "../components/BudgetTable.svelte";
 import Explain from "../components/Explain.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
+import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -18,10 +20,17 @@ import {
 	unitAlternates,
 	unitRoute,
 	urlHost,
+	type YearViewMode,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
-import { getPlannedExpenses, getPlanFigure, indexLensTree, serializeTableCsv } from "../lib/budget.ts";
+import {
+	getColumnExpenses,
+	getColumnFigure,
+	indexLensTree,
+	resolveYearContext,
+	serializeTableCsv,
+} from "../lib/budget.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -43,25 +52,31 @@ import {
 
 interface Props {
 	locale: Locale;
-	planYear: number;
+	fiscalYear: number;
 	slug: string;
+	view?: YearViewMode;
 }
 
-const { locale, planYear, slug } = Astro.props;
+const { locale, fiscalYear, slug, view = "default" } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, plan, detail] = await Promise.all([
-	getBudget(selected.area.ars),
-	getPlan(selected.area.ars, planYear),
-	getUnit(selected.area.ars, planYear, slug),
+const budget = await getBudget(selected.area.ars);
+const ctx = resolveYearContext(budget, fiscalYear, view);
+const sourcePlanYear = ctx.source.plan_year;
+const mode: FigureMode = ctx.isActual ? "actual" : "planned";
+const unitCopy = t.unitView.modes[mode];
+
+const [plan, detail] = await Promise.all([
+	getPlan(selected.area.ars, sourcePlanYear),
+	getUnit(selected.area.ars, sourcePlanYear, slug),
 ]);
-const planHeader = await buildUnitPlanHeader(selected.area.ars, budget, planYear, slug, locale);
+const planHeader = await buildUnitPlanHeader(selected.area.ars, budget, ctx, slug, locale);
 
 const [taskTree, deptTree] = await Promise.all([
-	plan.lenses.includes("task") ? getLens(selected.area.ars, planYear, "task") : Promise.resolve(null),
-	plan.lenses.includes("department") ? getLens(selected.area.ars, planYear, "department") : Promise.resolve(null),
+	plan.lenses.includes("task") ? getLens(selected.area.ars, sourcePlanYear, "task") : Promise.resolve(null),
+	plan.lenses.includes("department") ? getLens(selected.area.ars, sourcePlanYear, "department") : Promise.resolve(null),
 ]);
 
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
@@ -69,11 +84,11 @@ const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
 const taskTrailSteps =
 	taskIndex && detail.trails.task.length > 0
-		? buildUnitTrail(detail.trails.task, taskIndex, locale, planYear, "task", slug)
+		? buildUnitTrail(detail.trails.task, taskIndex, locale, fiscalYear, "task", slug, ctx.view)
 		: [];
 const deptTrailSteps =
 	deptIndex && detail.trails.department.length > 0
-		? buildUnitTrail(detail.trails.department, deptIndex, locale, planYear, "department", slug)
+		? buildUnitTrail(detail.trails.department, deptIndex, locale, fiscalYear, "department", slug, ctx.view)
 		: [];
 
 // The lens by task holds leaves only; a unit with units below it (a
@@ -82,21 +97,32 @@ const deptTrailSteps =
 const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptIndex ?? taskIndex);
 const primaryLens = taskIndex !== null && primaryIndex === taskIndex ? "task" : "department";
 const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
-const explainProps = prepareExplainProps(unitNode, primaryIndex, locale, planYear, primaryLens);
+const explainProps = prepareExplainProps(
+	unitNode,
+	primaryIndex,
+	locale,
+	fiscalYear,
+	primaryLens,
+	"explain-heading",
+	ctx.column,
+	ctx.view,
+	ctx.isActual,
+);
 const nodeFigures = unitNode?.figures ?? [];
-const planFig = getPlanFigure(nodeFigures);
-const planIncome = planFig?.income ?? null;
-const planExpenses = planFig?.expenses ?? null;
-const planResult = planFig?.result ?? null;
-const hasPlanFigures = planFig !== null && (planIncome !== null || planExpenses !== null || planResult !== null);
+const activeFig = getColumnFigure(nodeFigures, ctx.column);
+const activeIncome = activeFig?.income ?? null;
+const activeExpenses = activeFig?.expenses ?? null;
+const activeResult = activeFig?.result ?? null;
+const hasColFigures =
+	activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null);
 
-const rootExpenses = primaryIndex ? getPlannedExpenses(primaryIndex.root) : 0;
+const rootExpenses = primaryIndex ? getColumnExpenses(primaryIndex.root, ctx.column) : 0;
 const parentNode = unitNode?.parent && primaryIndex ? primaryIndex.byId.get(unitNode.parent) : null;
-const parentExpenses = parentNode ? getPlannedExpenses(parentNode) : rootExpenses;
-const shareOfWhole = rootExpenses > 0 && planExpenses !== null ? planExpenses / rootExpenses : 0;
-const shareOfParent = parentExpenses > 0 && planExpenses !== null ? planExpenses / parentExpenses : 0;
+const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
+const shareOfWhole = rootExpenses > 0 && activeExpenses !== null ? activeExpenses / rootExpenses : 0;
+const shareOfParent = parentExpenses > 0 && activeExpenses !== null ? activeExpenses / parentExpenses : 0;
 
-// Build chart data from the unit's result plan figures (requirement 7).
+// Build chart data from the unit's result plan figures, marking the view's column.
 const chartColumns = nodeFigures.map((fig) => ({
 	fiscalYear: fig.fiscal_year,
 	role: fig.role,
@@ -105,18 +131,19 @@ const chartColumns = nodeFigures.map((fig) => ({
 	incomeShort: fig.income !== null ? formatEuroShort(fig.income, locale) : null,
 	expenses: fig.expenses,
 	expensesShort: fig.expenses !== null ? formatEuroShort(fig.expenses, locale) : null,
+	isActive: fig.fiscal_year === ctx.column.fiscalYear && fig.role === ctx.column.role,
 }));
 
 const chartYearsSummary = chartColumns.map((c) => `${c.fiscalYear} (${t.roles[c.role]})`).join(", ");
-const chartAltSentence = fill(t.unitView.chartAltSentence, {
+const chartAltSentence = fill(unitCopy.chartAltSentence, {
 	unitName: detail.unit.name,
 	years: chartYearsSummary,
-	planYear,
-	income: planIncome !== null ? formatEuroShort(planIncome, locale) : t.lensView.notReported,
-	expenses: planExpenses !== null ? formatEuroShort(planExpenses, locale) : t.lensView.notReported,
+	year: fiscalYear,
+	income: activeIncome !== null ? formatEuroShort(activeIncome, locale) : t.lensView.notReported,
+	expenses: activeExpenses !== null ? formatEuroShort(activeExpenses, locale) : t.lensView.notReported,
 });
 
-// Build table view models (requirement 8).
+// Build table view models, marking the view's column.
 const preparedTables = detail.tables.map((table) => {
 	const partText = table.detailed
 		? fill(t.unitView.tableCaptionDetailed, { part: table.part })
@@ -137,7 +164,7 @@ const preparedTables = detail.tables.map((table) => {
 		columns: table.columns.map((col) => ({
 			roleLabel: t.rolesHead[col.role],
 			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
-			isPlan: col.role === "plan",
+			isActive: col.fiscal_year === ctx.column.fiscalYear && col.role === ctx.column.role,
 		})),
 		rows: table.lines.map((line) => ({
 			row: line.row,
@@ -151,7 +178,7 @@ const preparedTables = detail.tables.map((table) => {
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
 		csvHref: tableCsvDataHref(serializeTableCsv(table, buildCsvHeaders(table, locale))),
-		csvFileName: tableCsvFileName(planYear, slug, table.statement, table.part),
+		csvFileName: tableCsvFileName(sourcePlanYear, slug, table.statement, table.part),
 	};
 });
 
@@ -172,17 +199,23 @@ if (!detail.tables.some((tbl) => tbl.statement === "result")) {
 const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
 const unitColumnTermNotes = buildTermNotes(
 	collectRoleGlossaryIds([
+		ctx.column.role,
 		...chartColumns.map((col) => col.role),
 		...detail.tables.flatMap((tbl) => tbl.columns.map((col) => col.role)),
 	]),
 	locale,
 );
 
-const alternates = unitAlternates(planYear, slug);
+const alternates = unitAlternates(fiscalYear, slug, ctx.view);
+const statusTag = ctx.isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
 const description = fill(t.meta.unitDescription, {
 	unitName: detail.unit.name,
-	planYear,
+	year: fiscalYear,
 	municipality: detail.area.name,
+});
+const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
+	sourcePlanYear,
+	year: fiscalYear,
 });
 ---
 
@@ -190,7 +223,7 @@ const description = fill(t.meta.unitDescription, {
 	locale={locale}
 	alternates={alternates}
 	planHeader={planHeader}
-	title={`${detail.unit.name} (${planYear})`}
+	title={`${detail.unit.name} (${fiscalYear}, ${statusTag})`}
 	description={description}
 	municipality={detail.area.name}
 	release={detail.release}
@@ -228,7 +261,7 @@ const description = fill(t.meta.unitDescription, {
 			</p>
 
 			<h1 class="display-lg">
-				{tokenize(t.unitView.heading).map((part) =>
+				{tokenize(unitCopy.heading).map((part) =>
 					part.kind === "text" ? (
 						part.value
 					) : part.key === "municipality" ? (
@@ -237,8 +270,8 @@ const description = fill(t.meta.unitDescription, {
 						) : (
 							detail.area.name
 						)
-					) : part.key === "planYear" ? (
-						planYear
+					) : part.key === "year" ? (
+						fiscalYear
 					) : part.key === "unitName" ? (
 						dataLang ? (
 							<span lang={dataLang}>{detail.unit.name}</span>
@@ -249,19 +282,19 @@ const description = fill(t.meta.unitDescription, {
 				)}
 			</h1>
 
-			{hasPlanFigures ? (
+			{hasColFigures ? (
 				<>
 					<dl class="fig-strip tnum">
 						<div class="fig-card arbo-surface">
-							<dt>{fill(t.unitView.incomeLabel, { planYear })}</dt>
-							{planIncome !== null ? (
+							<dt>{fill(unitCopy.incomeLabel, { year: fiscalYear })}</dt>
+							{activeIncome !== null ? (
 								<>
-									<dd title={formatEuroExact(planIncome, locale)}>
-										<span aria-hidden="true">{formatEuroShort(planIncome, locale)}</span>
-										<span class="sr-only">{formatEuroExact(planIncome, locale)}</span>
+									<dd title={formatEuroExact(activeIncome, locale)}>
+										<span aria-hidden="true">{formatEuroShort(activeIncome, locale)}</span>
+										<span class="sr-only">{formatEuroExact(activeIncome, locale)}</span>
 									</dd>
 									<dd class="fig-exact mono" aria-hidden="true">
-										{formatEuroExact(planIncome, locale)}
+										{formatEuroExact(activeIncome, locale)}
 									</dd>
 								</>
 							) : (
@@ -269,15 +302,15 @@ const description = fill(t.meta.unitDescription, {
 							)}
 						</div>
 						<div class="fig-card arbo-surface">
-							<dt>{fill(t.unitView.expensesLabel, { planYear })}</dt>
-							{planExpenses !== null ? (
+							<dt>{fill(unitCopy.expensesLabel, { year: fiscalYear })}</dt>
+							{activeExpenses !== null ? (
 								<>
-									<dd title={formatEuroExact(planExpenses, locale)}>
-										<span aria-hidden="true">{formatEuroShort(planExpenses, locale)}</span>
-										<span class="sr-only">{formatEuroExact(planExpenses, locale)}</span>
+									<dd title={formatEuroExact(activeExpenses, locale)} data-headline-figure>
+										<span aria-hidden="true">{formatEuroShort(activeExpenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(activeExpenses, locale)}</span>
 									</dd>
 									<dd class="fig-exact mono" aria-hidden="true">
-										{formatEuroExact(planExpenses, locale)}
+										{formatEuroExact(activeExpenses, locale)}
 									</dd>
 								</>
 							) : (
@@ -285,15 +318,15 @@ const description = fill(t.meta.unitDescription, {
 							)}
 						</div>
 						<div class="fig-card arbo-surface">
-							<dt>{fill(t.unitView.resultLabel, { planYear })}</dt>
-							{planResult !== null ? (
+							<dt>{fill(unitCopy.resultLabel, { year: fiscalYear })}</dt>
+							{activeResult !== null ? (
 								<>
-									<dd title={formatSignedChangeExact(planResult, locale)}>
-										<span aria-hidden="true">{formatSignedChange(planResult, locale)}</span>
-										<span class="sr-only">{formatSignedChangeExact(planResult, locale)}</span>
+									<dd title={formatSignedChangeExact(activeResult, locale)}>
+										<span aria-hidden="true">{formatSignedChange(activeResult, locale)}</span>
+										<span class="sr-only">{formatSignedChangeExact(activeResult, locale)}</span>
 									</dd>
 									<dd class="fig-exact mono" aria-hidden="true">
-										{formatSignedChangeExact(planResult, locale)}
+										{formatSignedChangeExact(activeResult, locale)}
 									</dd>
 								</>
 							) : (
@@ -302,10 +335,10 @@ const description = fill(t.meta.unitDescription, {
 						</div>
 					</dl>
 
-					{rootExpenses > 0 && planExpenses !== null && (
+					{rootExpenses > 0 && activeExpenses !== null && (
 						<p class="share-sentence tnum">
 							{parentNode && parentNode.kind !== "root"
-								? tokenize(t.unitView.shareNestedSentence).map((part) =>
+								? tokenize(unitCopy.shareNestedSentence).map((part) =>
 										part.kind === "text" ? (
 											part.value
 										) : part.key === "unitName" ? (
@@ -316,19 +349,19 @@ const description = fill(t.meta.unitDescription, {
 											<strong>{formatShare(shareOfParent, locale)}</strong>
 										) : part.key === "shareOfWhole" ? (
 											<strong>{formatShare(shareOfWhole, locale)}</strong>
-										) : part.key === "planYear" ? (
-											planYear
+										) : part.key === "year" ? (
+											fiscalYear
 										) : null,
 									)
-								: tokenize(t.unitView.shareTopSentence).map((part) =>
+								: tokenize(unitCopy.shareTopSentence).map((part) =>
 										part.kind === "text" ? (
 											part.value
 										) : part.key === "unitName" ? (
 											<strong lang={dataLang}>{detail.unit.name}</strong>
 										) : part.key === "shareOfWhole" ? (
 											<strong>{formatShare(shareOfWhole, locale)}</strong>
-										) : part.key === "planYear" ? (
-											planYear
+										) : part.key === "year" ? (
+											fiscalYear
 										) : null,
 									)}
 						</p>
@@ -349,7 +382,7 @@ const description = fill(t.meta.unitDescription, {
 					{t.unitView.chartSectionHeading}
 				</h2>
 				<UnitColumnsChart
-					idPrefix={`unit-chart-${locale}-${planYear}-${slug}`}
+					idPrefix={`unit-chart-${locale}-${fiscalYear}-${ctx.view}-${slug}`}
 					captionHeading={t.unitView.chartCaptionHeading}
 					captionSubject={detail.unit.name}
 					captionSubjectLang={dataLang}
@@ -386,10 +419,10 @@ const description = fill(t.meta.unitDescription, {
 				<ul class="child-units">
 					{detail.children.map((child) => {
 						const childNode = primaryIndex?.unitNodeBySlug.get(child.slug);
-						const childExp = childNode ? getPlannedExpenses(childNode) : null;
+						const childExp = childNode ? getColumnExpenses(childNode, ctx.column) : null;
 						return (
 							<li class="child-unit-item arbo-surface">
-								<a href={unitRoute(locale, planYear, child.slug)} lang={dataLang}>
+								<a href={unitRoute(locale, fiscalYear, child.slug, ctx.view)} lang={dataLang}>
 									{child.name}
 								</a>
 								<span class="child-meta mono">
@@ -449,13 +482,15 @@ const description = fill(t.meta.unitDescription, {
 					documentTitle={detail.document.title}
 					documentTitleLang={dataLang}
 					pagesText={unitPagesText}
+					columnText={sourceColumnText}
+					actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
 					officialUrl={detail.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiPath={`/v1/budget/${detail.area.ars}/plans/${planYear}/units/${slug}`}
+					apiPath={`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`}
 				/>
 			</div>
 		</div>

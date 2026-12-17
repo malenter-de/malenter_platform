@@ -4,9 +4,11 @@
 
 import type { BridgeRowKind } from "../lib/explain.ts";
 
+export type FigureMode = "actual" | "planned";
+
 export const explainMethodDe = {
 	heading: "Was steckt dahinter? – automatisch berechnet",
-	body: "Die Erklärungen auf der Startseite sowie unter jedem Bereich und jeder Einheit werden rein rechnerisch erzeugt. Grundlage sind die Zeilen des Plans für den laufenden Betrieb (Ergebnisplan). Sie listen alle Aufwendungen mit Betrag auf und zeigen die Deckung durch eigene Erträge. Außerdem nennen sie die Veränderung zum Vorjahr. Eine kleine Tabelle führt danach von den Erträgen bis zum Überschuss oder Fehlbetrag. Es kommt kein Sprachmodell zum Einsatz, und die Aussagen bewerten nichts.",
+	body: "Die Erklärungen auf der Startseite sowie unter jedem Bereich und jeder Einheit werden rein rechnerisch erzeugt. Grundlage sind die Zeilen des Plans für den laufenden Betrieb (Ergebnisplan) in der jeweils gezeigten Spalte. Sie listen alle Aufwendungen mit Betrag auf und zeigen die Deckung durch eigene Erträge. Wo der zugrunde liegende Haushaltsplan eine frühere Spalte enthält, nennen sie außerdem die Veränderung zum Vorjahr. Eine kleine Tabelle führt danach von den Erträgen bis zum Überschuss oder Fehlbetrag. Es kommt kein Sprachmodell zum Einsatz, und die Aussagen bewerten nichts.",
 };
 
 export const explainDe = {
@@ -37,105 +39,272 @@ export const explainDe = {
 		"25": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
 	} as Record<string, string>,
 	composition: {
-		heading: "Woraus bestehen die geplanten Ausgaben {planYear}?",
-		intro: "Die geplanten Ausgaben (ordentliche Aufwendungen) von {total} verteilen sich auf diese Arten:",
-		empty: "Für {planYear} sind hier keine laufenden Ausgaben (ordentliche Aufwendungen) eingeplant.",
 		zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+		modes: {
+			planned: {
+				heading: "Woraus bestehen die geplanten Ausgaben {year}?",
+				intro: "Die geplanten Ausgaben (ordentliche Aufwendungen) von {total} verteilen sich auf diese Arten:",
+				empty: "Für {year} sind hier keine laufenden Ausgaben (ordentliche Aufwendungen) eingeplant.",
+				zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
+				zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+				zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
+				zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+			},
+			actual: {
+				heading: "Woraus bestanden die tatsächlichen Ausgaben {year}?",
+				intro: "Die tatsächlichen Ausgaben (ordentliche Aufwendungen) von {total} verteilten sich auf diese Arten:",
+				empty: "Für {year} fielen hier keine laufenden Ausgaben (ordentliche Aufwendungen) an.",
+				zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
+				zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+				zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
+				zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+			},
+		} satisfies Record<
+			FigureMode,
+			{
+				heading: string;
+				intro: string;
+				empty: string;
+				zeroOmittedOne: string;
+				zeroOmittedMany: string;
+				zeroOnlyOne: string;
+				zeroOnlyMany: string;
+			}
+		>,
 	},
 	coverage: {
-		heading: "Wovon wird das bezahlt?",
-		rootOrdinarySurplus:
-			"Im Haushalt {planYear} übersteigen die geplanten Einnahmen (Erträge: {income}) die Ausgaben (Aufwendungen: {expenses}).",
-		rootOrdinaryDeficit:
-			"Im Haushalt {planYear} bleiben die geplanten Einnahmen (Erträge: {income}) unter den Ausgaben (Aufwendungen: {expenses}).",
-		rootOrdinaryBalanced:
-			"Im Haushalt {planYear} sind geplante Einnahmen (Erträge: {income}) und Ausgaben (Aufwendungen: {expenses}) gleich hoch.",
-		rootResultSurplus: "Es bleibt ein geplanter Überschuss von {surplus}.",
-		rootResultDeficit: "Es entsteht ein geplanter Fehlbetrag von {deficit}.",
-		rootResultBalanced: "Der Gesamthaushalt ist damit ausgeglichen.",
-		rootResultSurplusAdjusted:
-			"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) bleibt ein Überschuss von {surplus}.",
-		rootResultDeficitAdjusted:
-			"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) entsteht ein Fehlbetrag von {deficit}.",
-		rootResultBalancedAdjusted: "Nach Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Haushalt ausgeglichen.",
-		unitEmpty: "Für {planYear} sind hier weder eigene Einnahmen (Erträge) noch Ausgaben (Aufwendungen) eingeplant.",
-		unitOrdinarySurplus:
-			"Die eigenen Einnahmen (Erträge: {income}) sind höher als die laufenden Ausgaben ({expenses}).",
-		unitOrdinaryBalanced:
-			"Die eigenen Einnahmen (Erträge: {income}) decken die laufenden Ausgaben ({expenses}) vollständig.",
-		unitOrdinaryDeficit: "Eigene Einnahmen (Erträge: {income}) decken {share} der laufenden Ausgaben ({expenses}).",
-		unitOrdinaryNoIncome: "Dieser Bereich hat keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
-		unitOrdinaryNegativeIncome: "Die eigenen Einnahmen (Erträge: {income}) sind negativ bei Ausgaben von {expenses}.",
-		unitResultSurplus: "Dieser Bereich bringt mehr ein, als er kostet, und steuert {surplus} zum Haushalt bei.",
-		unitResultDeficit: "Aus allgemeinen Mitteln (Steuern und allgemeine Zuweisungen) kommen {generalFunds}.",
-		unitResultBalanced: "Allgemeine Mittel der Gemeinde werden nicht benötigt.",
-		unitResultSurplusAdjusted:
-			"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) bringt der Bereich mehr ein, als er kostet, und steuert {surplus} bei.",
-		unitResultDeficitAdjusted:
-			"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) kommen {generalFunds} aus allgemeinen Mitteln.",
-		unitResultBalancedAdjusted: "Mit Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Bereich ausgeglichen.",
 		financialLabel: "Zinsen (Finanzergebnis)",
 		internalLabel: "Interne Verrechnungen (Saldo)",
 		generalFundsLabel: "Allgemeine Mittel der Gemeinde (Steuern und allgemeine Zuweisungen)",
+		modes: {
+			planned: {
+				heading: "Wovon wird das bezahlt?",
+				rootOrdinarySurplus:
+					"Im Haushalt {year} übersteigen die geplanten Einnahmen (Erträge: {income}) die Ausgaben (Aufwendungen: {expenses}).",
+				rootOrdinaryDeficit:
+					"Im Haushalt {year} bleiben die geplanten Einnahmen (Erträge: {income}) unter den Ausgaben (Aufwendungen: {expenses}).",
+				rootOrdinaryBalanced:
+					"Im Haushalt {year} sind geplante Einnahmen (Erträge: {income}) und Ausgaben (Aufwendungen: {expenses}) gleich hoch.",
+				rootResultSurplus: "Es bleibt ein geplanter Überschuss von {surplus}.",
+				rootResultDeficit: "Es entsteht ein geplanter Fehlbetrag von {deficit}.",
+				rootResultBalanced: "Der Gesamthaushalt ist damit ausgeglichen.",
+				rootResultSurplusAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) bleibt ein Überschuss von {surplus}.",
+				rootResultDeficitAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) entsteht ein Fehlbetrag von {deficit}.",
+				rootResultBalancedAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Haushalt ausgeglichen.",
+				unitEmpty: "Für {year} sind hier weder eigene Einnahmen (Erträge) noch Ausgaben (Aufwendungen) eingeplant.",
+				unitOrdinarySurplus:
+					"Die eigenen Einnahmen (Erträge: {income}) sind höher als die laufenden Ausgaben ({expenses}).",
+				unitOrdinaryBalanced:
+					"Die eigenen Einnahmen (Erträge: {income}) decken die laufenden Ausgaben ({expenses}) vollständig.",
+				unitOrdinaryDeficit: "Eigene Einnahmen (Erträge: {income}) decken {share} der laufenden Ausgaben ({expenses}).",
+				unitOrdinaryNoIncome: "Dieser Bereich hat keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
+				unitOrdinaryNegativeIncome:
+					"Die eigenen Einnahmen (Erträge: {income}) sind negativ bei Ausgaben von {expenses}.",
+				unitResultSurplus: "Dieser Bereich bringt mehr ein, als er kostet, und steuert {surplus} zum Haushalt bei.",
+				unitResultDeficit: "Aus allgemeinen Mitteln (Steuern und allgemeine Zuweisungen) kommen {generalFunds}.",
+				unitResultBalanced: "Allgemeine Mittel der Gemeinde werden nicht benötigt.",
+				unitResultSurplusAdjusted:
+					"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) bringt der Bereich mehr ein, als er kostet, und steuert {surplus} bei.",
+				unitResultDeficitAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) kommen {generalFunds} aus allgemeinen Mitteln.",
+				unitResultBalancedAdjusted:
+					"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Bereich ausgeglichen.",
+			},
+			actual: {
+				heading: "Wovon wurde das bezahlt?",
+				rootOrdinarySurplus:
+					"Im Haushalt {year} überstiegen die tatsächlichen Einnahmen (Erträge: {income}) die Ausgaben (Aufwendungen: {expenses}).",
+				rootOrdinaryDeficit:
+					"Im Haushalt {year} blieben die tatsächlichen Einnahmen (Erträge: {income}) unter den Ausgaben (Aufwendungen: {expenses}).",
+				rootOrdinaryBalanced:
+					"Im Haushalt {year} waren tatsächliche Einnahmen (Erträge: {income}) und Ausgaben (Aufwendungen: {expenses}) gleich hoch.",
+				rootResultSurplus: "Es blieb ein tatsächlicher Überschuss von {surplus}.",
+				rootResultDeficit: "Es entstand ein tatsächlicher Fehlbetrag von {deficit}.",
+				rootResultBalanced: "Der Gesamthaushalt war damit ausgeglichen.",
+				rootResultSurplusAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) blieb ein Überschuss von {surplus}.",
+				rootResultDeficitAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) entstand ein Fehlbetrag von {deficit}.",
+				rootResultBalancedAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) war der Haushalt ausgeglichen.",
+				unitEmpty: "Für {year} fielen hier weder eigene Einnahmen (Erträge) noch Ausgaben (Aufwendungen) an.",
+				unitOrdinarySurplus:
+					"Die eigenen Einnahmen (Erträge: {income}) waren höher als die laufenden Ausgaben ({expenses}).",
+				unitOrdinaryBalanced:
+					"Die eigenen Einnahmen (Erträge: {income}) deckten die laufenden Ausgaben ({expenses}) vollständig.",
+				unitOrdinaryDeficit:
+					"Eigene Einnahmen (Erträge: {income}) deckten {share} der laufenden Ausgaben ({expenses}).",
+				unitOrdinaryNoIncome: "Dieser Bereich hatte keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
+				unitOrdinaryNegativeIncome:
+					"Die eigenen Einnahmen (Erträge: {income}) waren negativ bei Ausgaben von {expenses}.",
+				unitResultSurplus: "Dieser Bereich brachte mehr ein, als er kostete, und steuerte {surplus} zum Haushalt bei.",
+				unitResultDeficit: "Aus allgemeinen Mitteln (Steuern und allgemeine Zuweisungen) kamen {generalFunds}.",
+				unitResultBalanced: "Allgemeine Mittel der Gemeinde wurden nicht benötigt.",
+				unitResultSurplusAdjusted:
+					"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) brachte der Bereich mehr ein, als er kostete, und steuerte {surplus} bei.",
+				unitResultDeficitAdjusted:
+					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) kamen {generalFunds} aus allgemeinen Mitteln.",
+				unitResultBalancedAdjusted:
+					"Mit Zinsen und internen Verrechnungen ({nonOrdinary}) war der Bereich ausgeglichen.",
+			},
+		} satisfies Record<
+			FigureMode,
+			{
+				heading: string;
+				rootOrdinarySurplus: string;
+				rootOrdinaryDeficit: string;
+				rootOrdinaryBalanced: string;
+				rootResultSurplus: string;
+				rootResultDeficit: string;
+				rootResultBalanced: string;
+				rootResultSurplusAdjusted: string;
+				rootResultDeficitAdjusted: string;
+				rootResultBalancedAdjusted: string;
+				unitEmpty: string;
+				unitOrdinarySurplus: string;
+				unitOrdinaryBalanced: string;
+				unitOrdinaryDeficit: string;
+				unitOrdinaryNoIncome: string;
+				unitOrdinaryNegativeIncome: string;
+				unitResultSurplus: string;
+				unitResultDeficit: string;
+				unitResultBalanced: string;
+				unitResultSurplusAdjusted: string;
+				unitResultDeficitAdjusted: string;
+				unitResultBalancedAdjusted: string;
+			}
+		>,
 	},
 	change: {
 		heading: "Was hat sich gegenüber dem Vorjahr geändert?",
 		unavailable:
 			"Der Haushaltsplan nennt hier keinen Wert für das Vorjahr. Eine Veränderung lässt sich deshalb nicht berechnen.",
-		upWithPercent: "Gegenüber {prevYear} steigen die geplanten Ausgaben {planYear} um {absAmount} ({signedPercent}).",
-		upWithoutPercent: "Gegenüber {prevYear} steigen die geplanten Ausgaben {planYear} um {absAmount}.",
-		downWithPercent: "Gegenüber {prevYear} sinken die geplanten Ausgaben {planYear} um {absAmount} ({signedPercent}).",
-		downWithoutPercent: "Gegenüber {prevYear} sinken die geplanten Ausgaben {planYear} um {absAmount}.",
-		flatWithPercent:
-			"Gegenüber {prevYear} bleiben die geplanten Ausgaben {planYear} nahezu gleich ({signedAmount}, {signedPercent}).",
-		flatWithoutPercent:
-			"Gegenüber {prevYear} bleiben die geplanten Ausgaben {planYear} nahezu gleich ({signedAmount}).",
 		kindsLead: "Welche Arten bewegen die Veränderung?",
 		otherKindsLabel: "übrige Arten zusammen",
 		childrenLead: "Bereiche mit der größten Veränderung:",
-		shiftsLead:
-			"Neu eingeplant oder nicht mehr eingeplant (Verschiebungen zwischen Bereichen sind kein echter Anstieg):",
-		childNewDetail: "neu eingeplant: {planAmount} (im Vorjahr nichts eingeplant)",
-		childEndedDetail: "nicht mehr eingeplant (im Vorjahr {prevAmount}, jetzt {planAmount})",
+		modes: {
+			planned: {
+				upWithPercent: "Gegenüber {prevYear} steigen die geplanten Ausgaben {year} um {absAmount} ({signedPercent}).",
+				upWithoutPercent: "Gegenüber {prevYear} steigen die geplanten Ausgaben {year} um {absAmount}.",
+				downWithPercent: "Gegenüber {prevYear} sinken die geplanten Ausgaben {year} um {absAmount} ({signedPercent}).",
+				downWithoutPercent: "Gegenüber {prevYear} sinken die geplanten Ausgaben {year} um {absAmount}.",
+				flatWithPercent:
+					"Gegenüber {prevYear} bleiben die geplanten Ausgaben {year} nahezu gleich ({signedAmount}, {signedPercent}).",
+				flatWithoutPercent:
+					"Gegenüber {prevYear} bleiben die geplanten Ausgaben {year} nahezu gleich ({signedAmount}).",
+				shiftsLead:
+					"Neu eingeplant oder nicht mehr eingeplant (Verschiebungen zwischen Bereichen sind kein echter Anstieg):",
+				childNewDetail: "neu eingeplant: {planAmount} (im Vorjahr nichts eingeplant)",
+				childEndedDetail: "nicht mehr eingeplant (im Vorjahr {prevAmount}, jetzt {planAmount})",
+			},
+			actual: {
+				upWithPercent:
+					"Gegenüber {prevYear} stiegen die tatsächlichen Ausgaben {year} um {absAmount} ({signedPercent}).",
+				upWithoutPercent: "Gegenüber {prevYear} stiegen die tatsächlichen Ausgaben {year} um {absAmount}.",
+				downWithPercent:
+					"Gegenüber {prevYear} sanken die tatsächlichen Ausgaben {year} um {absAmount} ({signedPercent}).",
+				downWithoutPercent: "Gegenüber {prevYear} sanken die tatsächlichen Ausgaben {year} um {absAmount}.",
+				flatWithPercent:
+					"Gegenüber {prevYear} blieben die tatsächlichen Ausgaben {year} nahezu gleich ({signedAmount}, {signedPercent}).",
+				flatWithoutPercent:
+					"Gegenüber {prevYear} blieben die tatsächlichen Ausgaben {year} nahezu gleich ({signedAmount}).",
+				shiftsLead:
+					"Neu hinzugekommen oder nicht mehr angefallen (Verschiebungen zwischen Bereichen sind kein echter Anstieg):",
+				childNewDetail: "neu angefallen: {planAmount} (im Vorjahr nichts angefallen)",
+				childEndedDetail: "nicht mehr angefallen (im Vorjahr {prevAmount}, dann {planAmount})",
+			},
+		} satisfies Record<
+			FigureMode,
+			{
+				upWithPercent: string;
+				upWithoutPercent: string;
+				downWithPercent: string;
+				downWithoutPercent: string;
+				flatWithPercent: string;
+				flatWithoutPercent: string;
+				shiftsLead: string;
+				childNewDetail: string;
+				childEndedDetail: string;
+			}
+		>,
 	},
 	bridge: {
-		heading: "Von den Einnahmen zum Ergebnis ({planYear})",
-		regionLabel: "Überleitung von den Einnahmen zum Ergebnis {planYear}",
-		caption: "So entsteht das geplante Ergebnis {planYear} aus den Blöcken des laufenden Betriebs (Ergebnisplan).",
+		heading: "Von den Einnahmen zum Ergebnis ({year})",
+		regionLabel: "Überleitung von den Einnahmen zum Ergebnis {year}",
 		colStep: "Block im Plan (Ergebnisplan)",
-		colAmount: "Betrag {planYear} (geplant)",
 		totalSrPrefix: "Ergebnis",
-		rows: {
-			ordinary_income: {
-				label: "Laufende Einnahmen (ordentliche Erträge)",
-				note: "Was der laufende Betrieb im Planjahr voraussichtlich einbringt.",
+		modes: {
+			planned: {
+				caption: "So entsteht das geplante Ergebnis {year} aus den Blöcken des laufenden Betriebs (Ergebnisplan).",
+				colAmount: "Betrag {year} (geplant)",
+				rows: {
+					ordinary_income: {
+						label: "Laufende Einnahmen (ordentliche Erträge)",
+						note: "Was der laufende Betrieb im Planjahr voraussichtlich einbringt.",
+					},
+					ordinary_expenses: {
+						label: "Laufende Ausgaben (ordentliche Aufwendungen)",
+						note: "Was der laufende Betrieb kostet. Dieser Betrag wird abgezogen.",
+					},
+					ordinary_balance: {
+						label: "Zwischensumme laufender Betrieb (ordentliches Ergebnis)",
+						note: "Laufende Einnahmen minus laufende Ausgaben, noch ohne Zinsen und interne Verrechnungen.",
+					},
+					financial_result: {
+						label: "Zinsen (Finanzergebnis)",
+						noteZero: "Zinserträge minus gezahlte Zinsen. Hier sind keine Zinsen eingeplant.",
+						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
+					},
+					internal_charges: {
+						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
+						noteZero: "Leistungen zwischen Bereichen der Verwaltung (erhalten minus gezahlt). Hier sind es 0 €.",
+						noteDetail: "Verrechnungen zwischen Bereichen der Verwaltung: {received} erhalten minus {charged} gezahlt.",
+					},
+					result: {
+						label: "Geplantes Ergebnis",
+						note: "Zwischensumme laufender Betrieb plus Zinsen und interne Verrechnungen.",
+					},
+				} satisfies Record<BridgeRowKind, { label: string; note?: string; noteZero?: string; noteDetail?: string }>,
 			},
-			ordinary_expenses: {
-				label: "Laufende Ausgaben (ordentliche Aufwendungen)",
-				note: "Was der laufende Betrieb kostet. Dieser Betrag wird abgezogen.",
+			actual: {
+				caption: "So entstand das tatsächliche Ergebnis {year} aus den Blöcken des laufenden Betriebs (Ergebnisplan).",
+				colAmount: "Betrag {year} (tatsächlich)",
+				rows: {
+					ordinary_income: {
+						label: "Laufende Einnahmen (ordentliche Erträge)",
+						note: "Was der laufende Betrieb im Jahr {year} eingebracht hat.",
+					},
+					ordinary_expenses: {
+						label: "Laufende Ausgaben (ordentliche Aufwendungen)",
+						note: "Was der laufende Betrieb gekostet hat. Dieser Betrag wird abgezogen.",
+					},
+					ordinary_balance: {
+						label: "Zwischensumme laufender Betrieb (ordentliches Ergebnis)",
+						note: "Laufende Einnahmen minus laufende Ausgaben, noch ohne Zinsen und interne Verrechnungen.",
+					},
+					financial_result: {
+						label: "Zinsen (Finanzergebnis)",
+						noteZero: "Zinserträge minus gezahlte Zinsen. Hier fielen keine Zinsen an.",
+						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
+					},
+					internal_charges: {
+						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
+						noteZero: "Leistungen zwischen Bereichen der Verwaltung (erhalten minus gezahlt). Hier waren es 0 €.",
+						noteDetail: "Verrechnungen zwischen Bereichen der Verwaltung: {received} erhalten minus {charged} gezahlt.",
+					},
+					result: {
+						label: "Tatsächliches Ergebnis",
+						note: "Zwischensumme laufender Betrieb plus Zinsen und interne Verrechnungen.",
+					},
+				} satisfies Record<BridgeRowKind, { label: string; note?: string; noteZero?: string; noteDetail?: string }>,
 			},
-			ordinary_balance: {
-				label: "Zwischensumme laufender Betrieb (ordentliches Ergebnis)",
-				note: "Laufende Einnahmen minus laufende Ausgaben, noch ohne Zinsen und interne Verrechnungen.",
-			},
-			financial_result: {
-				label: "Zinsen (Finanzergebnis)",
-				noteZero: "Zinserträge minus gezahlte Zinsen. Hier sind keine Zinsen eingeplant.",
-				noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
-			},
-			internal_charges: {
-				label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
-				noteZero: "Leistungen zwischen Bereichen der Verwaltung (erhalten minus gezahlt). Hier sind es 0 €.",
-				noteDetail: "Verrechnungen zwischen Bereichen der Verwaltung: {received} erhalten minus {charged} gezahlt.",
-			},
-			result: {
-				label: "Geplantes Ergebnis",
-				note: "Zwischensumme laufender Betrieb plus Zinsen und interne Verrechnungen.",
-			},
-		} satisfies Record<BridgeRowKind, { label: string; note?: string; noteZero?: string; noteDetail?: string }>,
+		},
 	},
 };
 

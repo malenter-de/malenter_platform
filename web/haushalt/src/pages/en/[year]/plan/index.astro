@@ -1,0 +1,15 @@
+---
+// "/en/{year}/plan/": start page for a fiscal year's planned view in English.
+import { getYearPaths } from "../../../../lib/static-paths.ts";
+import Home from "../../../../views/Home.astro";
+
+export const getStaticPaths = () => getYearPaths("plan");
+
+interface Props {
+	fiscalYear: number;
+}
+
+const { fiscalYear } = Astro.props;
+---
+
+<Home locale="en" fiscalYear={fiscalYear} view="plan" />

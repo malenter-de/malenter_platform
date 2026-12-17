@@ -14,6 +14,7 @@ export type Check = components["schemas"]["Check"];
 export type Column = components["schemas"]["Column"];
 export type Document = components["schemas"]["Document"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
+export type FiscalYear = components["schemas"]["FiscalYear"];
 export type Kind = components["schemas"]["Kind"];
 export type KindFigures = components["schemas"]["KindFigures"];
 export type LensId = components["schemas"]["LensId"];
@@ -31,6 +32,7 @@ export type Statement = components["schemas"]["Statement"];
 export type Table = components["schemas"]["Table"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitRef = components["schemas"]["UnitRef"];
+export type YearSource = components["schemas"]["YearSource"];
 
 export interface SelectedMunicipality {
 	release: Release;

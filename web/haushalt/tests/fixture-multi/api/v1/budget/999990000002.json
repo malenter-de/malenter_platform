@@ -33,5 +33,33 @@
 				}
 			]
 		}
+	],
+	"years": [
+		{
+			"fiscal_year": 2026,
+			"status": "plan",
+			"best": {
+				"plan_year": 2026,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 5200000,
+					"expenses": 5000000,
+					"result": 200000
+				}
+			},
+			"planned": {
+				"plan_year": 2026,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 5200000,
+					"expenses": 5000000,
+					"result": 200000
+				}
+			}
+		}
 	]
 }

@@ -8,6 +8,7 @@ export type {
 	Column,
 	Document,
 	DocumentList,
+	FiscalYear,
 	Kind,
 	KindFigures,
 	LensId,
@@ -26,6 +27,7 @@ export type {
 	Table,
 	UnitDetail,
 	UnitRef,
+	YearSource,
 } from "./client.ts";
 export {
 	getBudget,

@@ -15,6 +15,9 @@ export const routes = {
 
 export type PageKey = keyof typeof routes;
 
+/** Whether a fiscal year route shows its default (`best`) view or its explicit `/plan/` view. */
+export type YearViewMode = "default" | "plan";
+
 export const lensPathSegment = {
 	task: { de: "aufgabe", en: "task" },
 	department: { de: "amt", en: "department" },
@@ -47,22 +50,32 @@ function localePrefix(locale: Locale): string {
 	return locale === "de" ? "" : "/en";
 }
 
-/** Address of a budget year's start page: /{plan}/ (de) or /en/{plan}/ (en). */
-export function planRoute(locale: Locale, planYear: number): string {
-	return `${localePrefix(locale)}/${planYear}/`;
+function yearPrefix(locale: Locale, fiscalYear: number, view: YearViewMode = "default"): string {
+	return `${localePrefix(locale)}/${fiscalYear}${view === "plan" ? "/plan" : ""}`;
 }
 
-/** Alternate addresses in all locales for a budget year's start page. */
-export function planAlternates(planYear: number): Record<Locale, string> {
+/** Address of a fiscal year's start page: /{year}/, /{year}/plan/ (de) or /en/{year}/, /en/{year}/plan/ (en). */
+export function yearRoute(locale: Locale, fiscalYear: number, view: YearViewMode = "default"): string {
+	return `${yearPrefix(locale, fiscalYear, view)}/`;
+}
+
+/** Alternate addresses in all locales for a fiscal year's start page. */
+export function yearAlternates(fiscalYear: number, view: YearViewMode = "default"): Record<Locale, string> {
 	return {
-		de: planRoute("de", planYear),
-		en: planRoute("en", planYear),
+		de: yearRoute("de", fiscalYear, view),
+		en: yearRoute("en", fiscalYear, view),
 	};
 }
 
 /** Address of a lens root or a node with children under that lens. */
-export function lensRoute(locale: Locale, planYear: number, lens: LensId, nodeId?: string): string {
-	const base = `${localePrefix(locale)}/${planYear}/${lensPathSegment[lens][locale]}/`;
+export function lensRoute(
+	locale: Locale,
+	fiscalYear: number,
+	lens: LensId,
+	nodeId?: string,
+	view: YearViewMode = "default",
+): string {
+	const base = `${yearPrefix(locale, fiscalYear, view)}/${lensPathSegment[lens][locale]}/`;
 	if (!nodeId || nodeId === "root") {
 		return base;
 	}
@@ -70,23 +83,32 @@ export function lensRoute(locale: Locale, planYear: number, lens: LensId, nodeId
 }
 
 /** Alternate addresses in all locales for a lens root or node page. */
-export function lensAlternates(planYear: number, lens: LensId, nodeId?: string): Record<Locale, string> {
+export function lensAlternates(
+	fiscalYear: number,
+	lens: LensId,
+	nodeId?: string,
+	view: YearViewMode = "default",
+): Record<Locale, string> {
 	return {
-		de: lensRoute("de", planYear, lens, nodeId),
-		en: lensRoute("en", planYear, lens, nodeId),
+		de: lensRoute("de", fiscalYear, lens, nodeId, view),
+		en: lensRoute("en", fiscalYear, lens, nodeId, view),
 	};
 }
 
 /** Address of a budget unit detail page. */
-export function unitRoute(locale: Locale, planYear: number, slug: string): string {
-	return `${localePrefix(locale)}/${planYear}/${unitPathSegment[locale]}/${slug}/`;
+export function unitRoute(locale: Locale, fiscalYear: number, slug: string, view: YearViewMode = "default"): string {
+	return `${yearPrefix(locale, fiscalYear, view)}/${unitPathSegment[locale]}/${slug}/`;
 }
 
 /** Alternate addresses in all locales for a unit detail page. */
-export function unitAlternates(planYear: number, slug: string): Record<Locale, string> {
+export function unitAlternates(
+	fiscalYear: number,
+	slug: string,
+	view: YearViewMode = "default",
+): Record<Locale, string> {
 	return {
-		de: unitRoute("de", planYear, slug),
-		en: unitRoute("en", planYear, slug),
+		de: unitRoute("de", fiscalYear, slug, view),
+		en: unitRoute("en", fiscalYear, slug, view),
 	};
 }
 

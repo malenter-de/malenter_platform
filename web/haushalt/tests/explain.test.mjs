@@ -706,7 +706,10 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				// Language-specific section heading, part headings & footnote.
 				const t = locale === "de" ? de.explain : en.explain;
 				assert.ok(html.includes(t.heading), `${label}: missing localized heading "${t.heading}"`);
-				assert.ok(html.includes(t.coverage.heading), `${label}: missing coverage heading "${t.coverage.heading}"`);
+				assert.ok(
+					html.includes(t.coverage.modes.planned.heading),
+					`${label}: missing coverage heading "${t.coverage.modes.planned.heading}"`,
+				);
 				assert.ok(html.includes(t.change.heading), `${label}: missing change heading "${t.change.heading}"`);
 				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
 
@@ -1358,4 +1361,54 @@ test("prepareExplainProps renders direction words and signed percentages for ris
 			assert.equal(enText.includes(bad), false, `${c.name} EN must not include "${bad}": ${enText}`);
 		}
 	}
+});
+
+test("explainNode and prepareExplainProps on an actual column omit change when no earlier column exists and use past tense", async () => {
+	const node = makeNode({
+		id: "root",
+		parent: null,
+		kind: "root",
+		figures: [
+			{ fiscal_year: 2024, role: "actual", income: 900_000, expenses: 1_000_000, result: -100_000 },
+			{ fiscal_year: 2025, role: "previous_plan", income: 950_000, expenses: 1_050_000, result: -100_000 },
+			{ fiscal_year: 2026, role: "plan", income: 1_000_000, expenses: 1_100_000, result: -100_000 },
+		],
+		kinds: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [900_000, 950_000, 1_000_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [1_000_000, 1_050_000, 1_100_000] },
+		],
+	});
+	const idx = indexLensTree({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [node],
+	});
+	const actualCol = { fiscalYear: 2024, role: "actual" };
+
+	const data = explainNode(node, idx, actualCol);
+	assert.ok(data);
+	assert.equal(data.planYear, 2024);
+	assert.equal(data.composition.totalExpenses, 1_000_000);
+	assert.equal(data.coverage.income, 900_000);
+	assert.equal(data.change.available, false);
+	assert.equal(data.change.previousYear, null);
+
+	const deProps = prepareExplainProps(node, idx, "de", 2024, "task", "explain-heading", actualCol, "default", true);
+	assert.ok(deProps);
+	assert.equal(deProps.change, null, "DE actual col 0 must omit change block");
+	const enProps = prepareExplainProps(node, idx, "en", 2024, "task", "explain-heading", actualCol, "default", true);
+	assert.ok(enProps);
+	assert.equal(enProps.change, null, "EN actual col 0 must omit change block");
+
+	const Explain = await loadExplainComponent();
+	const deHtml = render(Explain, { props: deProps }).body;
+	const enHtml = render(Explain, { props: enProps }).body;
+	assert.doesNotMatch(deHtml, /data-explain-change/, "DE rendered Explain must omit change block when null");
+	assert.doesNotMatch(enHtml, /data-explain-change/, "EN rendered Explain must omit change block when null");
+	assert.match(deHtml, /entstand|gekostet hat|fielen/, "DE actual Explain uses past tense");
+	assert.doesNotMatch(deHtml, /\bgeplant|\bplant\b/i, "DE actual Explain never says geplant/plant");
+	assert.match(enHtml, /was built|brought in|figure was/, "EN actual Explain uses past tense");
+	assert.doesNotMatch(enHtml, /\bplanned\b/i, "EN actual Explain never says planned");
 });

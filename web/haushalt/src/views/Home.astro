@@ -1,8 +1,10 @@
 ---
-// Shared start page view rendered for every supported locale (requirement 1).
-// Headline question, one sentence with the year's planned expenses, then large
-// and central the ring-and-list LevelExplorer of the task lens's first level,
-// followed by planned income against expenses and result, onward links, and source.
+// Shared start page view rendered for every supported locale and fiscal year
+// (/, /{year}/, /{year}/plan/ and /en/ equivalents).
+// Headline question, one sentence with the year's expenses, large ring-and-list
+// LevelExplorer of the task lens's first level, income vs expenses and result
+// (with one-line plan comparison on actual years that have a planned source),
+// onward links, and source notice naming document and column.
 import Explain from "../components/Explain.svelte";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -10,99 +12,176 @@ import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, lensRoute, planAlternates, planRoute, routes, urlHost } from "../i18n/routes.ts";
+import {
+	glossaryAnchor,
+	lensRoute,
+	routes,
+	urlHost,
+	type YearViewMode,
+	yearAlternates,
+	yearRoute,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
-import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
+import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
 import { buildHomePlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
+import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
-	/** Explicit budget year for /{plan}/ start pages; omitted on / to show the newest plan. */
-	planYear?: number;
+	/** Explicit fiscal year for /{year}/ and /{year}/plan/ start pages; omitted on / to show the newest non-planning year. */
+	fiscalYear?: number;
+	/** View mode (`default` best figure or `plan` explicit planned view). */
+	view?: YearViewMode;
 }
 
-const { locale, planYear: requestedPlanYear } = Astro.props;
+const { locale, fiscalYear: requestedFiscalYear, view = "default" } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
-const activePlan =
-	requestedPlanYear !== undefined
-		? budget.plans.find((p) => p.plan_year === requestedPlanYear)
-		: selectNewestPlan(budget);
-if (!activePlan) {
-	throw new Error(`Plan ${requestedPlanYear} not found for ARS ${budget.area.ars}.`);
-}
-const planYear = activePlan.plan_year;
-const isRootHome = requestedPlanYear === undefined;
-const planHeader = buildHomePlanHeader(budget, planYear, isRootHome, locale);
+const isRootHome = requestedFiscalYear === undefined;
+const ctx = resolveYearContext(budget, requestedFiscalYear, view);
+const fiscalYear = ctx.fiscalYear;
+const sourcePlanYear = ctx.source.plan_year;
+const mode: FigureMode = ctx.isActual ? "actual" : "planned";
+const homeCopy = t.home.modes[mode];
 
-const planFigures = getPlanFigure(activePlan.totals);
-const planIncome = planFigures?.income ?? null;
-const planExpenses = planFigures?.expenses ?? null;
-const planResult = planFigures?.result ?? null;
+const activePlan = budget.plans.find((p) => p.plan_year === sourcePlanYear);
+if (!activePlan) {
+	throw new Error(`Source plan ${sourcePlanYear} not found for ARS ${budget.area.ars}.`);
+}
+const planHeader = buildHomePlanHeader(budget, ctx, isRootHome, locale);
+
+const activeTotals = ctx.source.totals;
+const activeIncome = activeTotals.income;
+const activeExpenses = activeTotals.expenses;
+const activeResult = activeTotals.result;
 
 const [plan, taskLens] = await Promise.all([
-	getPlan(budget.area.ars, planYear),
-	getLens(budget.area.ars, planYear, "task"),
+	getPlan(budget.area.ars, sourcePlanYear),
+	getLens(budget.area.ars, sourcePlanYear, "task"),
 ]);
 const taskIndex = indexLensTree(taskLens);
-const currentHomeHref = isRootHome ? routes.home[locale] : planRoute(locale, planYear);
+const currentHomeHref = isRootHome ? routes.home[locale] : yearRoute(locale, fiscalYear, ctx.view);
 const lensSwitchItems = plan.lenses.map((candidate) => ({
 	id: candidate,
 	label: t.lenses[candidate].switchLabel,
-	href: candidate === "task" ? currentHomeHref : lensRoute(locale, planYear, candidate),
+	href: candidate === "task" ? currentHomeHref : lensRoute(locale, fiscalYear, candidate, undefined, ctx.view),
 	isCurrent: candidate === "task",
 }));
-const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
-const explainProps = prepareExplainProps(taskIndex.root, taskIndex, locale, planYear, "task");
+
+const explorer = prepareLevelExplorer(
+	taskIndex,
+	taskIndex.root,
+	locale,
+	fiscalYear,
+	"task",
+	ctx.column,
+	ctx.view,
+	ctx.isActual,
+);
+const explainProps = prepareExplainProps(
+	taskIndex.root,
+	taskIndex,
+	locale,
+	fiscalYear,
+	"task",
+	"explain-heading",
+	ctx.column,
+	ctx.view,
+	ctx.isActual,
+);
 const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
 const areasTermNotes = buildTermNotes(
 	["produktbereich-produktgruppe", "produkt", "ist-ergebnis", "ansatz", "finanzplanung", ...explorerRoleIds],
 	locale,
 );
 const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
-const sourceTermNotes = buildTermNotes(["teilplan"], locale);
+const sourceTermNotes = buildTermNotes(["teilplan", "haushaltsplan", "ist-ergebnis"], locale);
 
-const totalExpensesShort = planExpenses !== null ? formatEuroShort(planExpenses, locale) : null;
-const totalExpensesExact = planExpenses !== null ? formatEuroExact(planExpenses, locale) : null;
+const totalExpensesShort = activeExpenses !== null ? formatEuroShort(activeExpenses, locale) : null;
+const totalExpensesExact = activeExpenses !== null ? formatEuroExact(activeExpenses, locale) : null;
 
-const maxVs = Math.max(1, Math.abs(planIncome ?? 0), Math.abs(planExpenses ?? 0));
-const incomeBarPct = planIncome !== null ? Math.round((Math.max(0, planIncome) / maxVs) * 1000) / 10 : 0;
-const expensesBarPct = planExpenses !== null ? Math.round((Math.max(0, planExpenses) / maxVs) * 1000) / 10 : 0;
+const maxVs = Math.max(1, Math.abs(activeIncome ?? 0), Math.abs(activeExpenses ?? 0));
+const incomeBarPct = activeIncome !== null ? Math.round((Math.max(0, activeIncome) / maxVs) * 1000) / 10 : 0;
+const expensesBarPct = activeExpenses !== null ? Math.round((Math.max(0, activeExpenses) / maxVs) * 1000) / 10 : 0;
 
 const resultSentence =
-	planResult === null
+	activeResult === null
 		? null
-		: planResult > 0
-			? t.home.resultSurplus
-			: planResult < 0
-				? t.home.resultDeficit
-				: t.home.resultBalanced;
+		: activeResult > 0
+			? homeCopy.resultSurplus
+			: activeResult < 0
+				? homeCopy.resultDeficit
+				: homeCopy.resultBalanced;
 
-const description = fill(t.meta.homeDescription, {
+// Requirement 7: on the start page of an actual year that also has a planned
+// source, compare income, expenses and result against planned.totals in one line each.
+interface PlanComparisonItem {
+	plannedShort: string;
+	plannedExact: string;
+	diffShort: string;
+	diffExact: string;
+	plannedPlanYear: number;
+}
+
+function makeComparison(
+	actualVal: number | null,
+	plannedVal: number | null,
+	plannedPlanYear: number,
+	signedPlanned: boolean,
+): PlanComparisonItem | null {
+	if (actualVal === null || plannedVal === null) return null;
+	const diff = actualVal - plannedVal;
+	return {
+		plannedShort: signedPlanned ? formatSignedChange(plannedVal, locale) : formatEuroShort(plannedVal, locale),
+		plannedExact: signedPlanned ? formatSignedChangeExact(plannedVal, locale) : formatEuroExact(plannedVal, locale),
+		diffShort: formatSignedChange(diff, locale),
+		diffExact: formatSignedChangeExact(diff, locale),
+		plannedPlanYear,
+	};
+}
+
+const plannedSource = ctx.isActual ? ctx.entry.planned : null;
+const plannedViewHref = plannedSource ? yearRoute(locale, fiscalYear, "plan") : null;
+const incomeComparison = plannedSource
+	? makeComparison(activeIncome, plannedSource.totals.income, plannedSource.plan_year, false)
+	: null;
+const expensesComparison = plannedSource
+	? makeComparison(activeExpenses, plannedSource.totals.expenses, plannedSource.plan_year, false)
+	: null;
+const resultComparison = plannedSource
+	? makeComparison(activeResult, plannedSource.totals.result, plannedSource.plan_year, true)
+	: null;
+
+const description = fill(t.meta.homeDescription[mode], {
 	portalName: t.portalName,
 	municipality: budget.area.name,
 	totalExpenses: totalExpensesShort ?? t.lensView.notReported,
-	planYear,
+	year: fiscalYear,
+});
+
+const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
+	sourcePlanYear,
+	year: fiscalYear,
 });
 
 const onwardCards = [
 	{
-		href: lensRoute(locale, planYear, "task"),
+		href: lensRoute(locale, fiscalYear, "task", undefined, ctx.view),
 		title: t.home.onwardTaskTitle,
 		desc: t.home.onwardTaskDesc,
 	},
 	{
-		href: lensRoute(locale, planYear, "department"),
+		href: lensRoute(locale, fiscalYear, "department", undefined, ctx.view),
 		title: t.home.onwardDeptTitle,
 		desc: t.home.onwardDeptDesc,
 	},
@@ -128,9 +207,9 @@ const onwardCards = [
 	locale={locale}
 	page={isRootHome ? "home" : undefined}
 	navCurrent={isRootHome ? undefined : "home"}
-	alternates={isRootHome ? undefined : planAlternates(planYear)}
+	alternates={isRootHome ? undefined : yearAlternates(fiscalYear, ctx.view)}
 	planHeader={planHeader}
-	title={isRootHome ? undefined : fill(t.meta.planHomeTitle, { planYear })}
+	title={isRootHome ? undefined : fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })}
 	description={description}
 	municipality={budget.area.name}
 	release={budget.release}
@@ -140,10 +219,10 @@ const onwardCards = [
 		<div class="wrap hero-inner">
 			<p class="eyebrow mono">
 				<span class="eyebrow-dot" aria-hidden="true"></span>
-				<span>{fill(t.home.eyebrow, { planYear })}</span>
+				<span>{fill(homeCopy.eyebrow, { year: fiscalYear })}</span>
 			</p>
 			<h1 class="display-xl">
-				{tokenize(t.home.heading).map((part) =>
+				{tokenize(homeCopy.heading).map((part) =>
 					part.kind === "text" ? (
 						part.value
 					) : part.key === "municipality" ? (
@@ -152,17 +231,17 @@ const onwardCards = [
 						) : (
 							budget.area.name
 						)
-					) : part.key === "planYear" ? (
-						planYear
+					) : part.key === "year" ? (
+						fiscalYear
 					) : null,
 				)}
 			</h1>
 			<p class="lead">
-				{tokenize(t.home.lead).map((part) =>
+				{tokenize(homeCopy.lead).map((part) =>
 					part.kind === "text" ? (
 						part.value
-					) : part.key === "planYear" ? (
-						planYear
+					) : part.key === "year" ? (
+						fiscalYear
 					) : part.key === "municipality" ? (
 						dataLang ? (
 							<span lang={dataLang}>{budget.area.name}</span>
@@ -171,7 +250,7 @@ const onwardCards = [
 						)
 					) : part.key === "amount" ? (
 						totalExpensesShort && totalExpensesExact ? (
-							<strong class="tnum" title={totalExpensesExact}>
+							<strong class="tnum" title={totalExpensesExact} data-headline-figure>
 								<span aria-hidden="true">{totalExpensesShort}</span>
 								<span class="sr-only">{totalExpensesExact}</span>
 							</strong>
@@ -182,8 +261,8 @@ const onwardCards = [
 				)}
 			</p>
 			<p class="term-inline">
-				{t.home.planExplainer}{" "}
-				<a href={glossaryAnchor(locale, "haushaltsplan")}>{t.ui.glossaryLink}</a>
+				{homeCopy.heroTermExplainer}{" "}
+				<a href={glossaryAnchor(locale, homeCopy.heroTermId)}>{t.ui.glossaryLink}</a>
 			</p>
 		</div>
 	</section>
@@ -191,7 +270,7 @@ const onwardCards = [
 	<section class="section rule-top" aria-labelledby="areas-heading">
 		<div class="wrap section-stack">
 			<div class="section-head">
-				<h2 id="areas-heading" class="display-md">{fill(t.home.areasHeading, { planYear })}</h2>
+				<h2 id="areas-heading" class="display-md">{fill(homeCopy.areasHeading, { year: fiscalYear })}</h2>
 				<p class="section-explainer">
 					{t.home.areasExplainer}{" "}
 					<a href={glossaryAnchor(locale, "produktbereich-produktgruppe")}>{t.ui.glossaryLink}</a>
@@ -199,7 +278,7 @@ const onwardCards = [
 			</div>
 
 			<LevelExplorer
-				idPrefix={`home-${locale}-${planYear}`}
+				idPrefix={`home-${locale}-${fiscalYear}-${ctx.view}`}
 				switchLegend={t.explorer.switchLegend}
 				labelRing={t.explorer.ring}
 				labelYears={t.explorer.years}
@@ -239,29 +318,50 @@ const onwardCards = [
 	<section class="section rule-top" aria-labelledby="overview-heading">
 		<div class="wrap section-stack">
 			<div class="section-head">
-				<h2 id="overview-heading" class="display-md">{t.home.overviewHeading}</h2>
+				<h2 id="overview-heading" class="display-md">{homeCopy.overviewHeading}</h2>
 				<p class="section-explainer">
-					{t.home.overviewExplainer}{" "}
+					{homeCopy.overviewExplainer}{" "}
 					<a href={glossaryAnchor(locale, "ergebnisplan")}>{t.ui.glossaryLink}</a>
 				</p>
 			</div>
 
 			<dl class="vs-list tnum">
 				<div class="vs-row arbo-surface">
-					<dt>{fill(t.home.plannedIncome, { planYear })}</dt>
-					{planIncome !== null ? (
+					<dt>{fill(homeCopy.incomeLabel, { year: fiscalYear })}</dt>
+					{activeIncome !== null ? (
 						<dd class="vs-body">
-							<span class="vs-amt" title={formatEuroExact(planIncome, locale)}>
-								<span aria-hidden="true">{formatEuroShort(planIncome, locale)}</span>
-								<span class="sr-only">{formatEuroExact(planIncome, locale)}</span>
+							<span class="vs-amt" title={formatEuroExact(activeIncome, locale)}>
+								<span aria-hidden="true">{formatEuroShort(activeIncome, locale)}</span>
+								<span class="sr-only">{formatEuroExact(activeIncome, locale)}</span>
 							</span>
 							<svg class="vs-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">
 								<rect class="vs-track" x="0" y="0" width="100" height="12" rx="3" />
 								<rect class="vs-fill-inc" x="0" y="0" width={incomeBarPct} height="12" rx="3" />
 							</svg>
 							<span class="vs-exact mono" aria-hidden="true">
-								{formatEuroExact(planIncome, locale)}
+								{formatEuroExact(activeIncome, locale)}
 							</span>
+							{incomeComparison && (
+								<span class="vs-plan-cmp" data-plan-comparison="income">
+									{tokenize(t.home.planComparisonLine).map((part) =>
+										part.kind === "text" ? (
+											part.value
+										) : part.key === "planned" ? (
+											<span class="tnum" title={incomeComparison.plannedExact}>
+												<span aria-hidden="true">{incomeComparison.plannedShort}</span>
+												<span class="sr-only">{incomeComparison.plannedExact}</span>
+											</span>
+										) : part.key === "plannedPlanYear" ? (
+											incomeComparison.plannedPlanYear
+										) : part.key === "diff" ? (
+											<span class="tnum" title={incomeComparison.diffExact}>
+												<span aria-hidden="true">{incomeComparison.diffShort}</span>
+												<span class="sr-only">{incomeComparison.diffExact}</span>
+											</span>
+										) : null,
+									)}
+								</span>
+							)}
 						</dd>
 					) : (
 						<dd class="vs-missing">{t.lensView.notReported}</dd>
@@ -269,7 +369,7 @@ const onwardCards = [
 				</div>
 
 				<div class="vs-row arbo-surface">
-					<dt>{fill(t.home.plannedExpenses, { planYear })}</dt>
+					<dt>{fill(homeCopy.expensesLabel, { year: fiscalYear })}</dt>
 					{totalExpensesShort && totalExpensesExact ? (
 						<dd class="vs-body">
 							<span class="vs-amt" title={totalExpensesExact}>
@@ -283,6 +383,27 @@ const onwardCards = [
 							<span class="vs-exact mono" aria-hidden="true">
 								{totalExpensesExact}
 							</span>
+							{expensesComparison && (
+								<span class="vs-plan-cmp" data-plan-comparison="expenses">
+									{tokenize(t.home.planComparisonLine).map((part) =>
+										part.kind === "text" ? (
+											part.value
+										) : part.key === "planned" ? (
+											<span class="tnum" title={expensesComparison.plannedExact}>
+												<span aria-hidden="true">{expensesComparison.plannedShort}</span>
+												<span class="sr-only">{expensesComparison.plannedExact}</span>
+											</span>
+										) : part.key === "plannedPlanYear" ? (
+											expensesComparison.plannedPlanYear
+										) : part.key === "diff" ? (
+											<span class="tnum" title={expensesComparison.diffExact}>
+												<span aria-hidden="true">{expensesComparison.diffShort}</span>
+												<span class="sr-only">{expensesComparison.diffExact}</span>
+											</span>
+										) : null,
+									)}
+								</span>
+							)}
 						</dd>
 					) : (
 						<dd class="vs-missing">{t.lensView.notReported}</dd>
@@ -290,23 +411,51 @@ const onwardCards = [
 				</div>
 
 				<div class="vs-row arbo-surface">
-					<dt>{fill(t.home.plannedResult, { planYear })}</dt>
-					{planResult !== null && resultSentence !== null ? (
+					<dt>{fill(homeCopy.resultLabel, { year: fiscalYear })}</dt>
+					{activeResult !== null && resultSentence !== null ? (
 						<dd class="vs-result">
-							<span class="vs-amt" title={formatSignedChangeExact(planResult, locale)}>
-								<span aria-hidden="true">{formatSignedChange(planResult, locale)}</span>
-								<span class="sr-only">{formatSignedChangeExact(planResult, locale)}</span>
+							<span class="vs-amt" title={formatSignedChangeExact(activeResult, locale)}>
+								<span aria-hidden="true">{formatSignedChange(activeResult, locale)}</span>
+								<span class="sr-only">{formatSignedChangeExact(activeResult, locale)}</span>
 							</span>
 							<span class="vs-exact mono" aria-hidden="true">
-								{formatSignedChangeExact(planResult, locale)}
+								{formatSignedChangeExact(activeResult, locale)}
 							</span>
 							<span class="vs-desc">{resultSentence}</span>
+							{resultComparison && (
+								<span class="vs-plan-cmp" data-plan-comparison="result">
+									{tokenize(t.home.planComparisonLine).map((part) =>
+										part.kind === "text" ? (
+											part.value
+										) : part.key === "planned" ? (
+											<span class="tnum" title={resultComparison.plannedExact}>
+												<span aria-hidden="true">{resultComparison.plannedShort}</span>
+												<span class="sr-only">{resultComparison.plannedExact}</span>
+											</span>
+										) : part.key === "plannedPlanYear" ? (
+											resultComparison.plannedPlanYear
+										) : part.key === "diff" ? (
+											<span class="tnum" title={resultComparison.diffExact}>
+												<span aria-hidden="true">{resultComparison.diffShort}</span>
+												<span class="sr-only">{resultComparison.diffExact}</span>
+											</span>
+										) : null,
+									)}
+								</span>
+							)}
 						</dd>
 					) : (
 						<dd class="vs-missing">{t.lensView.notReported}</dd>
 					)}
 				</div>
 			</dl>
+			{plannedViewHref && (
+				<p class="vs-plan-link-row" data-plan-comparison-link>
+					<a class="vs-plan-link" href={plannedViewHref}>
+						{fill(t.home.planComparisonLink, { year: fiscalYear })}
+					</a>
+				</p>
+			)}
 			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
 		</div>
 	</section>
@@ -330,6 +479,8 @@ const onwardCards = [
 				documentTitle={activePlan.document.title}
 				documentTitleLang={dataLang}
 				pagesText={fill(t.source.pagesTotal, { pages: activePlan.document.pages })}
+				columnText={sourceColumnText}
+				actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
 				officialUrl={activePlan.document.official_url}
 				linkLabel={fill(t.source.linkLabel, { host: urlHost(activePlan.document.official_url) })}
 				leavingNotice={t.source.leavingNotice}
@@ -464,6 +615,32 @@ const onwardCards = [
 	grid-column: 1 / -1;
 	font-size: 0.82rem;
 	color: var(--muted);
+}
+
+.vs-plan-cmp {
+	grid-column: 1 / -1;
+	font-size: 0.88rem;
+	color: var(--muted);
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.vs-plan-link-row {
+	margin: 0;
+}
+
+.vs-plan-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.vs-plan-link:hover {
+	color: var(--blue-hover);
 }
 
 .vs-result {

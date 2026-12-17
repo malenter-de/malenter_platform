@@ -61,6 +61,19 @@ export interface ExplainBridgeRow {
 	isTotal: boolean;
 }
 
+export interface ExplainChange {
+	heading: string;
+	available: boolean;
+	unavailableNote: string | null;
+	summarySegments: InlineSegment[];
+	kindsLead: string;
+	kindMovers: ExplainKindMover[];
+	childrenLead: string;
+	childMovers: ExplainChildMover[];
+	shiftsLead: string;
+	childShifts: ExplainChildShift[];
+}
+
 export interface ExplainProps {
 	headingId: string;
 	heading: string;
@@ -76,18 +89,7 @@ export interface ExplainProps {
 		summarySegments: InlineSegment[];
 		items: ExplainCoverageItem[];
 	};
-	change: {
-		heading: string;
-		available: boolean;
-		unavailableNote: string | null;
-		summarySegments: InlineSegment[];
-		kindsLead: string;
-		kindMovers: ExplainKindMover[];
-		childrenLead: string;
-		childMovers: ExplainChildMover[];
-		shiftsLead: string;
-		childShifts: ExplainChildShift[];
-	};
+	change: ExplainChange | null;
 	bridge: {
 		heading: string;
 		regionLabel: string;
@@ -190,74 +192,82 @@ const {
 			{/if}
 		</div>
 
-		<div class="explain-part arbo-surface" data-explain-part="change">
-			<h3 class="explain-part-heading">{change.heading}</h3>
-			{#if !change.available && change.unavailableNote}
-				<p class="explain-sentence" data-explain-change-unavailable>{change.unavailableNote}</p>
-			{:else}
-				<p class="explain-sentence" data-explain-change-summary>{@render inlineSegments(change.summarySegments)}</p>
+		{#if change}
+			<div class="explain-part arbo-surface" data-explain-part="change">
+				<h3 class="explain-part-heading">{change.heading}</h3>
+				{#if !change.available && change.unavailableNote}
+					<p class="explain-sentence" data-explain-change-unavailable>{change.unavailableNote}</p>
+				{:else}
+					<p class="explain-sentence" data-explain-change-summary>{@render inlineSegments(change.summarySegments)}</p>
 
-				{#if change.kindMovers.length > 0}
-					<div class="explain-subblock">
-						<p class="explain-subhead">{change.kindsLead}</p>
-						<ul class="explain-list" data-explain-kind-movers>
-							{#each change.kindMovers as item, idx (idx)}
-								<li class="explain-row" class:is-other={item.isOther} data-kind-mover={item.isOther ? "other" : "kind"}>
-									<span class="explain-row-label">
-										<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
-										{#if item.printedLabel}
-											{" "}
-											<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
-										{/if}
-									</span>
-									<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
+					{#if change.kindMovers.length > 0}
+						<div class="explain-subblock">
+							<p class="explain-subhead">{change.kindsLead}</p>
+							<ul class="explain-list" data-explain-kind-movers>
+								{#each change.kindMovers as item, idx (idx)}
+									<li
+										class="explain-row"
+										class:is-other={item.isOther}
+										data-kind-mover={item.isOther ? "other" : "kind"}
+									>
+										<span class="explain-row-label">
+											<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
+											{#if item.printedLabel}
+												{" "}
+												<span class="kind-printed"
+													>(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span
+												>
+											{/if}
+										</span>
+										<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
 
-				{#if change.childMovers.length > 0}
-					<div class="explain-subblock">
-						<p class="explain-subhead">{change.childrenLead}</p>
-						<ul class="explain-list" data-explain-child-movers>
-							{#each change.childMovers as child, idx (idx)}
-								<li class="explain-row">
-									<span class="explain-row-label">
-										{#if child.href}
-											<a class="explain-link" href={child.href} lang={child.labelLang}>{child.label}</a>
-										{:else}
-											<span class="kind-name" lang={child.labelLang}>{child.label}</span>
-										{/if}
-									</span>
-									<span class="explain-row-val tnum">{@render amountSpan(child.amount)}</span>
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
+					{#if change.childMovers.length > 0}
+						<div class="explain-subblock">
+							<p class="explain-subhead">{change.childrenLead}</p>
+							<ul class="explain-list" data-explain-child-movers>
+								{#each change.childMovers as child, idx (idx)}
+									<li class="explain-row">
+										<span class="explain-row-label">
+											{#if child.href}
+												<a class="explain-link" href={child.href} lang={child.labelLang}>{child.label}</a>
+											{:else}
+												<span class="kind-name" lang={child.labelLang}>{child.label}</span>
+											{/if}
+										</span>
+										<span class="explain-row-val tnum">{@render amountSpan(child.amount)}</span>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
 
-				{#if change.childShifts.length > 0}
-					<div class="explain-subblock">
-						<p class="explain-subhead">{change.shiftsLead}</p>
-						<ul class="explain-list" data-explain-child-shifts>
-							{#each change.childShifts as shift, idx (idx)}
-								<li class="explain-row explain-shift-row">
-									<span class="explain-row-label">
-										{#if shift.href}
-											<a class="explain-link" href={shift.href} lang={shift.labelLang}>{shift.label}</a>
-										{:else}
-											<span class="kind-name" lang={shift.labelLang}>{shift.label}</span>
-										{/if}
-									</span>
-									<span class="explain-shift-detail">{@render inlineSegments(shift.detailSegments)}</span>
-								</li>
-							{/each}
-						</ul>
-					</div>
+					{#if change.childShifts.length > 0}
+						<div class="explain-subblock">
+							<p class="explain-subhead">{change.shiftsLead}</p>
+							<ul class="explain-list" data-explain-child-shifts>
+								{#each change.childShifts as shift, idx (idx)}
+									<li class="explain-row explain-shift-row">
+										<span class="explain-row-label">
+											{#if shift.href}
+												<a class="explain-link" href={shift.href} lang={shift.labelLang}>{shift.label}</a>
+											{:else}
+												<span class="kind-name" lang={shift.labelLang}>{shift.label}</span>
+											{/if}
+										</span>
+										<span class="explain-shift-detail">{@render inlineSegments(shift.detailSegments)}</span>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
 				{/if}
-			{/if}
-		</div>
+			</div>
+		{/if}
 
 		<div class="explain-part arbo-surface" data-explain-part="bridge">
 			<h3 class="explain-part-heading">{bridge.heading}</h3>

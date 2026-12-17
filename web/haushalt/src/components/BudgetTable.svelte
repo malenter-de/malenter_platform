@@ -8,7 +8,7 @@
 export interface TableColumnHeader {
 	roleLabel: string;
 	yearLabel: string | null;
-	isPlan: boolean;
+	isActive: boolean;
 }
 
 export interface TableRowData {
@@ -92,7 +92,12 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 					{/if}
 					<th scope="col" class="col-label">{labelHeader}</th>
 					{#each columns as col, idx (idx)}
-						<th scope="col" class="col-amount" class:is-plan={col.isPlan}>
+						<th
+							scope="col"
+							class="col-amount"
+							class:is-active={col.isActive}
+							data-active-col={col.isActive ? "true" : undefined}
+						>
 							{#if col.yearLabel}
 								<span class="th-year">{col.yearLabel}</span>
 							{/if}
@@ -117,7 +122,12 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 							<span lang={row.labelLang}>{row.label}</span>
 						</th>
 						{#each row.amounts as amount, colIdx (colIdx)}
-							<td class="cell-amount" class:is-plan={columns[colIdx]?.isPlan} class:is-zero={amount === "0"}>
+							<td
+								class="cell-amount"
+								class:is-active={columns[colIdx]?.isActive}
+								data-active-col={columns[colIdx]?.isActive ? "true" : undefined}
+								class:is-zero={amount === "0"}
+							>
 								{amount ?? ""}
 							</td>
 						{/each}
@@ -281,15 +291,15 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 	hyphens: auto;
 }
 
-.budget-table .is-plan {
+.budget-table .is-active {
 	background: var(--surface-2);
 }
 
-thead th.is-plan .th-role {
+thead th.is-active .th-role {
 	color: var(--ink);
 }
 
-tbody td.is-plan {
+tbody td.is-active {
 	font-weight: 600;
 }
 

@@ -15,6 +15,7 @@ export interface UnitColumnBar {
 	incomeShort: string | null;
 	expenses: number | null;
 	expensesShort: string | null;
+	isActive?: boolean;
 }
 
 interface Props {
@@ -141,6 +142,8 @@ const layout = $derived.by(() => {
 
 		return {
 			col,
+			groupX: Math.round((gx - 4) * 10) / 10,
+			groupW: Math.round((gw + 8) * 10) / 10,
 			centerX: Math.round((gx + gw / 2) * 10) / 10,
 			incomeBar,
 			expensesBar,
@@ -204,7 +207,14 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 			/>
 
 			{#each layout.groups as grp, idx (idx)}
-				<g data-chart-col={grp.col.fiscalYear}>
+				<g
+					data-chart-col={grp.col.fiscalYear}
+					data-chart-role={grp.col.role}
+					data-chart-active={grp.col.isActive ? "true" : undefined}
+				>
+					{#if grp.col.isActive}
+						<rect class="col-active-bg" x={grp.groupX} y={8} width={grp.groupW} height={layout.height - 18} rx="6" />
+					{/if}
 					{#if grp.incomeBar}
 						{#if grp.col.role === "actual"}
 							<rect
@@ -305,14 +315,20 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 
 					<text
 						class="col-year tnum"
-						class:is-plan={grp.col.role === "plan"}
+						class:is-active={grp.col.isActive}
 						x={grp.centerX}
 						y={layout.height - 46}
 						text-anchor="middle"
 					>
 						{grp.col.fiscalYear}
 					</text>
-					<text class="col-role" x={grp.centerX} y={layout.height - 26} text-anchor="middle">
+					<text
+						class="col-role"
+						class:is-active={grp.col.isActive}
+						x={grp.centerX}
+						y={layout.height - 26}
+						text-anchor="middle"
+					>
 						{grp.col.roleLabel}
 					</text>
 				</g>
@@ -482,6 +498,12 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	font-family: var(--body);
 }
 
+.col-active-bg {
+	fill: var(--surface-2);
+	stroke: var(--arbo-border);
+	stroke-width: 1;
+}
+
 .col-year {
 	fill: var(--ink);
 	font-size: 13px;
@@ -489,7 +511,7 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	font-family: var(--body);
 }
 
-.col-year.is-plan {
+.col-year.is-active {
 	font-weight: 700;
 }
 
@@ -497,5 +519,10 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	fill: var(--muted);
 	font-size: 12px;
 	font-family: var(--body);
+}
+
+.col-role.is-active {
+	fill: var(--ink);
+	font-weight: 600;
 }
 </style>

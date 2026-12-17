@@ -1,18 +1,19 @@
 ---
-// Shared data page view rendered for every supported locale (requirement 4).
-// Shows release metadata, every official source document from listDocuments with
-// released/held-back table counts and official links (requirement 9), links to
-// the released dataset files deployed beside the portal, and the six frozen API addresses.
+// Shared data page view rendered for every supported locale.
+// Shows release metadata, the table of fiscal years (year, best figure, source
+// plan), every official source document from listDocuments with released and
+// held-back table counts and official links, links to the released dataset
+// files deployed beside the portal, and the six frozen API addresses.
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { datasetFileNames, datasetFileRoute, routes, urlHost } from "../i18n/routes.ts";
+import { datasetFileNames, datasetFileRoute, routes, urlHost, yearRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes } from "../lib/view-helpers.ts";
+import { buildTermNotes, collectRoleGlossaryIds } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -23,9 +24,13 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const docList = await listDocuments(selected.area.ars);
+const [budget, docList] = await Promise.all([getBudget(selected.area.ars), listDocuments(selected.area.ars)]);
 const releaseDate = formatDate(docList.release.released_at, locale);
-const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
+const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
+const dataTermNotes = buildTermNotes(
+	["haushaltsplan", ...collectRoleGlossaryIds(fiscalYears.map((fy) => fy.best.role))],
+	locale,
+);
 ---
 
 <Layout
@@ -56,6 +61,44 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 			</div>
 		</dl>
 	</section>
+
+	{fiscalYears.length > 0 && (
+		<section class="data-section" aria-labelledby="years-heading">
+			<h2 id="years-heading" class="display-md">
+				{t.pages.data.yearsHeading}
+			</h2>
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.yearsRegionLabel}>
+				<table class="years-table tnum" data-fiscal-years-table>
+					<caption>{t.pages.data.yearsCaption}</caption>
+					<thead>
+						<tr>
+							<th scope="col">{t.pages.data.yearsColYear}</th>
+							<th scope="col">{t.pages.data.yearsColBest}</th>
+							<th scope="col">{t.pages.data.yearsColPlan}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{fiscalYears.map((fy) => (
+							<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
+								<th scope="row">
+									{fy.status === "actual" || fy.status === "plan" ? (
+										<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
+											{fy.fiscal_year}
+										</a>
+									) : (
+										<span>{fy.fiscal_year}</span>
+									)}
+								</th>
+								<td>{t.roles[fy.best.role]}</td>
+								<td>{fill(t.pages.data.yearsSourcePlan, { planYear: fy.best.plan_year })}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+		</section>
+	)}
 
 	<section id="documents" class="data-section" aria-labelledby="documents-heading">
 		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
@@ -167,6 +210,59 @@ const dataTermNotes = buildTermNotes(["haushaltsplan"], locale);
 	margin: 0.15rem 0 0;
 	font-weight: 600;
 	color: var(--ink);
+}
+
+.years-table-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.years-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.92rem;
+}
+
+.years-table caption {
+	text-align: left;
+	padding: 0.85rem 1rem 0.65rem;
+	font-size: 0.88rem;
+	color: var(--muted);
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.years-table th,
+.years-table td {
+	padding: 0.6rem 1rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
+}
+
+.years-table thead th {
+	border-top: 0;
+	font-size: 0.84rem;
+	font-weight: 620;
+	color: var(--muted);
+	background: var(--surface-2);
+}
+
+.years-table tbody th {
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.year-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.year-link:hover {
+	color: var(--blue-hover);
 }
 
 .doc-list {

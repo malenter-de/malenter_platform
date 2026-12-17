@@ -1,8 +1,9 @@
 // Presentation helpers shared by Astro views and CSV endpoints: prepare props
-// for LevelExplorer, format page ranges, build column headers, and resolve the
-// newest plan year. Pure transformation only; touches no filesystem or network.
+// for LevelExplorer, format page ranges, build column headers and breadcrumb
+// trails. Pure transformation only; touches no filesystem or network.
 
 import type { ExplorerRow, ExplorerSegment, OuterRingProps, PeriodColumn } from "../components/LevelExplorer.svelte";
+import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 
 export interface TrailStep {
@@ -19,14 +20,22 @@ export interface TermNoteItem {
 }
 
 import { type Locale, localeInfo } from "../i18n/locales.ts";
-import { type GlossaryTermId, glossaryAnchor, lensRoute, planRoute, unitRoute } from "../i18n/routes.ts";
-import type { Budget, Column, LensId, Node, NodeRef, PlanSummary, Role, Table } from "./api/index.ts";
 import {
+	type GlossaryTermId,
+	glossaryAnchor,
+	lensRoute,
+	unitRoute,
+	type YearViewMode,
+	yearRoute,
+} from "../i18n/routes.ts";
+import type { Column, LensId, Node, NodeRef, Role, Table } from "./api/index.ts";
+import {
+	type ColumnRef,
 	type CsvHeaders,
 	computeOuterRingContext,
 	computeSparklineGeometry,
-	getPlanFigure,
-	getPlannedExpenses,
+	getColumnExpenses,
+	getColumnFigure,
 	groupLevelChildren,
 	hasChildren,
 	type LensIndex,
@@ -92,22 +101,6 @@ export function buildTermNotes(ids: readonly GlossaryTermId[], locale: Locale): 
 	return items;
 }
 
-/** Return the newest plan from a municipality's Budget response. */
-export function selectNewestPlan(budget: Budget): PlanSummary {
-	if (budget.plans.length === 0) {
-		throw new Error(`No released budget plans found for ARS ${budget.area.ars}.`);
-	}
-	return budget.plans.reduce((latest, candidate) => (candidate.plan_year > latest.plan_year ? candidate : latest));
-}
-
-/** Return the newest plan year from a list of years. */
-export function selectNewestPlanYear(planYears: readonly number[]): number {
-	if (planYears.length === 0) {
-		throw new Error("No released plan years available.");
-	}
-	return Math.max(...planYears);
-}
-
 /** Format a list of PDF page numbers into a concise locale string. */
 export function formatPages(pages: readonly number[], locale: Locale): string {
 	const t = copy[locale];
@@ -146,28 +139,29 @@ export function buildCsvHeaders(table: Table, locale: Locale): CsvHeaders {
 export function buildLensTrail(
 	trailNodes: readonly Node[],
 	locale: Locale,
-	planYear: number,
+	fiscalYear: number,
 	lens: LensId,
+	view: YearViewMode = "default",
 ): TrailStep[] {
 	const t = copy[locale];
 	const dataLang = locale === "de" ? undefined : "de";
 	const steps: TrailStep[] = [
 		{
 			label: t.nav.home,
-			href: planRoute(locale, planYear),
+			href: yearRoute(locale, fiscalYear, view),
 		},
 	];
 	for (const node of trailNodes) {
 		if (node.kind === "root") {
 			steps.push({
-				label: fill(t.lenses[lens].rootTrail, { planYear }),
-				href: lensRoute(locale, planYear, lens),
+				label: fill(t.lenses[lens].rootTrail, { year: fiscalYear }),
+				href: lensRoute(locale, fiscalYear, lens, undefined, view),
 			});
 		} else {
 			steps.push({
 				label: node.label,
 				labelLang: dataLang,
-				href: lensRoute(locale, planYear, lens, node.id),
+				href: lensRoute(locale, fiscalYear, lens, node.id, view),
 			});
 		}
 	}
@@ -179,9 +173,10 @@ export function buildUnitTrail(
 	trailRefs: readonly NodeRef[],
 	index: LensIndex,
 	locale: Locale,
-	planYear: number,
+	fiscalYear: number,
 	lens: LensId,
 	unitSlug: string,
+	view: YearViewMode = "default",
 ): TrailStep[] {
 	const t = copy[locale];
 	const dataLang = locale === "de" ? undefined : "de";
@@ -189,20 +184,20 @@ export function buildUnitTrail(
 		const isLast = idx === trailRefs.length - 1;
 		if (step.kind === "root") {
 			return {
-				label: fill(t.lenses[lens].rootTrail, { planYear }),
-				href: lensRoute(locale, planYear, lens),
+				label: fill(t.lenses[lens].rootTrail, { year: fiscalYear }),
+				href: lensRoute(locale, fiscalYear, lens, undefined, view),
 			};
 		}
 		if (isLast) {
 			return {
 				label: step.label,
 				labelLang: dataLang,
-				href: unitRoute(locale, planYear, unitSlug),
+				href: unitRoute(locale, fiscalYear, unitSlug, view),
 			};
 		}
 		const href = hasChildren(index, step.id)
-			? lensRoute(locale, planYear, lens, step.id)
-			: lensRoute(locale, planYear, lens);
+			? lensRoute(locale, fiscalYear, lens, step.id, view)
+			: lensRoute(locale, fiscalYear, lens, undefined, view);
 		return {
 			label: step.label,
 			labelLang: dataLang,
@@ -230,24 +225,28 @@ export interface PreparedLevelExplorer {
 	sumSummaryDetail: string;
 }
 
-/** Build all pre-formatted props for LevelExplorer from a lens node and its children. */
+/** Build all pre-formatted props for LevelExplorer from a lens node, its children, and the active view column. */
 export function prepareLevelExplorer(
 	index: LensIndex,
 	node: Node,
 	locale: Locale,
-	planYear: number,
+	fiscalYear: number,
 	lens: LensId,
+	col: ColumnRef,
+	view: YearViewMode = "default",
+	isActual = false,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
+	const mode: FigureMode = isActual ? "actual" : "planned";
 	const dataLang = locale === "de" ? undefined : "de";
 	const children = index.childrenByParent.get(node.id) ?? [];
-	const rootExpenses = getPlannedExpenses(index.root);
-	const nodeExpenses = getPlannedExpenses(node);
+	const rootExpenses = getColumnExpenses(index.root, col);
+	const nodeExpenses = getColumnExpenses(node, col);
 	const isRoot = node.kind === "root";
 
 	// Normalize row and segment shares to the sum of listed children so the
 	// printed percentages always add up to 100% and match the ring arcs.
-	const grouped = groupLevelChildren(children, index, locale, planYear, lens, t.explorer.otherSegment);
+	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
 	const otherCount = Math.max(0, grouped.rows.length - MAX_INDIVIDUAL_SEGMENTS);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
@@ -259,10 +258,10 @@ export function prepareLevelExplorer(
 		if (item.colorSlot === "other") {
 			subParts.push(t.explorer.otherRowTag);
 		}
-		// A unit without a result plan has no expenses to show: saying "0 €"
+		// A unit without a figure in this column has no expenses to show: saying "0 €"
 		// would put a number where the document prints none.
-		const planFigure = getPlanFigure(item.node.figures);
-		const reported = planFigure !== undefined && planFigure.expenses !== null;
+		const colFigure = getColumnFigure(item.node.figures, col);
+		const reported = colFigure !== undefined && colFigure.expenses !== null;
 		return {
 			id: item.node.id,
 			label: item.node.label,
@@ -278,7 +277,9 @@ export function prepareLevelExplorer(
 		};
 	});
 
-	// Determine the plan's fiscal-year columns in printed order and the default period (previous_plan -> plan).
+	// Determine the plan's fiscal-year columns in printed order and the default period:
+	// - actual view: from the view's column to the newest column of the same plan;
+	// - planned view: stays as previous_plan -> plan.
 	const firstFigures =
 		node.figures.length > 0 ? node.figures : (grouped.segments.find((s) => s.figures.length > 0)?.figures ?? []);
 	const periodColumns: PeriodColumn[] = firstFigures.map((fig) => ({
@@ -287,10 +288,20 @@ export function prepareLevelExplorer(
 		heading: `${t.columnRolePrefix[fig.role]} ${fig.fiscal_year}`,
 		isActual: fig.role === "actual",
 	}));
-	const planColIdx = periodColumns.findIndex((c) => c.role === "plan");
-	const prevColIdx = periodColumns.findIndex((c) => c.role === "previous_plan");
-	const defaultToIdx = planColIdx >= 0 ? planColIdx : Math.max(0, periodColumns.length - 1);
-	const defaultFromIdx = prevColIdx >= 0 && prevColIdx <= defaultToIdx ? prevColIdx : Math.max(0, defaultToIdx - 1);
+
+	let defaultFromIdx: number;
+	let defaultToIdx: number;
+	if (isActual) {
+		const viewColIdx = periodColumns.findIndex((c) => c.fiscalYear === col.fiscalYear && c.role === col.role);
+		defaultFromIdx = Math.max(viewColIdx, 0);
+		defaultToIdx = Math.max(defaultFromIdx, periodColumns.length - 1);
+	} else {
+		const planColIdx = periodColumns.findIndex((c) => c.role === "plan");
+		const prevColIdx = periodColumns.findIndex((c) => c.role === "previous_plan");
+		defaultToIdx = planColIdx >= 0 ? planColIdx : Math.max(0, periodColumns.length - 1);
+		defaultFromIdx = prevColIdx >= 0 && prevColIdx <= defaultToIdx ? prevColIdx : Math.max(0, defaultToIdx - 1);
+	}
+
 	const defaultPeriodCols = periodColumns.slice(defaultFromIdx, defaultToIdx + 1);
 	const fromCol = periodColumns[defaultFromIdx];
 	const toCol = periodColumns[defaultToIdx];
@@ -298,11 +309,11 @@ export function prepareLevelExplorer(
 	const periodRowsPayload: { key: string; values: (number | null)[] }[] = [];
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
-		const yearValues = periodColumns.map((col) => {
-			const match = seg.figures.find((fig) => fig.fiscal_year === col.fiscalYear && fig.role === col.role);
+		const yearValues = periodColumns.map((pCol) => {
+			const match = seg.figures.find((fig) => fig.fiscal_year === pCol.fiscalYear && fig.role === pCol.role);
 			return {
-				fiscalYear: col.fiscalYear,
-				role: col.role,
+				fiscalYear: pCol.fiscalYear,
+				role: pCol.role,
 				value: match?.expenses ?? null,
 			};
 		});
@@ -322,11 +333,11 @@ export function prepareLevelExplorer(
 
 		const periodSliceValues = allValues.slice(defaultFromIdx, defaultToIdx + 1);
 		const spark = computeSparklineGeometry(periodSliceValues, defaultPeriodCols);
-		const pointDescriptions = defaultPeriodCols.map((col, idx) => {
+		const pointDescriptions = defaultPeriodCols.map((pCol, idx) => {
 			const val = periodSliceValues[idx] ?? null;
 			return val !== null
-				? fill(t.explorer.sparkPoint, { col: col.heading, amount: formatEuroShort(val, locale) })
-				: fill(t.explorer.sparkMissing, { col: col.heading, notReported: t.lensView.notReported });
+				? fill(t.explorer.sparkPoint, { col: pCol.heading, amount: formatEuroShort(val, locale) })
+				: fill(t.explorer.sparkMissing, { col: pCol.heading, notReported: t.lensView.notReported });
 		});
 		const sparkAlt = fill(t.explorer.sparkRowAlt, { points: pointDescriptions.join(", ") });
 
@@ -368,7 +379,7 @@ export function prepareLevelExplorer(
 				})
 			: undefined;
 
-	const outerCtx = computeOuterRingContext(index, node.id);
+	const outerCtx = computeOuterRingContext(index, node.id, col);
 	const outerRing: OuterRingProps | null = outerCtx
 		? {
 				slices: outerCtx.slices,
@@ -383,8 +394,8 @@ export function prepareLevelExplorer(
 		: null;
 
 	const changeCaption = fill(t.explorer.changeCaption, {
-		from: fromCol?.heading ?? String(planYear - 1),
-		to: toCol?.heading ?? String(planYear),
+		from: fromCol?.heading ?? String(fiscalYear - 1),
+		to: toCol?.heading ?? String(fiscalYear),
 	});
 
 	const periodDataJson = JSON.stringify({
@@ -424,7 +435,7 @@ export function prepareLevelExplorer(
 		otherNote,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: isRoot ? fill(t.explorer.ringRootLabel, { planYear }) : node.label,
+		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : node.label,
 		centreLabelLang: isRoot ? undefined : dataLang,
 		periodColumns,
 		defaultFromIdx,

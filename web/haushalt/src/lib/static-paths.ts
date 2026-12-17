@@ -1,31 +1,53 @@
-// Shared Astro getStaticPaths() generators for dynamic lens and unit
-// routes. Reads frozen answers solely through src/lib/api/.
+// Shared Astro getStaticPaths() generators for fiscal-year start, lens and unit
+// routes in both the default (`best`) and explicit `/plan/` views. Reads frozen
+// answers solely through src/lib/api/ and Budget.years.
 
+import type { YearViewMode } from "../i18n/routes.ts";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
-import { getBranchNodes, indexLensTree } from "./budget.ts";
+import { getBranchNodes, getNavigableYears, hasBothYearViews, indexLensTree } from "./budget.ts";
 
-/** Static paths for per-year start pages: /{plan}/ and /en/{plan}/. */
-export async function getPlanPaths() {
+interface ViewEntry {
+	fiscalYear: number;
+	sourcePlanYear: number;
+	view: YearViewMode;
+}
+
+function collectViewEntries(budget: Awaited<ReturnType<typeof getBudget>>, view: YearViewMode): ViewEntry[] {
+	const navigable = getNavigableYears(budget);
+	const entries: ViewEntry[] = [];
+	for (const fy of navigable) {
+		if (view === "plan") {
+			if (!hasBothYearViews(fy) || !fy.planned) continue;
+			entries.push({ fiscalYear: fy.fiscal_year, sourcePlanYear: fy.planned.plan_year, view });
+		} else {
+			entries.push({ fiscalYear: fy.fiscal_year, sourcePlanYear: fy.best.plan_year, view });
+		}
+	}
+	return entries;
+}
+
+/** Static paths for per-year start pages: /{year}/ and /{year}/plan/ (and /en/...). */
+export async function getYearPaths(view: YearViewMode = "default") {
 	const selected = await resolveMunicipality();
 	const budget = await getBudget(selected.area.ars);
-	return budget.plans.map((planSummary) => ({
-		params: { plan: String(planSummary.plan_year) },
-		props: { planYear: planSummary.plan_year },
+	return collectViewEntries(budget, view).map((entry) => ({
+		params: { year: String(entry.fiscalYear) },
+		props: { fiscalYear: entry.fiscalYear, view: entry.view },
 	}));
 }
 
-/** Static paths for lens root pages: /{plan}/aufgabe/ and /{plan}/amt/. */
-export async function getLensRootPaths(lens: LensId) {
+/** Static paths for lens root pages: /{year}/aufgabe/, /{year}/amt/ (and /plan/ variants). */
+export async function getLensRootPaths(lens: LensId, view: YearViewMode = "default") {
 	const selected = await resolveMunicipality();
 	const budget = await getBudget(selected.area.ars);
-	const paths: { params: { plan: string }; props: { planYear: number } }[] = [];
+	const paths: { params: { year: string }; props: { fiscalYear: number; view: YearViewMode } }[] = [];
 
-	for (const planSummary of budget.plans) {
-		const plan = await getPlan(budget.area.ars, planSummary.plan_year);
+	for (const entry of collectViewEntries(budget, view)) {
+		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
 		if (plan.lenses.includes(lens)) {
 			paths.push({
-				params: { plan: String(plan.plan_year) },
-				props: { planYear: plan.plan_year },
+				params: { year: String(entry.fiscalYear) },
+				props: { fiscalYear: entry.fiscalYear, view: entry.view },
 			});
 		}
 	}
@@ -33,21 +55,24 @@ export async function getLensRootPaths(lens: LensId) {
 }
 
 /** Static paths for non-root lens nodes that have children. */
-export async function getLensNodePaths(lens: LensId) {
+export async function getLensNodePaths(lens: LensId, view: YearViewMode = "default") {
 	const selected = await resolveMunicipality();
 	const budget = await getBudget(selected.area.ars);
-	const paths: { params: { plan: string; node: string }; props: { planYear: number; nodeId: string } }[] = [];
+	const paths: {
+		params: { year: string; node: string };
+		props: { fiscalYear: number; nodeId: string; view: YearViewMode };
+	}[] = [];
 
-	for (const planSummary of budget.plans) {
-		const plan = await getPlan(budget.area.ars, planSummary.plan_year);
+	for (const entry of collectViewEntries(budget, view)) {
+		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
 		if (!plan.lenses.includes(lens)) continue;
-		const tree = await getLens(budget.area.ars, plan.plan_year, lens);
+		const tree = await getLens(budget.area.ars, entry.sourcePlanYear, lens);
 		const index = indexLensTree(tree);
 		for (const node of getBranchNodes(index)) {
 			if (node.kind === "root") continue;
 			paths.push({
-				params: { plan: String(plan.plan_year), node: node.id },
-				props: { planYear: plan.plan_year, nodeId: node.id },
+				params: { year: String(entry.fiscalYear), node: node.id },
+				props: { fiscalYear: entry.fiscalYear, nodeId: node.id, view: entry.view },
 			});
 		}
 	}
@@ -68,19 +93,22 @@ async function collectUnitSlugs(ars: string, planYear: number, lenses: readonly 
 	return [...slugs].sort();
 }
 
-/** Static paths for unit detail pages: /{plan}/einheit/{slug}/. */
-export async function getUnitPaths() {
+/** Static paths for unit detail pages: /{year}/einheit/{slug}/ (and /plan/ variants). */
+export async function getUnitPaths(view: YearViewMode = "default") {
 	const selected = await resolveMunicipality();
 	const budget = await getBudget(selected.area.ars);
-	const paths: { params: { plan: string; slug: string }; props: { planYear: number; slug: string } }[] = [];
+	const paths: {
+		params: { year: string; slug: string };
+		props: { fiscalYear: number; slug: string; view: YearViewMode };
+	}[] = [];
 
-	for (const planSummary of budget.plans) {
-		const plan = await getPlan(budget.area.ars, planSummary.plan_year);
-		const slugs = await collectUnitSlugs(budget.area.ars, plan.plan_year, plan.lenses);
+	for (const entry of collectViewEntries(budget, view)) {
+		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
+		const slugs = await collectUnitSlugs(budget.area.ars, entry.sourcePlanYear, plan.lenses);
 		for (const slug of slugs) {
 			paths.push({
-				params: { plan: String(plan.plan_year), slug },
-				props: { planYear: plan.plan_year, slug },
+				params: { year: String(entry.fiscalYear), slug },
+				props: { fiscalYear: entry.fiscalYear, slug, view: entry.view },
 			});
 		}
 	}

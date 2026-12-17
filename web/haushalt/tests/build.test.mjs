@@ -9,6 +9,7 @@ import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
@@ -754,6 +755,7 @@ test("start page with null plan totals builds and renders not-reported instead o
 		assert.ok(planFig, "Expected plan figure in budget totals");
 		planFig.income = null;
 		planFig.result = null;
+		budgetData.years = computeFiscalYears(budgetData.plans);
 		await writeFile(budgetPath, JSON.stringify(budgetData, null, 2), "utf8");
 
 		const res = runAstroBuild(tmpApi, { outDir: tmpOut });

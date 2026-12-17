@@ -724,8 +724,8 @@ test("BudgetTable SSR renders caption, indented items, total sr-only prefix, bla
 			groupsHeader: "Group",
 			labelHeader: "Line",
 			columns: [
-				{ yearLabel: "2024", roleLabel: "Actual", isPlan: false },
-				{ yearLabel: "2026", roleLabel: "Plan", isPlan: true },
+				{ yearLabel: "2024", roleLabel: "Actual", isActive: false },
+				{ yearLabel: "2026", roleLabel: "Plan", isActive: true },
 			],
 			rows: [
 				{
@@ -790,11 +790,55 @@ test("BudgetTable SSR renders caption, indented items, total sr-only prefix, bla
 	assert.match(body, /<span class="sr-only">Total:\s*<\/span>/);
 	assert.match(body, /<span\b[^>]*lang="de">Personalaufwendungen<\/span>/);
 	assert.match(body, /<td[^>]*class="cell-groups[^"]*"[^>]*lang="de"[^>]*>50<\/td>/);
-	// Null cell stays empty.
-	assert.match(body, /<td[^>]*class="cell-amount[^"]*\bis-plan\b[^"]*"[^>]*><\/td>/);
+	// Null cell stays empty and active column carries is-active + data-active-col.
+	assert.match(body, /<td[^>]*class="cell-amount[^"]*\bis-active\b[^"]*"[^>]*data-active-col="true"[^>]*><\/td>/);
 	assert.ok(body.includes("Verified within euro rounding."));
 	assert.match(
 		body,
 		/<a[^>]*href="data:text\/csv;charset=utf-8,Row%2CLabel%0A1%2CTaxes"[^>]*download="2026-produktbudget-11201-result-2\.csv"/,
 	);
+});
+
+test("UnitColumnsChart marks only the active actual column with col-active-bg and data-chart-active", async () => {
+	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
+	const { body } = render(UnitColumnsChart, {
+		props: {
+			idPrefix: "test-active",
+			captionTitle: "Erträge und Aufwendungen im Verlauf",
+			captionNote: "Spalten des Teilergebnisplans",
+			svgTitle: "Erträge und Aufwendungen im Verlauf",
+			svgDesc: "Erträge und Aufwendungen je Spalte.",
+			legendIncome: "Erträge",
+			legendExpenses: "Aufwendungen",
+			legendActual: "tatsächlich",
+			legendPlanned: "geplant",
+			columns: [
+				{
+					fiscalYear: 2024,
+					role: "actual",
+					roleLabel: "Ergebnis",
+					isActive: true,
+					income: 200_000,
+					expenses: 400_000,
+					incomeShort: "200 Tsd. €",
+					expensesShort: "400 Tsd. €",
+				},
+				{
+					fiscalYear: 2026,
+					role: "plan",
+					roleLabel: "Ansatz",
+					isActive: false,
+					income: 250_000,
+					expenses: 450_000,
+					incomeShort: "250 Tsd. €",
+					expensesShort: "450 Tsd. €",
+				},
+			],
+		},
+	});
+
+	assert.match(body, /data-chart-col="2024"[^>]*data-chart-role="actual"[^>]*data-chart-active="true"/);
+	assert.doesNotMatch(body, /data-chart-col="2026"[^>]*data-chart-active="true"/);
+	const bgMatches = [...body.matchAll(/class="col-active-bg\b/g)];
+	assert.equal(bgMatches.length, 1, "exactly one active column background rect");
 });

@@ -4,7 +4,7 @@
 
 import type { DatasetFileName, GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
-import { explainDe, explainMethodDe } from "./explain-de.ts";
+import { explainDe, explainMethodDe, type FigureMode } from "./explain-de.ts";
 
 export interface GlossaryEntry {
 	id: GlossaryTermId;
@@ -24,8 +24,14 @@ export const de = {
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
 		planYears: "Haushaltsjahr",
-		planStatusPlanned: "geplant",
-		headerPlanBadge: "Haushaltsjahr {planYear} · {status}",
+		yearStatusActual: "tatsächlich",
+		yearStatusPlanned: "geplant",
+		yearBarShortActual: "Ist",
+		yearBarShortPlan: "geplant",
+		headerYearBadge: "Jahr {year} · {status}",
+		viewSwitchLabel: "Ansicht",
+		viewActual: "Tatsächlich",
+		viewPlanned: "Geplant",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",
@@ -47,14 +53,23 @@ export const de = {
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
-		planHomeTitle: "Haushalt {planYear}",
+		yearHomeTitle: {
+			actual: "Haushalt {year} (tatsächlich)",
+			planned: "Haushalt {year} (geplant)",
+		} satisfies Record<FigureMode, string>,
 		pageTitle: "{title} – {portalName} {municipality}",
-		homeDescription:
-			"{portalName} {municipality}: geplante Erträge, geplante Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {planYear}.",
-		lensDescription:
-			"{nodeName} im Haushalt {planYear} von {municipality} ({lensName}): geplante Aufwendungen {amount}.",
+		homeDescription: {
+			actual:
+				"{portalName} {municipality}: tatsächliche Erträge, tatsächliche Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {year}.",
+			planned:
+				"{portalName} {municipality}: geplante Erträge, geplante Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {year}.",
+		} satisfies Record<FigureMode, string>,
+		lensDescription: {
+			actual: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): tatsächliche Aufwendungen {amount}.",
+			planned: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): geplante Aufwendungen {amount}.",
+		} satisfies Record<FigureMode, string>,
 		unitDescription:
-			"{unitName} im Haushalt {planYear} von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
+			"{unitName} im Haushalt {year} von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
 		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
 		methodDescription: "Wie die Haushaltszahlen von {municipality} gelesen, geprüft und eingeordnet werden.",
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
@@ -129,22 +144,34 @@ export const de = {
 	lenses: {
 		task: {
 			name: "Nach Aufgabe",
-			rootTrail: "Nach Aufgabe ({planYear})",
+			rootTrail: "Nach Aufgabe ({year})",
 			switchLabel: "Nach Aufgabe",
 			explainer:
 				"Geordnet nach dem Produktrahmen des Landes (Produktbereich, Produktgruppe, Produkt) – vergleichbar über Jahre und Gemeinden.",
-			rootHeading: "Welche Aufgaben kosten {municipality} {planYear} wie viel?",
+			rootHeading: {
+				actual: "Welche Aufgaben kosteten {municipality} {year} wie viel?",
+				planned: "Welche Aufgaben kosten {municipality} {year} wie viel?",
+			} satisfies Record<FigureMode, string>,
 		},
 		department: {
 			name: "Nach Amt",
-			rootTrail: "Nach Amt ({planYear})",
+			rootTrail: "Nach Amt ({year})",
 			switchLabel: "Nach Amt",
 			explainer: "Geordnet nach den eigenen Budgets und Zuständigkeiten, wie der Haushaltsplan sie abdruckt.",
-			rootHeading: "Welche Bereiche verantworten {planYear} wie viel Geld?",
+			rootHeading: {
+				actual: "Welche Bereiche verantworteten {year} wie viel Geld?",
+				planned: "Welche Bereiche verantworten {year} wie viel Geld?",
+			} satisfies Record<FigureMode, string>,
 		},
 	} satisfies Record<
 		LensId,
-		{ name: string; rootTrail: string; switchLabel: string; explainer: string; rootHeading: string }
+		{
+			name: string;
+			rootTrail: string;
+			switchLabel: string;
+			explainer: string;
+			rootHeading: Record<FigureMode, string>;
+		}
 	>,
 	explorer: {
 		switchLegend: "Darstellung wählen",
@@ -154,7 +181,10 @@ export const de = {
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
 		otherRowTag: "in der Grafik unter „Übrige“",
-		ringRootLabel: "Geplante Aufwendungen {planYear}",
+		ringRootLabel: {
+			actual: "Tatsächliche Aufwendungen {year}",
+			planned: "Geplante Aufwendungen {year}",
+		} satisfies Record<FigureMode, string>,
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		periodLegend: "Zeitraum wählen",
 		periodFrom: "Von",
@@ -183,6 +213,15 @@ export const de = {
 		pagesRange: "Seiten {from}–{to}",
 		pagesList: "Seiten {pages}",
 		pagesTotal: "{pages} Seiten",
+		sourceColumn: {
+			actual: "Haushaltsplan {sourcePlanYear}, Spalte Ergebnis {year}",
+			previous_plan: "Haushaltsplan {sourcePlanYear}, Spalte Vorjahresansatz {year}",
+			plan: "Haushaltsplan {sourcePlanYear}, Spalte Ansatz {year}",
+			planning: "Haushaltsplan {sourcePlanYear}, Spalte Finanzplanung {year}",
+			commitment: "Haushaltsplan {sourcePlanYear}, Spalte Verpflichtungsermächtigung",
+		} satisfies Record<Role, string>,
+		actualCaveat:
+			"Dies ist das Ist-Ergebnis, wie es ein späterer Haushaltsplan abdruckt – kein geprüfter Jahresabschluss.",
 		linkLabel: "Originaldokument beim Herausgeber öffnen ({host})",
 		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
 		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
@@ -191,23 +230,10 @@ export const de = {
 		apiLabel: "Antwort der Schnittstelle:",
 	},
 	home: {
-		eyebrow: "Haushaltsplan {planYear} · Ergebnisplan · geplant",
-		heading: "Wofür gibt {municipality} {planYear} Geld aus?",
-		lead: "Im Haushaltsjahr {planYear} plant {municipality} laufende Ausgaben (geplante Aufwendungen) von {amount}.",
-		planExplainer:
-			"Haushaltsplan: Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
-		areasHeading: "Geplante Aufwendungen nach Aufgabenbereich ({planYear})",
 		areasExplainer:
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
-		overviewHeading: "Reichen die geplanten Erträge für die geplanten Aufwendungen?",
-		overviewExplainer:
-			"Im Ergebnisplan stehen die geplanten Erträge (was der Gemeinde zusteht) den geplanten Aufwendungen (was der laufende Betrieb verbraucht) gegenüber.",
-		plannedIncome: "Geplante Erträge ({planYear}, geplant)",
-		plannedExpenses: "Geplante Aufwendungen ({planYear}, geplant)",
-		plannedResult: "Geplantes Ergebnis ({planYear}, geplant)",
-		resultSurplus: "geplanter Überschuss, Zinsen und interne Verrechnungen eingerechnet.",
-		resultDeficit: "geplanter Fehlbetrag, Zinsen und interne Verrechnungen eingerechnet.",
-		resultBalanced: "geplant ausgeglichen: Erträge und Aufwendungen sind gleich hoch.",
+		planComparisonLine: "Geplant waren {planned} im Haushaltsplan {plannedPlanYear} ({diff}).",
+		planComparisonLink: "Zur geplanten Ansicht für {year} wechseln",
 		onwardHeading: "Wie geht es weiter?",
 		onwardTaskTitle: "Nach Aufgabe erkunden",
 		onwardTaskDesc: "Vom Produktbereich über die Produktgruppe bis zur einzelnen Zeile im Teilplan.",
@@ -219,45 +245,118 @@ export const de = {
 		onwardMethodDesc: "Wie die Zahlen aus dem PDF gelesen, nachgerechnet und freigegeben werden.",
 		onwardGlossaryTitle: "Glossar",
 		onwardGlossaryDesc: "Alle Haushaltsbegriffe in je einem verständlichen Satz.",
+		modes: {
+			planned: {
+				eyebrow: "Jahr {year} · Ergebnisplan · geplant",
+				heading: "Wofür gibt {municipality} {year} Geld aus?",
+				lead: "Im Haushaltsjahr {year} plant {municipality} laufende Ausgaben (geplante Aufwendungen) von {amount}.",
+				heroTermId: "haushaltsplan" as GlossaryTermId,
+				heroTermExplainer:
+					"Haushaltsplan: Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
+				areasHeading: "Geplante Aufwendungen nach Aufgabenbereich ({year})",
+				overviewHeading: "Reichen die geplanten Erträge für die geplanten Aufwendungen?",
+				overviewExplainer:
+					"Im Ergebnisplan stehen die geplanten Erträge (was der Gemeinde zusteht) den geplanten Aufwendungen (was der laufende Betrieb verbraucht) gegenüber.",
+				incomeLabel: "Erträge {year}, geplant",
+				expensesLabel: "Aufwendungen {year}, geplant",
+				resultLabel: "Ergebnis {year}, geplant",
+				resultSurplus: "geplanter Überschuss, Zinsen und interne Verrechnungen eingerechnet.",
+				resultDeficit: "geplanter Fehlbetrag, Zinsen und interne Verrechnungen eingerechnet.",
+				resultBalanced: "geplant ausgeglichen: Erträge und Aufwendungen sind gleich hoch.",
+			},
+			actual: {
+				eyebrow: "Jahr {year} · Ergebnisplan · tatsächlich",
+				heading: "Wofür hat {municipality} {year} Geld ausgegeben?",
+				lead: "Im Haushaltsjahr {year} hatte {municipality} laufende Ausgaben (tatsächliche Aufwendungen) von {amount}.",
+				heroTermId: "ist-ergebnis" as GlossaryTermId,
+				heroTermExplainer: "Ist-Ergebnis: Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
+				areasHeading: "Tatsächliche Aufwendungen nach Aufgabenbereich ({year})",
+				overviewHeading: "Reichten die tatsächlichen Erträge für die tatsächlichen Aufwendungen?",
+				overviewExplainer:
+					"Im Ergebnisplan stehen die tatsächlichen Erträge (was der Gemeinde zustand) den tatsächlichen Aufwendungen (was der laufende Betrieb verbrauchte) gegenüber.",
+				incomeLabel: "Erträge {year}, tatsächlich",
+				expensesLabel: "Aufwendungen {year}, tatsächlich",
+				resultLabel: "Ergebnis {year}, tatsächlich",
+				resultSurplus: "tatsächlicher Überschuss, Zinsen und interne Verrechnungen eingerechnet.",
+				resultDeficit: "tatsächlicher Fehlbetrag, Zinsen und interne Verrechnungen eingerechnet.",
+				resultBalanced: "tatsächlich ausgeglichen: Erträge und Aufwendungen waren gleich hoch.",
+			},
+		} satisfies Record<
+			FigureMode,
+			{
+				eyebrow: string;
+				heading: string;
+				lead: string;
+				heroTermId: GlossaryTermId;
+				heroTermExplainer: string;
+				areasHeading: string;
+				overviewHeading: string;
+				overviewExplainer: string;
+				incomeLabel: string;
+				expensesLabel: string;
+				resultLabel: string;
+				resultSurplus: string;
+				resultDeficit: string;
+				resultBalanced: string;
+			}
+		>,
 	},
 	lensView: {
 		lensControlLabel: "Sicht wechseln",
-		nodeHeading: "Wohin fließt {planYear} das Geld für „{nodeName}“?",
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
-		incomeLabel: "Erträge {planYear}, geplant",
-		expensesLabel: "Aufwendungen {planYear}, geplant",
-		resultLabel: "Ergebnis {planYear}, geplant",
 		notReported: "nicht ausgewiesen",
-		shareRootSentence:
-			"Diese Ebene zeigt den gesamten freigegebenen Ergebnisplan {planYear} (100,0 % der geplanten Aufwendungen).",
-		shareTopSentence: "{nodeName} macht {shareOfWhole} der geplanten Aufwendungen im Haushalt {planYear} aus.",
-		shareNestedSentence:
-			"{nodeName} macht {shareOfParent} der geplanten Aufwendungen von {parentName} und {shareOfWhole} des gesamten Haushalts {planYear} aus.",
 		unitDetailLink: "Zum Teilplan dieser Einheit ({unitName})",
-		childrenHeading: "Aufschlüsselung dieser Ebene ({planYear}, geplant)",
+		modes: {
+			planned: {
+				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",
+				incomeLabel: "Erträge {year}, geplant",
+				expensesLabel: "Aufwendungen {year}, geplant",
+				resultLabel: "Ergebnis {year}, geplant",
+				shareRootSentence:
+					"Diese Ebene zeigt den gesamten freigegebenen Ergebnisplan {year} (100,0 % der geplanten Aufwendungen).",
+				shareTopSentence: "{nodeName} macht {shareOfWhole} der geplanten Aufwendungen im Haushalt {year} aus.",
+				shareNestedSentence:
+					"{nodeName} macht {shareOfParent} der geplanten Aufwendungen von {parentName} und {shareOfWhole} des gesamten Haushalts {year} aus.",
+				childrenHeading: "Aufschlüsselung dieser Ebene ({year}, geplant)",
+			},
+			actual: {
+				nodeHeading: "Wohin floss {year} das Geld für „{nodeName}“?",
+				incomeLabel: "Erträge {year}, tatsächlich",
+				expensesLabel: "Aufwendungen {year}, tatsächlich",
+				resultLabel: "Ergebnis {year}, tatsächlich",
+				shareRootSentence:
+					"Diese Ebene zeigt das gesamte freigegebene Ist-Ergebnis {year} (100,0 % der tatsächlichen Aufwendungen).",
+				shareTopSentence: "{nodeName} machte {shareOfWhole} der tatsächlichen Aufwendungen im Haushalt {year} aus.",
+				shareNestedSentence:
+					"{nodeName} machte {shareOfParent} der tatsächlichen Aufwendungen von {parentName} und {shareOfWhole} des gesamten Haushalts {year} aus.",
+				childrenHeading: "Aufschlüsselung dieser Ebene ({year}, tatsächlich)",
+			},
+		} satisfies Record<
+			FigureMode,
+			{
+				nodeHeading: string;
+				incomeLabel: string;
+				expensesLabel: string;
+				resultLabel: string;
+				shareRootSentence: string;
+				shareTopSentence: string;
+				shareNestedSentence: string;
+				childrenHeading: string;
+			}
+		>,
 	},
 	unitView: {
-		heading: "Wie viel plant {municipality} {planYear} für „{unitName}“?",
 		eyebrowKey: "Schlüssel {key}",
 		eyebrowCode: "Produktrahmen {code}",
 		trailsHeading: "Einordnung im Haushalt",
 		trailTaskPrefix: "Nach Aufgabe:",
 		trailDepartmentPrefix: "Nach Amt:",
-		incomeLabel: "Erträge {planYear}, geplant",
-		expensesLabel: "Aufwendungen {planYear}, geplant",
-		resultLabel: "Ergebnis {planYear}, geplant",
 		noResultPlanNote: "Für diese Einheit liegt im freigegebenen Datensatz kein Teilergebnisplan vor.",
-		shareNestedSentence:
-			"{unitName} macht {shareOfParent} von {parentName} und {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {planYear} aus.",
-		shareTopSentence:
-			"{unitName} macht {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {planYear} aus.",
 		chartSectionHeading: "Erträge und Aufwendungen im Zeitverlauf der Spalten",
 		chartCaptionHeading: "Erträge und Aufwendungen nach Spalte",
 		chartCaptionLegend:
 			"Je Spalte stehen Erträge links und Aufwendungen rechts. Tatsächliche Ergebnisse sind voll gefüllt, geplante Ansätze umrandet oder schraffiert, Finanzplanungsjahre gestrichelt.",
-		chartAltSentence:
-			"Säulendiagramm der Erträge und Aufwendungen von {unitName} über die Spalten {years}; im Planjahr {planYear} sind {income} Erträge und {expenses} Aufwendungen geplant.",
 		chartIncomeLegend: "Erträge",
 		chartExpensesLegend: "Aufwendungen",
 		chartActualLegend: "Ist-Ergebnis (volle Säule)",
@@ -282,6 +381,43 @@ export const de = {
 			rounding:
 				"Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet; geringfügige Abweichungen liegen im Rahmen der Rundung von Cent auf ganze Euro.",
 		} satisfies Record<Check, string>,
+		modes: {
+			planned: {
+				heading: "Wie viel plant {municipality} {year} für „{unitName}“?",
+				incomeLabel: "Erträge {year}, geplant",
+				expensesLabel: "Aufwendungen {year}, geplant",
+				resultLabel: "Ergebnis {year}, geplant",
+				shareNestedSentence:
+					"{unitName} macht {shareOfParent} von {parentName} und {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {year} aus.",
+				shareTopSentence:
+					"{unitName} macht {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {year} aus.",
+				chartAltSentence:
+					"Säulendiagramm der Erträge und Aufwendungen von {unitName} über die Spalten {years}; für {year} sind {income} Erträge und {expenses} Aufwendungen geplant.",
+			},
+			actual: {
+				heading: "Wie viel hat {municipality} {year} für „{unitName}“ ausgegeben?",
+				incomeLabel: "Erträge {year}, tatsächlich",
+				expensesLabel: "Aufwendungen {year}, tatsächlich",
+				resultLabel: "Ergebnis {year}, tatsächlich",
+				shareNestedSentence:
+					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der tatsächlichen Aufwendungen des gesamten Haushalts {year} aus.",
+				shareTopSentence:
+					"{unitName} machte {shareOfWhole} der tatsächlichen Aufwendungen des gesamten Haushalts {year} aus.",
+				chartAltSentence:
+					"Säulendiagramm der Erträge und Aufwendungen von {unitName} über die Spalten {years}; für {year} fielen {income} Erträge und {expenses} Aufwendungen an.",
+			},
+		} satisfies Record<
+			FigureMode,
+			{
+				heading: string;
+				incomeLabel: string;
+				expensesLabel: string;
+				resultLabel: string;
+				shareNestedSentence: string;
+				shareTopSentence: string;
+				chartAltSentence: string;
+			}
+		>,
 	},
 	pages: {
 		data: {
@@ -291,6 +427,14 @@ export const de = {
 			releaseLabel: "Release",
 			releaseDate: "Veröffentlicht am",
 			releaseLicence: "Datenlizenz",
+			yearsHeading: "Haushaltsjahre im Überblick",
+			yearsCaption:
+				"Für jedes Haushaltsjahr nennt diese Tabelle den besten verfügbaren Wert und den Haushaltsplan, aus dem er gelesen wird.",
+			yearsRegionLabel: "Tabelle der Haushaltsjahre",
+			yearsColYear: "Haushaltsjahr",
+			yearsColBest: "Bester Wert",
+			yearsColPlan: "Gelesen aus",
+			yearsSourcePlan: "Haushaltsplan {planYear}",
 			documentsHeading: "Eingelesene Originaldokumente",
 			docPlanYear: "Haushaltsjahr",
 			docPages: "Umfang",
@@ -323,7 +467,8 @@ export const de = {
 				},
 				{
 					path: "/v1/budget/{ars}",
-					description: "Liefert alle freigegebenen Haushaltspläne einer Gemeinde samt Dokumenten und Gesamtsummen.",
+					description:
+						"Liefert alle freigegebenen Haushaltspläne einer Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
 				},
 				{
 					path: "/v1/budget/{ars}/documents",
@@ -350,6 +495,10 @@ export const de = {
 			heading: "Methode",
 			lead: "Wie aus einem veröffentlichten Haushaltsplan-PDF geprüfte, nachvollziehbare Zahlen auf diesem Portal entstehen.",
 			sections: [
+				{
+					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
+					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis, sobald ein späterer Haushaltsplan es abdruckt, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst, was tatsächlich ausgegeben wurde; was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis über den Umschalter in der Kopfzeile erreichbar. Ein Ist-Ergebnis stammt dabei aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ersetzt keinen geprüften Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite zeigt stets das neueste Jahr mit beschlossenem Plan oder Ist-Ergebnis.",
+				},
 				{
 					heading: "Automatisch aus dem offiziellen PDF gelesen",
 					body: "Ein Programm liest die Tabellenzeilen und Beträge direkt aus dem offiziellen PDF des Haushaltsplans. Jede Zeile behält dabei ihre Seitenzahl aus dem Dokument, damit Leserinnen und Leser jeden Wert im Original überprüfen können.",

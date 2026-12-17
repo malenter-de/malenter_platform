@@ -1,0 +1,16 @@
+---
+// "/en/{year}/plan/department/{node}/": non-root branch node under the department lens in English (planned view).
+import { getLensNodePaths } from "../../../../../lib/static-paths.ts";
+import LensNode from "../../../../../views/LensNode.astro";
+
+export const getStaticPaths = () => getLensNodePaths("department", "plan");
+
+interface Props {
+	fiscalYear: number;
+	nodeId: string;
+}
+
+const { fiscalYear, nodeId } = Astro.props;
+---
+
+<LensNode locale="en" fiscalYear={fiscalYear} lens="department" nodeId={nodeId} view="plan" />

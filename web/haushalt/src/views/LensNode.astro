@@ -1,7 +1,7 @@
 ---
-// Shared view for every node that has children under either lens (requirement 2):
-// /{plan}/aufgabe/, /{plan}/aufgabe/{node}/, /{plan}/amt/, /{plan}/amt/{node}/
-// and their English counterparts under /en/.
+// Shared view for every node that has children under either lens, in both the
+// default (`best`) and explicit `/plan/` views:
+// /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
 import Explain from "../components/Explain.svelte";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -10,12 +10,28 @@ import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
+import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, glossaryAnchor, lensAlternates, routes, unitRoute, urlHost } from "../i18n/routes.ts";
+import {
+	type GlossaryTermId,
+	glossaryAnchor,
+	lensAlternates,
+	routes,
+	unitRoute,
+	urlHost,
+	type YearViewMode,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
-import { getPlannedExpenses, getPlanFigure, getTrail, indexLensTree, resolveLensSwitchHref } from "../lib/budget.ts";
+import {
+	getColumnExpenses,
+	getColumnFigure,
+	getTrail,
+	indexLensTree,
+	resolveLensSwitchHref,
+	resolveYearContext,
+} from "../lib/budget.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -30,58 +46,78 @@ import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExp
 
 interface Props {
 	locale: Locale;
-	planYear: number;
+	fiscalYear: number;
 	lens: LensId;
 	nodeId?: string;
+	view?: YearViewMode;
 }
 
-const { locale, planYear, lens, nodeId } = Astro.props;
+const { locale, fiscalYear, lens, nodeId, view = "default" } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, plan, tree] = await Promise.all([
-	getBudget(selected.area.ars),
-	getPlan(selected.area.ars, planYear),
-	getLens(selected.area.ars, planYear, lens),
+const budget = await getBudget(selected.area.ars);
+const ctx = resolveYearContext(budget, fiscalYear, view);
+const sourcePlanYear = ctx.source.plan_year;
+const mode: FigureMode = ctx.isActual ? "actual" : "planned";
+const lensCopy = t.lensView.modes[mode];
+
+const [plan, tree] = await Promise.all([
+	getPlan(selected.area.ars, sourcePlanYear),
+	getLens(selected.area.ars, sourcePlanYear, lens),
 ]);
 const index = indexLensTree(tree);
 
 const otherLens: LensId = lens === "task" ? "department" : "task";
 const hasOtherLens = plan.lenses.includes(otherLens);
-const otherIndex = hasOtherLens ? indexLensTree(await getLens(selected.area.ars, planYear, otherLens)) : null;
+const otherIndex = hasOtherLens ? indexLensTree(await getLens(selected.area.ars, sourcePlanYear, otherLens)) : null;
 
 const currentNode = nodeId ? index.byId.get(nodeId) : index.root;
 if (!currentNode) {
-	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${planYear}.`);
+	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${fiscalYear} (plan ${sourcePlanYear}).`);
 }
-const planHeader = await buildLensPlanHeader(selected.area.ars, budget, planYear, lens, currentNode, locale);
+const planHeader = await buildLensPlanHeader(selected.area.ars, budget, ctx, lens, currentNode, locale);
 
 const isRoot = currentNode.kind === "root";
 const trailNodes = getTrail(index, currentNode.id);
-const trailSteps = buildLensTrail(trailNodes, locale, planYear, lens);
+const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view);
 
 const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : null;
-const rootExpenses = getPlannedExpenses(index.root);
-const parentExpenses = parentNode ? getPlannedExpenses(parentNode) : rootExpenses;
-const nodeFigures = getPlanFigure(currentNode.figures);
+const rootExpenses = getColumnExpenses(index.root, ctx.column);
+const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
+const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
 const nodeExpenses = nodeFigures?.expenses ?? null;
 const nodeIncome = nodeFigures?.income ?? null;
 const nodeResult = nodeFigures?.result ?? null;
-const hasPlanFigures = nodeFigures !== null && (nodeIncome !== null || nodeExpenses !== null || nodeResult !== null);
+const hasColFigures =
+	nodeFigures !== undefined && (nodeIncome !== null || nodeExpenses !== null || nodeResult !== null);
 
 const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
-const explorer = prepareLevelExplorer(index, currentNode, locale, planYear, lens);
-const explainProps = prepareExplainProps(currentNode, index, locale, planYear, lens);
+const explorer = prepareLevelExplorer(index, currentNode, locale, fiscalYear, lens, ctx.column, ctx.view, ctx.isActual);
+const explainProps = prepareExplainProps(
+	currentNode,
+	index,
+	locale,
+	fiscalYear,
+	lens,
+	"explain-heading",
+	ctx.column,
+	ctx.view,
+	ctx.isActual,
+);
 
-const alternates = lensAlternates(planYear, lens, isRoot ? undefined : currentNode.id);
-const pageTitle = isRoot ? `${t.lenses[lens].name} ${planYear}` : `${currentNode.label} (${planYear})`;
+const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
+const statusTag = ctx.isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+const pageTitle = isRoot
+	? `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
+	: `${currentNode.label} (${fiscalYear}, ${statusTag})`;
 
-const description = fill(t.meta.lensDescription, {
+const description = fill(t.meta.lensDescription[mode], {
 	nodeName: isRoot ? t.nodeKinds.root : currentNode.label,
-	planYear,
+	year: fiscalYear,
 	municipality: plan.area.name,
 	lensName: t.lenses[lens].name,
 	amount: nodeExpenses !== null ? formatEuroShort(nodeExpenses, locale) : t.lensView.notReported,
@@ -92,8 +128,8 @@ const lensSwitchItems = plan.lenses.map((candidate) => {
 	const href = isCurrent
 		? alternates[locale]
 		: otherIndex
-			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, planYear)
-			: lensAlternates(planYear, candidate)[locale];
+			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, fiscalYear, ctx.view)
+			: lensAlternates(fiscalYear, candidate, undefined, ctx.view)[locale];
 	return {
 		id: candidate,
 		label: t.lenses[candidate].switchLabel,
@@ -107,7 +143,9 @@ const eyebrowText = currentNode.code
 	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[currentNode.kind] });
 
 const unitDetailHref =
-	currentNode.kind === "unit" && currentNode.unit ? unitRoute(locale, planYear, currentNode.unit.slug) : null;
+	currentNode.kind === "unit" && currentNode.unit
+		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.view)
+		: null;
 
 const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
 if (lens === "task") {
@@ -126,6 +164,11 @@ const columnTermNotes = buildTermNotes(
 	["ist-ergebnis", "ansatz", "finanzplanung", ...collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role))],
 	locale,
 );
+
+const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
+	sourcePlanYear,
+	year: fiscalYear,
+});
 ---
 
 <Layout
@@ -146,7 +189,7 @@ const columnTermNotes = buildTermNotes(
 
 			<h1 class="display-lg">
 				{isRoot
-					? tokenize(t.lenses[lens].rootHeading).map((part) =>
+					? tokenize(t.lenses[lens].rootHeading[mode]).map((part) =>
 							part.kind === "text" ? (
 								part.value
 							) : part.key === "municipality" ? (
@@ -155,15 +198,15 @@ const columnTermNotes = buildTermNotes(
 								) : (
 									plan.area.name
 								)
-							) : part.key === "planYear" ? (
-								planYear
+							) : part.key === "year" ? (
+								fiscalYear
 							) : null,
 						)
-					: tokenize(t.lensView.nodeHeading).map((part) =>
+					: tokenize(lensCopy.nodeHeading).map((part) =>
 							part.kind === "text" ? (
 								part.value
-							) : part.key === "planYear" ? (
-								planYear
+							) : part.key === "year" ? (
+								fiscalYear
 							) : part.key === "nodeName" ? (
 								dataLang ? (
 									<span lang={dataLang}>{currentNode.label}</span>
@@ -182,11 +225,11 @@ const columnTermNotes = buildTermNotes(
 				glossaryLinkLabel={lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
 
-			{hasPlanFigures ? (
+			{hasColFigures ? (
 				<>
 					<dl class="fig-strip tnum">
 						<div class="fig-card arbo-surface">
-							<dt>{fill(t.lensView.incomeLabel, { planYear })}</dt>
+							<dt>{fill(lensCopy.incomeLabel, { year: fiscalYear })}</dt>
 							{nodeIncome !== null ? (
 								<>
 									<dd title={formatEuroExact(nodeIncome, locale)}>
@@ -202,10 +245,10 @@ const columnTermNotes = buildTermNotes(
 							)}
 						</div>
 						<div class="fig-card arbo-surface">
-							<dt>{fill(t.lensView.expensesLabel, { planYear })}</dt>
+							<dt>{fill(lensCopy.expensesLabel, { year: fiscalYear })}</dt>
 							{nodeExpenses !== null ? (
 								<>
-									<dd title={formatEuroExact(nodeExpenses, locale)}>
+									<dd title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
 										<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
 										<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
 									</dd>
@@ -218,7 +261,7 @@ const columnTermNotes = buildTermNotes(
 							)}
 						</div>
 						<div class="fig-card arbo-surface">
-							<dt>{fill(t.lensView.resultLabel, { planYear })}</dt>
+							<dt>{fill(lensCopy.resultLabel, { year: fiscalYear })}</dt>
 							{nodeResult !== null ? (
 								<>
 									<dd title={formatSignedChangeExact(nodeResult, locale)}>
@@ -238,9 +281,9 @@ const columnTermNotes = buildTermNotes(
 					{(isRoot || nodeExpenses !== null) && (
 						<p class="share-sentence tnum">
 							{isRoot
-								? fill(t.lensView.shareRootSentence, { planYear })
+								? fill(lensCopy.shareRootSentence, { year: fiscalYear })
 								: parentNode && parentNode.kind !== "root"
-									? tokenize(t.lensView.shareNestedSentence).map((part) =>
+									? tokenize(lensCopy.shareNestedSentence).map((part) =>
 											part.kind === "text" ? (
 												part.value
 											) : part.key === "nodeName" ? (
@@ -251,19 +294,19 @@ const columnTermNotes = buildTermNotes(
 												<strong>{formatShare(shareOfParent, locale)}</strong>
 											) : part.key === "shareOfWhole" ? (
 												<strong>{formatShare(shareOfWhole, locale)}</strong>
-											) : part.key === "planYear" ? (
-												planYear
+											) : part.key === "year" ? (
+												fiscalYear
 											) : null,
 										)
-									: tokenize(t.lensView.shareTopSentence).map((part) =>
+									: tokenize(lensCopy.shareTopSentence).map((part) =>
 											part.kind === "text" ? (
 												part.value
 											) : part.key === "nodeName" ? (
 												<strong lang={dataLang}>{currentNode.label}</strong>
 											) : part.key === "shareOfWhole" ? (
 												<strong>{formatShare(shareOfWhole, locale)}</strong>
-											) : part.key === "planYear" ? (
-												planYear
+											) : part.key === "year" ? (
+												fiscalYear
 											) : null,
 										)}
 						</p>
@@ -291,10 +334,10 @@ const columnTermNotes = buildTermNotes(
 
 	<section class="section rule-top" aria-labelledby="children-heading">
 		<div class="wrap section-stack">
-			<h2 id="children-heading" class="display-md">{fill(t.lensView.childrenHeading, { planYear })}</h2>
+			<h2 id="children-heading" class="display-md">{fill(lensCopy.childrenHeading, { year: fiscalYear })}</h2>
 
 			<LevelExplorer
-				idPrefix={`lens-${locale}-${planYear}-${lens}-${currentNode.id}`}
+				idPrefix={`lens-${locale}-${fiscalYear}-${ctx.view}-${lens}-${currentNode.id}`}
 				switchLegend={t.explorer.switchLegend}
 				labelRing={t.explorer.ring}
 				labelYears={t.explorer.years}
@@ -334,6 +377,8 @@ const columnTermNotes = buildTermNotes(
 				documentTitle={plan.document.title}
 				documentTitleLang={dataLang}
 				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
+				columnText={sourceColumnText}
+				actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
 				officialUrl={plan.document.official_url}
 				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
 				leavingNotice={t.source.leavingNotice}
@@ -341,7 +386,7 @@ const columnTermNotes = buildTermNotes(
 				methodLabel={t.source.methodLinkLabel}
 				extraNote={isRoot ? t.source.partialPlansNote : undefined}
 				apiLabel={t.source.apiLabel}
-				apiPath={`/v1/budget/${plan.area.ars}/plans/${planYear}/lenses/${lens}`}
+				apiPath={`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`}
 			/>
 		</div>
 	</section>
