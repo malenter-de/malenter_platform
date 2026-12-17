@@ -587,13 +587,43 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				`Req 7: ${switchRoute} must render two-link basis <nav> immediately after <h1>`,
 			);
 		}
-		for (const [fallbackRoute, expectedHref] of [
-			["/2024/aufgabe/unassigned/", "/2024/plan/"],
-			["/en/2024/task/unassigned/", "/en/2024/plan/"],
-			["/2024/einheit/produktbudget-90001/", "/2024/plan/"],
-			["/en/2024/unit/produktbudget-90001/", "/en/2024/plan/"],
-			["/2024/plan/einheit/produktbudget-21199/", "/2024/aufgabe/group-2-1/"],
-			["/en/2024/plan/unit/produktbudget-21199/", "/en/2024/task/group-2-1/"],
+		for (const [fallbackRoute, expectedHref, forbiddenKeyClaim, expectedText] of [
+			[
+				"/2024/aufgabe/unassigned/",
+				"/2024/plan/",
+				/anderen Schlüssel/i,
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+			],
+			[
+				"/en/2024/task/unassigned/",
+				"/en/2024/plan/",
+				/another key/i,
+				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, planned.",
+			],
+			[
+				"/2024/einheit/produktbudget-90001/",
+				"/2024/plan/",
+				null,
+				"Tatsächlich. Im Plan 2024 steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+			],
+			[
+				"/en/2024/unit/produktbudget-90001/",
+				"/en/2024/plan/",
+				null,
+				"Actual. This unit stands under another key in the 2024 plan; planned figures for the level above: Whole budget, planned.",
+			],
+			[
+				"/2024/plan/einheit/produktbudget-21199/",
+				"/2024/aufgabe/group-2-1/",
+				null,
+				"Geplant. Im Ergebnis 2024 steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: Schulträgeraufgaben, tatsächlich.",
+			],
+			[
+				"/en/2024/plan/unit/produktbudget-21199/",
+				"/en/2024/task/group-2-1/",
+				null,
+				"Planned. This unit stands under another key in the 2024 result; actual figures for the level above: Schulträgeraufgaben, actual.",
+			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, fallbackRoute), "utf8");
 			const m = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i);
@@ -601,6 +631,20 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			const links = parseAnchors(m[1]);
 			assert.equal(links.length, 1, `Req 7: ${fallbackRoute} fallback note must hold exactly one link`);
 			assert.equal(links[0].href, expectedHref, `Req 7: ${fallbackRoute} fallback link target`);
+			const plainNote = stripTags(m[1]);
+			if (forbiddenKeyClaim) {
+				assert.doesNotMatch(
+					plainNote,
+					forbiddenKeyClaim,
+					`Req 7 (M1): ${fallbackRoute} level fallback must not claim re-keying: "${plainNote}"`,
+				);
+			}
+			// Ignore stray punctuation space here (tested separately for L1) so M1 isolates copy wording.
+			assert.equal(
+				plainNote.replace(/\s+([,.])/g, "$1"),
+				expectedText,
+				`Req 7 (M1): ${fallbackRoute} fallback note text`,
+			);
 		}
 
 		// 2) Unit absent in neighbouring years (produktbudget-11203) resolves to nearest task ancestor (unit-produktbudget-11201),
