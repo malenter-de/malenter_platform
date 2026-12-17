@@ -75,16 +75,16 @@ assumes, and by shortcuts that are now debts:
 
 ### Where the work stands
 
-*(2026-12-17, 21:15. Each lane holds the packages that change the same
+*(2026-12-18, 00:45. Each lane holds the packages that change the same
 files; a lane runs one package at a time, the lanes run side by side.)*
 
 | Lane | Merged today | Running | Waiting, in order |
 |---|---|---|---|
-| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual`, `hh-web-context`, `hh-web-overview`, `hh-web-compare` | `hh-web-ux2` | `hh-web-flow`, then `hh-web-ux3`, a directory per year, a browser test |
-| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines` | | the overall plans of the yearly plans, the memo rows and the lost stroke (data strand, step 2 and "for the reader"); from the review of `hh-supplement-outlines`: a yearly plan with outlined annex pages reads about 75 s longer because every such page is decoded (skip a page that carries no column line), and the grouping of shapes uses absolute points, so a form set at another size is untested |
-| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api` | | the open low findings of this lane's reviews, as one package |
+| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual`, `hh-web-context`, `hh-web-overview`, `hh-web-compare`, `hh-web-ux2`; by hand: the method page in plain language | `hh-web-flow` | the portal side of `hh-accounts` (a year's result from its annual accounts, the mark only where a held-back table touches a figure), `hh-web-percapita`, `hh-web-taxes`, the check report's page, `hh-web-planning`, then `hh-web-ux3`, a directory per year, a browser test |
+| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines`; by an agent session: a row printed with the number of the row above it | `hh-accounts` (with `packages/haushalt/` and the contract) | `hh-reader-older` (the plans 2020 and 2022), `hh-loans-reader` (borrowing and repayment), then the overall plans, the memo rows, and the slow read of outlined annex pages |
+| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api`; by hand: the tables held back, by name | (touched by `hh-accounts`) | the check report's interface: the cross-document checks of `hh-accounts`, the structure differences of every release, the reader's notes and the held-back tables as one answer; then this lane's open low findings |
 | Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
-| Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers go out under `/daten/<label>/api/`; `daten/` is only added to, so an earlier release keeps its files | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run. An upload of the 5,140 pages takes about 35 minutes whenever every page changes, one connection per file; the hardened upload does not change that |
+| Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers under `/daten/<label>/api/`; `daten/` only added to; the population release under `/daten/bevoelkerung/<label>/` | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run |
 
 Live since 2026-12-17, 21:09, is everything merged up to
 `hh-web-compare`, with the data release `2026-12-17.5`: a year shows
