@@ -50,6 +50,34 @@ const dataTermNotes = buildTermNotes(
 	["haushaltsplan", ...collectRoleGlossaryIds(fiscalYears.map((fy) => fy.best.role))],
 	locale,
 );
+const docTitleCounts = new Map<string, number>();
+const docTitleYearCounts = new Map<string, number>();
+for (const doc of docList.documents) {
+	docTitleCounts.set(doc.title, (docTitleCounts.get(doc.title) ?? 0) + 1);
+	const key = `${doc.title}\0${doc.plan_year}`;
+	docTitleYearCounts.set(key, (docTitleYearCounts.get(key) ?? 0) + 1);
+}
+const docNoticeLabels = docList.documents.map((doc) => {
+	const key = `${doc.title}\0${doc.plan_year}`;
+	if ((docTitleYearCounts.get(key) ?? 0) > 1) {
+		return fill(t.source.docNoticeLabelUnique, {
+			title: doc.title,
+			planYear: doc.plan_year,
+			id: doc.sha256.slice(0, 8),
+		});
+	}
+	return fill(t.source.docNoticeLabel, { title: doc.title, planYear: doc.plan_year });
+});
+const docLinkLabels = docList.documents.map((doc) => {
+	const key = `${doc.title}\0${doc.plan_year}`;
+	const titleLabel =
+		(docTitleYearCounts.get(key) ?? 0) > 1
+			? `${doc.title} (${doc.plan_year}, ${doc.sha256.slice(0, 8)})`
+			: (docTitleCounts.get(doc.title) ?? 0) > 1
+				? `${doc.title} (${doc.plan_year})`
+				: doc.title;
+	return fill(t.source.docLinkLabel, { title: titleLabel, host: urlHost(doc.official_url) });
+});
 
 const RELEASE_FILE_ORDER = [
 	"amounts.csv",
@@ -181,7 +209,7 @@ if (samplePlanYear !== undefined) {
 	<section id="documents" class="data-section" aria-labelledby="documents-heading">
 		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
 		<div class="doc-list">
-			{docList.documents.map((doc) => (
+			{docList.documents.map((doc, docIdx) => (
 				<article class="doc-card arbo-surface">
 					<h3 class="doc-title" lang={dataLang}>
 						{doc.title}
@@ -215,12 +243,12 @@ if (samplePlanYear !== undefined) {
 						</div>
 					</dl>
 					<SourceNotice
-						ariaLabel={fill(t.source.docNoticeLabel, { title: doc.title })}
+						ariaLabel={docNoticeLabels[docIdx]}
 						documentTitle={doc.title}
 						documentTitleLang={dataLang}
 						pagesText={fill(t.source.pagesTotal, { pages: doc.pages })}
 						officialUrl={doc.official_url}
-						linkLabel={fill(t.source.linkLabel, { host: urlHost(doc.official_url) })}
+						linkLabel={docLinkLabels[docIdx]}
 						leavingNotice={t.source.leavingNotice}
 						methodHref={routes.method[locale]}
 						methodLabel={t.source.methodLinkLabel}

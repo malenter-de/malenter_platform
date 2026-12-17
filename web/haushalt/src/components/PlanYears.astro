@@ -95,6 +95,11 @@ const {
 									>
 										<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
 										<span class="year-num">{item.year}</span>
+										{item.isCurrent && (
+											<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
+												✓
+											</span>
+										)}
 										{item.isFallback && (
 											<span class="year-fallback-mark" aria-hidden="true">
 												↑
@@ -124,6 +129,11 @@ const {
 							>
 								<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
 								<span class="year-num">{item.year}</span>
+								{item.isCurrent && (
+									<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
+										✓
+									</span>
+								)}
 								{item.isFallback && (
 									<span class="year-fallback-mark" aria-hidden="true">
 										↑

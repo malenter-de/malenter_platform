@@ -59,6 +59,7 @@ export const de = {
 		themeToggleToDark: "Zur dunklen Ansicht wechseln",
 		themeToggleToLight: "Zur hellen Ansicht wechseln",
 		glossaryLink: "Im Glossar nachlesen",
+		glossaryTermLink: "{term} im Glossar nachlesen",
 		termsHeading: "Begriffe im Glossar",
 		columnTermsHeading: "Was die Spalten bedeuten (Glossar)",
 	},
@@ -280,7 +281,8 @@ export const de = {
 	},
 	source: {
 		heading: "Quelle",
-		docNoticeLabel: "Quelle: {title}",
+		docNoticeLabel: "Quelle: {title} ({planYear})",
+		docNoticeLabelUnique: "Quelle: {title} ({planYear}, {id})",
 		pagesSingle: "PDF-Seite {page}",
 		pagesRange: "PDF-Seiten {from}–{to}",
 		pagesList: "PDF-Seiten {pages}",
@@ -297,8 +299,9 @@ export const de = {
 			"Dies ist das Ist-Ergebnis, wie es ein späterer Haushaltsplan abdruckt – kein geprüfter Jahresabschluss.",
 		tableActualColumnCaveat:
 			"Die Ergebnis-Spalte der Tabelle stammt aus diesem Haushaltsplan – kein geprüfter Jahresabschluss.",
-		linkLabel: "Originaldokument beim Herausgeber öffnen ({host})",
-		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
+		linkLabel: "Originaldokument bei der herausgebenden Stelle öffnen ({host})",
+		docLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt bei der herausgebenden Stelle.",
 		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
 		partialPlansNote:
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
@@ -448,6 +451,7 @@ export const de = {
 		tableNotSummedTag: "nicht summiert",
 		tableTotalSrPrefix: "Summe",
 		csvLabel: "Diese Tabelle als CSV herunterladen",
+		csvLabelTable: "{caption} als CSV herunterladen",
 		csvMeta: "(UTF-8, ganze Euro, eine Zeile je Tabellenzeile)",
 		checks: {
 			exact: "Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet und stimmen exakt.",

@@ -198,7 +198,11 @@ export function dataDocumentsRoute(locale: Locale): string {
 
 /** Hostname of an external URL, for visible host disclosure in link text. */
 export function urlHost(url: string): string {
-	return new URL(url).hostname;
+	try {
+		return new URL(url).hostname || url;
+	} catch {
+		return url;
+	}
 }
 
 /**

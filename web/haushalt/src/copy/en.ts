@@ -49,6 +49,7 @@ export const en: Copy = {
 		themeToggleToDark: "Switch to dark view",
 		themeToggleToLight: "Switch to light view",
 		glossaryLink: "Read in glossary",
+		glossaryTermLink: "Read {term} in glossary",
 		termsHeading: "Terms in the glossary",
 		columnTermsHeading: "What the columns mean (glossary)",
 	},
@@ -258,7 +259,8 @@ export const en: Copy = {
 	},
 	source: {
 		heading: "Source",
-		docNoticeLabel: "Source: {title}",
+		docNoticeLabel: "Source: {title} ({planYear})",
+		docNoticeLabelUnique: "Source: {title} ({planYear}, {id})",
 		pagesSingle: "PDF page {page}",
 		pagesRange: "PDF pages {from}–{to}",
 		pagesList: "PDF pages {pages}",
@@ -275,6 +277,7 @@ export const en: Copy = {
 		tableActualColumnCaveat:
 			"The table's actual-result column is printed in this budget plan – no audited annual account.",
 		linkLabel: "Open official document at the publisher ({host})",
+		docLinkLabel: "Open “{title}” at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
 		methodLinkLabel: "How these figures are read and checked",
 		partialPlansNote:
@@ -411,6 +414,7 @@ export const en: Copy = {
 		tableNotSummedTag: "not summed",
 		tableTotalSrPrefix: "Total",
 		csvLabel: "Download this table as CSV",
+		csvLabelTable: "Download {caption} as CSV",
 		csvMeta: "(UTF-8, whole euros, one row per table line)",
 		checks: {
 			exact: "Verified: every printed total in this table was recomputed and matches exactly.",

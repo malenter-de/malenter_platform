@@ -168,10 +168,11 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 
 .bar-track-wrap {
 	width: 100%;
-	height: 0.625rem;
+	height: 0.65rem;
 	border-radius: 999px;
 	overflow: hidden;
-	background: var(--surface-2);
+	background: var(--surface);
+	border: 1px solid var(--arbo-cat-slate);
 }
 
 .bar-svg {
@@ -181,7 +182,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 }
 
 .bar-track {
-	fill: var(--surface-2);
+	fill: var(--surface);
 }
 
 .bar-fill {

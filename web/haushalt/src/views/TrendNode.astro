@@ -73,6 +73,7 @@ const viewSwitchItems = [
 	{
 		href: alternates[locale],
 		label: cmp.viewOverYears,
+		ariaLabel: isRoot ? undefined : `${displayNodeName} – ${cmp.viewOverYears}`,
 		isCurrent: true,
 	},
 ] as const;

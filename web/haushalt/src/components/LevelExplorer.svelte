@@ -285,10 +285,9 @@ const outerPaths = $derived.by(() => {
 }
 
 .ring-rest {
-	fill: var(--arbo-chart-other);
+	fill: var(--arbo-cat-slate);
 	stroke: var(--ground);
 	stroke-width: 1.5;
-	opacity: 0.45;
 }
 
 .ring-hl {

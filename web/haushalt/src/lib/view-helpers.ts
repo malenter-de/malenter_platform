@@ -9,6 +9,7 @@ import { copy } from "../copy/index.ts";
 export interface TrailStep {
 	label: string;
 	labelLang?: string;
+	ariaLabel?: string;
 	href: string;
 }
 
@@ -221,6 +222,7 @@ export function buildUnitTrail(
 			steps.push({
 				label: step.label,
 				labelLang: dataLang,
+				ariaLabel: `${step.label} (${t.lenses[lens].name})`,
 				href,
 			});
 		}

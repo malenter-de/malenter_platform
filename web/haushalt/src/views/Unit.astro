@@ -186,6 +186,7 @@ const preparedTables = detail.tables.map((table) => {
 	// The caption names the unit once, so the cells hold figures only.
 	const captionMeta = `${pagesText} · ${t.unitView.tableAmountsUnit}`;
 	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
+	const glossaryTerm = t.pages.glossary.terms.find((entry) => entry.id === glossaryId)?.term ?? statementName;
 
 	return {
 		id: `table-${table.statement}-${table.part}`,
@@ -193,6 +194,8 @@ const preparedTables = detail.tables.map((table) => {
 		captionExplainer: t.statementExplainers[table.statement],
 		captionMeta,
 		glossaryHref: glossaryAnchor(locale, glossaryId),
+		glossaryLinkLabel: fill(t.ui.glossaryTermLink, { term: glossaryTerm }),
+		csvLabel: fill(t.unitView.csvLabelTable, { caption: captionTitle }),
 		columns: table.columns.map((col) => ({
 			roleLabel: t.rolesHead[col.role],
 			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
@@ -535,7 +538,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						captionExplainer={tbl.captionExplainer}
 						captionMeta={tbl.captionMeta}
 						glossaryHref={tbl.glossaryHref}
-						glossaryLinkLabel={t.ui.glossaryLink}
+						glossaryLinkLabel={tbl.glossaryLinkLabel}
 						rowHeader={t.unitView.tableRowHeader}
 						itemHeader={t.unitView.tableItemHeader}
 						groupsHeader={t.unitView.tableGroupsHeader}
@@ -550,7 +553,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						checkKind={tbl.checkKind}
 						csvHref={tbl.csvHref}
 						csvFileName={tbl.csvFileName}
-						csvLabel={t.unitView.csvLabel}
+						csvLabel={tbl.csvLabel}
 						csvMeta={t.unitView.csvMeta}
 					/>
 				))}
