@@ -56,12 +56,13 @@ const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : nul
 const rootExpenses = getPlannedExpenses(index.root);
 const parentExpenses = parentNode ? getPlannedExpenses(parentNode) : rootExpenses;
 const nodeFigures = getPlanFigure(currentNode.figures);
-const nodeExpenses = nodeFigures?.expenses ?? 0;
-const nodeIncome = nodeFigures?.income ?? 0;
-const nodeResult = nodeFigures?.result ?? 0;
+const nodeExpenses = nodeFigures?.expenses ?? null;
+const nodeIncome = nodeFigures?.income ?? null;
+const nodeResult = nodeFigures?.result ?? null;
+const hasPlanFigures = nodeFigures !== null && (nodeIncome !== null || nodeExpenses !== null || nodeResult !== null);
 
-const shareOfWhole = rootExpenses > 0 ? nodeExpenses / rootExpenses : 0;
-const shareOfParent = parentExpenses > 0 ? nodeExpenses / parentExpenses : 0;
+const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
+const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
 const explorer = prepareLevelExplorer(index, currentNode, locale, planYear, lens);
 
@@ -73,7 +74,7 @@ const description = fill(t.meta.lensDescription, {
 	planYear,
 	municipality: plan.area.name,
 	lensName: t.lenses[lens].name,
-	amount: formatEuroShort(nodeExpenses, locale),
+	amount: nodeExpenses !== null ? formatEuroShort(nodeExpenses, locale) : t.lensView.notReported,
 });
 
 const lensSwitchItems = plan.lenses.map((candidate) => {
@@ -176,64 +177,96 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 				</p>
 			</div>
 
-			<dl class="fig-strip tnum">
-				<div class="fig-card arbo-surface">
-					<dt>{fill(t.lensView.incomeLabel, { planYear })}</dt>
-					<dd title={formatEuroExact(nodeIncome, locale)}>
-						<span aria-hidden="true">{formatEuroShort(nodeIncome, locale)}</span>
-						<span class="sr-only">{formatEuroExact(nodeIncome, locale)}</span>
-					</dd>
-					<dd class="fig-exact mono" aria-hidden="true">{formatEuroExact(nodeIncome, locale)}</dd>
-				</div>
-				<div class="fig-card arbo-surface">
-					<dt>{fill(t.lensView.expensesLabel, { planYear })}</dt>
-					<dd title={formatEuroExact(nodeExpenses, locale)}>
-						<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-						<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-					</dd>
-					<dd class="fig-exact mono" aria-hidden="true">{formatEuroExact(nodeExpenses, locale)}</dd>
-				</div>
-				<div class="fig-card arbo-surface">
-					<dt>{fill(t.lensView.resultLabel, { planYear })}</dt>
-					<dd title={formatSignedChangeExact(nodeResult, locale)}>
-						<span aria-hidden="true">{formatSignedChange(nodeResult, locale)}</span>
-						<span class="sr-only">{formatSignedChangeExact(nodeResult, locale)}</span>
-					</dd>
-					<dd class="fig-exact mono" aria-hidden="true">{formatSignedChangeExact(nodeResult, locale)}</dd>
-				</div>
-			</dl>
-
-			<p class="share-sentence tnum">
-				{isRoot
-					? fill(t.lensView.shareRootSentence, { planYear })
-					: parentNode && parentNode.kind !== "root"
-						? tokenize(t.lensView.shareNestedSentence).map((part) =>
-								part.kind === "text" ? (
-									part.value
-								) : part.key === "nodeName" ? (
-									<strong lang={dataLang}>{currentNode.label}</strong>
-								) : part.key === "parentName" ? (
-									<span lang={dataLang}>{parentNode.label}</span>
-								) : part.key === "shareOfParent" ? (
-									<strong>{formatShare(shareOfParent, locale)}</strong>
-								) : part.key === "shareOfWhole" ? (
-									<strong>{formatShare(shareOfWhole, locale)}</strong>
-								) : part.key === "planYear" ? (
-									planYear
-								) : null,
-							)
-						: tokenize(t.lensView.shareTopSentence).map((part) =>
-								part.kind === "text" ? (
-									part.value
-								) : part.key === "nodeName" ? (
-									<strong lang={dataLang}>{currentNode.label}</strong>
-								) : part.key === "shareOfWhole" ? (
-									<strong>{formatShare(shareOfWhole, locale)}</strong>
-								) : part.key === "planYear" ? (
-									planYear
-								) : null,
+			{hasPlanFigures ? (
+				<>
+					<dl class="fig-strip tnum">
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.lensView.incomeLabel, { planYear })}</dt>
+							{nodeIncome !== null ? (
+								<>
+									<dd title={formatEuroExact(nodeIncome, locale)}>
+										<span aria-hidden="true">{formatEuroShort(nodeIncome, locale)}</span>
+										<span class="sr-only">{formatEuroExact(nodeIncome, locale)}</span>
+									</dd>
+									<dd class="fig-exact mono" aria-hidden="true">
+										{formatEuroExact(nodeIncome, locale)}
+									</dd>
+								</>
+							) : (
+								<dd class="fig-missing">{t.lensView.notReported}</dd>
 							)}
-			</p>
+						</div>
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.lensView.expensesLabel, { planYear })}</dt>
+							{nodeExpenses !== null ? (
+								<>
+									<dd title={formatEuroExact(nodeExpenses, locale)}>
+										<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+									</dd>
+									<dd class="fig-exact mono" aria-hidden="true">
+										{formatEuroExact(nodeExpenses, locale)}
+									</dd>
+								</>
+							) : (
+								<dd class="fig-missing">{t.lensView.notReported}</dd>
+							)}
+						</div>
+						<div class="fig-card arbo-surface">
+							<dt>{fill(t.lensView.resultLabel, { planYear })}</dt>
+							{nodeResult !== null ? (
+								<>
+									<dd title={formatSignedChangeExact(nodeResult, locale)}>
+										<span aria-hidden="true">{formatSignedChange(nodeResult, locale)}</span>
+										<span class="sr-only">{formatSignedChangeExact(nodeResult, locale)}</span>
+									</dd>
+									<dd class="fig-exact mono" aria-hidden="true">
+										{formatSignedChangeExact(nodeResult, locale)}
+									</dd>
+								</>
+							) : (
+								<dd class="fig-missing">{t.lensView.notReported}</dd>
+							)}
+						</div>
+					</dl>
+
+					{(isRoot || nodeExpenses !== null) && (
+						<p class="share-sentence tnum">
+							{isRoot
+								? fill(t.lensView.shareRootSentence, { planYear })
+								: parentNode && parentNode.kind !== "root"
+									? tokenize(t.lensView.shareNestedSentence).map((part) =>
+											part.kind === "text" ? (
+												part.value
+											) : part.key === "nodeName" ? (
+												<strong lang={dataLang}>{currentNode.label}</strong>
+											) : part.key === "parentName" ? (
+												<span lang={dataLang}>{parentNode.label}</span>
+											) : part.key === "shareOfParent" ? (
+												<strong>{formatShare(shareOfParent, locale)}</strong>
+											) : part.key === "shareOfWhole" ? (
+												<strong>{formatShare(shareOfWhole, locale)}</strong>
+											) : part.key === "planYear" ? (
+												planYear
+											) : null,
+										)
+									: tokenize(t.lensView.shareTopSentence).map((part) =>
+											part.kind === "text" ? (
+												part.value
+											) : part.key === "nodeName" ? (
+												<strong lang={dataLang}>{currentNode.label}</strong>
+											) : part.key === "shareOfWhole" ? (
+												<strong>{formatShare(shareOfWhole, locale)}</strong>
+											) : part.key === "planYear" ? (
+												planYear
+											) : null,
+										)}
+						</p>
+					)}
+				</>
+			) : (
+				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
+			)}
 
 			{unitDetailHref && (
 				<p class="unit-link-row">
@@ -404,6 +437,19 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 	font-size: 0.82rem;
 	font-weight: 450;
 	color: var(--muted);
+}
+
+.fig-card .fig-missing {
+	font-size: 1rem;
+	font-weight: 500;
+	color: var(--muted);
+}
+
+.no-result-note {
+	margin: 0;
+	font-size: 1rem;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .share-sentence {

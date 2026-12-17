@@ -179,6 +179,7 @@ export const de = {
 		incomeLabel: "Erträge {planYear}, geplant",
 		expensesLabel: "Aufwendungen {planYear}, geplant",
 		resultLabel: "Ergebnis {planYear}, geplant",
+		notReported: "nicht ausgewiesen",
 		shareRootSentence:
 			"Diese Ebene zeigt den gesamten freigegebenen Ergebnisplan {planYear} (100,0 % der geplanten Aufwendungen).",
 		shareTopSentence: "{nodeName} macht {shareOfWhole} der geplanten Aufwendungen im Haushalt {planYear} aus.",

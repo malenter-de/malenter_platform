@@ -166,6 +166,7 @@ export const en: Copy = {
 		incomeLabel: "Income {planYear}, planned",
 		expensesLabel: "Expenses {planYear}, planned",
 		resultLabel: "Result {planYear}, planned",
+		notReported: "not reported",
 		shareRootSentence: "This level shows the whole released {planYear} result plan (100.0% of planned expenses).",
 		shareTopSentence: "{nodeName} accounts for {shareOfWhole} of planned expenses in the {planYear} budget.",
 		shareNestedSentence:
