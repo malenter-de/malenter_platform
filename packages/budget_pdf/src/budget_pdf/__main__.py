@@ -86,6 +86,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{reading.repaired} characters repaired, {reading.unknown} unknown, {outlined} "
             f"-> {tables_path}\n"
         )
+        if reading.dropped_shapes:
+            conflicts = ", ".join("/".join(group) for group in reading.dropped_shapes)
+            sys.stdout.write(
+                f"  dropped {len(reading.dropped_shapes)} conflicting outline shape(s): "
+                f"{conflicts}\n"
+            )
         for table, verdict in zip(reading.tables, verdicts, strict=True):
             if verdict.status not in NEEDS_A_PERSON:
                 continue

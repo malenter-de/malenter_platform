@@ -23,14 +23,19 @@ from pathlib import Path
 from pdfminer.high_level import extract_pages
 from pdfminer.layout import LTChar, LTComponent, LTContainer, LTCurve
 
+from budget_pdf.outlines import (
+    OutlinePage,
+    decode_outline_page,
+    extract_outline_page,
+    learn_alphabet,
+)
+
 CID = re.compile(r"^\(cid:(\d+)\)$")
 SUBSET = re.compile(r"^[A-Z]{6}\+")
-# A page with at most five non-whitespace characters (a bare page number) and at
-# least a hundred Bézier curves holds text drawn as vector outlines rather than
-# characters. Measured on the archived budgets: outlined partial plans carry
-# 2-3 characters and 510-3,066 curves; yearly plans have no page below 7
-# non-whitespace characters with curves.
-OUTLINED_MAX_CHARS = 5
+# A page whose filled, unstroked Bézier curves far outnumber its text-layer
+# characters (at least a hundred curves, and more than twice as many curves as
+# non-whitespace characters) draws its text as vector outlines regardless of
+# how long its page-number footer or header is.
 OUTLINED_MIN_CURVES = 100
 UNKNOWN = "�"
 
@@ -89,6 +94,15 @@ class Line:
         return " ".join(w.text for w in self.words)
 
 
+def _has_written_columns(page_lines: list[Line]) -> bool:
+    """Return whether the text layer already contains a table's column-number line."""
+    for line in page_lines:
+        texts = [w.text.rstrip(",") for w in line.words]
+        if len(texts) >= 4 and texts == [str(n) for n in range(1, len(texts) + 1)]:
+            return True
+    return False
+
+
 @dataclass
 class Page:
     """The lines of one page, top to bottom."""
@@ -99,12 +113,17 @@ class Page:
     repaired: int = 0
     fonts: set[str] = field(default_factory=set)
     curves: int = 0
+    decoded: bool = False
+    alphabet_size: int = 0
+    dropped_shapes: list[tuple[str, ...]] = field(default_factory=list)
 
     @property
     def outlined(self) -> bool:
-        """Whether the page holds drawn curves and next to no characters."""
+        """Whether the page draws its text as filled curves rather than characters."""
+        if self.decoded or _has_written_columns(self.lines):
+            return False
         characters = sum(len(word.text) for line in self.lines for word in line.words)
-        return characters <= OUTLINED_MAX_CHARS and self.curves >= OUTLINED_MIN_CURVES
+        return self.curves >= OUTLINED_MIN_CURVES and characters * 2 < self.curves
 
 
 def family(fontname: str) -> str:
@@ -157,9 +176,9 @@ def chars(component: LTComponent) -> Iterator[LTChar]:
 
 
 def curve_count(component: LTComponent) -> int:
-    """Count Bézier curves in a layout object, excluding straight lines and rectangles."""
+    """Count filled, unstroked Bézier curves in a layout object, excluding lines and rectangles."""
     if type(component) is LTCurve:
-        return 1
+        return 1 if component.fill and not component.stroke else 0
     if isinstance(component, LTContainer):
         return sum(curve_count(child) for child in component)
     return 0
@@ -201,18 +220,42 @@ def lines(page_chars: Iterable[Char]) -> list[Line]:
     return result
 
 
+def _is_written_reference(page: Page) -> bool:
+    """Return whether a written page holds a 7- or 9-column plan table usable as reference."""
+    for line in page.lines:
+        texts = [w.text for w in line.words]
+        if len(texts) in (7, 9) and texts == [str(n) for n in range(1, len(texts) + 1)]:
+            return True
+    return False
+
+
 def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Page]:
-    """Read a PDF's pages as lines of words.
+    """Read a PDF's pages as lines of words, decoding outlined form pages from curves.
+
+    Written pages stream out unchanged until an outlined page is encountered.
+    When a document holds outlined pages, a per-document shape alphabet is
+    learned from known places on the written and outlined form pages, outlined
+    form tables are decoded into lines of positioned words, and outlined pages
+    that hold no form table remain `outlined`.
+
+    When `numbers` selects a subset of pages, the alphabet is learned only from
+    the requested pages: a subset without the document's written reference
+    pages or sibling outlined pages may leave characters unknown (`U+FFFD`)
+    that a full-document read learns, never guessing them.
 
     Args:
         path: The PDF.
         numbers: The pages to read, counted from 1; all when None.
 
     Yields:
-        Each page with its lines and how many characters were repaired or
-        stayed unknown.
+        Each page in order with its lines and how many characters were repaired
+        or stayed unknown.
     """
     wanted = None if numbers is None else sorted({n - 1 for n in numbers})
+    written_refs: list[Page] = []
+    buffered: list[tuple[Page, OutlinePage | None]] = []
+    outlined_seen = False
+
     for index, layout in enumerate(extract_pages(path, page_numbers=wanted, laparams=None)):
         number = index + 1 if wanted is None else wanted[index] + 1
         page = Page(number=number, lines=[])
@@ -225,4 +268,42 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
             found.append(Char(text, raw.x0, raw.x1, raw.y0, raw.y1))
         page.curves = curve_count(layout)
         page.lines = lines(found)
-        yield page
+
+        if page.outlined:
+            outlined_seen = True
+            buffered.append((page, extract_outline_page(number, layout, page.curves)))
+        else:
+            if _is_written_reference(page):
+                written_refs.append(page)
+            if outlined_seen:
+                buffered.append((page, None))
+            else:
+                yield page
+
+    if not buffered:
+        return
+
+    outline_pages = [op for _, op in buffered if op is not None]
+    alphabet = learn_alphabet(written_refs, outline_pages)
+    for page, op in buffered:
+        if op is None:
+            yield page
+            continue
+        decoded = decode_outline_page(op, alphabet)
+        if decoded is None:
+            yield page
+            continue
+        word_lines, unknown = decoded
+        page_lines = [
+            Line([Word(text, x0, x1, y0, y1) for text, x0, x1, y0, y1 in words])
+            for words in word_lines
+        ]
+        yield Page(
+            number=page.number,
+            lines=page_lines,
+            unknown=unknown,
+            curves=page.curves,
+            decoded=True,
+            alphabet_size=alphabet.size,
+            dropped_shapes=list(alphabet.dropped),
+        )

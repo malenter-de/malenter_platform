@@ -51,7 +51,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 from budget_pdf.forms import totals
-from budget_pdf.text import Line, Page, Word
+from budget_pdf.text import UNKNOWN, Line, Page, Word
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
 OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
@@ -284,7 +284,9 @@ def units(lines: list[Line]) -> list[Unit]:
     """
     heading = []
     for line in lines:
-        if any(w.text in KINDS for w in line.words):
+        if any(
+            w.text in KINDS or w.text in FOUR_COLUMN_PARTS or w.text == "bish." for w in line.words
+        ):
             break
         heading.append(line.words)
     starts = [w.x0 for words in heading for w in words if w.text.isdigit() or CODE.match(w.text)]
@@ -340,8 +342,53 @@ def _three_line_grid(lines: list[Line], index: int, start: int) -> Grid | None:
     return Grid(line.words[0].centre, line.words[1].centre, columns, three_line=True)
 
 
+def _six_column_grid(
+    lines: list[Line], index: int, start: int, plan_year: int | None
+) -> Grid | None:
+    """Parse a six-column supplementary financial column-number line (`1..9`) and its headings."""
+    line = lines[index]
+    words = [w.text for w in line.words]
+    if words != ["1", "2", "3", "4", "5", "6", "7", "8", "9"]:
+        return None
+    numbers = line.words
+    spacing = numbers[4].centre - numbers[3].centre
+    window = lines[max(start + 1, index - 6) : index]
+    heads = [w for above in window for w in above.words]
+    columns: list[Column] = []
+    for word in numbers[3:]:
+        near = [h for h in heads if abs(h.centre - word.centre) < spacing / 2]
+        texts = {h.text for h in near}
+        if {"mehr", "weniger"} & texts:
+            part: str | None = "change"
+        elif {"bisheriger", "bish."} & texts:
+            part = "previous"
+        elif "neuer" in texts:
+            part = "new"
+        else:
+            part = None
+        if {"Verpflichtungs-", "ermächtigungen", "VE"} & texts:
+            kind: str | None = "commitment"
+        elif "Ansatz" in texts:
+            kind = "plan"
+        else:
+            kind = None
+        year = next((int(h.text) for h in near if YEAR.match(h.text)), plan_year)
+        columns.append(Column(int(word.text), kind, year, word.centre, part))
+    # If the middle `change` column of a 3-column group omits its kind word,
+    # inherit the shared kind of its `previous` and `new` neighbours.
+    for group_start in (0, 3):
+        prev_col, change_col, new_col = columns[group_start : group_start + 3]
+        if change_col.kind is None and prev_col.kind is not None and prev_col.kind == new_col.kind:
+            columns[group_start + 1] = replace(change_col, kind=prev_col.kind)
+    return Grid(numbers[0].centre, numbers[1].centre, columns)
+
+
 def grid(
-    lines: list[Line], *, supplement: int | None = None, start: int = 0
+    lines: list[Line],
+    *,
+    supplement: int | None = None,
+    start: int = 0,
+    year: int | None = None,
 ) -> tuple[int, Grid] | None:
     """Find the column-number line and the headings above it.
 
@@ -361,8 +408,8 @@ def grid(
             for word in numbers[3:]:
                 near = [h for h in heads if abs(h.centre - word.centre) < spacing / 2]
                 kind = next((KINDS[h.text] for h in near if h.text in KINDS), None)
-                year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
-                columns.append(Column(int(word.text), kind, year, word.centre))
+                col_year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
+                columns.append(Column(int(word.text), kind, col_year, word.centre))
             return index, Grid(numbers[0].centre, numbers[1].centre, columns)
         if words == ["1", "2", "3", "4", "5", "6", "7"]:
             numbers = line.words
@@ -375,21 +422,24 @@ def grid(
                 part = next(
                     (FOUR_COLUMN_PARTS[h.text] for h in near if h.text in FOUR_COLUMN_PARTS), None
                 )
-                year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
+                col_year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
                 parts.append(part)
-                years.append(year)
+                years.append(col_year)
             shared_year = years[0] if years[0] is not None and years[0] == years[3] else None
             columns = [
                 Column(
                     int(word.text),
                     "plan" if part is not None else None,
-                    shared_year if shared_year is not None else year,
+                    shared_year if shared_year is not None else col_year,
                     word.centre,
                     part,
                 )
-                for word, part, year in zip(numbers[3:], parts, years, strict=True)
+                for word, part, col_year in zip(numbers[3:], parts, years, strict=True)
             ]
             return index, Grid(numbers[0].centre, numbers[1].centre, columns)
+        six_col = _six_column_grid(lines, index, start, year)
+        if six_col is not None:
+            return index, six_col
         three_line = _three_line_grid(lines, index, start)
         if three_line is not None:
             return index, three_line
@@ -410,6 +460,7 @@ class Parsed:
     unmarked_amounts: bool = False
     bad_marks: bool = False
     stray: list[str] = field(default_factory=list)
+    unknown_amounts: list[str] = field(default_factory=list)
 
 
 def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
@@ -430,16 +481,18 @@ def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
 def parse(line: Line, layout: Grid) -> Parsed:
     """Split a line into row number or item number, groups, label words and amounts."""
     parsed = Parsed()
+    left_edge = layout.slots[0] - layout.spacing / 2
     if not layout.three_line:
         for word in line.words:
             if (column := layout.column(word)) is not None:
                 if column.number in parsed.amounts:
                     parsed.twice.append(column.number)
                 parsed.amounts[column.number] = int(word.text.replace(".", ""))
+            elif UNKNOWN in word.text and word.x0 >= left_edge:
+                parsed.unknown_amounts.append(word.text)
             else:
                 _parse_left(word, layout, parsed)
         return parsed
-    left_edge = layout.slots[0] - layout.spacing / 2
     for word in line.words:
         if (marked := layout.part_mark(word)) is not None:
             slot, part = marked
@@ -457,6 +510,8 @@ def parse(line: Line, layout: Grid) -> Parsed:
                 parsed.amounts[column.number] = int(word.text.replace(".", ""))
         elif word.x0 < left_edge:
             _parse_left(word, layout, parsed)
+        elif UNKNOWN in word.text:
+            parsed.unknown_amounts.append(word.text)
         else:
             parsed.stray.append(word.text)
     return parsed
@@ -465,6 +520,11 @@ def parse(line: Line, layout: Grid) -> Parsed:
 def first_row(lines: list[Line], layout: Grid) -> int | None:
     """Return the first row number on a page, which tells a new table from a continued one."""
     return next((p.row for line in lines if (p := parse(line, layout)).row is not None), None)
+
+
+def _unknown_words(words: list[str]) -> list[str]:
+    """Return every word carrying an unknown character."""
+    return [word for word in words if UNKNOWN in word]
 
 
 def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None:
@@ -492,7 +552,7 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             # Row numbers rise down a page; a smaller one is part of a label,
             # unless the line carries amounts: then the source misnumbered the
             # row, and what follows it belongs to no row this reader knows.
-            if parsed.amounts:
+            if parsed.amounts or parsed.unknown_amounts:
                 table.problems.append(
                     f"page {page.number}: row number {parsed.row} again after {previous}"
                 )
@@ -511,6 +571,18 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 table.problems.append(
                     f"row {parsed.row}: unexpected text {parsed.stray} in amount area on page {page.number}"
                 )
+            if parsed.unknown_amounts:
+                table.problems.append(
+                    f"page {page.number}: row {parsed.row}: unknown shape in amount "
+                    f"({', '.join(parsed.unknown_amounts)})"
+                )
+            if page.decoded:
+                bad_label = _unknown_words(parsed.groups + parsed.words)
+                if bad_label:
+                    table.problems.append(
+                        f"page {page.number}: row {parsed.row}: unknown shape in label "
+                        f"({' '.join(bad_label)})"
+                    )
             if not layout.three_line:
                 missing = [c.number for c in required if c.number not in parsed.amounts]
                 if missing:
@@ -534,6 +606,11 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             if parsed.stray:
                 table.problems.append(
                     f"item {parsed.item}: unexpected text {parsed.stray} in amount area on page {page.number}"
+                )
+            if parsed.unknown_amounts:
+                table.problems.append(
+                    f"page {page.number}: item {parsed.item}: unknown shape in amount "
+                    f"({', '.join(parsed.unknown_amounts)})"
                 )
             current = Item(
                 parsed.item,
@@ -560,6 +637,11 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 table.problems.append(
                     f"row {current.number}: unexpected text {parsed.stray} in amount area on page {page.number}"
                 )
+            if parsed.unknown_amounts:
+                table.problems.append(
+                    f"page {page.number}: row {current.number}: unknown shape in amount "
+                    f"({', '.join(parsed.unknown_amounts)})"
+                )
             duplicates = list(parsed.twice)
             for col_no, amount in parsed.amounts.items():
                 if col_no in current.amounts:
@@ -569,9 +651,16 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 table.problems.append(f"row {current.number}: two amounts in column {duplicates}")
             current.groups += parsed.groups
             current.words += parsed.words
-        elif parsed.amounts or parsed.unmarked_amounts:
+        elif parsed.amounts or parsed.unmarked_amounts or parsed.unknown_amounts:
             current = None
         elif current is not None and close:
+            if page.decoded:
+                bad_wrap = _unknown_words(parsed.groups + parsed.words)
+                if bad_wrap:
+                    table.problems.append(
+                        f"page {page.number}: row {current.number}: unknown shape in label "
+                        f"({' '.join(bad_wrap)})"
+                    )
             current.groups += parsed.groups
             current.words += parsed.words
         else:
@@ -589,6 +678,18 @@ class Reading:
     pages: int = 0
     repaired: int = 0
     unknown: int = 0
+    alphabet_size: int = 0
+    dropped_shapes: list[tuple[str, ...]] = field(default_factory=list)
+
+
+def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
+    """Report any unknown shape in the budget unit lines of a decoded outline page."""
+    if not page.decoded:
+        return
+    for unit in found:
+        fields = [f for f in (unit.level, unit.key, unit.code, unit.name) if f and UNKNOWN in f]
+        if fields:
+            table.problems.append(f"page {page.number}: unknown shape in unit ({' '.join(fields)})")
 
 
 def read_tables(pages: Iterable[Page]) -> Reading:
@@ -608,15 +709,21 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         reading.pages += 1
         reading.repaired += page.repaired
         reading.unknown += page.unknown
+        if page.alphabet_size > reading.alphabet_size:
+            reading.alphabet_size = page.alphabet_size
+        if page.dropped_shapes and not reading.dropped_shapes:
+            reading.dropped_shapes = list(page.dropped_shapes)
         if page.outlined:
             reading.outlined.append(page.number)
             continue
         named = title(page.lines)
         if named is None:
+            if page.decoded:
+                reading.skipped.append((page.number, "unrecognised title on outlined page"))
             continue
         start, statement, year, supplement, overall = named
         found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 :])
-        layout = grid(page.lines, supplement=supplement, start=start)
+        layout = grid(page.lines, supplement=supplement, start=start, year=year)
         if not found or layout is None:
             reason = "no budget unit" if not found else "no column-number line"
             reading.skipped.append((page.number, reason))
@@ -648,6 +755,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                 table.problems.append(
                     f"page {page.number}: columns {unknown} have no known heading"
                 )
+        _check_decoded_units(table, page, found)
         table.pages.append(page.number)
         read_rows(table, page, body, columns)
     for table in tables:

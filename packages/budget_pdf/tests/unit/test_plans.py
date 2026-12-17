@@ -6,6 +6,7 @@ import pytest
 
 from budget_pdf.checks import check
 from budget_pdf.plans import Unit, read_tables
+from budget_pdf.text import UNKNOWN
 
 pytestmark = pytest.mark.unit
 
@@ -472,3 +473,84 @@ def test_a_stray_word_in_the_three_line_amount_area_is_reported(
 
     assert any("unexpected text" in problem and "row 1" in problem for problem in table.problems)
     assert check(table).status == "incomplete"
+
+
+def test_a_six_column_supplementary_financial_plan_is_read_across_pages(
+    six_column_sheet, six_column_rows
+) -> None:
+    rows = six_column_rows()
+    plan = six_column_sheet(2026)
+    p1 = plan.rows({n: v for n, v in rows.items() if n <= 34}).page(66)
+    p2 = plan.rows({n: v for n, v in rows.items() if n >= 35}).page(67)
+
+    reading = read_tables([p1, p2])
+
+    assert reading.skipped == []
+    [table] = reading.tables
+    assert (table.statement, table.year, table.supplement, table.overall, table.pages) == (
+        "financial",
+        2026,
+        1,
+        False,
+        [66, 67],
+    )
+    assert [(c.number, c.kind, c.year, c.part) for c in table.columns] == [
+        (4, "plan", 2026, "previous"),
+        (5, "plan", 2026, "change"),
+        (6, "plan", 2026, "new"),
+        (7, "commitment", 2026, "previous"),
+        (8, "commitment", 2026, "change"),
+        (9, "commitment", 2026, "new"),
+    ]
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_an_unknown_shape_in_an_optional_amount_column_makes_the_table_incomplete(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    # Row 3 is unchanged (more=None, less=None); inject an unknown-shape token into col 5 (`more`).
+    plan = four_column_sheet("result", 2026).rows(rows)
+    page = plan.page(33)
+    row3 = next(line for line in page.lines if line.words and line.words[0].text == "3")
+    col5_x = plan.centre(5) + 10.0
+    row3.words.insert(-1, plan.word(col5_x, f"1{UNKNOWN}0", row3.y0))
+
+    [table] = read_tables([page]).tables
+
+    assert any("row 3" in problem and "unknown shape" in problem for problem in table.problems)
+    assert check(table).status == "incomplete"
+
+
+def test_an_unknown_shape_in_an_outlined_unit_name_is_reported(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    page = (
+        four_column_sheet(
+            "result", 2026, units=(("Produkt", "53300", f"{UNKNOWN}asserversorgung"),)
+        )
+        .rows(rows)
+        .page(57)
+    )
+    page.decoded = True
+
+    [table] = read_tables([page]).tables
+
+    assert any("page 57" in problem and "unknown shape" in problem for problem in table.problems)
+    assert check(table).status == "incomplete"
+
+
+def test_a_written_table_page_with_many_vector_curves_is_still_read(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    page = four_column_sheet("result", 2026).rows(rows).page(12)
+    page.curves = 10_000
+
+    assert not page.outlined
+    reading = read_tables([page])
+    assert reading.outlined == []
+    assert len(reading.tables) == 1
+    assert check(reading.tables[0]).status == "exact"

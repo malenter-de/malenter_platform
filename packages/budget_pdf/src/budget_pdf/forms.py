@@ -66,6 +66,19 @@ RULES = {
 }
 
 
+# 27-row partial result plan variant: inserts row 18 ("Globale
+# Minderaufwendungen nach § 26 Abs. 1 Satz 3 GemHVO", account group 59,
+# subtracted in row 19), shifting rows 18..26 down by one to 19..27.
+PARTIAL_RESULT_27 = (
+    Rule(10, span(1, 9)),
+    Rule(19, span(11, 16), (18,)),
+    Rule(20, (10,), (19,)),
+    Rule(23, (21,), (22,)),
+    Rule(24, (20, 23)),
+    Rule(27, (24, 25), (26,)),
+)
+
+
 # The overall plans (Muster 1 and 2 of Schleswig-Holstein).
 # The overall result plan omits row 17 ("davon Verfügungsmittel"), shifting
 # rows 17 to 22 up by one. Depending on the year it closes at row 24 (reserve
@@ -93,6 +106,8 @@ def rules(
 ) -> tuple[Rule, ...]:
     """Return the total rules for a partial or overall plan."""
     if not overall:
+        if statement == "result" and rows is not None and 27 in rows:
+            return PARTIAL_RESULT_27
         return RULES[statement]
     if statement == "financial":
         return OVERALL_FINANCIAL
