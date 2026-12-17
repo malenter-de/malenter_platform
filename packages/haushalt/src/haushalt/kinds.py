@@ -374,17 +374,13 @@ def attach_kinds(
         New list of node dictionaries in the same order as ``nodes``, each
         carrying a ``kinds`` entry.
     """
-    specs = form_kinds(rules)
-
-    result_parts_by_unit: dict[str, dict[int, list[AmountLike]]] = defaultdict(
-        lambda: defaultdict(list)
-    )
+    rows_by_unit: dict[str, list[AmountLike]] = defaultdict(list)
     for row in amounts:
-        if row.ars == ars and row.plan_year == plan_year and row.statement == "result":
-            result_parts_by_unit[row.unit_slug][row.part].append(row)
+        if row.ars == ars and row.plan_year == plan_year:
+            rows_by_unit[row.unit_slug].append(row)
 
-    first_result_by_unit: dict[str, tuple[AmountLike, ...]] = {
-        slug: tuple(parts[min(parts)]) for slug, parts in result_parts_by_unit.items()
+    units_with_result = {
+        slug for slug, unit_rows in rows_by_unit.items() if _select_first_result_rows(unit_rows)
     }
 
     nodes_by_id: dict[str, Mapping[str, Any]] = {str(node["id"]): node for node in nodes}
@@ -415,7 +411,7 @@ def attach_kinds(
         node = nodes_by_id[node_id]
         unit = node["unit"]
         slug = str(unit["slug"]) if node["kind"] == "unit" and unit is not None else None
-        has_own_result = slug is not None and slug in first_result_by_unit
+        has_own_result = slug is not None and slug in units_with_result
         child_has_figs = any(has_figs[cid] for cid in child_ids)
         has_figs[node_id] = has_own_result or child_has_figs
         is_leaf = has_own_result and not child_has_figs
@@ -428,8 +424,8 @@ def attach_kinds(
                 leaves.extend(descendant_leaves[cid])
             descendant_leaves[node_id] = tuple(leaves)
 
-        if slug is not None and slug in first_result_by_unit:
-            kinds_by_id[node_id] = _unit_kinds_from_specs(first_result_by_unit[slug], specs)
+        if slug is not None and slug in units_with_result:
+            kinds_by_id[node_id] = unit_kinds(rows_by_unit[slug], rules=rules)
         elif descendant_leaves[node_id]:
             leaf_ids = descendant_leaves[node_id]
             kinds_by_id[node_id] = sum_kinds(
