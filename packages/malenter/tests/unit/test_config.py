@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
 from malenter import config, db
@@ -57,3 +59,32 @@ def test_cli_exits_with_error_naming_env_var_when_unset(
 
     assert exit_code == 2
     assert "MALENTER_DATABASE_URL" in captured.err
+
+
+@pytest.mark.unit
+def test_cli_rejects_downgrade_without_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[tuple[str, str]] = []
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
+    monkeypatch.setattr(db, "downgrade", lambda url, rev="base": called.append((url, rev)))
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["db", "downgrade"])
+
+    assert exc_info.value.code == 2
+    assert called == []
+
+
+@pytest.mark.unit
+def test_cli_rejects_database_url_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
+    monkeypatch.setattr(db, "current", lambda *_args, **_kwargs: None)
+    with pytest.raises(SystemExit) as exc_info:
+        main(["db", "current", "--database-url", "postgresql://u:p@127.0.0.1:5433/malenter"])
+
+    assert exc_info.value.code == 2
+
+
+@pytest.mark.unit
+def test_db_downgrade_requires_explicit_revision() -> None:
+    sig = inspect.signature(db.downgrade)
+    assert sig.parameters["revision"].default is inspect.Parameter.empty
