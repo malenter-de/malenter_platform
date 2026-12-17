@@ -73,6 +73,25 @@ their rights are pinned table by table in the database test suite:
 | `malenter_release` | `public`, `core`, `haushalt`, `published` | `SELECT` on `core` and `haushalt`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (with their sequences). No access to `intake`. |
 | `malenter_api` | `published` only | `SELECT` on tables in `published`, nothing elsewhere, and no `TEMPORARY` table creation. |
 
+## Changes outside the platform schemas
+
+The database is meant for the platform alone; do not run `just db-migrate`
+against a database shared with another application. Beyond the four schemas
+`core`, `haushalt`, `intake` and `published`, a migration makes these changes:
+
+- Installs the `postgis` extension in `public` and creates the four
+  cluster-wide `NOLOGIN` roles (`malenter_owner`, `malenter_loader`,
+  `malenter_release`, `malenter_api`). Both stay in place on `downgrade base`.
+- Stores Alembic's revision table (`alembic_version`) in `public`.
+- Revokes `PUBLIC` privileges on every non-system schema in the database
+  (`public`, plus PostGIS schemas such as `topology`, `tiger` and `tiger_data`
+  when present) and revokes `TEMPORARY` on the database from `PUBLIC`, while
+  granting `USAGE` on `public` only to `malenter_owner`, `malenter_loader` and
+  `malenter_release` so `malenter_api` cannot inherit access outside
+  `published`. `downgrade base` revokes those `public` grants from the
+  platform roles and restores `USAGE` on `public` and `TEMPORARY` on the
+  database to `PUBLIC`.
+
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
