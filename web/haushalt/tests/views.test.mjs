@@ -260,6 +260,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		}));
 
 		const officialUrls = new Set(docs.documents.map((d) => d.official_url));
+		const datasetFileNames = ["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"];
+		const deployedDatasetUrls = new Set(datasetFileNames.map((name) => `/daten/${budgetList.release.label}/${name}`));
 
 		// 2. Global invariants across ALL built HTML pages.
 		for (const entry of expectedHtmlRoutes) {
@@ -357,6 +359,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				}
 
 				if (href.startsWith("/")) {
+					if (deployedDatasetUrls.has(href)) {
+						continue;
+					}
 					const [pathname, fragment] = href.split("#");
 					const isFileAsset = /\.[a-z0-9]+$/i.test(pathname);
 					const targetPath = isFileAsset ? path.join(distDir, pathname.replace(/^\/+/, "")) : routeToDistFile(pathname);
@@ -686,6 +691,31 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.ok(dataHtml.includes(ep.path), `Data page (${locale}) must document API path ${ep.path}`);
 			}
 
+			// Requirement 5: data page links every release file under /daten/<release.label>/
+			// with a sentence describing it and naming its licence, instead of "downloads follow".
+			for (const fileName of datasetFileNames) {
+				const expectedHref = `/daten/${budgetList.release.label}/${fileName}`;
+				assert.match(
+					dataHtml,
+					new RegExp(`<a\\b[^>]*href="${escapeRegExp(expectedHref)}"[^>]*>[\\s\\S]*?${escapeRegExp(fileName)}`),
+					`Data page (${locale}) must link dataset file ${expectedHref}`,
+				);
+			}
+			assert.doesNotMatch(
+				dataHtml,
+				/noch nicht verfügbar|not available yet/i,
+				`Data page (${locale}) must no longer say bulk downloads follow`,
+			);
+			const downloadsSection = dataHtml.match(
+				/<section\b[^>]*aria-labelledby="downloads-heading"[^>]*>([\s\S]*?)<\/section>/i,
+			);
+			assert.ok(downloadsSection, `Data page (${locale}) missing downloads section`);
+			const licenceMentions = downloadsSection[1].split(budgetList.release.licence).length - 1;
+			assert.ok(
+				licenceMentions >= datasetFileNames.length,
+				`Data page (${locale}) downloads section must state the licence beside each file (found ${licenceMentions})`,
+			);
+
 			const glossHtml = htmlByFile.get(routeToDistFile(routes.glossary[locale]));
 			for (const termId of glossaryTermIds) {
 				assert.match(glossHtml, new RegExp(`id="${termId}"`), `Glossary (${locale}) missing anchor #${termId}`);
@@ -796,5 +826,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		}
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("language catalogues hold no dataset file addresses", async () => {
+	for (const rel of ["src/copy/de.ts", "src/copy/en.ts"]) {
+		const source = await readFile(path.join(pkgRoot, rel), "utf8");
+		assert.doesNotMatch(source, /\/daten\//, `${rel} must not hardcode /daten/ dataset addresses`);
 	}
 });
