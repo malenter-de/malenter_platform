@@ -129,6 +129,30 @@ as a question about what the plans print:
 7. **Residents per year** from the official statistics, as a source of
    its own, for figures per resident.
 
+A council member's reading of the live portal on 2026-12-17 adds to
+these steps, each still to be checked against the documents:
+
+- to step 2: the plan 2024 prints an overall result plan (PDF page 85)
+  whose income and expenses each lie 50,000 € above the sum of its
+  units as released;
+- to step 3: a unit that moves shows as growth in one place and as a
+  loss in another (information technology in the plan 2026, the fire
+  brigade in 2023). The plans print the hint themselves ("ab 2026:
+  530101"); the reviewed list pairs such units, and the portal names
+  them as moved instead of giving a per cent;
+- to step 4: the fire brigade's product budget 810101 is printed
+  without a code of the product framework from 2024 on and so stands
+  under "Nicht zugeordnet";
+- a new step, **investments:** row 34 of the partial financial plans
+  summed per level, the overall financial plan, and the list of
+  measures the plans print after the partial plans;
+- for the reader: the memo rows below a partial result plan are not
+  read, and "(= Zeilen 10 / 18)" loses its stroke.
+
+For the deploy: an upload replaces the style sheets before the pages
+that name them, so for some minutes pages stand unstyled. Assets go up
+first and old ones are deleted last.
+
 ### By hand (Kyell)
 
 - The subdomain `haushalt.malenter.de` at All-Inkl with an FTP user of
