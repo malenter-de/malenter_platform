@@ -103,7 +103,7 @@ class SourceConfig:
 
     id: str
     title: str
-    publisher: str | None
+    publisher: str
     address: str
     licence: str | None
     terms: str | None
@@ -507,8 +507,8 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     if resolved_address is None:
         raise _field_error(toml_path, "base", "is missing (provide 'address' or 'base')")
 
-    title = _optional_non_empty_str(raw, "title", toml_path, "title") or declared_id
-    publisher = _optional_non_empty_str(raw, "publisher", toml_path, "publisher")
+    title = _require_non_empty_str(raw, "title", toml_path, "title")
+    publisher = _require_non_empty_str(raw, "publisher", toml_path, "publisher")
     licence = _optional_non_empty_str(raw, "licence", toml_path, "licence")
     terms = _optional_non_empty_str(raw, "terms", toml_path, "terms")
 

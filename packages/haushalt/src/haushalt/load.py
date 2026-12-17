@@ -484,20 +484,19 @@ def _ensure_area(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
     return int(created[0])
 
 
-def _ensure_source(cur: psycopg.Cursor[Any], source: SourceConfig, instance: InstanceConfig) -> str:
-    existing = cur.execute(
-        "SELECT id FROM core.source WHERE id = %s",
-        (source.id,),
-    ).fetchone()
-    if existing is not None:
-        return str(existing[0])
-    publisher = source.publisher or instance.area.name
+def _ensure_source(cur: psycopg.Cursor[Any], source: SourceConfig) -> str:
     cur.execute(
         """
         INSERT INTO core.source (id, title, publisher, address, licence, terms)
         VALUES (%s, %s, %s, %s, %s, %s)
+        ON CONFLICT (id) DO UPDATE
+        SET title = EXCLUDED.title,
+            publisher = EXCLUDED.publisher,
+            address = EXCLUDED.address,
+            licence = EXCLUDED.licence,
+            terms = EXCLUDED.terms
         """,
-        (source.id, source.title, publisher, source.address, source.licence, source.terms),
+        (source.id, source.title, source.publisher, source.address, source.licence, source.terms),
     )
     return source.id
 
@@ -723,7 +722,7 @@ def load_reading(
 
     with connection.transaction(), connection.cursor() as cur:
         area_id = _ensure_area(cur, instance)
-        source_id = _ensure_source(cur, source, instance)
+        source_id = _ensure_source(cur, source)
         document_id = _ensure_document(
             cur,
             source_id=source_id,
