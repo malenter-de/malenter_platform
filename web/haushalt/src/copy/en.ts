@@ -416,7 +416,7 @@ export const en: Copy = {
 		tableTotalSrPrefix: "Total",
 		csvLabel: "Download this table as CSV",
 		csvLabelTable: "Download {caption} as CSV",
-		csvMeta: "(UTF-8, whole euros, one row per table line)",
+		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros, one row per table line)",
 		checks: {
 			exact: "Verified: every printed total in this table was recomputed and matches exactly.",
 			rounding:

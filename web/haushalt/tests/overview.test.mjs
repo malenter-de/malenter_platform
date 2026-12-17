@@ -590,7 +590,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 			assert.ok(csvAnchor, `${route}: Req 7 — source line offers table as CSV`);
 			const csvText = decodeURIComponent(csvAnchor.href.split(",").slice(1).join(",").replaceAll("&amp;", "&"));
-			const csvLines = csvText.trimEnd().split("\n");
+			assert.equal(csvText.startsWith("\uFEFF"), true, `${route}: Req 12 — overview CSV must start with UTF-8 BOM`);
+			const csvLines = csvText.slice(1).trimEnd().split("\n");
 			assert.equal(csvLines.length, 5, `${route}: Req 7 — CSV has header + 4 navigable years`);
 			assert.ok(csvLines[1].startsWith("2026,,20000000,"), `${route}: Req 7 — CSV 2026 row exact euros`);
 			assert.ok(

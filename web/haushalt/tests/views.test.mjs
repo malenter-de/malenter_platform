@@ -966,7 +966,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						);
 						assert.ok(csvLink, `${label}: page must carry the download link ${csvUrl}`);
 						const csvText = decodeURIComponent(csvLink[1].replaceAll("&#39;", "'").replaceAll("&amp;", "&"));
-						const csvLines = csvText.trimEnd().split("\n");
+						assert.equal(
+							csvText.startsWith("\uFEFF"),
+							true,
+							`${csvUrl}: Req 12 — unit table CSV must start with UTF-8 BOM`,
+						);
+						const csvLines = csvText.slice(1).trimEnd().split("\n");
 						assert.equal(
 							csvLines.length,
 							table.lines.length + 1,

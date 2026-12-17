@@ -453,7 +453,7 @@ export const de = {
 		tableTotalSrPrefix: "Summe",
 		csvLabel: "Diese Tabelle als CSV herunterladen",
 		csvLabelTable: "{caption} als CSV herunterladen",
-		csvMeta: "(UTF-8, ganze Euro, eine Zeile je Tabellenzeile)",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro, eine Zeile je Tabellenzeile)",
 		checks: {
 			exact: "Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet und stimmen exakt.",
 			rounding:

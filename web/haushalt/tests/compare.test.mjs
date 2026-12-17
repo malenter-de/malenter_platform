@@ -1296,9 +1296,9 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 			(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
 		);
 		assert.ok(trendCsvAnchor, "L6: missing trend CSV download");
-		const trendCsvLines = decodeURIComponent(trendCsvAnchor.href.split(",").slice(1).join(",").replaceAll("&amp;", "&"))
-			.trimEnd()
-			.split("\n");
+		const trendCsvRaw = decodeURIComponent(trendCsvAnchor.href.split(",").slice(1).join(",").replaceAll("&amp;", "&"));
+		assert.equal(trendCsvRaw.startsWith("\uFEFF"), true, "Req 12: trend CSV must start with UTF-8 BOM");
+		const trendCsvLines = trendCsvRaw.slice(1).trimEnd().split("\n");
 		const csv2023 = trendCsvLines.find((line) => line.startsWith("2023,"));
 		assert.ok(csv2023, "L6: missing 2023 row in trend CSV");
 		const pctCol = csv2023.split(",")[4];

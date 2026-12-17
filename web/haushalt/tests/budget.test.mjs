@@ -417,7 +417,8 @@ test("serializeTableCsv writes header plus one line per table line with blank nu
 		columns: ["Ist-Ergebnis 2024", "Vorjahresansatz 2025", "Ansatz 2026", "Finanzplanung 2027"],
 	});
 
-	const lines = csv.trimEnd().split("\n");
+	assert.equal(csv.startsWith("\uFEFF"), true, "Req 12: table CSV must start with UTF-8 BOM");
+	const lines = csv.slice(1).trimEnd().split("\n");
 	assert.equal(lines.length, detailedTable.lines.length + 1);
 	assert.equal(
 		lines[0],

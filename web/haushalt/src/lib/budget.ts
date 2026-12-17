@@ -725,7 +725,7 @@ export function serializeTableCsv(table: Table, headers: CsvHeaders): string {
 		return cells.map(escapeCsvCell).join(",");
 	});
 
-	return `${[headerRow, ...dataRows].join("\n")}\n`;
+	return `\uFEFF${[headerRow, ...dataRows].join("\n")}\n`;
 }
 
 export interface OverviewYearsCsvHeaders {
@@ -772,7 +772,7 @@ export function serializeOverviewYearsCsv(
 			.join(","),
 	);
 
-	return `${[headerRow, ...dataRows].join("\n")}\n`;
+	return `\uFEFF${[headerRow, ...dataRows].join("\n")}\n`;
 }
 
 export const SPARK_W = 96;
