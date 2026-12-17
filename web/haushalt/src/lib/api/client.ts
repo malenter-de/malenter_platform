@@ -15,6 +15,7 @@ export type Column = components["schemas"]["Column"];
 export type Document = components["schemas"]["Document"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
 export type Kind = components["schemas"]["Kind"];
+export type KindFigures = components["schemas"]["KindFigures"];
 export type LensId = components["schemas"]["LensId"];
 export type LensTree = operations["getLens"]["responses"]["200"]["content"]["application/json"];
 export type Line = components["schemas"]["Line"];

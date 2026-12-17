@@ -2,6 +2,7 @@
 // Shared view for every node that has children under either lens (requirement 2):
 // /{plan}/aufgabe/, /{plan}/aufgabe/{node}/, /{plan}/amt/, /{plan}/amt/{node}/
 // and their English counterparts under /en/.
+import Explain from "../components/Explain.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
@@ -14,6 +15,7 @@ import { type GlossaryTermId, glossaryAnchor, lensAlternates, unitRoute } from "
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, getTrail, indexLensTree, resolveLensSwitchHref } from "../lib/budget.ts";
+import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -71,6 +73,7 @@ const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / 
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
 const explorer = prepareLevelExplorer(index, currentNode, locale, planYear, lens);
+const explainProps = prepareExplainProps(currentNode, index, locale, planYear, lens);
 
 const alternates = lensAlternates(planYear, lens, isRoot ? undefined : currentNode.id);
 const pageTitle = isRoot ? `${t.lenses[lens].name} ${planYear}` : `${currentNode.label} (${planYear})`;
@@ -329,6 +332,7 @@ const columnTermNotes = buildTermNotes(
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			{explainProps && <Explain {...explainProps} />}
 			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />

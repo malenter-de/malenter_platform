@@ -4,6 +4,7 @@
 
 import type { DatasetFileName, GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
+import { explainDe, explainMethodDe } from "./explain-de.ts";
 
 export interface GlossaryEntry {
 	id: GlossaryTermId;
@@ -349,6 +350,7 @@ export const de = {
 					heading: "Namen und Bezeichnungen wie abgedruckt",
 					body: "Namen von Gemeinden, Produkten, Budgets, Kontengruppen und Tabellenzeilen werden genau so angezeigt, wie sie im Originaldokument stehen. Das Portal ändert keine Beträge und erfindet keine eigenen Kategorien.",
 				},
+				explainMethodDe,
 				{
 					heading: "Was noch nicht enthalten ist",
 					body: "Dieses Portal zeigt noch keine Zeitreihen über mehrere frühere Haushaltspläne hinweg, keine Beträge je Einwohnerin und Einwohner, keinen abgedruckten Gesamthaushalt und noch keine geprüften Jahresabschlüsse. Nachtragshaushalte sind noch nicht eingelesen: Ändert die Gemeinde einen Plan im laufenden Jahr, zeigt das Portal weiter den ursprünglichen Plan. Die Aufwendungen einer Aufgabe enthalten nicht, was andere Bereiche der Verwaltung ihr intern in Rechnung stellen (interne Leistungsbeziehungen). Diese Beträge stehen in den Tabellen der einzelnen Einheit; eine Übersicht im Haushaltsplan, die sie mitzählt, nennt deshalb höhere Aufwendungen.",
@@ -452,6 +454,7 @@ export const de = {
 			] as GlossaryEntry[],
 		},
 	},
+	explain: explainDe,
 };
 
 export type Copy = typeof de;

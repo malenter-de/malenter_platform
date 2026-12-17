@@ -106,7 +106,7 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 80,
-					"amounts": [20000, 15000, 20000, 20000]
+					"amounts": [null, null, 20000, 20000]
 				},
 				{
 					"row": 18,
@@ -116,7 +116,7 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 80,
-					"amounts": [120000, 130000, 150000, 190000]
+					"amounts": [null, null, 150000, 190000]
 				},
 				{
 					"row": 26,
@@ -126,7 +126,7 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 80,
-					"amounts": [-100000, -115000, -130000, -170000]
+					"amounts": [null, null, -130000, -170000]
 				}
 			]
 		}

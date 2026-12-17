@@ -9,6 +9,7 @@ export type {
 	Document,
 	DocumentList,
 	Kind,
+	KindFigures,
 	LensId,
 	LensTree,
 	Line,

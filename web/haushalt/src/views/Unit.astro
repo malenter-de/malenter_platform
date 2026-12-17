@@ -2,6 +2,7 @@
 // Shared view for a single budget unit (requirements 3, 7, 8, 9):
 // /{plan}/einheit/{slug}/ and /en/{plan}/unit/{slug}/.
 import BudgetTable from "../components/BudgetTable.svelte";
+import Explain from "../components/Explain.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
@@ -19,6 +20,7 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, indexLensTree, serializeTableCsv } from "../lib/budget.ts";
+import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
 	formatEuroPlain,
@@ -76,7 +78,9 @@ const deptTrailSteps =
 // department, a budget group) is a node of the lens by department alone.
 // Take the unit from the lens that has it, and its parent from the same.
 const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptIndex ?? taskIndex);
+const primaryLens = taskIndex !== null && primaryIndex === taskIndex ? "task" : "department";
 const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
+const explainProps = prepareExplainProps(unitNode, primaryIndex, locale, planYear, primaryLens);
 const nodeFigures = unitNode?.figures ?? [];
 const planFig = getPlanFigure(nodeFigures);
 const planIncome = planFig?.income ?? null;
@@ -360,6 +364,14 @@ const description = fill(t.meta.unitDescription, {
 				/>
 			</div>
 		</section>
+	)}
+
+	{explainProps && (
+		<div class="section rule-top">
+			<div class="wrap">
+				<Explain {...explainProps} />
+			</div>
+		</div>
 	)}
 
 	{detail.children.length > 0 && (

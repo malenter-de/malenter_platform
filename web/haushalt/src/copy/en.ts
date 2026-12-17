@@ -2,6 +2,7 @@
 // Must fill the exact shape of de.ts: a missing key fails the type check.
 
 import type { Copy, GlossaryEntry } from "./de.ts";
+import { explainEn, explainMethodEn } from "./explain-en.ts";
 
 export const en: Copy = {
 	portalName: "Open budget",
@@ -329,6 +330,7 @@ export const en: Copy = {
 					heading: "Names and labels as printed",
 					body: "Names of municipalities, products, budgets, account groups and table rows are shown exactly as the official document prints them. The portal alters no figures and invents no categories of its own.",
 				},
+				explainMethodEn,
 				{
 					heading: "What is not here yet",
 					body: "This portal does not yet show multi-year series across earlier budget plans, figures per resident, the printed overall plan, or audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan during the year, the portal still shows the original plan. The expenses of a task do not include what other parts of the administration charge it internally (internal charges). Those amounts stand in the tables of each unit; an overview in the budget plan that counts them therefore gives higher expenses.",
@@ -431,4 +433,5 @@ export const en: Copy = {
 			] satisfies GlossaryEntry[],
 		},
 	},
+	explain: explainEn,
 };
