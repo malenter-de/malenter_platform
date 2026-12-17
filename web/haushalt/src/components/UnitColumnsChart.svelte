@@ -47,65 +47,107 @@ const {
 	columns,
 }: Props = $props();
 
-const W = 580;
-const H = 286;
-const PAD_TOP = 34;
-const PAD_BOTTOM = 76;
-const PAD_X = 16;
+const CHAR_W = 6.8;
+const LABEL_LINE_STEP = 16;
+const PAD_TOP = 54;
 
 const layout = $derived.by(() => {
 	const values: number[] = [0];
+	let maxLabelW = 48;
 	for (const col of columns) {
 		if (col.income !== null) values.push(col.income);
 		if (col.expenses !== null) values.push(col.expenses);
+		if (col.incomeShort) maxLabelW = Math.max(maxLabelW, col.incomeShort.length * CHAR_W);
+		if (col.expensesShort) maxLabelW = Math.max(maxLabelW, col.expensesShort.length * CHAR_W);
 	}
 	const minVal = Math.min(0, ...values);
 	const maxVal = Math.max(1, ...values);
+	const padBottom = minVal < 0 ? 104 : 76;
+	const height = minVal < 0 ? 326 : 302;
+	const barGap = 8;
+	const maxBarW = 32;
+	const minGroupStep = Math.ceil(maxLabelW + maxBarW + barGap + 14);
+	const padX = Math.max(24, Math.ceil(maxLabelW / 2 + 8));
+	const width = Math.max(580, padX * 2 + Math.max(1, columns.length) * minGroupStep);
+
 	const yScale = scaleLinear()
 		.domain([minVal, maxVal])
-		.range([H - PAD_BOTTOM, PAD_TOP])
+		.range([height - padBottom, PAD_TOP])
 		.nice();
 	const zeroY = Math.round(yScale(0) * 10) / 10;
 
 	const groupScale = scaleBand<number>()
 		.domain(columns.map((_, idx) => idx))
-		.range([PAD_X, W - PAD_X])
+		.range([padX, width - padX])
 		.paddingInner(0.24)
-		.paddingOuter(0.1);
+		.paddingOuter(0.08);
 
 	const groups = columns.map((col, idx) => {
 		const gx = groupScale(idx) ?? 0;
 		const gw = groupScale.bandwidth();
-		const gap = 6;
-		const bw = Math.min(34, Math.max(12, (gw - gap) / 2));
-		const startX = gx + (gw - (bw * 2 + gap)) / 2;
+		const bw = Math.min(maxBarW, Math.max(14, (gw - barGap) / 2));
+		const startX = gx + (gw - (bw * 2 + barGap)) / 2;
 
 		function barRect(val: number | null, x: number, shortLabel: string | null) {
 			if (val === null) return null;
 			const yVal = yScale(val);
 			const top = Math.min(zeroY, yVal);
-			const height = Math.max(val === 0 ? 1.5 : 3, Math.abs(zeroY - yVal));
-			const labelY = val >= 0 ? top - 8 : top + height + 15;
+			const barH = Math.max(val === 0 ? 1.5 : 3, Math.abs(zeroY - yVal));
+			const labelY = val >= 0 ? top - 8 : top + barH + 15;
+			const text = shortLabel ?? "";
 			return {
+				val,
 				x: Math.round(x * 10) / 10,
 				y: Math.round(top * 10) / 10,
 				width: Math.round(bw * 10) / 10,
-				height: Math.round(height * 10) / 10,
+				height: Math.round(barH * 10) / 10,
 				labelX: Math.round((x + bw / 2) * 10) / 10,
 				labelY: Math.round(labelY * 10) / 10,
-				shortLabel: shortLabel ?? "",
+				labelW: text.length * CHAR_W,
+				shortLabel: text,
+				leader: null as { y1: number; y2: number } | null,
 			};
+		}
+
+		const incomeBar = barRect(col.income, startX, col.incomeShort);
+		const expensesBar = barRect(col.expenses, startX + bw + barGap, col.expensesShort);
+
+		// Separate direct labels vertically whenever paired bars sit close enough
+		// in value that their horizontal label boxes would collide.
+		if (incomeBar && expensesBar) {
+			const hOverlap =
+				Math.abs(incomeBar.labelX - expensesBar.labelX) < (incomeBar.labelW + expensesBar.labelW) / 2 + 4;
+			const vOverlap = Math.abs(incomeBar.labelY - expensesBar.labelY) < LABEL_LINE_STEP;
+			if (hOverlap && vOverlap) {
+				if (incomeBar.val >= 0 && expensesBar.val >= 0) {
+					const upper = expensesBar.val > incomeBar.val ? expensesBar : incomeBar;
+					const lower = upper === incomeBar ? expensesBar : incomeBar;
+					upper.labelY = Math.round(Math.min(upper.y - 8, lower.labelY - LABEL_LINE_STEP) * 10) / 10;
+					upper.leader = {
+						y1: Math.round((upper.labelY + 3) * 10) / 10,
+						y2: Math.round((upper.y - 2) * 10) / 10,
+					};
+				} else if (incomeBar.val < 0 && expensesBar.val < 0) {
+					const lower = expensesBar.val < incomeBar.val ? expensesBar : incomeBar;
+					const upper = lower === incomeBar ? expensesBar : incomeBar;
+					lower.labelY = Math.round(Math.max(lower.y + lower.height + 15, upper.labelY + LABEL_LINE_STEP) * 10) / 10;
+					lower.leader = {
+						y1: Math.round((lower.y + lower.height + 2) * 10) / 10,
+						y2: Math.round((lower.labelY - 11) * 10) / 10,
+					};
+				}
+			}
 		}
 
 		return {
 			col,
 			centerX: Math.round((gx + gw / 2) * 10) / 10,
-			incomeBar: barRect(col.income, startX, col.incomeShort),
-			expensesBar: barRect(col.expenses, startX + bw + gap, col.expensesShort),
+			incomeBar,
+			expensesBar,
 		};
 	});
 
-	return { zeroY, groups };
+	return { width, height, padX, padBottom, zeroY, groups };
 });
 
 const hasPlanning = $derived(columns.some((c) => c.role === "planning"));
@@ -138,7 +180,7 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 		</span>
 	</figcaption>
 
-	<svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
+	<svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
 		<title id={titleId}>{captionHeading}</title>
 		<desc id={descId}>{altSentence}</desc>
 		<defs>
@@ -150,7 +192,13 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 			</pattern>
 		</defs>
 
-		<line x1={PAD_X - 6} x2={W - PAD_X + 6} y1={layout.zeroY} y2={layout.zeroY} class="chart-axis" />
+		<line
+			x1={Math.max(8, layout.padX - 10)}
+			x2={Math.min(layout.width - 8, layout.width - layout.padX + 10)}
+			y1={layout.zeroY}
+			y2={layout.zeroY}
+			class="chart-axis"
+		/>
 
 		{#each layout.groups as grp, idx (idx)}
 			<g data-chart-col={grp.col.fiscalYear}>
@@ -187,6 +235,15 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 							y={grp.incomeBar.y}
 							width={grp.incomeBar.width}
 							height={grp.incomeBar.height}
+						/>
+					{/if}
+					{#if grp.incomeBar.leader}
+						<line
+							class="bar-leader"
+							x1={grp.incomeBar.labelX}
+							x2={grp.incomeBar.labelX}
+							y1={grp.incomeBar.leader.y1}
+							y2={grp.incomeBar.leader.y2}
 						/>
 					{/if}
 					<text class="bar-val tnum" x={grp.incomeBar.labelX} y={grp.incomeBar.labelY} text-anchor="middle">
@@ -229,6 +286,15 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 							height={grp.expensesBar.height}
 						/>
 					{/if}
+					{#if grp.expensesBar.leader}
+						<line
+							class="bar-leader"
+							x1={grp.expensesBar.labelX}
+							x2={grp.expensesBar.labelX}
+							y1={grp.expensesBar.leader.y1}
+							y2={grp.expensesBar.leader.y2}
+						/>
+					{/if}
 					<text class="bar-val tnum" x={grp.expensesBar.labelX} y={grp.expensesBar.labelY} text-anchor="middle">
 						{grp.expensesBar.shortLabel}
 					</text>
@@ -238,12 +304,12 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 					class="col-year tnum"
 					class:is-plan={grp.col.role === "plan"}
 					x={grp.centerX}
-					y={H - PAD_BOTTOM + 24}
+					y={layout.height - 46}
 					text-anchor="middle"
 				>
 					{grp.col.fiscalYear}
 				</text>
-				<text class="col-role" x={grp.centerX} y={H - PAD_BOTTOM + 44} text-anchor="middle">
+				<text class="col-role" x={grp.centerX} y={layout.height - 26} text-anchor="middle">
 					{grp.col.roleLabel}
 				</text>
 			</g>
@@ -258,7 +324,7 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	border: 1px solid var(--arbo-hairline);
 	border-radius: var(--radius-box);
 	background: var(--surface);
-	max-width: 44rem;
+	max-width: 56rem;
 }
 
 .unit-chart figcaption {
@@ -380,6 +446,12 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	stroke: var(--arbo-chart-2);
 	stroke-width: 1.8;
 	stroke-dasharray: 4 2;
+}
+
+.bar-leader {
+	stroke: var(--muted);
+	stroke-width: 1;
+	stroke-dasharray: 2 2;
 }
 
 .bar-val {
