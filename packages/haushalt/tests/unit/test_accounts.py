@@ -585,3 +585,47 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
     assert db_rel == mem_rel
     for rel_path in mem_rel:
         assert (db_dir / rel_path).read_bytes() == (mem_dir / rel_path).read_bytes()
+
+
+def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path: Path) -> None:
+    """The DB system test's synthetic instance, source state and readings pass loader validation."""
+    import importlib.util
+
+    from haushalt.instance import load_instance, load_source
+    from haushalt.load import map_reading
+
+    sys_test_path = Path(__file__).resolve().parents[1] / "system" / "test_accounts.py"
+    spec = importlib.util.spec_from_file_location("_sys_test_accounts", sys_test_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    inst_dir, docs_meta = mod._setup_synthetic_instance(tmp_path)
+    instance = load_instance(inst_dir)
+    source = load_source(inst_dir, "budget_documents")
+    assert instance.area.ars == mod.SYNTHETIC_ARS
+
+    for filename, (_sha, size) in docs_meta.items():
+        found = source.find_document(filename, file_bytes=size)
+        assert found.bytes == size
+
+    r2023 = mod._synthetic_accounts_reading(
+        2023,
+        prev_income_cents=90_000,
+        prev_expenses_cents=85_000,
+        income_cents=100_040,
+        expenses_cents=90_010,
+    )
+    r2024 = mod._synthetic_accounts_reading(
+        2024,
+        prev_income_cents=100_040,
+        prev_expenses_cents=90_010,
+        income_cents=120_050,
+        expenses_cents=110_000,
+    )
+    r_plan = mod._synthetic_plan_reading(2025, actual_income_eur=1003, actual_expenses_eur=900)
+    for reading in (r2023, r2024, r_plan):
+        mapped = map_reading(reading)
+        assert mapped.status_counts["failed"] == 0
+        assert mapped.status_counts["incomplete"] == 0
+        assert mapped.status_counts["exact"] == len(mapped.tables)
