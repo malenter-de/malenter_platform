@@ -59,7 +59,7 @@ describe("extractInternalCharges helper (Requirement 14)", () => {
 		});
 	});
 
-	it("returns null when kinds are absent, lack feeds 26, or sum to zero", () => {
+	it("returns null when kinds are absent, lack feeds 26, or have only null feeds 26 amounts", () => {
 		const noKinds = {
 			id: "n0",
 			parent: null,
@@ -77,11 +77,33 @@ describe("extractInternalCharges helper (Requirement 14)", () => {
 		};
 		assert.equal(extractInternalCharges(noFeeds26, { fiscalYear: 2026, role: "plan" }), null);
 
-		const zeroFeeds26 = {
+		const nullFeeds26 = {
 			...noKinds,
-			kinds: [{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [0] }],
+			kinds: [
+				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [null] },
+			],
 		};
-		assert.equal(extractInternalCharges(zeroFeeds26, { fiscalYear: 2026, role: "plan" }), null);
+		assert.equal(extractInternalCharges(nullFeeds26, { fiscalYear: 2026, role: "plan" }), null);
+	});
+
+	it("keeps printed zero-sum feeds 26 rows as {0, 0} per Requirement 14 (Review 2 L5)", () => {
+		const zeroFeeds26 = {
+			id: "n0-zero",
+			parent: null,
+			kind: "unit",
+			label: "Zero internal charges",
+			code: null,
+			unit: null,
+			figures: baseFigures,
+			kinds: [
+				{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [0] },
+				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [0] },
+			],
+		};
+		assert.deepEqual(extractInternalCharges(zeroFeeds26, { fiscalYear: 2026, role: "plan" }), {
+			chargedInternally: 0,
+			chargedToOthers: 0,
+		});
 	});
 });
 
