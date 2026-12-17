@@ -859,3 +859,117 @@ def test_render_license_text_credits_default_project_when_unset() -> None:
     assert "malenter.de" in text
     assert "Musterstadt" in text
     assert "CC BY 4.0" in text
+
+
+def test_release_leaves_no_output_directory_if_commit_fails(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """If the DB commit fails, neither the final release folder nor a staging folder may remain."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 17, 13, 0, tzinfo=UTC)
+    sha = "d" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        5,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [(1, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [(100, 1, "result", 1, "exact", None)]
+            elif "FROM haushalt.line" in q:
+                self._all = [
+                    (100, 10, "plan", 2026, 500),
+                    (100, 18, "plan", 2026, 400),
+                    (100, 26, "plan", 2026, 100),
+                ]
+            elif "FROM core.release" in q or "FROM published.haushalt_amount" in q:
+                self._all = []
+            elif "FROM published.haushalt_unit" in q:
+                self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
+            elif "FROM published.haushalt_document" in q:
+                self._all = [
+                    (
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        5,
+                        fetched,
+                        1,
+                        0,
+                    )
+                ]
+            return self
+
+        def executemany(self, _query: str, _params: Any) -> None:
+            return None
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FailingCommitConn:
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+            msg = "simulated COMMIT failure"
+            raise RuntimeError(msg)
+
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor()
+
+    conn: Any = _FailingCommitConn()
+    with pytest.raises(RuntimeError, match="simulated COMMIT failure"):
+        release_mod.release(
+            conn,
+            instance,
+            out_dir=tmp_path,
+            released_by="tester",
+            released_at=released,
+            corrections=(),
+        )
+
+    assert not (tmp_path / "haushalt" / "2026-12-17.1").exists()
+    dataset_dir = tmp_path / "haushalt"
+    if dataset_dir.exists():
+        assert list(dataset_dir.iterdir()) == []
