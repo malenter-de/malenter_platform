@@ -1,0 +1,28 @@
+---
+// Shared method page view rendered for every supported locale.
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import Layout from "../layouts/Layout.astro";
+import { resolveMunicipality } from "../lib/api/index.ts";
+import { fill } from "../lib/text.ts";
+
+interface Props {
+	locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = copy[locale];
+const selected = await resolveMunicipality();
+---
+
+<Layout
+	locale={locale}
+	page="method"
+	title={t.pages.method.heading}
+	description={fill(t.meta.methodDescription, { municipality: selected.area.name })}
+	municipality={selected.area.name}
+	release={selected.release}
+>
+	<h1>{t.pages.method.heading}</h1>
+	<p>{t.pages.method.placeholder}</p>
+</Layout>

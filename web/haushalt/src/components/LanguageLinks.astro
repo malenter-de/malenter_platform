@@ -1,0 +1,33 @@
+---
+// Plain links to the same page in each supported language (DE | EN).
+// Follows the landing page's core/LanguageLinks.astro: no browser-language
+// detection, no redirect, no script; aria-current marks the active language.
+import { type Locale, localeInfo, locales } from "../i18n/locales.ts";
+import { type PageKey, routes } from "../i18n/routes.ts";
+
+interface Props {
+	locale: Locale;
+	/** The page's key in src/i18n/routes.ts. */
+	page: PageKey;
+	/** Accessible name of this language navigation, from src/copy/. */
+	label: string;
+}
+
+const { locale, page, label } = Astro.props;
+---
+
+{locales.length > 1 && (
+	<nav class="lang" aria-label={label}>
+		{locales.map((code) => (
+			<a
+				href={routes[page][code]}
+				hreflang={code}
+				lang={localeInfo[code].htmlLang}
+				aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
+				aria-current={code === locale ? "true" : undefined}
+			>
+				{localeInfo[code].label}
+			</a>
+		))}
+	</nav>
+)}

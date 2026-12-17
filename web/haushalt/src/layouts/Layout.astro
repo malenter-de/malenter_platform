@@ -1,66 +1,90 @@
 ---
-// Shared frame of the budget portal: skip link, header with portal and
-// municipality name from data, main navigation, main landmark and footer with
-// release metadata, data licence, legal links at malenter.de and independence
-// notice. Visitor-facing texts are in German (AGENTS.md, haushalt-portal.md).
+// Shared frame of the budget portal: <head> with inline theme script and
+// hreflang alternates, skip link, header with portal and municipality name,
+// navigation, language switch and theme button, main landmark and footer.
+// Every interface text comes from src/copy/ in the page's locale.
 import "../styles/theme.css";
 import "../styles/global.css";
+import LanguageLinks from "../components/LanguageLinks.astro";
+import ThemeScript from "../components/ThemeScript.astro";
+import ThemeToggle from "../components/ThemeToggle.astro";
+import { copy } from "../copy/index.ts";
+import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
+import { legalLinks, type PageKey, routes } from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
+import { fill, tokenize } from "../lib/text.ts";
 
 interface Props {
+	locale: Locale;
+	/** Active route key for navigation, language switch and hreflang tags. */
+	page: PageKey;
 	/** Page title; omitted on the start page so the portal title stands alone. */
 	title?: string;
 	description: string;
-	/** Official name of the municipality, read from the API data. */
+	/** Official name of the municipality, read from the API data (German). */
 	municipality: string;
 	/** Release metadata, read from the API data. */
 	release: Release;
-	/** Active route path for aria-current="page". */
-	currentPath: "/" | "/daten/" | "/methode/" | "/glossar/";
 	/** Full-width content layout when true; constrained prose container when false. */
 	bleed?: boolean;
 }
 
-const { title, description, municipality, release, currentPath, bleed = false } = Astro.props;
+const { locale, page, title, description, municipality, release, bleed = false } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
 
-const portalName = "Offener Haushalt";
-const fullTitle = title ? `${title} – ${portalName} ${municipality}` : `${portalName} – ${municipality}`;
-const releaseDate = formatDate(release.released_at, "de");
+const fullTitle = title
+	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
+	: fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
 
-const navItems = [
-	{ href: "/", label: "Start" },
-	{ href: "/daten/", label: "Daten" },
-	{ href: "/methode/", label: "Methode" },
-	{ href: "/glossar/", label: "Glossar" },
-] as const;
+const releaseDate = formatDate(release.released_at, locale);
+const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
+
+const navOrder: readonly PageKey[] = ["home", "data", "method", "glossary"];
+const navItems = navOrder.map((key) => ({
+	key,
+	href: routes[key][locale],
+	label: t.nav[key],
+}));
 ---
 
 <!doctype html>
-<html lang="de" data-area="arbosphere">
+<html lang={localeInfo[locale].htmlLang} data-area="arbosphere">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<meta name="robots" content="noindex, nofollow">
 		<meta name="description" content={description}>
 		<title>{fullTitle}</title>
+		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(routes[page][code])} />)}
+		<link rel="alternate" hreflang="x-default" href={absolute(routes[page][defaultLocale])}>
+		<ThemeScript />
 	</head>
 	<body>
-		<a class="skip" href="#main">Zum Inhalt springen</a>
+		<a class="skip" href="#main">{t.ui.skip}</a>
 
 		<div class="site-nav arbo-glass">
 			<header class="wrap nav-inner">
-				<a class="brand" href="/">
-					<span class="brand-name">{portalName}</span>
-					<span class="brand-municipality">{municipality}</span>
+				<a class="brand" href={routes.home[locale]}>
+					<span class="brand-name">{t.portalName}</span>
+					<span class="brand-municipality" lang={dataLang}>{municipality}</span>
 				</a>
-				<nav class="nav-links" aria-label="Hauptnavigation">
+				<nav class="nav-links" aria-label={t.ui.mainNav}>
 					{navItems.map((item) => (
-						<a href={item.href} aria-current={currentPath === item.href ? "page" : undefined}>
+						<a href={item.href} aria-current={page === item.key ? "page" : undefined}>
 							{item.label}
 						</a>
 					))}
 				</nav>
+				<div class="nav-tools">
+					<LanguageLinks locale={locale} page={page} label={t.ui.languageNav} />
+					<ThemeToggle
+						label={t.ui.themeToggle}
+						labelDark={t.ui.themeToggleToDark}
+						labelLight={t.ui.themeToggleToLight}
+					/>
+				</div>
 			</header>
 		</div>
 
@@ -76,11 +100,30 @@ const navItems = [
 
 		<footer class="site-foot">
 			<div class="wrap foot-inner">
-				<p class="foot-independence">Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.</p>
-				<p class="foot-meta mono">Stand: {releaseDate} (Release {release.label}) · Datenlizenz: {release.licence}</p>
+				<p class="foot-independence">
+					{tokenize(t.footer.independence).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "municipality" ? (
+							dataLang ? (
+								<span lang={dataLang}>{municipality}</span>
+							) : (
+								municipality
+							)
+						) : null,
+					)}
+				</p>
+				{t.footer.germanDataNote && <p class="foot-data-note">{t.footer.germanDataNote}</p>}
+				<p class="foot-meta mono">
+					{fill(t.footer.meta, {
+						releaseDate,
+						releaseLabel: release.label,
+						licence: release.licence,
+					})}
+				</p>
 				<div class="foot-legal">
-					<a href="https://malenter.de/#imprint">Impressum (malenter.de)</a>
-					<a href="https://malenter.de/datenschutz/">Datenschutz (malenter.de)</a>
+					<a href={legalLinks.imprint[locale]}>{t.footer.imprint}</a>
+					<a href={legalLinks.privacy[locale]}>{t.footer.privacy}</a>
 				</div>
 			</div>
 		</footer>
@@ -161,6 +204,58 @@ const navItems = [
 	font-weight: 600;
 }
 
+.nav-tools {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.nav-tools :global(.lang) {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+}
+
+.nav-tools :global(.lang a) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding: 0 0.55rem;
+	border-radius: var(--radius);
+	text-decoration: none;
+	font-size: 0.85rem;
+	font-weight: 560;
+	color: var(--muted);
+}
+
+.nav-tools :global(.lang a:hover) {
+	color: var(--ink);
+	background: var(--surface-2);
+}
+
+.nav-tools :global(.lang a[aria-current="true"]) {
+	color: var(--area-text);
+	background: var(--area-soft);
+	font-weight: 650;
+}
+
+.nav-tools :global(.theme-toggle) {
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding: 0;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: none;
+	color: var(--muted);
+}
+
+.nav-tools :global(.theme-toggle:hover) {
+	color: var(--ink);
+	background: var(--surface-2);
+}
+
 .site-foot {
 	border-top: 1px solid var(--arbo-hairline);
 	padding-block: 2.25rem 2.75rem;
@@ -181,6 +276,10 @@ const navItems = [
 	color: var(--ink);
 	font-weight: 520;
 	max-width: 64ch;
+}
+
+.foot-data-note {
+	max-width: 72ch;
 }
 
 .foot-meta {

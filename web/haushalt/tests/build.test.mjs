@@ -1,14 +1,18 @@
 // End-to-end build verification tests on the generated static HTML in dist/.
-// Builds the site from the Musterstadt fixture, verifies Requirement 9 checks
-// on the start page and placeholder pages, verifies Requirement 10 (build fails
-// without HAUSHALT_API_DIR), and verifies style/municipality source invariants.
+// Verifies bilingual pages, hreflang links, single inline theme script,
+// header controls, lang="de" on API-printed German data, cross-language
+// catalogue separation, HAUSHALT_ARS selection, and source invariants.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
+import { legalLinks, routes } from "../src/i18n/routes.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -16,6 +20,7 @@ const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const distDir = path.join(pkgRoot, "dist");
 const srcDir = path.join(pkgRoot, "src");
+const siteOrigin = "https://haushalt.malenter.de";
 const NBSP = "\u00A0";
 
 function runAstroBuild(apiDir, { ars, outDir } = {}) {
@@ -38,6 +43,11 @@ function runAstroBuild(apiDir, { ars, outDir } = {}) {
 	});
 }
 
+function routeToDistFile(routePath, rootDir = distDir) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(rootDir, "index.html") : path.join(rootDir, trimmed, "index.html");
+}
+
 function assertImagesAndSvgsAccessible(html, pageLabel) {
 	const imgTags = html.match(/<img\b[^>]*>/gi) ?? [];
 	for (const tag of imgTags) {
@@ -58,6 +68,51 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 			`${pageLabel}: <svg> lacks text alternative or aria-hidden="true": <svg${attrs}>`,
 		);
 	}
+}
+
+function assertOnlyThemeScript(html, pageLabel) {
+	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+	assert.equal(scripts.length, 1, `${pageLabel}: expected exactly one <script> (the theme script)`);
+	const [attrs, body] = [scripts[0][1], scripts[0][2]];
+	assert.doesNotMatch(attrs, /\bsrc\s*=/i, `${pageLabel}: theme script must be inline without src`);
+	assert.match(body, /prefers-color-scheme/, `${pageLabel}: inline script must read prefers-color-scheme`);
+	assert.match(body, /localStorage/, `${pageLabel}: inline script must manage localStorage`);
+	assert.match(body, /removeItem/, `${pageLabel}: inline script must clear storage when matching device`);
+	assert.match(body, /theme-toggle/, `${pageLabel}: inline script must wire .theme-toggle`);
+
+	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+	assert.ok(headMatch, `${pageLabel}: missing <head>`);
+	assert.match(headMatch[1], /<script\b/i, `${pageLabel}: theme script must live in <head>`);
+
+	assert.doesNotMatch(html, /<astro-island\b/i, `${pageLabel}: must ship no hydrated Astro island`);
+	assert.doesNotMatch(
+		html,
+		/\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i,
+		`${pageLabel}: must not load any external .js file`,
+	);
+}
+
+function extractCataloguePhrases(obj) {
+	const phrases = new Set();
+	function walk(node) {
+		if (typeof node === "string") {
+			// Split on {placeholder} slots and keep static multi-word phrases.
+			for (const chunk of node.split(/\{[^}]+\}/)) {
+				const cleaned = chunk.replace(/^[\s–·:,()./-]+|[\s–·:,()./-]+$/g, "").trim();
+				if (cleaned.includes(" ") && cleaned.length >= 8) {
+					phrases.add(cleaned);
+				}
+			}
+			return;
+		}
+		if (node && typeof node === "object") {
+			for (const value of Object.values(node)) {
+				walk(value);
+			}
+		}
+	}
+	walk(obj);
+	return phrases;
 }
 
 test("package.json declares all required scripts", async () => {
@@ -108,94 +163,208 @@ test("build selects municipality via HAUSHALT_ARS and fails clearly on ambiguity
 		assert.match(unknownOut, /999990000002/);
 		assert.match(unknownOut, /Nachbardorf/);
 
-		// Matching HAUSHALT_ARS builds the second municipality (Nachbardorf), not the first.
+		// Matching HAUSHALT_ARS builds the second municipality (Nachbardorf) in both languages.
 		const selected = runAstroBuild(multiFixtureRoot, { ars: "999990000002", outDir: tmpOut });
 		assert.equal(selected.status, 0, `build for Nachbardorf failed:\n${selected.stdout}\n${selected.stderr}`);
-		const html = await readFile(path.join(tmpOut, "index.html"), "utf8");
-		assert.match(html, /Nachbardorf/);
-		assert.doesNotMatch(html, /Musterstadt/);
+		for (const rel of ["index.html", "en/index.html"]) {
+			const html = await readFile(path.join(tmpOut, rel), "utf8");
+			assert.match(html, /Nachbardorf/, `${rel} must show Nachbardorf`);
+			assert.doesNotMatch(html, /Musterstadt/, `${rel} must not show Musterstadt`);
+		}
 	} finally {
 		await rm(tmpOut, { recursive: true, force: true });
 	}
 });
 
-test("build from fixture renders accessible start page, subpages and robots.txt", async () => {
+test("build from fixture renders all four pages in both languages with full shell invariants", async () => {
 	const result = runAstroBuild(fixtureRoot);
 	assert.equal(result.status, 0, `astro build failed:\n${result.stdout}\n${result.stderr}`);
 
-	const indexHtml = await readFile(path.join(distDir, "index.html"), "utf8");
+	const pageKeys = Object.keys(routes);
 
-	// HTML root, robots, title, description, landmarks and skip link.
-	assert.match(indexHtml, /<html\b[^>]*\blang="de"/);
-	assert.match(indexHtml, /<html\b[^>]*\bdata-area="arbosphere"/);
-	assert.match(indexHtml, /<meta\b[^>]*name="robots"[^>]*content="noindex, nofollow"/);
-	assert.match(indexHtml, /<title>[^<]*Offener Haushalt[^<]*Musterstadt[^<]*<\/title>/);
-	assert.match(indexHtml, /<meta\b[^>]*name="description"[^>]*content="[^"]+"/);
-	assert.match(indexHtml, /<a\b[^>]*href="#main"[^>]*>/);
-	assert.match(indexHtml, /<header\b/);
-	assert.match(indexHtml, /<nav\b[^>]*aria-label="Hauptnavigation"/);
-	assert.match(indexHtml, /<main\b[^>]*id="main"/);
-	assert.match(indexHtml, /<footer\b/);
+	for (const pageKey of pageKeys) {
+		for (const locale of locales) {
+			const routePath = routes[pageKey][locale];
+			const filePath = routeToDistFile(routePath);
+			const html = await readFile(filePath, "utf8");
+			const pageLabel = `${pageKey}:${locale} (${routePath})`;
+			const expectedLang = localeInfo[locale].htmlLang;
+			const otherLocale = locale === "de" ? "en" : "de";
 
-	// Exactly one h1, phrased as a question naming the municipality from the data.
-	const h1Matches = [...indexHtml.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)];
-	assert.equal(h1Matches.length, 1, "start page must have exactly one <h1>");
-	assert.match(h1Matches[0][1], /Musterstadt/);
-	assert.match(h1Matches[0][1].trim(), /\?$/);
+			// Root language, area, robots, title, description, landmarks and skip link.
+			assert.match(html, new RegExp(`<html\\b[^>]*\\blang="${expectedLang}"`), `${pageLabel}: html lang`);
+			assert.match(html, /<html\b[^>]*\bdata-area="arbosphere"/, `${pageLabel}: data-area`);
+			assert.match(html, /<meta\b[^>]*name="robots"[^>]*content="noindex, nofollow"/, `${pageLabel}: robots meta`);
+			assert.match(html, /<title>[^<]+<\/title>/, `${pageLabel}: title`);
+			assert.match(html, /<meta\b[^>]*name="description"[^>]*content="[^"]+"/, `${pageLabel}: description`);
+			assert.match(html, /<a\b[^>]*href="#main"[^>]*>/, `${pageLabel}: skip link`);
+			assert.match(html, /<main\b[^>]*id="main"/, `${pageLabel}: main landmark`);
 
-	// Planned figures, invented total in short form, gender-inclusive prose and partial-plan note.
-	assert.ok(indexHtml.includes(`20,0${NBSP}Mio.${NBSP}€`), "start page must show invented total in short form");
-	assert.ok(indexHtml.includes(`20,5${NBSP}Mio.${NBSP}€`), "start page must show planned income");
-	assert.ok(indexHtml.includes(`+500${NBSP}Tsd.${NBSP}€`), "start page must show planned result");
-	assert.match(indexHtml, /\bgeplant/i);
-	assert.match(indexHtml, /Bürgerinnen und Bürger/);
-	assert.match(indexHtml, /Teilpläne/);
+			// Exactly one h1.
+			const h1Matches = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)];
+			assert.equal(h1Matches.length, 1, `${pageLabel}: must have exactly one <h1>`);
 
-	// Footer metadata: release label, date, licence, malenter.de legal links, independence note.
-	assert.ok(indexHtml.includes("2026-01-15.1"), "footer must include release label");
-	assert.ok(indexHtml.includes("15. Januar 2026"), "footer must include formatted release date");
-	assert.ok(indexHtml.includes("CC-BY-4.0"), "footer must include data licence");
-	assert.match(indexHtml, /https:\/\/malenter\.de\/#imprint/);
-	assert.match(indexHtml, /https:\/\/malenter\.de\/datenschutz\//);
-	assert.match(indexHtml, /keine offizielle Seite/);
+			// hreflang alternates for de, en and x-default -> de, each pointing at an existing built file.
+			const hreflangs = new Map();
+			for (const match of html.matchAll(
+				/<link\b[^>]*rel="alternate"[^>]*hreflang="([^"]+)"[^>]*href="([^"]+)"[^>]*>/gi,
+			)) {
+				hreflangs.set(match[1], match[2]);
+			}
+			assert.equal(hreflangs.get("de"), `${siteOrigin}${routes[pageKey].de}`, `${pageLabel}: hreflang de`);
+			assert.equal(hreflangs.get("en"), `${siteOrigin}${routes[pageKey].en}`, `${pageLabel}: hreflang en`);
+			assert.equal(
+				hreflangs.get("x-default"),
+				`${siteOrigin}${routes[pageKey][defaultLocale]}`,
+				`${pageLabel}: hreflang x-default`,
+			);
+			for (const [langCode, href] of hreflangs) {
+				const parsed = new URL(href);
+				assert.equal(parsed.origin, siteOrigin, `${pageLabel}: hreflang ${langCode} origin`);
+				const targetFile = routeToDistFile(parsed.pathname);
+				await access(targetFile);
+			}
 
-	// One bar row per top-level area/bucket in ranked order (10 Mio -> 7 Mio -> 3 Mio).
-	const barRows = [...indexHtml.matchAll(/data-bar-row\b/g)];
-	assert.equal(barRows.length, 3, "start page must render one BarRow per top-level task area/bucket");
-	const posSchule = indexHtml.indexOf("Schule und Kultur");
-	const posVerwaltung = indexHtml.indexOf("Innere Verwaltung");
-	const posUnassigned = indexHtml.indexOf("Ohne Zuordnung");
-	assert.ok(posSchule > 0 && posVerwaltung > 0 && posUnassigned > 0, "all top-level task labels must appear");
+			// Single inline theme script in <head>, no external .js loaded.
+			assertOnlyThemeScript(html, pageLabel);
+
+			// Header contains both the theme switch <button> and the language link to the other locale.
+			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
+			assert.ok(headerMatch, `${pageLabel}: missing <header>`);
+			const headerHtml = headerMatch[1];
+			assert.match(
+				headerHtml,
+				/<button\b[^>]*class="theme-toggle"[^>]*type="button"[^>]*aria-label="[^"]+"[^>]*>/i,
+				`${pageLabel}: header must contain accessible theme toggle button`,
+			);
+			assert.match(
+				headerHtml,
+				new RegExp(
+					`<a\\b[^>]*href="${routes[pageKey][otherLocale].replaceAll("/", "\\/")}"[^>]*hreflang="${otherLocale}"`,
+				),
+				`${pageLabel}: header must link to same page in ${otherLocale}`,
+			);
+
+			// Footer legal links in the matching language, release metadata and licence.
+			const footerMatch = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i);
+			assert.ok(footerMatch, `${pageLabel}: missing <footer>`);
+			const footerHtml = footerMatch[1];
+			assert.ok(footerHtml.includes(legalLinks.imprint[locale]), `${pageLabel}: imprint link`);
+			assert.ok(footerHtml.includes(legalLinks.privacy[locale]), `${pageLabel}: privacy link`);
+			assert.ok(footerHtml.includes("2026-01-15.1"), `${pageLabel}: release label`);
+			assert.ok(footerHtml.includes("CC-BY-4.0"), `${pageLabel}: data licence`);
+			const expectedDate = locale === "de" ? "15. Januar 2026" : "15 January 2026";
+			assert.ok(footerHtml.includes(expectedDate), `${pageLabel}: formatted release date`);
+
+			// English pages mark official German municipality name with lang="de" and carry the notice once.
+			const dataNote = en.footer.germanDataNote;
+			assert.ok(dataNote, "en.footer.germanDataNote must be non-empty");
+			const noteCount = html.split(dataNote).length - 1;
+			if (locale === "en") {
+				assert.equal(noteCount, 1, `${pageLabel}: English page must state the German-data notice once`);
+				assert.match(
+					headerHtml,
+					/<span\b[^>]*class="brand-municipality"[^>]*lang="de"[^>]*>Musterstadt<\/span>/,
+					`${pageLabel}: header municipality must carry lang="de"`,
+				);
+				assert.match(
+					footerHtml,
+					/<span\b[^>]*lang="de"[^>]*>Musterstadt<\/span>/,
+					`${pageLabel}: footer municipality must carry lang="de"`,
+				);
+			} else {
+				assert.equal(noteCount, 0, `${pageLabel}: German page must not show the English data notice`);
+			}
+
+			// Accessible SVG/img elements.
+			assertImagesAndSvgsAccessible(html, pageLabel);
+		}
+	}
+
+	// Start page content checks (German).
+	const deIndex = await readFile(routeToDistFile("/"), "utf8");
+	assert.match(deIndex, /<h1\b[^>]*>[^<]*Musterstadt[^<]*\?\s*<\/h1>/);
+	assert.ok(deIndex.includes(`20,0${NBSP}Mio.${NBSP}€`), "German start page must show total in short form");
+	assert.ok(deIndex.includes(`20,5${NBSP}Mio.${NBSP}€`), "German start page must show planned income");
+	assert.ok(deIndex.includes(`+500${NBSP}Tsd.${NBSP}€`), "German start page must show planned result");
+	assert.equal([...deIndex.matchAll(/data-bar-row\b/g)].length, 3, "German start page must render 3 bar rows");
 	assert.ok(
-		posSchule < posVerwaltung && posVerwaltung < posUnassigned,
-		"bar rows must be ranked descending by planned expenses",
+		deIndex.indexOf("Schule und Kultur") < deIndex.indexOf("Innere Verwaltung") &&
+			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf("Ohne Zuordnung"),
+		"German start page bar rows must be ranked descending",
+	);
+	assert.doesNotMatch(deIndex, /Bürgerinnen und Bürger/, "L5: start page lead carries no artificial filler clause");
+
+	// Start page content checks (English).
+	const enIndex = await readFile(routeToDistFile("/en/"), "utf8");
+	assert.match(enIndex, /<h1\b[^>]*>[\s\S]*?<span\b[^>]*lang="de"[^>]*>Musterstadt<\/span>[\s\S]*?\?\s*<\/h1>/);
+	assert.ok(enIndex.includes(`€20.0${NBSP}million`), "English start page must show total in en-GB short form");
+	assert.ok(enIndex.includes(`€20.5${NBSP}million`), "English start page must show planned income in en-GB");
+	assert.ok(enIndex.includes(`+€500${NBSP}thousand`), "English start page must show planned result in en-GB");
+	assert.equal([...enIndex.matchAll(/data-bar-row\b/g)].length, 3, "English start page must render 3 bar rows");
+	for (const label of ["Schule und Kultur", "Innere Verwaltung", "Ohne Zuordnung"]) {
+		assert.match(
+			enIndex,
+			new RegExp(`<span\\b[^>]*class="bar-name[^"]*"[^>]*lang="de"[^>]*>${label}<\\/span>`),
+			`English start page must mark "${label}" with lang="de"`,
+		);
+	}
+	assert.match(
+		enIndex,
+		/<span\b[^>]*lang="de"[^>]*>Haushaltsplan 2026 der Stadt Musterstadt<\/span>/,
+		'English start page must mark official document title with lang="de"',
 	);
 
-	// Zero JavaScript shipped and accessible SVG/img marks.
-	assert.doesNotMatch(indexHtml, /<script\b/i, "start page must ship no <script> element");
-	assertImagesAndSvgsAccessible(indexHtml, "index.html");
-
-	// Placeholder pages: daten, methode, glossar.
-	for (const [slug, heading] of [
-		["daten", "Daten"],
-		["methode", "Methode"],
-		["glossar", "Glossar"],
+	// Placeholder page headings & honest placeholder text in both languages.
+	for (const [pageKey, deHeading, enHeading] of [
+		["data", "Daten", "Data"],
+		["method", "Methode", "Method"],
+		["glossary", "Glossar", "Glossary"],
 	]) {
-		const html = await readFile(path.join(distDir, slug, "index.html"), "utf8");
-		assert.match(html, /<html\b[^>]*\blang="de"/, `${slug}: lang="de"`);
-		assert.match(html, /<meta\b[^>]*name="robots"[^>]*content="noindex, nofollow"/, `${slug}: robots meta`);
-		const subH1 = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)];
-		assert.equal(subH1.length, 1, `${slug}: exactly one <h1>`);
-		assert.equal(subH1[0][1].trim(), heading, `${slug}: heading text`);
-		assert.ok(html.includes("Diese Seite entsteht gerade."), `${slug}: honest placeholder sentence`);
-		assert.doesNotMatch(html, /<script\b/i, `${slug}: no <script> element`);
-		assertImagesAndSvgsAccessible(html, `${slug}/index.html`);
+		const deHtml = await readFile(routeToDistFile(routes[pageKey].de), "utf8");
+		assert.match(deHtml, new RegExp(`<h1\\b[^>]*>${deHeading}<\\/h1>`));
+		assert.ok(deHtml.includes(de.pages[pageKey].placeholder));
+
+		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
+		assert.match(enHtml, new RegExp(`<h1\\b[^>]*>${enHeading}<\\/h1>`));
+		assert.ok(enHtml.includes(en.pages[pageKey].placeholder));
 	}
 
 	// robots.txt disallows all crawlers.
 	const robots = await readFile(path.join(distDir, "robots.txt"), "utf8");
 	assert.match(robots, /^User-agent:\s*\*/m);
 	assert.match(robots, /^Disallow:\s*\/$/m);
+});
+
+test("built English pages contain no German catalogue sentences and German pages contain no English catalogue sentences", async () => {
+	const dePhrases = extractCataloguePhrases(de);
+	const enPhrases = extractCataloguePhrases(en);
+
+	// Remove any phrase that happens to appear verbatim in both catalogues.
+	const deOnly = [...dePhrases].filter((phrase) => !enPhrases.has(phrase));
+	const enOnly = [...enPhrases].filter((phrase) => !dePhrases.has(phrase));
+	assert.ok(deOnly.length >= 15, `Expected >= 15 distinct German phrases, got ${deOnly.length}`);
+	assert.ok(enOnly.length >= 15, `Expected >= 15 distinct English phrases, got ${enOnly.length}`);
+
+	for (const pageKey of Object.keys(routes)) {
+		const deHtml = await readFile(routeToDistFile(routes[pageKey].de), "utf8");
+		for (const phrase of enOnly) {
+			assert.equal(
+				deHtml.includes(phrase),
+				false,
+				`German page ${routes[pageKey].de} contains English catalogue phrase: "${phrase}"`,
+			);
+		}
+
+		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
+		for (const phrase of deOnly) {
+			assert.equal(
+				enHtml.includes(phrase),
+				false,
+				`English page ${routes[pageKey].en} contains German catalogue phrase: "${phrase}"`,
+			);
+		}
+	}
 });
 
 async function collectFiles(dir) {

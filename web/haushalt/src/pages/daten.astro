@@ -1,19 +1,6 @@
 ---
-// Placeholder data page until the release downloads view is built.
-// Visitor-facing texts are in German (AGENTS.md, haushalt-portal.md).
-import Layout from "../layouts/Layout.astro";
-import { resolveMunicipality } from "../lib/api/index.ts";
-
-const selected = await resolveMunicipality();
+// "/daten/": data page in German. Markup lives in src/views/Data.astro.
+import Data from "../views/Data.astro";
 ---
 
-<Layout
-	title="Daten"
-	description={`Daten zum offenen Haushalt von ${selected.area.name} – diese Seite entsteht gerade.`}
-	municipality={selected.area.name}
-	release={selected.release}
-	currentPath="/daten/"
->
-	<h1>Daten</h1>
-	<p>Diese Seite entsteht gerade.</p>
-</Layout>
+<Data locale="de" />

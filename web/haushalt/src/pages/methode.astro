@@ -1,19 +1,6 @@
 ---
-// Placeholder method page until the methodology documentation is written.
-// Visitor-facing texts are in German (AGENTS.md, haushalt-portal.md).
-import Layout from "../layouts/Layout.astro";
-import { resolveMunicipality } from "../lib/api/index.ts";
-
-const selected = await resolveMunicipality();
+// "/methode/": method page in German. Markup lives in src/views/Method.astro.
+import Method from "../views/Method.astro";
 ---
 
-<Layout
-	title="Methode"
-	description={`Methode hinter dem offenen Haushalt von ${selected.area.name} – diese Seite entsteht gerade.`}
-	municipality={selected.area.name}
-	release={selected.release}
-	currentPath="/methode/"
->
-	<h1>Methode</h1>
-	<p>Diese Seite entsteht gerade.</p>
-</Layout>
+<Method locale="de" />
