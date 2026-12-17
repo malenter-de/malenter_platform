@@ -33,6 +33,13 @@ export interface FlowZeroRowView {
 	shareLabel: string;
 }
 
+export interface FlowUnreportedRowView {
+	label: string;
+	labelLang?: string;
+	missingLabel: string;
+	shareLabel: string;
+}
+
 export interface FlowMiddleView {
 	id: "middle";
 	label: string;
@@ -82,7 +89,9 @@ export type FlowModel =
 			leftBands: FlowBandView[];
 			rightBands: FlowBandView[];
 			zeroIncomeRows: FlowZeroRowView[];
+			unreportedIncomeRows: FlowUnreportedRowView[];
 			zeroAreaRows: FlowZeroRowView[];
+			unreportedAreaRows: FlowUnreportedRowView[];
 			zeroRowNote: string;
 			tableFromCaption: string;
 			tableToCaption: string;
@@ -295,16 +304,68 @@ const desk = $derived.by(() => {
 	};
 });
 
-// Mobile vertical flow geometry (viewBox 320px wide, top -> middle -> bottom, number keys).
-const MOB_W = 320;
-const MOB_PAD_X = 16;
+// Mobile vertical flow geometry (viewBox 260px wide = 1:1 CSS px on a 320px phone,
+// top -> middle -> bottom; wide bars carry direct labels, narrow bars carry number keys).
+const MOB_W = 260;
+const MOB_PAD_X = 8;
 const MOB_GAP = 4;
 const MOB_BAR_H = 12;
-const MOB_TOP_BAR_Y = 54;
-const MOB_MID_Y = 138;
-const MOB_MID_H = 42;
-const MOB_BOT_BAR_Y = 256;
-const MOB_H = 322;
+const MOB_TOP_BAR_Y = 60;
+const MOB_MID_Y = 144;
+const MOB_MID_H = 44;
+const MOB_BOT_BAR_Y = 260;
+const MOB_H = 334;
+const MOB_CHAR_W = 6.4;
+
+function fitMobileLabel(text: string, barW: number): string[] | null {
+	const clean = text.trim().replace(/\s+/g, " ");
+	const usableW = barW - 4;
+	if (usableW < 40) return null;
+	const words = clean.split(" ");
+	const lines: string[] = [];
+	let cur = "";
+	for (const word of words) {
+		if (word.length * MOB_CHAR_W > usableW) return null;
+		if (!cur) {
+			cur = word;
+		} else if ((cur.length + 1 + word.length) * MOB_CHAR_W <= usableW) {
+			cur = `${cur} ${word}`;
+		} else {
+			lines.push(cur);
+			cur = word;
+		}
+	}
+	if (cur) lines.push(cur);
+	return lines.length <= 2 ? lines : null;
+}
+
+function layoutMobileRowAnnotations<T extends { barX: number; barW: number; centerX: number; band: FlowBandView }>(
+	raw: T[],
+) {
+	const items = raw.map((item) => ({
+		...item,
+		labelLines: fitMobileLabel(item.band.label, item.barW),
+		keyX: r1(item.centerX),
+	}));
+	let i = 0;
+	while (i < items.length) {
+		if (items[i].labelLines !== null) {
+			i += 1;
+			continue;
+		}
+		const runStart = i;
+		while (i < items.length && items[i].labelLines === null) i += 1;
+		const runEnd = i - 1;
+		const minX = runStart === 0 ? 10 : items[runStart - 1].barX + items[runStart - 1].barW + 8;
+		const maxX = runEnd === items.length - 1 ? MOB_W - 10 : items[runEnd + 1].barX - 8;
+		const desired = items.slice(runStart, runEnd + 1).map((it) => it.centerX);
+		const placed = relaxHorizontalKeys(desired, minX, Math.max(minX, maxX), 16);
+		for (let k = runStart; k <= runEnd; k++) {
+			items[k].keyX = r1(placed[k - runStart]);
+		}
+	}
+	return items;
+}
 
 const mob = $derived.by(() => {
 	if (!model.available) return null;
@@ -330,16 +391,7 @@ const mob = $derived.by(() => {
 		const path = `M${r1(x1)},${r1(y1)} C${r1(x1)},${r1(cy)} ${r1(mx1)},${r1(cy)} ${r1(mx1)},${r1(y2)} L${r1(mx2)},${r1(y2)} C${r1(mx2)},${r1(cy)} ${r1(x2)},${r1(cy)} ${r1(x2)},${r1(y1)} Z`;
 		return { band, barX: r1(x1), barW: r1(w), centerX: x1 + w / 2, path };
 	});
-	const topKeyXs = relaxHorizontalKeys(
-		rawTop.map((i) => i.centerX),
-		14,
-		MOB_W - 14,
-		18,
-	);
-	const topItems = rawTop.map((item, idx) => ({
-		...item,
-		keyX: r1(topKeyXs[idx]),
-	}));
+	const topItems = layoutMobileRowAnnotations(rawTop);
 
 	const botTotalW = availBarW + Math.max(0, model.rightBands.length - 1) * MOB_GAP;
 	let botCursor = (MOB_W - botTotalW) / 2;
@@ -358,16 +410,7 @@ const mob = $derived.by(() => {
 		const path = `M${r1(mx1)},${r1(y1)} C${r1(mx1)},${r1(cy)} ${r1(x1)},${r1(cy)} ${r1(x1)},${r1(y2)} L${r1(x2)},${r1(y2)} C${r1(x2)},${r1(cy)} ${r1(mx2)},${r1(cy)} ${r1(mx2)},${r1(y1)} Z`;
 		return { band, barX: r1(x1), barW: r1(w), centerX: x1 + w / 2, path };
 	});
-	const botKeyXs = relaxHorizontalKeys(
-		rawBot.map((i) => i.centerX),
-		14,
-		MOB_W - 14,
-		18,
-	);
-	const botItems = rawBot.map((item, idx) => ({
-		...item,
-		keyX: r1(botKeyXs[idx]),
-	}));
+	const botItems = layoutMobileRowAnnotations(rawBot);
 
 	return {
 		width: MOB_W,
@@ -447,23 +490,23 @@ const mobIds = $derived(
 					<defs>
 						<pattern
 							id={deskIds.shortfallPat}
-							width="8"
-							height="8"
+							width="10"
+							height="10"
 							patternUnits="userSpaceOnUse"
 							patternTransform="rotate(45)"
 						>
-							<rect width="8" height="8" class="pat-shortfall-bg" />
-							<line x1="0" y1="0" x2="0" y2="8" class="pat-shortfall-line" />
+							<rect width="10" height="10" class="pat-shortfall-bg" />
+							<line x1="0" y1="0" x2="0" y2="10" class="pat-shortfall-line" />
 						</pattern>
 						<pattern
 							id={deskIds.surplusPat}
-							width="8"
-							height="8"
+							width="10"
+							height="10"
 							patternUnits="userSpaceOnUse"
 							patternTransform="rotate(-45)"
 						>
-							<rect width="8" height="8" class="pat-surplus-bg" />
-							<line x1="0" y1="0" x2="0" y2="8" class="pat-surplus-line" />
+							<rect width="10" height="10" class="pat-surplus-bg" />
+							<line x1="0" y1="0" x2="0" y2="10" class="pat-surplus-line" />
 						</pattern>
 					</defs>
 
@@ -647,27 +690,27 @@ const mobIds = $derived(
 					<defs>
 						<pattern
 							id={mobIds.shortfallPat}
-							width="8"
-							height="8"
+							width="10"
+							height="10"
 							patternUnits="userSpaceOnUse"
 							patternTransform="rotate(45)"
 						>
-							<rect width="8" height="8" class="pat-shortfall-bg" />
-							<line x1="0" y1="0" x2="0" y2="8" class="pat-shortfall-line" />
+							<rect width="10" height="10" class="pat-shortfall-bg" />
+							<line x1="0" y1="0" x2="0" y2="10" class="pat-shortfall-line" />
 						</pattern>
 						<pattern
 							id={mobIds.surplusPat}
-							width="8"
-							height="8"
+							width="10"
+							height="10"
 							patternUnits="userSpaceOnUse"
 							patternTransform="rotate(-45)"
 						>
-							<rect width="8" height="8" class="pat-surplus-bg" />
-							<line x1="0" y1="0" x2="0" y2="8" class="pat-surplus-line" />
+							<rect width="10" height="10" class="pat-surplus-bg" />
+							<line x1="0" y1="0" x2="0" y2="10" class="pat-surplus-line" />
 						</pattern>
 					</defs>
 
-					<text class="mob-side-hdr" x={MOB_W / 2} y="16" text-anchor="middle">{model.sideFromLabel}</text>
+					<text class="mob-side-hdr" x={MOB_W / 2} y="14" text-anchor="middle">{model.sideFromLabel}</text>
 
 					{#each mob.topItems as item (item.band.id)}
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -694,15 +737,29 @@ const mobIds = $derived(
 								height={MOB_BAR_H}
 								fill={item.band.kind === "shortfall" ? `url(#${mobIds.shortfallPat})` : undefined}
 							/>
-							<line class="flow-leader" x1={r1(item.centerX)} y1={MOB_TOP_BAR_Y - 1} x2={item.keyX} y2="44" />
-							<text
-								class={`mob-key tnum${item.band.kind === "shortfall" ? " is-warn" : ""}`}
-								x={item.keyX}
-								y="38"
-								text-anchor="middle"
-							>
-								{item.band.key}
-							</text>
+							{#if item.labelLines}
+								<text
+									class={`mob-lbl${item.band.kind === "shortfall" ? " is-warn" : ""}`}
+									x={r1(item.centerX)}
+									y={item.labelLines.length === 2 ? "36" : "48"}
+									text-anchor="middle"
+									lang={item.band.labelLang}
+								>
+									{#each item.labelLines as line, lIdx (lIdx)}
+										<tspan x={r1(item.centerX)} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+									{/each}
+								</text>
+							{:else}
+								<line class="flow-leader" x1={r1(item.centerX)} y1={MOB_TOP_BAR_Y - 1} x2={item.keyX} y2="49" />
+								<text
+									class={`mob-key tnum${item.band.kind === "shortfall" ? " is-warn" : ""}`}
+									x={item.keyX}
+									y="44"
+									text-anchor="middle"
+								>
+									{item.band.key}
+								</text>
+							{/if}
 						</g>
 					{/each}
 
@@ -717,8 +774,8 @@ const mobIds = $derived(
 					>
 						<title>{model.middle.title}</title>
 						<rect class="flow-middle-box" x={mob.midX} y={mob.midY} width={mob.midW} height={mob.midH} rx="4" />
-						<text class="mob-mid-lbl" x={MOB_W / 2} y={mob.midY + 17} text-anchor="middle">{model.middle.label}</text>
-						<text class="mob-mid-amt tnum" x={MOB_W / 2} y={mob.midY + 33} text-anchor="middle">
+						<text class="mob-mid-lbl" x={MOB_W / 2} y={mob.midY + 18} text-anchor="middle">{model.middle.label}</text>
+						<text class="mob-mid-amt tnum" x={MOB_W / 2} y={mob.midY + 35} text-anchor="middle">
 							{model.middle.amountShort}
 						</text>
 					</g>
@@ -745,14 +802,28 @@ const mobIds = $derived(
 									width={item.barW}
 									height={MOB_BAR_H}
 								/>
-								<line
-									class="flow-leader"
-									x1={r1(item.centerX)}
-									y1={MOB_BOT_BAR_Y + MOB_BAR_H + 1}
-									x2={item.keyX}
-									y2="278"
-								/>
-								<text class="mob-key tnum" x={item.keyX} y="290" text-anchor="middle">{item.band.key}</text>
+								{#if item.labelLines}
+									<text
+										class="mob-lbl mob-lbl-link"
+										x={r1(item.centerX)}
+										y="288"
+										text-anchor="middle"
+										lang={item.band.labelLang}
+									>
+										{#each item.labelLines as line, lIdx (lIdx)}
+											<tspan x={r1(item.centerX)} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+										{/each}
+									</text>
+								{:else}
+									<line
+										class="flow-leader"
+										x1={r1(item.centerX)}
+										y1={MOB_BOT_BAR_Y + MOB_BAR_H + 1}
+										x2={item.keyX}
+										y2="281"
+									/>
+									<text class="mob-key tnum" x={item.keyX} y="295" text-anchor="middle">{item.band.key}</text>
+								{/if}
 							</a>
 						{:else}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -779,19 +850,27 @@ const mobIds = $derived(
 									height={MOB_BAR_H}
 									fill={item.band.kind === "surplus" ? `url(#${mobIds.surplusPat})` : undefined}
 								/>
-								<line
-									class="flow-leader"
-									x1={r1(item.centerX)}
-									y1={MOB_BOT_BAR_Y + MOB_BAR_H + 1}
-									x2={item.keyX}
-									y2="278"
-								/>
-								<text class="mob-key tnum" x={item.keyX} y="290" text-anchor="middle">{item.band.key}</text>
+								{#if item.labelLines}
+									<text class="mob-lbl" x={r1(item.centerX)} y="288" text-anchor="middle" lang={item.band.labelLang}>
+										{#each item.labelLines as line, lIdx (lIdx)}
+											<tspan x={r1(item.centerX)} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+										{/each}
+									</text>
+								{:else}
+									<line
+										class="flow-leader"
+										x1={r1(item.centerX)}
+										y1={MOB_BOT_BAR_Y + MOB_BAR_H + 1}
+										x2={item.keyX}
+										y2="281"
+									/>
+									<text class="mob-key tnum" x={item.keyX} y="295" text-anchor="middle">{item.band.key}</text>
+								{/if}
 							</g>
 						{/if}
 					{/each}
 
-					<text class="mob-side-hdr" x={MOB_W / 2} y="312" text-anchor="middle">{model.sideToLabel}</text>
+					<text class="mob-side-hdr" x={MOB_W / 2} y="324" text-anchor="middle">{model.sideToLabel}</text>
 				</svg>
 
 				<div class="flow-tip arbo-surface" data-flow-tip role="status" aria-live="polite" hidden></div>
@@ -862,6 +941,15 @@ const mobIds = $derived(
 								<td class="num flow-share">{zRow.shareLabel}</td>
 							</tr>
 						{/each}
+						{#each model.unreportedIncomeRows as uRow, idx (idx)}
+							<tr class="flow-row-zero" data-flow-unreported="true">
+								<th scope="row">
+									<span lang={uRow.labelLang}>{uRow.label}</span>
+								</th>
+								<td class="num flow-zero-note">{uRow.missingLabel}</td>
+								<td class="num flow-share">{uRow.shareLabel}</td>
+							</tr>
+						{/each}
 					</tbody>
 					<tfoot>
 						<tr>
@@ -929,6 +1017,15 @@ const mobIds = $derived(
 									</span>
 								</td>
 								<td class="num flow-share">{zRow.shareLabel}</td>
+							</tr>
+						{/each}
+						{#each model.unreportedAreaRows as uRow, idx (idx)}
+							<tr class="flow-row-zero" data-flow-unreported="true">
+								<th scope="row">
+									<span lang={uRow.labelLang}>{uRow.label}</span>
+								</th>
+								<td class="num flow-zero-note">{uRow.missingLabel}</td>
+								<td class="num flow-share">{uRow.shareLabel}</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -1009,13 +1106,13 @@ const mobIds = $derived(
 }
 
 .leg-shortfall {
-	border: 2px solid var(--arbo-warning-text);
-	background: repeating-linear-gradient(-45deg, var(--arbo-warning-text) 0 2px, var(--arbo-warning-soft) 2px 5px);
+	border: 1.5px solid var(--arbo-warning-text);
+	background: repeating-linear-gradient(-45deg, var(--arbo-warning-text) 0 4px, var(--arbo-warning-soft) 4px 5.5px);
 }
 
 .leg-surplus {
-	border: 2px solid var(--arbo-chart-1);
-	background: repeating-linear-gradient(45deg, var(--arbo-chart-1) 0 2px, var(--surface) 2px 5px);
+	border: 1.5px solid var(--arbo-info-text);
+	background: repeating-linear-gradient(45deg, var(--arbo-info-text) 0 4px, var(--surface) 4px 5.5px);
 }
 
 .flow-stage {
@@ -1073,21 +1170,21 @@ const mobIds = $derived(
 }
 
 .pat-shortfall-bg {
-	fill: var(--arbo-warning-soft);
+	fill: var(--arbo-warning-text);
 }
 
 .pat-shortfall-line {
-	stroke: var(--arbo-warning-text);
-	stroke-width: 3;
+	stroke: var(--arbo-warning-soft);
+	stroke-width: 2;
 }
 
 .pat-surplus-bg {
-	fill: var(--surface);
+	fill: var(--arbo-info-text);
 }
 
 .pat-surplus-line {
-	stroke: var(--arbo-chart-1);
-	stroke-width: 2.5;
+	stroke: var(--surface);
+	stroke-width: 2;
 }
 
 .flow-ribbon {
@@ -1113,7 +1210,7 @@ const mobIds = $derived(
 
 .ribbon-surplus,
 .bar-surplus {
-	stroke: var(--arbo-chart-1);
+	stroke: var(--arbo-info-text);
 	stroke-width: 1.5;
 }
 
@@ -1128,7 +1225,7 @@ const mobIds = $derived(
 }
 
 .bar-surplus {
-	stroke: var(--arbo-chart-1);
+	stroke: var(--arbo-info-text);
 	stroke-width: 1.5;
 }
 
@@ -1160,10 +1257,27 @@ const mobIds = $derived(
 	font-weight: 500;
 }
 
+.mob-lbl {
+	fill: var(--ink);
+	font-family: var(--body);
+	font-size: 12px;
+	font-weight: 560;
+}
+
+.mob-lbl.is-warn {
+	fill: var(--arbo-warning-text);
+	font-weight: 660;
+}
+
+.mob-lbl-link {
+	fill: var(--blue);
+	font-weight: 600;
+}
+
 .mob-key {
 	fill: var(--ink);
 	font-family: var(--body);
-	font-size: 11.5px;
+	font-size: 12.5px;
 	font-weight: 680;
 }
 
@@ -1373,6 +1487,8 @@ const mobIds = $derived(
 
 	.flow-svg-mobile {
 		display: block;
+		max-width: 28rem;
+		margin-inline: auto;
 	}
 
 	.flow-key {

@@ -9,9 +9,10 @@
 		const stage = wrap.querySelector("[data-flow-stage]");
 		if (!tip || !stage) continue;
 		let activeId = null;
+		let armedId = null;
 		let lastPtr = "";
 		const clear = () => {
-			activeId = null;
+			activeId = armedId = null;
 			wrap.classList.remove("has-active");
 			for (const el of wrap.querySelectorAll(".is-active")) el.classList.remove("is-active");
 			tip.hidden = true;
@@ -45,10 +46,11 @@
 		};
 		wrap.addEventListener("pointerdown", (ev) => {
 			lastPtr = ev.pointerType || "";
+			const hit = hitOf(ev);
+			armedId = lastPtr === "touch" && hit && activeId === hit.dataset.flowId ? activeId : null;
 		});
 		wrap.addEventListener("pointerover", (ev) => {
-			if (ev.pointerType === "touch") return;
-			const hit = hitOf(ev);
+			const hit = ev.pointerType === "touch" ? null : hitOf(ev);
 			if (hit) activate(hit.dataset.flowId, hit, { x: ev.clientX, y: ev.clientY });
 		});
 		wrap.addEventListener("pointermove", (ev) => {
@@ -65,12 +67,13 @@
 		wrap.addEventListener("click", (ev) => {
 			const hit = hitOf(ev);
 			if (!hit) return clear();
-			if (lastPtr === "touch") {
-				if (hit.closest("a[data-flow-link]") && activeId !== hit.dataset.flowId) ev.preventDefault();
-				activate(hit.dataset.flowId, hit, null);
-			}
+			if (lastPtr !== "touch") return;
+			const id = hit.dataset.flowId;
+			if (hit.closest("a[data-flow-link]") && armedId !== id) ev.preventDefault();
+			activate(id, hit, null);
 		});
 		document.addEventListener("keydown", (ev) => {
+			lastPtr = "";
 			if (ev.key === "Escape" && activeId) clear();
 		});
 	}

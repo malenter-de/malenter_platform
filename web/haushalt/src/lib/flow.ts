@@ -42,12 +42,22 @@ export interface FlowIncomeKindItem {
 	amount: number;
 }
 
+export interface FlowUnreportedKindItem {
+	row: number;
+	label: string;
+}
+
 export interface FlowAreaItem {
 	id: string;
 	node: Node;
 	amount: number;
 	ownIncome: number | null;
 	generalFunds: number | null;
+}
+
+export interface FlowUnreportedAreaItem {
+	id: string;
+	node: Node;
 }
 
 export interface FlowExtractedData {
@@ -60,8 +70,10 @@ export interface FlowExtractedData {
 	surplus: number;
 	leftItems: FlowIncomeKindItem[];
 	zeroIncomeItems: FlowIncomeKindItem[];
+	unreportedIncomeItems: FlowUnreportedKindItem[];
 	rightAreaItems: FlowAreaItem[];
 	zeroAreaItems: FlowAreaItem[];
+	unreportedAreaItems: FlowUnreportedAreaItem[];
 }
 
 export type FlowExtractionResult = { ok: true; data: FlowExtractedData } | { ok: false; reason: FlowUnavailableReason };
@@ -101,11 +113,15 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 
 	const leftItems: FlowIncomeKindItem[] = [];
 	const zeroIncomeItems: FlowIncomeKindItem[] = [];
+	const unreportedIncomeItems: FlowUnreportedKindItem[] = [];
 	let incomeKindsSum = 0;
 
 	for (const kind of incomeKinds) {
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-		if (amt === null) continue;
+		if (amt === null) {
+			unreportedIncomeItems.push({ row: kind.row, label: kind.label });
+			continue;
+		}
 		if (amt < 0) {
 			return { ok: false, reason: "mismatch" };
 		}
@@ -124,12 +140,16 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 	const children = sortChildrenByExpenses(index.childrenByParent.get(root.id) ?? [], col);
 	const rightAreaItems: FlowAreaItem[] = [];
 	const zeroAreaItems: FlowAreaItem[] = [];
+	const unreportedAreaItems: FlowUnreportedAreaItem[] = [];
 	let areasExpensesSum = 0;
 
 	for (const child of children) {
 		const childFig = getColumnFigure(child.figures, col);
 		const exp = childFig?.expenses ?? null;
-		if (exp === null) continue;
+		if (exp === null) {
+			unreportedAreaItems.push({ id: child.id, node: child });
+			continue;
+		}
 		if (exp < 0) {
 			return { ok: false, reason: "mismatch" };
 		}
@@ -169,8 +189,10 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 			surplus,
 			leftItems,
 			zeroIncomeItems,
+			unreportedIncomeItems,
 			rightAreaItems,
 			zeroAreaItems,
+			unreportedAreaItems,
 		},
 	};
 }
@@ -198,6 +220,13 @@ export interface FlowZeroRowView {
 	labelLang?: string;
 	amountShort: string;
 	amountExact: string;
+	shareLabel: string;
+}
+
+export interface FlowUnreportedRowView {
+	label: string;
+	labelLang?: string;
+	missingLabel: string;
 	shareLabel: string;
 }
 
@@ -250,7 +279,9 @@ export type PreparedFlowSection =
 			leftBands: FlowBandView[];
 			rightBands: FlowBandView[];
 			zeroIncomeRows: FlowZeroRowView[];
+			unreportedIncomeRows: FlowUnreportedRowView[];
 			zeroAreaRows: FlowZeroRowView[];
+			unreportedAreaRows: FlowUnreportedRowView[];
 			zeroRowNote: string;
 			tableFromCaption: string;
 			tableToCaption: string;
@@ -520,6 +551,23 @@ export function prepareFlowModel(
 		};
 	});
 
+	const unreportedIncomeRows: FlowUnreportedRowView[] = d.unreportedIncomeItems.map((item) => ({
+		label: item.label,
+		labelLang: dataLang,
+		missingLabel: t.lensView.notReported,
+		shareLabel: "–",
+	}));
+
+	const unreportedAreaRows: FlowUnreportedRowView[] = d.unreportedAreaItems.map((item) => {
+		const disp = displayNodeLabel(item.node, locale);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			missingLabel: t.lensView.notReported,
+			shareLabel: "–",
+		};
+	});
+
 	return {
 		available: true,
 		sectionId: fl.sectionId,
@@ -547,7 +595,9 @@ export function prepareFlowModel(
 		leftBands,
 		rightBands,
 		zeroIncomeRows,
+		unreportedIncomeRows,
 		zeroAreaRows,
+		unreportedAreaRows,
 		zeroRowNote: fl.zeroRowNote,
 		tableFromCaption: fill(fl.tableFromCaption, { year }),
 		tableToCaption: fill(fl.tableToCaption, { year }),
