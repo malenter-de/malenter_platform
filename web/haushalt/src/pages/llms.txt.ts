@@ -27,6 +27,8 @@ export const GET: APIRoute = async ({ site }) => {
 		"",
 		`> ${fill(t.summary, { municipality: selected.area.name, ars: selected.area.ars })}`,
 		"",
+		`${copy.en.prototype.label}: ${copy.en.prototype.text}`,
+		"",
 		`## ${t.releaseHeading}`,
 		"",
 		`- ${t.municipalityLabel}: ${selected.area.name}`,

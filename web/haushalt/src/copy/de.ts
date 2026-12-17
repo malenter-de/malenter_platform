@@ -68,6 +68,12 @@ export const de = {
 		data: "Daten",
 		method: "Methode",
 	},
+	prototype: {
+		label: "Prototyp",
+		text: "Die Zahlen werden automatisch aus den Haushaltsplänen der Gemeinde gelesen. Dabei können uns Fehler unterlaufen; verbindlich sind allein die Originaldokumente der Gemeinde.",
+		feedback: "Fehler gefunden oder eine Anregung? Rückmeldung geben ({host})",
+		issue: "Fehler melden auf {host}",
+	},
 	format: {
 		billion: "Mrd.",
 		million: "Mio.",

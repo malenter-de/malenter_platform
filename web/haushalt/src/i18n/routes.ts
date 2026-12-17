@@ -225,9 +225,18 @@ export const externalLinks = {
 		de: "https://malenter.de/datenschutz/",
 		en: "https://malenter.de/en/privacy/",
 	},
+	// The portal is a prototype: corrections and suggestions go to the
+	// landing page's feedback block (mail and GitHub) or straight to an issue.
+	feedback: {
+		de: "https://malenter.de/#haushalt",
+		en: "https://malenter.de/en/#budget",
+	},
+	issues: "https://github.com/malenter-de/malenter_platform/issues/new",
 } as const satisfies {
 	project: Record<Locale, string>;
 	sourceCode: string;
 	imprint: Record<Locale, string>;
 	privacy: Record<Locale, string>;
+	feedback: Record<Locale, string>;
+	issues: string;
 };

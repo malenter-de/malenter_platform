@@ -233,7 +233,15 @@ test("build from fixture renders all four pages in both languages with full shel
 			// Root language, area, robots, title, description, landmarks and skip link.
 			assert.match(html, new RegExp(`<html\\b[^>]*\\blang="${expectedLang}"`), `${pageLabel}: html lang`);
 			assert.match(html, /<html\b[^>]*\bdata-area="arbosphere"/, `${pageLabel}: data-area`);
-			assert.match(html, /<meta\b[^>]*name="robots"[^>]*content="noindex, nofollow"/, `${pageLabel}: robots meta`);
+			assert.doesNotMatch(html, /<meta\b[^>]*name="robots"/, `${pageLabel}: indexable, no robots meta`);
+			assert.match(html, /<link\b[^>]*rel="canonical"[^>]*href="https?:\/\/[^"]+"/, `${pageLabel}: canonical`);
+			assert.match(
+				html,
+				new RegExp(
+					`<div\\b[^>]*class="prototype-note"[^>]*role="note"[\\s\\S]*?${(locale === "de" ? de : en).prototype.label}`,
+				),
+				`${pageLabel}: prototype note`,
+			);
 			assert.match(html, /<title>[^<]+<\/title>/, `${pageLabel}: title`);
 			assert.match(html, /<meta\b[^>]*name="description"[^>]*content="[^"]+"/, `${pageLabel}: description`);
 			assert.match(html, /<a\b[^>]*href="#main"[^>]*>/, `${pageLabel}: skip link`);
@@ -374,10 +382,11 @@ test("build from fixture renders all four pages in both languages with full shel
 		assert.ok(enHtml.includes(en.pages[pageKey].lead));
 	}
 
-	// robots.txt disallows all crawlers.
+	// robots.txt lets every crawler in.
 	const robots = await readFile(path.join(distDir, "robots.txt"), "utf8");
 	assert.match(robots, /^User-agent:\s*\*/m);
-	assert.match(robots, /^Disallow:\s*\/$/m);
+	assert.match(robots, /^Allow:\s*\/$/m);
+	assert.doesNotMatch(robots, /^Disallow:\s*\/$/m);
 });
 
 test("built English pages contain no German catalogue entries and German pages contain no English catalogue entries", async () => {
