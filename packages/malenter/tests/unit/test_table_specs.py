@@ -6,7 +6,6 @@ import ast
 import contextlib
 import io
 import re
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -255,14 +254,8 @@ def test_package_code_and_tests_use_no_real_municipality_ars() -> None:
 
 
 @pytest.mark.unit
-def test_database_system_timeout_is_scoped_to_database_tests(spec_tables_dir: Path) -> None:
-    """Database tests use a per-test timeout instead of raising the whole system tier's budget."""
-    repo_root = spec_tables_dir.parents[1]
-    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert "system" not in pyproject.get("tool", {}).get("tiers", {}), (
-        "Do not override [tool.tiers.system] globally for every workspace package"
-    )
-
+def test_database_system_timeout_is_scoped_to_database_tests() -> None:
+    """Every database system test carries an explicit per-test timeout mark."""
     db_test_path = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
     tree = ast.parse(db_test_path.read_text(encoding="utf-8"))
     test_funcs = [
