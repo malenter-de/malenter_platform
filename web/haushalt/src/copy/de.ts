@@ -565,6 +565,8 @@ export const de = {
 				"Suche und Filterung folgen, sobald eine laufende Schnittstelle betrieben wird. Bis dahin enthält amounts.csv jeden freigegebenen Betrag dieser Veröffentlichung.",
 			apiStabilityNote:
 				"Jede Veröffentlichung und ihre Dateien bleiben unverändert unter ihrer Adresse stehen; die Adressen der Lese-Schnittstelle beginnen mit /v1/, und eine Änderung, die Programme brechen würde, erhält /v2/ daneben statt an ihrer Stelle.",
+			openApiDesc: "Beschreibt die Lese-Schnittstelle und den Aufbau jeder Antwort.",
+			llmsTxtDesc: "Fasst die Daten und alle wichtigen Adressen für Programme und KI-Agenten zusammen.",
 			apiEndpointDescriptions: {
 				budgets: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
 				budget:
