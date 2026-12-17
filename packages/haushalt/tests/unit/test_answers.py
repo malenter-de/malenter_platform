@@ -641,3 +641,44 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
         load_release(conn_missing, release="2099-01-01.1")
     assert err.value.code == "unknown_release"
     assert err.value.allowed == ("2026-12-17.1", "2026-12-10.1")
+
+
+def test_first_result_table_part_wins_over_detailed_part_2(
+    sample_release: PublishedRelease,
+) -> None:
+    """Figures and plan totals must come from part 1 even when part 2 prints different row-18 values."""
+    ars = sample_release.release.ars
+    tweaked_amounts = tuple(
+        replace(row, amount_eur=row.amount_eur + 500)
+        if (
+            row.plan_year == 2026
+            and row.unit_slug == "produktbudget-11110"
+            and row.statement == "result"
+            and row.part == 2
+            and row.row_no == 18
+            and row.item_no is None
+        )
+        else row
+        for row in sample_release.amounts
+    )
+    modified = replace(sample_release, amounts=tweaked_amounts)
+
+    assert get_plan(modified, ars, 2026)["totals"] == get_plan(sample_release, ars, 2026)["totals"]
+
+    for lens in ("department", "task"):
+        tree = get_lens(modified, ars, 2026, lens)
+        by_id = {node["id"]: node for node in tree["nodes"]}
+        plan_fig = next(
+            f for f in by_id["produktbudget-11110"]["figures"] if f["fiscal_year"] == 2026
+        )
+        assert plan_fig["expenses"] == 300
+
+    detail = get_unit(modified, ars, 2026, "produktbudget-11110")
+    part1_row18 = next(
+        line for line in detail["tables"][0]["lines"] if line["row"] == 18 and line["item"] is None
+    )
+    part2_row18 = next(
+        line for line in detail["tables"][1]["lines"] if line["row"] == 18 and line["item"] is None
+    )
+    assert part1_row18["amounts"][2] == 300
+    assert part2_row18["amounts"][2] == 800
