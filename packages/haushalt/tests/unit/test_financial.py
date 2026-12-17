@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 from collections import defaultdict
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -1044,7 +1045,8 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     assert "financial" not in get_plan(sample_release, ars, 2026)
     assert "financial" not in get_unit(sample_release, ars, 2026, "produktbudget-11110")
 
-    # Confirm sample_release's financial nodes on plan 2026 and empty plan 2025.
+    # Confirm sample_release's financial nodes on plan 2026 and empty plan 2025:
+    # task and department roots must agree, including financial-only unit finanz-55199.
     dept_2026 = {n["id"]: n for n in get_lens(sample_release, ars, 2026, "department")["nodes"]}
     task_2026 = {n["id"]: n for n in get_lens(sample_release, ars, 2026, "task")["nodes"]}
     assert dept_2026["finanz-55199"]["financial"][0]["balance"] == 250
@@ -1052,8 +1054,11 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     assert dept_2026["root"]["financial"][0]["balance"] == 70
     assert dept_2026["root"]["financial"][1]["role"] == "commitment"
     assert dept_2026["root"]["financial"][1]["balance"] == 5000
-    assert task_2026["root"]["financial"][0]["balance"] == -180
-    assert task_2026["area-5"]["financial"] == []
+    assert task_2026["root"]["financial"] == dept_2026["root"]["financial"]
+    assert task_2026["root"]["financial_kinds"] == dept_2026["root"]["financial_kinds"]
+    assert task_2026["area-5"]["financial"][0]["balance"] == 250
+    assert task_2026["group-5-5-1"]["financial"][0]["balance"] == 250
+    assert task_2026["produktbudget-55101"]["financial"] == []
 
     task_2025 = get_lens(sample_release, ars, 2025, "task")
     assert all(n["financial"] == [] and n["financial_kinds"] == [] for n in task_2025["nodes"])
@@ -1408,3 +1413,115 @@ def test_financial_edge_cases_zero_borrowing_commitment_only_shifted_columns_and
         unit_kinds([], statement=bad_stmt)
     with pytest.raises(ValueError, match="Unsupported statement"):
         attach_kinds([], [], ars=ars, plan_year=2026, statement=bad_stmt)
+
+
+def test_task_lens_includes_container_financial_plan_and_agrees_with_department_root(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """H1 scenario 2: a container printing the sole financial plan of its subtree reaches task root."""
+    base = _build_financial_release()
+    ars = base.release.ars
+    # Remove produktbudget-55101's financial plan so container budgetgruppe-500 is the financial leaf.
+    trimmed_amounts = tuple(
+        row
+        for row in base.amounts
+        if not (row.unit_slug == "produktbudget-55101" and row.statement == "financial")
+    )
+    rel = replace(base, amounts=trimmed_amounts)
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    dept = get_lens(rel, ars, 2026, "department")
+    task = get_lens(rel, ars, 2026, "task")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", dept)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", task)
+
+    dept_by_id = {n["id"]: n for n in dept["nodes"]}
+    task_by_id = {n["id"]: n for n in task["nodes"]}
+
+    # Both roots must agree on financial and financial_kinds.
+    assert task_by_id["root"]["financial"] == dept_by_id["root"]["financial"]
+    assert task_by_id["root"]["financial_kinds"] == dept_by_id["root"]["financial_kinds"]
+
+    # Container budgetgruppe-500's financial plan lands on group-5-5-1 and area-5,
+    # while unit produktbudget-55101 (no financial plan of its own) stays empty.
+    assert task_by_id["produktbudget-55101"]["financial"] == []
+    assert task_by_id["produktbudget-55101"]["financial_kinds"] == []
+    assert task_by_id["group-5-5-1"]["financial"] == dept_by_id["budgetgruppe-500"]["financial"]
+    assert task_by_id["area-5"]["financial"] == dept_by_id["budgetgruppe-500"]["financial"]
+    assert (
+        task_by_id["area-5"]["financial_kinds"] == dept_by_id["budgetgruppe-500"]["financial_kinds"]
+    )
+
+    # Task-lens node set is unchanged (no synthetic unit node added for budgetgruppe-500).
+    assert "budgetgruppe-500" not in task_by_id
+
+
+def test_task_lens_handles_financial_child_under_result_leaf_and_unmatched_area(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """H1 edge cases: financial-only child under a result leaf is not double-counted; unmatched area reaches root."""
+    base = _build_financial_release()
+    ars = base.release.ars
+
+    # 1. Add a financial-only child under result leaf produktbudget-11110 (which ALSO prints a
+    #    financial plan) so the child becomes the financial leaf and 11110 must not be double-counted.
+    # 2. Add a financial-only unit in area 4 (no area-4 node exists in task lens).
+    # 3. Add a codeless financial-only unit (no unassigned node exists in task lens).
+    extra_units = (
+        UnitRow(
+            2026,
+            "finanz-11110-sub",
+            "Produktbudget",
+            "11110s",
+            "1.1.1.10",
+            "Steuerung Investition",
+            "produktbudget-11110",
+        ),
+        UnitRow(
+            2026,
+            "finanz-41101",
+            "Produktbudget",
+            "41101",
+            "4.1.1.01",
+            "Kultur Investition",
+            None,
+        ),
+        UnitRow(
+            2026,
+            "finanz-999",
+            "Sonderbudget",
+            "999",
+            None,
+            "Sonderinvestition",
+            None,
+        ),
+    )
+    extra_amounts = (
+        *_full_financial_table_amounts(unit_slug="finanz-11110-sub", base=7),
+        *_full_financial_table_amounts(unit_slug="finanz-41101", base=13),
+        *_full_financial_table_amounts(unit_slug="finanz-999", base=17),
+    )
+    rel = replace(
+        base,
+        units=(*base.units, *extra_units),
+        amounts=(*base.amounts, *extra_amounts),
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    dept = get_lens(rel, ars, 2026, "department")
+    task = get_lens(rel, ars, 2026, "task")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", dept)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", task)
+
+    dept_by_id = {n["id"]: n for n in dept["nodes"]}
+    task_by_id = {n["id"]: n for n in task["nodes"]}
+
+    # Unit 11110 still shows its own printed financial table (base 10) in both lenses.
+    assert (
+        task_by_id["produktbudget-11110"]["financial"]
+        == (dept_by_id["produktbudget-11110"]["financial"])
+    )
+    # Roots agree in every column (finanz-11110-sub replaces 11110 as leaf, no double counting;
+    # finanz-41101 and finanz-999 both reach root).
+    assert task_by_id["root"]["financial"] == dept_by_id["root"]["financial"]
+    assert task_by_id["root"]["financial_kinds"] == dept_by_id["root"]["financial_kinds"]
