@@ -375,3 +375,18 @@ def test_match_hold_backs_matches_specific_and_all_statements_and_rejects_unknow
         with pytest.raises(CorrectionsError) as exc_info:
             match_hold_backs(tables, (unknown,))
         assert unknown.describe() in str(exc_info.value)
+
+
+def test_match_hold_backs_matches_keyless_unit_only_when_key_is_none() -> None:
+    tables = [
+        TableRef(plan_year=2026, level="Gesamtbudget", key=None, statement="result"),
+        TableRef(plan_year=2026, level="Gesamtbudget", key="1", statement="result"),
+        TableRef(plan_year=2026, level="Produktgruppe", key="551", statement="result"),
+    ]
+    hb = HoldBack(
+        plan_year=2026,
+        level="Gesamtbudget",
+        key=None,
+        reason="Misread overall budget table",
+    )
+    assert match_hold_backs(tables, (hb,)) == {0: (hb,)}

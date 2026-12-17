@@ -473,10 +473,6 @@ def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
             "hold_back[0].level",
         ),
         (
-            '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nreason = "r"\n',
-            "hold_back[0].key",
-        ),
-        (
             '[[hold_back]]\nplan_year = 2026\nlevel = "A"\nkey = "  "\nreason = "r"\n',
             "hold_back[0].key",
         ),
@@ -508,3 +504,27 @@ def test_load_corrections_rejects_invalid_entries(
         assert expected_fragment in message
     else:
         assert f"field '{expected_fragment}'" in message
+
+
+def test_load_corrections_allows_omitting_key_for_keyless_unit(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2026\n"
+            'level = "Gesamtbudget"\n'
+            'statement = "result"\n'
+            'reason = "Misread total page"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2026,
+            level="Gesamtbudget",
+            key=None,
+            statement="result",
+            reason="Misread total page",
+        ),
+    )
