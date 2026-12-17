@@ -65,18 +65,21 @@ class PublishedPopulationRelease:
     rows: tuple[PopulationRow, ...]
 
 
-_PROCESSOR_PREFIX = "2. Structured and released by: "
-_PROCESSOR_SUFFIX = ", which extracted the rows for"
+_PROCESSOR_PREFIX = "\n2. Structured and released by: "
+_PROCESSOR_SUFFIX = ", which extracted the rows for\n"
 
 
 def _extract_project_name(license_text: str) -> str | None:
     """Extract the processor/project label from a rendered population ``LICENSE.txt``."""
-    for line in license_text.splitlines():
-        if line.startswith(_PROCESSOR_PREFIX) and line.endswith(_PROCESSOR_SUFFIX):
-            extracted = line[len(_PROCESSOR_PREFIX) : -len(_PROCESSOR_SUFFIX)]
-            if extracted:
-                return extracted
-    return None
+    start = license_text.find(_PROCESSOR_PREFIX)
+    if start == -1:
+        return None
+    name_start = start + len(_PROCESSOR_PREFIX)
+    end = license_text.find(_PROCESSOR_SUFFIX, name_start)
+    if end == -1:
+        return None
+    extracted = license_text[name_start:end]
+    return extracted or None
 
 
 def _verify_manifest_file_hashes(

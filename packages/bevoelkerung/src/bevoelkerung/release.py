@@ -348,10 +348,21 @@ def _resolve_single_source(
                 if row[13] is not None and str(row[13]).strip()
                 else dataset_licence
             )
+            title = str(row[10]).strip()
+            publisher = str(row[11]).strip()
+            address = str(row[12]).strip()
+            for field_name, value in (
+                ("title", title),
+                ("publisher", publisher),
+                ("address", address),
+            ):
+                if not value:
+                    msg = f"Source {source_id!r} has an empty {field_name} in core.source"
+                    raise ReleaseError(msg)
             sources_by_id[source_id] = SourceInfo(
-                title=str(row[10]),
-                publisher=str(row[11]),
-                address=str(row[12]),
+                title=title,
+                publisher=publisher,
+                address=address,
                 licence=source_licence,
             )
     if len(sources_by_id) > 1:
