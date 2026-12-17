@@ -554,7 +554,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
         ).fetchall()
         assert dangling_slugs == []
 
-        # Only the 7 allowed tables appear in published.haushalt_amount.
+        # Only the 7 allowed tables appear in published.haushalt_amount, and every amount row matches haushalt.*.
         published_tables = conn.execute(
             "SELECT DISTINCT unit_slug, statement, check_status "
             "FROM published.haushalt_amount WHERE release_id = %s "
@@ -570,6 +570,41 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             ("produkt-71100", "financial", "exact"),
             ("produktgruppe-111", "result", "exact"),
         ]
+
+        published_amounts = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (res.release_id,),
+        ).fetchall()
+        expected_amounts = conn.execute(
+            """
+            SELECT
+                ar.ars, ld.plan_year, pt.statement, u.slug, pt.part, l.position, l.row_no,
+                l.item_no, l.breakdown, l.is_total, l.account_groups, l.label, a.column_no,
+                a.kind, a.fiscal_year, a.amount_eur, pt.check_status, d.sha256, l.page
+            FROM haushalt.plan_table pt
+            JOIN haushalt.load ld ON ld.id = pt.load_id
+            JOIN core.area ar ON ar.id = ld.area_id
+            JOIN core.document d ON d.id = ld.document_id
+            JOIN haushalt.unit u ON u.id = pt.unit_id
+            JOIN haushalt.line l ON l.table_id = pt.id
+            JOIN haushalt.amount a ON a.line_id = l.id
+            WHERE pt.load_id = %s
+              AND pt.check_status IN ('exact', 'rounding')
+              AND NOT (u.level = 'Produktgruppe' AND u.key = '111' AND pt.statement = 'financial')
+            ORDER BY ld.plan_year, pt.statement, u.slug, pt.part, l.position, a.column_no
+            """,
+            (load_res.load_id,),
+        ).fetchall()
+        assert published_amounts
+        assert published_amounts == expected_amounts
 
     # Verify files and manifest hashes on disk.
     release_dir = out_dir / "haushalt" / "2026-12-17.1"
@@ -596,7 +631,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     with (release_dir / "amounts.csv").open("r", encoding="utf-8", newline="") as fh:
         amount_csv_rows = list(csv.reader(fh))
     assert tuple(amount_csv_rows[0]) == AMOUNTS_COLUMNS
-    assert len(amount_csv_rows) > 1
+    assert len(amount_csv_rows) == 1 + len(published_amounts)
 
 
 @pytest.mark.system
@@ -677,6 +712,39 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
 
     first_manifest_bytes = (out_dir / "haushalt" / "2026-12-17.1" / "manifest.json").read_bytes()
 
+    with psycopg.connect(database_url) as conn:
+        first_docs_before = conn.execute(
+            """
+            SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back
+            FROM published.haushalt_document
+            WHERE release_id = %s
+            ORDER BY plan_year, sha256
+            """,
+            (first.release_id,),
+        ).fetchall()
+        first_units_before = conn.execute(
+            """
+            SELECT plan_year, slug, level, key, code, name, parent_slug
+            FROM published.haushalt_unit
+            WHERE release_id = %s
+            ORDER BY plan_year, slug
+            """,
+            (first.release_id,),
+        ).fetchall()
+        first_amounts_before = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (first.release_id,),
+        ).fetchall()
+    assert first_amounts_before
+
     # Second release on the same day gets label 2026-12-17.2 and leaves 2026-12-17.1 untouched.
     ts2 = datetime(2026, 12, 17, 15, 0, 0, tzinfo=UTC)
     with psycopg.connect(database_url) as conn:
@@ -700,17 +768,53 @@ def test_plan_that_does_not_add_up_stays_out_and_two_releases_coexist(
         ).fetchall()
         assert doc_years == [(first.release_id, 2026), (second.release_id, 2026)]
 
-        # Earlier release's rows remain intact alongside the new release's rows.
-        first_amounts = conn.execute(
-            "SELECT count(*) FROM published.haushalt_amount WHERE release_id = %s",
+        # Earlier release's rows remain byte/value identical alongside the new release's rows.
+        first_docs_after = conn.execute(
+            """
+            SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back
+            FROM published.haushalt_document
+            WHERE release_id = %s
+            ORDER BY plan_year, sha256
+            """,
             (first.release_id,),
-        ).fetchone()
-        second_amounts = conn.execute(
-            "SELECT count(*) FROM published.haushalt_amount WHERE release_id = %s",
+        ).fetchall()
+        first_units_after = conn.execute(
+            """
+            SELECT plan_year, slug, level, key, code, name, parent_slug
+            FROM published.haushalt_unit
+            WHERE release_id = %s
+            ORDER BY plan_year, slug
+            """,
+            (first.release_id,),
+        ).fetchall()
+        first_amounts_after = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (first.release_id,),
+        ).fetchall()
+        second_amounts_after = conn.execute(
+            """
+            SELECT
+                ars, plan_year, statement, unit_slug, part, position, row_no,
+                item_no, breakdown, is_total, account_groups, label, column_no,
+                kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
             (second.release_id,),
-        ).fetchone()
-        assert first_amounts is not None and first_amounts[0] > 0
-        assert second_amounts == first_amounts
+        ).fetchall()
+        assert first_docs_after == first_docs_before
+        assert first_units_after == first_units_before
+        assert first_amounts_after == first_amounts_before
+        assert second_amounts_after == first_amounts_before
 
     assert (
         out_dir / "haushalt" / "2026-12-17.1" / "manifest.json"
