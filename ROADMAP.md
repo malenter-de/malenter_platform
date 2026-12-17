@@ -1,8 +1,10 @@
 # Malenter — Roadmap
 
 > **Status:** 2026-12-17. The landing page is online but hidden from
-> search engines and AI crawlers until launch. Behind it the open budget
-> is being built; its steps are below.
+> search engines and AI crawlers until launch. The open budget is online
+> as a prototype at `haushalt.malenter.de`, hidden in the same way, with
+> the plans 2021 and 2023 to 2026; what it took to get there quickly,
+> and what that left to harden, is below.
 
 ## The parts
 
@@ -54,6 +56,22 @@ years cannot, until the steps of the data strand are done.
 | **3** | **Open to programs and agents** | The read API and the MCP server answer in public ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it runs": with the home server) |
 | **4** | **Explained** | Every product area has a text in plain language, written and reviewed by people |
 
+### Where the first milestone stands
+
+Reached on 2026-12-17, in a day instead of the weeks the order below
+assumes, and by shortcuts that are now debts:
+
+| Shortcut | What it left | Settled by |
+|---|---|---|
+| Four packages were merged as built, before their blind review ended | Open low findings in every package | `hh-harden-core`, `hh-harden-pipeline`, `hh-web-ux1` |
+| The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | `rv-session`, a review by the other model family |
+| The deploy mirrors by FTP and compares files by size | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | `hh-deploy-harden`; rsync over SSH is a later decision |
+| The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | `hh-harden-pipeline` |
+| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Kyell, see "By hand" |
+| No browser ran in a test | Contrast, keyboard and screen reader unproven | The three reviews of 2026-12-17 (a resident, a council member, accessibility) and `rv-ux`, then `hh-web-ux2` |
+| The database tests do not run in CI | A change to a migration is proved on one machine only | `hh-deploy-harden` |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Data strand, step 2 |
+
 ### The platform strand: work packages
 
 Built by `workpack`, one package per row, each against a contract in
@@ -72,6 +90,11 @@ wording and tests.
 | `hh-web-shell` | Light and dark with the header's switch; German and English with a catalogue per language; which municipality a build shows, from configuration | `hh-web-base` | default | Every page exists in both languages and both themes, and no text of the interface stands in a component |
 | `hh-web-views` | The views of [haushalt-portal.md](docs/ideas/haushalt-portal.md): start page, drill-down, unit page, downloads, method | `hh-web-shell` | default | Each view is built from the fixture and tested in a browser |
 | `hh-deploy` | The workflow: build from a release, upload to All-Inkl, smoke test | `hh-web-base` | deep | A run started by hand puts the portal online and verifies it; no secret is readable by a pull request |
+| `hh-harden-core` | The database layer's open findings: privileges that survive a move, role creation safe in parallel, every role's rights pinned by a test | milestone 1 | deep | Its reviews' findings are closed |
+| `hh-harden-pipeline` | Loader, release and API answers: open findings; registering a dataset as a command; who released, said and not guessed; held-back tables in the manifest | milestone 1 | default | A plan goes from PDF to release folder by documented commands alone |
+| `hh-deploy-harden` | The upload by content hash, the archive unpacked safely, the smoke test as a script, the workflow read as an attacker would, the database tests in CI | milestone 1 | deep | A second deploy of an unchanged portal uploads nothing; a changed figure of equal length is uploaded |
+| `hh-web-ux1` | The year in every page's header, a start page per year, the change over a period within a plan, the dataset's files on the data page | milestone 1 | default | [haushalt-portal.md](docs/ideas/haushalt-portal.md), rule 6, within one plan |
+| `hh-web-ux2` | What the reviews of 2026-12-17 find for residents, council members and assistive technology | the reviews | default | Their blockers and violations are closed |
 | `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
 
@@ -113,7 +136,14 @@ as a question about what the plans print:
 - The check of the source before the first release: licence, terms of
   use, database right ([ARCHITECTURE.md](ARCHITECTURE.md), "Release").
 - The privacy statement of the subdomain (the landing page's
-  `AGENTS.md`, "The platform").
+  `AGENTS.md`, "The platform"), and an accessibility statement with a
+  contact.
+- A reading of what agents wrote and a person has not checked: the two
+  entries of `instances/malente/corrections.toml`, the glossary and the
+  method page (`web/haushalt/src/copy/de.ts`), the English texts.
+- A place and a backup for the internal database, which runs on the
+  workstation today ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it
+  runs").
 
 ## Before the public launch
 
