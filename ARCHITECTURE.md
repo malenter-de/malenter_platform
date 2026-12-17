@@ -1,12 +1,22 @@
 # Architecture
 
-> **Status: TO-BE, proposal of 2026-12-16.** Little of it is built;
-> [AGENTS.md](AGENTS.md) names what. It gathers what the applications behind
-> `malenter.de` need in common, so that the first one is built on a base
-> the others can share. Each point becomes a decision when the first
-> application needs it; the open ones are listed at the end. The
-> applications are described in [docs/ideas/](docs/ideas/), the reason
-> for all of it in [VISION.md](VISION.md).
+> **Status: AS-IS / TO-BE (2026-12-18).** Built and live: the core
+> database, migrations (0001 to 0006), `discover` and shared release code
+> ([`packages/malenter/`](packages/malenter/)), the PDF reader
+> ([`packages/budget_pdf/`](packages/budget_pdf/README.md)), the budget
+> and population pipelines ([`packages/haushalt/`](packages/haushalt/),
+> [`packages/bevoelkerung/`](packages/bevoelkerung/)), the static budget
+> portal ([`web/haushalt/`](web/haushalt/), live at
+> `haushalt.malenter.de`), and its deploy workflow
+> ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)).
+> Still the plan: a running API server, the MCP server, the other
+> applications (council, calendar, elections, environment), and the
+> platform host — [AGENTS.md](AGENTS.md) and [ROADMAP.md](ROADMAP.md)
+> track what is built. This document gathers what the applications behind
+> `malenter.de` need in common; each point becomes a decision when the
+> first application needs it, and the open ones are listed at the end.
+> The applications are described in [docs/ideas/](docs/ideas/), the
+> reason for all of it in [VISION.md](VISION.md).
 
 ## Repository layout
 
