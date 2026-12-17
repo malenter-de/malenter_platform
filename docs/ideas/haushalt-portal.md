@@ -150,6 +150,15 @@ first screen is simple, and nothing is hidden behind it.
     downloads, source documents, data licence, source code), and project
     and legal (project site, legal notice and contact, privacy
     statement).
+15. **One node in the middle for where the money comes from and where it
+    goes** (2026-12-17): on a year's root page (`/{year}/`,
+    `/{year}/plan/`), a flow picture places ordinary income by kind on
+    the left, ordinary expenses as one node in the middle, and expenses
+    by task area on the right, with a shortfall or surplus band keeping
+    both sides equal and its full table below. Every band enters or
+    leaves the single middle node — no band runs directly from a kind of
+    income to a task — because general municipal income (taxes, general
+    grants) is not tied to a single task (*Gesamtdeckungsprinzip*).
 
 ## Three ways through one budget
 
