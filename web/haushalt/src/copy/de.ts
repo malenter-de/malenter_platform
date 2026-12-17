@@ -305,7 +305,7 @@ export const de = {
 				},
 				{
 					heading: "Summe der Teilpläne statt gedrucktem Gesamthaushalt",
-					body: "Die auf diesem Portal angezeigten Gesamtsummen für den ganzen Haushalt sind die Summe der freigegebenen Teilpläne, nicht der separat abgedruckte Gesamtergebnisplan. So passen die oberen Ebenen rechnerisch genau zu den darunterliegenden Einheiten.",
+					body: "Die auf diesem Portal angezeigten Gesamtsummen für den ganzen Haushalt sind die Summe der freigegebenen Teilpläne, nicht der separat abgedruckte Gesamtergebnisplan. In der Spalte des Planjahres ergeben die Einheiten zusammen genau diese Summe; in den Spalten früherer Jahre kann eine obere Ebene abweichen, weil die Gemeinde Einheiten zwischen Bereichen verschoben hat.",
 				},
 				{
 					heading: "Namen und Bezeichnungen wie abgedruckt",

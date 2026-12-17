@@ -24,6 +24,7 @@ import type { Budget, Column, LensId, Node, NodeRef, PlanSummary, Role, Table } 
 import {
 	type CsvHeaders,
 	computeOuterRingContext,
+	getPlanFigure,
 	getPlannedExpenses,
 	groupLevelChildren,
 	hasChildren,
@@ -255,13 +256,17 @@ export function prepareLevelExplorer(
 		if (item.colorSlot === "other") {
 			subParts.push(t.explorer.otherRowTag);
 		}
+		// A unit without a result plan has no expenses to show: saying "0 €"
+		// would put a number where the document prints none.
+		const planFigure = getPlanFigure(item.node.figures);
+		const reported = planFigure !== undefined && planFigure.expenses !== null;
 		return {
 			id: item.node.id,
 			label: item.node.label,
 			labelLang: dataLang,
-			amountShort: formatEuroShort(item.expenses, locale),
-			amountExact: formatEuroExact(item.expenses, locale),
-			shareLabel: formatShare(item.share, locale),
+			amountShort: reported ? formatEuroShort(item.expenses, locale) : t.lensView.notReported,
+			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
+			shareLabel: reported ? formatShare(item.share, locale) : "–",
 			share: item.share,
 			colorSlot: item.colorSlot,
 			segmentKey: item.segmentKey,

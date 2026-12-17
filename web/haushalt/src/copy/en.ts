@@ -287,7 +287,7 @@ export const en: Copy = {
 				},
 				{
 					heading: "Sum of the partial plans, not the printed overall plan",
-					body: "The totals shown for the whole budget are the sum of the released partial plans, not the separately printed overall budget plan. This keeps the upper levels mathematically consistent with the units below them.",
+					body: "The totals shown for the whole budget are the sum of the released partial plans, not the separately printed overall budget plan. In the column of the plan year the units add up to exactly this total; in the columns of earlier years an upper level may differ, because the municipality has moved units between areas.",
 				},
 				{
 					heading: "Names and labels as printed",
