@@ -640,6 +640,15 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				pictureMarker: "data-unit-chart",
 			},
 			{
+				nodeId: "unit-produktbudget-11203",
+				de: "/2026/einheit/produktbudget-11203/",
+				en: "/en/2026/unit/produktbudget-11203/",
+				pictureMarker: "data-unit-chart",
+				expectEmptyComposition: true,
+				expectZeroNoteNoOther: true,
+				expectDirection: "down",
+			},
+			{
 				nodeId: "unit-produktbudget-12101",
 				de: "/2026/einheit/produktbudget-12101/",
 				en: "/en/2026/unit/produktbudget-12101/",
@@ -668,6 +677,8 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				expectSurplusUnit: true,
 			},
 		];
+
+		const observedDirections = new Set();
 
 		for (const spec of pagesToVerify) {
 			const node = byId.get(spec.nodeId);
@@ -700,31 +711,48 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
 
 				// Part 1: Composition amounts sum to node expenses, rounded shares sum to exact 100.0%.
-				const compMatch = html.match(/<ol\b[^>]*data-explain-composition[^>]*>([\s\S]*?)<\/ol>/i);
-				assert.ok(compMatch, `${label}: missing composition list`);
-				const compExactAmounts = [
-					...compMatch[1].matchAll(/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
-				].map((m) => parseExactEuro(m[1]));
-				const compSum = compExactAmounts.reduce((a, b) => a + b, 0);
-				assert.equal(compSum, planFig.expenses, `${label}: composition amounts must sum to node expenses`);
+				if (spec.expectEmptyComposition) {
+					assert.doesNotMatch(html, /data-explain-composition/, `${label}: empty unit must not list expense kinds`);
+					if (spec.expectZeroNoteNoOther) {
+						const zeroMatch = html.match(/<p\b[^>]*data-explain-zero-note[^>]*>([\s\S]*?)<\/p>/i);
+						assert.ok(zeroMatch, `${label}: expected omitted-zero note on empty unit`);
+						const forbidden = locale === "de" ? "weitere" : "other";
+						assert.equal(
+							zeroMatch[1].includes(forbidden),
+							false,
+							`${label}: empty-list zero note must not say "${forbidden}": ${zeroMatch[1]}`,
+						);
+					}
+				} else {
+					const compMatch = html.match(/<ol\b[^>]*data-explain-composition[^>]*>([\s\S]*?)<\/ol>/i);
+					assert.ok(compMatch, `${label}: missing composition list`);
+					const compExactAmounts = [
+						...compMatch[1].matchAll(/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+					].map((m) => parseExactEuro(m[1]));
+					const compSum = compExactAmounts.reduce((a, b) => a + b, 0);
+					assert.equal(compSum, planFig.expenses, `${label}: composition amounts must sum to node expenses`);
 
-				const compShares = [...compMatch[1].matchAll(/<span class="explain-share[^"]*">([^<]+)<\/span>/gi)].map((m) =>
-					parseSharePercent(m[1]),
-				);
-				const shareSum = compShares.reduce((a, b) => a + b, 0);
-				assert.ok(Math.abs(shareSum - 100) < 0.05, `${label}: composition shares must sum to 100.0% (got ${shareSum})`);
-				if (spec.expectNegativeKind) {
-					assert.ok(
-						compExactAmounts.some((v) => v < 0),
-						`${label}: expected negative kind amount in composition`,
+					const compShares = [...compMatch[1].matchAll(/<span class="explain-share[^"]*">([^<]+)<\/span>/gi)].map((m) =>
+						parseSharePercent(m[1]),
 					);
-				}
-				if (spec.expectZeroNote) {
-					assert.match(html, /data-explain-zero-note/, `${label}: expected omitted-zero sentence`);
+					const shareSum = compShares.reduce((a, b) => a + b, 0);
+					assert.ok(
+						Math.abs(shareSum - 100) < 0.05,
+						`${label}: composition shares must sum to 100.0% (got ${shareSum})`,
+					);
+					if (spec.expectNegativeKind) {
+						assert.ok(
+							compExactAmounts.some((v) => v < 0),
+							`${label}: expected negative kind amount in composition`,
+						);
+					}
+					if (spec.expectZeroNote) {
+						assert.match(html, /data-explain-zero-note/, `${label}: expected omitted-zero sentence`);
+					}
 				}
 
-				// Part 2: Coverage list reconciles to expenses for non-root deficit/balanced nodes; surplus unit wording.
-				if (node.kind !== "root" && planFig.result <= 0) {
+				// Part 2: Coverage list reconciles to expenses for non-root deficit/balanced nodes with expenses; surplus unit wording.
+				if (node.kind !== "root" && planFig.result <= 0 && planFig.expenses > 0) {
 					const covListMatch = html.match(/<ul\b[^>]*data-explain-coverage[^>]*>([\s\S]*?)<\/ul>/i);
 					assert.ok(covListMatch, `${label}: missing coverage list`);
 					const covAmts = [
@@ -743,26 +771,53 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					assert.ok(covMatch[1].includes(phrase), `${label}: surplus unit must say "${phrase}"`);
 				}
 
-				// Part 3: Change sentence figures equal plan - previous; kind contributions + rest equal change.
+				// Part 3: Change sentence direction word AND signed figure match plan - previous; kind contributions + rest equal change.
 				if (spec.expectUnavailableChange) {
 					assert.match(html, /data-explain-change-unavailable/, `${label}: expected unavailable change note`);
 					assert.doesNotMatch(html, /data-explain-kind-movers/, `${label}: must not list kind movers when unavailable`);
 				} else {
 					const expectedDelta = planFig.expenses - prevFig.expenses;
+					const expectedDir = classifyChangeDirection(
+						expectedDelta,
+						prevFig.expenses > 0 ? expectedDelta / prevFig.expenses : null,
+					);
+					if (spec.expectDirection) {
+						assert.equal(expectedDir, spec.expectDirection, `${label}: fixture direction mismatch`);
+					}
+					observedDirections.add(expectedDir);
+
 					const summaryMatch = html.match(/<p\b[^>]*data-explain-change-summary[^>]*>([\s\S]*?)<\/p>/i);
 					assert.ok(summaryMatch, `${label}: missing change summary`);
-					const summaryExact = summaryMatch[1].match(
+					const summaryText = summaryMatch[1].replace(/<!--[\s\S]*?-->/g, "");
+					const summaryExact = summaryText.match(
 						/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/i,
 					);
 					assert.ok(summaryExact, `${label}: missing exact amount in change summary`);
-					assert.equal(
-						Math.abs(parseExactEuro(summaryExact[1])),
-						Math.abs(expectedDelta),
-						`${label}: change sentence figure must equal |plan - previous|`,
-					);
+					const parsedSummaryAmt = parseExactEuro(summaryExact[1]);
+
+					const upPhrase = locale === "de" ? "steigen die geplanten Ausgaben" : "rise by";
+					const downPhrase = locale === "de" ? "sinken die geplanten Ausgaben" : "fall by";
+					const flatPhrase = locale === "de" ? "bleiben die geplanten Ausgaben" : "stay nearly unchanged";
+
+					if (expectedDir === "up") {
+						assert.ok(summaryText.includes(upPhrase), `${label}: rising node must say "${upPhrase}": ${summaryText}`);
+						assert.equal(summaryText.includes(downPhrase), false, `${label}: rising node must not say "${downPhrase}"`);
+						assert.equal(parsedSummaryAmt, expectedDelta, `${label}: rising amount must equal +delta`);
+						assert.match(summaryText, /\([+]\d/, `${label}: rising percent must carry leading "+"`);
+					} else if (expectedDir === "down") {
+						assert.ok(
+							summaryText.includes(downPhrase),
+							`${label}: falling node must say "${downPhrase}": ${summaryText}`,
+						);
+						assert.equal(summaryText.includes(upPhrase), false, `${label}: falling node must not say "${upPhrase}"`);
+						assert.equal(-parsedSummaryAmt, expectedDelta, `${label}: falling direction + amount must equal delta`);
+						assert.match(summaryText, /\(\u2212\d/, `${label}: falling percent must carry leading minus`);
+					} else {
+						assert.ok(summaryText.includes(flatPhrase), `${label}: expected flat phrase "${flatPhrase}"`);
+						assert.equal(parsedSummaryAmt, expectedDelta, `${label}: flat signed amount must equal delta`);
+					}
 					if (spec.expectFlat) {
-						const flatPhrase = locale === "de" ? "bleiben" : "stay nearly unchanged";
-						assert.ok(summaryMatch[1].includes(flatPhrase), `${label}: expected flat phrase "${flatPhrase}"`);
+						assert.equal(expectedDir, "flat", `${label}: expected flat direction`);
 					}
 
 					const moversMatch = html.match(/<ul\b[^>]*data-explain-kind-movers[^>]*>([\s\S]*?)<\/ul>/i);
@@ -837,6 +892,13 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				assert.equal(bridgeValues.get("result"), planFig.result, `${label}: bridge result must match node result`);
 			}
 		}
+
+		// Built-page verification must exercise all three change directions (M1).
+		assert.deepEqual(
+			[...observedDirections].sort(),
+			["down", "flat", "up"],
+			"built-page tests must cover rising, falling, and flat change sentences",
+		);
 
 		// Method page includes the new explanation paragraph in both languages.
 		const deMethod = await readFile(routeToFile(distDir, "/methode/"), "utf8");
@@ -1224,4 +1286,76 @@ test("composition sets share and shareRounded to null when totalExpenses <= 0 (L
 	assert.equal(exp.composition.items.length, 1);
 	assert.equal(exp.composition.items[0].share, null);
 	assert.equal(exp.composition.items[0].shareRounded, null);
+});
+
+test("prepareExplainProps renders direction words and signed percentages for rise, fall and flat (M1)", () => {
+	const joinSegments = (segments) => segments.map((s) => (s.kind === "text" ? s.value : s.short)).join("");
+	const makeCaseNode = (prevExp, planExp) =>
+		makeNode({
+			id: "root",
+			parent: null,
+			kind: "root",
+			figures: [
+				{ fiscal_year: 2025, role: "previous_plan", income: 1_000_000, expenses: prevExp, result: 1_000_000 - prevExp },
+				{ fiscal_year: 2026, role: "plan", income: 1_000_000, expenses: planExp, result: 1_000_000 - planExp },
+			],
+			kinds: [
+				{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [1_000_000, 1_000_000] },
+				{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [prevExp, planExp] },
+			],
+		});
+
+	const buildIdx = (node) =>
+		indexLensTree({
+			release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			plan_year: 2026,
+			lens: "task",
+			nodes: [node],
+		});
+
+	const cases = [
+		{
+			name: "rise",
+			node: makeCaseNode(1_000_000, 1_125_000),
+			deMust: ["steigen die geplanten Ausgaben", "+12,5"],
+			deMustNot: ["sinken die geplanten Ausgaben"],
+			enMust: ["rise by", "+12.5%"],
+			enMustNot: ["fall by"],
+		},
+		{
+			name: "fall",
+			node: makeCaseNode(1_000_000, 875_000),
+			deMust: ["sinken die geplanten Ausgaben", "\u221212,5"],
+			deMustNot: ["steigen die geplanten Ausgaben"],
+			enMust: ["fall by", "\u221212.5%"],
+			enMustNot: ["rise by"],
+		},
+		{
+			name: "flat",
+			node: makeCaseNode(1_000_000, 999_500),
+			deMust: ["bleiben die geplanten Ausgaben", "\u2212500"],
+			deMustNot: ["steigen die geplanten Ausgaben", "sinken die geplanten Ausgaben"],
+			enMust: ["stay nearly unchanged", "\u2212€500"],
+			enMustNot: ["rise by", "fall by"],
+		},
+	];
+
+	for (const c of cases) {
+		const idx = buildIdx(c.node);
+		const deText = joinSegments(prepareExplainProps(c.node, idx, "de", 2026, "task").change.summarySegments);
+		const enText = joinSegments(prepareExplainProps(c.node, idx, "en", 2026, "task").change.summarySegments);
+		for (const needle of c.deMust) {
+			assert.ok(deText.includes(needle), `${c.name} DE must include "${needle}": ${deText}`);
+		}
+		for (const bad of c.deMustNot) {
+			assert.equal(deText.includes(bad), false, `${c.name} DE must not include "${bad}": ${deText}`);
+		}
+		for (const needle of c.enMust) {
+			assert.ok(enText.includes(needle), `${c.name} EN must include "${needle}": ${enText}`);
+		}
+		for (const bad of c.enMustNot) {
+			assert.equal(enText.includes(bad), false, `${c.name} EN must not include "${bad}": ${enText}`);
+		}
+	}
 });
