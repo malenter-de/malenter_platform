@@ -1,7 +1,7 @@
 # Architecture
 
-> **Status: TO-BE, proposal of 2026-12-16.** Nothing built beyond the
-> repository itself. It gathers what the applications behind
+> **Status: TO-BE, proposal of 2026-12-16.** Little of it is built;
+> [AGENTS.md](AGENTS.md) names what. It gathers what the applications behind
 > `malenter.de` need in common, so that the first one is built on a base
 > the others can share. Each point becomes a decision when the first
 > application needs it; the open ones are listed at the end. The
@@ -39,10 +39,10 @@ Sources are directories `sources/<id>/` (see "Sources as plugins").
 **Why two and not one:** `copier_site_plain` owns the root of its
 repository (its workflows, hooks and gate), so a site cannot live in a
 subdirectory of another repository; and the landing page is deployed
-somewhere else (All-Inkl) than the platform (sapling). **Why not one
-per application:** the applications share one database schema, one
-loader and one server; a shared schema over several repositories has no
-single owner for its migrations.
+somewhere else (All-Inkl) than the platform ("Where it runs"). **Why
+not one per application:** the applications share one database schema,
+one loader and one server; a shared schema over several repositories
+has no single owner for its migrations.
 
 **The public frontends live in `web/`** (decided 2026-12-16, Kyell):
 one pnpm workspace with a package per subdomain. Where they run depends
@@ -52,8 +52,9 @@ on how often their data changes (see "Cadence"):
   environment's pages): GitHub Actions builds them with Astro whenever
   a release is published, and once a week as a safety net, and deploys
   them by FTP to All-Inkl, beside the landing page. Visits never reach
-  sapling.
-- **What is dynamic runs on sapling:** the loader and the jobs, the API,
+  the platform host.
+- **What is dynamic runs on the platform host** ("Where it runs"): the
+  loader and the jobs, the API,
   the MCP server, the review and upload views of the operators
   (server-rendered from the application package, Jinja and htmx, as the
   budget analysis proposes), and later what has to answer live.
@@ -136,9 +137,9 @@ frontends in web/, one per subdomain
 
 ## The data store
 
-**One Postgres database with PostGIS on sapling**, enough for this
-platform for a long time (Kyell, 2026-12-16): one schema per domain, one
-shared schema, and one for what is released. PostGIS from the first
+**One Postgres database with PostGIS on the platform host**, enough for
+this platform for a long time (Kyell, 2026-12-16): one schema per
+domain, one shared schema, and one for what is released. PostGIS from the first
 table, because the area model needs geometry. No one outside the
 platform connects to it:
 
@@ -172,7 +173,7 @@ another rhythm changes no architecture:
 |---|---|---|---|
 | yearly, a few times a year | budget, election results | each version by a person | built into the static portal at release |
 | daily | council dates, prices | each version by a person, or as a stream (below) | static portal plus a small JSON the page loads in the browser |
-| hourly | weather, water levels | as a stream | `latest.json` and the last days, rewritten on sapling's disk every hour and served as static files by its reverse proxy (`data.malenter.de`); the page loads them in the browser |
+| hourly | weather, water levels | as a stream | `latest.json` and the last days, rewritten on the platform host's disk every hour and served as static files by the reverse proxy (`data.malenter.de`); the page loads them in the browser |
 | near real time | measurements that matter by the minute | as a stream | an API that pushes (SensorThings with MQTT, or server-sent events), only once such data exists |
 
 **Static shell, live islands:** a page is built at release, and only
@@ -259,8 +260,8 @@ domain schemas, a release role that copies released versions into
 `published` and nothing else. There is no public role: no reader outside
 the platform reaches the database, agents included (Kyell, 2026-12-16).
 **Why a schema, not a second database:** the separation the release
-needs is who may read what, which roles give; a second database on the
-same small machine would double its memory for nothing.
+needs is who may read what, which roles give; a second database would
+add a copy to keep in step and nothing the roles do not give already.
 
 ## What stays out of that database
 
@@ -270,7 +271,7 @@ same small machine would double its memory for nothing.
 | **Editorial content** ("voices from local politics", explanations, news) | Markdown in the frontend's repository (Astro content collections) | Content, not data: versioned in git, changed by pull request, in the stack the landing page already has. |
 | **Discussion** | Not built: the participation platform's debates, or GitHub Discussions | The cost of a discussion page is moderation, not code. |
 | **The calendar's dates** | **In the open data store** (`termine`), published as iCalendar feeds and through the API | Public meeting dates are open data. Only the review queue of AI proposals is internal, in `intake`. |
-| **Original documents** (the PDFs and exports a source delivers) | The raw store on sapling's disk; Malente's budget PDFs also in the dataset catalogue on T1g (`~/code/infra/datasets`, `MALENTE_DE/HAUSHALT`) | Kept so that every number can be checked against its page, but never handed out: the rights to redistribute them may be missing, and their traffic belongs to the publisher. A published row names its document's official address and page; the portal links there with a notice that the link leaves malenter.de, and says so when the publisher has replaced or withdrawn the file since (the discovery's state notices both). Kyell, 2026-12-16. |
+| **Original documents** (the PDFs and exports a source delivers) | The raw store, a volume of the platform host; Malente's budget PDFs also in the dataset catalogue (`~/code/infra/datasets`, `MALENTE_DE/HAUSHALT`) | Kept so that every number can be checked against its page, but never handed out: the rights to redistribute them may be missing, and their traffic belongs to the publisher. A published row names its document's official address and page; the portal links there with a notice that the link leaves malenter.de, and says so when the publisher has replaced or withdrawn the file since (the discovery's state notices both). Kyell, 2026-12-16. |
 | **Secrets and accounts of the operators** | `secret-session` and Bitwarden, by the house rules | Nothing that can change something is stored beside the data. |
 
 A tenant model is needed for participation only, and only once more than
@@ -382,22 +383,24 @@ they write lands in `intake` for review.
 
 ### Serving many with little
 
-A non-profit runs on one small server, and the platform is to feel fast
-all the same:
+The platform is to feel fast and cost little to serve, on a host of any
+size:
 
 - **Released data never changes**, so every answer can be cached:
   content-hash URLs for files, `ETag` and long `Cache-Control` for API
   answers, and a caching reverse proxy in front, so that a repeated
   question never reaches Python.
 - **No object storage and no CDN** (Kyell, 2026-12-16: no money for
-  either): the All-Inkl webspace and sapling's disk carry everything.
-  Budget and election data are megabytes, not gigabytes.
+  either): the All-Inkl webspace and the platform host's disk carry
+  everything. Budget and election data are megabytes, not gigabytes.
+  The files lie under paths that name their release, so moving them to
+  object storage later changes where the deploy writes and nothing else.
 - **The reading portals and their files are static at All-Inkl**;
-  sapling serves no page to a visitor.
+  the platform host serves no page to a visitor.
 - **The frontends read precomputed answers** written at release, static
   JSON per area and year, not live queries; data of a faster cadence
-  comes as small static JSON files from sapling's reverse proxy, which
-  costs it next to nothing.
+  comes as small static JSON files from the reverse proxy, which costs
+  next to nothing.
 - **The API reads `published` only**, never the internal schemas.
 - **Limits at the door:** rate limits per client at the reverse proxy,
   a page size cap per operation, and free API keys with a higher quota
@@ -415,26 +418,62 @@ goes live") ends at launch.
 
 | Part | Proposal |
 |---|---|
-| Database | PostgreSQL with PostGIS, one instance on sapling, tuned for a small machine |
+| Database | PostgreSQL with PostGIS, one instance, in a container |
 | Backend, loader, plugins, MCP | Python: FastAPI, Pydantic, the official MCP SDK; DuckDB and Polars in-process for transforms and file exports, no service of their own |
 | Geodata service | pygeoapi |
 | Frontends | In `web/`, one pnpm workspace, a package per subdomain; reading portals static at All-Inkl, built on release. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
 | Types in the frontend | Generated from the OpenAPI document (`openapi-typescript`), never written by hand |
-| Hosting | Static portals and their files at All-Inkl; sapling at Hetzner for everything dynamic, behind a caching reverse proxy with rate limits (Caddy or nginx), which also serves the fast-cadence JSON (`data.malenter.de`) |
+| Hosting | Static portals and their files at All-Inkl; everything dynamic in containers on the platform host, behind a caching reverse proxy with rate limits (Caddy or nginx), which also serves the fast-cadence JSON (`data.malenter.de`); which machines carry them today is "Where it runs" |
 | Charts and search | Observable Plot rendered to SVG at build time; D3 (`d3-hierarchy`) in small islands for drill-downs; Pagefind for search without a server ([budget-data-model-2026-12.md](docs/research/budget-data-model-2026-12.md)) |
 | Repository | See "Repository layout" |
-
-**sapling is small:** a Hetzner `cpx12` with 1 vCPU, 2 GB RAM and 38 GB
-disk, 34 GB free on 2026-12-16, and shared with other projects
-(`~/code/infra/hetzner_cloud`, `servers.yml`). So the portals are built
-in GitHub Actions, never on the server; PDFs are parsed as background
-jobs one at a time; and a Java service such as FROST-Server does not
-run there. A bigger machine is a decision for when a measured need
-arrives.
 
 Rust has no part yet. It enters only where a measured hot path in Python
 misses its budget, as a Python package built with PyO3 and maturin, the
 rule `arbosphere` follows.
+
+## Where it runs
+
+**The architecture is that of one host with room to spare; where its
+containers run today is deployment, not design** (Kyell, 2026-12-17).
+Everything in this document is built as if one sufficiently large VM
+carried it, here called the platform host. What a machine lacks today
+is answered by running a container somewhere else, never by building it
+smaller or differently. **Why:** a design bent to a small machine has
+to be bent back before it can grow, and the prototype would then prove
+a platform that is not the one to be run.
+
+What keeps the move to one large VM a dump and a restart:
+
+- **Every service is a container, and one compose file describes all of
+  them:** Postgres with PostGIS, the loader and its jobs, the API, the
+  MCP server, the reverse proxy. A stage runs all or some of them; none
+  exists in a second form for a smaller machine.
+- **No code names a machine.** A service finds another by an address in
+  its configuration, so two services on one host and on two hosts are
+  the same program.
+- **State lives in two places only:** the Postgres database and the raw
+  store, a volume. Moving the platform is a dump, a copy of that volume
+  and the same compose file.
+- **The reverse proxy is the one public door** of everything dynamic,
+  with the cache and the rate limits, wherever the services behind it
+  run.
+- **The reading portals stay outside**, static at All-Inkl and built by
+  GitHub Actions. They are static because released data does not change
+  ("Cadence"), not because a server is small, and they keep answering
+  when the platform host is away.
+
+| Stage | Raw store, Postgres, loader, release | API and MCP | Public door |
+|---|---|---|---|
+| **Prototype, now** | Containers on the development workstation | The same containers, reached locally only | None: the static portal and its files at All-Inkl are all that is public |
+| **With the home server** (planned, not built) | A VM on the home server | A VM of their own beside it, with a database role that reads `published` only and no way into the home network | sapling, the small Hetzner VM (`~/code/infra/linux_sapling`): the reverse proxy, forwarding over the tailnet, with no data and no application code of its own |
+| **One large VM** | All containers on it | On it | Its own reverse proxy |
+
+In the middle stage the API hangs on the house's line and the home
+server. Released answers never change, so the proxy keeps serving what
+it has cached while the home server is away, and only a question nobody
+asked before fails; the portals notice nothing. The tailnet's policy
+(`~/code/infra/tailscale`) lets sapling reach the API's one port and
+nothing else.
 
 ## Patterns to take from arbosphere
 
@@ -460,6 +499,12 @@ release, a cadence per dataset with streams for measurements, the name
 Malenter with code for any municipality, no SQL for agents, release
 before publication, one Postgres with PostGIS and a `published` schema,
 no object storage and no CDN. **The open budget is built first.**
+
+Decided on 2026-12-17 (Kyell), in "Where it runs": the architecture is
+that of one large VM and is not bent to today's machines; the prototype
+runs in containers on the workstation; Postgres and the API go to the
+home server once it stands, with sapling as the public reverse proxy
+over the tailnet.
 
 Deferred, not open: **the participation platform**, and whether it is
 hosted by the project or by a provider (Kyell, 2026-12-16).

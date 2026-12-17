@@ -52,7 +52,8 @@ earlier platforms and the presentation,
 The portal pages are static, built on every release and served by
 All-Inkl, each on its subdomain in the zone at Hetzner
 (`~/code/infra/hetzner_cloud`); the loader, the review views and the API
-run on sapling, the Hetzner VM. The source data and how it was fetched
+run on the platform host
+([ARCHITECTURE.md](../../ARCHITECTURE.md), "Where it runs"). The source data and how it was fetched
 are recorded like any dataset in `~/code/infra/datasets`.
 
 ## Open questions

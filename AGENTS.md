@@ -33,6 +33,13 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   municipality, cloned or in a shared database
   ([ARCHITECTURE.md](ARCHITECTURE.md), "One platform, many
   municipalities").
+- **No code names a machine, and nothing is built smaller for one.** A
+  service runs as a container and reads the addresses of the others
+  from its configuration; which host carries it today is
+  ARCHITECTURE.md, "Where it runs". **Why:** the platform is to move
+  whole to one large VM by a dump and the same compose file, and a
+  design bent to a small machine would have to be bent back first
+  (Kyell, 2026-12-17).
 - **Nothing leaves the internal database but a released dataset
   version**, and no one outside the platform connects to it, agents
   included. **Why:** some sources are not cleared when first read, and
