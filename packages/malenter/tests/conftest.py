@@ -29,12 +29,14 @@ _SCHEMA_USE = frozenset({"USAGE"})
 
 @dataclass(frozen=True)
 class RolePrivilegeContract:
-    """Explicit table-by-table, sequence-by-sequence and schema-by-schema role privileges."""
+    """Explicit table-by-table, sequence-by-sequence, schema and default privilege contract."""
 
     roles: tuple[str, ...]
     relations: dict[str, dict[str, frozenset[str]]]
     sequences: dict[str, dict[str, frozenset[str]]]
     schemas: dict[str, dict[str, frozenset[str]]]
+    default_tables: dict[tuple[str, str], dict[str, frozenset[str]]]
+    default_sequences: dict[tuple[str, str], dict[str, frozenset[str]]]
 
 
 ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
@@ -177,6 +179,45 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         "public": {
             "malenter_loader": _SCHEMA_USE,
             "malenter_release": _SCHEMA_USE,
+            "malenter_api": _NONE,
+        },
+    },
+    default_tables={
+        ("malenter_owner", "core"): {
+            "malenter_loader": _READ,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "haushalt"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "intake"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "published"): {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+    },
+    default_sequences={
+        ("malenter_owner", "haushalt"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "intake"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "published"): {
+            "malenter_loader": _NONE,
+            "malenter_release": _SEQ_USE,
             "malenter_api": _NONE,
         },
     },
