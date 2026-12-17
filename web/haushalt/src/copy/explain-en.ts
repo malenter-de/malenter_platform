@@ -157,6 +157,7 @@ export const explainEn: ExplainCopy = {
 					"Compared with the {prevYear} plan, planned {year} expenses stay nearly unchanged ({signedAmount}, {signedPercent}).",
 				flatWithoutPercent:
 					"Compared with the {prevYear} plan, planned {year} expenses stay nearly unchanged ({signedAmount}).",
+				unchanged: "Compared with the {prevYear} plan, planned {year} expenses stay unchanged.",
 				shiftsLead: "Newly planned or no longer planned (a move between units is not a real rise):",
 				childNewDetail: "newly planned: {planAmount} (nothing planned the year before)",
 				childEndedDetail: "no longer planned ({prevAmount} the year before, now {planAmount})",
@@ -171,6 +172,7 @@ export const explainEn: ExplainCopy = {
 					"Compared with {prevYear}, actual {year} expenses stayed nearly unchanged ({signedAmount}, {signedPercent}).",
 				flatWithoutPercent:
 					"Compared with {prevYear}, actual {year} expenses stayed nearly unchanged ({signedAmount}).",
+				unchanged: "Compared with {prevYear}, actual {year} expenses stayed unchanged.",
 				shiftsLead: "Newly occurred or no longer occurred (a move between units is not a real rise):",
 				childNewDetail: "newly occurred: {planAmount} (nothing the year before)",
 				childEndedDetail: "no longer occurred ({prevAmount} the year before, then {planAmount})",

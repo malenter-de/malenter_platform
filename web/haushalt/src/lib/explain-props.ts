@@ -331,7 +331,9 @@ export function prepareExplainProps(
 		const sgnAmt = signedAmount(chg.delta, locale);
 
 		let summaryTemplate: string;
-		if (chg.direction === "up") {
+		if (chg.delta === 0) {
+			summaryTemplate = chgMode.unchanged;
+		} else if (chg.direction === "up") {
 			summaryTemplate = hasPct ? chgMode.upWithPercent : chgMode.upWithoutPercent;
 		} else if (chg.direction === "down") {
 			summaryTemplate = hasPct ? chgMode.downWithPercent : chgMode.downWithoutPercent;

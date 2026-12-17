@@ -800,32 +800,54 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					const summaryMatch = html.match(/<p\b[^>]*data-explain-change-summary[^>]*>([\s\S]*?)<\/p>/i);
 					assert.ok(summaryMatch, `${label}: missing change summary`);
 					const summaryText = summaryMatch[1].replace(/<!--[\s\S]*?-->/g, "");
-					const summaryExact = summaryText.match(
-						/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/i,
-					);
-					assert.ok(summaryExact, `${label}: missing exact amount in change summary`);
-					const parsedSummaryAmt = parseExactEuro(summaryExact[1]);
+					const summaryPlain = summaryText
+						.replace(/<[^>]+>/g, " ")
+						.replace(/\s+/g, " ")
+						.trim();
 
 					const upPhrase = locale === "de" ? "steigen die geplanten Ausgaben" : "rise by";
 					const downPhrase = locale === "de" ? "sinken die geplanten Ausgaben" : "fall by";
 					const flatPhrase = locale === "de" ? "bleiben die geplanten Ausgaben" : "stay nearly unchanged";
+					const unchangedPhrase = locale === "de" ? "unverändert" : "stay unchanged";
 
-					if (expectedDir === "up") {
-						assert.ok(summaryText.includes(upPhrase), `${label}: rising node must say "${upPhrase}": ${summaryText}`);
-						assert.equal(summaryText.includes(downPhrase), false, `${label}: rising node must not say "${downPhrase}"`);
-						assert.equal(parsedSummaryAmt, expectedDelta, `${label}: rising amount must equal +delta`);
-						assert.match(summaryText, /\([+]\d/, `${label}: rising percent must carry leading "+"`);
-					} else if (expectedDir === "down") {
+					if (expectedDelta === 0) {
 						assert.ok(
-							summaryText.includes(downPhrase),
-							`${label}: falling node must say "${downPhrase}": ${summaryText}`,
+							summaryPlain.includes(unchangedPhrase),
+							`${label}: exact zero diff must say "${unchangedPhrase}": ${summaryPlain}`,
 						);
-						assert.equal(summaryText.includes(upPhrase), false, `${label}: falling node must not say "${upPhrase}"`);
-						assert.equal(-parsedSummaryAmt, expectedDelta, `${label}: falling direction + amount must equal delta`);
-						assert.match(summaryText, /\(\u2212\d/, `${label}: falling percent must carry leading minus`);
+						assert.doesNotMatch(
+							summaryPlain,
+							/(?:0\s*€|€\s*0|0,0\s*%|0\.0\s*%|nahezu gleich|nearly unchanged)/i,
+							`${label}: exact zero diff must not print 0 €, 0%, or nearly unchanged: ${summaryPlain}`,
+						);
 					} else {
-						assert.ok(summaryText.includes(flatPhrase), `${label}: expected flat phrase "${flatPhrase}"`);
-						assert.equal(parsedSummaryAmt, expectedDelta, `${label}: flat signed amount must equal delta`);
+						const summaryExact = summaryText.match(
+							/<span class="amt[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/i,
+						);
+						assert.ok(summaryExact, `${label}: missing exact amount in change summary`);
+						const parsedSummaryAmt = parseExactEuro(summaryExact[1]);
+
+						if (expectedDir === "up") {
+							assert.ok(summaryText.includes(upPhrase), `${label}: rising node must say "${upPhrase}": ${summaryText}`);
+							assert.equal(
+								summaryText.includes(downPhrase),
+								false,
+								`${label}: rising node must not say "${downPhrase}"`,
+							);
+							assert.equal(parsedSummaryAmt, expectedDelta, `${label}: rising amount must equal +delta`);
+							assert.match(summaryText, /\([+]\d/, `${label}: rising percent must carry leading "+"`);
+						} else if (expectedDir === "down") {
+							assert.ok(
+								summaryText.includes(downPhrase),
+								`${label}: falling node must say "${downPhrase}": ${summaryText}`,
+							);
+							assert.equal(summaryText.includes(upPhrase), false, `${label}: falling node must not say "${upPhrase}"`);
+							assert.equal(-parsedSummaryAmt, expectedDelta, `${label}: falling direction + amount must equal delta`);
+							assert.match(summaryText, /\(\u2212\d/, `${label}: falling percent must carry leading minus`);
+						} else {
+							assert.ok(summaryText.includes(flatPhrase), `${label}: expected flat phrase "${flatPhrase}"`);
+							assert.equal(parsedSummaryAmt, expectedDelta, `${label}: flat signed amount must equal delta`);
+						}
 					}
 					if (spec.expectFlat) {
 						assert.equal(expectedDir, "flat", `${label}: expected flat direction`);

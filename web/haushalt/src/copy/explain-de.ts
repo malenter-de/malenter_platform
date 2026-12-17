@@ -224,6 +224,7 @@ export const explainDe = {
 					"Gegenüber dem Plan {prevYear} bleiben die geplanten Ausgaben {year} nahezu gleich ({signedAmount}, {signedPercent}).",
 				flatWithoutPercent:
 					"Gegenüber dem Plan {prevYear} bleiben die geplanten Ausgaben {year} nahezu gleich ({signedAmount}).",
+				unchanged: "Gegenüber dem Plan {prevYear} bleiben die geplanten Ausgaben {year} unverändert.",
 				shiftsLead:
 					"Neu eingeplant oder nicht mehr eingeplant (Verschiebungen zwischen Bereichen sind kein echter Anstieg):",
 				childNewDetail: "neu eingeplant: {planAmount} (im Vorjahr nichts eingeplant)",
@@ -241,6 +242,7 @@ export const explainDe = {
 					"Gegenüber {prevYear} blieben die tatsächlichen Ausgaben {year} nahezu gleich ({signedAmount}, {signedPercent}).",
 				flatWithoutPercent:
 					"Gegenüber {prevYear} blieben die tatsächlichen Ausgaben {year} nahezu gleich ({signedAmount}).",
+				unchanged: "Gegenüber {prevYear} blieben die tatsächlichen Ausgaben {year} unverändert.",
 				shiftsLead:
 					"Neu hinzugekommen oder nicht mehr angefallen (Verschiebungen zwischen Bereichen sind kein echter Anstieg):",
 				childNewDetail: "neu angefallen: {planAmount} (im Vorjahr nichts angefallen)",
@@ -256,6 +258,7 @@ export const explainDe = {
 				downWithoutPercent: string;
 				flatWithPercent: string;
 				flatWithoutPercent: string;
+				unchanged: string;
 				shiftsLead: string;
 				childNewDetail: string;
 				childEndedDetail: string;
