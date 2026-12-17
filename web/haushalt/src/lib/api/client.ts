@@ -252,3 +252,50 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 	}
 	return { files };
 }
+
+const DEFAULT_RELEASE_FILES = ["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"] as const;
+const RELEASE_FILE_ORDER = [
+	"amounts.csv",
+	"amounts.parquet",
+	"units.csv",
+	"documents.csv",
+	"datapackage.json",
+	"manifest.json",
+	"LICENSE.txt",
+];
+
+/**
+ * Return the ordered list of top-level files deployed for this release.
+ * Reads `manifest.json` beside HAUSHALT_API_DIR when present, falling back to
+ * the five base files when building against a bare API-only fixture.
+ */
+export async function getReleaseFileList(): Promise<string[]> {
+	const manifest = await readReleaseManifest();
+	if (!manifest) return [...DEFAULT_RELEASE_FILES];
+	return [...new Set([...manifest.files.map((f) => f.path).filter((p) => !p.includes("/")), "manifest.json"])].sort(
+		(a, b) => {
+			const ia = RELEASE_FILE_ORDER.indexOf(a);
+			const ib = RELEASE_FILE_ORDER.indexOf(b);
+			if (ia !== -1 && ib !== -1) return ia - ib;
+			if (ia !== -1) return -1;
+			if (ib !== -1) return 1;
+			return a.localeCompare(b);
+		},
+	);
+}
+
+/** Read the single-source OpenAPI specification from `spec/api/haushalt.openapi.yaml`. */
+export async function readOpenApiSpec(): Promise<string> {
+	let dir = process.cwd();
+	for (let depth = 0; depth < 6; depth++) {
+		const candidate = path.join(dir, "spec/api/haushalt.openapi.yaml");
+		try {
+			return await readFile(candidate, "utf8");
+		} catch {
+			const parent = path.dirname(dir);
+			if (parent === dir) break;
+			dir = parent;
+		}
+	}
+	throw new Error("Could not locate spec/api/haushalt.openapi.yaml above current working directory.");
+}

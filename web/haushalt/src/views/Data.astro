@@ -8,22 +8,14 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import {
-	datasetFileNames,
-	datasetFileRoute,
-	frozenApiRoute,
-	frozenApiUrl,
-	routes,
-	urlHost,
-	yearRoute,
-} from "../i18n/routes.ts";
+import { datasetFileRoute, frozenApiRoute, frozenApiUrl, routes, urlHost, yearRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
 	getBudget,
 	getLens,
 	getPlan,
+	getReleaseFileList,
 	listDocuments,
-	readReleaseManifest,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
@@ -39,10 +31,10 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, docList, manifest] = await Promise.all([
+const [budget, docList, releaseFiles] = await Promise.all([
 	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
-	readReleaseManifest(),
+	getReleaseFileList(),
 ]);
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
@@ -79,27 +71,36 @@ const docLinkLabels = docList.documents.map((doc) => {
 	return fill(t.source.docLinkLabel, { title: titleLabel, host: urlHost(doc.official_url) });
 });
 
-const RELEASE_FILE_ORDER = [
-	"amounts.csv",
-	"amounts.parquet",
-	"units.csv",
-	"documents.csv",
-	"datapackage.json",
-	"manifest.json",
-	"LICENSE.txt",
-];
-const releaseFiles: string[] = manifest
-	? [...new Set([...manifest.files.map((f) => f.path).filter((p) => !p.includes("/")), "manifest.json"])].sort(
-			(a, b) => {
-				const ia = RELEASE_FILE_ORDER.indexOf(a);
-				const ib = RELEASE_FILE_ORDER.indexOf(b);
-				if (ia !== -1 && ib !== -1) return ia - ib;
-				if (ia !== -1) return -1;
-				if (ib !== -1) return 1;
-				return a.localeCompare(b);
-			},
-		)
-	: [...datasetFileNames];
+function mediaTypeForFile(fileName: string): string {
+	if (fileName.endsWith(".csv")) return "text/csv";
+	if (fileName.endsWith(".parquet")) return "application/vnd.apache.parquet";
+	if (fileName.endsWith(".json")) return "application/json";
+	if (fileName.endsWith(".txt")) return "text/plain";
+	return "application/octet-stream";
+}
+
+const abs = (pathname: string) => (Astro.site ? new URL(pathname, Astro.site).href : pathname);
+const dataDescription = fill(t.meta.dataDescription, { municipality: selected.area.name });
+const datasetJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "Dataset",
+	name: `${t.portalName} ${selected.area.name}`,
+	description: dataDescription,
+	version: docList.release.label,
+	datePublished: docList.release.released_at,
+	license: docList.release.licence,
+	spatialCoverage: {
+		"@type": "Place",
+		name: selected.area.name,
+		identifier: selected.area.ars,
+	},
+	distribution: releaseFiles.map((fileName) => ({
+		"@type": "DataDownload",
+		name: fileName,
+		contentUrl: abs(datasetFileRoute(docList.release.label, fileName)),
+		encodingFormat: mediaTypeForFile(fileName),
+	})),
+};
 
 const samplePlanYear = selected.plan_years[0];
 const samplePlan = samplePlanYear !== undefined ? await getPlan(selected.area.ars, samplePlanYear) : null;
@@ -135,9 +136,10 @@ if (samplePlanYear !== undefined) {
 	locale={locale}
 	page="data"
 	title={t.pages.data.heading}
-	description={fill(t.meta.dataDescription, { municipality: selected.area.name })}
+	description={dataDescription}
 	municipality={selected.area.name}
 	release={docList.release}
+	jsonLd={datasetJsonLd}
 >
 	<h1>{t.pages.data.heading}</h1>
 	<p class="lead">{t.pages.data.lead}</p>

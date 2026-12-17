@@ -36,6 +36,10 @@ interface Props {
 	release: Release;
 	/** Full-width content layout when true; constrained prose container when false. */
 	bleed?: boolean;
+	/** Optional frozen JSON answer URL emitted as <link rel="alternate" type="application/json">. */
+	alternateJsonHref?: string;
+	/** Optional schema.org JSON-LD object emitted as non-executable <script type="application/ld+json">. */
+	jsonLd?: Record<string, unknown>;
 }
 
 const {
@@ -49,6 +53,8 @@ const {
 	municipality,
 	release,
 	bleed = false,
+	alternateJsonHref,
+	jsonLd,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
@@ -144,6 +150,8 @@ const footerGroups: FooterGroup[] = [
 		<title>{fullTitle}</title>
 		{locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(altUrls[code])} />)}
 		<link rel="alternate" hreflang="x-default" href={absolute(altUrls[defaultLocale])}>
+		{alternateJsonHref && <link rel="alternate" type="application/json" href={alternateJsonHref} />}
+		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		<ThemeScript />
 	</head>
 	<body>

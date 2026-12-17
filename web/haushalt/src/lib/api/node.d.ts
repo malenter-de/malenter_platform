@@ -18,6 +18,7 @@ declare module "node:path" {
 declare module "node:process" {
 	const process: {
 		readonly env: Record<string, string | undefined>;
+		cwd(): string;
 	};
 	export default process;
 }

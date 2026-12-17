@@ -272,6 +272,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	municipality={detail.area.name}
 	release={detail.release}
 	bleed={true}
+	alternateJsonHref={frozenApiUrl(
+		Astro.site,
+		detail.release.label,
+		`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
+	)}
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">

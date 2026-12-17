@@ -72,10 +72,15 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 }
 
 function assertAllowedInlineScripts(html, pageLabel) {
-	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	assert.equal(scripts.length, 1, `${pageLabel}: expected strictly 1 inline <script> (ThemeScript)`);
-	for (const match of scripts) {
+	const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+	const jsonLdScripts = allScripts.filter((m) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1]));
+	const scripts = allScripts.filter((m) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1]));
+	assert.equal(scripts.length, 1, `${pageLabel}: expected strictly 1 executable inline <script> (ThemeScript)`);
+	for (const match of allScripts) {
 		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
+	}
+	for (const match of jsonLdScripts) {
+		assert.doesNotThrow(() => JSON.parse(match[2]), `${pageLabel}: JSON-LD script must parse as valid JSON`);
 	}
 
 	const themeBody = scripts[0][2];

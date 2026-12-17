@@ -445,12 +445,17 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			// No external .js, no astro-island, only ThemeScript inline (hh-web-compare req 11 removed PictureSwitchScript & PeriodScript).
 			assert.doesNotMatch(html, /<astro-island\b/i, `${label}: no astro-island`);
 			assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js files`);
-			const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-			assert.equal(scripts.length, 1, `${label}: inline script count (ThemeScript only)`);
-			for (const s of scripts) {
+			const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+			const jsonLdScripts = allScripts.filter((s) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
+			const scripts = allScripts.filter((s) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
+			assert.equal(scripts.length, 1, `${label}: executable inline script count (ThemeScript only)`);
+			for (const s of allScripts) {
 				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
 			}
-			assert.match(scripts[0][2], /theme-toggle/, `${label}: sole inline script is ThemeScript`);
+			for (const s of jsonLdScripts) {
+				assert.doesNotThrow(() => JSON.parse(s[2]), `${label}: JSON-LD script must be valid JSON`);
+			}
+			assert.match(scripts[0][2], /theme-toggle/, `${label}: sole executable inline script is ThemeScript`);
 
 			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).
 			assert.doesNotMatch(html, /\bsrc\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external src`);
