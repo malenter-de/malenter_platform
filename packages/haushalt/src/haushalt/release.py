@@ -882,7 +882,9 @@ def release(
         msg = "released_by must be a non-empty string"
         raise ReleaseError(msg)
 
-    timestamp = datetime.now(UTC) if released_at is None else _ensure_utc(released_at)
+    local_timestamp = datetime.now().astimezone() if released_at is None else released_at
+    label_date = local_timestamp.date().isoformat()
+    timestamp = _ensure_utc(local_timestamp)
     hold_backs = load_corrections(instance.root) if corrections is None else tuple(corrections)
 
     with connection.transaction(), connection.cursor() as cur:
@@ -907,7 +909,7 @@ def release(
                 plans=summaries,
             )
 
-        label = _next_release_label(cur, timestamp.date().isoformat())
+        label = _next_release_label(cur, label_date)
         rel_row = cur.execute(
             """
             INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
