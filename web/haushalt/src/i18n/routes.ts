@@ -46,6 +46,19 @@ function localePrefix(locale: Locale): string {
 	return locale === "de" ? "" : "/en";
 }
 
+/** Address of a budget year's start page: /{plan}/ (de) or /en/{plan}/ (en). */
+export function planRoute(locale: Locale, planYear: number): string {
+	return `${localePrefix(locale)}/${planYear}/`;
+}
+
+/** Alternate addresses in all locales for a budget year's start page. */
+export function planAlternates(planYear: number): Record<Locale, string> {
+	return {
+		de: planRoute("de", planYear),
+		en: planRoute("en", planYear),
+	};
+}
+
 /** Address of a lens root or a node with children under that lens. */
 export function lensRoute(locale: Locale, planYear: number, lens: LensId, nodeId?: string): string {
 	const base = `${localePrefix(locale)}/${planYear}/${lensPathSegment[lens][locale]}/`;

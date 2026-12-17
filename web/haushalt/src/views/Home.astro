@@ -10,7 +10,7 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, lensRoute, routes } from "../i18n/routes.ts";
+import { glossaryAnchor, lensRoute, planAlternates, planRoute, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
@@ -20,25 +20,32 @@ import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNew
 
 interface Props {
 	locale: Locale;
+	/** Explicit budget year for /{plan}/ start pages; omitted on / to show the newest plan. */
+	planYear?: number;
 }
 
-const { locale } = Astro.props;
+const { locale, planYear: requestedPlanYear } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
-// Every released plan, newest first. The start page shows the newest; the
-// others open at the root of their own budget.
-const planYearItems = budget.plans.map((item, index) => ({
+const activePlan =
+	requestedPlanYear !== undefined
+		? budget.plans.find((p) => p.plan_year === requestedPlanYear)
+		: selectNewestPlan(budget);
+if (!activePlan) {
+	throw new Error(`Plan ${requestedPlanYear} not found for ARS ${budget.area.ars}.`);
+}
+const planYear = activePlan.plan_year;
+const isRootHome = requestedPlanYear === undefined;
+const planYearItems = budget.plans.map((item) => ({
 	year: item.plan_year,
-	href: index === 0 ? routes.home[locale] : lensRoute(locale, item.plan_year, "task"),
-	isCurrent: index === 0,
+	href: isRootHome && item.plan_year === planYear ? routes.home[locale] : planRoute(locale, item.plan_year),
+	isCurrent: item.plan_year === planYear,
 }));
-const newestPlan = selectNewestPlan(budget);
-const planYear = newestPlan.plan_year;
 
-const planFigures = getPlanFigure(newestPlan.totals);
+const planFigures = getPlanFigure(activePlan.totals);
 const planIncome = planFigures?.income ?? null;
 const planExpenses = planFigures?.expenses ?? null;
 const planResult = planFigures?.result ?? null;
@@ -105,8 +112,11 @@ const onwardCards = [
 
 <Layout
 	locale={locale}
-	page="home"
+	page={isRootHome ? "home" : undefined}
+	navCurrent={isRootHome ? undefined : "home"}
+	alternates={isRootHome ? undefined : planAlternates(planYear)}
 	explorePlanYear={planYear}
+	title={isRootHome ? undefined : fill(t.meta.planHomeTitle, { planYear })}
 	description={description}
 	municipality={budget.area.name}
 	release={budget.release}
@@ -294,10 +304,10 @@ const onwardCards = [
 
 			<SourceNotice
 				heading={t.source.heading}
-				documentTitle={newestPlan.document.title}
+				documentTitle={activePlan.document.title}
 				documentTitleLang={dataLang}
-				pagesText={fill(t.source.pagesTotal, { pages: newestPlan.document.pages })}
-				officialUrl={newestPlan.document.official_url}
+				pagesText={fill(t.source.pagesTotal, { pages: activePlan.document.pages })}
+				officialUrl={activePlan.document.official_url}
 				linkLabel={t.source.linkLabel}
 				leavingNotice={t.source.leavingNotice}
 				extraNote={t.source.partialPlansNote}

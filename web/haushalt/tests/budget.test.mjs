@@ -8,9 +8,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	datasetFileRoute,
 	glossaryAnchor,
 	lensAlternates,
 	lensRoute,
+	planAlternates,
+	planRoute,
 	tableCsvDataHref,
 	tableCsvFileName,
 	unitAlternates,
@@ -34,6 +37,10 @@ async function loadJson(rel) {
 }
 
 test("route builders emit plain German paths and /en/ English paths", () => {
+	assert.equal(planRoute("de", 2025), "/2025/");
+	assert.equal(planRoute("en", 2025), "/en/2025/");
+	assert.deepEqual(planAlternates(2025), { de: "/2025/", en: "/en/2025/" });
+	assert.equal(datasetFileRoute("2026-01-15.1", "amounts.csv"), "/daten/2026-01-15.1/amounts.csv");
 	assert.equal(lensRoute("de", 2026, "task"), "/2026/aufgabe/");
 	assert.equal(lensRoute("en", 2026, "task"), "/en/2026/task/");
 	assert.equal(lensRoute("de", 2026, "task", "root"), "/2026/aufgabe/");

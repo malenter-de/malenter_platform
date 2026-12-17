@@ -34,6 +34,7 @@ export const en: Copy = {
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
+		planHomeTitle: "Budget {planYear}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
 			"{portalName} {municipality}: planned income, planned expenses ({totalExpenses}) and task areas for {planYear}.",

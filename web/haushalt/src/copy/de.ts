@@ -44,6 +44,7 @@ export const de = {
 	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
+		planHomeTitle: "Haushalt {planYear}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
 			"{portalName} {municipality}: geplante Erträge, geplante Aufwendungen ({totalExpenses}) und Aufgabenbereiche für {planYear}.",
