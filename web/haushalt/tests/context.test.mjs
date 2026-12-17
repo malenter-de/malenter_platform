@@ -661,13 +661,17 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				);
 			}
 
-			// Requirement 8: actual pages name source with "kein geprüfter Jahresabschluss" / "no audited annual account".
-			if (isActual) {
+			// Requirement 8 (incl. L1): every actual page AND every page whose budget table prints an actual-result
+			// column names "kein geprüfter Jahresabschluss" / "no audited annual account" in SourceNotice.
+			const hasActualTableCol = new RegExp(
+				`<span\\b[^>]*class="th-role[^"]*"[^>]*>\\s*${t.rolesHead.actual.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*<\\/span>`,
+			).test(html);
+			if (isActual || hasActualTableCol) {
 				const sourceNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i);
 				assert.ok(sourceNotice, `${label}: missing SourceNotice`);
 				assert.ok(
 					sourceNotice[1].includes(t.source.noAuditedAccount),
-					`${label}: Req 8 — actual SourceNotice must contain "${t.source.noAuditedAccount}"`,
+					`${label}: Req 8 — SourceNotice must contain "${t.source.noAuditedAccount}" whenever page or table prints an actual result`,
 				);
 			}
 		}
