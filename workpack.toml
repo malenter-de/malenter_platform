@@ -15,3 +15,13 @@ gate = "sh -c 'just setup && just check --full && just test'"
 # interpreters; for the web packages Homebrew's node and pnpm, and pnpm's
 # store, from which `pnpm install --offline` works without network.
 read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store"]
+
+# neon: a second opinion on what a Claude session wrote or reviewed here, by
+# the other family. Review only:
+# `workpack run <id> --review-only --branch main --base <ref> --profile neon`
+[profile.neon]
+for = "review-only, of a branch a Claude session built"
+
+[[profile.neon.reviewer]]
+harness = "agy"
+model = "gemini-4-neon-xhigh"
