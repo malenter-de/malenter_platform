@@ -21,7 +21,7 @@ pytestmark = pytest.mark.system
 PLANS = [f"Haushaltsplan_{year}.pdf" for year in (2021, 2023, 2024, 2025, 2026)]
 
 # Baseline measured on main before supplementary budget support:
-# stem -> (exit_code, tables, verdicts by status, amounts). Every yearly plan has 0 outlined pages.
+# stem -> (exit_code, tables, verdicts by status, amounts).
 YEARLY_EXPECTED = {
     "Haushaltsplan_2021": (1, 127, {"exact": 79, "rounding": 47, "incomplete": 1}, 32_396),
     "Haushaltsplan_2023": (1, 128, {"exact": 86, "rounding": 41, "incomplete": 1}, 26_574),
@@ -30,24 +30,64 @@ YEARLY_EXPECTED = {
     "Haushaltsplan_2026": (0, 258, {"exact": 172, "rounding": 86}, 52_998),
 }
 
+# Non-table outlined annex pages (drawn as filled vector curves with text footers
+# such as `583 / 621` or `Seite 4 von 157`) detected once outlined detection looks
+# at drawn curves rather than footer length.
+YEARLY_OUTLINED = {
+    "Haushaltsplan_2021": [584, 585, 587, 589, 590, 592, 594],
+    "Haushaltsplan_2023": [],
+    "Haushaltsplan_2024": [],
+    "Haushaltsplan_2025": [
+        *range(427, 442),
+        *range(451, 462),
+        *range(463, 467),
+        *range(468, 478),
+        *range(480, 486),
+        *range(487, 498),
+        *range(499, 503),
+        *range(504, 509),
+        *range(510, 515),
+    ],
+    "Haushaltsplan_2026": [
+        *range(618, 640),
+        *range(641, 653),
+        654,
+        *range(656, 667),
+        *range(668, 694),
+        *range(696, 718),
+        *range(719, 731),
+        732,
+        *range(734, 756),
+    ],
+}
+
+# (rel_path, exit_code, (statement, status) -> count, unread non-table outlined pages)
 SUPPLEMENTS = [
     (
         "Aktuelles/Amtl._Bekanntmachungen/2025/Juli/"
         "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2025.pdf",
+        0,
         {("result", "exact"): 7, ("financial", "exact"): 7},
-        [],
+        [*range(52, 74)],
     ),
     (
         "Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/"
         "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
-        {("result", "exact"): 1, ("financial", "exact"): 1},
-        [*range(33, 138), *range(182, 188), *range(189, 204)],
+        1,
+        {
+            ("result", "exact"): 27,
+            ("result", "incomplete"): 7,
+            ("financial", "exact"): 29,
+            ("financial", "incomplete"): 8,
+        },
+        [*range(182, 204)],
     ),
     (
         "Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/"
         "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_237-423.pdf",
+        0,
         {},
-        [],
+        [40, 41, 101, 102],
     ),
 ]
 
@@ -65,6 +105,17 @@ SUPPLEMENT_2026_FIGURES = {
     ("financial", 37, "previous"): 14_084_100,
     ("financial", 37, "less"): 9_396_100,
     ("financial", 37, "new"): 4_688_000,
+}
+
+# Six figures read from the outlined 2026 partial result plan of product 11179
+# (page 40; row 5 prints 329.100 / 161.700 / 167.400, verified by row 10 totals).
+SUPPLEMENT_2026_PARTIAL_11179_FIGURES = {
+    (2, "previous"): 5_400,
+    (2, "more"): 32_200,
+    (2, "new"): 37_600,
+    (5, "previous"): 329_100,
+    (5, "less"): 161_700,
+    (5, "new"): 167_400,
 }
 
 # Tables the source itself gets wrong, which the reader reports instead of
@@ -127,19 +178,23 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
             amounts = list(csv.DictReader(handle))
         assert len(amounts) == want_amounts, plan
         with (tmp_path / f"{stem}.outlined.csv").open(encoding="utf-8") as handle:
-            assert list(csv.DictReader(handle)) == [], plan
+            outlined = [int(row["page"]) for row in csv.DictReader(handle)]
+        assert outlined == YEARLY_OUTLINED[stem], plan
     assert needing_a_person == KNOWN
 
 
 @pytest.mark.timeout(1800)
 def test_archived_supplementary_budgets_read_and_check(tmp_path, archive) -> None:
-    runs = [command(str(archive / rel), "--out", str(tmp_path)) for rel, _, _ in SUPPLEMENTS]
-    for run in runs:
+    runs = [
+        (rel, want_rc, command(str(archive / rel), "--out", str(tmp_path)))
+        for rel, want_rc, _, _ in SUPPLEMENTS
+    ]
+    for rel, want_rc, run in runs:
         out, err = run.communicate(timeout=1800)
-        assert run.returncode == 0, err
-        assert "skipped page" not in out, out
+        assert run.returncode == want_rc, (rel, out, err)
+        assert "skipped page" not in out, (rel, out)
 
-    for rel, want_counts, want_outlined in SUPPLEMENTS:
+    for rel, _, want_counts, want_outlined in SUPPLEMENTS:
         stem = (archive / rel).stem
         with (tmp_path / f"{stem}.tables.csv").open(encoding="utf-8") as handle:
             tables = list(csv.DictReader(handle))
@@ -150,13 +205,36 @@ def test_archived_supplementary_budgets_read_and_check(tmp_path, archive) -> Non
             outlined = [int(row["page"]) for row in csv.DictReader(handle)]
         assert outlined == want_outlined, stem
         if stem.endswith("Seite_1-236"):
-            statement_by_table = {t["table"]: t["statement"] for t in tables}
+            partial_result = [
+                t for t in tables if t["statement"] == "result" and t["overall"] == "no"
+            ]
+            partial_financial = [
+                t for t in tables if t["statement"] == "financial" and t["overall"] == "no"
+            ]
+            assert len(partial_result) == 33
+            assert dict(Counter(t["status"] for t in partial_result)) == {
+                "exact": 26,
+                "incomplete": 7,
+            }
+            assert len(partial_financial) == 36
+            assert dict(Counter(t["status"] for t in partial_financial)) == {
+                "exact": 28,
+                "incomplete": 8,
+            }
+
+            overall_by_table = {t["table"]: t["statement"] for t in tables if t["overall"] == "yes"}
+            [product_11179] = [t["table"] for t in partial_result if t["key"] == "11179"]
+            overall_amounts: dict[tuple[str, int, str], int] = {}
+            partial_11179_amounts: dict[tuple[int, str], int] = {}
             with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
-                amounts = {
-                    (statement_by_table[row["table"]], int(row["row"]), row["part"]): int(
-                        row["amount"]
-                    )
-                    for row in csv.DictReader(handle)
-                }
+                for row in csv.DictReader(handle):
+                    if row["table"] in overall_by_table:
+                        overall_amounts[
+                            (overall_by_table[row["table"]], int(row["row"]), row["part"])
+                        ] = int(row["amount"])
+                    if row["table"] == product_11179:
+                        partial_11179_amounts[(int(row["row"]), row["part"])] = int(row["amount"])
             for key, expected in SUPPLEMENT_2026_FIGURES.items():
-                assert amounts[key] == expected, key
+                assert overall_amounts[key] == expected, key
+            for key, expected in SUPPLEMENT_2026_PARTIAL_11179_FIGURES.items():
+                assert partial_11179_amounts[key] == expected, key
