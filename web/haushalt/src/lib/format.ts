@@ -21,7 +21,9 @@ interface LocaleFormatters {
 	shortIntegerEuro: Intl.NumberFormat;
 	signedShortIntegerEuro: Intl.NumberFormat;
 	percent: Intl.NumberFormat;
+	percentRounded: Intl.NumberFormat;
 	signedPercent: Intl.NumberFormat;
+	signedPercentRounded: Intl.NumberFormat;
 	date: Intl.DateTimeFormat;
 }
 
@@ -63,10 +65,19 @@ function createFormatters(intlLocale: string): LocaleFormatters {
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1,
 		}),
+		percentRounded: new Intl.NumberFormat(intlLocale, {
+			style: "percent",
+			maximumFractionDigits: 0,
+		}),
 		signedPercent: new Intl.NumberFormat(intlLocale, {
 			style: "percent",
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1,
+			signDisplay: "exceptZero",
+		}),
+		signedPercentRounded: new Intl.NumberFormat(intlLocale, {
+			style: "percent",
+			maximumFractionDigits: 0,
 			signDisplay: "exceptZero",
 		}),
 		date: new Intl.DateTimeFormat(intlLocale, {
@@ -129,6 +140,16 @@ export function formatEuroShort(amount: number, locale: Locale, units: ShortUnit
 /** Share as a locale percentage from a fraction in [0, 1], e.g. 0.35 -> "35,0 %" / "35.0%". */
 export function formatShare(share: number, locale: Locale): string {
 	return formatters[locale].percent.format(normalizeZero(share));
+}
+
+/** Whole-percent share for compact chart labels, e.g. 0.35 -> "35 %" / "35%". */
+export function formatShareRounded(share: number, locale: Locale): string {
+	return formatters[locale].percentRounded.format(normalizeZero(share));
+}
+
+/** Signed whole-percent change for compact chart labels, e.g. 0.06 -> "+6 %" / "+6%". */
+export function formatSignedShareRounded(delta: number, locale: Locale): string {
+	return formatters[locale].signedPercentRounded.format(normalizeZero(delta));
 }
 
 /** Signed change in short euro form. */

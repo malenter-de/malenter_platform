@@ -1,11 +1,7 @@
 ---
 // Accessible breadcrumb trail: every step from root to current page is a link,
 // with aria-current="page" on the final step. Imports no catalogue.
-export interface TrailStep {
-	label: string;
-	labelLang?: string;
-	href: string;
-}
+import type { TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
 	items: TrailStep[];

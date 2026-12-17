@@ -1,0 +1,287 @@
+// Presentation helpers shared by Astro views and CSV endpoints: prepare props
+// for LevelExplorer, format page ranges, build column headers, and resolve the
+// newest plan year. Pure transformation only; touches no filesystem or network.
+
+import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components/LevelExplorer.svelte";
+import { copy } from "../copy/index.ts";
+
+export interface TrailStep {
+	label: string;
+	labelLang?: string;
+	href: string;
+}
+
+import type { Locale } from "../i18n/locales.ts";
+import { lensRoute, routes, unitRoute } from "../i18n/routes.ts";
+import type { Budget, Column, LensId, Node, NodeRef, PlanSummary, Table } from "./api/index.ts";
+import {
+	type CsvHeaders,
+	computeOuterRingContext,
+	getPlannedExpenses,
+	groupLevelChildren,
+	hasChildren,
+	type LensIndex,
+} from "./budget.ts";
+import {
+	formatEuroExact,
+	formatEuroShort,
+	formatShare,
+	formatShareRounded,
+	formatSignedShareRounded,
+} from "./format.ts";
+import { fill } from "./text.ts";
+
+/** Return the newest plan from a municipality's Budget response. */
+export function selectNewestPlan(budget: Budget): PlanSummary {
+	if (budget.plans.length === 0) {
+		throw new Error(`No released budget plans found for ARS ${budget.area.ars}.`);
+	}
+	return budget.plans.reduce((latest, candidate) => (candidate.plan_year > latest.plan_year ? candidate : latest));
+}
+
+/** Return the newest plan year from a list of years. */
+export function selectNewestPlanYear(planYears: readonly number[]): number {
+	if (planYears.length === 0) {
+		throw new Error("No released plan years available.");
+	}
+	return Math.max(...planYears);
+}
+
+/** Format a list of PDF page numbers into a concise locale string. */
+export function formatPages(pages: readonly number[], locale: Locale): string {
+	const t = copy[locale];
+	const unique = [...new Set(pages)].sort((a, b) => a - b);
+	if (unique.length === 0) return "";
+	if (unique.length === 1) {
+		return fill(t.source.pagesSingle, { page: unique[0] });
+	}
+	const isContiguous = unique.every((page, idx) => idx === 0 || page === unique[idx - 1] + 1);
+	if (isContiguous) {
+		return fill(t.source.pagesRange, { from: unique[0], to: unique[unique.length - 1] });
+	}
+	return fill(t.source.pagesList, { pages: unique.join(", ") });
+}
+
+/** Format a table column header string for CSV export. */
+export function formatColumnHeading(col: Column, locale: Locale): string {
+	const roleLabel = copy[locale].roles[col.role];
+	return col.fiscal_year === null ? roleLabel : `${roleLabel} ${col.fiscal_year}`;
+}
+
+/** Build localized CSV headers for a budget table. */
+export function buildCsvHeaders(table: Table, locale: Locale): CsvHeaders {
+	const t = copy[locale];
+	return {
+		row: t.unitView.tableRowHeader,
+		item: t.unitView.tableItemHeader,
+		groups: t.unitView.tableGroupsHeader,
+		label: t.unitView.tableLabelHeader,
+		page: t.unitView.tablePageHeader,
+		columns: table.columns.map((col) => formatColumnHeading(col, locale)),
+	};
+}
+
+/** Build breadcrumb TrailSteps for a lens node page (root to current node, all links). */
+export function buildLensTrail(
+	trailNodes: readonly Node[],
+	locale: Locale,
+	planYear: number,
+	lens: LensId,
+): TrailStep[] {
+	const t = copy[locale];
+	const dataLang = locale === "de" ? undefined : "de";
+	const steps: TrailStep[] = [
+		{
+			label: t.nav.home,
+			href: routes.home[locale],
+		},
+	];
+	for (const node of trailNodes) {
+		if (node.kind === "root") {
+			steps.push({
+				label: fill(t.lenses[lens].rootTrail, { planYear }),
+				href: lensRoute(locale, planYear, lens),
+			});
+		} else {
+			steps.push({
+				label: node.label,
+				labelLang: dataLang,
+				href: lensRoute(locale, planYear, lens, node.id),
+			});
+		}
+	}
+	return steps;
+}
+
+/** Build breadcrumb TrailSteps for one lens trail on a unit detail page. */
+export function buildUnitTrail(
+	trailRefs: readonly NodeRef[],
+	index: LensIndex,
+	locale: Locale,
+	planYear: number,
+	lens: LensId,
+	unitSlug: string,
+): TrailStep[] {
+	const t = copy[locale];
+	const dataLang = locale === "de" ? undefined : "de";
+	return trailRefs.map((step, idx) => {
+		const isLast = idx === trailRefs.length - 1;
+		if (step.kind === "root") {
+			return {
+				label: fill(t.lenses[lens].rootTrail, { planYear }),
+				href: lensRoute(locale, planYear, lens),
+			};
+		}
+		if (isLast) {
+			return {
+				label: step.label,
+				labelLang: dataLang,
+				href: unitRoute(locale, planYear, unitSlug),
+			};
+		}
+		const href = hasChildren(index, step.id)
+			? lensRoute(locale, planYear, lens, step.id)
+			: lensRoute(locale, planYear, lens);
+		return {
+			label: step.label,
+			labelLang: dataLang,
+			href,
+		};
+	});
+}
+
+export interface PreparedLevelExplorer {
+	rows: ExplorerRow[];
+	segments: ExplorerSegment[];
+	outerRing: OuterRingProps | null;
+	centreAmountShort: string;
+	centreAmountExact: string;
+	centreLabel: string;
+	centreLabelLang: string | undefined;
+	yearsLegend: string;
+	sumSummaryPrefix: string;
+	sumSummaryAmount: string;
+	sumSummaryDetail: string;
+}
+
+/** Build all pre-formatted props for LevelExplorer from a lens node and its children. */
+export function prepareLevelExplorer(
+	index: LensIndex,
+	node: Node,
+	locale: Locale,
+	planYear: number,
+	lens: LensId,
+): PreparedLevelExplorer {
+	const t = copy[locale];
+	const dataLang = locale === "de" ? undefined : "de";
+	const children = index.childrenByParent.get(node.id) ?? [];
+	const rootExpenses = getPlannedExpenses(index.root);
+	const nodeExpenses = getPlannedExpenses(node);
+	const isRoot = node.kind === "root";
+
+	const grouped = groupLevelChildren(
+		children,
+		index,
+		locale,
+		planYear,
+		lens,
+		t.explorer.otherSegment,
+		nodeExpenses > 0 ? nodeExpenses : undefined,
+	);
+
+	const rows: ExplorerRow[] = grouped.rows.map((item) => {
+		const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
+		return {
+			id: item.node.id,
+			label: item.node.label,
+			labelLang: dataLang,
+			amountShort: formatEuroShort(item.expenses, locale),
+			amountExact: formatEuroExact(item.expenses, locale),
+			shareLabel: formatShare(item.share, locale),
+			share: item.share,
+			colorSlot: item.colorSlot,
+			segmentKey: item.segmentKey,
+			href: item.href,
+			subLabel:
+				wholeShare !== null ? fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }) : undefined,
+		};
+	});
+
+	let maxColumnValue = 0;
+	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
+		const yearValues = seg.figures.map((fig) => {
+			if (fig.expenses !== null && fig.expenses > maxColumnValue) {
+				maxColumnValue = fig.expenses;
+			}
+			return {
+				fiscalYear: fig.fiscal_year,
+				role: fig.role,
+				value: fig.expenses,
+			};
+		});
+
+		const prevFig = seg.figures.find((f) => f.role === "previous_plan");
+		const planFig = seg.figures.find((f) => f.role === "plan");
+		let deltaLabel: string | undefined;
+		if (prevFig?.expenses && prevFig.expenses > 0 && planFig?.expenses !== null && planFig?.expenses !== undefined) {
+			const delta = (planFig.expenses - prevFig.expenses) / prevFig.expenses;
+			deltaLabel = formatSignedShareRounded(delta, locale);
+		}
+
+		return {
+			key: seg.key,
+			label: seg.label,
+			labelLang: seg.isOther ? undefined : dataLang,
+			isOther: seg.isOther,
+			amountShort: formatEuroShort(seg.expenses, locale),
+			amountExact: formatEuroExact(seg.expenses, locale),
+			shareLabel: formatShare(seg.share, locale),
+			shareDirectLabel: formatShareRounded(seg.share, locale),
+			share: seg.share,
+			value: seg.expenses,
+			colorSlot: seg.colorSlot,
+			href: seg.href,
+			yearValues,
+			deltaLabel,
+		};
+	});
+
+	const outerCtx = computeOuterRingContext(index, node.id);
+	const outerRing: OuterRingProps | null = outerCtx
+		? {
+				slices: outerCtx.slices,
+				highlight: outerCtx.highlight,
+				colorSlot: outerCtx.colorSlot,
+				nodeName: node.label,
+				nodeNameLang: dataLang,
+				shareNoteAfter: fill(t.explorer.outerRingNote, {
+					share: formatShare(outerCtx.shareOfWhole, locale),
+				}),
+			}
+		: null;
+
+	const firstFigures = node.figures.length > 0 ? node.figures : (grouped.segments[0]?.figures ?? []);
+	const columnsDesc = firstFigures.map((fig) => `${fig.fiscal_year} ${t.roles[fig.role]}`).join(", ");
+	const yearsLegend = fill(t.explorer.yearsLegend, {
+		columns: columnsDesc,
+		maxAmount: formatEuroShort(maxColumnValue, locale),
+	});
+
+	const levelTotal = grouped.totalExpenses;
+	const exactAmount = formatEuroExact(levelTotal, locale);
+	const shortAmount = formatEuroShort(levelTotal, locale);
+
+	return {
+		rows,
+		segments,
+		outerRing,
+		centreAmountShort: shortAmount,
+		centreAmountExact: exactAmount,
+		centreLabel: isRoot ? fill(t.explorer.ringRootLabel, { planYear }) : node.label,
+		centreLabelLang: isRoot ? undefined : dataLang,
+		yearsLegend,
+		sumSummaryPrefix: t.explorer.sumPrefix,
+		sumSummaryAmount: shortAmount,
+		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
+	};
+}

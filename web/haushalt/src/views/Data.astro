@@ -1,10 +1,16 @@
 ---
-// Shared data page view rendered for every supported locale.
+// Shared data page view rendered for every supported locale (requirement 4).
+// Shows release metadata, every official source document from listDocuments with
+// released/held-back table counts and official links (requirement 9), the six
+// frozen API addresses with descriptions, and a note that bulk dataset downloads follow.
+import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import Layout from "../layouts/Layout.astro";
-import { resolveMunicipality } from "../lib/api/index.ts";
+import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import { formatDate } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
+import { selectNewestPlanYear } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -12,17 +18,207 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
 const selected = await resolveMunicipality();
+const newestPlanYear = selectNewestPlanYear(selected.plan_years);
+const docList = await listDocuments(selected.area.ars);
+const releaseDate = formatDate(docList.release.released_at, locale);
 ---
 
 <Layout
 	locale={locale}
 	page="data"
+	explorePlanYear={newestPlanYear}
 	title={t.pages.data.heading}
 	description={fill(t.meta.dataDescription, { municipality: selected.area.name })}
 	municipality={selected.area.name}
-	release={selected.release}
+	release={docList.release}
 >
 	<h1>{t.pages.data.heading}</h1>
-	<p>{t.pages.data.placeholder}</p>
+	<p class="lead">{t.pages.data.lead}</p>
+
+	<section class="data-section" aria-labelledby="release-heading">
+		<h2 id="release-heading" class="display-md">{t.pages.data.releaseHeading}</h2>
+		<dl class="meta-grid arbo-surface">
+			<div>
+				<dt>{t.pages.data.releaseLabel}</dt>
+				<dd class="mono">{docList.release.label}</dd>
+			</div>
+			<div>
+				<dt>{t.pages.data.releaseDate}</dt>
+				<dd>{releaseDate}</dd>
+			</div>
+			<div>
+				<dt>{t.pages.data.releaseLicence}</dt>
+				<dd class="mono">{docList.release.licence}</dd>
+			</div>
+		</dl>
+	</section>
+
+	<section class="data-section" aria-labelledby="documents-heading">
+		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
+		<div class="doc-list">
+			{docList.documents.map((doc) => (
+				<article class="doc-card arbo-surface">
+					<h3 class="doc-title" lang={dataLang}>
+						{doc.title}
+					</h3>
+					<dl class="doc-meta tnum">
+						<div>
+							<dt>{t.pages.data.docPlanYear}</dt>
+							<dd>{doc.plan_year}</dd>
+						</div>
+						<div>
+							<dt>{t.pages.data.docPages}</dt>
+							<dd>{fill(t.source.pagesTotal, { pages: doc.pages })}</dd>
+						</div>
+						<div>
+							<dt>{t.pages.data.docFetched}</dt>
+							<dd>{formatDate(doc.fetched_at, locale)}</dd>
+						</div>
+						<div>
+							<dt>{t.pages.data.docTablesReleased}</dt>
+							<dd>{doc.tables}</dd>
+						</div>
+						<div>
+							<dt>{t.pages.data.docTablesHeldBack}</dt>
+							<dd>{doc.held_back}</dd>
+						</div>
+						<div class="doc-sha">
+							<dt>{t.pages.data.docSha256}</dt>
+							<dd>
+								<code>{doc.sha256}</code>
+							</dd>
+						</div>
+					</dl>
+					<SourceNotice
+						documentTitle={doc.title}
+						documentTitleLang={dataLang}
+						pagesText={fill(t.source.pagesTotal, { pages: doc.pages })}
+						officialUrl={doc.official_url}
+						linkLabel={t.source.linkLabel}
+						leavingNotice={t.source.leavingNotice}
+					/>
+				</article>
+			))}
+		</div>
+	</section>
+
+	<section class="data-section" aria-labelledby="downloads-heading">
+		<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
+		<p class="notice-box">{t.pages.data.downloadsNotice}</p>
+	</section>
+
+	<section class="data-section" aria-labelledby="api-heading">
+		<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
+		<p>{t.pages.data.apiIntro}</p>
+		<dl class="api-list">
+			{t.pages.data.apiEndpoints.map((ep) => (
+				<div class="api-item arbo-surface">
+					<dt>
+						<code>{ep.path}</code>
+					</dt>
+					<dd>{ep.description}</dd>
+				</div>
+			))}
+		</dl>
+	</section>
 </Layout>
+
+<style>
+.data-section {
+	margin-top: 2.5rem;
+	display: grid;
+	gap: 1rem;
+}
+
+.meta-grid {
+	margin: 0;
+	padding: 1.15rem 1.3rem;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: 0.9rem 1.5rem;
+}
+
+.meta-grid dt,
+.doc-meta dt {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.meta-grid dd,
+.doc-meta dd {
+	margin: 0.15rem 0 0;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.doc-list {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.doc-card {
+	padding: 1.25rem 1.35rem;
+	display: grid;
+	gap: 1rem;
+}
+
+.doc-title {
+	margin: 0;
+	font-size: 1.1rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.doc-meta {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 0.75rem 1.25rem;
+}
+
+.doc-sha {
+	grid-column: 1 / -1;
+}
+
+.doc-sha code {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+	color: var(--muted);
+}
+
+.notice-box {
+	margin: 0;
+	padding: 0.95rem 1.15rem;
+	border-radius: var(--radius);
+	background: var(--arbo-info-soft);
+	color: var(--arbo-info-text);
+}
+
+.api-list {
+	margin: 0;
+	display: grid;
+	gap: 0.75rem;
+}
+
+.api-item {
+	padding: 0.95rem 1.15rem;
+	display: grid;
+	gap: 0.35rem;
+}
+
+.api-item dt code {
+	font-size: 0.88rem;
+	font-weight: 600;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+
+.api-item dd {
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.92rem;
+}
+</style>

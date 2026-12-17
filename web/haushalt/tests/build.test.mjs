@@ -70,15 +70,29 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 	}
 }
 
-function assertOnlyThemeScript(html, pageLabel) {
+function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = false } = {}) {
 	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	assert.equal(scripts.length, 1, `${pageLabel}: expected exactly one <script> (the theme script)`);
-	const [attrs, body] = [scripts[0][1], scripts[0][2]];
-	assert.doesNotMatch(attrs, /\bsrc\s*=/i, `${pageLabel}: theme script must be inline without src`);
-	assert.match(body, /prefers-color-scheme/, `${pageLabel}: inline script must read prefers-color-scheme`);
-	assert.match(body, /localStorage/, `${pageLabel}: inline script must manage localStorage`);
-	assert.match(body, /removeItem/, `${pageLabel}: inline script must clear storage when matching device`);
-	assert.match(body, /theme-toggle/, `${pageLabel}: inline script must wire .theme-toggle`);
+	const expectedCount = expectSwitchScript ? 2 : 1;
+	assert.equal(
+		scripts.length,
+		expectedCount,
+		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch" : ""})`,
+	);
+	for (const match of scripts) {
+		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
+	}
+
+	const themeBody = scripts[0][2];
+	assert.match(themeBody, /prefers-color-scheme/, `${pageLabel}: theme script must read prefers-color-scheme`);
+	assert.match(themeBody, /localStorage/, `${pageLabel}: theme script must manage localStorage`);
+	assert.match(themeBody, /removeItem/, `${pageLabel}: theme script must clear storage when matching device`);
+	assert.match(themeBody, /theme-toggle/, `${pageLabel}: theme script must wire .theme-toggle`);
+
+	if (expectSwitchScript) {
+		const switchBody = scripts[1][2];
+		assert.match(switchBody, /haushalt-picture/, `${pageLabel}: switch script must persist haushalt-picture`);
+		assert.match(switchBody, /data-pic-choice/, `${pageLabel}: switch script must sync data-pic-choice`);
+	}
 
 	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
 	assert.ok(headMatch, `${pageLabel}: missing <head>`);
@@ -90,6 +104,11 @@ function assertOnlyThemeScript(html, pageLabel) {
 		/\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i,
 		`${pageLabel}: must not load any external .js file`,
 	);
+}
+
+/** Remove elements explicitly tagged lang="de" so German API data on English pages is not treated as leaked UI text. */
+function stripGermanTaggedElements(html) {
+	return html.replace(/<([a-z0-9-]+)\b[^>]*\blang="de"[^>]*>[\s\S]*?<\/\1>/gi, "");
 }
 
 function escapeRegExp(str) {
@@ -249,8 +268,8 @@ test("build from fixture renders all four pages in both languages with full shel
 				await access(targetFile);
 			}
 
-			// Single inline theme script in <head>, no external .js loaded.
-			assertOnlyThemeScript(html, pageLabel);
+			// Inline theme script in <head> (plus switch script on start page), no external .js loaded.
+			assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript: pageKey === "home" });
 
 			// Header contains both the theme switch <button> and the language link to the other locale.
 			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
@@ -328,17 +347,17 @@ test("build from fixture renders all four pages in both languages with full shel
 	for (const label of ["Schule und Kultur", "Innere Verwaltung", "Ohne Zuordnung"]) {
 		assert.match(
 			enIndex,
-			new RegExp(`<span\\b[^>]*class="bar-name[^"]*"[^>]*lang="de"[^>]*>${label}<\\/span>`),
+			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${label}<\\/a>`),
 			`English start page must mark "${label}" with lang="de"`,
 		);
 	}
 	assert.match(
 		enIndex,
-		/<span\b[^>]*lang="de"[^>]*>Haushaltsplan 2026 der Stadt Musterstadt<\/span>/,
+		/<strong\b[^>]*lang="de"[^>]*>Haushaltsplan 2026 der Stadt Musterstadt<\/strong>/,
 		'English start page must mark official document title with lang="de"',
 	);
 
-	// Placeholder page headings & honest placeholder text in both languages.
+	// Data, Method and Glossary headings & content in both languages.
 	for (const [pageKey, deHeading, enHeading] of [
 		["data", "Daten", "Data"],
 		["method", "Methode", "Method"],
@@ -346,11 +365,11 @@ test("build from fixture renders all four pages in both languages with full shel
 	]) {
 		const deHtml = await readFile(routeToDistFile(routes[pageKey].de), "utf8");
 		assert.match(deHtml, new RegExp(`<h1\\b[^>]*>${deHeading}<\\/h1>`));
-		assert.ok(deHtml.includes(de.pages[pageKey].placeholder));
+		assert.ok(deHtml.includes(de.pages[pageKey].lead));
 
 		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
 		assert.match(enHtml, new RegExp(`<h1\\b[^>]*>${enHeading}<\\/h1>`));
-		assert.ok(enHtml.includes(en.pages[pageKey].placeholder));
+		assert.ok(enHtml.includes(en.pages[pageKey].lead));
 	}
 
 	// robots.txt disallows all crawlers.
@@ -407,9 +426,10 @@ test("built English pages contain no German catalogue entries and German pages c
 		}
 
 		const enHtml = await readFile(routeToDistFile(routes[pageKey].en), "utf8");
+		const enWithoutDeData = stripGermanTaggedElements(enHtml);
 		for (const phrase of deOnly) {
 			assert.equal(
-				enHtml.includes(phrase),
+				enWithoutDeData.includes(phrase),
 				false,
 				`English page ${routes[pageKey].en} contains German catalogue phrase: "${phrase}"`,
 			);

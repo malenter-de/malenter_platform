@@ -20,6 +20,8 @@ export interface UnitColumnBar {
 interface Props {
 	idPrefix: string;
 	captionHeading: string;
+	captionSubject?: string;
+	captionSubjectLang?: string;
 	captionLegend: string;
 	altSentence: string;
 	incomeLegend: string;
@@ -33,6 +35,8 @@ interface Props {
 const {
 	idPrefix,
 	captionHeading,
+	captionSubject,
+	captionSubjectLang,
 	captionLegend,
 	altSentence,
 	incomeLegend,
@@ -114,7 +118,14 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 
 <figure class="unit-chart" data-unit-chart>
 	<figcaption id={capId}>
-		<strong>{captionHeading}</strong>
+		<strong>
+			{captionHeading}
+			{#if captionSubject}
+				{" ("}
+				<span lang={captionSubjectLang}>{captionSubject}</span>
+				{")"}
+			{/if}
+		</strong>
 		<span class="cap-note">{captionLegend}</span>
 		<span class="chart-legend" aria-hidden="true">
 			<span class="leg-item"><span class="leg-swatch leg-inc"></span>{incomeLegend}</span>
