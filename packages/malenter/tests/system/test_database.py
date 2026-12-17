@@ -1,0 +1,801 @@
+"""System tests for the platform database migrations, constraints and roles.
+
+Every test uses the ``database_url`` fixture (which skips cleanly when
+``MALENTER_TEST_DATABASE_URL`` is unset) and runs against a fresh throwaway
+PostgreSQL + PostGIS database.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+import yaml
+from psycopg import sql
+
+from malenter import db
+
+PLATFORM_SCHEMAS = ("core", "haushalt", "intake", "published")
+PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
+
+
+class _RollbackSavepoint(Exception):
+    """Sentinel used to roll back a valid probe INSERT inside a savepoint."""
+
+
+def _load_specs(spec_tables_dir: Path) -> list[dict[str, Any]]:
+    return [
+        yaml.safe_load(path.read_text(encoding="utf-8"))
+        for path in sorted(spec_tables_dir.glob("*.yaml"))
+    ]
+
+
+def _collapse_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _expected_format_type(declared_type: str) -> str:
+    """Map a YAML column type to PostgreSQL's ``format_type()`` canonical form."""
+    if declared_type == "serial":
+        return "integer"
+    if declared_type == "timestamptz":
+        return "timestamp with time zone"
+    char_match = re.fullmatch(r"char\((\d+)\)", declared_type)
+    if char_match:
+        return f"character({char_match.group(1)})"
+    geom_match = re.fullmatch(r"geometry\(([^,]+),\s*(\d+)\)", declared_type)
+    if geom_match:
+        return f"geometry({geom_match.group(1).strip()},{geom_match.group(2)})"
+    return declared_type
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_upgrade_head_matches_every_table_declaration(
+    database_url: str,
+    spec_tables_dir: Path,
+) -> None:
+    """Requirement 8a: ``upgrade head`` matches every table declaration in ``spec/tables/``."""
+    db.upgrade(database_url, "head")
+    specs = _load_specs(spec_tables_dir)
+
+    with psycopg.connect(database_url) as conn:
+        ext = conn.execute("SELECT extname FROM pg_extension WHERE extname = 'postgis'").fetchone()
+        assert ext is not None, "postgis extension was not created"
+
+        schemas = {
+            row[0]
+            for row in conn.execute(
+                "SELECT nspname FROM pg_namespace WHERE nspname = ANY(%s)",
+                (list(PLATFORM_SCHEMAS),),
+            ).fetchall()
+        }
+        assert schemas == set(PLATFORM_SCHEMAS)
+
+        view = conn.execute(
+            """
+            SELECT 1
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'haushalt' AND c.relname = 'current_load' AND c.relkind = 'v'
+            """
+        ).fetchone()
+        assert view is not None, "view haushalt.current_load was not created"
+
+        actual_tables = {
+            f"{row[0]}.{row[1]}"
+            for row in conn.execute(
+                """
+                SELECT n.nspname, c.relname
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = ANY(%s) AND c.relkind = 'r'
+                """,
+                (list(PLATFORM_SCHEMAS),),
+            ).fetchall()
+        }
+        assert actual_tables == {spec["table"] for spec in specs}
+
+        for spec in specs:
+            schema, table = spec["table"].split(".")
+
+            table_comment = conn.execute(
+                """
+                SELECT obj_description(c.oid, 'pg_class')
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = %s AND c.relname = %s AND c.relkind = 'r'
+                """,
+                (schema, table),
+            ).fetchone()
+            assert table_comment is not None
+            assert table_comment[0] == _collapse_ws(spec["description"]), (
+                f"{spec['table']}: table comment mismatch"
+            )
+
+            col_rows = conn.execute(
+                """
+                SELECT
+                    a.attname,
+                    format_type(a.atttypid, a.atttypmod) AS formatted_type,
+                    NOT a.attnotnull AS is_nullable,
+                    col_description(c.oid, a.attnum) AS comment,
+                    pg_get_serial_sequence(
+                        quote_ident(n.nspname) || '.' || quote_ident(c.relname),
+                        a.attname
+                    )
+                FROM pg_attribute a
+                JOIN pg_class c ON c.oid = a.attrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = %s
+                  AND c.relname = %s
+                  AND a.attnum > 0
+                  AND NOT a.attisdropped
+                ORDER BY a.attnum
+                """,
+                (schema, table),
+            ).fetchall()
+
+            expected_cols = spec["columns"]
+            assert [r[0] for r in col_rows] == [c["name"] for c in expected_cols], (
+                f"{spec['table']}: column names or order mismatch"
+            )
+            for row, col in zip(col_rows, expected_cols, strict=True):
+                col_name, fmt_type, is_nullable, col_comment, serial_seq = row
+                assert fmt_type == _expected_format_type(col["type"]), (
+                    f"{spec['table']}.{col_name}: expected type "
+                    f"{_expected_format_type(col['type'])!r}, got {fmt_type!r}"
+                )
+                if col["type"] == "serial":
+                    assert serial_seq is not None, (
+                        f"{spec['table']}.{col_name}: serial column has no sequence"
+                    )
+                assert is_nullable is bool(col.get("nullable", False)), (
+                    f"{spec['table']}.{col_name}: nullability mismatch"
+                )
+                assert col_comment == _collapse_ws(col["description"]), (
+                    f"{spec['table']}.{col_name}: column comment mismatch"
+                )
+
+            pk_row = conn.execute(
+                """
+                SELECT array_agg(a.attname::text ORDER BY u.ord)
+                FROM pg_constraint con
+                JOIN pg_class c ON c.oid = con.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN unnest(con.conkey) WITH ORDINALITY AS u(attnum, ord) ON TRUE
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum
+                WHERE n.nspname = %s AND c.relname = %s AND con.contype = 'p'
+                GROUP BY con.oid
+                """,
+                (schema, table),
+            ).fetchone()
+            assert pk_row is not None
+            assert list(pk_row[0]) == spec["primary_key"], f"{spec['table']}: primary key mismatch"
+
+            unique_rows = conn.execute(
+                """
+                SELECT array_agg(a.attname::text ORDER BY u.ord)
+                FROM pg_constraint con
+                JOIN pg_class c ON c.oid = con.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN unnest(con.conkey) WITH ORDINALITY AS u(attnum, ord) ON TRUE
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum
+                WHERE n.nspname = %s AND c.relname = %s AND con.contype = 'u'
+                GROUP BY con.oid
+                """,
+                (schema, table),
+            ).fetchall()
+            actual_uniques = sorted(tuple(r[0]) for r in unique_rows)
+            expected_uniques = sorted(tuple(u) for u in spec.get("unique", []))
+            assert actual_uniques == expected_uniques, f"{spec['table']}: unique keys mismatch"
+
+            fk_rows = conn.execute(
+                """
+                SELECT
+                    a.attname::text,
+                    fn.nspname || '.' || fc.relname || '.' || fa.attname
+                FROM pg_constraint con
+                JOIN pg_class c ON c.oid = con.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_class fc ON fc.oid = con.confrelid
+                JOIN pg_namespace fn ON fn.oid = fc.relnamespace
+                JOIN unnest(con.conkey) WITH ORDINALITY AS u(attnum, ord) ON TRUE
+                JOIN unnest(con.confkey) WITH ORDINALITY AS fu(attnum, ord) ON fu.ord = u.ord
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum
+                JOIN pg_attribute fa ON fa.attrelid = fc.oid AND fa.attnum = fu.attnum
+                WHERE n.nspname = %s AND c.relname = %s AND con.contype = 'f'
+                """,
+                (schema, table),
+            ).fetchall()
+            actual_fks = {r[0]: r[1] for r in fk_rows}
+            expected_fks = {c["name"]: c["references"] for c in expected_cols if "references" in c}
+            assert actual_fks == expected_fks, f"{spec['table']}: foreign key mismatch"
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_current_load_view_returns_latest_load_per_document(database_url: str) -> None:
+    """View ``haushalt.current_load`` selects only the latest load per ``document_id``."""
+    db.upgrade(database_url, "head")
+
+    with psycopg.connect(database_url) as conn:
+        area_row = conn.execute(
+            "INSERT INTO core.area (level, ars, name) VALUES ('municipality', '999990000001', 'Test') RETURNING id"
+        ).fetchone()
+        assert area_row is not None
+        area_id = area_row[0]
+
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('src1', 'Source', 'Publisher', 'https://example.org/')"
+        )
+        doc1_row = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+            VALUES
+                ('src1', 'budget_plan', 'Plan 1', 'https://example.org/1.pdf', '1.pdf', %s, 100, now())
+            RETURNING id
+            """,
+            ("a" * 64,),
+        ).fetchone()
+        doc2_row = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+            VALUES
+                ('src1', 'budget_plan', 'Plan 2', 'https://example.org/2.pdf', '2.pdf', %s, 200, now())
+            RETURNING id
+            """,
+            ("b" * 64,),
+        ).fetchone()
+        assert doc1_row is not None and doc2_row is not None
+        doc1_id, doc2_id = doc1_row[0], doc2_row[0]
+
+        # Insert the newer loaded_at first (lower id) and the older loaded_at second (higher id)
+        # so a view ordered by id alone cannot pass.
+        doc1_latest_row = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, loaded_at, parser, parser_version)
+            VALUES (%s, %s, 2025, '2026-06-01T00:00:00Z', 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc1_id, area_id),
+        ).fetchone()
+        doc1_earlier_row = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, loaded_at, parser, parser_version)
+            VALUES (%s, %s, 2025, '2026-01-01T00:00:00Z', 'budget_pdf', '0.1.0')
+            RETURNING id
+            """,
+            (doc1_id, area_id),
+        ).fetchone()
+        doc2_latest_row = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc2_id, area_id),
+        ).fetchone()
+        assert doc1_latest_row is not None and doc1_earlier_row is not None
+        assert doc2_latest_row is not None
+        assert doc1_latest_row[0] < doc1_earlier_row[0]
+
+        current_rows = conn.execute(
+            "SELECT document_id, id FROM haushalt.current_load ORDER BY document_id"
+        ).fetchall()
+        assert current_rows == [
+            (doc1_id, doc1_latest_row[0]),
+            (doc2_id, doc2_latest_row[0]),
+        ]
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_codes_columns_accept_declared_values_and_refuse_invalid(
+    database_url: str,
+    spec_tables_dir: Path,
+) -> None:
+    """Requirement 8b: every ``codes`` column accepts each declared code and rejects others."""
+    db.upgrade(database_url, "head")
+    specs = _load_specs(spec_tables_dir)
+
+    declared_code_columns: dict[tuple[str, str], list[str]] = {}
+    for spec in specs:
+        for col in spec["columns"]:
+            if "codes" in col:
+                declared_code_columns[(spec["table"], col["name"])] = list(col["codes"])
+
+    with psycopg.connect(database_url) as conn:
+        # Seed minimal parent rows for foreign keys.
+        area_id = conn.execute(
+            "INSERT INTO core.area (level, ars, name) "
+            "VALUES ('municipality', '999990000001', 'Seed Area') RETURNING id"
+        ).fetchone()
+        assert area_id is not None
+
+        conn.execute(
+            "INSERT INTO core.dataset (id, title, description, licence, cadence) "
+            "VALUES ('haushalt', 'Budget', 'Desc', 'CC-BY-4.0', 'yearly')"
+        )
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('src', 'Source', 'Publisher', 'https://example.org/')"
+        )
+        doc_id = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+            VALUES
+                ('src', 'budget_plan', 'Plan', 'https://example.org/p.pdf', 'p.pdf', %s, 100, now())
+            RETURNING id
+            """,
+            ("0" * 64,),
+        ).fetchone()
+        release_id = conn.execute(
+            """
+            INSERT INTO core.release (dataset_id, label, released_at, released_by)
+            VALUES ('haushalt', '2026-12-17.1', now(), 'tester')
+            RETURNING id
+            """
+        ).fetchone()
+        assert doc_id is not None and release_id is not None
+
+        load_id = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.1.0')
+            RETURNING id
+            """,
+            (doc_id[0], area_id[0]),
+        ).fetchone()
+        assert load_id is not None
+
+        unit_id = conn.execute(
+            """
+            INSERT INTO haushalt.unit (load_id, slug, level, name)
+            VALUES (%s, 'unit-1', 'Produktbudget', 'Unit 1')
+            RETURNING id
+            """,
+            (load_id[0],),
+        ).fetchone()
+        assert unit_id is not None
+
+        plan_table_id = conn.execute(
+            """
+            INSERT INTO haushalt.plan_table
+                (load_id, unit_id, statement, part, detailed, pages, check_status)
+            VALUES (%s, %s, 'result', 1, false, ARRAY[1], 'exact')
+            RETURNING id
+            """,
+            (load_id[0], unit_id[0]),
+        ).fetchone()
+        assert plan_table_id is not None
+
+        line_id = conn.execute(
+            """
+            INSERT INTO haushalt.line
+                (table_id, position, row_no, is_total, account_groups, label, page)
+            VALUES (%s, 1, 1, false, ARRAY['40']::text[], 'Line 1', 1)
+            RETURNING id
+            """,
+            (plan_table_id[0],),
+        ).fetchone()
+        assert line_id is not None
+
+        probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
+            ("core.area", "level"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO core.area (level, ars, name) VALUES (%s, '999999999999', 'Probe')",
+                    (val,),
+                ),
+                None,
+            )[1],
+            ("core.dataset", "cadence"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO core.dataset (id, title, description, licence, cadence) "
+                    "VALUES ('probe_ds', 'T', 'D', 'CC-BY-4.0', %s)",
+                    (val,),
+                ),
+                None,
+            )[1],
+            ("haushalt.plan_table", "statement"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.plan_table "
+                    "(load_id, unit_id, statement, part, detailed, pages, check_status) "
+                    "VALUES (%s, %s, %s, 99, false, ARRAY[1], 'exact')",
+                    (load_id[0], unit_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.plan_table", "check_status"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.plan_table "
+                    "(load_id, unit_id, statement, part, detailed, pages, check_status) "
+                    "VALUES (%s, %s, 'result', 99, false, ARRAY[1], %s)",
+                    (load_id[0], unit_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.amount", "kind"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.amount (line_id, column_no, kind, amount_eur) "
+                    "VALUES (%s, 1, %s, 100)",
+                    (line_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_amount", "statement"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_amount (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, is_total, account_groups, label, column_no, kind,
+                        amount_eur, check_status, document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 2026, %s, 'unit-1', 1, 1,
+                        1, false, ARRAY['40']::text[], 'Row', 1, 'plan',
+                        100, 'exact', %s, 1
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_amount", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_amount (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, is_total, account_groups, label, column_no, kind,
+                        amount_eur, check_status, document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 1,
+                        1, false, ARRAY['40']::text[], 'Row', 1, %s,
+                        100, 'exact', %s, 1
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_amount", "check_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_amount (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, is_total, account_groups, label, column_no, kind,
+                        amount_eur, check_status, document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 1,
+                        1, false, ARRAY['40']::text[], 'Row', 1, 'plan',
+                        100, %s, %s, 1
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+        }
+
+        assert set(probes) == set(declared_code_columns), (
+            f"Probe coverage mismatch: {set(probes) ^ set(declared_code_columns)}"
+        )
+
+        for key, codes in declared_code_columns.items():
+            probe = probes[key]
+            for valid_code in codes:
+                with pytest.raises(_RollbackSavepoint), conn.transaction():
+                    probe(conn, valid_code)
+                    raise _RollbackSavepoint
+            with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+                probe(conn, "__invalid_code__")
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_malenter_api_role_privileges(
+    database_url: str,
+    spec_tables_dir: Path,
+) -> None:
+    """Requirement 8c: ``malenter_api`` reads only ``published`` and cannot write anywhere."""
+    db.upgrade(database_url, "head")
+    published_tables = [
+        spec["table"]
+        for spec in _load_specs(spec_tables_dir)
+        if spec["table"].startswith("published.")
+    ]
+    assert published_tables
+
+    with psycopg.connect(database_url) as conn:
+        usable_schemas = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT nspname::text
+                FROM pg_namespace
+                WHERE has_schema_privilege('malenter_api', oid, 'USAGE')
+                  AND nspname NOT IN ('pg_catalog', 'information_schema')
+                  AND left(nspname, 3) <> 'pg_'
+                """
+            ).fetchall()
+        }
+        assert usable_schemas == {"published"}, (
+            f"malenter_api must have USAGE only on published, got {sorted(usable_schemas)}"
+        )
+
+        conn.execute("SET ROLE malenter_api")
+        for table in published_tables:
+            schema_name, table_name = table.split(".")
+            row = conn.execute(
+                sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(schema_name, table_name))
+            ).fetchone()
+            assert row == (0,)
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("CREATE TEMP TABLE _api_probe (x integer)")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM haushalt.amount")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.document")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO published.release
+                    (release_id, dataset_id, label, released_at, licence, ars, area_name)
+                VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test')
+                """
+            )
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_loader_and_release_role_privileges(database_url: str) -> None:
+    """Requirement 8d: ``malenter_loader`` cannot write ``published``; ``malenter_release`` can."""
+    db.upgrade(database_url, "head")
+
+    with psycopg.connect(database_url) as conn:
+        area_row = conn.execute(
+            "INSERT INTO core.area (level, ars, name) "
+            "VALUES ('municipality', '999990000001', 'Test Area') RETURNING id"
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO core.dataset (id, title, description, licence, cadence) "
+            "VALUES ('haushalt', 'Budget', 'Desc', 'CC-BY-4.0', 'yearly')"
+        )
+        assert area_row is not None
+        area_id = area_row[0]
+
+        conn.execute("SET ROLE malenter_loader")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO published.release
+                    (release_id, dataset_id, label, released_at, licence, ars, area_name)
+                VALUES (1, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test')
+                """
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM published.release")
+
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('src', 'Source', 'Publisher', 'https://example.org/')"
+        )
+        doc_row = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+            VALUES
+                ('src', 'budget_plan', 'Plan', 'https://example.org/p.pdf', 'p.pdf', %s, 100, now())
+            RETURNING id
+            """,
+            ("c" * 64,),
+        ).fetchone()
+        assert doc_row is not None
+        conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.1.0')
+            """,
+            (doc_row[0], area_id),
+        )
+        assert conn.execute("SELECT count(*) FROM haushalt.current_load").fetchone() == (1,)
+
+        conn.execute("RESET ROLE")
+        conn.execute("SET ROLE malenter_release")
+
+        assert conn.execute("SELECT count(*) FROM haushalt.current_load").fetchone() == (1,)
+        rel_row = conn.execute(
+            """
+            INSERT INTO core.release (dataset_id, label, released_at, released_by)
+            VALUES ('haushalt', '2026-12-17.1', now(), 'releaser')
+            RETURNING id
+            """
+        ).fetchone()
+        assert rel_row is not None
+        rel_id = rel_row[0]
+
+        conn.execute(
+            """
+            INSERT INTO published.release
+                (release_id, dataset_id, label, released_at, licence, ars, area_name)
+            VALUES (%s, 'haushalt', '2026-12-17.1', now(), 'CC-BY-4.0', '999990000001', 'Test Area')
+            """,
+            (rel_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_document
+                (release_id, plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back)
+            VALUES
+                (%s, 2026, 'budget_plan', 'Plan', 'https://example.org/p.pdf', %s, 10, now(), 1, 0)
+            """,
+            (rel_id, "c" * 64),
+        )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+                VALUES (%s, %s, 2026, 'budget_pdf', '0.1.0')
+                """,
+                (doc_row[0], area_id),
+            )
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_role_privileges_match_contract_for_every_relation_and_future_tables(
+    database_url: str,
+) -> None:
+    """Requirement 5 + default privileges: check every relation in ``pg_class`` and future tables."""
+    db.upgrade(database_url, "head")
+
+    def expected_privs(role: str, schema: str, name: str) -> set[str]:
+        write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
+        if role == "malenter_loader":
+            if schema in {"haushalt", "intake"}:
+                return write
+            if schema == "core":
+                return write if name in {"source", "document"} else {"SELECT"}
+            return set()
+        if role == "malenter_release":
+            if schema == "published":
+                return write
+            if schema == "core":
+                return write if name == "release" else {"SELECT"}
+            if schema == "haushalt":
+                return {"SELECT"}
+            return set()
+        if role == "malenter_api":
+            return {"SELECT"} if schema == "published" else set()
+        return set()
+
+    with psycopg.connect(database_url) as conn:
+        relations = conn.execute(
+            """
+            SELECT c.oid, n.nspname::text, c.relname::text
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ANY(%s) AND c.relkind IN ('r', 'v')
+            ORDER BY n.nspname, c.relname
+            """,
+            (list(PLATFORM_SCHEMAS),),
+        ).fetchall()
+        assert relations
+
+        for oid, schema, name in relations:
+            for role in PLATFORM_ROLES:
+                want = expected_privs(role, schema, name)
+                for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                    row = conn.execute(
+                        "SELECT has_table_privilege(%s, %s::oid, %s)",
+                        (role, oid, priv),
+                    ).fetchone()
+                    assert row is not None
+                    assert row[0] is (priv in want), (
+                        f"{role} {priv} on {schema}.{name}: expected {priv in want}, got {row[0]}"
+                    )
+
+        # Verify ALTER DEFAULT PRIVILEGES applies to tables created in later revisions.
+        with pytest.raises(_RollbackSavepoint), conn.transaction():
+            conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
+            conn.execute("CREATE TABLE published._future_probe (id integer PRIMARY KEY)")
+
+            for role in PLATFORM_ROLES:
+                for schema, name in (("intake", "_future_probe"), ("published", "_future_probe")):
+                    want = expected_privs(role, schema, name)
+                    for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                        row = conn.execute(
+                            "SELECT has_table_privilege(%s, %s, %s)",
+                            (role, f"{schema}.{name}", priv),
+                        ).fetchone()
+                        assert row is not None
+                        assert row[0] is (priv in want), (
+                            f"default privilege {role} {priv} on {schema}.{name}: "
+                            f"expected {priv in want}, got {row[0]}"
+                        )
+            raise _RollbackSavepoint
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_downgrade_base_and_reupgrade_head(
+    database_url: str,
+    spec_tables_dir: Path,
+) -> None:
+    """Requirement 8e: ``downgrade base`` removes tables/schemas only, then ``upgrade head`` succeeds."""
+    db.upgrade(database_url, "head")
+    db.downgrade(database_url, "base")
+
+    with psycopg.connect(database_url) as conn:
+        remaining_schemas = conn.execute(
+            "SELECT nspname FROM pg_namespace WHERE nspname = ANY(%s)",
+            (list(PLATFORM_SCHEMAS),),
+        ).fetchall()
+        assert remaining_schemas == []
+
+        roles = {
+            row[0]: row[1]
+            for row in conn.execute(
+                "SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname = ANY(%s)",
+                (list(PLATFORM_ROLES),),
+            ).fetchall()
+        }
+        assert roles == dict.fromkeys(PLATFORM_ROLES, False)
+
+        ext = conn.execute("SELECT extname FROM pg_extension WHERE extname = 'postgis'").fetchone()
+        assert ext is not None
+
+    db.upgrade(database_url, "head")
+
+    expected_tables = {spec["table"] for spec in _load_specs(spec_tables_dir)}
+    with psycopg.connect(database_url) as conn:
+        actual_tables = {
+            f"{row[0]}.{row[1]}"
+            for row in conn.execute(
+                """
+                SELECT n.nspname, c.relname
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = ANY(%s) AND c.relkind = 'r'
+                """,
+                (list(PLATFORM_SCHEMAS),),
+            ).fetchall()
+        }
+        assert actual_tables == expected_tables
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_cli_upgrade_and_current(cli_database_env: dict[str, str]) -> None:
+    """``python -m malenter db upgrade`` and ``db current`` work end-to-end."""
+    upgrade = subprocess.run(
+        [sys.executable, "-m", "malenter", "db", "upgrade"],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert upgrade.returncode == 0, upgrade.stderr
+
+    current = subprocess.run(
+        [sys.executable, "-m", "malenter", "db", "current"],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert current.returncode == 0, current.stderr
+    assert "0001" in current.stdout

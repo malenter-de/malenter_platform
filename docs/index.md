@@ -15,5 +15,6 @@
   [charting libraries](research/chart-libraries-2026-12.md)
 - [STRUCTURE.md](STRUCTURE.md): where documentation belongs
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
-- [development/](development/): commits, tests, and
+- [development/](development/): commits, tests,
+  [the local database](development/database.md), and
   [handling a new source document](development/sources.md)
