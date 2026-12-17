@@ -357,13 +357,15 @@ def freeze_release(
         written.append(target)
         written_resolved.add(target.resolve())
 
-    # Prune stale files and empty subdirectories left behind by an earlier freeze.
-    if out_dir.is_dir():
-        for existing in list(out_dir.rglob("*")):
+    # Prune only stale frozen JSON answers under <out_dir>/v1/budget/ and empty
+    # subdirectories within it, leaving all unrelated files in out_dir untouched.
+    budget_root = out_dir / "v1" / "budget"
+    if budget_root.is_dir():
+        for existing in list(budget_root.rglob("*.json")):
             if existing.is_file() and existing.resolve() not in written_resolved:
                 existing.unlink()
         dirs = sorted(
-            (path for path in out_dir.rglob("*") if path.is_dir()),
+            (path for path in budget_root.rglob("*") if path.is_dir()),
             key=lambda path: len(path.parts),
             reverse=True,
         )
