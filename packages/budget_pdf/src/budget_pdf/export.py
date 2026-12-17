@@ -1,11 +1,13 @@
-"""A document's partial plans as two CSV files: the tables, and their amounts.
+"""A document's plans as three CSV files: tables, amounts, and outlined pages.
 
 `<stem>.tables.csv` has one line per table: what it is, where it stands,
 what the check found. `<stem>.amounts.csv` has one line per amount, in long
 form, joined to its table by `table`: a row's amount has an empty `item`,
-an item's amount names the item and the row it is listed under. Amounts are
-whole euros, as printed. Nothing here decides what is published; the
-document's SHA-256 and each amount's page say where every number came from.
+an item's amount names the item and the row it is listed under.
+`<stem>.outlined.csv` has one line per outlined page whose text is drawn as
+vector curves without a usable character layer. Amounts are whole euros, as
+printed. Nothing here decides what is published; the document's SHA-256 and
+each amount's page say where every number came from.
 """
 
 from __future__ import annotations
