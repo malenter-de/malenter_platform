@@ -179,10 +179,16 @@ jobs:
             exit 1
           fi
           cd web/haushalt
-          # The pages are mirrored: what dist/ no longer has is deleted.
+          # The pages are mirrored: what dist/ no longer has is deleted. They
+          # are compared by time, not by size: a page whose only change is the
+          # release label (2026-12-17.6 to .7) keeps its size, and a mirror by
+          # size left it stale. Every build writes every page anew, so every
+          # page goes up; the upload by content hash (hh-deploy-harden) is
+          # what makes this fast again.
           # daten/ is left out of that and only added to, so the files of an
-          # earlier release stay at the address that names them.
-          ftp "mirror --reverse --delete --ignore-time --parallel=8 --verbose --exclude ^daten/ dist/ ./"
+          # earlier release stay at the address that names them; a release's
+          # folder never changes, so size is enough there.
+          ftp "mirror --reverse --delete --parallel=8 --verbose --exclude ^daten/ dist/ ./"
           ftp "mirror --reverse --ignore-time --parallel=8 --verbose dist/daten/ ./daten/"
       # The upload is not the end: does the address serve this build, by
       # https, with this release's label on the page?
