@@ -42,7 +42,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A first upload of every page takes long over FTP: one connection per
+    # file. Later uploads send only what changed in size.
+    timeout-minutes: 45
     # Only main goes live, whatever branch the button was pressed on.
     if: github.ref == 'refs/heads/main'
     steps:
@@ -137,7 +139,7 @@ jobs:
             exit 1
           fi
           cd web/haushalt
-          ftp "mirror --reverse --delete --ignore-time --parallel=4 --verbose dist/ ./"
+          ftp "mirror --reverse --delete --ignore-time --parallel=8 --verbose dist/ ./"
       # The upload is not the end: does the address serve this build, by
       # https, with this release's label on the page?
       - name: Smoke test
