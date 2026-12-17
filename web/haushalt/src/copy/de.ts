@@ -26,6 +26,8 @@ export const de = {
 		themeToggleToDark: "Zur dunklen Ansicht wechseln",
 		themeToggleToLight: "Zur hellen Ansicht wechseln",
 		glossaryLink: "Im Glossar nachlesen",
+		termsHeading: "Begriffe im Glossar",
+		columnTermsHeading: "Was die Spalten bedeuten (Glossar)",
 	},
 	nav: {
 		home: "Start",
@@ -144,7 +146,7 @@ export const de = {
 		heading: "Wofür gibt {municipality} {planYear} Geld aus?",
 		lead: "Im Haushaltsjahr {planYear} plant {municipality} laufende Ausgaben (geplante Aufwendungen) von {amount}.",
 		planExplainer:
-			"Der Haushaltsplan ist der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
+			"Haushaltsplan: Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
 		areasHeading: "Geplante Aufwendungen nach Aufgabenbereich ({planYear})",
 		areasExplainer:
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",

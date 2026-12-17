@@ -3,11 +3,12 @@
 // /{plan}/einheit/{slug}/ and /en/{plan}/unit/{slug}/.
 import BudgetTable from "../components/BudgetTable.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, tableCsvRoute, unitAlternates, unitRoute } from "../i18n/routes.ts";
+import { type GlossaryTermId, glossaryAnchor, tableCsvRoute, unitAlternates, unitRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, indexLensTree } from "../lib/budget.ts";
@@ -19,7 +20,7 @@ import {
 	formatSignedChangeExact,
 } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildUnitTrail, formatPages } from "../lib/view-helpers.ts";
+import { buildTermNotes, buildUnitTrail, collectRoleGlossaryIds, formatPages } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -126,6 +127,26 @@ const preparedTables = detail.tables.map((table) => {
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages);
 const unitPagesText = formatPages(allPages, locale);
+
+const unitHeroTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"teilplan",
+	"produkt",
+];
+if (!detail.tables.some((tbl) => tbl.statement === "result")) {
+	unitHeroTermIds.push("ergebnisplan");
+}
+const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
+const unitColumnTermNotes = buildTermNotes(
+	collectRoleGlossaryIds([
+		...chartColumns.map((col) => col.role),
+		...detail.tables.flatMap((tbl) => tbl.columns.map((col) => col.role)),
+	]),
+	locale,
+);
 
 const alternates = unitAlternates(planYear, slug);
 const description = fill(t.meta.unitDescription, {
@@ -269,6 +290,8 @@ const description = fill(t.meta.unitDescription, {
 			) : (
 				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
 			)}
+
+			<TermNotes heading={t.ui.termsHeading} items={unitHeroTermNotes} />
 		</div>
 	</section>
 
@@ -337,6 +360,7 @@ const description = fill(t.meta.unitDescription, {
 		<div class="wrap unit-layout">
 			<div class="tables-col">
 				<h2 id="unit-tables-heading" class="sr-only">{t.unitView.tablesHeading}</h2>
+				<TermNotes heading={t.ui.columnTermsHeading} items={unitColumnTermNotes} />
 				{preparedTables.map((tbl) => (
 					<BudgetTable
 						id={tbl.id}

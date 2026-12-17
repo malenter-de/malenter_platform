@@ -6,6 +6,7 @@
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { glossaryAnchor, lensRoute, routes } from "../i18n/routes.ts";
@@ -14,7 +15,7 @@ import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlanFigure, indexLensTree } from "../lib/budget.ts";
 import { formatEuroExact, formatEuroShort, formatSignedChange, formatSignedChangeExact } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
+import { buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer, selectNewestPlan } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -37,6 +38,10 @@ if (!planFigures || planFigures.income === null || planFigures.expenses === null
 const taskLens = await getLens(budget.area.ars, planYear, "task");
 const taskIndex = indexLensTree(taskLens);
 const explorer = prepareLevelExplorer(taskIndex, taskIndex.root, locale, planYear, "task");
+const explorerRoleIds = collectRoleGlossaryIds(taskIndex.root.figures.map((fig) => fig.role));
+const areasTermNotes = buildTermNotes(["produktbereich-produktgruppe", "produkt", ...explorerRoleIds], locale);
+const overviewTermNotes = buildTermNotes(["ergebnisplan", "ertraege", "aufwendungen", "ergebnis"], locale);
+const sourceTermNotes = buildTermNotes(["teilplan"], locale);
 
 const totalExpenses = planFigures.expenses;
 const totalExpensesShort = formatEuroShort(totalExpenses, locale);
@@ -173,6 +178,7 @@ const onwardCards = [
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<TermNotes heading={t.ui.termsHeading} items={areasTermNotes} />
 		</div>
 	</section>
 
@@ -229,6 +235,7 @@ const onwardCards = [
 					</dd>
 				</div>
 			</dl>
+			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
 		</div>
 	</section>
 
@@ -256,6 +263,7 @@ const onwardCards = [
 				leavingNotice={t.source.leavingNotice}
 				extraNote={t.source.partialPlansNote}
 			/>
+			<TermNotes items={sourceTermNotes} />
 		</div>
 	</section>
 </Layout>

@@ -16,6 +16,8 @@ export const en: Copy = {
 		themeToggleToDark: "Switch to dark view",
 		themeToggleToLight: "Switch to light view",
 		glossaryLink: "Read in glossary",
+		termsHeading: "Terms in the glossary",
+		columnTermsHeading: "What the columns mean (glossary)",
 	},
 	nav: {
 		home: "Home",
@@ -68,9 +70,9 @@ export const en: Copy = {
 		financial: "Partial financial plan",
 	},
 	statementExplainers: {
-		result: "Result plan: what running the municipality costs and brings in over a year, including depreciation.",
+		result: "Result plan: What running the municipality costs and brings in over a year, including depreciation.",
 		financial:
-			"Financial plan: which payments actually flow in and out during a year, including investments and loans.",
+			"Financial plan: Which payments actually flow in and out during a year, including investments and loans.",
 	},
 	nodeKinds: {
 		root: "Whole budget",
@@ -131,7 +133,7 @@ export const en: Copy = {
 		heading: "What is {municipality} planning to spend in {planYear}?",
 		lead: "In the {planYear} budget year, {municipality} plans operating spending (planned expenses) of {amount}.",
 		planExplainer:
-			"The budget plan is the municipality's plan for one year: what it intends to take in and what it plans to spend money on.",
+			"Budget plan: The municipality's plan for one year: what it intends to take in and what it plans to spend money on.",
 		areasHeading: "Planned expenses by task area ({planYear})",
 		areasExplainer:
 			"Product areas and product groups sort tasks by the state framework. Select an entry to explore deeper into the budget.",

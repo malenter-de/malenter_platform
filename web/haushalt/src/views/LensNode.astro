@@ -5,10 +5,11 @@
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, lensAlternates, unitRoute } from "../i18n/routes.ts";
+import { type GlossaryTermId, glossaryAnchor, lensAlternates, unitRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
 import { getPlannedExpenses, getPlanFigure, getTrail, indexLensTree, resolveLensSwitchHref } from "../lib/budget.ts";
@@ -20,7 +21,7 @@ import {
 	formatSignedChangeExact,
 } from "../lib/format.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildLensTrail, prepareLevelExplorer } from "../lib/view-helpers.ts";
+import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -96,6 +97,21 @@ const eyebrowText = currentNode.code
 
 const unitDetailHref =
 	currentNode.kind === "unit" && currentNode.unit ? unitRoute(locale, planYear, currentNode.unit.slug) : null;
+
+const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
+if (lens === "task") {
+	heroTermIds.push("produktbereich-produktgruppe", "produkt");
+}
+if (isRoot || unitDetailHref) {
+	heroTermIds.push("teilplan", "produkt");
+}
+const heroTermNotes = buildTermNotes(heroTermIds, locale);
+
+const explorerFigures =
+	currentNode.figures.length > 0
+		? currentNode.figures
+		: (index.childrenByParent.get(currentNode.id)?.[0]?.figures ?? []);
+const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role)), locale);
 ---
 
 <Layout
@@ -232,6 +248,8 @@ const unitDetailHref =
 					</a>
 				</p>
 			)}
+
+			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 		</div>
 	</section>
 
@@ -260,6 +278,7 @@ const unitDetailHref =
 				otherNote={explorer.otherNote}
 			/>
 			<PictureSwitchScript />
+			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
 
 			<SourceNotice
 				heading={t.source.heading}

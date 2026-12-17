@@ -11,9 +11,16 @@ export interface TrailStep {
 	href: string;
 }
 
+export interface TermNoteItem {
+	id: string;
+	term: string;
+	definition: string;
+	href: string;
+}
+
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, routes, unitRoute } from "../i18n/routes.ts";
-import type { Budget, Column, LensId, Node, NodeRef, PlanSummary, Table } from "./api/index.ts";
+import { type GlossaryTermId, glossaryAnchor, lensRoute, routes, unitRoute } from "../i18n/routes.ts";
+import type { Budget, Column, LensId, Node, NodeRef, PlanSummary, Role, Table } from "./api/index.ts";
 import {
 	type CsvHeaders,
 	computeOuterRingContext,
@@ -31,6 +38,55 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { fill } from "./text.ts";
+
+/** Map a budget column role to its corresponding glossary term id. */
+export function roleToGlossaryId(role: Role): GlossaryTermId {
+	switch (role) {
+		case "actual":
+			return "ist-ergebnis";
+		case "previous_plan":
+		case "plan":
+			return "ansatz";
+		case "planning":
+			return "finanzplanung";
+		case "commitment":
+			return "verpflichtungsermaechtigung";
+	}
+}
+
+/** Collect unique glossary term ids for a list of column roles, preserving first-seen order. */
+export function collectRoleGlossaryIds(roles: readonly Role[]): GlossaryTermId[] {
+	const seen = new Set<GlossaryTermId>();
+	const ids: GlossaryTermId[] = [];
+	for (const role of roles) {
+		const id = roleToGlossaryId(role);
+		if (!seen.has(id)) {
+			seen.add(id);
+			ids.push(id);
+		}
+	}
+	return ids;
+}
+
+/** Resolve glossary term ids into pre-formatted TermNoteItems (one sentence + glossary anchor link). */
+export function buildTermNotes(ids: readonly GlossaryTermId[], locale: Locale): TermNoteItem[] {
+	const entries = new Map(copy[locale].pages.glossary.terms.map((entry) => [entry.id, entry]));
+	const seen = new Set<GlossaryTermId>();
+	const items: TermNoteItem[] = [];
+	for (const id of ids) {
+		if (seen.has(id)) continue;
+		seen.add(id);
+		const entry = entries.get(id);
+		if (!entry) continue;
+		items.push({
+			id: entry.id,
+			term: entry.term,
+			definition: entry.definition,
+			href: glossaryAnchor(locale, entry.id),
+		});
+	}
+	return items;
+}
 
 /** Return the newest plan from a municipality's Budget response. */
 export function selectNewestPlan(budget: Budget): PlanSummary {

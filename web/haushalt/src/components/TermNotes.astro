@@ -1,0 +1,88 @@
+---
+// Compact inline glossary reference block rendered beside the section where
+// municipal budget terms first appear (requirement 10). Takes pre-resolved
+// term entries as props and imports no catalogue.
+import type { TermNoteItem } from "../lib/view-helpers.ts";
+
+interface Props {
+	items: readonly TermNoteItem[];
+	heading?: string;
+}
+
+const { items, heading } = Astro.props;
+---
+
+{items.length > 0 && (
+	<aside class="term-notes" aria-label={heading}>
+		{heading && <p class="term-notes-heading">{heading}</p>}
+		<dl class="term-notes-list">
+			{items.map((item) => (
+				<div class="term-note-item">
+					<dt>
+						<a href={item.href}>{item.term}</a>
+					</dt>
+					<dd>{item.definition}</dd>
+				</div>
+			))}
+		</dl>
+	</aside>
+)}
+
+<style>
+.term-notes {
+	display: grid;
+	gap: 0.45rem;
+	padding: 0.85rem 1.05rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--arbo-hairline);
+	background: var(--surface-2);
+	max-width: 68ch;
+}
+
+.term-notes-heading {
+	margin: 0;
+	font-size: 0.76rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.term-notes-list {
+	margin: 0;
+	display: grid;
+	gap: 0.4rem;
+	font-size: 0.88rem;
+	line-height: 1.45;
+}
+
+.term-note-item {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.2rem 0.45rem;
+}
+
+.term-note-item dt {
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.term-note-item dt a {
+	color: var(--blue);
+	text-underline-offset: 0.2em;
+}
+
+.term-note-item dt a:hover {
+	color: var(--blue-hover);
+}
+
+.term-note-item dt::after {
+	content: ":";
+	color: var(--muted);
+}
+
+.term-note-item dd {
+	margin: 0;
+	color: var(--muted);
+}
+</style>
