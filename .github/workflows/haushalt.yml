@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     # A first upload of every page takes long over FTP: one connection per
     # file. Later uploads send only what changed in size.
-    timeout-minutes: 45
+    timeout-minutes: 120
     # Only main goes live, whatever branch the button was pressed on.
     if: github.ref == 'refs/heads/main'
     steps:
