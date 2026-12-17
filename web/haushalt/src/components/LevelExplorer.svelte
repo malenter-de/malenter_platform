@@ -461,9 +461,8 @@ const radioName = $derived(`${idPrefix}-picture`);
 	grid-template-columns: minmax(0, 1fr);
 }
 
-.level-explorer:has(input[data-pic-choice="years"]:checked) .explorer-list {
-	display: none;
-}
+/* The table shows the largest entries, with "Übrige" for the rest: the
+   ranked list stays below it, so every entry keeps its name and its link. */
 
 .level-explorer:has(input[data-pic-choice="years"]:checked) .pics {
 	position: static;
@@ -612,6 +611,12 @@ const radioName = $derived(`${idPrefix}-picture`);
 
 .chg-table tbody th {
 	font-weight: 560;
+}
+
+.chg-name a {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 
 .chg-name {

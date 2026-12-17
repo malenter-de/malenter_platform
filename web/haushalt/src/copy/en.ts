@@ -150,8 +150,8 @@ export const en: Copy = {
 		plannedIncome: "Planned income ({planYear}, planned)",
 		plannedExpenses: "Planned expenses ({planYear}, planned)",
 		plannedResult: "Planned result ({planYear}, planned)",
-		resultSurplus: "planned surplus: planned income exceeds planned expenses.",
-		resultDeficit: "planned deficit: planned expenses exceed planned income.",
+		resultSurplus: "planned surplus, interest and internal charges included.",
+		resultDeficit: "planned deficit, interest and internal charges included.",
 		resultBalanced: "planned balanced: planned income equals planned expenses.",
 		onwardHeading: "Where to go next",
 		onwardTaskTitle: "Explore by task",
@@ -344,7 +344,8 @@ export const en: Copy = {
 					id: "ergebnis",
 					term: "Result",
 					germanTerm: "Ergebnis",
-					definition: "Income minus expenses. A positive figure is a surplus; a negative figure is a deficit.",
+					definition:
+						"What remains at the end of the year: income minus expenses, plus interest and charges between units of the administration. That is why it is not simply the difference of the two figures above it. A positive figure is a surplus; a negative figure is a deficit.",
 				},
 				{
 					id: "ansatz",

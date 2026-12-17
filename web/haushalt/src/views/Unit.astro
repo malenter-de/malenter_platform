@@ -68,7 +68,10 @@ const deptTrailSteps =
 		? buildUnitTrail(detail.trails.department, deptIndex, locale, planYear, "department", slug)
 		: [];
 
-const primaryIndex = taskIndex ?? deptIndex;
+// The lens by task holds leaves only; a unit with units below it (a
+// department, a budget group) is a node of the lens by department alone.
+// Take the unit from the lens that has it, and its parent from the same.
+const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptIndex ?? taskIndex);
 const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
 const nodeFigures = unitNode?.figures ?? [];
 const planFig = getPlanFigure(nodeFigures);
@@ -536,6 +539,7 @@ const description = fill(t.meta.unitDescription, {
 	min-height: var(--arbo-target);
 	color: var(--blue);
 	font-weight: 600;
+	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 

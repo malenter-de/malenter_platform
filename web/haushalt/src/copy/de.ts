@@ -163,8 +163,8 @@ export const de = {
 		plannedIncome: "Geplante Erträge ({planYear}, geplant)",
 		plannedExpenses: "Geplante Aufwendungen ({planYear}, geplant)",
 		plannedResult: "Geplantes Ergebnis ({planYear}, geplant)",
-		resultSurplus: "geplanter Überschuss: die geplanten Erträge übersteigen die geplanten Aufwendungen.",
-		resultDeficit: "geplanter Fehlbetrag: die geplanten Aufwendungen übersteigen die geplanten Erträge.",
+		resultSurplus: "geplanter Überschuss, Zinsen und interne Verrechnungen eingerechnet.",
+		resultDeficit: "geplanter Fehlbetrag, Zinsen und interne Verrechnungen eingerechnet.",
 		resultBalanced: "geplant ausgeglichen: Erträge und Aufwendungen sind gleich hoch.",
 		onwardHeading: "Wie geht es weiter?",
 		onwardTaskTitle: "Nach Aufgabe erkunden",
@@ -363,7 +363,8 @@ export const de = {
 					id: "ergebnis",
 					term: "Ergebnis",
 					germanTerm: null,
-					definition: "Erträge minus Aufwendungen. Positiv ist ein Überschuss, negativ ein Fehlbetrag.",
+					definition:
+						"Was am Ende des Jahres bleibt: Erträge minus Aufwendungen, dazu Zinsen und Verrechnungen innerhalb der Verwaltung. Deshalb ist es nicht einfach die Differenz der beiden Zahlen darüber. Positiv ist ein Überschuss, negativ ein Fehlbetrag.",
 				},
 				{
 					id: "ansatz",

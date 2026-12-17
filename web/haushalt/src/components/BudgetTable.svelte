@@ -201,6 +201,7 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 
 .cap-explainer a {
 	color: var(--blue);
+	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 
@@ -335,6 +336,7 @@ tr.is-total td {
 	min-height: var(--arbo-target);
 	color: var(--blue);
 	font-weight: 600;
+	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 
