@@ -332,6 +332,22 @@ test("Requirement 1 (build): unreported unit & group show 'nicht ausgewiesen'/'n
 				zeroEuroRe,
 				`${locale}: unreported trend page main must not print 0 €`,
 			);
+
+			// E) Compare L5: level page for group-finonly in 2026 has no trend row for 2026, so its view-switch link omits #jahr-2026.
+			const groupLevelPath =
+				locale === "de" ? "2026/aufgabe/group-finonly/index.html" : "en/2026/task/group-finonly/index.html";
+			const groupLevelHtml = await readFile(path.join(outDir, groupLevelPath), "utf8");
+			const expectedPlainTrendHref =
+				locale === "de" ? "/verlauf/aufgabe/group-finonly/" : "/en/trend/task/group-finonly/";
+			assert.ok(
+				groupLevelHtml.includes(`href="${expectedPlainTrendHref}"`),
+				`${locale}: L5 — level page without a trend row for 2026 must link ${expectedPlainTrendHref} without #jahr-2026`,
+			);
+			assert.equal(
+				groupLevelHtml.includes("#jahr-2026"),
+				false,
+				`${locale}: L5 — level page without a trend row for 2026 must not emit dead #jahr-2026 fragment`,
+			);
 		}
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });

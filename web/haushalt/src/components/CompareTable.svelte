@@ -146,12 +146,16 @@ const headingId = $derived(`${sectionId}-heading`);
 											<span class="sr-only"> {heldBackShortAlt}</span>
 										</span>
 									{/if}
-									{#if row.otherBasis.diffShort && row.otherBasis.diffExact}
+									{#if row.otherBasis.diffShort}
 										<span class="cmp-sep" aria-hidden="true"> · </span>
-										<span class="cmp-diff" data-compare-diff title={row.otherBasis.diffExact}>
-											<span aria-hidden="true">{row.otherBasis.diffShort}</span>
-											<span class="sr-only">{row.otherBasis.diffExact}</span>
-										</span>
+										{#if row.otherBasis.diffExact}
+											<span class="cmp-diff" data-compare-diff title={row.otherBasis.diffExact}>
+												<span aria-hidden="true">{row.otherBasis.diffShort}</span>
+												<span class="sr-only">{row.otherBasis.diffExact}</span>
+											</span>
+										{:else}
+											<span class="cmp-diff-same" data-compare-diff>{row.otherBasis.diffShort}</span>
+										{/if}
 										{#if row.otherBasis.diffPct}
 											<span class="cmp-pct"> ({row.otherBasis.diffPct})</span>
 										{/if}
@@ -186,12 +190,16 @@ const headingId = $derived(`${sectionId}-heading`);
 										<span class="sr-only"> {heldBackShortAlt}</span>
 									</span>
 								{/if}
-								{#if row.prevYear.diffShort && row.prevYear.diffExact}
+								{#if row.prevYear.diffShort}
 									<span class="cmp-sep" aria-hidden="true"> · </span>
-									<span class="cmp-diff" data-compare-diff title={row.prevYear.diffExact}>
-										<span aria-hidden="true">{row.prevYear.diffShort}</span>
-										<span class="sr-only">{row.prevYear.diffExact}</span>
-									</span>
+									{#if row.prevYear.diffExact}
+										<span class="cmp-diff" data-compare-diff title={row.prevYear.diffExact}>
+											<span aria-hidden="true">{row.prevYear.diffShort}</span>
+											<span class="sr-only">{row.prevYear.diffExact}</span>
+										</span>
+									{:else}
+										<span class="cmp-diff-same" data-compare-diff>{row.prevYear.diffShort}</span>
+									{/if}
 									{#if row.prevYear.diffPct}
 										<span class="cmp-pct"> ({row.prevYear.diffPct})</span>
 									{/if}
@@ -291,7 +299,8 @@ const headingId = $derived(`${sectionId}-heading`);
 	color: var(--ink);
 }
 
-.cmp-diff {
+.cmp-diff,
+.cmp-diff-same {
 	font-weight: 560;
 	color: var(--ink);
 }

@@ -414,6 +414,14 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const planLinks = parseAnchors(planCard[1]);
 			assert.equal(planLinks.length, 1, `${route}: Req 1 — plan card must have exactly one link`);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
+			// Overview L7: plan 2026 has held_back=1, so the plan card carries the held-back mark and detail.
+			assert.match(planCard[1], /data-held-back-mark/, `${route}: L7 — plan card must carry held-back mark`);
+			assert.ok(
+				planCard[1].includes(
+					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
+				),
+				`${route}: L7 — plan card must name plan 2026 and count 1`,
+			);
 
 			// Req 1 & 5: Actual card holds expenses with "tatsächlich"/"actual", same-year planned expenses, diff (with held-back mark & no % because 2024 actual is from plan 2026 with held_back=1), and 1 link to /2024/.
 			const actualCard = mainHtml.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i);
@@ -435,6 +443,13 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.ok(cardDiff, `${route}: Req 1 — actual card must show difference when planned is not null`);
 			assert.ok(cardDiff[1].includes("⚠"), `${route}: Req 5 — 2024 diff (held_back=1) must carry warning mark`);
 			assert.equal(cardDiff[1].includes("%"), false, `${route}: Req 5 — diff with held-back side must carry no %`);
+			assert.match(actualCard[1], /data-held-back-mark/, `${route}: L7 — actual card must carry held-back mark`);
+			assert.ok(
+				actualCard[1].includes(
+					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
+				),
+				`${route}: L7 — actual card must name plan 2026 and count 1`,
+			);
 			const actualLinks = parseAnchors(actualCard[1]);
 			assert.equal(actualLinks.length, 1, `${route}: Req 1 — actual card must have exactly one link`);
 			assert.equal(actualLinks[0].href, locale === "de" ? "/2024/" : "/en/2024/");
@@ -500,6 +515,17 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 					`${route}: Req 4 — table year ${yr} links to ${expectedHref}`,
 				);
 			}
+			const row2026 = tableHtml.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.ok(
+				row2026.includes(t.overview.planYearNoResultYet),
+				`${route}: L5 — plan-status year 2026 must say "${t.overview.planYearNoResultYet}"`,
+			);
+			assert.equal(
+				row2026.includes(t.ui.notReported),
+				false,
+				`${route}: L5 — plan-status year 2026 must not say "${t.ui.notReported}"`,
+			);
+
 			const row2024 = tableHtml.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			assert.ok(row2024.includes("⚠"), `${route}: Req 5 — 2024 row must carry held-back mark`);
 			assert.ok(
@@ -546,11 +572,13 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: Req 1 — three links must target data, method, glossary`,
 			);
 
-			// Req 7: source line names every plan read, links data page, offers CSV of the table.
+			// Req 7 & L2: source line prose (outside <a> tags, so CSV data URLs cannot false-pass) names every plan read.
 			const sourceLine = mainHtml.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const sourceTextOutsideLinks = stripTags(sourceLine.replace(/<a\b[\s\S]*?<\/a>/gi, " "));
+			const planPrefix = locale === "de" ? "Haushaltsplan" : "Budget plan";
 			assert.ok(
-				sourceLine.includes("2025") && sourceLine.includes("2026"),
-				`${route}: Req 7 — source line names every plan read`,
+				sourceTextOutsideLinks.includes(`${planPrefix} 2025`) && sourceTextOutsideLinks.includes(`${planPrefix} 2026`),
+				`${route}: Req 7 & L2 — source prose outside links must name every plan read ("${sourceTextOutsideLinks}")`,
 			);
 			const sourceAnchors = parseAnchors(sourceLine);
 			assert.ok(
@@ -815,6 +843,25 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			assert.ok(diff2024.includes("%"), `${route}: Req 4 — clean 2024 diff must include per cent`);
 			assert.equal(diff2024.includes("⚠"), false, `${route}: Req 5 — clean 2024 diff must carry no warning mark`);
 
+			// L6: clean 2024 CSV row uses plain numeric diffPct (e.g. -5), no % or Unicode minus.
+			const gapSourceLine = html.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const gapCsvAnchor = parseAnchors(gapSourceLine).find(
+				(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
+			);
+			assert.ok(gapCsvAnchor, `${route}: L6 — missing gap overview CSV link`);
+			const gapCsvLines = decodeURIComponent(gapCsvAnchor.href.split(",").slice(1).join(",").replaceAll("&amp;", "&"))
+				.trimEnd()
+				.split("\n");
+			const csv2024 = gapCsvLines.find((line) => line.startsWith("2024,"));
+			assert.ok(csv2024, `${route}: L6 — missing 2024 row in CSV`);
+			const csv2024Cols = csv2024.split(",");
+			assert.match(
+				csv2024Cols[4],
+				/^-?\d+(?:\.\d+)?$/,
+				`${route}: L6 — CSV diffPct must be plain numeric, got "${csv2024Cols[4]}"`,
+			);
+			assert.equal(csv2024Cols[4], "-5", `${route}: L6 — expected exact numeric -5 for 9.5M vs 10.0M`);
+
 			// Year 2021 (held_back=4) names plan 2023 and count 4.
 			const row2021 = html.match(/<tr\b[^>]*data-overview-year="2021"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			assert.ok(
@@ -826,12 +873,14 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 		}
 
 		// 3) 11 navigable years (2016..2026 > 8): newest 4 open in top table, remaining 7 folded in closed decade <details> (2020s & 2010s).
+		// Plan 2022 carries heldBack=3 so folded 2020s decade rows exercise the shared held-back rendering (L4).
 		const api11 = path.join(tmpBase, "api-11");
 		const out11 = path.join(tmpBase, "dist-11");
 		const specs11 = [];
 		for (let py = 2018; py <= 2026; py++) {
 			specs11.push({
 				planYear: py,
+				heldBack: py === 2022 ? 3 : 0,
 				columns: [
 					{ fiscalYear: py - 2, role: "actual", expenses: 9_000_000 + (py - 2018) * 100_000 },
 					{ fiscalYear: py - 1, role: "previous_plan", expenses: 9_200_000 + (py - 2018) * 100_000 },
@@ -842,7 +891,10 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 		await createSyntheticApi(api11, specs11);
 		runAstroBuild(api11, out11);
 
-		for (const route of ["/", "/en/"]) {
+		for (const [locale, route] of [
+			["de", "/"],
+			["en", "/en/"],
+		]) {
 			const html = await readFile(routeToDistFile(out11, route), "utf8");
 			const topTable = html.match(/<table\b[^>]*data-overview-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
 			const topYears = [...topTable.matchAll(/data-overview-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
@@ -863,6 +915,14 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			assert.deepEqual(
 				[...decadeMatches[0][3].matchAll(/data-overview-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10)),
 				[2022, 2021, 2020],
+			);
+			// L4: folded decade row for 2020 (actual from plan 2022, held_back=3) carries identical held-back mark & plan detail.
+			assert.ok(decadeMatches[0][3].includes("⚠"), `${route}: L4 — folded decade row must carry held-back mark`);
+			assert.ok(
+				decadeMatches[0][3].includes(
+					locale === "de" ? "Haushaltsplan 2022: 3 Tabellen zurückgehalten" : "Budget plan 2022: 3 tables held back",
+				),
+				`${route}: L4 — folded decade row must name plan 2022 and count 3`,
 			);
 			assert.equal(decadeMatches[1][2], "2010");
 			assert.deepEqual(

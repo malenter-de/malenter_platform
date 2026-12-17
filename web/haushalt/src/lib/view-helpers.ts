@@ -402,13 +402,16 @@ export interface OverviewYearTableRow {
 	status: "actual" | "plan";
 	actualShort: string | null;
 	actualExact: string | null;
+	actualAbsentLabel: string;
 	actualHeldBack: boolean;
 	plannedShort: string | null;
 	plannedExact: string | null;
+	plannedAbsentLabel: string;
 	plannedHeldBack: boolean;
 	diffShort: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
+	diffAbsentLabel: string;
 	diffHeldBack: boolean;
 	hasHeldBack: boolean;
 	sources: OverviewSourceEntry[];
@@ -509,24 +512,32 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 			status: isActual ? "actual" : "plan",
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
 			actualExact: actualVal !== null ? formatEuroExact(actualVal, locale) : null,
+			actualAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoResultYet,
 			actualHeldBack,
 			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
 			plannedExact: plannedVal !== null ? formatEuroExact(plannedVal, locale) : null,
+			plannedAbsentLabel: t.lensView.notReported,
 			plannedHeldBack,
 			diffShort: diffVal !== null ? formatSignedChange(diffVal, locale) : null,
 			diffExact: diffVal !== null ? formatSignedChangeExact(diffVal, locale) : null,
 			diffPct,
+			diffAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoDiffYet,
 			diffHeldBack,
 			hasHeldBack,
 			sources,
 		};
+
+		const diffPctCsv =
+			diffVal !== null && !diffHeldBack && plannedVal !== null && plannedVal > 0
+				? String(Math.round((diffVal / plannedVal) * 1000) / 10)
+				: null;
 
 		const csvRow: OverviewYearCsvRow = {
 			year: fy.fiscal_year,
 			actual: actualVal,
 			planned: plannedVal,
 			diffEur: diffVal,
-			diffPct,
+			diffPct: diffPctCsv,
 			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
 		};
 

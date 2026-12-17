@@ -30,6 +30,7 @@ export type {
 	YearSource,
 } from "./client.ts";
 export {
+	fingerprintPlanFiles,
 	getBudget,
 	getLens,
 	getPlan,

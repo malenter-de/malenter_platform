@@ -36,7 +36,13 @@ import {
 	resolveLensSwitchHref,
 	resolveYearContext,
 } from "../lib/budget.ts";
-import { isTaskTrackableKind, loadPlanSnapshots, prepareLeadCompare, preparePartsCompare } from "../lib/compare.ts";
+import {
+	hasTrendRowForYear,
+	isTaskTrackableKind,
+	loadPlanSnapshots,
+	prepareLeadCompare,
+	preparePartsCompare,
+} from "../lib/compare.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -144,6 +150,11 @@ const explainProps = prepareExplainProps(
 );
 
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
+const trendBase = trendRoute(locale, isRoot ? undefined : currentNode.id);
+const trendHasYearRow =
+	hasTrendPage && isTaskTrackableKind(currentNode.kind)
+		? hasTrendRowForYear(budget, snapshots, currentNode.id, currentNode.kind, fiscalYear)
+		: false;
 const viewSwitchItems = hasTrendPage
 	? ([
 			{
@@ -152,7 +163,7 @@ const viewSwitchItems = hasTrendPage
 				isCurrent: true,
 			},
 			{
-				href: `${trendRoute(locale, isRoot ? undefined : currentNode.id)}#jahr-${fiscalYear}`,
+				href: trendHasYearRow ? `${trendBase}#jahr-${fiscalYear}` : trendBase,
 				label: t.compare.viewOverYears,
 				isCurrent: false,
 			},

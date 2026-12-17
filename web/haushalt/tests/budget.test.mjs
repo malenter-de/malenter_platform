@@ -319,6 +319,24 @@ test("selectTargetYearView, resolveLensTarget and resolveUnitTarget follow rule 
 		),
 		{ href: "/en/2024/plan/unit/produktbudget-11201/", isFallback: false, fallbackTargetLabel: null },
 	);
+
+	// Context L5: when a child unit is absent in the target plan and its nearest held ancestor in the task trail is a leaf unit there, route to that unit's page rather than a non-existent lens page.
+	assert.deepEqual(
+		resolveUnitTarget(
+			"produktbudget-11203",
+			getTrail(task2026, "unit-produktbudget-11203"),
+			false,
+			leafOnlyTarget,
+			"de",
+			2025,
+			"default",
+		),
+		{
+			href: "/2025/einheit/produktbudget-11201/",
+			isFallback: true,
+			fallbackTargetLabel: "Bürgerbüro und Wahlen",
+		},
+	);
 });
 
 test("getNavigableYears, selectStartYear and resolveYearContext exclude planning years and resolve both views", async () => {
@@ -470,5 +488,15 @@ test("computeSparklineGeometry emits one point per non-null year with actual/pla
 	assert.equal(
 		gapped.points.some((p) => p.fiscalYear === 2026),
 		false,
+	);
+
+	// hh-web-ux1 L3: falling series places higher earlier values higher up (smaller SVG y) than lower later values.
+	const falling = computeSparklineGeometry([250, 200, 150, 100], cols);
+	assert.equal(falling.points.length, 4);
+	assert.ok(
+		falling.points[0].y < falling.points[1].y &&
+			falling.points[1].y < falling.points[2].y &&
+			falling.points[2].y < falling.points[3].y,
+		"falling values must yield strictly increasing SVG y coordinates",
 	);
 });

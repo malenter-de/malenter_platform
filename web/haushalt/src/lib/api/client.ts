@@ -2,7 +2,7 @@
 // This is the only module in the package that knows where API answers come from:
 // it reads JSON files under HAUSHALT_API_DIR at each operation's path + ".json".
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import type { components, operations } from "./schema";
@@ -181,4 +181,29 @@ export async function getUnit(ars: string, planYear: number, slug: string): Prom
 	assertPlanYear(planYear);
 	assertSlug(slug);
 	return readFrozenJson<UnitDetail>(`/v1/budget/${ars}/plans/${planYear}/units/${slug}`);
+}
+
+/** Return a mtime+size fingerprint for a plan's frozen JSON files, or null if any cannot be stat'd. */
+export async function fingerprintPlanFiles(
+	ars: string,
+	planYear: number,
+	lenses: readonly LensId[] = [],
+): Promise<string | null> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	const apiDir = resolveApiDir();
+	const relPaths = [
+		`v1/budget/${ars}/plans/${planYear}.json`,
+		...lenses.map((lens) => `v1/budget/${ars}/plans/${planYear}/lenses/${lens}.json`),
+	];
+	const parts: string[] = [];
+	for (const rel of relPaths) {
+		try {
+			const info = await stat(path.join(apiDir, rel));
+			parts.push(`${info.mtimeMs}:${info.size}`);
+		} catch {
+			return null;
+		}
+	}
+	return parts.join("|");
 }

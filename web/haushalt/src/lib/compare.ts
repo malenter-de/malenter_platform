@@ -405,7 +405,7 @@ export function prepareLeadCompare(
 		const amountHeldBack = sameYearOther.heldBackCount > 0;
 		const diffHeldBack = diff !== null && (pagePlan.heldBack > 0 || sameYearOther.heldBackCount > 0);
 		const diffPct =
-			diff !== null && !diffHeldBack && sameYearOther.amount > 0
+			diff !== null && diff !== 0 && !diffHeldBack && sameYearOther.amount > 0
 				? formatSignedShareRounded(diff / sameYearOther.amount, locale)
 				: null;
 		const term =
@@ -428,7 +428,7 @@ export function prepareLeadCompare(
 			amountHeldBack,
 			amountHeldBackAlt: ov.heldBackShortAlt,
 			diffText: diff !== null ? formatLeadDiffText(diff, locale) : null,
-			diffExact: diff !== null ? formatSignedChangeExact(diff, locale) : null,
+			diffExact: diff !== null && diff !== 0 ? formatSignedChangeExact(diff, locale) : null,
 			diffPct,
 			diffHeldBack,
 			diffHeldBackAlt: ov.heldBackDiffAlt,
@@ -446,7 +446,7 @@ export function prepareLeadCompare(
 		const amountHeldBack = prevMatch.heldBackCount > 0;
 		const diffHeldBack = diff !== null && (pagePlan.heldBack > 0 || prevMatch.heldBackCount > 0);
 		const diffPct =
-			diff !== null && !diffHeldBack && prevMatch.amount > 0
+			diff !== null && diff !== 0 && !diffHeldBack && prevMatch.amount > 0
 				? formatSignedShareRounded(diff / prevMatch.amount, locale)
 				: null;
 		const term =
@@ -469,7 +469,7 @@ export function prepareLeadCompare(
 			amountHeldBack,
 			amountHeldBackAlt: ov.heldBackShortAlt,
 			diffText: diff !== null ? formatLeadDiffText(diff, locale) : null,
-			diffExact: diff !== null ? formatSignedChangeExact(diff, locale) : null,
+			diffExact: diff !== null && diff !== 0 ? formatSignedChangeExact(diff, locale) : null,
 			diffPct,
 			diffHeldBack,
 			diffHeldBackAlt: ov.heldBackDiffAlt,
@@ -505,10 +505,13 @@ function buildCompareCell(
 
 	const allowDiff = currentExpenses !== null && sameBasis;
 	const diff = allowDiff ? currentExpenses - match.amount : null;
+	const isZeroDiff = diff === 0;
 	const amountHeldBack = match.heldBackCount > 0;
 	const diffHeldBack = diff !== null && (currentHeldBack > 0 || match.heldBackCount > 0);
 	const diffPct =
-		diff !== null && !diffHeldBack && match.amount > 0 ? formatSignedShareRounded(diff / match.amount, locale) : null;
+		diff !== null && !isZeroDiff && !diffHeldBack && match.amount > 0
+			? formatSignedShareRounded(diff / match.amount, locale)
+			: null;
 
 	return {
 		comparable: true,
@@ -516,8 +519,8 @@ function buildCompareCell(
 		amountExact: formatEuroExact(match.amount, locale),
 		amountHeldBack,
 		basisWord: !sameBasis ? (match.basis === "actual" ? t.ui.yearStatusActual : t.ui.yearStatusPlanned) : null,
-		diffShort: diff !== null ? formatSignedChange(diff, locale) : null,
-		diffExact: diff !== null ? formatSignedChangeExact(diff, locale) : null,
+		diffShort: diff !== null ? (isZeroDiff ? cmp.diffSame : formatSignedChange(diff, locale)) : null,
+		diffExact: diff !== null && !isZeroDiff ? formatSignedChangeExact(diff, locale) : null,
 		diffPct,
 		diffHeldBack,
 	};
@@ -575,26 +578,23 @@ export function preparePartsCompare(
 		heldBackTracker.push({ planYear: pagePlan.planYear, count: pagePlan.heldBack });
 	}
 
+	const reasonsSeen = new Set<IncomparableReason>();
 	const rows: CompareRow[] = children.map((child) => {
 		const currentFig = getColumnFigure(child.figures, ctx.column);
 		const partExpenses = currentFig?.expenses ?? null;
 		const currentHeldBack = pagePlan ? pagePlan.heldBack > 0 : false;
 
-		const otherBasisCell: CompareCell | null =
-			showOtherBasisCol && pagePlan
-				? buildCompareCell(
-						partExpenses,
-						pagePlan.heldBack,
-						resolveNodeFigure(child, pagePlan, ctx.fiscalYear, otherBasis, budget, plansByYear),
-						true,
-						locale,
-						heldBackTracker,
-					)
-				: null;
+		let otherBasisCell: CompareCell | null = null;
+		if (showOtherBasisCol && pagePlan) {
+			const otherMatch = resolveNodeFigure(child, pagePlan, ctx.fiscalYear, otherBasis, budget, plansByYear);
+			if (!otherMatch.comparable) reasonsSeen.add(otherMatch.reason);
+			otherBasisCell = buildCompareCell(partExpenses, pagePlan.heldBack, otherMatch, true, locale, heldBackTracker);
+		}
 
 		const prevYearCell: CompareCell = pagePlan
 			? (() => {
 					const prevMatch = resolveYearBefore(child, pagePlan, ctx.fiscalYear, currentBasis, budget, plansByYear);
+					if (!prevMatch.comparable) reasonsSeen.add(prevMatch.reason);
 					return buildCompareCell(
 						partExpenses,
 						pagePlan.heldBack,
@@ -636,9 +636,11 @@ export function preparePartsCompare(
 	}
 
 	const hasComparisonTargetInRelease = showOtherBasisCol || prevHasSame || prevHasOther;
-	const hasUnlinkedChild = children.some((child) => !isTaskTrackableKind(child.kind));
-	const unavailableSentence =
-		hasComparisonTargetInRelease && hasUnlinkedChild ? cmp.unavailableUnits : cmp.unavailableNoData;
+	const unavailableSentence = !hasComparisonTargetInRelease
+		? cmp.unavailableNoData
+		: reasonsSeen.has("not_linked")
+			? cmp.unavailableUnits
+			: cmp.unavailableNotMatched;
 
 	return {
 		hasComparable,
@@ -722,6 +724,26 @@ function resolveTrendYearLevelHref(
 		}
 	}
 	return yearRoute(locale, fy.fiscal_year, "default");
+}
+
+/** Whether a trend page for `(nodeId, nodeKind)` emits a `#jahr-{fiscalYear}` row (rule 9 / L5). */
+export function hasTrendRowForYear(
+	budget: Budget,
+	plansByYear: ReadonlyMap<number, PlanSnapshot>,
+	nodeId: string,
+	nodeKind: "root" | "area" | "group",
+	fiscalYear: number,
+): boolean {
+	const fy = getNavigableYears(budget).find((entry) => entry.fiscal_year === fiscalYear);
+	if (!fy) return false;
+	const actualExpenses =
+		fy.status === "actual"
+			? readTaskNodeExpenses(plansByYear, fy.best.plan_year, nodeId, nodeKind, fy.fiscal_year, fy.best.role)
+			: null;
+	const plannedExpenses = fy.planned
+		? readTaskNodeExpenses(plansByYear, fy.planned.plan_year, nodeId, nodeKind, fy.fiscal_year, fy.planned.role)
+		: null;
+	return actualExpenses !== null || plannedExpenses !== null;
 }
 
 /**
@@ -825,12 +847,17 @@ export function prepareTrendPage(
 			sources,
 		});
 
+		const diffPctCsv =
+			diffVal !== null && !diffHeldBack && plannedExpenses !== null && plannedExpenses > 0
+				? String(Math.round((diffVal / plannedExpenses) * 1000) / 10)
+				: null;
+
 		csvRows.push({
 			year: fy.fiscal_year,
 			actual: actualExpenses,
 			planned: plannedExpenses,
 			diffEur: diffVal,
-			diffPct,
+			diffPct: diffPctCsv,
 			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
 		});
 

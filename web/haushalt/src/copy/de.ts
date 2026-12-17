@@ -241,6 +241,8 @@ export const de = {
 			"Die einzelnen Einheiten lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil die Pläne sie unterschiedlich benennen.",
 		unavailableNoData:
 			"Für die Teile dieser Ebene liegen in dieser Veröffentlichung weder ein Plan desselben Jahres noch Zahlen des Vorjahres zum Vergleich vor.",
+		unavailableNotMatched:
+			"Die Teile dieser Ebene stimmen nach ihrer Kennung im Vergleichsplan nicht überein und lassen sich daher nicht vergleichen.",
 		departmentUnlinkedNote:
 			"Unter „Nach Amt“ sind die Jahre über verschiedene Haushaltspläne hinweg noch nicht verknüpft, weil die Pläne Budgets und Bereiche unterschiedlich benennen. Den Vergleich über die Jahre finden Sie nach Aufgabe:",
 		unitUnlinkedNote:
@@ -342,6 +344,8 @@ export const de = {
 		heldBackDetailOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten",
 		heldBackDetailMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten",
 		heldBackDiffAlt: "Abweichung beruht auf unvollständigen Daten; kein Prozentwert ausgewiesen",
+		planYearNoResultYet: "Planjahr, noch kein Ergebnis",
+		planYearNoDiffYet: "Planjahr, noch keine Abweichung",
 		sourcePlanActual: "Haushaltsplan {planYear} (kein geprüfter Jahresabschluss)",
 		sourcePlanPlanned: "Haushaltsplan {planYear}",
 		csvColYear: "Jahr",

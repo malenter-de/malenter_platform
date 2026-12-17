@@ -7,6 +7,7 @@
 // plan year as ring and ranked list, three onward links, and a source line
 // naming every plan read with a link to the data page and CSV download.
 import BudgetRingList from "../components/BudgetRingList.svelte";
+import OverviewYearRows from "../components/OverviewYearRows.astro";
 import TermNotes from "../components/TermNotes.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
@@ -26,7 +27,7 @@ import {
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildTermNotes,
-	type OverviewYearTableRow,
+	formatHeldBackDetail,
 	prepareLevelExplorer,
 	prepareOverviewYears,
 } from "../lib/view-helpers.ts";
@@ -49,6 +50,10 @@ const { newestPlan, newestActual, featuredYear } = highlights;
 
 // Prepare the newest plan year card figures (status === "plan").
 const planTotals = newestPlan?.best.totals ?? null;
+const planHeldBackCount = newestPlan ? (overviewYears.heldBackByPlanYear.get(newestPlan.best.plan_year) ?? 0) : 0;
+const planHeldBack = planHeldBackCount > 0;
+const planHeldBackDetail =
+	newestPlan && planHeldBack ? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale) : null;
 const planResultSentence =
 	planTotals?.result === null || planTotals === null
 		? null
@@ -64,12 +69,37 @@ const actualExpenses = newestActual?.best.totals.expenses ?? null;
 const actualPlannedExpenses = newestActual?.planned?.totals.expenses ?? null;
 const actualDiff =
 	actualExpenses !== null && actualPlannedExpenses !== null ? actualExpenses - actualPlannedExpenses : null;
-const actualBestHeldBack =
-	newestActual !== null && (overviewYears.heldBackByPlanYear.get(newestActual.best.plan_year) ?? 0) > 0;
-const actualPlannedHeldBack =
-	newestActual?.planned !== null &&
-	newestActual !== null &&
-	(overviewYears.heldBackByPlanYear.get(newestActual.planned.plan_year) ?? 0) > 0;
+const actualBestHeldBackCount = newestActual
+	? (overviewYears.heldBackByPlanYear.get(newestActual.best.plan_year) ?? 0)
+	: 0;
+const actualBestHeldBack = actualBestHeldBackCount > 0;
+const actualPlannedHeldBackCount =
+	newestActual?.planned !== null && newestActual !== null
+		? (overviewYears.heldBackByPlanYear.get(newestActual.planned.plan_year) ?? 0)
+		: 0;
+const actualPlannedHeldBack = actualPlannedHeldBackCount > 0;
+const actualHeldBackParts: string[] = [];
+if (newestActual && actualBestHeldBackCount > 0) {
+	actualHeldBackParts.push(
+		fill(actualBestHeldBackCount === 1 ? ov.heldBackDetailOne : ov.heldBackDetailMany, {
+			planYear: newestActual.best.plan_year,
+			count: actualBestHeldBackCount,
+		}),
+	);
+}
+if (
+	newestActual?.planned &&
+	actualPlannedHeldBackCount > 0 &&
+	newestActual.planned.plan_year !== newestActual.best.plan_year
+) {
+	actualHeldBackParts.push(
+		fill(actualPlannedHeldBackCount === 1 ? ov.heldBackDetailOne : ov.heldBackDetailMany, {
+			planYear: newestActual.planned.plan_year,
+			count: actualPlannedHeldBackCount,
+		}),
+	);
+}
+const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
 const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
 const actualDiffPct =
 	actualDiff !== null && !actualDiffHeldBack && actualPlannedExpenses !== null && actualPlannedExpenses > 0
@@ -132,10 +162,6 @@ const onwardLinks = [
 	{ href: routes.method[locale], label: ov.linkMethod },
 	{ href: routes.glossary[locale], label: ov.linkGlossary },
 ];
-
-function renderableRows(rows: readonly OverviewYearTableRow[]) {
-	return rows;
-}
 ---
 
 <Layout
@@ -173,6 +199,13 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 									<dd title={formatEuroExact(planTotals.expenses, locale)} data-headline-figure>
 										<span aria-hidden="true">{formatEuroShort(planTotals.expenses, locale)}</span>
 										<span class="sr-only">{formatEuroExact(planTotals.expenses, locale)}</span>
+										{planHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
 									</dd>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
@@ -184,6 +217,13 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 									<dd title={formatEuroExact(planTotals.income, locale)}>
 										<span aria-hidden="true">{formatEuroShort(planTotals.income, locale)}</span>
 										<span class="sr-only">{formatEuroExact(planTotals.income, locale)}</span>
+										{planHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
 									</dd>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
@@ -195,6 +235,13 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 									<dd title={formatSignedChangeExact(planTotals.result, locale)}>
 										<span aria-hidden="true">{formatSignedChange(planTotals.result, locale)}</span>
 										<span class="sr-only">{formatSignedChangeExact(planTotals.result, locale)}</span>
+										{planHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
 										{planResultSentence && <span class="card-sub"> · {planResultSentence}</span>}
 									</dd>
 								) : (
@@ -202,6 +249,14 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 								)}
 							</div>
 						</dl>
+						{planHeldBackDetail && (
+							<p class="card-held-back">
+								<span class="held-back-detail" data-held-back-mark>
+									<span aria-hidden="true">⚠</span>
+									<span class="sr-only"> {ov.heldBackShortAlt}:</span> {planHeldBackDetail}
+								</span>
+							</p>
+						)}
 						<p class="card-action">
 							<a class="card-year-link" href={yearRoute(locale, newestPlan.fiscal_year, "default")}>
 								{fill(ov.cardYearLink, { year: newestPlan.fiscal_year })}
@@ -227,6 +282,13 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 									>
 										<span aria-hidden="true">{formatEuroShort(actualExpenses, locale)}</span>
 										<span class="sr-only">{formatEuroExact(actualExpenses, locale)}</span>
+										{actualBestHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
 									</dd>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
@@ -238,6 +300,13 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 									<dd title={formatEuroExact(actualPlannedExpenses, locale)}>
 										<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
 										<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
+										{actualPlannedHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
 									</dd>
 								</div>
 							)}
@@ -259,6 +328,14 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 								</div>
 							)}
 						</dl>
+						{actualHeldBackDetail && (
+							<p class="card-held-back">
+								<span class="held-back-detail" data-held-back-mark>
+									<span aria-hidden="true">⚠</span>
+									<span class="sr-only"> {ov.heldBackShortAlt}:</span> {actualHeldBackDetail}
+								</span>
+							</p>
+						)}
 						<p class="card-caveat">{fill(ov.actualCardSourceCaveat, { planYear: newestActual.best.plan_year })}</p>
 						<p class="card-action">
 							<a class="card-year-link" href={yearRoute(locale, newestActual.fiscal_year, "default")}>
@@ -304,95 +381,11 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 						</tr>
 					</thead>
 					<tbody>
-						{renderableRows(overviewYears.openRows).map((row) => (
-							<tr data-overview-year={row.year} data-held-back={row.hasHeldBack ? "true" : undefined}>
-								<th scope="row">
-									<a class="year-link" href={row.href}>
-										{row.year}
-									</a>
-								</th>
-								<td class="num">
-									{row.actualShort && row.actualExact ? (
-										<span title={row.actualExact}>
-											<span aria-hidden="true">{row.actualShort}</span>
-											<span class="sr-only">{row.actualExact}</span>
-										</span>
-									) : (
-											<span class="dash" aria-hidden="true">
-												–
-											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
-									)}
-									{row.actualHeldBack && (
-										<span class="held-back-mark" data-held-back-mark>
-											{" "}
-											<span aria-hidden="true">⚠</span>
-											<span class="sr-only"> {ov.heldBackShortAlt}</span>
-										</span>
-									)}
-								</td>
-								<td class="num">
-									{row.plannedShort && row.plannedExact ? (
-										<span title={row.plannedExact}>
-											<span aria-hidden="true">{row.plannedShort}</span>
-											<span class="sr-only">{row.plannedExact}</span>
-										</span>
-									) : (
-											<span class="dash" aria-hidden="true">
-												–
-											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
-									)}
-									{row.plannedHeldBack && (
-										<span class="held-back-mark" data-held-back-mark>
-											{" "}
-											<span aria-hidden="true">⚠</span>
-											<span class="sr-only"> {ov.heldBackShortAlt}</span>
-										</span>
-									)}
-								</td>
-								<td class="num" data-overview-diff>
-									{row.diffShort && row.diffExact ? (
-										<>
-											<span title={row.diffExact}>
-												<span aria-hidden="true">{row.diffShort}</span>
-												<span class="sr-only">{row.diffExact}</span>
-											</span>
-											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
-											{row.diffHeldBack && (
-												<span class="held-back-mark" data-held-back-mark>
-													{" "}
-													<span aria-hidden="true">⚠</span>
-													<span class="sr-only"> {ov.heldBackDiffAlt}</span>
-												</span>
-											)}
-										</>
-									) : (
-											<span class="dash" aria-hidden="true">
-												–
-											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
-									)}
-								</td>
-								<td class="sources-cell">
-									{row.sources.map((src, sIdx) => (
-										<>
-											{sIdx > 0 && " · "}
-											<span class="source-item">
-												{src.label}
-												{src.heldBackDetail && (
-													<span class="held-back-detail" data-held-back-mark>
-														{" "}
-														<span aria-hidden="true">⚠</span>
-														<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-													</span>
-												)}
-											</span>
-										</>
-									))}
-								</td>
-							</tr>
-						))}
+						<OverviewYearRows
+							rows={overviewYears.openRows}
+							heldBackShortAlt={ov.heldBackShortAlt}
+							heldBackDiffAlt={ov.heldBackDiffAlt}
+						/>
 					</tbody>
 				</table>
 			</section>
@@ -421,95 +414,11 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 										</tr>
 									</thead>
 									<tbody>
-										{renderableRows(group.rows).map((row) => (
-											<tr data-overview-year={row.year} data-held-back={row.hasHeldBack ? "true" : undefined}>
-												<th scope="row">
-													<a class="year-link" href={row.href}>
-														{row.year}
-													</a>
-												</th>
-												<td class="num">
-													{row.actualShort && row.actualExact ? (
-														<span title={row.actualExact}>
-															<span aria-hidden="true">{row.actualShort}</span>
-															<span class="sr-only">{row.actualExact}</span>
-														</span>
-													) : (
-															<span class="dash" aria-hidden="true">
-																–
-															</span>
-															<span class="sr-only">{t.lensView.notReported}</span>
-													)}
-													{row.actualHeldBack && (
-														<span class="held-back-mark" data-held-back-mark>
-															{" "}
-															<span aria-hidden="true">⚠</span>
-															<span class="sr-only"> {ov.heldBackShortAlt}</span>
-														</span>
-													)}
-												</td>
-												<td class="num">
-													{row.plannedShort && row.plannedExact ? (
-														<span title={row.plannedExact}>
-															<span aria-hidden="true">{row.plannedShort}</span>
-															<span class="sr-only">{row.plannedExact}</span>
-														</span>
-													) : (
-															<span class="dash" aria-hidden="true">
-																–
-															</span>
-															<span class="sr-only">{t.lensView.notReported}</span>
-													)}
-													{row.plannedHeldBack && (
-														<span class="held-back-mark" data-held-back-mark>
-															{" "}
-															<span aria-hidden="true">⚠</span>
-															<span class="sr-only"> {ov.heldBackShortAlt}</span>
-														</span>
-													)}
-												</td>
-												<td class="num" data-overview-diff>
-													{row.diffShort && row.diffExact ? (
-														<>
-															<span title={row.diffExact}>
-																<span aria-hidden="true">{row.diffShort}</span>
-																<span class="sr-only">{row.diffExact}</span>
-															</span>
-															{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
-															{row.diffHeldBack && (
-																<span class="held-back-mark" data-held-back-mark>
-																	{" "}
-																	<span aria-hidden="true">⚠</span>
-																	<span class="sr-only"> {ov.heldBackDiffAlt}</span>
-																</span>
-															)}
-														</>
-													) : (
-															<span class="dash" aria-hidden="true">
-																–
-															</span>
-															<span class="sr-only">{t.lensView.notReported}</span>
-													)}
-												</td>
-												<td class="sources-cell">
-													{row.sources.map((src, sIdx) => (
-														<>
-															{sIdx > 0 && " · "}
-															<span class="source-item">
-																{src.label}
-																{src.heldBackDetail && (
-																	<span class="held-back-detail" data-held-back-mark>
-																		{" "}
-																		<span aria-hidden="true">⚠</span>
-																		<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-																	</span>
-																)}
-															</span>
-														</>
-													))}
-												</td>
-											</tr>
-										))}
+										<OverviewYearRows
+											rows={group.rows}
+											heldBackShortAlt={ov.heldBackShortAlt}
+											heldBackDiffAlt={ov.heldBackDiffAlt}
+										/>
 									</tbody>
 								</table>
 							</div>
@@ -646,7 +555,8 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 	font-weight: 500;
 }
 
-.card-caveat {
+.card-caveat,
+.card-held-back {
 	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);
@@ -727,8 +637,8 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
-.years-table th,
-.years-table td {
+.years-table :global(th),
+.years-table :global(td) {
 	padding: 0.6rem 0.9rem;
 	border-top: 1px solid var(--arbo-hairline);
 	text-align: left;
@@ -744,12 +654,12 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 	white-space: nowrap;
 }
 
-.years-table .num {
+.years-table :global(.num) {
 	text-align: right;
 	white-space: nowrap;
 }
 
-.year-link {
+.years-table :global(.year-link) {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
@@ -759,22 +669,24 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 	text-underline-offset: 0.2em;
 }
 
-.year-link:hover {
+.years-table :global(.year-link:hover) {
 	color: var(--blue-hover);
 }
 
-.dash,
-.diff-pct {
+.years-table :global(.dash),
+.years-table :global(.diff-pct) {
 	color: var(--muted);
 }
 
 .held-back-mark,
-.held-back-detail {
+.held-back-detail,
+.years-table :global(.held-back-mark),
+.years-table :global(.held-back-detail) {
 	color: var(--arbo-warning-text);
 	font-weight: 600;
 }
 
-.sources-cell {
+.years-table :global(.sources-cell) {
 	/* Wide enough that a row stays two or three lines high on a phone; the
 	   table then scrolls sideways inside its frame, with the year kept in
 	   sight. */
@@ -783,14 +695,14 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 	color: var(--muted);
 }
 
-.years-table tbody th,
+.years-table :global(tbody th),
 .years-table thead th:first-child {
 	position: sticky;
 	left: 0;
 	z-index: 1;
 }
 
-.years-table tbody th {
+.years-table :global(tbody th) {
 	background: var(--surface);
 }
 

@@ -533,8 +533,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					const resolveIndependentTaskAncestor = (trail, targetTaskIndex) => {
 						for (let i = trail.length - 2; i >= 1; i--) {
 							const anc = trail[i];
-							if (targetTaskIndex.byId.has(anc.id) && (targetTaskIndex.childrenByParent.get(anc.id)?.length ?? 0) > 0) {
-								return lensRoute(entry.locale, targetYear, "task", anc.id, targetView);
+							const match = targetTaskIndex.byId.get(anc.id);
+							if (!match || match.kind === "root") continue;
+							if ((targetTaskIndex.childrenByParent.get(match.id)?.length ?? 0) > 0) {
+								return lensRoute(entry.locale, targetYear, "task", match.id, targetView);
+							}
+							if (match.kind === "unit" && match.unit) {
+								return unitRoute(entry.locale, targetYear, match.unit.slug, targetView);
 							}
 						}
 						return yearRoute(entry.locale, targetYear, targetView);
@@ -771,16 +776,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.match(rowMatch[1], /\bdata-bar-row\b/, `${label}: each list item must render a BarRow`);
 			}
 
+			const reportedChildren = page.children.filter((c) => {
+				const fig = getColumnFigure(c.figures, page.column);
+				return fig !== undefined && fig.expenses !== null;
+			});
 			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
-			const expectedSegments = page.children.length > 7 ? 8 : page.children.length;
+			const expectedSegments = reportedChildren.length > 7 ? 8 : reportedChildren.length;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
-			if (page.children.length > 7) {
+			if (reportedChildren.length > 7) {
 				assert.equal(ringSegments[7], "other", `${label}: 8th segment must be "other"`);
 				const otherWord = page.locale === "de" ? "Übrige" : "Other";
 				assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
-				// Every row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
-				const otherRows = barRows.slice(7);
-				assert.ok(otherRows.length === page.children.length - 7);
+				// Every reported row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
+				const otherRows = barRows.slice(7, reportedChildren.length);
+				assert.ok(otherRows.length === reportedChildren.length - 7);
 				for (const rowMatch of otherRows) {
 					assert.ok(
 						rowMatch[0].includes(otherWord),
@@ -798,40 +807,28 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Rows add up to node's column expenses; shares add up to 100% within rounding.
-			// Children whose expenses are null in this column render notReported and "–".
+			// Children whose expenses are null in this column render .bar-amount-missing (notReported) with no bar or share.
 			const notReportedText = page.locale === "de" ? de.lensView.notReported : en.lensView.notReported;
 			const expectedUnreported = page.children.filter((c) => {
 				const fig = getColumnFigure(c.figures, page.column);
 				return fig === undefined || fig.expenses === null;
 			}).length;
+			const expectedReported = page.children.length - expectedUnreported;
+			const missingMatches = [...html.matchAll(/<span class="bar-amount bar-amount-missing[^"]*">([^<]+)<\/span>/gi)];
+			assert.equal(missingMatches.length, expectedUnreported, `${label}: unreported row count must match null figures`);
+			for (const m of missingMatches) {
+				assert.equal(m[1].trim(), notReportedText, `${label}: unreported row must say "${notReportedText}"`);
+			}
 			const rowExactMatches = [
-				...html.matchAll(/<span class="bar-amount[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
+				...html.matchAll(/<span class="bar-amount(?!\s+bar-amount-missing)[^"]*"[^>]*title="([^"]+)"[^>]*>/gi),
 			];
-			assert.equal(rowExactMatches.length, page.children.length, `${label}: exact sr-only amount per row`);
-			let unreportedRows = 0;
-			const rowSum = rowExactMatches.reduce((sum, m) => {
-				const text = m[1].trim();
-				if (text === notReportedText) {
-					unreportedRows += 1;
-					return sum;
-				}
-				return sum + parseExactEuro(text, page.locale);
-			}, 0);
-			assert.equal(unreportedRows, expectedUnreported, `${label}: unreported row count must match null figures`);
+			assert.equal(rowExactMatches.length, expectedReported, `${label}: exact amount per reported row`);
+			const rowSum = rowExactMatches.reduce((sum, m) => sum + parseExactEuro(m[1].trim(), page.locale), 0);
 			assert.equal(rowSum, getColumnExpenses(page.node, page.column), `${label}: row amounts must sum to node figure`);
 
 			const shareMatches = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)];
-			assert.equal(shareMatches.length, page.children.length, `${label}: share per row`);
-			let unreportedShares = 0;
-			const shareSum = shareMatches.reduce((sum, m) => {
-				const text = m[1].trim();
-				if (text === "–") {
-					unreportedShares += 1;
-					return sum;
-				}
-				return sum + parseSharePercent(text);
-			}, 0);
-			assert.equal(unreportedShares, expectedUnreported, `${label}: unreported share dashes must match null figures`);
+			assert.equal(shareMatches.length, expectedReported, `${label}: share per reported row`);
+			const shareSum = shareMatches.reduce((sum, m) => sum + parseSharePercent(m[1].trim()), 0);
 			assert.ok(
 				Math.abs(shareSum - 100) <= 0.5,
 				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,

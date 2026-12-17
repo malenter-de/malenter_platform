@@ -221,6 +221,7 @@ export const en: Copy = {
 			"Individual budget units cannot yet be compared with the plan or the previous year because the budget plans name them differently.",
 		unavailableNoData:
 			"This release holds neither a plan for the same year nor figures for the previous year to compare the parts of this level.",
+		unavailableNotMatched: "The parts of this level do not match by id in the comparison plan and cannot be compared.",
 		departmentUnlinkedNote:
 			"Under “By department”, years are not yet linked across budget plans because plans name departments and budgets differently. For the view across years, switch to the same year by task:",
 		unitUnlinkedNote:
@@ -320,6 +321,8 @@ export const en: Copy = {
 		heldBackDetailOne: "Budget plan {planYear}: 1 table held back",
 		heldBackDetailMany: "Budget plan {planYear}: {count} tables held back",
 		heldBackDiffAlt: "Difference rests on incomplete data; no percentage shown",
+		planYearNoResultYet: "plan year, no result yet",
+		planYearNoDiffYet: "plan year, no difference yet",
 		sourcePlanActual: "Budget plan {planYear} (no audited annual account)",
 		sourcePlanPlanned: "Budget plan {planYear}",
 		csvColYear: "Year",

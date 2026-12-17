@@ -44,16 +44,22 @@ const { entries } = Astro.props;
 							<span class="sr-only"> {entry.amountHeldBackAlt}</span>
 						</span>
 					)}
-					{entry.diffText && entry.diffExact && (
+					{entry.diffText && (
 						<>
 							<span class="cmp-sep" aria-hidden="true">
 								{" "}
 								·{" "}
 							</span>
-							<span class="cmp-diff" data-compare-diff title={entry.diffExact}>
-								<span aria-hidden="true">{entry.diffText}</span>
-								<span class="sr-only">{entry.diffExact}</span>
-							</span>
+							{entry.diffExact ? (
+								<span class="cmp-diff" data-compare-diff title={entry.diffExact}>
+									<span aria-hidden="true">{entry.diffText}</span>
+									<span class="sr-only">{entry.diffExact}</span>
+								</span>
+							) : (
+								<span class="cmp-diff-same" data-compare-diff>
+									{entry.diffText}
+								</span>
+							)}
 							{entry.diffPct && <span class="cmp-pct"> ({entry.diffPct})</span>}
 							{entry.diffHeldBack && (
 								<span class="held-back-mark" data-held-back-mark>
@@ -112,7 +118,8 @@ const { entries } = Astro.props;
 	color: var(--muted);
 }
 
-.cmp-diff {
+.cmp-diff,
+.cmp-diff-same {
 	font-weight: 560;
 }
 
