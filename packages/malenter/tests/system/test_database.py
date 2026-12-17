@@ -802,4 +802,4 @@ def test_cli_upgrade_and_current(cli_database_env: dict[str, str]) -> None:
         check=False,
     )
     assert current.returncode == 0, current.stderr
-    assert "0001" in current.stdout
+    assert "(head)" in current.stdout
