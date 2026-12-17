@@ -221,13 +221,12 @@ def check(table: Table) -> Verdict:
     for rule in active_rules:
         if rule.optional and rule.total not in table.rows:
             continue
-        if rule.total not in table.rows:
-            missing.append(f"rows {[rule.total]} for row {rule.total}")
-            continue
-        if allow_omitted_components:
-            absent = [n for n in rule.terms if n in total_numbers and n not in table.rows]
-        else:
-            absent = [n for n in rule.terms if n not in table.rows]
+        needed = (
+            (rule.total, *(n for n in rule.terms if n in total_numbers))
+            if allow_omitted_components
+            else (rule.total, *rule.terms)
+        )
+        absent = [n for n in needed if n not in table.rows]
         if absent:
             missing.append(f"rows {absent} for row {rule.total}")
             continue
