@@ -238,3 +238,35 @@ test("Requirement 6 (manifest): Data page reads manifest.json when present and l
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Review 1 L4: build without manifest.json beside HAUSHALT_API_DIR invents no release file names", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-req6-no-manifest-"));
+	const apiDir = path.join(tmpBase, "bare", "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		// Deliberately place NO manifest.json beside apiDir.
+		runAstroBuild(apiDir, distDir);
+
+		for (const rel of ["daten/index.html", "en/data/index.html"]) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const links = [...html.matchAll(/<a\b[^>]*data-dataset-file-link[^>]*>/gi)];
+			assert.equal(links.length, 0, `${rel}: without manifest.json, Data page must invent no dataset file links`);
+			const jsonLdMatch = html.match(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
+			assert.ok(jsonLdMatch, `${rel}: missing JSON-LD`);
+			const dataset = JSON.parse(jsonLdMatch[1]);
+			assert.deepEqual(dataset.distribution, [], `${rel}: without manifest.json, JSON-LD distribution must be empty`);
+		}
+
+		const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
+		const fileUrls = [...llmsTxt.matchAll(/https:\/\/[^\s)>]+\/daten\/2026-01-15\.1\/(?!api\/)[^\s)>]+/g)].map(
+			(m) => m[0],
+		);
+		assert.deepEqual(fileUrls, [], `llms.txt must invent no release file URLs without manifest.json (got ${fileUrls})`);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
