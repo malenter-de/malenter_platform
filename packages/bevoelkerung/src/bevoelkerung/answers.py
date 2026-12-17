@@ -26,10 +26,12 @@ from typing import Any
 import psycopg
 
 from bevoelkerung.release import DATASET_ID, SourceInfo
+from malenter.export import file_digest_and_size
 from malenter.freeze import (
     ProblemError,
     ReleaseRow,
     area_dict,
+    format_iso_utc,
     load_published_release_row,
     release_dict,
 )
@@ -63,17 +65,70 @@ class PublishedPopulationRelease:
     rows: tuple[PopulationRow, ...]
 
 
+def _verify_manifest_file_hashes(
+    manifest_dir: Path,
+    raw_files: Any,
+    manifest_path: Path,
+) -> dict[str, Path]:
+    """Verify byte sizes and SHA-256 hashes of release files beside ``manifest.json``."""
+    verified: dict[str, Path] = {}
+    if not isinstance(raw_files, list) or not raw_files:
+        msg = f"{manifest_path}: field 'files' must be a non-empty list"
+        raise ValueError(msg)
+    for entry in raw_files:
+        if not isinstance(entry, dict):
+            msg = f"{manifest_path}: each entry in 'files' must be an object"
+            raise ValueError(msg)
+        rel_name = entry.get("path")
+        expected_bytes = entry.get("bytes")
+        expected_sha = entry.get("sha256")
+        if not isinstance(rel_name, str) or not rel_name:
+            msg = f"{manifest_path}: file entry is missing a non-empty 'path'"
+            raise ValueError(msg)
+        rel_path = Path(rel_name)
+        if rel_path.is_absolute() or ".." in rel_path.parts:
+            msg = f"{manifest_path}: file path {rel_name!r} escapes the release directory"
+            raise ValueError(msg)
+        if (
+            isinstance(expected_bytes, bool)
+            or not isinstance(expected_bytes, int)
+            or not isinstance(expected_sha, str)
+            or len(expected_sha) != 64
+        ):
+            msg = f"{manifest_path}: file entry {rel_name!r} has invalid 'bytes' or 'sha256'"
+            raise ValueError(msg)
+        file_path = manifest_dir / rel_path
+        if not file_path.is_file():
+            msg = f"{manifest_path}: listed release file {rel_name!r} is missing"
+            raise ValueError(msg)
+        actual_bytes, actual_sha = file_digest_and_size(file_path)
+        if actual_bytes != expected_bytes or actual_sha != expected_sha:
+            msg = (
+                f"{manifest_path}: file {rel_name!r} does not match manifest checksum "
+                f"(expected {expected_bytes} bytes / {expected_sha}, "
+                f"got {actual_bytes} bytes / {actual_sha})"
+            )
+            raise ValueError(msg)
+        verified[rel_name] = file_path
+    return verified
+
+
 def load_source_from_manifest(
     manifest_path: Path,
     *,
-    expected_release: str,
+    expected_release: ReleaseRow,
     dataset_id: str = DATASET_ID,
 ) -> SourceInfo | None:
-    """Read ``source`` metadata from a sibling ``manifest.json`` matching ``expected_release``.
+    """Read and verify ``source`` metadata from a release's ``manifest.json``.
 
-    Returns ``None`` when ``manifest_path`` does not exist or belongs to another
-    dataset or release label. Raises :class:`ValueError` if a matching manifest
-    is malformed.
+    Binds the manifest against ``expected_release`` (dataset, label, UTC
+    ``released_at``, licence and area), checks the recorded checksums of sibling
+    release files, and verifies that ``LICENSE.txt`` names the same source
+    attribution so an edited manifest or mismatched release is rejected.
+
+    Returns ``None`` only when ``manifest_path`` does not exist. Raises
+    :class:`ValueError` if ``manifest_path`` exists but disagrees with
+    ``expected_release`` or its release files.
     """
     if not manifest_path.is_file():
         return None
@@ -83,13 +138,88 @@ def load_source_from_manifest(
         msg = f"{manifest_path}: failed to read release manifest: {exc}"
         raise ValueError(msg) from exc
     if not isinstance(raw, dict):
-        return None
-    if raw.get("dataset") != dataset_id or raw.get("release") != expected_release:
-        return None
+        msg = f"{manifest_path}: expected a JSON object at top level"
+        raise ValueError(msg)
+
+    if raw.get("dataset") != dataset_id or raw.get("dataset") != expected_release.dataset_id:
+        msg = (
+            f"{manifest_path}: manifest dataset {raw.get('dataset')!r} "
+            f"does not match release dataset {expected_release.dataset_id!r}"
+        )
+        raise ValueError(msg)
+    if raw.get("release") != expected_release.label:
+        msg = (
+            f"{manifest_path}: manifest release {raw.get('release')!r} "
+            f"does not match requested release {expected_release.label!r}"
+        )
+        raise ValueError(msg)
+
+    raw_released_at = raw.get("released_at")
+    if not isinstance(raw_released_at, str):
+        msg = f"{manifest_path}: manifest 'released_at' is missing or not a string"
+        raise ValueError(msg)
+    try:
+        manifest_ts = format_iso_utc(raw_released_at)
+    except ValueError as exc:
+        msg = f"{manifest_path}: invalid 'released_at' timestamp {raw_released_at!r}"
+        raise ValueError(msg) from exc
+    expected_ts = format_iso_utc(expected_release.released_at)
+    if manifest_ts != expected_ts:
+        msg = (
+            f"{manifest_path}: manifest released_at {manifest_ts!r} "
+            f"does not match published.release {expected_ts!r}"
+        )
+        raise ValueError(msg)
+
+    if raw.get("licence") != expected_release.licence:
+        msg = (
+            f"{manifest_path}: manifest licence {raw.get('licence')!r} "
+            f"does not match published.release {expected_release.licence!r}"
+        )
+        raise ValueError(msg)
+
+    expected_area = {"ars": expected_release.ars, "name": expected_release.area_name}
+    if raw.get("area") != expected_area:
+        msg = (
+            f"{manifest_path}: manifest area {raw.get('area')!r} "
+            f"does not match published.release {expected_area!r}"
+        )
+        raise ValueError(msg)
+
     source_raw = raw.get("source")
     if not isinstance(source_raw, dict):
-        return None
-    return SourceInfo.from_dict(source_raw)
+        msg = f"{manifest_path}: manifest is missing a 'source' object"
+        raise ValueError(msg)
+    source = SourceInfo.from_dict(source_raw)
+    if source.licence != expected_release.licence:
+        msg = (
+            f"{manifest_path}: manifest source.licence {source.licence!r} "
+            f"does not match published.release {expected_release.licence!r}"
+        )
+        raise ValueError(msg)
+
+    verified_files = _verify_manifest_file_hashes(
+        manifest_path.parent, raw.get("files"), manifest_path
+    )
+    license_path = verified_files.get("LICENSE.txt")
+    if license_path is None:
+        msg = f"{manifest_path}: manifest 'files' must list LICENSE.txt"
+        raise ValueError(msg)
+    license_text = license_path.read_text(encoding="utf-8")
+    for field_name, expected_value in (
+        ("publisher", source.publisher),
+        ("title", source.title),
+        ("address", source.address),
+        ("licence", source.licence),
+    ):
+        if expected_value not in license_text:
+            msg = (
+                f"{manifest_path}: source.{field_name} ({expected_value!r}) "
+                "does not match LICENSE.txt in the release directory"
+            )
+            raise ValueError(msg)
+
+    return source
 
 
 def _load_population_rows(
@@ -165,7 +295,7 @@ def load_release(
                 "published.release and published.bevoelkerung_population do not store "
                 "source title, publisher or address, and malenter_api cannot read core.source. "
                 "Pass source metadata explicitly, freeze into <release_dir>/api beside "
-                "manifest.json, or pass --instance and --source."
+                "manifest.json, or pass --manifest <release_dir>/manifest.json."
             )
             raise MissingSourceMetadataError(msg)
         rows = _load_population_rows(cur, release_obj.release_id)

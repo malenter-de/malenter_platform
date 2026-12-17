@@ -210,6 +210,25 @@ def test_freeze_release_reads_source_from_sibling_manifest_when_freezing_release
     with pytest.raises(MissingSourceMetadataError, match=r"published"):
         freeze_release(conn, tmp_path / "standalone_api", release="latest", spec_path=OPENAPI_SPEC)
 
+    # Freezing to a standalone directory with --manifest binds to the release manifest.
+    written_explicit = freeze_release(
+        conn,
+        tmp_path / "standalone_with_manifest",
+        release="latest",
+        spec_path=OPENAPI_SPEC,
+        manifest_path=release_dir / "manifest.json",
+    )
+    assert len(written_explicit) == 2
+
+    with pytest.raises(FileNotFoundError, match=r"missing_manifest\.json"):
+        freeze_release(
+            conn,
+            tmp_path / "standalone_missing_manifest",
+            release="latest",
+            spec_path=OPENAPI_SPEC,
+            manifest_path=tmp_path / "missing_manifest.json",
+        )
+
 
 def test_freeze_cli_errors_cleanly_without_database_url_or_missing_spec(
     tmp_path: Path,

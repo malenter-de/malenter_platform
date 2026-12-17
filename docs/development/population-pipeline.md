@@ -156,9 +156,11 @@ This runs `uv run --locked python -m bevoelkerung freeze ...`:
   `published.release` and `published.bevoelkerung_population` do not store
   source title, publisher or landing-page address and `malenter_api` cannot
   read `core.source`. When `--out` is `<release_dir>/api`, `freeze` reads
-  `source` from the sibling `<release_dir>/manifest.json` written in Step 3.
-  When freezing to another directory without a sibling manifest, pass
-  `--instance instances/<name> --source population`.
+  `source` from the sibling `<release_dir>/manifest.json` written in Step 3
+  and verifies the manifest against `published.release` and the release's
+  hashed `LICENSE.txt` and `population.csv`. When freezing to another
+  directory without a sibling manifest, pass
+  `--manifest <release_dir>/manifest.json`.
 - **Prints / exits:** validates every frozen answer (`listPopulationAreas` at
   `v1/population.json` and `getPopulation` at `v1/population/<ars>.json`)
   against the OpenAPI contract before writing, prunes stale `*.json` files

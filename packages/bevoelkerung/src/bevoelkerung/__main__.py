@@ -7,7 +7,7 @@ Usage::
     python -m bevoelkerung release --instance <dir> --out <dir> \\
         --released-by <name> [--note <text>]
     python -m bevoelkerung freeze --release <label|latest> --out <dir> \\
-        [--spec <path>] [--instance <dir> --source <id>]
+        [--spec <path>] [--manifest <path>]
 
 Reads the database connection URL from :mod:`malenter.config`
 (``MALENTER_DATABASE_URL``) and nowhere else. Exits ``0`` on success and ``1``
@@ -40,9 +40,7 @@ from bevoelkerung.load import (
 )
 from bevoelkerung.reader import WorkbookError
 from bevoelkerung.release import (
-    DATASET_ID,
     PopulationReleaseResult,
-    SourceInfo,
     format_release_summary,
     release,
 )
@@ -143,15 +141,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
     )
     freeze_parser.add_argument(
-        "--instance",
+        "--manifest",
         type=Path,
         default=None,
-        help="Optional instance directory when freezing outside a release folder.",
-    )
-    freeze_parser.add_argument(
-        "--source",
-        default=None,
-        help="Optional source id under <instance>/sources/ (paired with --instance).",
+        help="Optional path to the release's manifest.json when freezing outside <release_dir>/api.",
     )
     return parser
 
@@ -203,27 +196,9 @@ def _run_freeze(args: argparse.Namespace) -> list[Path]:
     # Validate the OpenAPI contract before opening a database connection.
     load_contract_validator(spec_path)
 
-    source_info: SourceInfo | None = None
-    if (args.instance is None) != (args.source is None):
-        msg = "--instance and --source must be provided together"
-        raise ValueError(msg)
-    if args.instance is not None and args.source is not None:
-        instance = load_instance(args.instance)
-        src = load_source(args.instance, args.source)
-        dataset_licence = next(
-            (ds.licence for ds in instance.datasets if ds.id == DATASET_ID),
-            None,
-        )
-        licence = src.licence or dataset_licence
-        if not licence:
-            msg = f"{src.toml_path}: no licence declared on source or [datasets.{DATASET_ID}]"
-            raise InstanceConfigError(msg)
-        source_info = SourceInfo(
-            title=src.title,
-            publisher=src.publisher,
-            address=src.address,
-            licence=licence,
-        )
+    if args.manifest is not None and not args.manifest.is_file():
+        msg = f"Release manifest not found: {args.manifest}"
+        raise FileNotFoundError(msg)
 
     url = config.database_url()
     conninfo = db.psycopg_url(url)
@@ -233,7 +208,7 @@ def _run_freeze(args: argparse.Namespace) -> list[Path]:
             args.out,
             release=args.release,
             spec_path=spec_path,
-            source_info=source_info,
+            manifest_path=args.manifest,
         )
 
 
