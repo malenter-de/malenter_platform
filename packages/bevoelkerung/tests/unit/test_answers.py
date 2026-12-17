@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 
 from bevoelkerung.answers import (
@@ -150,21 +151,24 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
     cet = timezone(timedelta(hours=2))
     rel_ts = datetime(2026, 12, 17, 16, 30, tzinfo=cet)
 
-    class _FakeCur:
+    class _FakeApiRoleCur:
+        """Fake cursor that enforces ``malenter_api`` privileges (SELECT on ``published.*`` only)."""
+
         def __init__(self) -> None:
-            self.queries: list[str] = []
             self._one: Any = None
             self._all: list[Any] = []
 
-        def __enter__(self) -> _FakeCur:
+        def __enter__(self) -> _FakeApiRoleCur:
             return self
 
         def __exit__(self, *_exc: object) -> None:
             return None
 
-        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+        def execute(self, query: str, _params: Any = None) -> _FakeApiRoleCur:
             q = " ".join(query.split())
-            self.queries.append(q)
+            if not q.upper().startswith("SELECT "):
+                msg = f"permission denied for non-SELECT statement under malenter_api: {q}"
+                raise psycopg.errors.InsufficientPrivilege(msg)
             if "FROM published.release" in q:
                 self._one = (
                     1,
@@ -190,6 +194,9 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
                         f"{'c' * 64}  ",
                     )
                 ]
+            else:
+                msg = f"permission denied for relation outside published schema: {q}"
+                raise psycopg.errors.InsufficientPrivilege(msg)
             return self
 
         def fetchone(self) -> Any:
@@ -200,21 +207,17 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
 
     class _FakeConn:
         def __init__(self) -> None:
-            self.cur = _FakeCur()
+            self.cur = _FakeApiRoleCur()
 
-        def cursor(self) -> _FakeCur:
+        def cursor(self) -> _FakeApiRoleCur:
             return self.cur
 
     conn: Any = _FakeConn()
     with pytest.raises(MissingSourceMetadataError, match=r"published"):
         load_release(conn, release="latest")
-    # Must never touch any schema outside published.
-    assert all("core." not in q and "bevoelkerung." not in q for q in conn.cur.queries)
 
     conn2: Any = _FakeConn()
     loaded = load_release(conn2, release="latest", source=SAMPLE_SOURCE)
-    assert all("published." in q for q in conn2.cur.queries)
-    assert all("core." not in q and "bevoelkerung." not in q for q in conn2.cur.queries)
     assert loaded.release.ars == "990550028028"
     assert loaded.rows[0].ars == "990550028028"
     assert loaded.rows[0].sha256 == "c" * 64

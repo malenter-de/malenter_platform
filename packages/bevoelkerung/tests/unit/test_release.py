@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import re
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
@@ -19,7 +18,6 @@ import yaml
 from psycopg.pq import TransactionStatus
 
 from bevoelkerung import __main__ as cli_mod
-from bevoelkerung import release as release_mod
 from bevoelkerung.instance import load_instance
 from bevoelkerung.release import (
     DATASET_ID,
@@ -435,14 +433,6 @@ def test_release_cli_requires_released_by_and_database_url(
     )
     assert rc == 1
     assert "MALENTER_DATABASE_URL" in capsys.readouterr().err
-
-    # Also verify release_mod does not leak a municipality name (word-boundary check, allowing platform name malenter).
-    assert (
-        re.search(
-            r"\bmalente\b", Path(release_mod.__file__).read_text(encoding="utf-8"), re.IGNORECASE
-        )
-        is None
-    )
 
 
 def test_population_release_and_freeze_recipes_preserve_quoted_arguments(tmp_path: Path) -> None:

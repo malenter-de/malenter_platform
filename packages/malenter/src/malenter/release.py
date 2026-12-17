@@ -1,6 +1,6 @@
 """Shared database release primitives, licence rendering, manifest and staging helpers.
 
-Used by dataset packages (such as ``haushalt`` and ``bevoelkerung``) so release
+Used by dataset application packages so release
 labelling, ``core.release`` / ``published.release`` rows, ``LICENSE.txt``,
 ``manifest.json`` and atomic release folder staging are implemented once.
 """
@@ -86,7 +86,7 @@ def render_license_text(
     """Render ``LICENSE.txt`` with standard header, licence metadata and two-part attribution.
 
     Args:
-        dataset_id: Dataset identifier (for example ``"haushalt"``).
+        dataset_id: Dataset identifier (for example ``"example"``).
         label: Release label (for example ``"2026-12-17.1"``).
         licence: SPDX licence identifier.
         source_credit: Body of attribution item ``1.`` (multi-line text indented by 3 spaces).
@@ -143,7 +143,7 @@ def fetch_dataset_licence(
     dataset_id: str,
     instance_root: Path,
     *,
-    register_command: str = "python -m haushalt.register",
+    register_command: str,
 ) -> str:
     """Read ``core.dataset.licence`` for ``dataset_id``, failing clearly if unregistered."""
     row = cur.execute(

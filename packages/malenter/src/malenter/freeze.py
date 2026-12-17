@@ -1,6 +1,6 @@
 """Shared read-API primitives, OpenAPI 3.1 contract validation and frozen JSON export.
 
-Used by dataset packages (such as ``haushalt`` and ``bevoelkerung``) so
+Used by dataset application packages so
 ``published.release`` loading, RFC 9457 :class:`ProblemError` errors, OpenAPI
 validation and deterministic JSON writing live in one place.
 """
