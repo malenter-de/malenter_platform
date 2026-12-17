@@ -2,6 +2,7 @@
 // Shared view for a single budget unit in both the default (`best`) and
 // explicit `/plan/` views: /{year}/einheit/{slug}/, /{year}/plan/einheit/{slug}/
 // and their English counterparts under /en/.
+import BasisControl from "../components/BasisControl.astro";
 import BudgetTable from "../components/BudgetTable.svelte";
 import Explain from "../components/Explain.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -40,7 +41,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
-import { buildUnitPlanHeader } from "../lib/plan-header.ts";
+import { buildUnitContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
@@ -72,7 +73,14 @@ const [plan, detail] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getUnit(selected.area.ars, sourcePlanYear, slug),
 ]);
-const planHeader = await buildUnitPlanHeader(selected.area.ars, budget, ctx, slug, locale);
+const { planHeader, basisControl } = await buildUnitContext(
+	selected.area.ars,
+	budget,
+	ctx,
+	slug,
+	detail.trails.task,
+	locale,
+);
 
 const [taskTree, deptTree] = await Promise.all([
 	plan.lenses.includes("task") ? getLens(selected.area.ars, sourcePlanYear, "task") : Promise.resolve(null),
@@ -281,6 +289,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					) : null,
 				)}
 			</h1>
+
+			<BasisControl {...basisControl} />
 
 			{hasColFigures ? (
 				<>

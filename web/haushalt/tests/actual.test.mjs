@@ -79,13 +79,16 @@ function extractHeadlineFigure(html, label) {
 
 function extractOwnFiguresText(html) {
 	const parts = [];
-	const badge = html.match(/<span\b[^>]*class="header-plan-status[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
-	if (badge) parts.push(badge[1]);
+	const basis = html.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i);
+	if (basis) parts.push(basis[1]);
 
 	const hero = html.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i);
 	if (hero) {
-		// Remove TermNotes inside hero so glossary definitions of other terms are excluded.
-		const cleanHero = hero[1].replace(/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi, "");
+		// Remove TermNotes and basis switch/note inside hero so glossary definitions and other-basis links are excluded.
+		const cleanHero = hero[1]
+			.replace(/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi, "")
+			.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
+			.replace(/<p\b[^>]*data-basis-note[^>]*>[\s\S]*?<\/p>/gi, "");
 		parts.push(cleanHero);
 	}
 
@@ -268,12 +271,10 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					);
 				}
 
-				// Requirement 4: header badge & own-figure wording grep.
-				const expectedBadge =
-					spec.locale === "de"
-						? `Jahr ${v.fiscalYear} · ${v.isActual ? "tatsächlich" : "geplant"}`
-						: `Year ${v.fiscalYear} · ${v.isActual ? "actual" : "planned"}`;
-				assert.ok(html.includes(expectedBadge), `${label}: header must read "${expectedBadge}"`);
+				// Requirement 4 & hh-web-context: header basis word (year pages only) & own-figure wording grep.
+				const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
+				assert.ok(headerMatch, `${label}: missing <header>`);
+				const headerHtml = headerMatch[1];
 
 				const ownText = extractOwnFiguresText(html);
 				if (v.isActual) {
@@ -290,53 +291,70 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					);
 				}
 
-				// Requirement 5: view switch present ONLY on years that have both views, inside header year bar.
-				const headerPlanMatch = html.match(/<div\b[^>]*data-header-plan[^>]*>([\s\S]*?)<\/div>\s*<\/header>/i);
-				assert.ok(headerPlanMatch, `${label}: missing data-header-plan in header`);
-				const headerPlanHtml = headerPlanMatch[1];
-				const switchMatches = [...headerPlanHtml.matchAll(/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>/gi)];
-				if (v.hasBoth) {
-					assert.equal(switchMatches.length, 1, `${label}: year with both views must show one view switch`);
-					const swHtml = switchMatches[0][1];
-					const links = [...swHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => ({
-						attrs: m[1],
-						href: m[1].match(/\bhref="([^"]+)"/i)?.[1],
-						ariaCurrent: m[1].match(/\baria-current="([^"]+)"/i)?.[1] ?? null,
-						text: stripTags(m[2]),
-					}));
-					assert.deepEqual(
-						links.map((l) => l.text),
-						spec.locale === "de" ? ["Tatsächlich", "Geplant"] : ["Actual", "Planned"],
-						`${label}: view switch labels`,
-					);
-					assert.equal(links[0].ariaCurrent, v.view === "default" ? "true" : null, `${label}: actual aria-current`);
-					assert.equal(links[1].ariaCurrent, v.view === "plan" ? "true" : null, `${label}: planned aria-current`);
-					for (const l of links) {
-						await access(routeToDistFile(distDir, l.href));
-					}
+				if (v.isRootAlias) {
+					// Pages outside /{year}/ carry no year nav in the header.
+					assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: / must hold no year nav`);
 				} else {
-					assert.equal(switchMatches.length, 0, `${label}: year without both views must show no view switch`);
-				}
-
-				// Requirement 6: year bar lists fiscal years newest first with non-colour markers & sr-only labels.
-				const yearNav = headerPlanHtml.match(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/i);
-				assert.ok(yearNav, `${label}: missing year bar`);
-				for (const fy of navigable) {
-					const statusWord =
-						spec.locale === "de"
-							? fy.status === "actual"
-								? "tatsächlich"
-								: "geplant"
-							: fy.status === "actual"
-								? "actual"
-								: "planned";
-					assert.match(
-						yearNav[1],
-						new RegExp(
-							`data-year-status="${fy.status}"[^>]*>[\\s\\S]*?class="year-mark is-${fy.status}[^"]*"[\\s\\S]*?${fy.fiscal_year}[\\s\\S]*?<span\\b[^>]*class="sr-only"[^>]*>\\s*\\(${statusWord}\\)\\s*<\\/span>`,
-						),
-						`${label}: year bar entry ${fy.fiscal_year} must have visual mark and sr-only status "${statusWord}"`,
+					const expectedBasisWord =
+						spec.locale === "de" ? (v.isActual ? "tatsächlich" : "geplant") : v.isActual ? "actual" : "planned";
+					const basisSpan = headerHtml.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i);
+					assert.ok(basisSpan, `${label}: year page header must hold basis text element`);
+					assert.equal(stripTags(basisSpan[1]), expectedBasisWord, `${label}: header basis word`);
+					assert.doesNotMatch(
+						headerHtml,
+						/data-basis-switch|data-view-switch/,
+						`${label}: no basis control may live inside <header>`,
 					);
+
+					// Year nav inside header: closed <details> lists fiscal years newest first with markers & sr-only labels.
+					const yearNav = headerHtml.match(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/i);
+					assert.ok(yearNav, `${label}: missing year nav`);
+					const detailsMatch = yearNav[1].match(/<details\b([^>]*)>([\s\S]*?)<\/details>/i);
+					assert.ok(detailsMatch, `${label}: year nav missing <details>`);
+					assert.doesNotMatch(detailsMatch[1], /\bopen\b/i, `${label}: year <details> must be closed`);
+					for (const fy of navigable) {
+						const statusWord =
+							spec.locale === "de"
+								? fy.status === "actual"
+									? "tatsächlich"
+									: "geplant"
+								: fy.status === "actual"
+									? "actual"
+									: "planned";
+						assert.match(
+							detailsMatch[2],
+							new RegExp(
+								`data-year-status="${fy.status}"[^>]*>[\\s\\S]*?class="year-mark is-${fy.status}[^"]*"[\\s\\S]*?${fy.fiscal_year}[\\s\\S]*?<span\\b[^>]*class="sr-only"[^>]*>\\s*\\(${statusWord}\\)\\s*<\\/span>`,
+							),
+							`${label}: year list entry ${fy.fiscal_year} must have visual mark and sr-only status "${statusWord}"`,
+						);
+					}
+
+					// On-page basis control directly after <h1>: two-link <nav> when place exists in both bases, else p[data-basis-note].
+					const afterH1 = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*(<(?:nav|p)\b[^>]*>[\s\S]*?<\/(?:nav|p)>)/i);
+					assert.ok(afterH1, `${label}: missing basis control directly after <h1>`);
+					const switchEl = afterH1[1].match(/^<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>$/i);
+					const noteEl = afterH1[1].match(/^<p\b[^>]*data-basis-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>$/i);
+					if (v.hasBoth && switchEl) {
+						const links = [...switchEl[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => ({
+							attrs: m[1],
+							href: m[1].match(/\bhref="([^"]+)"/i)?.[1],
+							ariaCurrent: m[1].match(/\baria-current="([^"]+)"/i)?.[1] ?? null,
+							text: stripTags(m[2]),
+						}));
+						assert.deepEqual(
+							links.map((l) => l.text),
+							spec.locale === "de" ? ["Tatsächlich", "Geplant"] : ["Actual", "Planned"],
+							`${label}: basis switch labels`,
+						);
+						assert.equal(links[0].ariaCurrent, v.view === "default" ? "true" : null, `${label}: actual aria-current`);
+						assert.equal(links[1].ariaCurrent, v.view === "plan" ? "true" : null, `${label}: planned aria-current`);
+						for (const l of links) {
+							await access(routeToDistFile(distDir, l.href));
+						}
+					} else {
+						assert.ok(noteEl, `${label}: year page without in-place switch must hold p[data-basis-note] after <h1>`);
+					}
 				}
 
 				// Requirement 8: source notice names source plan + column, and actual caveat on actual views only.
@@ -390,24 +408,30 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		// Confirm we walked every fiscal-year/view HTML page (all built HTML minus data/method/glossary x2 = 6).
 		assert.equal(checkedPages, allHtml.length - 6, "Must have walked every fiscal-year/view HTML page");
 
-		// Requirement 5: exact same-place vs fallback-to-start view-switch targets on 2024.
+		// Requirement 5 & hh-web-context req 7: in-place basis switch vs fallback note on 2024.
 		const switchHref = async (route, option) => {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const m = html.match(new RegExp(`<a\\b[^>]*href="([^"]+)"[^>]*data-view-option="${option}"`, "i"));
-			assert.ok(m, `${route}: missing view switch option "${option}"`);
+			const m = html.match(new RegExp(`<a\\b[^>]*href="([^"]+)"[^>]*data-basis-option="${option}"`, "i"));
+			assert.ok(m, `${route}: missing basis switch option "${option}"`);
+			return m[1];
+		};
+		const noteHref = async (route) => {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const m = html.match(/<p\b[^>]*data-basis-note="fallback"[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"/i);
+			assert.ok(m, `${route}: missing fallback basis note with link`);
 			return m[1];
 		};
 		assert.equal(await switchHref("/2024/aufgabe/area-1/", "planned"), "/2024/plan/aufgabe/area-1/");
 		assert.equal(await switchHref("/2024/plan/aufgabe/area-1/", "actual"), "/2024/aufgabe/area-1/");
-		assert.equal(await switchHref("/2024/aufgabe/unassigned/", "planned"), "/2024/plan/");
+		assert.equal(await noteHref("/2024/aufgabe/unassigned/"), "/2024/plan/");
 		assert.equal(
 			await switchHref("/2024/einheit/produktbudget-11101/", "planned"),
 			"/2024/plan/einheit/produktbudget-11101/",
 		);
-		assert.equal(await switchHref("/2024/einheit/produktbudget-11203/", "planned"), "/2024/plan/");
-		assert.equal(await switchHref("/2024/plan/einheit/produktbudget-21199/", "actual"), "/2024/");
-		assert.equal(await switchHref("/en/2024/task/unassigned/", "planned"), "/en/2024/plan/");
-		assert.equal(await switchHref("/en/2024/plan/unit/produktbudget-21199/", "actual"), "/en/2024/");
+		assert.equal(await noteHref("/2024/einheit/produktbudget-11203/"), "/2024/plan/aufgabe/unit-produktbudget-11201/");
+		assert.equal(await noteHref("/2024/plan/einheit/produktbudget-21199/"), "/2024/aufgabe/group-2-1/");
+		assert.equal(await noteHref("/en/2024/task/unassigned/"), "/en/2024/plan/");
+		assert.equal(await noteHref("/en/2024/plan/unit/produktbudget-21199/"), "/en/2024/task/group-2-1/");
 
 		// Requirement 7: start page of 2024 (actual with planned) compares income, expenses and result in one line each + link;
 		// start page of 2023 (actual with planned: null) and planned start pages say nothing.
@@ -481,13 +505,13 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		// Requirement 8: Method page explains the fiscal-year rule in both languages.
 		const deMethod = await readFile(routeToDistFile(distDir, routes.method.de), "utf8");
 		assert.ok(deMethod.includes("Ist-Ergebnis vor Plan"), "German method page must explain actual-before-plan rule");
-		assert.ok(deMethod.includes("geprüften Jahresabschluss"), "German method page must note no audited account");
+		assert.ok(deMethod.includes("kein geprüfter Jahresabschluss"), "German method page must note no audited account");
 		const enMethod = await readFile(routeToDistFile(distDir, routes.method.en), "utf8");
 		assert.ok(
 			enMethod.includes("actual result before plan"),
 			"English method page must explain actual-before-plan rule",
 		);
-		assert.ok(enMethod.includes("audited annual account"), "English method page must note no audited account");
+		assert.ok(enMethod.includes("no audited annual account"), "English method page must note no audited account");
 
 		// Requirement 11: Data page renders fiscal-years table with year, best figure, and source plan.
 		for (const [locale, route] of [
@@ -552,11 +576,14 @@ test("Requirement 3: / never picks a planning year even when only actual and pla
 		assert.equal(res.status, 0, `Build failed:\n${res.stdout}\n${res.stderr}`);
 
 		const deHome = await readFile(routeToDistFile(tmpOut, "/"), "utf8");
-		assert.ok(deHome.includes("Jahr 2024 · tatsächlich"), "/ must show 2024 actual, never 2027 planning");
+		assert.ok(
+			deHome.includes("Jahr 2024 · Ergebnisplan · tatsächlich"),
+			"/ must show 2024 actual, never 2027 planning",
+		);
 		assert.equal(extractHeadlineFigure(deHome, "de:/"), 18_400_000);
 
 		const enHome = await readFile(routeToDistFile(tmpOut, "/en/"), "utf8");
-		assert.ok(enHome.includes("Year 2024 · actual"), "/en/ must show 2024 actual, never 2027 planning");
+		assert.ok(enHome.includes("Year 2024 · Result plan · actual"), "/en/ must show 2024 actual, never 2027 planning");
 		assert.equal(extractHeadlineFigure(enHome, "en:/en/"), 18_400_000);
 
 		const built = (await collectFiles(tmpOut)).filter((f) => f.endsWith(".html"));

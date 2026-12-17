@@ -2,6 +2,7 @@
 // Shared view for every node that has children under either lens, in both the
 // default (`best`) and explicit `/plan/` views:
 // /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
+import BasisControl from "../components/BasisControl.astro";
 import Explain from "../components/Explain.svelte";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -40,7 +41,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
-import { buildLensPlanHeader } from "../lib/plan-header.ts";
+import { buildLensContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildLensTrail, buildTermNotes, collectRoleGlossaryIds, prepareLevelExplorer } from "../lib/view-helpers.ts";
 
@@ -77,7 +78,26 @@ const currentNode = nodeId ? index.byId.get(nodeId) : index.root;
 if (!currentNode) {
 	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${fiscalYear} (plan ${sourcePlanYear}).`);
 }
-const planHeader = await buildLensPlanHeader(selected.area.ars, budget, ctx, lens, currentNode, locale);
+const currentTaskTrail = (() => {
+	if (lens === "task") {
+		return getTrail(index, currentNode.id);
+	}
+	if (!otherIndex) return [];
+	if (currentNode.kind === "unit" && currentNode.unit) {
+		const taskNode = otherIndex.unitNodeBySlug.get(currentNode.unit.slug);
+		if (taskNode) return getTrail(otherIndex, taskNode.id);
+	}
+	return otherIndex.byId.has(currentNode.id) ? getTrail(otherIndex, currentNode.id) : [];
+})();
+const { planHeader, basisControl } = await buildLensContext(
+	selected.area.ars,
+	budget,
+	ctx,
+	lens,
+	currentNode,
+	currentTaskTrail,
+	locale,
+);
 
 const isRoot = currentNode.kind === "root";
 const trailNodes = getTrail(index, currentNode.id);
@@ -216,6 +236,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 							) : null,
 						)}
 			</h1>
+
+			<BasisControl {...basisControl} />
 
 			<LensSwitch
 				label={t.lensView.lensControlLabel}

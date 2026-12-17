@@ -1,136 +1,343 @@
-// Builds the header's fixed-year context, fiscal-year bar, and actual/planned
-// view switch (concept rule 6) for every page belonging to a fiscal year
-// (start, way down, unit). Reads frozen answers solely through src/lib/api/.
+// Builds the header's fiscal-year navigation (neighbours + closed <details>
+// list of all navigable years + desktop basis word) and the on-page basis
+// control (two-link switch or explanatory note right after <h1>) for every
+// page under /{year}/. Reads frozen answers solely through src/lib/api/.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, routes, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
-import { type Budget, type FiscalYear, getLens, getPlan, type LensId, type Node } from "./api/index.ts";
+import { lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
+import { type Budget, type FiscalYear, getLens, getPlan, type LensId, type Node, type NodeRef } from "./api/index.ts";
 import {
 	getNavigableYears,
 	indexLensTree,
-	resolveLensYearSwitchHref,
-	resolveUnitYearSwitchHref,
-	resolveViewSwitchLensHref,
-	resolveViewSwitchUnitHref,
+	type LensIndex,
+	type ResolvedPlaceTarget,
+	resolveLensTarget,
+	resolveUnitTarget,
+	selectTargetYearView,
 	type YearContext,
 } from "./budget.ts";
+import { fill } from "./text.ts";
 
-export interface PlanYearLink {
+/** Threshold above which the year list groups entries under one heading per decade. */
+export const DECADE_GROUP_THRESHOLD = 12;
+
+export interface YearNeighborLink {
+	year: number;
+	href: string;
+	isFallback: boolean;
+	/** Set on fallback links to carry the catalogue fallback phrase; omitted otherwise so link text is the year. */
+	ariaLabel?: string;
+}
+
+export interface YearMenuItem {
 	year: number;
 	status: "actual" | "plan";
-	shortStatus: string;
 	statusLabel: string;
 	href: string;
 	isCurrent: boolean;
+	isFallback: boolean;
+	/** Set on fallback links so assistive tech reads year, status and the fallback phrase. */
+	ariaLabel?: string;
 }
 
-export interface ViewSwitchItem {
+export interface YearMenuGroup {
+	decade: number;
+	heading: string;
+	items: YearMenuItem[];
+}
+
+export interface PlanHeaderData {
+	fiscalYear: number;
+	view: YearViewMode;
+	/** Word for the basis shown ("tatsächlich"/"geplant" or "actual"/"planned"), shown in header from 48 rem. */
+	basisLabel: string;
+	prevNeighbor: YearNeighborLink | null;
+	nextNeighbor: YearNeighborLink | null;
+	/** Flat list of navigable years newest first when <= 12 years; empty when grouped by decade. */
+	items: YearMenuItem[];
+	/** Decade groups newest first when > 12 navigable years; empty otherwise. */
+	decadeGroups: YearMenuGroup[];
+	/** True when at least one neighbour link falls back to a parent level or year root. */
+	hasNeighborFallback: boolean;
+	/** True when at least one year link in <details> falls back. */
+	hasMenuFallback: boolean;
+}
+
+export interface BasisSwitchItem {
 	kind: "actual" | "planned";
 	label: string;
 	href: string;
 	isCurrent: boolean;
 }
 
-export interface PlanHeaderData {
-	fiscalYear: number;
-	view: YearViewMode;
-	statusLabel: string;
-	items: PlanYearLink[];
-	viewSwitch?: readonly ViewSwitchItem[];
+export interface BasisNoteLink {
+	href: string;
+	label: string;
+	labelLang?: string;
+	suffix: string;
 }
 
-function yearBarLabels(
-	entry: FiscalYear,
-	locale: Locale,
-): {
-	status: "actual" | "plan";
-	shortStatus: string;
-	statusLabel: string;
-} {
+export type BasisControlData =
+	| {
+			kind: "switch";
+			ariaLabel: string;
+			prefix: string;
+			items: readonly [BasisSwitchItem, BasisSwitchItem];
+	  }
+	| {
+			kind: "note";
+			reason: "plan-only" | "actual-only" | "fallback";
+			textBefore: string;
+			link?: BasisNoteLink;
+			textAfter?: string;
+	  };
+
+export interface YearPageContext {
+	planHeader: PlanHeaderData;
+	basisControl: BasisControlData;
+}
+
+interface LoadedPlanIndices {
+	lenses: readonly LensId[];
+	task: LensIndex | null;
+	department: LensIndex | null;
+	unitSlugs: Set<string>;
+}
+
+/** Per-call cache of loaded plans and lens trees so multi-year builds avoid redundant reads. */
+class PlanCache {
+	private readonly ars: string;
+	private readonly cache = new Map<number, Promise<LoadedPlanIndices>>();
+
+	constructor(ars: string) {
+		this.ars = ars;
+	}
+
+	get(planYear: number): Promise<LoadedPlanIndices> {
+		let pending = this.cache.get(planYear);
+		if (!pending) {
+			pending = this.load(planYear);
+			this.cache.set(planYear, pending);
+		}
+		return pending;
+	}
+
+	private async load(planYear: number): Promise<LoadedPlanIndices> {
+		const plan = await getPlan(this.ars, planYear);
+		const [taskTree, deptTree] = await Promise.all([
+			plan.lenses.includes("task") ? getLens(this.ars, planYear, "task") : Promise.resolve(null),
+			plan.lenses.includes("department") ? getLens(this.ars, planYear, "department") : Promise.resolve(null),
+		]);
+		const task = taskTree ? indexLensTree(taskTree) : null;
+		const department = deptTree ? indexLensTree(deptTree) : null;
+		const unitSlugs = new Set<string>();
+		if (task) {
+			for (const slug of task.unitNodeBySlug.keys()) unitSlugs.add(slug);
+		}
+		if (department) {
+			for (const slug of department.unitNodeBySlug.keys()) unitSlugs.add(slug);
+		}
+		return { lenses: plan.lenses, task, department, unitSlugs };
+	}
+}
+
+function entryStatus(entry: FiscalYear, locale: Locale): { status: "actual" | "plan"; statusLabel: string } {
 	const t = copy[locale].ui;
 	const status = entry.status === "actual" ? "actual" : "plan";
 	return {
 		status,
-		shortStatus: status === "actual" ? t.yearBarShortActual : t.yearBarShortPlan,
 		statusLabel: status === "actual" ? t.yearStatusActual : t.yearStatusPlanned,
 	};
 }
 
-function makeViewSwitch(
-	ctx: YearContext,
-	currentHref: string,
-	otherHref: string,
-	locale: Locale,
-): readonly ViewSwitchItem[] {
+function groupByDecade(items: readonly YearMenuItem[], locale: Locale): YearMenuGroup[] {
 	const t = copy[locale].ui;
-	const actualHref = ctx.view === "default" ? currentHref : otherHref;
-	const plannedHref = ctx.view === "plan" ? currentHref : otherHref;
-	return [
-		{ kind: "actual", label: t.viewActual, href: actualHref, isCurrent: ctx.view === "default" },
-		{ kind: "planned", label: t.viewPlanned, href: plannedHref, isCurrent: ctx.view === "plan" },
-	];
-}
-
-async function planHasUnit(ars: string, planYear: number, slug: string): Promise<boolean> {
-	const plan = await getPlan(ars, planYear);
-	for (const candidateLens of plan.lenses) {
-		const tree = await getLens(ars, planYear, candidateLens);
-		if (tree.nodes.some((n) => n.kind === "unit" && n.unit?.slug === slug)) {
-			return true;
+	const groups: YearMenuGroup[] = [];
+	const byDecade = new Map<number, YearMenuGroup>();
+	for (const item of items) {
+		const decade = Math.floor(item.year / 10) * 10;
+		let group = byDecade.get(decade);
+		if (!group) {
+			group = {
+				decade,
+				heading: fill(t.yearDecadeHeading, { decade }),
+				items: [],
+			};
+			byDecade.set(decade, group);
+			groups.push(group);
 		}
+		group.items.push(item);
 	}
-	return false;
+	return groups;
 }
 
-/** Header year bar (and view switch where available) for a start page (/, /{year}/, /{year}/plan/). */
-export function buildHomePlanHeader(
-	budget: Budget,
-	ctx: YearContext,
-	isRootHome: boolean,
-	locale: Locale,
-): PlanHeaderData {
+function assemblePlanHeader(ctx: YearContext, resolvedItems: readonly YearMenuItem[], locale: Locale): PlanHeaderData {
 	const t = copy[locale].ui;
-	const navigable = getNavigableYears(budget);
-	const currentHref = isRootHome ? routes.home[locale] : yearRoute(locale, ctx.fiscalYear, ctx.view);
+	const byYear = new Map(resolvedItems.map((item) => [item.year, item]));
 
-	const items: PlanYearLink[] = navigable.map((entry) => {
-		const isCurrent = entry.fiscal_year === ctx.fiscalYear;
+	const toNeighbor = (year: number): YearNeighborLink | null => {
+		const match = byYear.get(year);
+		if (!match) return null;
 		return {
-			year: entry.fiscal_year,
-			...yearBarLabels(entry, locale),
-			href: isCurrent ? currentHref : yearRoute(locale, entry.fiscal_year, "default"),
-			isCurrent,
+			year: match.year,
+			href: match.href,
+			isFallback: match.isFallback,
+			ariaLabel: match.isFallback
+				? fill(t.yearFallbackAria, { year: match.year, fallback: t.yearFallbackLabel })
+				: undefined,
 		};
-	});
+	};
 
-	let viewSwitch: readonly ViewSwitchItem[] | undefined;
-	if (ctx.hasBothViews) {
-		const otherView: YearViewMode = ctx.view === "default" ? "plan" : "default";
-		const otherHref =
-			otherView === "default" && isRootHome ? routes.home[locale] : yearRoute(locale, ctx.fiscalYear, otherView);
-		viewSwitch = makeViewSwitch(ctx, currentHref, otherHref, locale);
-	}
+	const prevNeighbor = toNeighbor(ctx.fiscalYear - 1);
+	const nextNeighbor = toNeighbor(ctx.fiscalYear + 1);
+	const useDecades = resolvedItems.length > DECADE_GROUP_THRESHOLD;
 
 	return {
 		fiscalYear: ctx.fiscalYear,
 		view: ctx.view,
-		statusLabel: ctx.isActual ? t.yearStatusActual : t.yearStatusPlanned,
-		items,
-		viewSwitch,
+		basisLabel: ctx.isActual ? t.yearStatusActual : t.yearStatusPlanned,
+		prevNeighbor,
+		nextNeighbor,
+		items: useDecades ? [] : [...resolvedItems],
+		decadeGroups: useDecades ? groupByDecade(resolvedItems, locale) : [],
+		hasNeighborFallback: Boolean(prevNeighbor?.isFallback || nextNeighbor?.isFallback),
+		hasMenuFallback: resolvedItems.some((item) => item.isFallback),
 	};
 }
 
-/** Header year bar (and view switch where available) for a way-down lens page. */
-export async function buildLensPlanHeader(
+function buildMenuItem(
+	entry: FiscalYear,
+	href: string,
+	isCurrent: boolean,
+	isFallback: boolean,
+	locale: Locale,
+): YearMenuItem {
+	const t = copy[locale].ui;
+	const { status, statusLabel } = entryStatus(entry, locale);
+	return {
+		year: entry.fiscal_year,
+		status,
+		statusLabel,
+		href,
+		isCurrent,
+		isFallback,
+		ariaLabel: isFallback
+			? fill(t.yearFallbackWithStatusAria, {
+					year: entry.fiscal_year,
+					status: statusLabel,
+					fallback: t.yearFallbackLabel,
+				})
+			: undefined,
+	};
+}
+
+function buildBasisControl(
+	ctx: YearContext,
+	placeKind: "level" | "unit",
+	currentHref: string,
+	otherTarget: ResolvedPlaceTarget | null,
+	locale: Locale,
+): BasisControlData {
+	const t = copy[locale];
+	if (!ctx.hasBothViews) {
+		if (ctx.entry.status === "plan") {
+			return {
+				kind: "note",
+				reason: "plan-only",
+				textBefore: fill(t.ui.basisNotePlanOnly, { year: ctx.fiscalYear }),
+			};
+		}
+		return {
+			kind: "note",
+			reason: "actual-only",
+			textBefore: fill(t.ui.basisNoteActualOnly, { year: ctx.fiscalYear }),
+		};
+	}
+
+	if (otherTarget && !otherTarget.isFallback) {
+		const actualHref = ctx.view === "default" ? currentHref : otherTarget.href;
+		const plannedHref = ctx.view === "plan" ? currentHref : otherTarget.href;
+		return {
+			kind: "switch",
+			ariaLabel: t.ui.basisSwitchLabel,
+			prefix: t.ui.basisSwitchPrefix,
+			items: [
+				{ kind: "actual", label: t.ui.viewActual, href: actualHref, isCurrent: ctx.view === "default" },
+				{ kind: "planned", label: t.ui.viewPlanned, href: plannedHref, isCurrent: ctx.view === "plan" },
+			],
+		};
+	}
+
+	const fallback = otherTarget ?? {
+		href: yearRoute(locale, ctx.fiscalYear, ctx.view === "default" ? "plan" : "default"),
+		isFallback: true,
+		fallbackTargetLabel: null,
+	};
+	const template =
+		placeKind === "unit"
+			? ctx.isActual
+				? t.ui.basisNoteUnitMissingInPlan
+				: t.ui.basisNoteUnitMissingInActual
+			: ctx.isActual
+				? t.ui.basisNoteLevelMissingInPlan
+				: t.ui.basisNoteLevelMissingInActual;
+	const [beforeRaw, afterRaw = ""] = template.split("{link}");
+	const otherStatusWord = ctx.isActual ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+	const hasApiLabel = fallback.fallbackTargetLabel !== null;
+	const linkLabel = fallback.fallbackTargetLabel ?? t.nodeKinds.root;
+
+	return {
+		kind: "note",
+		reason: "fallback",
+		textBefore: fill(beforeRaw, { year: ctx.fiscalYear }),
+		link: {
+			href: fallback.href,
+			label: linkLabel,
+			labelLang: hasApiLabel && locale !== "de" ? "de" : undefined,
+			suffix: fill(t.ui.basisNoteFallbackSuffix, { status: otherStatusWord }),
+		},
+		textAfter: fill(afterRaw, { year: ctx.fiscalYear }),
+	};
+}
+
+/** Header year navigation and on-page basis control for a year start page (/{year}/, /{year}/plan/). */
+export function buildYearHomeContext(budget: Budget, ctx: YearContext, locale: Locale): YearPageContext {
+	const navigable = getNavigableYears(budget);
+	const currentHref = yearRoute(locale, ctx.fiscalYear, ctx.view);
+
+	const items: YearMenuItem[] = navigable.map((entry) => {
+		if (entry.fiscal_year === ctx.fiscalYear) {
+			return buildMenuItem(entry, currentHref, true, false, locale);
+		}
+		const { view: targetView } = selectTargetYearView(ctx.isActual, entry);
+		return buildMenuItem(entry, yearRoute(locale, entry.fiscal_year, targetView), false, false, locale);
+	});
+
+	const otherTarget: ResolvedPlaceTarget | null = ctx.hasBothViews
+		? {
+				href: yearRoute(locale, ctx.fiscalYear, ctx.view === "default" ? "plan" : "default"),
+				isFallback: false,
+				fallbackTargetLabel: null,
+			}
+		: null;
+
+	return {
+		planHeader: assemblePlanHeader(ctx, items, locale),
+		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, locale),
+	};
+}
+
+/** Header year navigation and on-page basis control for a lens node page. */
+export async function buildLensContext(
 	ars: string,
 	budget: Budget,
 	ctx: YearContext,
 	lens: LensId,
 	currentNode: Node,
+	currentTaskTrail: readonly Pick<NodeRef, "id" | "label">[],
 	locale: Locale,
-): Promise<PlanHeaderData> {
-	const t = copy[locale].ui;
+): Promise<YearPageContext> {
 	const navigable = getNavigableYears(budget);
 	const currentHref = lensRoute(
 		locale,
@@ -139,95 +346,105 @@ export async function buildLensPlanHeader(
 		currentNode.kind === "root" ? undefined : currentNode.id,
 		ctx.view,
 	);
+	const cache = new PlanCache(ars);
 
-	const items: PlanYearLink[] = await Promise.all(
+	const items: YearMenuItem[] = await Promise.all(
 		navigable.map(async (entry) => {
 			if (entry.fiscal_year === ctx.fiscalYear) {
-				return {
-					year: entry.fiscal_year,
-					...yearBarLabels(entry, locale),
-					href: currentHref,
-					isCurrent: true,
-				};
+				return buildMenuItem(entry, currentHref, true, false, locale);
 			}
-			const otherPlan = await getPlan(ars, entry.best.plan_year);
-			const otherIndex = otherPlan.lenses.includes(lens)
-				? indexLensTree(await getLens(ars, entry.best.plan_year, lens))
-				: null;
-			return {
-				year: entry.fiscal_year,
-				...yearBarLabels(entry, locale),
-				href: resolveLensYearSwitchHref(currentNode, lens, otherIndex, locale, entry.fiscal_year, "default"),
-				isCurrent: false,
-			};
+			const { view: targetView, source: targetSource } = selectTargetYearView(ctx.isActual, entry);
+			const targetLoaded = await cache.get(targetSource.plan_year);
+			const targetLensIndex = lens === "task" ? targetLoaded.task : targetLoaded.department;
+			const resolved = resolveLensTarget(
+				currentNode,
+				lens,
+				currentTaskTrail,
+				targetLensIndex,
+				targetLoaded.task,
+				locale,
+				entry.fiscal_year,
+				targetView,
+			);
+			return buildMenuItem(entry, resolved.href, false, resolved.isFallback, locale);
 		}),
 	);
 
-	let viewSwitch: readonly ViewSwitchItem[] | undefined;
+	let otherTarget: ResolvedPlaceTarget | null = null;
 	if (ctx.hasBothViews && ctx.entry.planned) {
 		const otherView: YearViewMode = ctx.view === "default" ? "plan" : "default";
 		const otherPlanYear = otherView === "default" ? ctx.entry.best.plan_year : ctx.entry.planned.plan_year;
-		const otherPlan = await getPlan(ars, otherPlanYear);
-		const otherIndex = otherPlan.lenses.includes(lens) ? indexLensTree(await getLens(ars, otherPlanYear, lens)) : null;
-		const otherHref = resolveViewSwitchLensHref(currentNode, lens, otherIndex, locale, ctx.fiscalYear, otherView);
-		viewSwitch = makeViewSwitch(ctx, currentHref, otherHref, locale);
+		const otherLoaded = await cache.get(otherPlanYear);
+		const otherLensIndex = lens === "task" ? otherLoaded.task : otherLoaded.department;
+		otherTarget = resolveLensTarget(
+			currentNode,
+			lens,
+			currentTaskTrail,
+			otherLensIndex,
+			otherLoaded.task,
+			locale,
+			ctx.fiscalYear,
+			otherView,
+		);
 	}
 
 	return {
-		fiscalYear: ctx.fiscalYear,
-		view: ctx.view,
-		statusLabel: ctx.isActual ? t.yearStatusActual : t.yearStatusPlanned,
-		items,
-		viewSwitch,
+		planHeader: assemblePlanHeader(ctx, items, locale),
+		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, locale),
 	};
 }
 
-/** Header year bar (and view switch where available) for a unit detail page. */
-export async function buildUnitPlanHeader(
+/** Header year navigation and on-page basis control for a unit detail page. */
+export async function buildUnitContext(
 	ars: string,
 	budget: Budget,
 	ctx: YearContext,
 	slug: string,
+	unitTaskTrail: readonly Pick<NodeRef, "id" | "label">[],
 	locale: Locale,
-): Promise<PlanHeaderData> {
-	const t = copy[locale].ui;
+): Promise<YearPageContext> {
 	const navigable = getNavigableYears(budget);
 	const currentHref = unitRoute(locale, ctx.fiscalYear, slug, ctx.view);
+	const cache = new PlanCache(ars);
 
-	const items: PlanYearLink[] = await Promise.all(
+	const items: YearMenuItem[] = await Promise.all(
 		navigable.map(async (entry) => {
 			if (entry.fiscal_year === ctx.fiscalYear) {
-				return {
-					year: entry.fiscal_year,
-					...yearBarLabels(entry, locale),
-					href: currentHref,
-					isCurrent: true,
-				};
+				return buildMenuItem(entry, currentHref, true, false, locale);
 			}
-			const hasUnit = await planHasUnit(ars, entry.best.plan_year, slug);
-			return {
-				year: entry.fiscal_year,
-				...yearBarLabels(entry, locale),
-				href: resolveUnitYearSwitchHref(slug, hasUnit, locale, entry.fiscal_year, "default"),
-				isCurrent: false,
-			};
+			const { view: targetView, source: targetSource } = selectTargetYearView(ctx.isActual, entry);
+			const targetLoaded = await cache.get(targetSource.plan_year);
+			const resolved = resolveUnitTarget(
+				slug,
+				unitTaskTrail,
+				targetLoaded.unitSlugs.has(slug),
+				targetLoaded.task,
+				locale,
+				entry.fiscal_year,
+				targetView,
+			);
+			return buildMenuItem(entry, resolved.href, false, resolved.isFallback, locale);
 		}),
 	);
 
-	let viewSwitch: readonly ViewSwitchItem[] | undefined;
+	let otherTarget: ResolvedPlaceTarget | null = null;
 	if (ctx.hasBothViews && ctx.entry.planned) {
 		const otherView: YearViewMode = ctx.view === "default" ? "plan" : "default";
 		const otherPlanYear = otherView === "default" ? ctx.entry.best.plan_year : ctx.entry.planned.plan_year;
-		const otherHasUnit = await planHasUnit(ars, otherPlanYear, slug);
-		const otherHref = resolveViewSwitchUnitHref(slug, otherHasUnit, locale, ctx.fiscalYear, otherView);
-		viewSwitch = makeViewSwitch(ctx, currentHref, otherHref, locale);
+		const otherLoaded = await cache.get(otherPlanYear);
+		otherTarget = resolveUnitTarget(
+			slug,
+			unitTaskTrail,
+			otherLoaded.unitSlugs.has(slug),
+			otherLoaded.task,
+			locale,
+			ctx.fiscalYear,
+			otherView,
+		);
 	}
 
 	return {
-		fiscalYear: ctx.fiscalYear,
-		view: ctx.view,
-		statusLabel: ctx.isActual ? t.yearStatusActual : t.yearStatusPlanned,
-		items,
-		viewSwitch,
+		planHeader: assemblePlanHeader(ctx, items, locale),
+		basisControl: buildBasisControl(ctx, "unit", currentHref, otherTarget, locale),
 	};
 }

@@ -24,14 +24,28 @@ export const de = {
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
 		planYears: "Haushaltsjahr",
+		allYearsHeading: "Alle Jahre",
+		yearDecadeHeading: "{decade}er",
 		yearStatusActual: "tatsächlich",
 		yearStatusPlanned: "geplant",
-		yearBarShortActual: "Ist",
-		yearBarShortPlan: "geplant",
-		headerYearBadge: "Jahr {year} · {status}",
-		viewSwitchLabel: "Ansicht",
+		yearFallbackLabel: "dort nur die übergeordnete Ebene",
+		yearFallbackAria: "{year}, {fallback}",
+		yearFallbackWithStatusAria: "{year} ({status}), {fallback}",
+		basisSwitchLabel: "Datengrundlage",
+		basisSwitchPrefix: "Zahlen:",
 		viewActual: "Tatsächlich",
 		viewPlanned: "Geplant",
+		basisNotePlanOnly: "Geplant. Für {year} enthält diese Veröffentlichung noch kein Ergebnis.",
+		basisNoteActualOnly: "Tatsächlich. Den Plan für {year} enthält diese Veröffentlichung nicht.",
+		basisNoteUnitMissingInPlan:
+			"Tatsächlich. Im Plan {year} steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
+		basisNoteUnitMissingInActual:
+			"Geplant. Im Ergebnis {year} steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteLevelMissingInPlan:
+			"Tatsächlich. Im Plan {year} steht diese Ebene unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
+		basisNoteLevelMissingInActual:
+			"Geplant. Im Ergebnis {year} steht diese Ebene unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",
@@ -220,6 +234,7 @@ export const de = {
 			planning: "Haushaltsplan {sourcePlanYear}, Spalte Finanzplanung {year}",
 			commitment: "Haushaltsplan {sourcePlanYear}, Spalte Verpflichtungsermächtigung",
 		} satisfies Record<Role, string>,
+		noAuditedAccount: "kein geprüfter Jahresabschluss",
 		actualCaveat:
 			"Dies ist das Ist-Ergebnis, wie es ein späterer Haushaltsplan abdruckt – kein geprüfter Jahresabschluss.",
 		linkLabel: "Originaldokument beim Herausgeber öffnen ({host})",
@@ -435,6 +450,7 @@ export const de = {
 			yearsColBest: "Bester Wert",
 			yearsColPlan: "Gelesen aus",
 			yearsSourcePlan: "Haushaltsplan {planYear}",
+			yearsSourcePlanActual: "Haushaltsplan {planYear}, kein geprüfter Jahresabschluss",
 			documentsHeading: "Eingelesene Originaldokumente",
 			docPlanYear: "Haushaltsjahr",
 			docPages: "Umfang",
@@ -497,7 +513,7 @@ export const de = {
 			sections: [
 				{
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
-					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis, sobald ein späterer Haushaltsplan es abdruckt, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst, was tatsächlich ausgegeben wurde; was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis über den Umschalter in der Kopfzeile erreichbar. Ein Ist-Ergebnis stammt dabei aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ersetzt keinen geprüften Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite zeigt stets das neueste Jahr mit beschlossenem Plan oder Ist-Ergebnis.",
+					body: "Das Jahr in der Kopfzeile ist das Haushaltsjahr, nicht das Jahr eines einzelnen Dokuments. Jede Seite zeigt für ein Jahr den besten verfügbaren Wert: das tatsächliche Ist-Ergebnis, sobald ein späterer Haushaltsplan es abdruckt, sonst den beschlossenen Ansatz. Bürgerinnen und Bürger fragen zuerst, was tatsächlich ausgegeben wurde; was ursprünglich geplant war, bleibt bei Jahren mit Ist-Ergebnis auf der Seite unter der Überschrift erreichbar. Ein Ist-Ergebnis stammt dabei aus der Ergebnisspalte eines späteren Haushaltsplans und folgt dessen Gliederung; es ist kein geprüfter Jahresabschluss. Jahre der reinen Finanzplanung sind kein beschlossener Haushalt und erhalten keine eigene Seite. Die Startseite zeigt stets das neueste Jahr mit beschlossenem Plan oder Ist-Ergebnis.",
 				},
 				{
 					heading: "Automatisch aus dem offiziellen PDF gelesen",
