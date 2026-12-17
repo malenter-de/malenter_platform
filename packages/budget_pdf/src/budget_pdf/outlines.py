@@ -43,7 +43,6 @@ GRID_SIZE = 16
 CLUSTER_TOLERANCE = 0.025
 DECODE_TOLERANCE = 0.036
 AMBIGUITY_MARGIN = 0.004
-AMBIGUITY_FLOOR = 0.025
 
 # Standard four-column supplementary headings from the state model form, used as
 # fallback known places when a document has no written pages of its own.
@@ -520,7 +519,7 @@ def _shape_distance(a: Shape, b: Shape, dt_cache: dict[int, tuple[int, ...]]) ->
     d_ab = sum(dt_b[i] for i in a.pixels) / len(a.pixels)
     d_ba = sum(dt_a[i] for i in b.pixels) / len(b.pixels)
     chamfer = math.sqrt(0.5 * (d_ab + d_ba)) / GRID_SIZE
-    h_pen = abs(a.h_rel - b.h_rel) * 1.2 if tall_bar else 0.0
+    h_pen = abs(a.h_rel - b.h_rel) * (1.2 if tall_bar else 0.15)
     return max(chamfer, 0.2 * max_sub, 0.08 * fr_diff, h_pen)
 
 
@@ -589,9 +588,7 @@ class Alphabet:
                         best_char = ref_char
                     elif ref_char != best_char and dist < second_dist:
                         second_dist = dist
-        if best_char is None or (
-            best_dist > AMBIGUITY_FLOOR and second_dist < best_dist + AMBIGUITY_MARGIN
-        ):
+        if best_char is None or second_dist < best_dist + AMBIGUITY_MARGIN:
             result: str | None = None
         else:
             result = best_char
