@@ -266,6 +266,20 @@ test("Review 1 L4: build without manifest.json beside HAUSHALT_API_DIR invents n
 			(m) => m[0],
 		);
 		assert.deepEqual(fileUrls, [], `llms.txt must invent no release file URLs without manifest.json (got ${fileUrls})`);
+
+		// Review 2 L7: no built page (including its footer) may link a /daten/<label>/<file> release file without a manifest.
+		const allHtml = (await collectFiles(distDir)).filter((f) => f.endsWith(".html"));
+		for (const rel of allHtml) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const releaseFileLinks = [
+				...html.matchAll(/<a\b[^>]*href="([^"]*\/daten\/2026-01-15\.1\/(?!api\/)[^"]+)"[^>]*>/gi),
+			].map((m) => m[1]);
+			assert.deepEqual(
+				releaseFileLinks,
+				[],
+				`${rel}: Review 2 L7 — without manifest.json, page must not link any release file (got ${JSON.stringify(releaseFileLinks)})`,
+			);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
