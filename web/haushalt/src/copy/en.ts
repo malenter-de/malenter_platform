@@ -123,7 +123,7 @@ export const en: Copy = {
 		pagesList: "Pages {pages}",
 		pagesTotal: "{pages} pages",
 		linkLabel: "Open official document at the publisher",
-		leavingNotice: "This link leaves malenter.de and opens the publisher's own file.",
+		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
 		partialPlansNote:
 			"Note: The totals shown for the whole budget are the sum of the released partial plans, not the printed overall budget.",
 		apiLabel: "API endpoint:",

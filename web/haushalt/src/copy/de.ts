@@ -136,7 +136,7 @@ export const de = {
 		pagesList: "Seiten {pages}",
 		pagesTotal: "{pages} Seiten",
 		linkLabel: "Originaldokument beim Herausgeber öffnen",
-		leavingNotice: "Sie verlassen damit malenter.de und öffnen die Datei direkt beim Herausgeber.",
+		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt beim Herausgeber.",
 		partialPlansNote:
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
 		apiLabel: "Antwort der Schnittstelle:",
