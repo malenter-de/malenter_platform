@@ -10,8 +10,8 @@ from typing import Any
 import psycopg
 import pytest
 
+from bevoelkerung import answers as answers_mod
 from bevoelkerung.answers import (
-    MissingSourceMetadataError,
     PopulationRow,
     PublishedPopulationRelease,
     get_population,
@@ -148,6 +148,56 @@ def test_get_population_orders_oldest_first_preserves_nulls_and_rejects_unknown_
     assert err_info.value.allowed == ("990550001001", "990550028028")
 
 
+def test_answers_use_latest_official_name_when_area_rows_carry_two_names() -> None:
+    """When one area's rows carry two names across reference dates, answers pick the latest (Review 4 L3)."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    renamed_release = PublishedPopulationRelease(
+        release=_sample_release().release,
+        source=SAMPLE_SOURCE,
+        rows=(
+            # Deliberately put the newer name first to prove chronological ordering picks it.
+            PopulationRow(
+                ars="990550028028",
+                area_name="Neustadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Altstadt",
+                reference_date=date(2021, 12, 31),
+                residents=1000,
+                male=490,
+                female=510,
+                basis="Zensus 2011",
+                official_url="https://stats.example.invalid/pop_2021.xlsx",
+                sha256="a" * 64,
+            ),
+        ),
+    )
+
+    area_list = list_population_areas(renamed_release)
+    validator.validate("listPopulationAreas", "/v1/population", area_list)
+    assert area_list["areas"] == [
+        {
+            "ars": "990550028028",
+            "name": "Neustadt",
+            "first_date": "2021-12-31",
+            "last_date": "2025-12-31",
+        }
+    ]
+
+    population = get_population(renamed_release, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", population)
+    assert population["area"] == {"ars": "990550028028", "name": "Neustadt"}
+    assert [f["reference_date"] for f in population["figures"]] == ["2021-12-31", "2025-12-31"]
+
+
 _RELATION_REF_RE = re.compile(
     r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)",
     re.IGNORECASE,
@@ -177,17 +227,25 @@ _SQL_KEYWORDS = frozenset(
         "SET",
     }
 )
-_ALLOWED_RELATIONS = frozenset({"published.release", "published.bevoelkerung_population"})
+_ALLOWED_RELATIONS = frozenset(
+    {"published.release", "published.source", "published.bevoelkerung_population"}
+)
 
 
-def test_load_release_reads_only_published_strips_char_padding_and_requires_source() -> None:
+def test_answers_read_source_and_rows_from_published_alone_under_malenter_api() -> None:
+    """``list_population_areas(conn)`` and ``get_population(conn, ars)`` work from ``published`` alone (Req 8)."""
+    assert not hasattr(answers_mod, "MissingSourceMetadataError")
+    assert not hasattr(answers_mod, "load_source_from_manifest")
+
+    validator = load_contract_validator(OPENAPI_SPEC)
     cet = timezone(timedelta(hours=2))
     rel_ts = datetime(2026, 12, 17, 16, 30, tzinfo=cet)
 
     class _FakeApiRoleCur:
         """Fake cursor that enforces ``malenter_api`` privileges (SELECT on ``published.*`` only)."""
 
-        def __init__(self) -> None:
+        def __init__(self, source_rows: list[tuple[Any, ...]]) -> None:
+            self._source_rows = source_rows
             self._one: Any = None
             self._all: list[Any] = []
 
@@ -232,6 +290,8 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
                     "Musterstadt",
                     None,
                 )
+            elif relations == {"published.source"}:
+                self._all = list(self._source_rows)
             elif relations == {"published.bevoelkerung_population"}:
                 self._all = [
                     (
@@ -258,14 +318,24 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
             return self._all
 
     class _FakeConn:
-        def __init__(self) -> None:
-            self.cur = _FakeApiRoleCur()
+        def __init__(self, source_rows: list[tuple[Any, ...]]) -> None:
+            self.cur = _FakeApiRoleCur(source_rows)
 
         def cursor(self) -> _FakeApiRoleCur:
             return self.cur
 
+    valid_sources = [
+        (
+            "musterland_population",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            SAMPLE_SOURCE.address,
+            SAMPLE_SOURCE.licence,
+        )
+    ]
+
     # Self-check: the fake cursor refuses joins or schema-qualified access outside published.*.
-    probe_cur = _FakeApiRoleCur()
+    probe_cur = _FakeApiRoleCur(valid_sources)
     for forbidden_sql in (
         "SELECT * FROM published.release JOIN core.source ON true",
         "SELECT * FROM core.source",
@@ -275,12 +345,37 @@ def test_load_release_reads_only_published_strips_char_padding_and_requires_sour
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             probe_cur.execute(forbidden_sql)
 
-    conn: Any = _FakeConn()
-    with pytest.raises(MissingSourceMetadataError, match=r"published"):
-        load_release(conn, release="latest")
-
-    conn2: Any = _FakeConn()
-    loaded = load_release(conn2, release="latest", source=SAMPLE_SOURCE)
+    conn: Any = _FakeConn(valid_sources)
+    loaded = load_release(conn)
     assert loaded.release.ars == "990550028028"
+    assert loaded.source == SAMPLE_SOURCE
     assert loaded.rows[0].ars == "990550028028"
     assert loaded.rows[0].sha256 == "c" * 64
+
+    areas = list_population_areas(conn)
+    validator.validate("listPopulationAreas", "/v1/population", areas)
+    assert areas["source"] == SAMPLE_SOURCE.to_dict()
+
+    pop = get_population(conn, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", pop)
+    assert pop["source"] == SAMPLE_SOURCE.to_dict()
+
+    # Missing, duplicate or unlicensed published.source rows fail clearly.
+    for bad_sources in (
+        [],
+        [
+            valid_sources[0],
+            ("other_source", "Other", "Other", "https://other.invalid", "CC-BY-4.0"),
+        ],
+        [
+            (
+                "musterland_population",
+                SAMPLE_SOURCE.title,
+                SAMPLE_SOURCE.publisher,
+                SAMPLE_SOURCE.address,
+                None,
+            )
+        ],
+    ):
+        with pytest.raises(ValueError, match=r"published\.source"):
+            load_release(_FakeConn(bad_sources))  # type: ignore[arg-type]

@@ -289,6 +289,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
             self.loaded_rows = loaded_rows
             self.statements: list[str] = []
             self.inserted_rows: list[tuple[Any, ...]] = []
+            self.inserted_sources: list[tuple[Any, ...]] = []
             self._one: Any = None
             self._all: list[Any] = []
 
@@ -333,8 +334,11 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
             return self
 
         def executemany(self, query: str, params: Any) -> None:
-            if "INSERT INTO published.bevoelkerung_population" in " ".join(query.split()):
+            q = " ".join(query.split())
+            if "INSERT INTO published.bevoelkerung_population" in q:
                 self.inserted_rows = [tuple(row) for row in params]
+            elif "INSERT INTO published.source" in q:
+                self.inserted_sources = [tuple(row) for row in params]
 
         def fetchone(self) -> Any:
             return self._one
@@ -431,6 +435,16 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
     assert result.out_dir == tmp_path / "bevoelkerung" / "2026-12-18.2"
     assert (result.out_dir / "population.parquet").is_file()
     assert ok_conn.cur.inserted_rows == [(2, *r) for r in SAMPLE_ROWS]
+    assert ok_conn.cur.inserted_sources == [
+        (
+            2,
+            "musterland_population",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            SAMPLE_SOURCE.address,
+            SAMPLE_SOURCE.licence,
+        )
+    ]
     with (result.out_dir / "population.csv").open("r", encoding="utf-8", newline="") as fh:
         csv_rows = list(csv.reader(fh))
     assert csv_rows[1:] == [
@@ -593,6 +607,7 @@ def test_release_reads_loaded_population_rows_only_once(
         def __init__(self) -> None:
             self.population_reads = 0
             self.inserted_rows: list[tuple[Any, ...]] = []
+            self.inserted_sources: list[tuple[Any, ...]] = []
             self._one: Any = None
             self._all: list[Any] = []
 
@@ -620,8 +635,11 @@ def test_release_reads_loaded_population_rows_only_once(
             return self
 
         def executemany(self, query: str, params: Any) -> None:
-            if "INSERT INTO published.bevoelkerung_population" in " ".join(query.split()):
+            q = " ".join(query.split())
+            if "INSERT INTO published.bevoelkerung_population" in q:
                 self.inserted_rows = list(params)
+            elif "INSERT INTO published.source" in q:
+                self.inserted_sources = [tuple(row) for row in params]
 
         def fetchone(self) -> Any:
             return self._one
@@ -650,6 +668,16 @@ def test_release_reads_loaded_population_rows_only_once(
     )
     assert conn.cur.population_reads == 1
     assert conn.cur.inserted_rows == [(1, *r) for r in SAMPLE_ROWS]
+    assert conn.cur.inserted_sources == [
+        (
+            1,
+            "musterland_population",
+            SAMPLE_SOURCE.title,
+            SAMPLE_SOURCE.publisher,
+            SAMPLE_SOURCE.address,
+            SAMPLE_SOURCE.licence,
+        )
+    ]
     assert result.rows == len(SAMPLE_ROWS)
 
 
@@ -994,3 +1022,74 @@ def test_release_rejects_multiple_sources_and_non_uri_official_url(
         release(conn_url, instance, out_dir=out_url, released_by="releaser")
     assert conn_url.cur.inserted_core_release is False
     assert not out_url.exists()
+
+
+@pytest.mark.parametrize("blank_title", ["", "   "])
+def test_release_rejects_blank_source_title(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    blank_title: str,
+) -> None:
+    """``release`` refuses a source with an empty or whitespace-only title (Review 4 L3)."""
+    instance = load_instance(musterstadt_dir)
+    blank_row = (
+        *SAMPLE_ROWS[0],
+        "blank_title_source",
+        blank_title,
+        SAMPLE_SOURCE.publisher,
+        SAMPLE_SOURCE.address,
+        SAMPLE_SOURCE.licence,
+    )
+
+    class _Cur:
+        def __init__(self) -> None:
+            self.inserted_core_release = False
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _Cur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _Cur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM bevoelkerung.population" in q:
+                self._all = [blank_row]
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self.inserted_core_release = True
+                self._one = (1,)
+            return self
+
+        def executemany(self, _query: str, _params: Any) -> None:
+            return None
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _Conn:
+        def __init__(self) -> None:
+            self.cur = _Cur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _Cur:
+            return self.cur
+
+    conn: Any = _Conn()
+    with pytest.raises(ReleaseError, match=r"blank_title_source.*title"):
+        release(conn, instance, out_dir=tmp_path, released_by="releaser")
+    assert conn.cur.inserted_core_release is False
+    assert not (tmp_path / "bevoelkerung").exists()

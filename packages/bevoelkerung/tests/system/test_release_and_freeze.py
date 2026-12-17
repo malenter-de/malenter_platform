@@ -22,10 +22,8 @@ import pytest
 import yaml
 
 from bevoelkerung.answers import (
-    MissingSourceMetadataError,
     get_population,
     list_population_areas,
-    load_release,
 )
 from bevoelkerung.freeze import freeze_release, load_contract_validator
 from bevoelkerung.instance import load_instance
@@ -581,18 +579,68 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         ]
         assert rel_2_db_rows == expected_rel_2_rows
 
-    # 6. Answer and freeze under SET ROLE malenter_api (published.* only).
+        # Review 4 L3: read release notes back from both core.release and published.release.
+        assert conn.execute(
+            "SELECT note FROM core.release WHERE id = %s",
+            (rel_1.release_id,),
+        ).fetchone() == ("First population release",)
+        assert conn.execute(
+            "SELECT note FROM published.release WHERE release_id = %s",
+            (rel_1.release_id,),
+        ).fetchone() == ("First population release",)
+        assert conn.execute(
+            "SELECT note FROM core.release WHERE id = %s",
+            (rel_2_id_row[0],),
+        ).fetchone() == ("Corrected 2025 figure",)
+        assert conn.execute(
+            "SELECT note FROM published.release WHERE release_id = %s",
+            (rel_2_id_row[0],),
+        ).fetchone() == ("Corrected 2025 figure",)
+
+        # Requirement 8: published.source holds the release's source row for both releases.
+        for rid in (rel_1.release_id, rel_2_id_row[0]):
+            src_rows = conn.execute(
+                """
+                SELECT source_id, title, publisher, address, licence
+                FROM published.source
+                WHERE release_id = %s
+                ORDER BY source_id ASC
+                """,
+                (rid,),
+            ).fetchall()
+            assert src_rows == [
+                (
+                    "musterland_population",
+                    expected_source.title,
+                    expected_source.publisher,
+                    expected_source.address,
+                    expected_source.licence,
+                )
+            ]
+
+    # 6. Answer and freeze under SET ROLE malenter_api (published.* alone, no manifest needed).
     validator = load_contract_validator(OPENAPI_SPEC)
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
 
-        # Without source metadata, load_release fails cleanly without touching core.*.
-        with pytest.raises(MissingSourceMetadataError):
-            load_release(conn, release=rel_1.label)
+        # M1 / Req 8: list_population_areas(conn) with no further argument returns a contract-valid answer.
+        latest_areas = list_population_areas(conn)
+        validator.validate("listPopulationAreas", "/v1/population", latest_areas)
+        assert latest_areas["release"]["label"] == rel_2_label
+        assert latest_areas["source"] == expected_source.to_dict()
+        assert latest_areas["areas"] == [
+            {
+                "ars": "990550028028",
+                "name": "Musterstadt",
+                "first_date": "2021-12-31",
+                "last_date": "2025-12-31",
+            }
+        ]
 
-        areas = list_population_areas(conn, release=rel_1.label, source=expected_source)
+        areas = list_population_areas(conn, release=rel_1.label)
         validator.validate("listPopulationAreas", "/v1/population", areas)
+        assert areas["source"] == expected_source.to_dict()
         assert areas["areas"] == [
             {
                 "ars": "990550028028",
@@ -602,8 +650,9 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             }
         ]
 
-        pop = get_population(conn, "990550028028", release=rel_1.label, source=expected_source)
+        pop = get_population(conn, "990550028028", release=rel_1.label)
         validator.validate("getPopulation", "/v1/population/990550028028", pop)
+        assert pop["source"] == expected_source.to_dict()
         assert pop["figures"] == [
             {
                 "reference_date": "2021-12-31",
@@ -626,7 +675,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         ]
 
         with pytest.raises(ProblemError) as missing_area:
-            get_population(conn, "999999999999", release=rel_1.label, source=expected_source)
+            get_population(conn, "999999999999", release=rel_1.label)
         assert missing_area.value.code == "unknown_area"
         assert missing_area.value.status == 404
 
@@ -653,7 +702,21 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             == pop
         )
 
-    # 7. Freeze Release #2 via CLI into its release folder and validate against OpenAPI contract.
+        # Freezing into a standalone folder (no sibling manifest.json) works under malenter_api.
+        standalone_api = tmp_path / "standalone_api"
+        written_standalone = freeze_release(
+            conn,
+            standalone_api,
+            release="latest",
+            spec_path=OPENAPI_SPEC,
+        )
+        assert {p.relative_to(standalone_api).as_posix() for p in written_standalone} == {
+            "v1/population.json",
+            "v1/population/990550028028.json",
+        }
+
+    # 7. Freeze Release #2 via CLI into any standalone folder (no manifest beside it) and validate.
+    standalone_cli_dir = tmp_path / "standalone_cli_api"
     freeze_cli = subprocess.run(
         [
             sys.executable,
@@ -663,7 +726,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "--release",
             "latest",
             "--out",
-            str(rel_2_dir / "api"),
+            str(standalone_cli_dir),
         ],
         env=cli_database_env,
         capture_output=True,
@@ -673,9 +736,10 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
     assert freeze_cli.returncode == 0, freeze_cli.stderr
     assert "wrote 2 files" in freeze_cli.stdout
     pop_2 = json.loads(
-        (rel_2_dir / "api" / "v1" / "population" / "990550028028.json").read_text(encoding="utf-8")
+        (standalone_cli_dir / "v1" / "population" / "990550028028.json").read_text(encoding="utf-8")
     )
     validator.validate("getPopulation", "/v1/population/990550028028", pop_2)
+    assert pop_2["source"] == expected_source.to_dict()
     assert pop_2["figures"] == [
         {
             "reference_date": "2021-12-31",
