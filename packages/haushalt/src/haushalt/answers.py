@@ -521,12 +521,15 @@ def _require_plan_year(data: PublishedRelease, plan_year: int) -> None:
         )
 
 
-def _parse_framework_code(code: str | None) -> tuple[str, str] | None:
+def _parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
     """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
 
-    A valid framework code has at least three dot-separated alphanumeric parts
-    (for example ``"1.1.1"`` or ``"1.1.1.20"``). Its first part is the product
-    area (``"1"``) and its first three parts form the product group (``"1.1.1"``).
+    A valid framework code has dot-separated alphanumeric parts:
+    - Three or more parts (for example ``"1.1.1"`` or ``"1.1.1.20"``) return
+      the product area (``"1"``) and the three-part product group (``"1.1.1"``).
+    - One or two parts (for example ``"1"`` or ``"1.2"``) return the product
+      area and ``None`` so the leaf attaches directly under its area rather than
+      ``unassigned``.
     """
     if code is None:
         return None
@@ -534,11 +537,11 @@ def _parse_framework_code(code: str | None) -> tuple[str, str] | None:
     if not cleaned:
         return None
     parts = [part.strip() for part in cleaned.split(".")]
-    if len(parts) < 3:
-        return None
     head = parts[:3]
     if any(not _CODE_PART_PATTERN.fullmatch(part.lower()) for part in head):
         return None
+    if len(parts) < 3:
+        return head[0], None
     return head[0], ".".join(head)
 
 
@@ -928,6 +931,7 @@ def _build_task_nodes(
     leaves_by_area_group: dict[str, dict[str, list[UnitRow]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    direct_leaves_by_area: dict[str, list[UnitRow]] = defaultdict(list)
     unassigned_leaves: list[UnitRow] = []
 
     for slug, leaf in ctx.is_leaf.items():
@@ -939,9 +943,15 @@ def _build_task_nodes(
             unassigned_leaves.append(unit)
         else:
             area_code, group_code = parsed
-            leaves_by_area_group[area_code][group_code].append(unit)
+            if group_code is None:
+                direct_leaves_by_area[area_code].append(unit)
+            else:
+                leaves_by_area_group[area_code][group_code].append(unit)
 
-    for area_code, groups in leaves_by_area_group.items():
+    all_area_codes = sorted(set(leaves_by_area_group) | set(direct_leaves_by_area))
+    for area_code in all_area_codes:
+        groups = leaves_by_area_group.get(area_code, {})
+        direct_leaves = direct_leaves_by_area.get(area_code, [])
         area_id = _area_node_id(area_code)
         area_leaf_figures: list[tuple[dict[str, Any], ...]] = []
 
@@ -972,6 +982,19 @@ def _build_task_nodes(
                     "figures": list(ctx.unit_figures[unit.slug]),
                 }
                 children_by_id[group_id].append(unit.slug)
+
+        for unit in direct_leaves:
+            area_leaf_figures.append(ctx.unit_figures[unit.slug])
+            nodes_by_id[unit.slug] = {
+                "id": unit.slug,
+                "parent": area_id,
+                "kind": "unit",
+                "label": unit.name,
+                "code": unit.code,
+                "unit": _unit_ref_dict(unit),
+                "figures": list(ctx.unit_figures[unit.slug]),
+            }
+            children_by_id[area_id].append(unit.slug)
 
         nodes_by_id[area_id] = {
             "id": area_id,
@@ -1252,20 +1275,24 @@ def get_unit(
         else:
             area_code, group_code = parsed
             areas_table = load_product_areas() if product_areas is None else product_areas
-            task_trail = [
-                root_ref,
-                _node_ref_dict(
-                    node_id=_area_node_id(area_code),
-                    kind="area",
-                    label=_area_label(area_code, areas_table),
-                ),
-                _node_ref_dict(
-                    node_id=_group_node_id(group_code),
-                    kind="group",
-                    label=_group_label(ctx, group_code),
-                ),
-                unit_node_ref,
-            ]
+            area_ref = _node_ref_dict(
+                node_id=_area_node_id(area_code),
+                kind="area",
+                label=_area_label(area_code, areas_table),
+            )
+            if group_code is None:
+                task_trail = [root_ref, area_ref, unit_node_ref]
+            else:
+                task_trail = [
+                    root_ref,
+                    area_ref,
+                    _node_ref_dict(
+                        node_id=_group_node_id(group_code),
+                        kind="group",
+                        label=_group_label(ctx, group_code),
+                    ),
+                    unit_node_ref,
+                ]
     else:
         task_trail = [root_ref, unit_node_ref]
 
