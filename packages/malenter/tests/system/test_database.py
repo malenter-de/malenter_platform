@@ -11,9 +11,7 @@ import re
 import secrets
 import subprocess
 import sys
-import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +20,7 @@ import pytest
 import yaml
 from psycopg import sql
 
-from malenter import db
+from malenter import config, db
 
 PLATFORM_SCHEMAS = ("core", "haushalt", "intake", "published")
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
@@ -996,25 +994,56 @@ def test_cli_upgrade_and_current(cli_database_env: dict[str, str]) -> None:
 @pytest.mark.system
 @pytest.mark.timeout(30)
 def test_concurrent_first_migrations_do_not_collide(
-    database_url: str,
+    cli_database_env: dict[str, str],
     second_database_url: str,
 ) -> None:
-    """Two simultaneous first upgrades on one cluster must not collide on ``CREATE ROLE``."""
-    barrier = threading.Barrier(2)
+    """Two simultaneous first upgrades in separate processes must not collide on ``CREATE ROLE``."""
+    url_a = cli_database_env[config.DATABASE_URL_ENV]
+    url_b = second_database_url
 
-    def _run_upgrade(url: str) -> None:
-        barrier.wait(timeout=10)
-        db.upgrade(url, "head")
+    # Drop cluster-wide platform roles when no other database references them so
+    # both subprocesses actually race from a cluster without the roles.
+    with psycopg.connect(url_a, autocommit=True) as conn:
+        try:
+            conn.execute(
+                "DROP ROLE IF EXISTS malenter_owner, malenter_loader, malenter_release, malenter_api"
+            )
+        except psycopg.errors.DependentObjectsStillExist:
+            pytest.skip("Platform roles are still referenced by another database in the cluster")
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [
-            pool.submit(_run_upgrade, database_url),
-            pool.submit(_run_upgrade, second_database_url),
-        ]
-        for future in futures:
-            future.result()
+    env_a = dict(cli_database_env)
+    env_b = {**cli_database_env, config.DATABASE_URL_ENV: url_b}
+    cmd = [sys.executable, "-m", "malenter", "db", "upgrade"]
 
-    for url in (database_url, second_database_url):
+    proc_a = subprocess.Popen(
+        cmd,
+        env=env_a,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    proc_b = subprocess.Popen(
+        cmd,
+        env=env_b,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+    _, err_a = proc_a.communicate(timeout=25)
+    _, err_b = proc_b.communicate(timeout=25)
+    assert proc_a.returncode == 0, err_a
+    assert proc_b.returncode == 0, err_b
+
+    for url in (url_a, url_b):
         with psycopg.connect(url) as conn:
             row = conn.execute("SELECT to_regclass('core.area')").fetchone()
             assert row is not None and row[0] == "core.area"
+            roles = {
+                r[0]: r[1]
+                for r in conn.execute(
+                    "SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname = ANY(%s)",
+                    (list(ALL_CLUSTER_ROLES),),
+                ).fetchall()
+            }
+            assert roles == dict.fromkeys(ALL_CLUSTER_ROLES, False)
