@@ -568,3 +568,81 @@ test("lens node with empty or null figures shows a missing-figures note instead 
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("unit page with one null plan-year figure shows other figures and not-reported instead of no-result-plan note (F1)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-f1-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureRoot, tmpApi, { recursive: true });
+		const budgetList = JSON.parse(await readFile(path.join(tmpApi, "v1/budget.json"), "utf8"));
+		const ars = budgetList.budgets[0].area.ars;
+		const planYear = budgetList.budgets[0].plan_years[0];
+
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(tmpApi, `v1/budget/${ars}/plans/${planYear}/lenses/${lens}.json`);
+			const lensData = JSON.parse(await readFile(lensPath, "utf8"));
+			const unitNode = lensData.nodes.find((n) => n.id === "unit-produktbudget-12101");
+			assert.ok(unitNode, `Expected unit-produktbudget-12101 in ${lens}.json`);
+			const planFig = unitNode.figures.find((f) => f.role === "plan");
+			assert.ok(planFig, `Expected plan figure on unit-produktbudget-12101 in ${lens}.json`);
+			planFig.income = null;
+
+			// Also verify a unit with truly empty figures still renders noResultPlanNote.
+			const emptyUnit = lensData.nodes.find((n) => n.id === "unit-produktbudget-90001");
+			assert.ok(emptyUnit, `Expected unit-produktbudget-90001 in ${lens}.json`);
+			emptyUnit.figures = [];
+			await writeFile(lensPath, JSON.stringify(lensData, null, 2), "utf8");
+		}
+
+		const res = runAstroBuild(tmpApi, { outDir: tmpOut });
+		assert.equal(res.status, 0, `Build with partial null unit figure failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route, emptyRoute, notReportedText, noResultNote, expectedExpenses] of [
+			[
+				"de",
+				"/2026/einheit/produktbudget-12101/",
+				"/2026/einheit/produktbudget-90001/",
+				de.lensView.notReported,
+				de.unitView.noResultPlanNote,
+				`1.500.000${NBSP}€`,
+			],
+			[
+				"en",
+				"/en/2026/unit/produktbudget-12101/",
+				"/en/2026/unit/produktbudget-90001/",
+				en.lensView.notReported,
+				en.unitView.noResultPlanNote,
+				"€1,500,000",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
+			assert.equal(
+				html.includes(noResultNote),
+				false,
+				`${locale} unit page with partial null figure must not claim there is no result plan (F1)`,
+			);
+			const figStripMatch = html.match(/<dl\b[^>]*class="fig-strip[^"]*"[^>]*>([\s\S]*?)<\/dl>/i);
+			assert.ok(figStripMatch, `${locale} unit page with partial null figure must render figures strip (F1)`);
+			assert.ok(
+				figStripMatch[1].includes(notReportedText),
+				`${locale} unit page must show "${notReportedText}" for null income (F1)`,
+			);
+			assert.ok(
+				figStripMatch[1].includes(expectedExpenses),
+				`${locale} unit page must still show non-null expenses (${expectedExpenses}) (F1)`,
+			);
+
+			const emptyHtml = await readFile(routeToDistFile(emptyRoute, tmpOut), "utf8");
+			assert.ok(
+				emptyHtml.includes(noResultNote),
+				`${locale} unit page with figures:[] must still show no-result-plan note`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
