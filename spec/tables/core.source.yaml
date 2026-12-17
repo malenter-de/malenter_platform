@@ -1,0 +1,24 @@
+table: core.source
+description: One source the platform reads, as its `sources/` declaration names it.
+primary_key: [id]
+columns:
+  - name: id
+    type: text
+    description: "The source's id, as in `instances/<instance>/sources/<id>.toml`."
+  - name: title
+    type: text
+    description: What the source is.
+  - name: publisher
+    type: text
+    description: Who publishes it.
+  - name: address
+    type: text
+    description: Where it is read from.
+  - name: licence
+    type: text
+    nullable: true
+    description: The licence the publisher names; null when none is named.
+  - name: terms
+    type: text
+    nullable: true
+    description: "What was found about the terms of use, and when it was read."

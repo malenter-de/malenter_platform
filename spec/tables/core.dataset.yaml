@@ -1,0 +1,20 @@
+table: core.dataset
+description: One dataset of the catalogue.
+primary_key: [id]
+columns:
+  - name: id
+    type: text
+    description: "The dataset's id (`haushalt`)."
+  - name: title
+    type: text
+    description: "Its title, in the instance's language."
+  - name: description
+    type: text
+    description: What it holds and where it comes from.
+  - name: licence
+    type: text
+    description: "SPDX id of the licence it is released under (`CC-BY-4.0`)."
+  - name: cadence
+    type: text
+    description: How often it changes.
+    codes: [yearly, daily, hourly, realtime]

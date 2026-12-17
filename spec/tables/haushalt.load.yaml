@@ -1,0 +1,30 @@
+table: haushalt.load
+description: >-
+  One reading of one budget document into the database. Rows are never
+  overwritten: reading a document again is a new load, and the current
+  one is the latest per document (view `haushalt.current_load`).
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: document_id
+    type: integer
+    description: The document read.
+    references: core.document.id
+  - name: area_id
+    type: integer
+    description: The municipality whose budget it is.
+    references: core.area.id
+  - name: plan_year
+    type: integer
+    description: The budget year the document plans.
+  - name: loaded_at
+    type: timestamptz
+    description: "When it was loaded (`default now()`)."
+  - name: parser
+    type: text
+    description: The package that read it.
+  - name: parser_version
+    type: text
+    description: "That package's version."

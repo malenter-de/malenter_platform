@@ -1,0 +1,23 @@
+table: haushalt.amount
+description: One printed amount of a line, in one column of its table.
+primary_key: [line_id, column_no]
+columns:
+  - name: line_id
+    type: integer
+    description: The line it belongs to.
+    references: haushalt.line.id
+  - name: column_no
+    type: smallint
+    description: "The column's printed number."
+  - name: kind
+    type: text
+    description: "What the column holds: an actual result, a planned amount (the budget year, the year before or a planning year), or a commitment authorisation."
+    codes: [result, plan, commitment]
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: The year the amount is for; null for a commitment column.
+  - name: amount_eur
+    type: bigint
+    description: "The amount in whole euros, as printed."
+    unit: EUR

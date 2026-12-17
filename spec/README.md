@@ -1,0 +1,30 @@
+# Specifications
+
+What two parts of the platform agree on, written once and checked on
+both sides. Why it is built this way:
+[ARCHITECTURE.md](../ARCHITECTURE.md), "Release".
+
+| Path | Holds | Who must follow it |
+|---|---|---|
+| `tables/<schema>.<table>.yaml` | One declaration per database table: every column with type, description, unit, allowed codes and what it refers to | The migrations (a test compares the migrated database with the declarations), later the OpenAPI document, the Parquet field metadata and the data dictionary |
+| `release/<dataset>/` | The files a release of a dataset writes, and their layout | The release that writes them and everyone who reads them |
+
+## A table declaration
+
+```yaml
+table: haushalt.amount          # schema.table
+description: One sentence saying what a row is.
+primary_key: [line_id, column_no]
+unique: [[a, b]]                # optional, further unique keys
+columns:
+  - name: amount_eur
+    type: bigint                # a Postgres type
+    nullable: false             # default false
+    description: What the value means, for a reader of the data.
+    unit: EUR                   # optional
+    codes: [result, plan]       # optional, the allowed values
+    references: haushalt.line.id  # optional
+```
+
+A column that is written by the database itself says so in its
+description (`serial`, `default now()`).

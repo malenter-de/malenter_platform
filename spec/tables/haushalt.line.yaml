@@ -1,0 +1,39 @@
+table: haushalt.line
+description: >-
+  One line of a partial plan: a numbered row of the model form, or an
+  item below a row (an account, or a product in a department's plan).
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: table_id
+    type: integer
+    description: The table it stands in.
+    references: haushalt.plan_table.id
+  - name: position
+    type: integer
+    description: "Its place in the table, counted from 1 in reading order."
+  - name: row_no
+    type: integer
+    description: "The row's number in the model form; for an item, the row it stands below."
+  - name: item_no
+    type: text
+    nullable: true
+    description: "The item's number (an account such as `4012000`, a product such as `11184`); null for the row itself."
+  - name: breakdown
+    type: boolean
+    nullable: true
+    description: "For an item: true when the row is the sum of its items, false when the item merely follows a total row. Null for a row."
+  - name: is_total
+    type: boolean
+    description: Whether the row is a total of the model form.
+  - name: account_groups
+    type: "text[]"
+    description: The account groups printed beside it.
+  - name: label
+    type: text
+    description: The label as printed.
+  - name: page
+    type: integer
+    description: The page it stands on.

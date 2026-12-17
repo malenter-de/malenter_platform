@@ -1,0 +1,40 @@
+table: core.document
+description: >-
+  One original document a source delivered. The file itself is in the
+  raw store and is never served; a reader is sent to `official_url`.
+primary_key: [id]
+unique: [[sha256]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: source_id
+    type: text
+    description: The source it came from.
+    references: core.source.id
+  - name: kind
+    type: text
+    description: "What the document is, as the source's declaration names kinds (`budget_plan`, `supplementary_budget`, ...)."
+  - name: title
+    type: text
+    description: The title the publisher gives it.
+  - name: official_url
+    type: text
+    description: "The publisher's own address of the file."
+  - name: filename
+    type: text
+    description: "The file's name in the raw store."
+  - name: sha256
+    type: char(64)
+    description: "SHA-256 of the file, lower-case hex."
+  - name: bytes
+    type: bigint
+    description: "The file's size."
+    unit: byte
+  - name: pages
+    type: integer
+    nullable: true
+    description: "Number of pages, for a PDF."
+  - name: fetched_at
+    type: timestamptz
+    description: When the file was fetched.

@@ -1,0 +1,33 @@
+table: core.area
+description: >-
+  One area and period of validity: a municipality today, later its
+  villages, districts and electoral areas (ARCHITECTURE.md, "Areas and
+  levels"). Seeded from the instance's configuration.
+primary_key: [id]
+unique: [[ars, valid_from]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: level
+    type: text
+    description: The kind of area. Further levels are added with the area model.
+    codes: [municipality]
+  - name: ars
+    type: char(12)
+    description: The official 12-digit regional key (Regionalschlüssel).
+  - name: name
+    type: text
+    description: The official name.
+  - name: valid_from
+    type: date
+    nullable: true
+    description: First day the row is valid; null when unknown or since ever.
+  - name: valid_to
+    type: date
+    nullable: true
+    description: Last day the row is valid; null while it is.
+  - name: geom
+    type: "geometry(MultiPolygon, 4326)"
+    nullable: true
+    description: "The area's outline, where known."

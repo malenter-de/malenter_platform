@@ -1,0 +1,37 @@
+table: published.haushalt_document
+description: >-
+  The documents the released amounts were read from. The platform does not
+  hand out the files; `official_url` is the publisher's own address.
+primary_key: [release_id, sha256]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: plan_year
+    type: integer
+    description: The budget year the document plans.
+  - name: kind
+    type: text
+    description: What the document is.
+  - name: title
+    type: text
+    description: The title the publisher gives it.
+  - name: official_url
+    type: text
+    description: "The publisher's own address of the file."
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of the file that was read.
+  - name: pages
+    type: integer
+    description: Its number of pages.
+  - name: fetched_at
+    type: timestamptz
+    description: When the file was fetched.
+  - name: tables
+    type: integer
+    description: Number of tables released from it.
+  - name: held_back
+    type: integer
+    description: Number of tables read from it but not released because their check failed or was incomplete.

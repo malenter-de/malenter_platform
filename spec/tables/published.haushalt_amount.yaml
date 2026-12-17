@@ -1,0 +1,75 @@
+table: published.haushalt_amount
+description: >-
+  The released amounts of the budget, one row per amount with everything
+  needed to read it alone. Written by the release and nothing else; holds
+  only tables whose check is `exact` or `rounding`.
+primary_key: [release_id, plan_year, statement, unit_slug, part, position, column_no]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: "The municipality's regional key."
+  - name: plan_year
+    type: integer
+    description: The budget year of the plan the amount is printed in.
+  - name: statement
+    type: text
+    description: Result plan or financial plan.
+    codes: [result, financial]
+  - name: unit_slug
+    type: text
+    description: "The unit, as in `published.haushalt_unit`."
+  - name: part
+    type: smallint
+    description: "1 for the unit's first table of this statement, 2 for a second, detailed one."
+  - name: position
+    type: integer
+    description: "The line's place in its table."
+  - name: row_no
+    type: integer
+    description: "The row's number in the model form; for an item, the row it stands below."
+  - name: item_no
+    type: text
+    nullable: true
+    description: "The item's number; null for the row itself."
+  - name: breakdown
+    type: boolean
+    nullable: true
+    description: "For an item: whether the row is the sum of its items."
+  - name: is_total
+    type: boolean
+    description: Whether the row is a total of the model form.
+  - name: account_groups
+    type: "text[]"
+    description: The account groups printed beside the line.
+  - name: label
+    type: text
+    description: The label as printed.
+  - name: column_no
+    type: smallint
+    description: "The column's printed number."
+  - name: kind
+    type: text
+    description: "Actual result, planned amount or commitment authorisation."
+    codes: [result, plan, commitment]
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: The year the amount is for.
+  - name: amount_eur
+    type: bigint
+    description: "The amount in whole euros, as printed."
+    unit: EUR
+  - name: check_status
+    type: text
+    description: "What recomputing the table's totals found."
+    codes: [exact, rounding]
+  - name: document_sha256
+    type: char(64)
+    description: "SHA-256 of the document, as in `published.haushalt_document`."
+  - name: page
+    type: integer
+    description: The page of the document the amount stands on.

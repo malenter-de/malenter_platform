@@ -1,0 +1,39 @@
+table: haushalt.unit
+description: >-
+  One budget unit as a plan prints it: a product, a budget group, a
+  department or the whole budget. The structure belongs to its plan
+  year; the same product may carry another key in another year, and a
+  plan may print the same level and key below several units, so a unit
+  is told apart by the units above it.
+primary_key: [id]
+unique: [[load_id, slug]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The load it was read in.
+    references: haushalt.load.id
+  - name: slug
+    type: text
+    description: "The unit in a form for addresses, unique within its plan: level and key in lower case, every run of other characters than a-z and 0-9 a hyphen (`produktbudget-120101`). Where a plan prints the same level and key below several units, the key of the unit above stands in front (`1203-produktgruppe-551`)."
+  - name: level
+    type: text
+    description: "The level word as printed (`Produktbudget`, `Budgetgruppe`, `Sachbereichs- / Sonderbudget`)."
+  - name: key
+    type: text
+    nullable: true
+    description: "The unit's own key as printed."
+  - name: code
+    type: text
+    nullable: true
+    description: "Its code in the state's product framework, where printed (`1.1.1.20`)."
+  - name: name
+    type: text
+    description: Its name as printed.
+  - name: parent_id
+    type: integer
+    nullable: true
+    description: The unit the page names directly above it; null at the top.
+    references: haushalt.unit.id

@@ -1,0 +1,32 @@
+table: published.haushalt_unit
+description: The budget units of each released plan, with their place in its structure.
+primary_key: [release_id, plan_year, slug]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: plan_year
+    type: integer
+    description: The budget year of the plan.
+  - name: slug
+    type: text
+    description: "Level and key in a form for addresses (`haushalt.unit.slug`)."
+  - name: level
+    type: text
+    description: The level word as printed.
+  - name: key
+    type: text
+    nullable: true
+    description: "The unit's own key as printed."
+  - name: code
+    type: text
+    nullable: true
+    description: "Its code in the state's product framework, where printed."
+  - name: name
+    type: text
+    description: Its name as printed.
+  - name: parent_slug
+    type: text
+    nullable: true
+    description: The unit directly above it; null at the top.

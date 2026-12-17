@@ -1,0 +1,40 @@
+table: haushalt.plan_table
+description: >-
+  One partial plan of one unit: a result plan or a financial plan, over
+  its pages. A plan may print a unit's table twice, a summary and a
+  detailed variant with accounts; `part` counts them in page order.
+primary_key: [id]
+unique: [[load_id, unit_id, statement, part]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The load it was read in.
+    references: haushalt.load.id
+  - name: unit_id
+    type: integer
+    description: The unit it belongs to.
+    references: haushalt.unit.id
+  - name: statement
+    type: text
+    description: Result plan (Teilergebnisplan) or financial plan (Teilfinanzplan).
+    codes: [result, financial]
+  - name: part
+    type: smallint
+    description: "1 for the first table of this unit and statement, 2 for the next."
+  - name: detailed
+    type: boolean
+    description: Whether rows are broken down into items.
+  - name: pages
+    type: "integer[]"
+    description: "The pages it stands on, counted from 1."
+  - name: check_status
+    type: text
+    description: What recomputing the printed totals found (packages/budget_pdf/README.md).
+    codes: [exact, rounding, failed, incomplete]
+  - name: check_notes
+    type: text
+    nullable: true
+    description: "The differences and problems found, for a person."

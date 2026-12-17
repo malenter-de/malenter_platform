@@ -1,0 +1,27 @@
+table: core.release
+description: >-
+  One released version of a dataset. A person releases it; afterwards it
+  never changes.
+primary_key: [id]
+unique: [[dataset_id, label]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: dataset_id
+    type: text
+    description: The dataset released.
+    references: core.dataset.id
+  - name: label
+    type: text
+    description: "The release's name in paths and addresses: the date and a counter, `2026-12-17.1`."
+  - name: released_at
+    type: timestamptz
+    description: When it was released.
+  - name: released_by
+    type: text
+    description: Who released it.
+  - name: note
+    type: text
+    nullable: true
+    description: What changed against the release before.
