@@ -1,11 +1,14 @@
 # Malenter — Roadmap
 
-> **Status:** 2026-12-17. The landing page is online but hidden from
-> search engines and AI crawlers until launch. The open budget is online
-> as a prototype at `haushalt.malenter.de`, hidden in the same way, with
-> the plans 2021 and 2023 to 2026; what it took to get there quickly,
-> what that left to harden, and what is being built now is below
-> ("Where the work stands").
+> **Status:** 2026-12-18. The landing page is online but hidden from
+> search engines and AI crawlers until launch. The open budget is live
+> at `haushalt.malenter.de` with the plans 2021 and 2023 to 2026 (years
+> 2019 to 2029, German and English), indexable by search engines and
+> marked a prototype since 2026-12-18 (commit `82b9d24`), serving data
+> release `2026-12-17.7` of `haushalt` and `2026-12-17.1` of
+> `bevoelkerung`, `/openapi.yaml` and `/llms.txt`; what it took to get
+> there quickly, what is settled and what is still open is below
+> ("Where the first milestone stands" and "Where the work stands").
 
 ## The parts
 
@@ -35,24 +38,26 @@ the platform, from database to portal, and the data, until every year
 is usable. The platform is built on the one plan that is whole today,
 so it can go online before the data strand is done.
 
-**Where the data stands** *(measured 2026-12-17 on the parser's
+**Where the data stands** *(updated 2026-12-18 on the parser's
 output)*:
 
 | | Plan 2026 | Plans 2021, 2023 to 2025 | Plans 2020, 2022 |
 |---|---|---|---|
-| Every table read, every printed total holds | yes | yes, but one table each in 2021 and 2023, where the source misnumbers a row | not read: layouts of their own |
+| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2025 holds back two tables via `instances/malente/corrections.toml` where the document prints the whole budget's totals under a single unit | not read: layouts of their own |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
 | The departments add up to the printed overall plan | not checked: the overall plans are not read yet | not checked | |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
-So a number of the plan 2026 can be shown today; a series across the
-years cannot, until the steps of the data strand are done.
+Plans 2021 and 2023 to 2026 (fiscal years 2019 to 2029) are live on the
+portal, including series by product area and product group; individual
+units and departments are not linked across plans yet, and plans 2020
+and 2022, the annual accounts and the overall plans are still open.
 
 ### Milestones
 
 | | Milestone | Done when |
 |---|---|---|
-| **1** | **The plan 2026 online** at `haushalt.malenter.de`, hidden from search engines like the landing page | A resident can open the portal, go from the whole budget down to a product, see each number's page in the official document, and download the data |
+| **1** | **The plan 2026 online** at `haushalt.malenter.de` (reached 2026-12-17; indexable by search engines and marked a prototype since 2026-12-18, commit `82b9d24`) | A resident can open the portal, go from the whole budget down to a product, see each number's page in the official document, and download the data |
 | **2** | **Every year usable** | Every plan from 2020 on passes three checks (totals in a table, tables up to the overall plan, units linked to the year before), and the portal shows plan and actual across the years |
 | **3** | **Open to programs and agents** | The read API and the MCP server answer in public ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it runs": with the home server) |
 | **4** | **Explained** | Every product area has a text in plain language, written and reviewed by people |
@@ -64,14 +69,14 @@ assumes, and by shortcuts that are now debts:
 
 | Shortcut | What it left | Settled by |
 |---|---|---|
-| Four packages were merged as built, before their blind review ended | Open low findings in every package | `hh-harden-core`, `hh-harden-pipeline`, `hh-web-ux1` |
-| The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | `rv-session`, a review by the other model family |
-| The deploy mirrors by FTP and compares files by size | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | `hh-deploy-harden`; rsync over SSH is a later decision |
-| The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | `hh-harden-pipeline` |
-| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Kyell, see "By hand" |
-| No browser ran in a test | Contrast, keyboard and screen reader unproven | The three reviews of 2026-12-17 (a resident, a council member, accessibility) and `rv-ux`, then `hh-web-ux2` |
-| The database tests do not run in CI | A change to a migration is proved on one machine only | `hh-deploy-harden` |
-| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Data strand, step 2 |
+| Four packages were merged as built, before their blind review ended | Open low findings in every package | **Settled:** `hh-harden-core` (`3d59c45`), `hh-harden-pipeline` (`fa1b958`) and `hh-web-ux1` (`3ee680e`) are merged |
+| The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
+| The deploy mirrors by FTP and compares files by size | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** commit `8149cce` compares pages by time instead of size so changed figures of equal length no longer stay stale; upload by content hash is still `hh-deploy-harden`, and rsync over SSH is a later decision |
+| The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
+| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
+| No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests are still not built |
+| The database tests do not run in CI | A change to a migration is proved on one machine only | Open: `hh-deploy-harden` |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Open: Data strand, step 2 |
 
 ### Where the work stands
 
@@ -86,15 +91,14 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 | Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
 | Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers under `/daten/<label>/api/`; `daten/` only added to; the population release under `/daten/bevoelkerung/<label>/` | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run |
 
-Live since 2026-12-17, 21:09, is everything merged up to
-`hh-web-compare`, with the data release `2026-12-17.5`: a year shows
-its result where one is known, the header holds one year, the start
-page is an overview of all years, and a level states its comparison.
-The frozen answers of the read API are served as files under
-`/daten/2026-12-17.5/api/v1/` since 21:32 (run 50146722183, the first
-of the changed upload; 22 minutes although no page had changed). Not
-live: the dataset `bevoelkerung`, which is released on the local
-database and published nowhere yet.
+Live at `https://haushalt.malenter.de` on 2026-12-18 (indexable by
+search engines and marked a prototype since commit `82b9d24`): plans
+2021 and 2023 to 2026 (fiscal years 2019 to 2029, German and English),
+data release `2026-12-17.7` of `haushalt` with its files and frozen
+read-API answers under `/daten/2026-12-17.7/`, data release
+`2026-12-17.1` of `bevoelkerung` with its files and frozen answers under
+`/daten/bevoelkerung/2026-12-17.1/`, plus `/openapi.yaml` and
+`/llms.txt`.
 
 The portal's structure of year, result and plan, order and comparison
 was worked out on 2026-12-17 after the owner rejected a header that
