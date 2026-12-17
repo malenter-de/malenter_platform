@@ -215,7 +215,13 @@ own financial plan carries its first financial table (smallest `part`, ignoring
 item breakdowns); a node above units (root, area, group, unassigned, or a
 container unit without its own financial plan) sums the financial leaves below
 it; a unit without a financial plan and a node with none below carry empty
-lists (`[]`). `financial_kinds` is derived from `RULES["financial"]` through
+lists (`[]`). In the `task` lens, any plan financial leaf that is not itself a
+result leaf (such as a financial-only unit or a container printing the sole
+financial plan of its subtree) is attributed to its framework group or area —
+or, when codeless, to the lowest common non-unit ancestor of its task-lens
+descendants, falling back to `unassigned` or `root` — so the `task` and
+`department` roots always agree without adding nodes to the `task` tree.
+`financial_kinds` is derived from `RULES["financial"]` through
 the shared mechanism in
 [packages/haushalt/src/haushalt/kinds.py](../../packages/haushalt/src/haushalt/kinds.py)
 (`feeds` is `9`, `16`, `26`, `34` or `43`; `sign` is `1` for inflows and `-1`
