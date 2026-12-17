@@ -25,6 +25,7 @@ from haushalt.answers import (
     PublishedRelease,
     ReleaseRow,
     UnitRow,
+    column_role,
     get_lens,
 )
 from haushalt.freeze import freeze_release, load_contract_validator
@@ -319,7 +320,36 @@ def _build_db_financial_release() -> PublishedRelease:
     )
 
 
-def _assert_exact_financial_identity(nodes: list[dict[str, Any]]) -> None:
+def _assert_exact_financial_identity(
+    nodes: list[dict[str, Any]],
+    sample: PublishedRelease,
+    plan_year: int = 2026,
+) -> None:
+    row43_by_unit: dict[str, dict[tuple[int | None, str], int]] = {}
+    for amt in sample.amounts:
+        if (
+            amt.plan_year == plan_year
+            and amt.statement == "financial"
+            and amt.part == 1
+            and amt.item_no is None
+            and amt.row_no == 43
+        ):
+            col_key = (amt.fiscal_year, column_role(amt.kind, amt.fiscal_year, plan_year))
+            row43_by_unit.setdefault(amt.unit_slug, {})[col_key] = amt.amount_eur
+
+    children_by_id: dict[str, list[str]] = {}
+    nodes_by_id = {node["id"]: node for node in nodes}
+    for node in nodes:
+        if node["parent"] is not None:
+            children_by_id.setdefault(node["parent"], []).append(node["id"])
+
+    def _descendant_unit_slugs(node_id: str) -> list[str]:
+        node = nodes_by_id[node_id]
+        unit = node["unit"]
+        slug = unit["slug"] if node["kind"] == "unit" and unit is not None else None
+        kids = [s for cid in children_by_id.get(node_id, ()) for s in _descendant_unit_slugs(cid)]
+        return [slug] if slug is not None and not kids else kids
+
     for node in nodes:
         assert "financial" in node
         assert "financial_kinds" in node
@@ -330,7 +360,11 @@ def _assert_exact_financial_identity(nodes: list[dict[str, Any]]) -> None:
             continue
         assert fin_kinds
         by_row = {k["row"]: k for k in fin_kinds}
+        unit = node["unit"]
+        slug = unit["slug"] if node["kind"] == "unit" and unit is not None else None
+        slugs = [slug] if slug is not None else _descendant_unit_slugs(node["id"])
         for col_idx, fig in enumerate(financial):
+            col_key = (fig["fiscal_year"], fig["role"])
             for field, feeds in (
                 ("operating_in", 9),
                 ("operating_out", 16),
@@ -360,6 +394,17 @@ def _assert_exact_financial_identity(nodes: list[dict[str, Any]]) -> None:
                         )
                         == fig[field]
                     )
+            printed_43 = [
+                row43_by_unit[s][col_key]
+                for s in slugs
+                if s in row43_by_unit and col_key in row43_by_unit[s]
+            ]
+            if printed_43:
+                assert sum(
+                    k["sign"] * k["amounts"][col_idx]
+                    for k in fin_kinds
+                    if k["feeds"] == 43 and k["amounts"][col_idx] is not None
+                ) == sum(printed_43)
             assert fig["borrowing"] == (by_row[37]["amounts"][col_idx] if 37 in by_row else None)
             assert fig["repayment"] == (by_row[40]["amounts"][col_idx] if 40 in by_row else None)
 
@@ -394,7 +439,7 @@ def test_lens_answers_carry_financial_and_validate_under_malenter_api(
             tree = get_lens(conn, ars, 2026, lens)
             assert tree == get_lens(sample, ars, 2026, lens)
             validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", tree)
-            _assert_exact_financial_identity(tree["nodes"])
+            _assert_exact_financial_identity(tree["nodes"], sample)
 
         task_by_id = {n["id"]: n for n in get_lens(conn, ars, 2026, "task")["nodes"]}
         assert [(f["fiscal_year"], f["role"]) for f in task_by_id["root"]["financial"]] == (
@@ -416,4 +461,4 @@ def test_lens_answers_carry_financial_and_validate_under_malenter_api(
             lens_path = out_dir / f"v1/budget/{ars}/plans/2026/lenses/{lens}.json"
             parsed = json.loads(lens_path.read_text(encoding="utf-8"))
             validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", parsed)
-            _assert_exact_financial_identity(parsed["nodes"])
+            _assert_exact_financial_identity(parsed["nodes"], sample)

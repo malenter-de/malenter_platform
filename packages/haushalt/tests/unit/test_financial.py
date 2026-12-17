@@ -20,6 +20,7 @@ from haushalt.answers import (
     PublishedRelease,
     ReleaseRow,
     UnitRow,
+    column_role,
     get_budget,
     get_lens,
     get_plan,
@@ -463,9 +464,18 @@ def _assert_financial_kinds_identity(
             fin_parts[amt.unit_slug][amt.part].append(amt)
 
     first_table_check: dict[str, str] = {}
+    printed_row43_by_unit: dict[str, dict[tuple[int | None, str], int]] = {}
     for slug, parts in fin_parts.items():
         first_rows = parts[min(parts)]
         first_table_check[slug] = first_rows[0].check_status
+        row43_cols: dict[tuple[int | None, str], int] = {}
+        for row in first_rows:
+            if row.item_no is None and row.row_no == 43:
+                row43_cols[(row.fiscal_year, column_role(row.kind, row.fiscal_year, plan_year))] = (
+                    row.amount_eur
+                )
+        if row43_cols:
+            printed_row43_by_unit[slug] = row43_cols
 
     children_by_id: dict[str, list[str]] = defaultdict(list)
     nodes_by_id = {node["id"]: node for node in nodes}
@@ -585,6 +595,20 @@ def _assert_financial_kinds_identity(
                     assert abs(actual - fig[field]) <= tol, (
                         f"{node['id']} col {col_idx} {field}: signed kinds sum {actual} != {fig[field]} (tol {tol})"
                     )
+
+            # Financing total (row 43): sum of signed kinds with feeds == 43 matches printed row 43.
+            printed_43_vals = [
+                printed_row43_by_unit[s][col_key]
+                for s in contributing_slugs
+                if s in printed_row43_by_unit and col_key in printed_row43_by_unit[s]
+            ]
+            if printed_43_vals:
+                tol_43 = _rounding_bound(contributing_slugs, col_key, leaf_col_index, {43})
+                actual_43 = _signed_sum({43})
+                expected_43 = sum(printed_43_vals)
+                assert abs(actual_43 - expected_43) <= tol_43, (
+                    f"{node['id']} col {col_idx} row 43: signed kinds sum {actual_43} != {expected_43} (tol {tol_43})"
+                )
 
             # Borrowing (row 37) and repayment (row 40) match their kind entries directly.
             expected_borrowing = (
