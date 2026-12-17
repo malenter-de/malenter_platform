@@ -460,3 +460,154 @@ def test_read_pdf_refuses_a_supplementary_budget(tmp_path, monkeypatch) -> None:
 
     with pytest.raises(load.LoadError, match="supplementary budget"):
         load.read_pdf(pdf)
+
+
+def test_round_cents_half_away_from_zero() -> None:
+    from haushalt.load import round_cents_half_away_from_zero
+
+    assert round_cents_half_away_from_zero(0) == 0
+    assert round_cents_half_away_from_zero(49) == 0
+    assert round_cents_half_away_from_zero(50) == 1
+    assert round_cents_half_away_from_zero(150) == 2
+    assert round_cents_half_away_from_zero(250) == 3
+    assert round_cents_half_away_from_zero(-49) == 0
+    assert round_cents_half_away_from_zero(-50) == -1
+    assert round_cents_half_away_from_zero(-150) == -2
+    assert round_cents_half_away_from_zero(-250) == -3
+    assert round_cents_half_away_from_zero(-135_905_966) == -1_359_060
+    assert round_cents_half_away_from_zero(98_657_764) == 986_578
+
+
+def test_map_reading_maps_annual_accounts_checks_cents_and_rounds_to_eur() -> None:
+    cols = [
+        Column(4, "result", 2023, 266.0),
+        Column(5, "plan", 2024, 326.0),
+        Column(6, "result", 2024, 386.0),
+        Column(8, "carryover", 2025, 506.0),
+    ]
+    rows: dict[int, Row] = {}
+    for n in range(1, 10):
+        rows[n] = Row(
+            n,
+            75,
+            words=[f"Income {n}"],
+            amounts={4: 100_50, 5: 100_00, 6: 100_50},
+            comparison=-50,
+            dashes={8},
+        )
+    rows[10] = Row(
+        10,
+        75,
+        words=["Erträge"],
+        amounts={4: 904_50, 5: 900_00, 6: 904_50},
+        operator="=",
+        comparison=-450,
+        dashes={8},
+    )
+    for n in range(11, 17):
+        rows[n] = Row(
+            n,
+            75,
+            words=[f"Expense {n}"],
+            amounts={4: 50_25, 5: 50_00, 6: 50_25, 8: 10_50 if n == 13 else 0},
+            comparison=-25,
+        )
+    rows[17] = Row(
+        17,
+        75,
+        words=["Aufwendungen"],
+        amounts={4: 301_50, 5: 300_00, 6: 301_50, 8: 10_50},
+        operator="=",
+        comparison=-150,
+    )
+    rows[18] = Row(
+        18,
+        75,
+        words=["Ergebnis laufend"],
+        amounts={4: 603_00, 5: 600_00, 6: 603_00, 8: -10_50},
+        operator="=",
+        comparison=-300,
+    )
+    rows[19] = Row(
+        19, 75, words=["Finanzerträge"], amounts={4: 0, 5: 0, 6: 0}, comparison=0, dashes={8}
+    )
+    rows[20] = Row(
+        20,
+        75,
+        words=["Finanzaufwendungen"],
+        amounts={4: -10_50, 5: -10_00, 6: -10_50, 8: 0},
+        operator="-",
+        comparison=50,
+    )
+    rows[21] = Row(
+        21,
+        75,
+        words=["Finanzergebnis"],
+        amounts={4: -10_50, 5: -10_00, 6: -10_50, 8: 0},
+        operator="=",
+        comparison=50,
+    )
+    rows[22] = Row(
+        22,
+        75,
+        words=["Jahresergebnis"],
+        amounts={4: 592_50, 5: 590_00, 6: 592_50, 8: -10_50},
+        operator="=",
+        comparison=-250,
+    )
+    table = Table(
+        statement="result",
+        year=2024,
+        unit=Unit("", None, None, ""),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        pages=[75],
+        overall=True,
+        accounts=True,
+        cents=True,
+        comparison_column=7,
+    )
+
+    mapped = map_reading(Reading(tables=[table], pages=95))
+
+    assert len(mapped.units) == 1
+    assert mapped.units[0].slug == "jahresabschluss"
+    assert mapped.units[0].level == "Jahresabschluss"
+    assert mapped.units[0].parent_index is None
+
+    [mapped_table] = mapped.tables
+    assert mapped_table.check_status == "exact"
+    assert mapped_table.statement == "result"
+    assert mapped_table.part == 1
+
+    lines_by_row = {line.row_no: line for line in mapped_table.lines if line.item_no is None}
+    assert lines_by_row[10].is_total is True
+    assert lines_by_row[17].is_total is True
+    assert lines_by_row[18].is_total is True
+    assert lines_by_row[21].is_total is True
+    assert lines_by_row[22].is_total is True
+    assert lines_by_row[1].is_total is False
+    assert lines_by_row[20].is_total is False
+
+    # Row 20: -10.50 EUR -> -11 EUR (half away from zero) with exact -1050 cents preserved.
+    r20_actual = next(a for a in lines_by_row[20].amounts if a.column_no == 6)
+    assert (
+        r20_actual.kind,
+        r20_actual.fiscal_year,
+        r20_actual.amount_eur,
+        r20_actual.amount_cents,
+    ) == (
+        "result",
+        2024,
+        -11,
+        -1050,
+    )
+    # Row 13 carryover: 10.50 EUR -> 11 EUR, kind == "carryover", fiscal_year == 2025.
+    r13_carry = next(a for a in lines_by_row[13].amounts if a.column_no == 8)
+    assert (
+        r13_carry.kind,
+        r13_carry.fiscal_year,
+        r13_carry.amount_eur,
+        r13_carry.amount_cents,
+    ) == ("carryover", 2025, 11, 1050)

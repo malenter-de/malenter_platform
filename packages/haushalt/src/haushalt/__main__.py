@@ -69,9 +69,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     load_parser.add_argument(
         "--plan-year",
+        "--fiscal-year",
+        dest="plan_year",
         type=int,
         required=True,
-        help="Budget year planned by the document.",
+        help="Fiscal year the document plans (budget plan) or closes (annual accounts).",
     )
     load_parser.add_argument(
         "--fetched-at",

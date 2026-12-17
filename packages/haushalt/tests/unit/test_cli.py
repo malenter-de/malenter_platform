@@ -190,3 +190,23 @@ def test_cli_prints_one_line_error_without_traceback_on_corrupt_pdf(
     assert captured.out == ""
     assert captured.err.startswith("error:")
     assert "Traceback" not in captured.err
+
+
+def test_cli_accepts_fiscal_year_alias_for_plan_year() -> None:
+    from haushalt.__main__ import _build_parser
+
+    args = _build_parser().parse_args(
+        [
+            "load",
+            "--instance",
+            "/tmp/inst",
+            "--source",
+            "budget_documents",
+            "--fiscal-year",
+            "2024",
+            "--fetched-at",
+            "2026-12-16",
+            "Jahresabschluss_2024_ohne_Teilrechnungen.pdf",
+        ]
+    )
+    assert args.plan_year == 2024
