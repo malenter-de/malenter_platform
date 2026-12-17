@@ -1,0 +1,133 @@
+# Publish the budget portal: build web/haushalt from the files of one data
+# release, mirror dist/ onto its webspace over FTPS, then ask the address
+# whether it serves this build. After the landing page's deploy workflow
+# (malenter.de, .github/workflows/deploy.yml), whose upload it repeats.
+#
+# Started by hand ("Run workflow" on GitHub, or `gh workflow run haushalt.yml
+# -f release=<tag>`), never by a push: what is on a server changes when someone
+# decides it does.
+#
+# The data is not in the repository. A release of the dataset is a GitHub
+# release of this repository whose asset `haushalt-release.tar.gz` holds the
+# release folder (spec/release/haushalt/README.md): the frozen API answers the
+# portal is built from, and the dataset's files, which are copied beside it.
+#
+# Repository secrets:
+#   HAUSHALT_FTP_HOST, HAUSHALT_FTP_USER,
+#   HAUSHALT_FTP_PASSWORD                 the portal's webspace: an FTP user
+#                                         limited to the portal's folder
+name: haushalt
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Tag of the GitHub release that holds the data (haushalt-data-<label>)"
+        type: string
+        required: true
+      smoke:
+        description: "Check the address after the upload (off while its certificate is not issued yet)"
+        type: boolean
+        default: true
+
+# The job reads the repository and its releases, and nothing else.
+permissions:
+  contents: read
+
+# Two uploads into the same place would interleave their files.
+concurrency:
+  group: haushalt-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Only main goes live, whatever branch the button was pressed on.
+    if: github.ref == 'refs/heads/main'
+    steps:
+      # Actions are pinned by commit, the release in the comment: a tag can be
+      # moved to other code, a commit cannot. A template release moves them
+      # in ci.yml; this file follows by hand.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - name: Install Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm --dir web install --frozen-lockfile
+      - name: Fetch the data release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          # The tag is typed by a person: refuse anything but the dataset's
+          # own tags before it reaches a command line.
+          if ! grep -qxE 'haushalt-data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+' <<<"$TAG"; then
+            echo "Not a tag of a budget data release: $TAG" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern haushalt-release.tar.gz --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/haushalt-release.tar.gz" -C "$RUNNER_TEMP/release"
+          test -f "$RUNNER_TEMP/release/api/v1/budget.json"
+          test -f "$RUNNER_TEMP/release/manifest.json"
+          echo "LABEL=${TAG#haushalt-data-}" >> "$GITHUB_ENV"
+      # The gate of the package: nothing is uploaded that does not pass it.
+      # Its own build runs on the fixture; the build that goes out follows.
+      - run: pnpm --dir web/haushalt run check
+      - name: Build from the release
+        run: |
+          set -euo pipefail
+          HAUSHALT_API_DIR="$RUNNER_TEMP/release/api" pnpm --dir web/haushalt run build
+          # The dataset's files go out beside the portal, under a path that
+          # names their release, so a link to them never changes meaning.
+          mkdir -p "web/haushalt/dist/daten/$LABEL"
+          find "$RUNNER_TEMP/release" -maxdepth 1 -type f -exec cp {} "web/haushalt/dist/daten/$LABEL/" \;
+          test -f web/haushalt/dist/index.html
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
+      - name: Upload dist/
+        env:
+          FTP_HOST: ${{ secrets.HAUSHALT_FTP_HOST }}
+          FTP_USER: ${{ secrets.HAUSHALT_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.HAUSHALT_FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          host="${FTP_HOST:?repository secret HAUSHALT_FTP_HOST is not set}"
+          user="${FTP_USER:?repository secret HAUSHALT_FTP_USER is not set}"
+          export LFTP_PASSWORD="${FTP_PASSWORD:?repository secret HAUSHALT_FTP_PASSWORD is not set}"
+          # TLS is required and the server's certificate is verified: a
+          # password is never sent to a host that cannot prove its name.
+          # A command that fails ends the session.
+          settings='set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 20; set cmd:fail-exit true'
+          ftp() { lftp --env-password -u "$user" -e "$settings; $1; bye" "$host"; }
+          # The mirror deletes what dist/ no longer has. It may only do that
+          # in a folder that is empty or already holds this kind of site: an
+          # FTP user that sees more than the portal's folder stops here. The
+          # listing is read whole before grep looks at it: in a pipe, grep -q
+          # stops at the first match and lftp's broken pipe would count as
+          # "not there" under pipefail.
+          listing="$(ftp "cls -1")"
+          if [ -n "$listing" ] && ! grep -qx '_astro/\?' <<<"$listing"; then
+            echo "The target folder is not empty and holds no _astro/: refusing to mirror over it." >&2
+            echo "$listing" | head -20 >&2
+            exit 1
+          fi
+          cd web/haushalt
+          ftp "mirror --reverse --delete --ignore-time --parallel=4 --verbose dist/ ./"
+      # The upload is not the end: does the address serve this build, by
+      # https, with this release's label on the page?
+      - name: Smoke test
+        if: inputs.smoke
+        run: |
+          set -euo pipefail
+          page="$(curl -fsS --max-time 30 https://haushalt.malenter.de/)"
+          grep -q "$LABEL" <<<"$page"
+          curl -fsS --max-time 30 -o /dev/null "https://haushalt.malenter.de/daten/$LABEL/manifest.json"

@@ -1,0 +1,19 @@
+# The instance of the platform for the municipality of Malente. Package
+# code names no municipality; what is Malente's stands here and beside it.
+
+# A unit of these levels is the whole budget: the root of a plan's tree.
+root_levels = ["Gesamtbudget"]
+
+[area]
+# The 12-digit regional key and the official name, as the Federal Agency for
+# Cartography and Geodesy's VG250 (layer vg250_gem) prints them; read on
+# 2026-12-17.
+ars = "010550028028"
+name = "Malente"
+level = "municipality"
+
+[framework]
+# The plans before 2024 print product groups and products with their number
+# in the state's product framework as the key and no code beside it
+# ("Produktgruppe 111"): there the key is the code.
+key_levels = ["Produktgruppe", "Produkt"]

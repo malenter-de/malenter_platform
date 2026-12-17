@@ -1,0 +1,20 @@
+# What the documents themselves get wrong, each entry reviewed by a person
+# and applied visibly: a table named here is held back from a release, and
+# the release says so with the reason.
+
+# The plan 2025 prints, under the two budget groups for fire protection and
+# disaster control, tables that hold the totals of the whole budget (income
+# 29,664,150 EUR in 2025, the sum of all nine departments), on pages 179 and
+# 180 and in their financial plans. The department they belong to does not
+# add up with them and adds up without them. Found on 2026-12-17.
+[[hold_back]]
+plan_year = 2025
+level = "Budgetgruppe"
+key = "3103"
+reason = "the document prints the whole budget's totals under this unit"
+
+[[hold_back]]
+plan_year = 2025
+level = "Budgetgruppe"
+key = "3104"
+reason = "the document prints the whole budget's totals under this unit"
