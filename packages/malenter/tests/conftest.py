@@ -42,6 +42,11 @@ class RolePrivilegeContract:
 ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
     roles=("malenter_loader", "malenter_release", "malenter_api"),
     relations={
+        "bevoelkerung.population": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         "core.area": {
             "malenter_loader": _READ_INSERT,
             "malenter_release": _READ,
@@ -97,6 +102,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        "published.bevoelkerung_population": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
         "published.haushalt_amount": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
@@ -119,6 +129,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         },
     },
     sequences={
+        "bevoelkerung.population_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
         "core.area_id_seq": {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
@@ -156,6 +171,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         },
     },
     schemas={
+        "bevoelkerung": {
+            "malenter_loader": _SCHEMA_USE,
+            "malenter_release": _SCHEMA_USE,
+            "malenter_api": _NONE,
+        },
         "core": {
             "malenter_loader": _SCHEMA_USE,
             "malenter_release": _SCHEMA_USE,
@@ -183,6 +203,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         },
     },
     default_tables={
+        ("malenter_owner", "bevoelkerung"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         ("malenter_owner", "core"): {
             "malenter_loader": _READ,
             "malenter_release": _READ,
@@ -205,6 +230,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         },
     },
     default_sequences={
+        ("malenter_owner", "bevoelkerung"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
         ("malenter_owner", "haushalt"): {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
