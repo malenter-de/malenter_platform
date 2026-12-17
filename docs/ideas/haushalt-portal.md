@@ -155,15 +155,15 @@ finance.
 
 ## The views
 
-| View | Shows | Milestone |
-|---|---|---|
-| **Start** | One sentence with the year's total, planned income against spending and the result; the six task areas as ring and ranked list with euros and euros per resident; later the largest changes against the year before; ways on to data, method and glossary | 1, per resident and changes with 2 |
-| **Explore** | Ring and list one level at a time, with trail, lens and the switch between result plan and financial plan, each named in words | 1 |
-| **A unit** (area, group, product) | Its income, spending and result; the rows of its plans with every column the plan prints (the actual result two years back, the year before, the plan, the planning years); the source page; the check's verdict | 1 |
-| **Over the years** | The change over a chosen period (rule 6): within one plan's columns from the first version, across plans once the years are linked | 1 within a plan, 2 across plans |
-| **Data** | Downloads of every release, the API, the licence, how to cite | 1 |
-| **Method** | Where the numbers come from, how they are checked, what is missing, what was corrected | 1 |
-| **Glossary** | Every term used, in a sentence | 1, grows |
+| View | Address (German; English under `/en/`) | Shows | Milestone |
+|---|---|---|---|
+| **Start** | `/`, `/{year}/`, `/{year}/plan/` | One sentence with the fiscal year's total (actual result where a later plan prints one, otherwise the plan); the six task areas as ring and ranked list with euros and euros per resident; income against spending and result, with a one-line comparison to the plan on actual years that have one; ways on to data, method and glossary. `/` shows the newest year with an actual result or a plan (never financial planning) | 1, per resident and changes with 2 |
+| **Explore** | `/{year}/aufgabe/[{node}/]`, `/{year}/amt/[{node}/]` (and `/{year}/plan/...`; English `task` / `department`) | Ring and list one level at a time, with trail, lens, explanation block and the switch between actual and planned where a year has both, each named in words | 1 |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
+| **Over the years** | on Start and Explore (the change picture) | The change over a chosen period (rule 6): within one plan's columns from the first version, across plans once the years are linked | 1 within a plan, 2 across plans |
+| **Data** | `/daten/` (`/en/data/`) | Downloads of every release, the table of fiscal years (best figure and source plan), the documents, the API, the licence, how to cite | 1 |
+| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why, where the numbers come from, how they are checked, what is missing, what was corrected | 1 |
+| **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence | 1, grows |
 
 ## What keeps it free of Malente
 

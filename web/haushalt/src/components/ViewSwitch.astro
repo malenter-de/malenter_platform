@@ -1,0 +1,84 @@
+---
+// Switch between the actual and planned views of a fiscal year that has both.
+// Stands in the header's year bar beside the fiscal-year links. Takes all
+// texts and pre-resolved URLs from the caller; imports no catalogue or formatter.
+interface Item {
+	kind: "actual" | "planned";
+	label: string;
+	href: string;
+	isCurrent: boolean;
+}
+
+interface Props {
+	label: string;
+	items: readonly Item[];
+}
+
+const { label, items } = Astro.props;
+---
+
+<nav class="view-switch" aria-label={label} data-view-switch>
+	<ul>
+		{items.map((item) => (
+			<li>
+				<a href={item.href} aria-current={item.isCurrent ? "true" : undefined} data-view-option={item.kind}>
+					{item.label}
+				</a>
+			</li>
+		))}
+	</ul>
+</nav>
+
+<style>
+.view-switch {
+	display: inline-flex;
+	align-items: center;
+}
+
+.view-switch ul {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.view-switch a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.85rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	text-decoration: none;
+	font-size: 0.86rem;
+	font-weight: 560;
+}
+
+.view-switch a:hover {
+	background: var(--surface-2);
+}
+
+.view-switch a[aria-current="true"] {
+	background: var(--area-soft);
+	border-color: var(--area);
+	color: var(--area-text);
+	font-weight: 650;
+}
+
+.view-switch a[aria-current="true"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+@media (max-width: 47.99rem) {
+	.view-switch a {
+		padding: 0 0.65rem;
+		font-size: 0.84rem;
+	}
+}
+</style>

@@ -17,8 +17,8 @@ import {
 	externalLinks,
 	glossaryAnchor,
 	lensRoute,
-	planRoute,
 	routes,
+	yearRoute,
 } from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
 
@@ -352,9 +352,12 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const locale = route === "/en/" || route.startsWith("/en/") ? "en" : "de";
 			const label = `${locale}:${route}`;
 
-			// Determine expected year-scoped homeHref for this page.
-			const yearMatch = route.match(/^\/(?:en\/)?(\d{4})\//);
-			const expectedHomeHref = yearMatch ? planRoute(locale, Number.parseInt(yearMatch[1], 10)) : routes.home[locale];
+			// Determine expected year- and view-scoped homeHref for this page.
+			const yearMatch = route.match(/^\/(?:en\/)?(\d{4})(\/plan)?\//);
+			const routeView = yearMatch?.[2] === "/plan" ? "plan" : "default";
+			const expectedHomeHref = yearMatch
+				? yearRoute(locale, Number.parseInt(yearMatch[1], 10), routeView)
+				: routes.home[locale];
 
 			// Requirement 10: two skip links in exact order, second targeting footer-nav with tabindex="-1".
 			const skipLinks = [...html.matchAll(/<a\b[^>]*class="skip"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
@@ -631,8 +634,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				}
 			}
 
-			// Requirements 3 & 11: Start pages (/, /2026/, /2025/, /en/, /en/2026/, /en/2025/).
-			const isStartPage = route === "/" || route === "/en/" || /^\/(?:en\/)?\d{4}\/$/.test(route);
+			// Requirements 3 & 11: Start pages (/, /{year}/, /{year}/plan/ and /en/ equivalents).
+			const isStartPage = route === "/" || route === "/en/" || /^\/(?:en\/)?\d{4}(?:\/plan)?\/$/.test(route);
 			if (isStartPage) {
 				const startYear = yearMatch ? Number.parseInt(yearMatch[1], 10) : Math.max(...budgetMeta.budgets[0].plan_years);
 
@@ -661,8 +664,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				assert.equal(lensLinks[1].ariaCurrent, null, `${label}: department lens must not carry aria-current`);
 				assert.equal(
 					lensLinks[1].href,
-					lensRoute(locale, startYear, "department"),
-					`${label}: department lens must link to ${startYear} department view`,
+					lensRoute(locale, startYear, "department", undefined, routeView),
+					`${label}: department lens must link to ${startYear} (${routeView}) department view`,
 				);
 
 				// Finding L1: start page #areas-heading must not duplicate the task-area explainer and glossary link.

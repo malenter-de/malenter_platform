@@ -9,6 +9,7 @@ import LanguageLinks from "../components/LanguageLinks.astro";
 import PlanYears from "../components/PlanYears.astro";
 import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
+import ViewSwitch from "../components/ViewSwitch.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import {
@@ -16,9 +17,9 @@ import {
 	datasetFileRoute,
 	externalLinks,
 	type PageKey,
-	planRoute,
 	routes,
 	urlHost,
+	yearRoute,
 } from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
@@ -71,7 +72,8 @@ const fullTitle = title
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
-const homeHref = page === "home" || !planHeader ? routes.home[locale] : planRoute(locale, planHeader.planYear);
+const homeHref =
+	page === "home" || !planHeader ? routes.home[locale] : yearRoute(locale, planHeader.fiscalYear, planHeader.view);
 
 const navItems: { key: PageKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
@@ -187,9 +189,12 @@ const footerGroups: FooterGroup[] = [
 				{planHeader && (
 					<div class="header-plan" data-header-plan>
 						<span class="header-plan-status tnum">
-							{fill(t.ui.headerPlanBadge, { planYear: planHeader.planYear, status: planHeader.statusLabel })}
+							{fill(t.ui.headerYearBadge, { year: planHeader.fiscalYear, status: planHeader.statusLabel })}
 						</span>
-						<PlanYears label={t.ui.planYears} items={planHeader.items} />
+						<div class="header-plan-controls">
+							{planHeader.viewSwitch && <ViewSwitch label={t.ui.viewSwitchLabel} items={planHeader.viewSwitch} />}
+							<PlanYears label={t.ui.planYears} items={planHeader.items} />
+						</div>
 					</div>
 				)}
 			</header>
@@ -291,6 +296,13 @@ const footerGroups: FooterGroup[] = [
 	font-size: 0.86rem;
 	font-weight: 620;
 	color: var(--area-text);
+}
+
+.header-plan-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem 0.9rem;
 }
 
 .brand {

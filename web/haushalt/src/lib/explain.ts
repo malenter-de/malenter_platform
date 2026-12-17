@@ -9,6 +9,7 @@
 // numbers, signs, rounding decisions, and structural keys only.
 
 import type { KindFigures, Node, ResultFigures } from "./api/index.ts";
+import type { ColumnRef } from "./budget.ts";
 
 export const FEEDS_ORDINARY_INCOME = 10;
 export const FEEDS_ORDINARY_EXPENSES = 18;
@@ -499,28 +500,28 @@ export function classifyChangeDirection(delta: number, percentChange: number | n
 	return delta > 0 ? "up" : "down";
 }
 
-/** Build Part 3: change of ordinary expenses against previous_plan, by kind and by direct child. */
+/** Build Part 3: change of ordinary expenses against the immediately preceding column of the same plan. */
 export function computeChange(
 	node: Node,
 	kinds: readonly KindFigures[],
-	planIndex: number,
+	targetIndex: number,
 	children: readonly Node[],
 ): ExpenseChange {
-	const planFigure = node.figures[planIndex];
-	const planYear = planFigure.fiscal_year;
-	const prevIndex = node.figures.findIndex((fig) => fig.role === "previous_plan");
+	const targetFigure = node.figures[targetIndex];
+	const planYear = targetFigure.fiscal_year;
+	const prevIndex = targetIndex > 0 ? targetIndex - 1 : -1;
 
 	if (prevIndex === -1) {
 		return { available: false, planYear, previousYear: null };
 	}
 
 	const prevFigure = node.figures[prevIndex];
-	if (prevFigure.expenses === null || planFigure.expenses === null) {
+	if (prevFigure.expenses === null || targetFigure.expenses === null) {
 		return { available: false, planYear, previousYear: prevFigure.fiscal_year };
 	}
 
 	const previousExpenses = prevFigure.expenses;
-	const planExpenses = planFigure.expenses;
+	const planExpenses = targetFigure.expenses;
 	const delta = planExpenses - previousExpenses;
 	const percentChange = previousExpenses > 0 ? delta / previousExpenses : null;
 	const percentDisplay = roundPercentDisplay(delta, previousExpenses);
@@ -531,7 +532,7 @@ export function computeChange(
 	for (const kind of kinds) {
 		if (kind.feeds !== FEEDS_ORDINARY_EXPENSES) continue;
 		const previousAmount = kindAmountAt(kind, prevIndex) ?? 0;
-		const planAmount = kindAmountAt(kind, planIndex) ?? 0;
+		const planAmount = kindAmountAt(kind, targetIndex) ?? 0;
 		const kindDelta = planAmount - previousAmount;
 		if (kindDelta === 0) continue;
 		allMovers.push({
@@ -572,8 +573,12 @@ export function computeChange(
 	const endedChildren: ChildChangeItem[] = [];
 
 	for (const child of children) {
-		const childPlanFig = child.figures.find((fig) => fig.role === "plan");
-		const childPrevFig = child.figures.find((fig) => fig.role === "previous_plan");
+		const childPlanFig = child.figures.find(
+			(fig) => fig.fiscal_year === targetFigure.fiscal_year && fig.role === targetFigure.role,
+		);
+		const childPrevFig = child.figures.find(
+			(fig) => fig.fiscal_year === prevFigure.fiscal_year && fig.role === prevFigure.role,
+		);
 		const cPrevExp = childPrevFig?.expenses ?? null;
 		const cPlanExp = childPlanFig?.expenses ?? null;
 		const cPrevInc = childPrevFig?.income ?? null;
@@ -651,31 +656,34 @@ export function computeChange(
 }
 
 /**
- * Compute the complete four-part explanation data for a lens node and its direct children.
- * Returns null when the node carries no kinds or has no plan-year figures.
+ * Compute the complete explanation data for a lens node and its direct children
+ * for the requested column (defaults to the plan's own `plan` column).
+ * Returns null when the node carries no kinds or has no figures in that column.
  */
-export function explainNode(node: Node, children: readonly Node[] = []): NodeExplanation | null {
+export function explainNode(node: Node, children: readonly Node[] = [], col?: ColumnRef): NodeExplanation | null {
 	const kinds = node.kinds;
 	if (!kinds || kinds.length === 0) return null;
 
-	const planIndex = node.figures.findIndex((fig) => fig.role === "plan");
-	if (planIndex === -1) return null;
+	const targetIndex = col
+		? node.figures.findIndex((fig) => fig.fiscal_year === col.fiscalYear && fig.role === col.role)
+		: node.figures.findIndex((fig) => fig.role === "plan");
+	if (targetIndex === -1) return null;
 
-	const planFigure = node.figures[planIndex];
-	const hasAnyPlanFigure =
-		planFigure.income !== null ||
-		planFigure.expenses !== null ||
-		planFigure.result !== null ||
-		kinds.some((k) => kindAmountAt(k, planIndex) !== null);
-	if (!hasAnyPlanFigure) return null;
+	const targetFigure = node.figures[targetIndex];
+	const hasAnyTargetFigure =
+		targetFigure.income !== null ||
+		targetFigure.expenses !== null ||
+		targetFigure.result !== null ||
+		kinds.some((k) => kindAmountAt(k, targetIndex) !== null);
+	if (!hasAnyTargetFigure) return null;
 
-	const composition = computeComposition(kinds, planIndex, planFigure.fiscal_year);
-	const bridge = computeBridge(kinds, planIndex, planFigure);
-	const coverage = computeCoverage(node, kinds, planIndex, bridge);
-	const change = computeChange(node, kinds, planIndex, children);
+	const composition = computeComposition(kinds, targetIndex, targetFigure.fiscal_year);
+	const bridge = computeBridge(kinds, targetIndex, targetFigure);
+	const coverage = computeCoverage(node, kinds, targetIndex, bridge);
+	const change = computeChange(node, kinds, targetIndex, children);
 
 	return {
-		planYear: planFigure.fiscal_year,
+		planYear: targetFigure.fiscal_year,
 		composition,
 		coverage,
 		change,

@@ -13,8 +13,25 @@ import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
-import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvFileName, unitRoute } from "../src/i18n/routes.ts";
-import { getBranchNodes, getPlannedExpenses, getTrail, indexLensTree } from "../src/lib/budget.ts";
+import {
+	glossaryAnchor,
+	glossaryTermIds,
+	lensRoute,
+	routes,
+	tableCsvFileName,
+	unitRoute,
+	yearRoute,
+} from "../src/i18n/routes.ts";
+import {
+	getBranchNodes,
+	getColumnExpenses,
+	getColumnFigure,
+	getNavigableYears,
+	getTrail,
+	hasBothYearViews,
+	indexLensTree,
+	selectStartYear,
+} from "../src/lib/budget.ts";
 import { formatEuroPlain, formatEuroShort, formatSignedChange, formatSignedShareRounded } from "../src/lib/format.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -157,7 +174,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const budgetList = await loadFixtureJson("v1/budget.json");
 		const ars = budgetList.budgets[0].area.ars;
 		const planYears = budgetList.budgets[0].plan_years;
-		const newestPlanYear = Math.max(...planYears);
+		const budget = await loadFixtureJson(`v1/budget/${ars}.json`);
+		const navigableYears = getNavigableYears(budget);
+		const startYearEntry = selectStartYear(budget);
 		const docs = await loadFixtureJson(`v1/budget/${ars}/documents.json`);
 
 		const plansByYear = new Map();
@@ -170,9 +189,30 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			lensIndicesByYear.set(py, { task: indexLensTree(taskTree), department: indexLensTree(deptTree) });
 		}
 
-		const planHomeRoute = (locale, py) => (locale === "de" ? `/${py}/` : `/en/${py}/`);
+		// Build the list of (fiscalYear, view, source, isActual) views that get pages.
+		const activeViews = [];
+		for (const fy of navigableYears) {
+			activeViews.push({
+				fiscalYear: fy.fiscal_year,
+				view: "default",
+				source: fy.best,
+				column: { fiscalYear: fy.fiscal_year, role: fy.best.role },
+				isActual: fy.status === "actual",
+				hasBoth: hasBothYearViews(fy),
+			});
+			if (hasBothYearViews(fy) && fy.planned) {
+				activeViews.push({
+					fiscalYear: fy.fiscal_year,
+					view: "plan",
+					source: fy.planned,
+					column: { fiscalYear: fy.fiscal_year, role: fy.planned.role },
+					isActual: false,
+					hasBoth: true,
+				});
+			}
+		}
 
-		// 1. Enumerate every expected route in both languages across all released plan years.
+		// 1. Enumerate every expected route in both languages across all navigable fiscal years and views.
 		const expectedHtmlRoutes = [];
 		for (const locale of locales) {
 			for (const key of Object.keys(routes)) {
@@ -180,37 +220,54 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					route: routes[key][locale],
 					locale,
 					kind: key,
-					planYear: key === "home" ? newestPlanYear : null,
+					fiscalYear: key === "home" ? startYearEntry.fiscal_year : null,
+					view: "default",
+					sourcePlanYear: key === "home" ? startYearEntry.best.plan_year : null,
+					column: key === "home" ? { fiscalYear: startYearEntry.fiscal_year, role: startYearEntry.best.role } : null,
+					isActual: key === "home" ? startYearEntry.status === "actual" : false,
 				});
 			}
-			for (const py of planYears) {
-				const plan = plansByYear.get(py);
-				const indices = lensIndicesByYear.get(py);
+			for (const v of activeViews) {
+				const plan = plansByYear.get(v.source.plan_year);
+				const indices = lensIndicesByYear.get(v.source.plan_year);
 				expectedHtmlRoutes.push({
-					route: planHomeRoute(locale, py),
+					route: yearRoute(locale, v.fiscalYear, v.view),
 					locale,
-					kind: "planHome",
-					planYear: py,
+					kind: "yearHome",
+					fiscalYear: v.fiscalYear,
+					view: v.view,
+					sourcePlanYear: v.source.plan_year,
+					column: v.column,
+					isActual: v.isActual,
 				});
 				for (const lens of plan.lenses) {
 					const idx = indices[lens];
 					for (const node of getBranchNodes(idx)) {
 						expectedHtmlRoutes.push({
-							route: lensRoute(locale, py, lens, node.kind === "root" ? undefined : node.id),
+							route: lensRoute(locale, v.fiscalYear, lens, node.kind === "root" ? undefined : node.id, v.view),
 							locale,
 							kind: "lens",
-							planYear: py,
+							fiscalYear: v.fiscalYear,
+							view: v.view,
+							sourcePlanYear: v.source.plan_year,
+							column: v.column,
+							isActual: v.isActual,
 							lens,
 							node,
 						});
 					}
 				}
-				for (const slug of indices.task.unitNodeBySlug.keys()) {
+				const unitSlugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
+				for (const slug of unitSlugs) {
 					expectedHtmlRoutes.push({
-						route: unitRoute(locale, py, slug),
+						route: unitRoute(locale, v.fiscalYear, slug, v.view),
 						locale,
 						kind: "unit",
-						planYear: py,
+						fiscalYear: v.fiscalYear,
+						view: v.view,
+						sourcePlanYear: v.source.plan_year,
+						column: v.column,
+						isActual: v.isActual,
 						slug,
 					});
 				}
@@ -239,6 +296,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/",
 			"/2026/",
 			"/2025/",
+			"/2024/",
+			"/2024/plan/",
+			"/2023/",
 			"/daten/",
 			"/methode/",
 			"/glossar/",
@@ -252,9 +312,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/2025/aufgabe/",
 			"/2025/aufgabe/area-1/",
 			"/2025/einheit/produktbudget-21199/",
+			"/2024/aufgabe/",
+			"/2024/aufgabe/unassigned/",
+			"/2024/einheit/produktbudget-11203/",
+			"/2024/plan/aufgabe/",
+			"/2024/plan/aufgabe/area-1/",
+			"/2024/plan/einheit/produktbudget-21199/",
+			"/2023/aufgabe/",
+			"/2023/einheit/produktbudget-21199/",
 			"/en/",
 			"/en/2026/",
 			"/en/2025/",
+			"/en/2024/",
+			"/en/2024/plan/",
+			"/en/2023/",
 			"/en/data/",
 			"/en/method/",
 			"/en/glossary/",
@@ -267,6 +338,10 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/en/2026/unit/produktbudget-11101/",
 			"/en/2025/task/",
 			"/en/2025/unit/produktbudget-21199/",
+			"/en/2024/task/",
+			"/en/2024/plan/task/",
+			"/en/2024/plan/unit/produktbudget-21199/",
+			"/en/2023/task/",
 		];
 		for (const literalRoute of literalExpectedHtmlRoutes) {
 			await access(routeToDistFile(literalRoute));
@@ -366,37 +441,36 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`${label}: year switch must live in the header, not in <main>`,
 			);
 
-			if (entry.planYear !== null) {
-				assert.match(headerHtml, /data-header-plan\b/, `${label}: plan page header must render year bar`);
-				const plannedWord = entry.locale === "de" ? "geplant" : "planned";
-				assert.ok(
-					headerHtml.includes(String(entry.planYear)),
-					`${label}: header must show budget year ${entry.planYear}`,
-				);
-				assert.ok(
-					headerHtml.toLowerCase().includes(plannedWord),
-					`${label}: header must name figure status "${plannedWord}"`,
-				);
+			if (entry.fiscalYear !== null) {
+				assert.match(headerHtml, /data-header-plan\b/, `${label}: year page header must render year bar`);
+				const expectedBadge =
+					entry.locale === "de"
+						? `Jahr ${entry.fiscalYear} · ${entry.isActual ? "tatsächlich" : "geplant"}`
+						: `Year ${entry.fiscalYear} · ${entry.isActual ? "actual" : "planned"}`;
+				assert.ok(headerHtml.includes(expectedBadge), `${label}: header must show "${expectedBadge}"`);
 				const yearSwitches = [...headerHtml.matchAll(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/gi)];
 				assert.equal(yearSwitches.length, 1, `${label}: header must contain exactly one year switch`);
 				const yearSwitchHtml = yearSwitches[0][1];
 				const currentMarks = [...yearSwitchHtml.matchAll(/\baria-current="[^"]+"/gi)];
 				assert.equal(currentMarks.length, 1, `${label}: year switch must have exactly one aria-current`);
 
-				const yearLinks = [...yearSwitchHtml.matchAll(/<a\b([^>]*)>\s*(\d{4})\s*<\/a>/gi)];
+				const yearLinks = [...yearSwitchHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => {
+					const numMatch = m[2].match(/<span\b[^>]*class="year-num[^"]*"[^>]*>\s*(\d{4})\s*<\/span>/i);
+					assert.ok(numMatch, `${label}: year switch link missing .year-num`);
+					return { attrs: m[1], year: Number.parseInt(numMatch[1], 10) };
+				});
 				assert.deepEqual(
-					yearLinks.map((m) => Number.parseInt(m[2], 10)),
-					planYears,
-					`${label}: year switch must list every released year`,
+					yearLinks.map((m) => m.year),
+					navigableYears.map((y) => y.fiscal_year),
+					`${label}: year switch must list every navigable fiscal year newest first`,
 				);
-				for (const [, attrs, yearStr] of yearLinks) {
-					const targetYear = Number.parseInt(yearStr, 10);
+				for (const { attrs, year: targetYear } of yearLinks) {
 					const hrefMatch = attrs.match(/\bhref="([^"]+)"/);
 					assert.ok(hrefMatch, `${label}: year switch link for ${targetYear} missing href`);
 					const targetHref = hrefMatch[1];
 					await access(routeToDistFile(targetHref));
 
-					if (targetYear === entry.planYear) {
+					if (targetYear === entry.fiscalYear) {
 						assert.match(
 							attrs,
 							/\baria-current="true"/,
@@ -410,47 +484,58 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						);
 					}
 
-					// Exact target resolution checks for other years (Requirement 1 & 7).
-					if (entry.kind === "home" || entry.kind === "planHome") {
+					const targetFy = navigableYears.find((y) => y.fiscal_year === targetYear);
+					// Exact target resolution checks for other years.
+					if (entry.kind === "home" || entry.kind === "yearHome") {
 						const expected =
-							entry.kind === "home" && targetYear === entry.planYear
+							entry.kind === "home" && targetYear === entry.fiscalYear
 								? routes.home[entry.locale]
-								: planHomeRoute(entry.locale, targetYear);
+								: targetYear === entry.fiscalYear
+									? yearRoute(entry.locale, targetYear, entry.view)
+									: yearRoute(entry.locale, targetYear, "default");
 						assert.equal(targetHref, expected, `${label}: year switch to ${targetYear} target`);
 					} else if (entry.kind === "lens") {
-						const otherIndices = lensIndicesByYear.get(targetYear);
-						const otherIndex = otherIndices[entry.lens];
-						let expected;
-						if (entry.node.kind === "root") {
-							expected = lensRoute(entry.locale, targetYear, entry.lens);
-						} else if (
-							otherIndex.byId.has(entry.node.id) &&
-							(otherIndex.childrenByParent.get(entry.node.id)?.length ?? 0) > 0
-						) {
-							expected = lensRoute(entry.locale, targetYear, entry.lens, entry.node.id);
+						if (targetYear === entry.fiscalYear) {
+							assert.equal(targetHref, entry.route, `${label}: current year switch points to self`);
 						} else {
-							expected = lensRoute(entry.locale, targetYear, entry.lens);
+							const otherIndices = lensIndicesByYear.get(targetFy.best.plan_year);
+							const otherIndex = otherIndices[entry.lens];
+							let expected;
+							if (entry.node.kind === "root") {
+								expected = lensRoute(entry.locale, targetYear, entry.lens);
+							} else if (
+								otherIndex.byId.has(entry.node.id) &&
+								(otherIndex.childrenByParent.get(entry.node.id)?.length ?? 0) > 0
+							) {
+								expected = lensRoute(entry.locale, targetYear, entry.lens, entry.node.id);
+							} else {
+								expected = lensRoute(entry.locale, targetYear, entry.lens);
+							}
+							assert.equal(targetHref, expected, `${label}: lens year switch to ${targetYear} target`);
 						}
-						assert.equal(targetHref, expected, `${label}: lens year switch to ${targetYear} target`);
 					} else if (entry.kind === "unit") {
-						const otherIndices = lensIndicesByYear.get(targetYear);
-						const hasUnit =
-							otherIndices.task.unitNodeBySlug.has(entry.slug) ||
-							otherIndices.department.unitNodeBySlug.has(entry.slug);
-						const expected = hasUnit
-							? unitRoute(entry.locale, targetYear, entry.slug)
-							: lensRoute(entry.locale, targetYear, "task");
-						assert.equal(targetHref, expected, `${label}: unit year switch to ${targetYear} target`);
+						if (targetYear === entry.fiscalYear) {
+							assert.equal(targetHref, entry.route, `${label}: current year switch points to self`);
+						} else {
+							const otherIndices = lensIndicesByYear.get(targetFy.best.plan_year);
+							const hasUnit =
+								otherIndices.task.unitNodeBySlug.has(entry.slug) ||
+								otherIndices.department.unitNodeBySlug.has(entry.slug);
+							const expected = hasUnit
+								? unitRoute(entry.locale, targetYear, entry.slug)
+								: lensRoute(entry.locale, targetYear, "task");
+							assert.equal(targetHref, expected, `${label}: unit year switch to ${targetYear} target`);
+						}
 					}
 				}
 			} else {
-				assert.doesNotMatch(headerHtml, /data-header-plan\b/, `${label}: non-plan page must show no header year bar`);
-				assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: non-plan page must show no year switch`);
-				for (const py of planYears) {
+				assert.doesNotMatch(headerHtml, /data-header-plan\b/, `${label}: non-year page must show no header year bar`);
+				assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: non-year page must show no year switch`);
+				for (const fy of navigableYears) {
 					assert.doesNotMatch(
 						headerHtml,
-						new RegExp(`>${py}<`),
-						`${label}: non-plan page header must not display year ${py}`,
+						new RegExp(`>${fy.fiscal_year}<`),
+						`${label}: non-year page header must not display year ${fy.fiscal_year}`,
 					);
 				}
 			}
@@ -597,34 +682,46 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			...locales.map((locale) => ({
 				route: routes.home[locale],
 				locale,
-				planYear: newestPlanYear,
+				fiscalYear: startYearEntry.fiscal_year,
+				view: "default",
+				sourcePlanYear: startYearEntry.best.plan_year,
+				column: { fiscalYear: startYearEntry.fiscal_year, role: startYearEntry.best.role },
+				isActual: startYearEntry.status === "actual",
 				isLensPage: false,
 				isRoot: true,
-				node: lensIndicesByYear.get(newestPlanYear).task.root,
-				children: lensIndicesByYear.get(newestPlanYear).task.childrenByParent.get("root") ?? [],
+				node: lensIndicesByYear.get(startYearEntry.best.plan_year).task.root,
+				children: lensIndicesByYear.get(startYearEntry.best.plan_year).task.childrenByParent.get("root") ?? [],
 			})),
 			...expectedHtmlRoutes
-				.filter((e) => e.kind === "planHome")
+				.filter((e) => e.kind === "yearHome")
 				.map((e) => ({
 					route: e.route,
 					locale: e.locale,
-					planYear: e.planYear,
+					fiscalYear: e.fiscalYear,
+					view: e.view,
+					sourcePlanYear: e.sourcePlanYear,
+					column: e.column,
+					isActual: e.isActual,
 					isLensPage: false,
 					isRoot: true,
-					node: lensIndicesByYear.get(e.planYear).task.root,
-					children: lensIndicesByYear.get(e.planYear).task.childrenByParent.get("root") ?? [],
+					node: lensIndicesByYear.get(e.sourcePlanYear).task.root,
+					children: lensIndicesByYear.get(e.sourcePlanYear).task.childrenByParent.get("root") ?? [],
 				})),
 			...expectedHtmlRoutes
 				.filter((e) => e.kind === "lens")
 				.map((e) => ({
 					route: e.route,
 					locale: e.locale,
-					planYear: e.planYear,
+					fiscalYear: e.fiscalYear,
+					view: e.view,
+					sourcePlanYear: e.sourcePlanYear,
+					column: e.column,
+					isActual: e.isActual,
 					isLensPage: true,
 					isRoot: e.node.kind === "root",
 					lens: e.lens,
 					node: e.node,
-					children: lensIndicesByYear.get(e.planYear)[e.lens].childrenByParent.get(e.node.id) ?? [],
+					children: lensIndicesByYear.get(e.sourcePlanYear)[e.lens].childrenByParent.get(e.node.id) ?? [],
 				})),
 		];
 
@@ -696,8 +793,19 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				return decodeHtmlEntities(lbl[1].replace(/<[^>]+>/g, "").trim());
 			});
 			const sortedChildren = [...page.children].sort(
-				(a, b) => getPlannedExpenses(b) - getPlannedExpenses(a) || a.label.localeCompare(b.label, "de-DE"),
+				(a, b) =>
+					getColumnExpenses(b, page.column) - getColumnExpenses(a, page.column) ||
+					a.label.localeCompare(b.label, "de-DE"),
 			);
+			const planCols = page.node.figures;
+			const expectedFromIdx = page.isActual
+				? Math.max(
+						planCols.findIndex((f) => f.fiscal_year === page.column.fiscalYear && f.role === page.column.role),
+						0,
+					)
+				: planCols.findIndex((f) => f.role === "previous_plan");
+			const expectedToIdx = page.isActual ? planCols.length - 1 : planCols.findIndex((f) => f.role === "plan");
+
 			for (const grpMatch of yearGroups) {
 				const segKey = grpMatch[2];
 				const grpBody = decodeHtmlEntities(grpMatch[3]);
@@ -708,7 +816,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					`${label}: data-change-row="${segKey}" must name "${expectedName}" in text, not only by colour (F3)`,
 				);
 
-				// Verify default change figures match fixture (previous_plan -> plan) and sparkline has 2 open points.
+				// Verify default change figures match fixture for this view's default period.
 				const sparkMatch = grpBody.match(/<svg\b[^>]*data-chg-spark[^>]*>([\s\S]*?)<\/svg>/i);
 				assert.ok(sparkMatch, `${label}: row ${segKey} missing sparkline SVG`);
 				assert.equal(
@@ -717,34 +825,41 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					`${label}: row ${segKey} sparkline must have one <title> sentence`,
 				);
 				const circles = [...sparkMatch[1].matchAll(/<circle\b([^>]*)>/gi)];
-				assert.equal(circles.length, 2, `${label}: row ${segKey} default period (prev_plan..plan) has 2 points`);
-				for (const circle of circles) {
-					assert.match(
-						circle[1],
-						/\bis-planned\b/,
-						`${label}: row ${segKey} default plan/prev_plan points must be open`,
+				if (!page.isActual) {
+					assert.equal(circles.length, 2, `${label}: row ${segKey} default planned period has 2 points`);
+					for (const circle of circles) {
+						assert.match(
+							circle[1],
+							/\bis-planned\b/,
+							`${label}: row ${segKey} default plan/prev_plan points must be open`,
+						);
+					}
+				} else {
+					assert.ok(
+						circles.some((c) => /\bis-actual\b/.test(c[1])),
+						`${label}: row ${segKey} actual default period must include a filled actual point`,
 					);
 				}
 
 				if (segKey !== "other") {
 					const child = sortedChildren[Number.parseInt(segKey, 10)];
-					const prevFig = child.figures.find((f) => f.role === "previous_plan");
-					const planFig = child.figures.find((f) => f.role === "plan");
+					const fromFig = child.figures[expectedFromIdx];
+					const toFig = child.figures[expectedToIdx];
 					if (
-						prevFig?.expenses !== null &&
-						prevFig?.expenses !== undefined &&
-						planFig?.expenses !== null &&
-						planFig?.expenses !== undefined
+						fromFig?.expenses !== null &&
+						fromFig?.expenses !== undefined &&
+						toFig?.expenses !== null &&
+						toFig?.expenses !== undefined
 					) {
-						const expectedFrom = formatEuroShort(prevFig.expenses, page.locale);
-						const expectedTo = formatEuroShort(planFig.expenses, page.locale);
-						const diff = planFig.expenses - prevFig.expenses;
+						const expectedFrom = formatEuroShort(fromFig.expenses, page.locale);
+						const expectedTo = formatEuroShort(toFig.expenses, page.locale);
+						const diff = toFig.expenses - fromFig.expenses;
 						const expectedDiff = formatSignedChange(diff, page.locale);
 						assert.ok(grpBody.includes(expectedFrom), `${label}: row ${segKey} expected from ${expectedFrom}`);
 						assert.ok(grpBody.includes(expectedTo), `${label}: row ${segKey} expected to ${expectedTo}`);
 						assert.ok(grpBody.includes(expectedDiff), `${label}: row ${segKey} expected change ${expectedDiff}`);
-						if (prevFig.expenses > 0) {
-							const expectedPct = formatSignedShareRounded(diff / prevFig.expenses, page.locale);
+						if (fromFig.expenses > 0) {
+							const expectedPct = formatSignedShareRounded(diff / fromFig.expenses, page.locale);
 							assert.ok(grpBody.includes(expectedPct), `${label}: row ${segKey} expected pct ${expectedPct}`);
 						}
 					}
@@ -759,17 +874,41 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.match(html, /class="ring-hl\b/, `${label}: sublevel must render highlighted outer arc`);
 			}
 
-			// Rows add up to node's planned expenses; shares add up to 100% within rounding.
+			// Rows add up to node's column expenses; shares add up to 100% within rounding.
+			// Children whose expenses are null in this column render notReported and "–".
+			const notReportedText = page.locale === "de" ? de.lensView.notReported : en.lensView.notReported;
+			const expectedUnreported = page.children.filter((c) => {
+				const fig = getColumnFigure(c.figures, page.column);
+				return fig === undefined || fig.expenses === null;
+			}).length;
 			const rowExactMatches = [
 				...html.matchAll(/<span class="bar-amount[^"]*"[^>]*>[\s\S]*?<span class="sr-only">([^<]+)<\/span>/gi),
 			];
 			assert.equal(rowExactMatches.length, page.children.length, `${label}: exact sr-only amount per row`);
-			const rowSum = rowExactMatches.reduce((sum, m) => sum + parseExactEuro(m[1], page.locale), 0);
-			assert.equal(rowSum, getPlannedExpenses(page.node), `${label}: row amounts must sum to node figure`);
+			let unreportedRows = 0;
+			const rowSum = rowExactMatches.reduce((sum, m) => {
+				const text = m[1].trim();
+				if (text === notReportedText) {
+					unreportedRows += 1;
+					return sum;
+				}
+				return sum + parseExactEuro(text, page.locale);
+			}, 0);
+			assert.equal(unreportedRows, expectedUnreported, `${label}: unreported row count must match null figures`);
+			assert.equal(rowSum, getColumnExpenses(page.node, page.column), `${label}: row amounts must sum to node figure`);
 
 			const shareMatches = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)];
 			assert.equal(shareMatches.length, page.children.length, `${label}: share per row`);
-			const shareSum = shareMatches.reduce((sum, m) => sum + parseSharePercent(m[1]), 0);
+			let unreportedShares = 0;
+			const shareSum = shareMatches.reduce((sum, m) => {
+				const text = m[1].trim();
+				if (text === "–") {
+					unreportedShares += 1;
+					return sum;
+				}
+				return sum + parseSharePercent(text);
+			}, 0);
+			assert.equal(unreportedShares, expectedUnreported, `${label}: unreported share dashes must match null figures`);
 			assert.ok(
 				Math.abs(shareSum - 100) <= 0.5,
 				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
@@ -780,11 +919,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				const trailMatch = html.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i);
 				assert.ok(trailMatch, `${label}: missing breadcrumb trail`);
 				const trailLinks = [...trailMatch[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
-				const expectedTrailNodes = getTrail(lensIndicesByYear.get(page.planYear)[page.lens], page.node.id);
+				const expectedTrailNodes = getTrail(lensIndicesByYear.get(page.sourcePlanYear)[page.lens], page.node.id);
 				const expectedHrefs = [
-					planHomeRoute(page.locale, page.planYear),
+					yearRoute(page.locale, page.fiscalYear, page.view),
 					...expectedTrailNodes.map((n) =>
-						lensRoute(page.locale, page.planYear, page.lens, n.kind === "root" ? undefined : n.id),
+						lensRoute(page.locale, page.fiscalYear, page.lens, n.kind === "root" ? undefined : n.id, page.view),
 					),
 				];
 				const actualHrefs = trailLinks.map((m) => {
@@ -809,13 +948,14 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const enTaskArea1 = htmlByFile.get(routeToDistFile("/en/2026/task/area-1/"));
 		assert.match(enTaskArea1, /href="\/en\/2026\/department\/"/);
 
-		// 4. Every unit page across all plan years shows every line & amount of every fixture table, and the built CSV matches identically.
-		for (const py of planYears) {
+		// 4. Every unit page across all active views shows every line & amount of every fixture table, and the built CSV matches identically.
+		for (const v of activeViews) {
+			const py = v.source.plan_year;
 			const pyTaskIndex = lensIndicesByYear.get(py).task;
 			for (const slug of pyTaskIndex.unitNodeBySlug.keys()) {
 				const unitDetail = await loadFixtureJson(`v1/budget/${ars}/plans/${py}/units/${slug}.json`);
 				for (const locale of locales) {
-					const route = unitRoute(locale, py, slug);
+					const route = unitRoute(locale, v.fiscalYear, slug, v.view);
 					const html = htmlByFile.get(routeToDistFile(route));
 					const label = `${locale}:${route}`;
 
@@ -830,7 +970,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					// Child units listed if present.
 					for (const child of unitDetail.children) {
 						assert.ok(
-							html.includes(unitRoute(locale, py, child.slug)),
+							html.includes(unitRoute(locale, v.fiscalYear, child.slug, v.view)),
 							`${label}: must link to child unit ${child.slug}`,
 						);
 					}

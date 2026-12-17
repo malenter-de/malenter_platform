@@ -5,6 +5,7 @@
 import type {
 	ExplainAmount,
 	ExplainBridgeRow,
+	ExplainChange,
 	ExplainChildMover,
 	ExplainChildShift,
 	ExplainCompositionItem,
@@ -13,11 +14,12 @@ import type {
 	ExplainProps,
 	InlineSegment,
 } from "../components/Explain.svelte";
+import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { routes } from "../i18n/routes.ts";
+import { routes, type YearViewMode } from "../i18n/routes.ts";
 import type { LensId, Node } from "./api/index.ts";
-import { getChildTargetHref, type LensIndex } from "./budget.ts";
+import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { explainNode, type PercentDisplay } from "./explain.ts";
 import {
 	formatEuroExact,
@@ -109,23 +111,34 @@ function resolveKindDisplay(
 }
 
 /**
- * Build ExplainProps for a budget node and its children under the active lens.
- * Returns null when the node carries no kinds or has no plan-year figures.
+ * Build ExplainProps for a budget node and its children under the active lens
+ * and column. Returns null when the node carries no kinds or has no figures in
+ * the view's column. Omits the change section when the source plan holds no
+ * earlier column before the view's column.
  */
 export function prepareExplainProps(
 	node: Node | null,
 	index: LensIndex | null,
 	locale: Locale,
-	planYear: number,
+	fiscalYear: number,
 	lens: LensId,
 	headingId = "explain-heading",
+	col?: ColumnRef,
+	view: YearViewMode = "default",
+	isActual?: boolean,
 ): ExplainProps | null {
 	if (!node) return null;
 	const children = index ? (index.childrenByParent.get(node.id) ?? []) : [];
-	const data = explainNode(node, children);
+	const data = explainNode(node, children, col);
 	if (!data) return null;
 
+	const actual = isActual ?? col?.role === "actual";
+	const mode: FigureMode = actual ? "actual" : "planned";
 	const t = copy[locale].explain;
+	const compMode = t.composition.modes[mode];
+	const covMode = t.coverage.modes[mode];
+	const chgMode = t.change.modes[mode];
+	const bridgeMode = t.bridge.modes[mode];
 	const dataLang = locale === "de" ? undefined : "de";
 	const childById = new Map(children.map((child) => [child.id, child]));
 
@@ -147,9 +160,9 @@ export function prepareExplainProps(
 			? null
 			: data.composition.omittedZeroCount === 1
 				? hasShownItems
-					? t.composition.zeroOmittedOne
-					: t.composition.zeroOnlyOne
-				: fill(hasShownItems ? t.composition.zeroOmittedMany : t.composition.zeroOnlyMany, {
+					? compMode.zeroOmittedOne
+					: compMode.zeroOnlyOne
+				: fill(hasShownItems ? compMode.zeroOmittedMany : compMode.zeroOnlyMany, {
 						count: data.composition.omittedZeroCount,
 					});
 
@@ -164,23 +177,23 @@ export function prepareExplainProps(
 	if (cov.isRoot) {
 		const ordinaryTpl =
 			cov.ordinaryStatus === "surplus"
-				? t.coverage.rootOrdinarySurplus
+				? covMode.rootOrdinarySurplus
 				: cov.ordinaryStatus === "deficit"
-					? t.coverage.rootOrdinaryDeficit
-					: t.coverage.rootOrdinaryBalanced;
+					? covMode.rootOrdinaryDeficit
+					: covMode.rootOrdinaryBalanced;
 		const ordinarySegs = renderSegments(ordinaryTpl, {
-			planYear,
+			year: fiscalYear,
 			income: incomeAmt,
 			expenses: expensesAmt,
 		});
 
 		let resultTpl: string;
 		if (cov.resultStatus === "surplus") {
-			resultTpl = adjusted ? t.coverage.rootResultSurplusAdjusted : t.coverage.rootResultSurplus;
+			resultTpl = adjusted ? covMode.rootResultSurplusAdjusted : covMode.rootResultSurplus;
 		} else if (cov.resultStatus === "deficit") {
-			resultTpl = adjusted ? t.coverage.rootResultDeficitAdjusted : t.coverage.rootResultDeficit;
+			resultTpl = adjusted ? covMode.rootResultDeficitAdjusted : covMode.rootResultDeficit;
 		} else {
-			resultTpl = adjusted ? t.coverage.rootResultBalancedAdjusted : t.coverage.rootResultBalanced;
+			resultTpl = adjusted ? covMode.rootResultBalancedAdjusted : covMode.rootResultBalanced;
 		}
 		const resultSegs = renderSegments(resultTpl, {
 			nonOrdinary: nonOrdAmt,
@@ -189,30 +202,30 @@ export function prepareExplainProps(
 		});
 		coverageSummarySegments = [...ordinarySegs, { kind: "text", value: " " }, ...resultSegs];
 	} else if (cov.ordinaryStatus === "empty") {
-		coverageSummarySegments = renderSegments(t.coverage.unitEmpty, { planYear });
+		coverageSummarySegments = renderSegments(covMode.unitEmpty, { year: fiscalYear });
 	} else {
 		let ordinarySegs: InlineSegment[];
 		if (cov.ordinaryStatus === "surplus") {
-			ordinarySegs = renderSegments(t.coverage.unitOrdinarySurplus, {
+			ordinarySegs = renderSegments(covMode.unitOrdinarySurplus, {
 				income: incomeAmt,
 				expenses: expensesAmt,
 			});
 		} else if (cov.ordinaryStatus === "balanced") {
-			ordinarySegs = renderSegments(t.coverage.unitOrdinaryBalanced, {
+			ordinarySegs = renderSegments(covMode.unitOrdinaryBalanced, {
 				income: incomeAmt,
 				expenses: expensesAmt,
 			});
 		} else if (cov.income === 0) {
-			ordinarySegs = renderSegments(t.coverage.unitOrdinaryNoIncome, {
+			ordinarySegs = renderSegments(covMode.unitOrdinaryNoIncome, {
 				expenses: expensesAmt,
 			});
 		} else if (cov.income < 0 || cov.coverageShareDisplay === null) {
-			ordinarySegs = renderSegments(t.coverage.unitOrdinaryNegativeIncome, {
+			ordinarySegs = renderSegments(covMode.unitOrdinaryNegativeIncome, {
 				income: incomeAmt,
 				expenses: expensesAmt,
 			});
 		} else {
-			ordinarySegs = renderSegments(t.coverage.unitOrdinaryDeficit, {
+			ordinarySegs = renderSegments(covMode.unitOrdinaryDeficit, {
 				income: incomeAmt,
 				share: formatPercentDisplay(cov.coverageShareDisplay, locale, false),
 				expenses: expensesAmt,
@@ -221,11 +234,11 @@ export function prepareExplainProps(
 
 		let resultTpl: string;
 		if (cov.resultStatus === "surplus") {
-			resultTpl = adjusted ? t.coverage.unitResultSurplusAdjusted : t.coverage.unitResultSurplus;
+			resultTpl = adjusted ? covMode.unitResultSurplusAdjusted : covMode.unitResultSurplus;
 		} else if (cov.resultStatus === "deficit") {
-			resultTpl = adjusted ? t.coverage.unitResultDeficitAdjusted : t.coverage.unitResultDeficit;
+			resultTpl = adjusted ? covMode.unitResultDeficitAdjusted : covMode.unitResultDeficit;
 		} else {
-			resultTpl = adjusted ? t.coverage.unitResultBalancedAdjusted : t.coverage.unitResultBalanced;
+			resultTpl = adjusted ? covMode.unitResultBalancedAdjusted : covMode.unitResultBalanced;
 		}
 		const resultSegs = renderSegments(resultTpl, {
 			nonOrdinary: nonOrdAmt,
@@ -264,21 +277,27 @@ export function prepareExplainProps(
 		};
 	});
 
-	// Part 3: Change against previous_plan.
-	let changeSection: ExplainProps["change"];
+	// Part 3: Change against the immediately earlier column in the same plan.
+	// When the source plan holds no earlier column at all (previousYear === null),
+	// leave the change part out rather than filling it from another column.
+	let changeSection: ExplainChange | null;
 	if (!data.change.available) {
-		changeSection = {
-			heading: t.change.heading,
-			available: false,
-			unavailableNote: t.change.unavailable,
-			summarySegments: [],
-			kindsLead: t.change.kindsLead,
-			kindMovers: [],
-			childrenLead: t.change.childrenLead,
-			childMovers: [],
-			shiftsLead: t.change.shiftsLead,
-			childShifts: [],
-		};
+		if (data.change.previousYear === null) {
+			changeSection = null;
+		} else {
+			changeSection = {
+				heading: t.change.heading,
+				available: false,
+				unavailableNote: t.change.unavailable,
+				summarySegments: [],
+				kindsLead: t.change.kindsLead,
+				kindMovers: [],
+				childrenLead: t.change.childrenLead,
+				childMovers: [],
+				shiftsLead: chgMode.shiftsLead,
+				childShifts: [],
+			};
+		}
 	} else {
 		const chg = data.change;
 		const hasPct = chg.percentDisplay !== null;
@@ -288,16 +307,16 @@ export function prepareExplainProps(
 
 		let summaryTemplate: string;
 		if (chg.direction === "up") {
-			summaryTemplate = hasPct ? t.change.upWithPercent : t.change.upWithoutPercent;
+			summaryTemplate = hasPct ? chgMode.upWithPercent : chgMode.upWithoutPercent;
 		} else if (chg.direction === "down") {
-			summaryTemplate = hasPct ? t.change.downWithPercent : t.change.downWithoutPercent;
+			summaryTemplate = hasPct ? chgMode.downWithPercent : chgMode.downWithoutPercent;
 		} else {
-			summaryTemplate = hasPct ? t.change.flatWithPercent : t.change.flatWithoutPercent;
+			summaryTemplate = hasPct ? chgMode.flatWithPercent : chgMode.flatWithoutPercent;
 		}
 
 		const summarySegments = renderSegments(summaryTemplate, {
 			prevYear: chg.previousYear,
-			planYear: chg.planYear,
+			year: chg.planYear,
 			absAmount: absAmt,
 			signedAmount: sgnAmt,
 			signedPercent: pctText,
@@ -319,7 +338,7 @@ export function prepareExplainProps(
 		const resolveHref = (childId: string): string | undefined => {
 			if (!index) return undefined;
 			const childNode = childById.get(childId);
-			return childNode ? getChildTargetHref(childNode, index, locale, planYear, lens) : undefined;
+			return childNode ? getChildTargetHref(childNode, index, locale, fiscalYear, lens, view) : undefined;
 		};
 
 		const childMovers: ExplainChildMover[] = chg.childMovers.map((child) => ({
@@ -334,7 +353,7 @@ export function prepareExplainProps(
 				label: child.label,
 				labelLang: dataLang,
 				href: resolveHref(child.id),
-				detailSegments: renderSegments(t.change.childNewDetail, {
+				detailSegments: renderSegments(chgMode.childNewDetail, {
 					planAmount: unsignedAmount(child.planAmount, locale),
 				}),
 			})),
@@ -342,7 +361,7 @@ export function prepareExplainProps(
 				label: child.label,
 				labelLang: dataLang,
 				href: resolveHref(child.id),
-				detailSegments: renderSegments(t.change.childEndedDetail, {
+				detailSegments: renderSegments(chgMode.childEndedDetail, {
 					prevAmount: unsignedAmount(child.previousAmount ?? 0, locale),
 					planAmount: unsignedAmount(child.planAmount, locale),
 				}),
@@ -358,7 +377,7 @@ export function prepareExplainProps(
 			kindMovers,
 			childrenLead: t.change.childrenLead,
 			childMovers,
-			shiftsLead: t.change.shiftsLead,
+			shiftsLead: chgMode.shiftsLead,
 			childShifts,
 		};
 	}
@@ -369,7 +388,7 @@ export function prepareExplainProps(
 		let noteSegments: InlineSegment[];
 		switch (row.kind) {
 			case "financial_result": {
-				const meta = t.bridge.rows.financial_result;
+				const meta = bridgeMode.rows.financial_result;
 				label = meta.label;
 				const hasFinancial = data.bridge.interestReceived !== 0 || data.bridge.interestPaid !== 0;
 				noteSegments = hasFinancial
@@ -381,7 +400,7 @@ export function prepareExplainProps(
 				break;
 			}
 			case "internal_charges": {
-				const meta = t.bridge.rows.internal_charges;
+				const meta = bridgeMode.rows.internal_charges;
 				label = meta.label;
 				const hasInternal = data.bridge.internalReceived !== 0 || data.bridge.internalCharged !== 0;
 				noteSegments = hasInternal
@@ -393,9 +412,9 @@ export function prepareExplainProps(
 				break;
 			}
 			default: {
-				const meta = t.bridge.rows[row.kind];
+				const meta = bridgeMode.rows[row.kind];
 				label = meta.label;
-				noteSegments = [{ kind: "text", value: meta.note }];
+				noteSegments = [{ kind: "text", value: fill(meta.note, { year: fiscalYear }) }];
 				break;
 			}
 		}
@@ -414,30 +433,30 @@ export function prepareExplainProps(
 		headingId,
 		heading: t.heading,
 		composition: {
-			heading: fill(t.composition.heading, { planYear }),
+			heading: fill(compMode.heading, { year: fiscalYear }),
 			introSegments:
 				compositionItems.length > 0
-					? renderSegments(t.composition.intro, {
-							planYear,
+					? renderSegments(compMode.intro, {
+							year: fiscalYear,
 							total: unsignedAmount(data.composition.totalExpenses, locale),
 						})
 					: null,
-			emptyNote: compositionItems.length === 0 ? fill(t.composition.empty, { planYear }) : null,
+			emptyNote: compositionItems.length === 0 ? fill(compMode.empty, { year: fiscalYear }) : null,
 			items: compositionItems,
 			zeroOmittedNote,
 		},
 		coverage: {
-			heading: t.coverage.heading,
+			heading: covMode.heading,
 			summarySegments: coverageSummarySegments,
 			items: coverageItems,
 		},
 		change: changeSection,
 		bridge: {
-			heading: fill(t.bridge.heading, { planYear }),
-			regionLabel: fill(t.bridge.regionLabel, { planYear }),
-			caption: fill(t.bridge.caption, { planYear }),
+			heading: fill(t.bridge.heading, { year: fiscalYear }),
+			regionLabel: fill(t.bridge.regionLabel, { year: fiscalYear }),
+			caption: fill(bridgeMode.caption, { year: fiscalYear }),
 			colStep: t.bridge.colStep,
-			colAmount: fill(t.bridge.colAmount, { planYear }),
+			colAmount: fill(bridgeMode.colAmount, { year: fiscalYear }),
 			totalSrPrefix: t.bridge.totalSrPrefix,
 			rows: bridgeRows,
 		},

@@ -1,0 +1,15 @@
+---
+// "/{year}/amt/": department lens root in German (default/best view).
+import { getLensRootPaths } from "../../../lib/static-paths.ts";
+import LensNode from "../../../views/LensNode.astro";
+
+export const getStaticPaths = () => getLensRootPaths("department", "default");
+
+interface Props {
+	fiscalYear: number;
+}
+
+const { fiscalYear } = Astro.props;
+---
+
+<LensNode locale="de" fiscalYear={fiscalYear} lens="department" view="default" />

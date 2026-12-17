@@ -16,7 +16,18 @@ const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
 const methodTermNotes = buildTermNotes(
-	["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "teilplan", "produkt"],
+	[
+		"haushaltsplan",
+		"ergebnisplan",
+		"ertraege",
+		"aufwendungen",
+		"ergebnis",
+		"ist-ergebnis",
+		"ansatz",
+		"finanzplanung",
+		"teilplan",
+		"produkt",
+	],
 	locale,
 );
 ---

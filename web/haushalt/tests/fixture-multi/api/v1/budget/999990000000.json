@@ -47,5 +47,75 @@
 				}
 			]
 		}
+	],
+	"years": [
+		{
+			"fiscal_year": 2024,
+			"status": "actual",
+			"best": {
+				"plan_year": 2026,
+				"role": "actual",
+				"totals": {
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19000000,
+					"expenses": 18400000,
+					"result": 600000
+				}
+			},
+			"planned": null
+		},
+		{
+			"fiscal_year": 2025,
+			"status": "plan",
+			"best": {
+				"plan_year": 2026,
+				"role": "previous_plan",
+				"totals": {
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 19600000,
+					"expenses": 19300000,
+					"result": 300000
+				}
+			},
+			"planned": {
+				"plan_year": 2026,
+				"role": "previous_plan",
+				"totals": {
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 19600000,
+					"expenses": 19300000,
+					"result": 300000
+				}
+			}
+		},
+		{
+			"fiscal_year": 2026,
+			"status": "plan",
+			"best": {
+				"plan_year": 2026,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000
+				}
+			},
+			"planned": {
+				"plan_year": 2026,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000
+				}
+			}
+		}
 	]
 }

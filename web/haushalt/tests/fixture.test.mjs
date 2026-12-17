@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import YAML from "yaml";
+import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -92,6 +93,11 @@ test("multi-municipality fixture holds two distinct invented municipalities with
 	for (const entry of budgetList.budgets) {
 		const ars = entry.area.ars;
 		const budget = JSON.parse(await readFile(path.join(multiFixtureRoot, `v1/budget/${ars}.json`), "utf8"));
+		assert.deepEqual(
+			budget.years,
+			computeFiscalYears(budget.plans),
+			`multi-fixture ${ars}: budget.years must match computeFiscalYears(budget.plans)`,
+		);
 		const plan = JSON.parse(await readFile(path.join(multiFixtureRoot, `v1/budget/${ars}/plans/2026.json`), "utf8"));
 		for (const lens of plan.lenses) {
 			const tree = JSON.parse(
@@ -115,6 +121,22 @@ test("fixture meets structural requirements and every lens tree sums to its pare
 	assert.deepEqual(
 		budget.plans.map((p) => p.plan_year),
 		[2026, 2025],
+	);
+	assert.ok(Array.isArray(budget.years) && budget.years.length > 0, "fixture budget must hold years");
+	assert.deepEqual(
+		budget.years,
+		computeFiscalYears(budget.plans),
+		"fixture budget.years must match computeFiscalYears(budget.plans)",
+	);
+	assert.deepEqual(
+		budget.years.map((y) => [y.fiscal_year, y.status]),
+		[
+			[2023, "actual"],
+			[2024, "actual"],
+			[2025, "plan"],
+			[2026, "plan"],
+			[2027, "planning"],
+		],
 	);
 
 	for (const [planIdx, planYear] of planYears.entries()) {

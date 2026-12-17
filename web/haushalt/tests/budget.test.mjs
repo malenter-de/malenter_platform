@@ -12,23 +12,28 @@ import {
 	glossaryAnchor,
 	lensAlternates,
 	lensRoute,
-	planAlternates,
-	planRoute,
 	tableCsvDataHref,
 	tableCsvFileName,
 	unitAlternates,
 	unitRoute,
+	yearAlternates,
+	yearRoute,
 } from "../src/i18n/routes.ts";
 import {
 	computeOuterRingContext,
 	computeSparklineGeometry,
 	getBranchNodes,
+	getNavigableYears,
 	getTrail,
 	groupLevelChildren,
 	indexLensTree,
 	resolveLensSwitchHref,
 	resolveLensYearSwitchHref,
 	resolveUnitYearSwitchHref,
+	resolveViewSwitchLensHref,
+	resolveViewSwitchUnitHref,
+	resolveYearContext,
+	selectStartYear,
 	serializeTableCsv,
 } from "../src/lib/budget.ts";
 
@@ -39,22 +44,29 @@ async function loadJson(rel) {
 	return JSON.parse(await readFile(path.join(fixtureRoot, rel), "utf8"));
 }
 
-test("route builders emit plain German paths and /en/ English paths", () => {
-	assert.equal(planRoute("de", 2025), "/2025/");
-	assert.equal(planRoute("en", 2025), "/en/2025/");
-	assert.deepEqual(planAlternates(2025), { de: "/2025/", en: "/en/2025/" });
+test("route builders emit plain German paths and /en/ English paths for default and plan views", () => {
+	assert.equal(yearRoute("de", 2025), "/2025/");
+	assert.equal(yearRoute("en", 2025), "/en/2025/");
+	assert.equal(yearRoute("de", 2024, "plan"), "/2024/plan/");
+	assert.equal(yearRoute("en", 2024, "plan"), "/en/2024/plan/");
+	assert.deepEqual(yearAlternates(2025), { de: "/2025/", en: "/en/2025/" });
+	assert.deepEqual(yearAlternates(2024, "plan"), { de: "/2024/plan/", en: "/en/2024/plan/" });
 	assert.equal(datasetFileRoute("2026-01-15.1", "amounts.csv"), "/daten/2026-01-15.1/amounts.csv");
 	assert.equal(lensRoute("de", 2026, "task"), "/2026/aufgabe/");
 	assert.equal(lensRoute("en", 2026, "task"), "/en/2026/task/");
 	assert.equal(lensRoute("de", 2026, "task", "root"), "/2026/aufgabe/");
 	assert.equal(lensRoute("de", 2026, "task", "area-1"), "/2026/aufgabe/area-1/");
+	assert.equal(lensRoute("de", 2024, "task", "area-1", "plan"), "/2024/plan/aufgabe/area-1/");
 	assert.equal(lensRoute("en", 2026, "department", "unit-1"), "/en/2026/department/unit-1/");
+	assert.equal(lensRoute("en", 2024, "department", "unit-1", "plan"), "/en/2024/plan/department/unit-1/");
 	assert.deepEqual(lensAlternates(2026, "department"), {
 		de: "/2026/amt/",
 		en: "/en/2026/department/",
 	});
 	assert.equal(unitRoute("de", 2026, "produktbudget-11101"), "/2026/einheit/produktbudget-11101/");
 	assert.equal(unitRoute("en", 2026, "produktbudget-11101"), "/en/2026/unit/produktbudget-11101/");
+	assert.equal(unitRoute("de", 2024, "produktbudget-11101", "plan"), "/2024/plan/einheit/produktbudget-11101/");
+	assert.equal(unitRoute("en", 2024, "produktbudget-11101", "plan"), "/en/2024/plan/unit/produktbudget-11101/");
 	assert.deepEqual(unitAlternates(2026, "produktbudget-11101"), {
 		de: "/2026/einheit/produktbudget-11101/",
 		en: "/en/2026/unit/produktbudget-11101/",
@@ -72,10 +84,11 @@ test("route builders emit plain German paths and /en/ English paths", () => {
 test("groupLevelChildren keeps all rows and combines children past 7 into one Other segment", async () => {
 	const taskTree = await loadJson("lenses/task.json");
 	const index = indexLensTree(taskTree);
+	const col2026 = { fiscalYear: 2026, role: "plan" };
 
 	// Root has 3 children -> 3 rows, 3 individual segments.
 	const rootChildren = index.childrenByParent.get("root") ?? [];
-	const rootGrouped = groupLevelChildren(rootChildren, index, "de", 2026, "task", "Übrige");
+	const rootGrouped = groupLevelChildren(rootChildren, index, "de", 2026, "task", "Übrige", col2026);
 	assert.equal(rootGrouped.rows.length, 3);
 	assert.equal(rootGrouped.segments.length, 3);
 	assert.equal(
@@ -86,7 +99,7 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 
 	// group-2-1 has 9 children -> 9 rows, 7 individual segments + 1 "Übrige" segment.
 	const groupChildren = index.childrenByParent.get("group-2-1") ?? [];
-	const grouped = groupLevelChildren(groupChildren, index, "de", 2026, "task", "Übrige");
+	const grouped = groupLevelChildren(groupChildren, index, "de", 2026, "task", "Übrige", col2026);
 	assert.equal(grouped.rows.length, 9);
 	assert.equal(grouped.segments.length, 8);
 	assert.equal(grouped.segments[7].isOther, true);
@@ -164,18 +177,63 @@ test("resolveLensYearSwitchHref and resolveUnitYearSwitchHref keep matching targ
 	);
 	assert.equal(resolveUnitYearSwitchHref("produktbudget-11203", false, "de", 2025), "/2025/aufgabe/");
 	assert.equal(resolveUnitYearSwitchHref("produktbudget-21199", false, "en", 2026), "/en/2026/task/");
+	// View switch keeps matching node/unit and falls back to that view's start when absent.
+	assert.equal(
+		resolveViewSwitchLensHref(task2026.byId.get("area-1"), "task", task2025, "de", 2024, "plan"),
+		"/2024/plan/aufgabe/area-1/",
+	);
+	assert.equal(
+		resolveViewSwitchLensHref(task2026.byId.get("unassigned"), "task", task2025, "de", 2024, "plan"),
+		"/2024/plan/",
+	);
+	assert.equal(
+		resolveViewSwitchUnitHref("produktbudget-11101", true, "en", 2024, "plan"),
+		"/en/2024/plan/unit/produktbudget-11101/",
+	);
+	assert.equal(resolveViewSwitchUnitHref("produktbudget-11203", false, "en", 2024, "plan"), "/en/2024/plan/");
+});
+
+test("getNavigableYears, selectStartYear and resolveYearContext exclude planning years and resolve both views", async () => {
+	const budget = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/budget/999990000000.json"), "utf8"),
+	);
+	const navigable = getNavigableYears(budget);
+	assert.deepEqual(
+		navigable.map((y) => y.fiscal_year),
+		[2026, 2025, 2024, 2023],
+	);
+	assert.equal(selectStartYear(budget).fiscal_year, 2026);
+
+	const ctx2024Actual = resolveYearContext(budget, 2024, "default");
+	assert.equal(ctx2024Actual.isActual, true);
+	assert.equal(ctx2024Actual.hasBothViews, true);
+	assert.equal(ctx2024Actual.source.plan_year, 2026);
+	assert.deepEqual(ctx2024Actual.column, { fiscalYear: 2024, role: "actual" });
+
+	const ctx2024Plan = resolveYearContext(budget, 2024, "plan");
+	assert.equal(ctx2024Plan.isActual, false);
+	assert.equal(ctx2024Plan.hasBothViews, true);
+	assert.equal(ctx2024Plan.source.plan_year, 2025);
+	assert.deepEqual(ctx2024Plan.column, { fiscalYear: 2024, role: "previous_plan" });
+
+	const ctx2023 = resolveYearContext(budget, 2023, "default");
+	assert.equal(ctx2023.isActual, true);
+	assert.equal(ctx2023.hasBothViews, false);
+	assert.throws(() => resolveYearContext(budget, 2023, "plan"));
+	assert.throws(() => resolveYearContext(budget, 2027, "default"));
 });
 
 test("computeOuterRingContext returns null on root and nested proportional arcs below root", async () => {
 	const taskIndex = indexLensTree(await loadJson("lenses/task.json"));
-	assert.equal(computeOuterRingContext(taskIndex, "root"), null);
+	const col2026 = { fiscalYear: 2026, role: "plan" };
+	assert.equal(computeOuterRingContext(taskIndex, "root", col2026), null);
 
-	const area1Ctx = computeOuterRingContext(taskIndex, "area-1");
+	const area1Ctx = computeOuterRingContext(taskIndex, "area-1", col2026);
 	assert.ok(area1Ctx);
 	assert.equal(area1Ctx.slices.length, 3);
 	assert.ok(Math.abs(area1Ctx.shareOfWhole - 0.35) < 1e-9);
 
-	const group11Ctx = computeOuterRingContext(taskIndex, "group-1-1");
+	const group11Ctx = computeOuterRingContext(taskIndex, "group-1-1", col2026);
 	assert.ok(group11Ctx);
 	assert.ok(group11Ctx.highlight.startAngle >= area1Ctx.highlight.startAngle - 1e-9);
 	assert.ok(group11Ctx.highlight.endAngle <= area1Ctx.highlight.endAngle + 1e-9);

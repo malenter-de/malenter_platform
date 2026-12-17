@@ -1,0 +1,16 @@
+---
+// "/en/{year}/unit/{slug}/": budget unit detail page in English (default/best view).
+import { getUnitPaths } from "../../../../../lib/static-paths.ts";
+import Unit from "../../../../../views/Unit.astro";
+
+export const getStaticPaths = () => getUnitPaths("default");
+
+interface Props {
+	fiscalYear: number;
+	slug: string;
+}
+
+const { fiscalYear, slug } = Astro.props;
+---
+
+<Unit locale="en" fiscalYear={fiscalYear} slug={slug} view="default" />
