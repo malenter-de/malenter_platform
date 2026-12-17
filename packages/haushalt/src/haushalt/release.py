@@ -163,6 +163,24 @@ class HeldBackTable:
     statement: str
     part: int
     reason: str
+    plan_year: int | None = None
+    unit_name: str = ""
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this held-back table entry for ``manifest.json``."""
+        entry: dict[str, Any] = {}
+        if self.plan_year is not None:
+            entry["plan_year"] = self.plan_year
+        entry["unit"] = {
+            "slug": self.unit_slug,
+            "level": self.level,
+            "key": self.key,
+            "name": self.unit_name,
+        }
+        entry["statement"] = self.statement
+        entry["part"] = self.part
+        entry["reason"] = self.reason
+        return entry
 
 
 @dataclass(frozen=True)
@@ -337,6 +355,7 @@ def _populate_release_dir(
     units_rows: Sequence[Sequence[Any]],
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
+    held_back: Sequence[HeldBackTable] = (),
 ) -> None:
     _write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
     _write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
@@ -356,6 +375,10 @@ def _populate_release_dir(
         file_bytes, digest = _file_digest_and_size(target_dir / filename)
         file_entries.append({"path": filename, "bytes": file_bytes, "sha256": digest})
 
+    ordered_held_back = sorted(
+        held_back,
+        key=lambda item: (item.plan_year or 0, item.unit_slug, item.statement, item.part),
+    )
     manifest = {
         "dataset": DATASET_ID,
         "release": label,
@@ -364,6 +387,7 @@ def _populate_release_dir(
         "area": {"ars": ars, "name": area_name},
         "note": note,
         "files": file_entries,
+        "held_back": [item.to_manifest_dict() for item in ordered_held_back],
     }
     (target_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
@@ -385,6 +409,7 @@ def _stage_release_files(
     units_rows: Sequence[Sequence[Any]],
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
+    held_back: Sequence[HeldBackTable] = (),
 ) -> tuple[Path, Path]:
     dataset_dir = out_dir / DATASET_ID
     release_dir = dataset_dir / label
@@ -407,6 +432,7 @@ def _stage_release_files(
             units_rows=units_rows,
             documents_rows=documents_rows,
             project_name=project_name,
+            held_back=held_back,
         )
     except Exception:
         shutil.rmtree(staging_dir, ignore_errors=True)
@@ -427,6 +453,7 @@ def write_release_files(
     units_rows: Sequence[Sequence[Any]],
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
+    held_back: Sequence[HeldBackTable] = (),
 ) -> Path:
     """Write ``amounts.csv``, ``units.csv``, ``documents.csv``, ``LICENSE.txt`` and ``manifest.json``.
 
@@ -449,6 +476,7 @@ def write_release_files(
         units_rows=units_rows,
         documents_rows=documents_rows,
         project_name=project_name,
+        held_back=held_back,
     )
     try:
         staging_dir.rename(release_dir)
@@ -693,6 +721,8 @@ def _evaluate_plans(
                         statement=table.statement,
                         part=table.part,
                         reason=reason,
+                        plan_year=plan.plan_year,
+                        unit_name=unit.name,
                     )
                 )
                 continue
@@ -710,6 +740,8 @@ def _evaluate_plans(
                         statement=table.statement,
                         part=table.part,
                         reason=reason,
+                        plan_year=plan.plan_year,
+                        unit_name=unit.name,
                     )
                 )
                 continue
@@ -1081,6 +1113,9 @@ def release(
                 amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(
                     cur, release_id
                 )
+                released_held_back = [
+                    held for item in passing for held in item.summary.held_back_tables
+                ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
                     label=label,
@@ -1093,6 +1128,7 @@ def release(
                     units_rows=units_rows,
                     documents_rows=documents_rows,
                     project_name=instance.project_name,
+                    held_back=released_held_back,
                 )
     except Exception:
         if staging_dir is not None:
