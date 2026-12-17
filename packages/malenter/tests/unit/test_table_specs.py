@@ -547,3 +547,88 @@ def test_migration_history_matches_pinned_table_by_table_role_privilege_contract
     assert actual_relations == role_privilege_contract.relations
     assert actual_sequences == role_privilege_contract.sequences
     assert actual_schemas == role_privilege_contract.schemas
+
+
+def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
+    """Verify every revision after 0003 wraps platform relation DDL in SET LOCAL ROLE + RESET ROLE."""
+    platform_create_re = re.compile(
+        r"^CREATE\s+(?:TABLE|VIEW|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+        r"(core|haushalt|intake|published)\.",
+        re.IGNORECASE,
+    )
+    set_owner_re = re.compile(
+        r"^SET\s+LOCAL\s+ROLE\s+malenter_owner$",
+        re.IGNORECASE,
+    )
+    reset_role_re = re.compile(r"^RESET\s+ROLE$", re.IGNORECASE)
+    version_update_re = re.compile(r"^UPDATE\s+alembic_version\b", re.IGNORECASE)
+    rev_header_re = re.compile(r"^--\s*Running\s+upgrade\s+\S*\s*->\s*(\S+)", re.MULTILINE)
+
+    in_post_0003 = False
+    current_rev = ""
+    as_owner = False
+
+    for raw_stmt in _split_sql_statements(upgrade_sql):
+        if rev_match := rev_header_re.search(raw_stmt):
+            current_rev = rev_match.group(1)
+            in_post_0003 = current_rev not in {"0001", "0002", "0003"}
+        lines = [line for line in raw_stmt.splitlines() if not line.lstrip().startswith("--")]
+        stmt = " ".join("\n".join(lines).split())
+        if not stmt or not in_post_0003:
+            continue
+
+        if set_owner_re.match(stmt):
+            as_owner = True
+            continue
+        if reset_role_re.match(stmt):
+            as_owner = False
+            continue
+        if platform_create_re.match(stmt):
+            assert as_owner, (
+                f"Revision {current_rev} creates a platform relation without "
+                f"SET LOCAL ROLE malenter_owner: {stmt}"
+            )
+            continue
+        if version_update_re.match(stmt):
+            assert not as_owner, (
+                f"Revision {current_rev} did not RESET ROLE before updating alembic_version"
+            )
+
+    assert not as_owner, (
+        f"Revision {current_rev} left SET LOCAL ROLE malenter_owner active without RESET ROLE"
+    )
+
+
+@pytest.mark.unit
+def test_revisions_after_0003_creating_relations_switch_to_owner_and_reset() -> None:
+    """Any post-0003 revision creating relations must switch to ``malenter_owner`` and reset."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    _assert_post_0003_relation_ddl_switches_owner(upgrade_buf.getvalue())
+
+    compliant_0004 = """
+    -- Running upgrade 0003 -> 0004
+    SET LOCAL ROLE malenter_owner;
+    CREATE TABLE published.example (id serial PRIMARY KEY);
+    RESET ROLE;
+    UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+    """
+    _assert_post_0003_relation_ddl_switches_owner(compliant_0004)
+
+    missing_set_role = """
+    -- Running upgrade 0003 -> 0004
+    CREATE TABLE published.example (id serial PRIMARY KEY);
+    UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+    """
+    with pytest.raises(AssertionError, match="SET LOCAL ROLE malenter_owner"):
+        _assert_post_0003_relation_ddl_switches_owner(missing_set_role)
+
+    missing_reset_role = """
+    -- Running upgrade 0003 -> 0004
+    SET LOCAL ROLE malenter_owner;
+    CREATE TABLE published.example (id serial PRIMARY KEY);
+    UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+    """
+    with pytest.raises(AssertionError, match="RESET ROLE"):
+        _assert_post_0003_relation_ddl_switches_owner(missing_reset_role)
