@@ -127,7 +127,7 @@ def test_load_instance_errors_name_file_and_field(
         load_instance(tmp_path)
     message = str(exc_info.value)
     assert str(path) in message
-    assert expected_field in message
+    assert f"field '{expected_field}'" in message
 
 
 def test_load_instance_missing_file_names_path(tmp_path: Path) -> None:
@@ -158,7 +158,7 @@ def test_load_source_toml_errors_name_file_and_field(
         load_source(tmp_path, "docs")
     message = str(exc_info.value)
     assert str(toml_path) in message
-    assert expected_field in message
+    assert f"field '{expected_field}'" in message
 
 
 @pytest.mark.parametrize(
@@ -263,7 +263,7 @@ def test_load_source_state_errors_name_file_and_field(
         load_source(tmp_path, "docs")
     message = str(exc_info.value)
     assert str(state_path) in message
-    assert expected_field in message
+    assert f"field '{expected_field}'" in message
 
 
 def test_find_document_rejects_unknown_and_ambiguous_files(tmp_path: Path) -> None:
@@ -361,8 +361,9 @@ def test_load_instance_optional_section_errors(
     path = _write_instance(tmp_path, top_toml + area + tail_toml)
     with pytest.raises(InstanceConfigError) as exc_info:
         load_instance(tmp_path)
-    assert str(path) in str(exc_info.value)
-    assert expected_field in str(exc_info.value)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_field}'" in message
 
 
 def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
@@ -466,4 +467,7 @@ def test_load_corrections_rejects_invalid_entries(
         load_corrections(tmp_path)
     message = str(exc_info.value)
     assert str(path) in message
-    assert expected_fragment in message
+    if expected_fragment == "failed to parse TOML":
+        assert expected_fragment in message
+    else:
+        assert f"field '{expected_fragment}'" in message
