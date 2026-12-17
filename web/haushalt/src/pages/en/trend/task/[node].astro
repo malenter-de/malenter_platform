@@ -1,0 +1,12 @@
+---
+import { getTrendNodePaths } from "../../../../lib/static-paths.ts";
+import TrendNode from "../../../../views/TrendNode.astro";
+
+export async function getStaticPaths() {
+	return getTrendNodePaths();
+}
+
+const { nodeId } = Astro.props;
+---
+
+<TrendNode locale="en" nodeId={nodeId} />

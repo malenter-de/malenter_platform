@@ -5,6 +5,7 @@
 import type { YearViewMode } from "../i18n/routes.ts";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
 import { getBranchNodes, getNavigableYears, hasPlanView, indexLensTree } from "./budget.ts";
+import { collectTrendNodes, loadPlanSnapshots } from "./compare.ts";
 
 interface ViewEntry {
 	fiscalYear: number;
@@ -113,4 +114,17 @@ export async function getUnitPaths(view: YearViewMode = "default") {
 		}
 	}
 	return paths;
+}
+
+/** Static paths for non-root trend pages under the lens by task: /verlauf/aufgabe/{id}/ and /en/trend/task/{id}/. */
+export async function getTrendNodePaths() {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	const snapshots = await loadPlanSnapshots(budget.area.ars, budget);
+	return collectTrendNodes(budget, snapshots)
+		.filter((node) => node.kind !== "root")
+		.map((node) => ({
+			params: { node: node.id },
+			props: { nodeId: node.id },
+		}));
 }

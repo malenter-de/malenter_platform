@@ -171,9 +171,6 @@ export const en: Copy = {
 		},
 	},
 	explorer: {
-		switchLegend: "Choose view",
-		ring: "Ring",
-		years: "Change over time",
 		otherSegment: "Other",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",
@@ -183,18 +180,6 @@ export const en: Copy = {
 			planned: "Planned expenses {year}",
 		},
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
-		periodLegend: "Choose period",
-		periodFrom: "From",
-		periodTo: "To",
-		changeCaption:
-			"Change in expenses from {from} to {to}. A bar to the right means more, to the left less. The small line between them shows every year of the period: filled points mark actual results, open points mark planned estimates or financial planning.",
-		changeHeadName: "Area",
-		changeHeadCourse: "Course",
-		changeHeadDelta: "Change",
-		changeNone: "no figure for this period",
-		sparkRowAlt: "Course: {points}.",
-		sparkPoint: "{col} {amount}",
-		sparkMissing: "{col} {notReported}",
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
 		sumDetailUndistributed:
@@ -202,6 +187,73 @@ export const en: Copy = {
 		sumDetailMismatch:
 			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, difference {diffExact}).",
 		shareOfWholeSub: "{share} of the whole budget",
+	},
+	compare: {
+		sectionId: "comparison",
+		sectionHeading: "Parts in comparison",
+		jumpLink: "Jump to parts in comparison",
+		viewSwitchLabel: "Choose view",
+		viewDistribution: "Distribution {year}",
+		viewOverYears: "Over the years",
+		leadOtherBasisPlanned: "Planned ({year})",
+		leadOtherBasisActual: "Actual ({year})",
+		leadPrevYearActual: "The year before, {year}, actual",
+		leadPrevYearPlanned: "The year before, {year}, planned",
+		leadNoDiffOtherBasis: "different basis, no difference",
+		diffMore: "{amount} more",
+		diffLess: "{amount} less",
+		diffSame: "unchanged",
+		tableColPart: "Part",
+		tableColActual: "{year} actual",
+		tableColPlanned: "{year} planned",
+		tableCaption: "Comparison of this level's parts by expenses (amounts in euros, not adjusted for inflation).",
+		tableRegionLabel: "Comparison table of parts",
+		notComparable: "not comparable",
+		reasons: {
+			no_year_in_release: "year not in this release",
+			no_basis_in_release: "basis not in this release",
+			not_linked: "units are not yet linked across plans",
+			unassigned: "not assigned in the product framework",
+			missing_in_plan: "not present in this plan",
+			not_reported: "not reported",
+		},
+		unavailableUnits:
+			"Individual budget units cannot yet be compared with the plan or the previous year because the budget plans name them differently.",
+		unavailableNoData:
+			"This release holds neither a plan for the same year nor figures for the previous year to compare the parts of this level.",
+		departmentUnlinkedNote:
+			"Under “By department”, years are not yet linked across budget plans because plans name departments and budgets differently. For the view across years, switch to the same year by task:",
+		unitUnlinkedNote:
+			"Earlier budget plans are not yet linked for individual units because plans key and name units differently. Same year by task:",
+		sameYearByTaskLink: "View {year} by task",
+		sameYearByTaskLinkPlanned: "View {year} (planned) by task",
+	},
+	trend: {
+		metaTitleRoot: "Over the years",
+		metaTitleNode: "{nodeName} – Over the years",
+		metaDescription:
+			"Expenses for {nodeName} in {municipality} across all released fiscal years: actual results and planned estimates.",
+		breadcrumbRoot: "Over the years",
+		headingRoot: "How have {municipality}'s expenses developed?",
+		headingNode: "How have expenses for “{nodeName}” developed?",
+		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
+		leadActualOnly:
+			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
+		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
+		chartCaptionTitle: "Expenses over all years (not adjusted for inflation)",
+		tableCaption:
+			"Expenses for {nodeName} per fiscal year: actual results, planned estimates, same-year difference and budget plans read (not adjusted for inflation).",
+		tableRegionLabel: "Fiscal years table for {nodeName}",
+		partsHeading: "Parts over the years",
+		partsUnitsNote:
+			"The individual budget units in this product group are not yet linked across budget plans and therefore have no trend pages of their own.",
+		partActualLabel: "{year} actual",
+		partPlannedLabel: "{year} planned",
+		partLinkLabel: "View trend",
+		sparkPointActual: "{year} actual {amount}",
+		sparkPointPlanned: "{year} planned {amount}",
+		sparkMissing: "{year} {notReported}",
+		sparkAlt: "Trend over recent years (not adjusted for inflation): {points}.",
 	},
 	source: {
 		heading: "Source",
@@ -281,6 +333,7 @@ export const en: Copy = {
 		areasExplainer:
 			"Product areas and product groups sort tasks by the state framework. Select an entry to explore deeper into the budget.",
 		areasYearLink: "View the full {year} budget",
+		trendLink: "Task areas over the years",
 		linksHeading: "Further pages",
 		linkData: "Data and downloads",
 		linkMethod: "How the figures are produced",
@@ -478,7 +531,7 @@ export const en: Copy = {
 				explainMethodEn,
 				{
 					heading: "What is not here yet",
-					body: "This portal does not yet show multi-year series across earlier budget plans, figures per resident, the printed overall plan, or audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan during the year, the portal still shows the original plan. The expenses of a task do not include what other parts of the administration charge it internally (internal charges). Those amounts stand in the tables of each unit; an overview in the budget plan that counts them therefore gives higher expenses.",
+					body: "Earlier budget plans are not yet linked for individual units or under “By department”; trend pages and cross-plan comparisons currently cover the whole budget, product areas and product groups by task. Also not yet included are figures per resident, the printed overall plan, or audited annual accounts. Supplementary budgets are not read yet: when the municipality amends a plan during the year, the portal still shows the original plan. The expenses of a task do not include what other parts of the administration charge it internally (internal charges). Those amounts stand in the tables of each unit; an overview in the budget plan that counts them therefore gives higher expenses.",
 				},
 				{
 					heading: "Not a body of the municipality",

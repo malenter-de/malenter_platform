@@ -1,0 +1,72 @@
+---
+// Two-link view switch directly before the picture on task-lens level pages
+// and on trend pages (requirement 9): the current view carries aria-current="page"
+// and the counterpart links to the trend page (#jahr-{year}) or newest year's level.
+// Imports no catalogue or formatter.
+export interface ViewSwitchItem {
+	href: string;
+	label: string;
+	isCurrent: boolean;
+}
+
+interface Props {
+	ariaLabel: string;
+	items: readonly [ViewSwitchItem, ViewSwitchItem];
+}
+
+const { ariaLabel, items } = Astro.props;
+---
+
+<nav class="view-switch" aria-label={ariaLabel} data-view-switch>
+	<ul>
+		{items.map((item) => (
+			<li>
+				<a href={item.href} aria-current={item.isCurrent ? "page" : undefined}>
+					{item.label}
+				</a>
+			</li>
+		))}
+	</ul>
+</nav>
+
+<style>
+.view-switch ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.view-switch a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0 1rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	text-decoration: none;
+	font-size: 0.92rem;
+	font-weight: 560;
+}
+
+.view-switch a:hover {
+	background: var(--surface-2);
+}
+
+.view-switch a[aria-current="page"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.view-switch a[aria-current="page"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+</style>

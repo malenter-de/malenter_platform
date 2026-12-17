@@ -244,7 +244,18 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 		assert.ok(cssFiles.length > 0, "Expected built CSS files");
 
 		// --- Built CSS checks (Requirements 4 & 5) ---
-		const allCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		const fileCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		// Astro inlines a small style sheet into the pages that use it, so the
+		// rules of a component are in the CSS files or in a page's <style>.
+		const pagesWithStyles = await Promise.all(
+			allFiles.filter((f) => f.endsWith(".html")).map((f) => readFile(path.join(distDir, f), "utf8")),
+		);
+		const inlineCss = [
+			...new Set(
+				pagesWithStyles.flatMap((html) => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])),
+			),
+		].join("\n");
+		const allCss = `${fileCss}\n${inlineCss}`;
 		const cssRules = extractCssRules(allCss);
 
 		// Requirement 4 (L3): .nav-inner is a space-between flex row holding brand, nav and tools;

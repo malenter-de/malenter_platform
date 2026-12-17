@@ -19,6 +19,7 @@ import {
 	lensRoute,
 	routes,
 	tableCsvFileName,
+	trendRoute,
 	unitRoute,
 	yearRoute,
 } from "../src/i18n/routes.ts";
@@ -33,7 +34,7 @@ import {
 	indexLensTree,
 	selectStartYear,
 } from "../src/lib/budget.ts";
-import { formatEuroPlain, formatEuroShort, formatSignedChange, formatSignedShareRounded } from "../src/lib/format.ts";
+import { formatEuroPlain } from "../src/lib/format.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -213,7 +214,16 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 		}
 
-		// 1. Enumerate every expected route in both languages across all navigable fiscal years and views.
+		// 1. Enumerate every expected route in both languages across all navigable fiscal years, views, and trend nodes.
+		const trendNodeIds = new Set();
+		for (const py of planYears) {
+			const taskIdx = lensIndicesByYear.get(py).task;
+			for (const node of taskIdx.byId.values()) {
+				if (node.kind === "root" || node.kind === "area" || node.kind === "group") {
+					trendNodeIds.add(node.id);
+				}
+			}
+		}
 		const expectedHtmlRoutes = [];
 		const redirectRoutes = [];
 		for (const locale of locales) {
@@ -227,6 +237,18 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					sourcePlanYear: key === "home" ? startYearEntry.best.plan_year : null,
 					column: key === "home" ? { fiscalYear: startYearEntry.fiscal_year, role: startYearEntry.best.role } : null,
 					isActual: key === "home" ? startYearEntry.status === "actual" : false,
+				});
+			}
+			for (const nodeId of trendNodeIds) {
+				expectedHtmlRoutes.push({
+					route: trendRoute(locale, nodeId === "root" ? undefined : nodeId),
+					locale,
+					kind: "trend",
+					fiscalYear: null,
+					view: "default",
+					sourcePlanYear: null,
+					column: null,
+					isActual: false,
 				});
 			}
 			for (const v of activeViews) {
@@ -356,6 +378,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/en/2024/plan/task/",
 			"/en/2024/plan/unit/produktbudget-21199/",
 			"/en/2023/task/",
+			"/verlauf/aufgabe/",
+			"/verlauf/aufgabe/area-1/",
+			"/verlauf/aufgabe/group-1-1/",
+			"/en/trend/task/",
+			"/en/trend/task/area-1/",
+			"/en/trend/task/group-1-1/",
 		];
 		for (const literalRoute of literalExpectedHtmlRoutes) {
 			await access(routeToDistFile(literalRoute));
@@ -414,20 +442,15 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				await access(routeToDistFile(url.pathname));
 			}
 
-			// No external .js, no astro-island, only allowed inline scripts.
+			// No external .js, no astro-island, only ThemeScript inline (hh-web-compare req 11 removed PictureSwitchScript & PeriodScript).
 			assert.doesNotMatch(html, /<astro-island\b/i, `${label}: no astro-island`);
 			assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js files`);
 			const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-			const hasExplorer = html.includes("data-level-explorer");
-			assert.equal(scripts.length, hasExplorer ? 3 : 1, `${label}: inline script count`);
+			assert.equal(scripts.length, 1, `${label}: inline script count (ThemeScript only)`);
 			for (const s of scripts) {
 				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
 			}
-			assert.match(scripts[0][2], /theme-toggle/, `${label}: first script is ThemeScript`);
-			if (hasExplorer) {
-				assert.match(scripts[1][2], /haushalt-picture/, `${label}: second script is PictureSwitchScript`);
-				assert.match(scripts[2][2], /data-period-from|periodFrom/, `${label}: third script is PeriodScript`);
-			}
+			assert.match(scripts[0][2], /theme-toggle/, `${label}: sole inline script is ThemeScript`);
 
 			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).
 			assert.doesNotMatch(html, /\bsrc\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external src`);
@@ -704,8 +727,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 		}
 
-		// Verify built CSS bundles make zero external requests (no http(s) url()/@import)
-		// and ship the CSS :has() rules that drive the no-JS 3-way picture switch (L3).
+		// Verify built CSS bundles make zero external requests (no http(s) url()/@import).
 		const builtCssFiles = allDistFiles.filter((f) => f.endsWith(".css"));
 		assert.ok(builtCssFiles.length > 0, "Expected built CSS files in dist/");
 		const cssByPath = new Map();
@@ -715,33 +737,6 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			assert.doesNotMatch(css, /url\(\s*["']?(?:https?:)?\/\//i, `${cssRel}: external url()`);
 			assert.doesNotMatch(css, /@import\s+["'](?:https?:)?\/\//i, `${cssRel}: external @import`);
 		}
-		const allBuiltCss = [...cssByPath.values()].join("\n");
-		assert.match(
-			allBuiltCss,
-			/\.pic(?:\.[a-z0-9_-]+)?\{[^}]*display:\s*none/i,
-			"Built CSS must hide .pic panels by default (L3)",
-		);
-		for (const choice of ["ring", "years"]) {
-			assert.match(
-				allBuiltCss,
-				new RegExp(
-					`:has\\(input\\[data-pic-choice=["']?${choice}["']?\\](?:[^()]|\\([^()]*\\))*:checked\\)\\s*\\.pic-${choice}[^{]*\\{[^}]*display:\\s*block`,
-					"i",
-				),
-				`Built CSS must contain :has(input[data-pic-choice="${choice}"]:checked) rule showing .pic-${choice} (L3)`,
-			);
-		}
-		// Requirement 4 (Phones): built CSS folds first year and sparkline below the entry name on narrow screens.
-		assert.match(
-			allBuiltCss,
-			/@media\s*\((?:max-width:\s*639px|width\s*<=\s*639px)\)/i,
-			"Built CSS must contain the narrow-screen media query for phones (360px)",
-		);
-		assert.match(
-			allBuiltCss,
-			/grid-template-areas:\s*["']name to delta["']\s*["']from spark bar["']/i,
-			"Built CSS must fold first year and sparkline below the entry name on phones",
-		);
 
 		// 3. Way-down pages (every lens branch page, including /{year}/ as task root): rows, segments, shares, sums, switch, trail.
 		const explorerPages = expectedHtmlRoutes
@@ -765,22 +760,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const html = htmlByFile.get(routeToDistFile(page.route));
 			const label = `${page.locale}:${page.route}`;
 
-			// Switch radio buttons and all 3 pictures present without JS, and page links the :has() CSS bundle.
-			const linkedCss = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/gi)]
-				.map((m) => cssByPath.get(m[1]) ?? "")
-				.join("\n");
-			assert.match(
-				linkedCss,
-				/:has\(input\[data-pic-choice=["']?ring["']?\](?:[^()]|\([^()]*\))*:checked\)/i,
-				`${label}: linked CSS missing :has() switch rules (L3)`,
-			);
-			assert.equal(
-				[...html.matchAll(/<input\b[^>]*type="radio"[^>]*data-pic-choice="(ring|years)"/gi)].length,
-				2,
-				`${label}: 2 switch radios`,
-			);
-			assert.match(html, /data-pic="ring"/, `${label}: ring picture present`);
-			assert.match(html, /data-pic="years"/, `${label}: years picture present`);
+			// Picture radios and period selects are removed (hh-web-compare req 11); ring and list stand directly on the page.
+			assert.doesNotMatch(html, /<input\b[^>]*type="radio"/i, `${label}: no radio switch`);
+			assert.doesNotMatch(html, /<select\b/i, `${label}: no period select`);
 
 			// Row count === children.length; segment count === children.length or 7 + Other.
 			const barRows = [...html.matchAll(/<li\b[^>]*data-seg="[^"]+"[^>]*>([\s\S]*?)<\/li>/gi)];
@@ -804,101 +786,6 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						rowMatch[0].includes(otherWord),
 						`${label}: row past 7th must name "${otherWord}" in text, not only by colour`,
 					);
-				}
-			}
-
-			// Years picture (Requirement 3 & 7): period selects, caption, column headings,
-			// default figures matching the fixture, and build-time sparklines with filled/open points.
-			assert.match(html, /<select\b[^>]*data-period-from/, `${label}: missing period from select`);
-			assert.match(html, /<select\b[^>]*data-period-to/, `${label}: missing period to select`);
-			assert.match(
-				html,
-				/<caption\b[^>]*data-chg-caption[^>]*>[\s\S]+?<\/caption>/,
-				`${label}: missing change caption`,
-			);
-			assert.match(html, /data-chg-head-from/, `${label}: missing from column heading`);
-			assert.match(html, /data-chg-head-to/, `${label}: missing to column heading`);
-
-			const yearGroups = [...html.matchAll(/<(tr)\b[^>]*\bdata-change-row="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi)];
-			assert.equal(yearGroups.length, expectedSegments, `${label}: change-row count`);
-			const rowLabels = barRows.map((rowMatch) => {
-				const lbl = rowMatch[1].match(
-					/<(?:a|span)\b[^>]*class="bar-(?:link|name)[^"]*"[^>]*>([\s\S]*?)<\/(?:a|span)>/i,
-				);
-				assert.ok(lbl, `${label}: BarRow missing .bar-link/.bar-name`);
-				return decodeHtmlEntities(lbl[1].replace(/<[^>]+>/g, "").trim());
-			});
-			const sortedChildren = [...page.children].sort(
-				(a, b) =>
-					getColumnExpenses(b, page.column) - getColumnExpenses(a, page.column) ||
-					a.label.localeCompare(b.label, "de-DE"),
-			);
-			const planCols = page.node.figures;
-			const expectedFromIdx = page.isActual
-				? Math.max(
-						planCols.findIndex((f) => f.fiscal_year === page.column.fiscalYear && f.role === page.column.role),
-						0,
-					)
-				: planCols.findIndex((f) => f.role === "previous_plan");
-			const expectedToIdx = page.isActual ? planCols.length - 1 : planCols.findIndex((f) => f.role === "plan");
-
-			for (const grpMatch of yearGroups) {
-				const segKey = grpMatch[2];
-				const grpBody = decodeHtmlEntities(grpMatch[3]);
-				const expectedName =
-					segKey === "other" ? (page.locale === "de" ? "Übrige" : "Other") : rowLabels[Number.parseInt(segKey, 10)];
-				assert.ok(
-					grpBody.includes(expectedName),
-					`${label}: data-change-row="${segKey}" must name "${expectedName}" in text, not only by colour (F3)`,
-				);
-
-				// Verify default change figures match fixture for this view's default period.
-				const sparkMatch = grpBody.match(/<svg\b[^>]*data-chg-spark[^>]*>([\s\S]*?)<\/svg>/i);
-				assert.ok(sparkMatch, `${label}: row ${segKey} missing sparkline SVG`);
-				assert.equal(
-					[...sparkMatch[1].matchAll(/<title\b/gi)].length,
-					1,
-					`${label}: row ${segKey} sparkline must have one <title> sentence`,
-				);
-				const circles = [...sparkMatch[1].matchAll(/<circle\b([^>]*)>/gi)];
-				if (!page.isActual) {
-					assert.equal(circles.length, 2, `${label}: row ${segKey} default planned period has 2 points`);
-					for (const circle of circles) {
-						assert.match(
-							circle[1],
-							/\bis-planned\b/,
-							`${label}: row ${segKey} default plan/prev_plan points must be open`,
-						);
-					}
-				} else {
-					assert.ok(
-						circles.some((c) => /\bis-actual\b/.test(c[1])),
-						`${label}: row ${segKey} actual default period must include a filled actual point`,
-					);
-				}
-
-				if (segKey !== "other") {
-					const child = sortedChildren[Number.parseInt(segKey, 10)];
-					const fromFig = child.figures[expectedFromIdx];
-					const toFig = child.figures[expectedToIdx];
-					if (
-						fromFig?.expenses !== null &&
-						fromFig?.expenses !== undefined &&
-						toFig?.expenses !== null &&
-						toFig?.expenses !== undefined
-					) {
-						const expectedFrom = formatEuroShort(fromFig.expenses, page.locale);
-						const expectedTo = formatEuroShort(toFig.expenses, page.locale);
-						const diff = toFig.expenses - fromFig.expenses;
-						const expectedDiff = formatSignedChange(diff, page.locale);
-						assert.ok(grpBody.includes(expectedFrom), `${label}: row ${segKey} expected from ${expectedFrom}`);
-						assert.ok(grpBody.includes(expectedTo), `${label}: row ${segKey} expected to ${expectedTo}`);
-						assert.ok(grpBody.includes(expectedDiff), `${label}: row ${segKey} expected change ${expectedDiff}`);
-						if (fromFig.expenses > 0) {
-							const expectedPct = formatSignedShareRounded(diff / fromFig.expenses, page.locale);
-							assert.ok(grpBody.includes(expectedPct), `${label}: row ${segKey} expected pct ${expectedPct}`);
-						}
-					}
 				}
 			}
 

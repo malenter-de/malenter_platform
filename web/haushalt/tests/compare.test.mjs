@@ -1,0 +1,1201 @@
+// Built-HTML, built-CSS, source-invariant, unit, and synthetic-fixture
+// verification for hh-web-compare (requirements 1–12):
+// Req 1: same-plan column read (actual; plan/previous_plan, never planning), else Budget.years matched by node id under task for root/area/group only; never by label/key/code/slug
+// Req 2: "year before" is fiscal_year - 1 on same basis; if only other basis exists, shown with its word and no difference
+// Req 3: level & unit pages hold <dl> after lead with up to two entries (same-year other basis, year before), absent when rule 1 cannot fill
+// Req 4: level page with >=1 comparable part holds <section id="vergleich|comparison"> + <table> with caption, scoped headers, conditional other-basis col, "nicht vergleichbar" + reason (never "0"), jump link above ranked list; none comparable -> no table + catalogue sentence
+// Req 5: exact amounts in title and sr-only at every rounded amount of rules 3 & 4
+// Req 6: held_back > 0 mark + text alt on every affected figure & difference (and no %) of rules 3 & 4
+// Req 7: below 48 rem table rows & cells display: block, and no rule of the section sets width > 20 rem
+// Req 8: /verlauf/aufgabe/[{id}/] & /en/trend/task/[{id}/] for every root/area/group under task: h1, lead (newest result & plan, no diff), figure (overview rule 3), table (id="jahr-{year}", year link, actual/planned/diff/sources), parts list (<=10 newest years sparkline + alt + link) or units sentence, source line (overview rule 7)
+// Req 9: task level pages with trend page hold 2 links directly before picture (current aria-current="page" + "Über die Jahre"/"Over the years" -> #jahr-{year}); trend pages hold counterpart; / links /verlauf/aufgabe/ (/en/ -> /en/trend/task/)
+// Req 10: department lens pages & unit pages hold unlinked-years sentence + link to same year by task
+// Req 11: no period selects, PeriodScript, picture radios, or PictureSwitchScript in any source file or built page; no built page holds <select>
+// Req 12: docs/ideas/haushalt-portal.md rules 3, 6 and views table updated
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { routes, trendRoute } from "../src/i18n/routes.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+
+async function collectFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const fullPath = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectFiles(fullPath, baseDir)));
+		} else if (entry.isFile()) {
+			files.push(path.relative(baseDir, fullPath).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&#39;", "'")
+		.replaceAll("&apos;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&amp;", "&")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function parseAnchors(fragmentHtml) {
+	return [...fragmentHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => ({
+		attrs: m[1],
+		href: m[1].match(/\bhref="([^"]+)"/i)?.[1] ?? null,
+		ariaCurrent: m[1].match(/\baria-current="([^"]+)"/i)?.[1] ?? null,
+		download: m[1].match(/\bdownload="([^"]+)"/i)?.[1] ?? null,
+		text: stripTags(m[2]),
+	}));
+}
+
+function extractCssRules(css) {
+	const rules = [];
+	let i = 0;
+	while (i < css.length) {
+		const openIdx = css.indexOf("{", i);
+		if (openIdx === -1) break;
+		const header = css.slice(i, openIdx).trim();
+		let depth = 1;
+		let j = openIdx + 1;
+		while (j < css.length && depth > 0) {
+			if (css[j] === "{") depth += 1;
+			else if (css[j] === "}") depth -= 1;
+			j += 1;
+		}
+		const body = css.slice(openIdx + 1, j - 1);
+		i = j;
+		if (header.startsWith("@media")) {
+			for (const inner of extractCssRules(body)) {
+				rules.push({ media: header, selector: inner.selector, body: inner.body });
+			}
+		} else if (!header.startsWith("@")) {
+			rules.push({ media: null, selector: header, body });
+		}
+	}
+	return rules;
+}
+
+function runAstroBuild(apiDir, outDir) {
+	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
+		encoding: "utf8",
+	});
+	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+/** Assert every rounded amount span inside `fragment` carries exact whole-euro text in both `title` and `.sr-only`. */
+function assertExactTitlesAndSrOnly(fragment, contextLabel) {
+	const titledSpans = [...fragment.matchAll(/<span\b([^>]*\btitle="([^"]+)"[^>]*)>([\s\S]*?)<\/span>\s*(?=<|$|\s)/gi)];
+	// Match inner spans carefully: find each element with class="cmp-amt" or class="cmp-diff"
+	const amountSpans = [
+		...fragment.matchAll(
+			/<span\b[^>]*class="[^"]*\b(?:cmp-amt|cmp-diff)\b[^"]*"[^>]*>([\s\S]*?)<\/span>(?:\s*<\/span>)?/gi,
+		),
+	];
+	// More direct: match the exact wrapper pattern <span class="cmp-amt|cmp-diff..." ... title="EXACT">...</span>
+	const wrappers = [
+		...fragment.matchAll(
+			/<span\b[^>]*class="[^"]*\b(?:cmp-amt|cmp-diff)\b[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>\s*<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>\s*<\/span>/gi,
+		),
+	];
+	const allAmtAndDiffCount = (fragment.match(/\bclass="[^"]*\b(?:cmp-amt|cmp-diff)\b/gi) ?? []).length;
+	assert.equal(
+		wrappers.length,
+		allAmtAndDiffCount,
+		`${contextLabel}: every .cmp-amt and .cmp-diff (${allAmtAndDiffCount}) must hold title + aria-hidden short + sr-only exact (matched ${wrappers.length}, titled=${titledSpans.length}, amt=${amountSpans.length})`,
+	);
+	for (const m of wrappers) {
+		const titleVal = m[1].trim();
+		const srVal = m[3].trim();
+		assert.equal(titleVal, srVal, `${contextLabel}: title "${titleVal}" must match sr-only "${srVal}"`);
+		assert.match(titleVal, /€/, `${contextLabel}: exact amount "${titleVal}" must include euro sign`);
+		assert.doesNotMatch(
+			titleVal,
+			/\b(?:Mio\.|Tsd\.|Mrd\.|million|thousand|billion)\b/i,
+			`${contextLabel}: exact amount "${titleVal}" must not be rounded`,
+		);
+	}
+}
+
+test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictly follow own-plan, Budget.years task node-id matching, no planning, no label/key/code/slug matching, and other-basis-only year-before", () => {
+	const area = { ars: "999990000099", name: "Testort" };
+	const release = { label: "2026-12-17.1", released_at: "2026-12-17T00:00:00Z", licence: "CC-BY-4.0" };
+
+	// Plan 2026 prints 2024 actual, 2025 previous_plan, 2026 plan, 2027 planning (held_back = 1).
+	const cols2026 = [
+		{ column: 1, kind: "result", role: "actual", fiscal_year: 2024 },
+		{ column: 2, kind: "plan", role: "previous_plan", fiscal_year: 2025 },
+		{ column: 3, kind: "plan", role: "plan", fiscal_year: 2026 },
+		{ column: 4, kind: "plan", role: "planning", fiscal_year: 2027 },
+	];
+	// Plan 2025 prints 2023 actual, 2024 previous_plan, 2025 plan (held_back = 0).
+	const cols2025 = [
+		{ column: 1, kind: "result", role: "actual", fiscal_year: 2023 },
+		{ column: 2, kind: "plan", role: "previous_plan", fiscal_year: 2024 },
+		{ column: 3, kind: "plan", role: "plan", fiscal_year: 2025 },
+	];
+	// Plan 2022 prints 2022 plan only (held_back = 0) — tests actual year 2023 with plan-only year before 2022!
+	const cols2022 = [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2022 }];
+
+	const mkFigs = (pairs) =>
+		pairs.map(([fy, role, exp]) => ({ fiscal_year: fy, role, income: exp, expenses: exp, result: 0 }));
+
+	const tree2026 = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: mkFigs([
+					[2024, "actual", 18_400_000],
+					[2025, "previous_plan", 19_300_000],
+					[2026, "plan", 20_000_000],
+					[2027, "planning", 20_800_000],
+				]),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Innere Verwaltung",
+				code: "1",
+				unit: null,
+				figures: mkFigs([
+					[2024, "actual", 6_400_000],
+					[2025, "previous_plan", 6_800_000],
+					[2026, "plan", 7_000_000],
+					[2027, "planning", 7_300_000],
+				]),
+			},
+			// Same label/code/slug as a node in plan 2025, but kind="unit": must NEVER match across plans!
+			{
+				id: "unit-produktbudget-11101",
+				parent: "area-1",
+				kind: "unit",
+				label: "Gremien",
+				code: "1.1.1",
+				unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", code: "1.1.1", name: "Gremien" },
+				figures: mkFigs([
+					[2024, "actual", 2_800_000],
+					[2025, "previous_plan", 2_900_000],
+					[2026, "plan", 3_000_000],
+					[2027, "planning", 3_100_000],
+				]),
+			},
+			// Area with DIFFERENT id from plan 2025's "area-old" even though label & code are identical!
+			{
+				id: "area-renamed-id",
+				parent: "root",
+				kind: "area",
+				label: "Sonderbereich",
+				code: "9",
+				unit: null,
+				figures: mkFigs([
+					[2024, "actual", 1_000_000],
+					[2025, "previous_plan", 1_100_000],
+					[2026, "plan", 1_200_000],
+					[2027, "planning", 1_300_000],
+				]),
+			},
+			{
+				id: "unassigned",
+				parent: "root",
+				kind: "unassigned",
+				label: "Ohne Zuordnung",
+				code: null,
+				unit: null,
+				figures: mkFigs([
+					[2024, "actual", 500_000],
+					[2025, "previous_plan", 500_000],
+					[2026, "plan", 500_000],
+					[2027, "planning", 500_000],
+				]),
+			},
+		],
+	});
+
+	const tree2025 = indexLensTree({
+		release,
+		area,
+		plan_year: 2025,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: mkFigs([
+					[2023, "actual", 14_700_000],
+					[2024, "previous_plan", 15_300_000],
+					[2025, "plan", 16_000_000],
+				]),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Innere Verwaltung",
+				code: "1",
+				unit: null,
+				figures: mkFigs([
+					[2023, "actual", 5_750_000],
+					[2024, "previous_plan", 6_000_000],
+					[2025, "plan", 6_300_000],
+				]),
+			},
+			{
+				id: "unit-produktbudget-11101",
+				parent: "area-1",
+				kind: "unit",
+				label: "Gremien",
+				code: "1.1.1",
+				unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", code: "1.1.1", name: "Gremien" },
+				figures: mkFigs([
+					[2023, "actual", 2_700_000],
+					[2024, "previous_plan", 2_800_000],
+					[2025, "plan", 2_900_000],
+				]),
+			},
+			{
+				id: "area-old",
+				parent: "root",
+				kind: "area",
+				label: "Sonderbereich",
+				code: "9",
+				unit: null,
+				figures: mkFigs([
+					[2023, "actual", 900_000],
+					[2024, "previous_plan", 950_000],
+					[2025, "plan", 980_000],
+				]),
+			},
+			{
+				id: "unassigned",
+				parent: "root",
+				kind: "unassigned",
+				label: "Ohne Zuordnung",
+				code: null,
+				unit: null,
+				figures: mkFigs([
+					[2023, "actual", 400_000],
+					[2024, "previous_plan", 450_000],
+					[2025, "plan", 480_000],
+				]),
+			},
+		],
+	});
+
+	const tree2022 = indexLensTree({
+		release,
+		area,
+		plan_year: 2022,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: mkFigs([[2022, "plan", 13_500_000]]),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Innere Verwaltung",
+				code: "1",
+				unit: null,
+				figures: mkFigs([[2022, "plan", 5_200_000]]),
+			},
+		],
+	});
+
+	const snap2026 = { planYear: 2026, columns: cols2026, heldBack: 1, taskIndex: tree2026 };
+	const snap2025 = { planYear: 2025, columns: cols2025, heldBack: 0, taskIndex: tree2025 };
+	const snap2022 = { planYear: 2022, columns: cols2022, heldBack: 0, taskIndex: tree2022 };
+	const plansByYear = new Map([
+		[2026, snap2026],
+		[2025, snap2025],
+		[2022, snap2022],
+	]);
+
+	const budget = {
+		release,
+		area,
+		plans: [],
+		years: [
+			{
+				fiscal_year: 2022,
+				status: "plan",
+				best: {
+					plan_year: 2022,
+					role: "plan",
+					totals: { fiscal_year: 2022, role: "plan", income: 13_500_000, expenses: 13_500_000, result: 0 },
+				},
+				planned: {
+					plan_year: 2022,
+					role: "plan",
+					totals: { fiscal_year: 2022, role: "plan", income: 13_500_000, expenses: 13_500_000, result: 0 },
+				},
+			},
+			{
+				fiscal_year: 2023,
+				status: "actual",
+				best: {
+					plan_year: 2025,
+					role: "actual",
+					totals: { fiscal_year: 2023, role: "actual", income: 14_700_000, expenses: 14_700_000, result: 0 },
+				},
+				planned: null,
+			},
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: {
+					plan_year: 2026,
+					role: "actual",
+					totals: { fiscal_year: 2024, role: "actual", income: 18_400_000, expenses: 18_400_000, result: 0 },
+				},
+				planned: {
+					plan_year: 2025,
+					role: "previous_plan",
+					totals: { fiscal_year: 2024, role: "previous_plan", income: 15_300_000, expenses: 15_300_000, result: 0 },
+				},
+			},
+			{
+				fiscal_year: 2025,
+				status: "plan",
+				best: {
+					plan_year: 2025,
+					role: "plan",
+					totals: { fiscal_year: 2025, role: "plan", income: 16_000_000, expenses: 16_000_000, result: 0 },
+				},
+				planned: {
+					plan_year: 2025,
+					role: "plan",
+					totals: { fiscal_year: 2025, role: "plan", income: 16_000_000, expenses: 16_000_000, result: 0 },
+				},
+			},
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { fiscal_year: 2026, role: "plan", income: 20_000_000, expenses: 20_000_000, result: 0 },
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { fiscal_year: 2026, role: "plan", income: 20_000_000, expenses: 20_000_000, result: 0 },
+				},
+			},
+		],
+	};
+
+	// 1. Own plan column beats Budget.years (2025 previous_plan in plan 2026 = 19.3M, NOT plan 2025's 16.0M).
+	const rOwn = resolveNodeFigure(tree2026.root, snap2026, 2025, "plan", budget, plansByYear);
+	assert.equal(rOwn.comparable, true);
+	assert.equal(rOwn.amount, 19_300_000);
+	assert.equal(rOwn.sourcePlanYear, 2026);
+	assert.equal(rOwn.fromOwnPlan, true);
+
+	// 2. Own plan also works for kind="unit" (plan 2026 prints 2025 previous_plan for unit-11101).
+	const unit2026 = tree2026.byId.get("unit-produktbudget-11101");
+	const rUnitOwn = resolveNodeFigure(unit2026, snap2026, 2025, "plan", budget, plansByYear);
+	assert.equal(rUnitOwn.comparable, true);
+	assert.equal(rUnitOwn.amount, 2_900_000);
+
+	// 3. Planning column (2027) NEVER counts as a plan!
+	const rPlanning = resolveNodeFigure(tree2026.root, snap2026, 2027, "plan", budget, plansByYear);
+	assert.equal(rPlanning.comparable, false);
+
+	// 4. Cross-plan via Budget.years matches root/area/group by exact node id under task lens.
+	const area2026 = tree2026.byId.get("area-1");
+	const rCrossArea = resolveNodeFigure(area2026, snap2026, 2024, "plan", budget, plansByYear);
+	assert.equal(rCrossArea.comparable, true);
+	assert.equal(rCrossArea.amount, 6_000_000);
+	assert.equal(rCrossArea.sourcePlanYear, 2025);
+	assert.equal(rCrossArea.fromOwnPlan, false);
+
+	// 5. NEVER matches by label, code, key, or slug across plans!
+	const renamedArea = tree2026.byId.get("area-renamed-id");
+	const rNoLabelMatch = resolveNodeFigure(renamedArea, snap2026, 2024, "plan", budget, plansByYear);
+	assert.equal(rNoLabelMatch.comparable, false);
+	assert.equal(rNoLabelMatch.reason, "missing_in_plan");
+
+	// 6. Units and unassigned NEVER match across plans, even with identical id/slug/code/key!
+	const rUnitCross = resolveNodeFigure(unit2026, snap2026, 2024, "plan", budget, plansByYear);
+	assert.equal(rUnitCross.comparable, false);
+	assert.equal(rUnitCross.reason, "not_linked");
+
+	const unassigned2026 = tree2026.byId.get("unassigned");
+	const rUnassignedCross = resolveNodeFigure(unassigned2026, snap2026, 2024, "plan", budget, plansByYear);
+	assert.equal(rUnassignedCross.comparable, false);
+	assert.equal(rUnassignedCross.reason, "unassigned");
+
+	// 7. Rule 2 (year before has only the other basis):
+	//    a) 2024 plan (in plan 2025) -> 2023 has ONLY actual -> returns 2023 actual with sameBasis=false.
+	const prevOf2024Plan = resolveYearBefore(tree2025.byId.get("area-1"), snap2025, 2024, "plan", budget, plansByYear);
+	assert.equal(prevOf2024Plan.comparable, true);
+	assert.equal(prevOf2024Plan.basis, "actual");
+	assert.equal(prevOf2024Plan.sameBasis, false);
+	assert.equal(prevOf2024Plan.amount, 5_750_000);
+
+	//    b) 2023 actual (in plan 2025) -> 2022 has ONLY plan (in plan 2022 via Budget.years) -> returns 2022 plan with sameBasis=false.
+	const prevOf2023Actual = resolveYearBefore(
+		tree2025.byId.get("area-1"),
+		snap2025,
+		2023,
+		"actual",
+		budget,
+		plansByYear,
+	);
+	assert.equal(prevOf2023Actual.comparable, true);
+	assert.equal(prevOf2023Actual.basis, "plan");
+	assert.equal(prevOf2023Actual.sameBasis, false);
+	assert.equal(prevOf2023Actual.amount, 5_200_000);
+});
+
+test("Requirements 1–12: fixture build verifies lead comparisons, parts comparison table, exact amounts, held-back marks, mobile CSS, trend pages, view switches, unlinked-years notes, and complete removal of old switch/period code", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-compare-"));
+
+	try {
+		runAstroBuild(fixtureApiRoot, distDir);
+
+		const allDistFiles = await collectFiles(distDir);
+		const htmlFiles = allDistFiles.filter((f) => f.endsWith(".html"));
+		const cssFiles = allDistFiles.filter((f) => f.endsWith(".css"));
+		const fileCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		// Astro inlines a small style sheet into the pages that use it, so the
+		// rules of a component are in the CSS files or in a page's <style>.
+		const pagesWithStyles = await Promise.all(
+			allDistFiles.filter((f) => f.endsWith(".html")).map((f) => readFile(path.join(distDir, f), "utf8")),
+		);
+		const inlineCss = [
+			...new Set(
+				pagesWithStyles.flatMap((html) => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])),
+			),
+		].join("\n");
+		const allCss = `${fileCss}\n${inlineCss}`;
+		const cssRules = extractCssRules(allCss);
+
+		// --- Requirement 7: CSS below 48 rem sets comparison table rows & cells to display: block, and no rule of the section sets width > 20 rem ---
+		const compareBlockRulesBelow48 = cssRules.filter((r) => {
+			if (!r.media || !/\.compare-table\b/.test(r.selector) || !/display\s*:\s*block\b/i.test(r.body)) {
+				return false;
+			}
+			const m = r.media.match(/(?:max-width\s*:\s*|width\s*<=\s*)([\d.]+)rem/i);
+			return m !== null && Number.parseFloat(m[1]) <= 48;
+		});
+		const combinedBlockSelectors = compareBlockRulesBelow48.map((r) => r.selector).join(", ");
+		assert.match(
+			combinedBlockSelectors,
+			/\.compare-table\b[^,]*\btr\b/,
+			"Req 7: below 48rem .compare-table tr must be display: block",
+		);
+		assert.match(
+			combinedBlockSelectors,
+			/\.compare-table\b[^,]*\btd\b/,
+			"Req 7: below 48rem .compare-table td must be display: block",
+		);
+		assert.match(
+			combinedBlockSelectors,
+			/\.compare-table\b[^,]*\bth\b/,
+			"Req 7: below 48rem .compare-table th must be display: block",
+		);
+
+		const compareSectionRules = cssRules.filter((r) => /\.compare-(?:section|table|table-wrap)\b/.test(r.selector));
+		assert.ok(compareSectionRules.length >= 4, "Req 7: expected comparison section CSS rules in built bundle");
+		for (const rule of compareSectionRules) {
+			for (const wm of rule.body.matchAll(/(?:^|;)\s*(?:min-|max-)?width\s*:\s*([^;]+)/gi)) {
+				const val = wm[1].trim();
+				const remMatch = val.match(/^([\d.]+)rem$/i);
+				if (remMatch) {
+					assert.ok(
+						Number.parseFloat(remMatch[1]) <= 20,
+						`Req 7: rule "${rule.selector}" sets width "${val}" above 20 rem`,
+					);
+				}
+				const pxMatch = val.match(/^([\d.]+)px$/i);
+				if (pxMatch) {
+					assert.ok(
+						Number.parseFloat(pxMatch[1]) <= 320,
+						`Req 7: rule "${rule.selector}" sets width "${val}" above 20 rem (320px)`,
+					);
+				}
+			}
+		}
+
+		// --- Requirement 11: source files & all built HTML contain NO period selects, PeriodScript, picture radios, PictureSwitchScript, or <select> ---
+		const srcFiles = await collectFiles(path.join(pkgRoot, "src"));
+		for (const rel of srcFiles) {
+			assert.doesNotMatch(rel, /PeriodScript|PictureSwitchScript/i, `Req 11: ${rel} must not exist`);
+			if (!/\.(astro|svelte|ts|js|mjs|css)$/.test(rel)) continue;
+			const content = await readFile(path.join(pkgRoot, "src", rel), "utf8");
+			assert.doesNotMatch(
+				content,
+				/PeriodScript|PictureSwitchScript|data-pic-choice|data-period-from|data-period-to|haushalt-picture|<select\b|type="radio"/i,
+				`Req 11: src/${rel} must not contain removed switch or period code`,
+			);
+			// Rule check: no component imports a catalogue or a formatter.
+			if (rel.startsWith("components/")) {
+				assert.doesNotMatch(
+					content,
+					/from\s+["'][^"']*(?:copy|format)/,
+					`Component boundary: src/${rel} must not import catalogue or formatter`,
+				);
+			}
+		}
+
+		for (const rel of htmlFiles) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			assert.doesNotMatch(html, /<select\b/i, `Req 11: ${rel} must hold no <select>`);
+			assert.doesNotMatch(html, /<input\b[^>]*type="radio"/i, `Req 11: ${rel} must hold no picture radios`);
+			assert.doesNotMatch(
+				html,
+				/data-pic-choice|data-period-from|data-period-to|haushalt-picture/i,
+				`Req 11: ${rel} must hold no PeriodScript or PictureSwitchScript markers`,
+			);
+		}
+
+		// --- Requirement 9: `/` links `/verlauf/aufgabe/` and `/en/` links `/en/trend/task/` ---
+		for (const [locale, homeRoute, expectedTrend] of [
+			["de", "/", "/verlauf/aufgabe/"],
+			["en", "/en/", "/en/trend/task/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, homeRoute), "utf8");
+			assert.ok(html.includes(`href="${expectedTrend}"`), `Req 9 (${locale}): ${homeRoute} must link ${expectedTrend}`);
+		}
+
+		// --- Requirements 1, 2, 3, 4, 5, 6: Concrete fixture pages ---
+		// 1) /2024/ (actual from plan 2026 held_back=1; has both bases; parts: area-1, area-2, unassigned)
+		for (const [locale, route, sectionId, notComparableText, plannedWord, actualWord] of [
+			["de", "/2024/", "vergleich", "nicht vergleichbar", "geplant", "tatsächlich"],
+			["en", "/en/2024/", "comparison", "not comparable", "planned", "actual"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+
+			// Req 3: <dl data-lead-compare> stands after lead (fig-strip & share-sentence) with 2 entries: 2024 planned & 2023 actual.
+			const idxLead = html.indexOf("share-sentence");
+			const dlMatch = html.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i);
+			assert.ok(dlMatch, `${route}: Req 3 — missing <dl data-lead-compare>`);
+			assert.ok(html.indexOf("data-lead-compare") > idxLead, `${route}: Req 3 — <dl> must stand after lead`);
+			assert.match(dlMatch[1], /data-compare-entry="other-basis"/, `${route}: Req 3 — missing other-basis entry`);
+			assert.match(dlMatch[1], /data-compare-entry="prev-year"/, `${route}: Req 3 — missing prev-year entry`);
+			assert.ok(dlMatch[1].toLowerCase().includes(plannedWord), `${route}: Req 3 — other-basis names "${plannedWord}"`);
+			assert.ok(dlMatch[1].toLowerCase().includes(actualWord), `${route}: Req 3 — year-before names "${actualWord}"`);
+			// Req 5: exact amounts in title and sr-only on all rounded amounts in <dl>.
+			assertExactTitlesAndSrOnly(dlMatch[1], `${route} lead-compare`);
+			// Req 6: plan 2026 has held_back=1 -> diffs carry warning mark and NO %.
+			assert.ok(dlMatch[1].includes("⚠"), `${route}: Req 6 — held_back=1 diffs must carry warning mark`);
+			assert.equal(dlMatch[1].includes("%"), false, `${route}: Req 6 — held_back=1 diffs must carry no %`);
+
+			// Req 4: comparison section with id="vergleich"/"comparison", jump link above ranked list, table with caption & scoped headers, other-basis col present, unassigned says "nicht vergleichbar" + reason (never "0").
+			const idxJump = html.indexOf(`href="#${sectionId}"`);
+			const idxRanked = html.indexOf('class="ranked-list');
+			assert.ok(
+				idxJump >= 0 && idxJump < idxRanked,
+				`${route}: Req 4 — jump link to #${sectionId} must stand above ranked list`,
+			);
+			const sectionMatch = html.match(
+				new RegExp(
+					`<section\\b[^>]*id="${sectionId}"[^>]*data-compare-section[^>]*>([\\s\\S]*?)<\\/section>\\s*<\\/section>`,
+					"i",
+				),
+			);
+			const tableMatch = html.match(/<table\b[^>]*data-compare-table[^>]*>([\s\S]*?)<\/table>/i);
+			assert.ok(sectionMatch || html.includes(`id="${sectionId}"`), `${route}: Req 4 — missing section#${sectionId}`);
+			assert.ok(tableMatch, `${route}: Req 4 — missing comparison table`);
+			assert.match(tableMatch[1], /<caption\b[^>]*>[\s\S]+?<\/caption>/i, `${route}: Req 4 — table needs caption`);
+			const colHeaders = [...tableMatch[1].matchAll(/<th\b[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/gi)].map((m) =>
+				stripTags(m[1]),
+			);
+			assert.equal(
+				colHeaders.length,
+				4,
+				`${route}: Req 4 — 2024 has both bases so table has 4 columns (part, current, other basis, year before)`,
+			);
+			assertExactTitlesAndSrOnly(tableMatch[1], `${route} compare-table`);
+			// Unassigned row must say "nicht vergleichbar"/"not comparable" + reason, never "0 €" / "€0".
+			const unassignedRow = tableMatch[1].match(/<tr\b[^>]*data-compare-row="unassigned"[^>]*>([\s\S]*?)<\/tr>/i);
+			assert.ok(unassignedRow, `${route}: Req 4 — missing unassigned row`);
+			assert.ok(
+				unassignedRow[1].includes(notComparableText),
+				`${route}: Req 4 — unassigned must say "${notComparableText}"`,
+			);
+			assert.doesNotMatch(
+				unassignedRow[1],
+				/data-compare-cell="(?:other-basis|prev-year)"[^>]*>\s*0\b/,
+				`${route}: Req 4 — never 0`,
+			);
+
+			// Req 9: directly before picture (data-level-explorer), two links: current aria-current="page" + "Über die Jahre"/"Over the years" -> #jahr-2024.
+			// Allow only whitespace and Svelte SSR comment markers between </nav> and <div data-level-explorer>.
+			const vsMatch = html.match(
+				/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>(?:\s|<!--[\s\S]*?-->)*<div\b[^>]*data-level-explorer/i,
+			);
+			assert.ok(vsMatch, `${route}: Req 9 — view switch must stand directly before picture`);
+			const vsLinks = parseAnchors(vsMatch[1]);
+			assert.equal(vsLinks.length, 2, `${route}: Req 9 — view switch has 2 links`);
+			assert.equal(vsLinks[0].ariaCurrent, "page", `${route}: Req 9 — current view has aria-current="page"`);
+			assert.equal(vsLinks[0].href, route);
+			assert.equal(vsLinks[1].text, locale === "de" ? "Über die Jahre" : "Over the years");
+			assert.equal(vsLinks[1].href, `${trendRoute(locale)}#jahr-2024`);
+		}
+
+		// 2) /2025/ (plan only, source plan 2025 held_back=0 -> NO other-basis col, clean year-before 2024 WITH % and NO ⚠!)
+		for (const route of ["/2025/", "/en/2025/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const dlMatch = html.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i);
+			assert.ok(dlMatch, `${route}: Req 3 — missing <dl> for 2024 year-before`);
+			assert.doesNotMatch(
+				dlMatch[1],
+				/data-compare-entry="other-basis"/,
+				`${route}: Req 3 — 2025 has no actual so other-basis entry is absent`,
+			);
+			assert.match(dlMatch[1], /data-compare-entry="prev-year"/, `${route}: Req 3 — 2025 has 2024 year-before`);
+			assert.equal(dlMatch[1].includes("⚠"), false, `${route}: Req 6 — clean plan 2025 (held_back=0) carries no ⚠`);
+			assert.ok(dlMatch[1].includes("%"), `${route}: Req 3 — clean diff includes per cent`);
+			assertExactTitlesAndSrOnly(dlMatch[1], `${route} lead-compare`);
+
+			const tableMatch = html.match(/<table\b[^>]*data-compare-table[^>]*>([\s\S]*?)<\/table>/i);
+			assert.ok(tableMatch, `${route}: Req 4 — missing comparison table`);
+			const colHeaders = [...tableMatch[1].matchAll(/<th\b[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/gi)].map((m) =>
+				stripTags(m[1]),
+			);
+			assert.equal(colHeaders.length, 3, `${route}: Req 4 — plan-only year 2025 omits other-basis column (3 columns)`);
+			assert.ok(tableMatch[1].includes("%"), `${route}: Req 6 — clean 2025 comparison table shows percentages`);
+			assert.equal(tableMatch[1].includes("⚠"), false, `${route}: Req 6 — clean 2025 comparison table has no ⚠`);
+		}
+
+		// 3) /2024/plan/ (Rule 2: year before 2023 has ONLY actual -> shown with word "tatsächlich"/"actual" and NO difference!)
+		for (const [route, actualWord] of [
+			["/2024/plan/", "tatsächlich"],
+			["/en/2024/plan/", "actual"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const prevEntry = html.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i);
+			assert.ok(prevEntry, `${route}: Req 2 — 2023 actual-only year-before must appear`);
+			assert.ok(
+				prevEntry[1].toLowerCase().includes(actualWord),
+				`${route}: Req 2 — must carry basis word "${actualWord}"`,
+			);
+			assert.doesNotMatch(
+				prevEntry[1],
+				/data-compare-diff/,
+				`${route}: Req 2 — other-basis year-before must show NO difference`,
+			);
+
+			const prevCells = [...html.matchAll(/<td\b[^>]*data-compare-cell="prev-year"[^>]*>([\s\S]*?)<\/td>/gi)];
+			assert.ok(prevCells.length >= 2, `${route}: Req 2 — expected prev-year cells`);
+			for (const cell of prevCells) {
+				assert.ok(
+					cell[1].toLowerCase().includes(actualWord),
+					`${route}: Req 2 — prev-year cell must carry "${actualWord}"`,
+				);
+				assert.doesNotMatch(cell[1], /data-compare-diff/, `${route}: Req 2 — prev-year cell must show NO difference`);
+			}
+		}
+
+		// 4) Level pages whose parts are NOT comparable: /2024/aufgabe/group-1-1/ (parts are units, cross-plan), /2023/ (no plan, no 2022)
+		for (const [route, expectedSentence] of [
+			["/2024/aufgabe/group-1-1/", de.compare.unavailableUnits],
+			["/en/2024/task/group-1-1/", en.compare.unavailableUnits],
+			["/2023/", de.compare.unavailableNoData],
+			["/en/2023/", en.compare.unavailableNoData],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-compare-table/,
+				`${route}: Req 4 — no comparison table when no part is comparable`,
+			);
+			assert.doesNotMatch(html, /data-compare-jump/, `${route}: Req 4 — no jump link when no comparison table`);
+			assert.ok(
+				html.includes(expectedSentence),
+				`${route}: Req 4 — must show catalogue sentence "${expectedSentence}"`,
+			);
+		}
+
+		// 5) Unit pages: /2025/einheit/produktbudget-11101/ has own-plan 2024 previous_plan in <dl>; /2024/einheit/produktbudget-11101/ has no <dl> (cross-plan units not comparable); both hold Req 10 unlinked-years note + link to same year by task!
+		for (const [route, expectDl, expectedTaskHref, expectedNote] of [
+			["/2025/einheit/produktbudget-11101/", true, "/2025/", de.compare.unitUnlinkedNote],
+			["/en/2025/unit/produktbudget-11101/", true, "/en/2025/", en.compare.unitUnlinkedNote],
+			["/2024/einheit/produktbudget-11101/", false, "/2024/", de.compare.unitUnlinkedNote],
+			["/en/2024/unit/produktbudget-11101/", false, "/en/2024/", en.compare.unitUnlinkedNote],
+			["/2024/plan/einheit/produktbudget-11101/", true, "/2024/plan/", de.compare.unitUnlinkedNote],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			if (expectDl) {
+				const dl = html.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i);
+				assert.ok(dl, `${route}: Req 3 — unit page must render lead-compare <dl> from own plan`);
+				assertExactTitlesAndSrOnly(dl[1], `${route} unit lead-compare`);
+			} else {
+				assert.doesNotMatch(
+					html,
+					/data-lead-compare/,
+					`${route}: Req 3 — unit page with no own-plan comparison omits <dl>`,
+				);
+			}
+			const noteMatch = html.match(/<p\b[^>]*data-years-unlinked-note[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(noteMatch, `${route}: Req 10 — unit page must hold unlinked-years note`);
+			assert.ok(noteMatch[1].includes(expectedNote), `${route}: Req 10 — must include catalogue sentence`);
+			assert.ok(
+				noteMatch[1].includes(`href="${expectedTaskHref}"`),
+				`${route}: Req 10 — must link same year by task (${expectedTaskHref})`,
+			);
+		}
+
+		// 6) Department lens pages: Req 10 unlinked-years note + link to same year by task, and NO view switch.
+		for (const [route, expectedTaskHref, expectedNote] of [
+			["/2026/amt/", "/2026/", de.compare.departmentUnlinkedNote],
+			["/en/2026/department/", "/en/2026/", en.compare.departmentUnlinkedNote],
+			["/2024/amt/unit-produktbudget-11201/", "/2024/", de.compare.departmentUnlinkedNote],
+			["/en/2024/plan/department/", "/en/2024/plan/", en.compare.departmentUnlinkedNote],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /data-view-switch/, `${route}: Req 9 — department page has no trend view switch`);
+			const noteMatch = html.match(/<p\b[^>]*data-years-unlinked-note[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(noteMatch, `${route}: Req 10 — department page must hold unlinked-years note`);
+			assert.ok(noteMatch[1].includes(expectedNote), `${route}: Req 10 — must include catalogue sentence`);
+			assert.ok(
+				noteMatch[1].includes(`href="${expectedTaskHref}"`),
+				`${route}: Req 10 — must link same year by task (${expectedTaskHref})`,
+			);
+		}
+
+		// 7) Task-lens unit & unassigned level pages have NO trend page and NO view switch.
+		for (const route of [
+			"/2026/aufgabe/unassigned/",
+			"/2026/aufgabe/unit-produktbudget-11201/",
+			"/en/2026/task/unassigned/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /data-view-switch/, `${route}: Req 9 — unassigned/unit level has no trend view switch`);
+		}
+		for (const forbidden of [
+			"/verlauf/aufgabe/unassigned/",
+			"/verlauf/aufgabe/unit-produktbudget-11201/",
+			"/en/trend/task/unassigned/",
+			"/en/trend/task/unit-produktbudget-11201/",
+		]) {
+			await assert.rejects(() => access(routeToDistFile(distDir, forbidden)), `Req 8: ${forbidden} must not be built`);
+		}
+
+		// --- Requirements 8 & 9: Trend pages (/verlauf/aufgabe/[{id}/] and /en/trend/task/[{id}/]) ---
+		const trendNodeSpecs = [
+			{ id: "root", hasGroupParts: true, expectedChildIds: ["area-2", "area-1"] },
+			{ id: "area-1", hasGroupParts: true, expectedChildIds: ["group-1-1", "group-1-2"] },
+			{ id: "area-2", hasGroupParts: true, expectedChildIds: ["group-2-1"] },
+			{ id: "group-1-1", hasGroupParts: false, expectedChildIds: [] },
+			{ id: "group-1-2", hasGroupParts: false, expectedChildIds: [] },
+			{ id: "group-2-1", hasGroupParts: false, expectedChildIds: [] },
+		];
+
+		for (const locale of ["de", "en"]) {
+			const t = locale === "de" ? de : en;
+			const actualWord = locale === "de" ? "tatsächlich" : "actual";
+			const plannedWord = locale === "de" ? "geplant" : "planned";
+			const inflationPhrase = locale === "de" ? "nicht preisbereinigt" : "not adjusted for inflation";
+
+			for (const spec of trendNodeSpecs) {
+				const route = trendRoute(locale, spec.id === "root" ? undefined : spec.id);
+				const html = await readFile(routeToDistFile(distDir, route), "utf8");
+
+				// 1 h1
+				assert.equal([...html.matchAll(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi)].length, 1, `${route}: Req 8 — exactly one <h1>`);
+
+				// Lead naming newest result & newest plan, each with its word, and NO difference between them.
+				const leadMatch = html.match(/<p\b[^>]*data-trend-lead[^>]*>([\s\S]*?)<\/p>/i);
+				assert.ok(leadMatch, `${route}: Req 8 — missing trend lead`);
+				const leadText = stripTags(leadMatch[1]);
+				assert.ok(leadText.toLowerCase().includes(actualWord), `${route}: Req 8 — lead names "${actualWord}"`);
+				assert.ok(leadText.toLowerCase().includes(plannedWord), `${route}: Req 8 — lead names "${plannedWord}"`);
+				assert.ok(
+					leadText.includes("2024") && leadText.includes("2026"),
+					`${route}: Req 8 — lead names newest actual (2024) and newest plan (2026)`,
+				);
+				assert.doesNotMatch(
+					leadText,
+					/(?:%|mehr|weniger|more|less|[+−]\s*\d)/i,
+					`${route}: Req 8 — lead must hold NO difference between newest result and newest plan: "${leadText}"`,
+				);
+
+				// Req 9: view switch counterpart ("Über die Jahre"/"Over the years" current, link to newest year level).
+				const vsMatch = html.match(/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>/i);
+				assert.ok(vsMatch, `${route}: Req 9 — trend page missing view switch`);
+				const vsLinks = parseAnchors(vsMatch[1]);
+				assert.equal(vsLinks.length, 2, `${route}: Req 9 — trend view switch has 2 links`);
+				const expectedLevelHref =
+					spec.id === "root"
+						? locale === "de"
+							? "/2026/"
+							: "/en/2026/"
+						: locale === "de"
+							? `/2026/aufgabe/${spec.id}/`
+							: `/en/2026/task/${spec.id}/`;
+				assert.equal(vsLinks[0].href, expectedLevelHref, `${route}: Req 9 — links to node level in newest year`);
+				assert.equal(vsLinks[0].ariaCurrent, null);
+				assert.equal(vsLinks[1].href, route);
+				assert.equal(vsLinks[1].ariaCurrent, "page");
+				assert.equal(vsLinks[1].text, locale === "de" ? "Über die Jahre" : "Over the years");
+
+				// Figure as in hh-web-overview rule 3
+				const figMatch = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i);
+				assert.ok(figMatch, `${route}: Req 8 — missing years chart figure`);
+				assert.equal(parseAnchors(figMatch[1]).length, 0, `${route}: Req 8 — no links inside figure`);
+				assert.ok(figMatch[1].includes(inflationPhrase), `${route}: Req 8 — figure caption includes inflation phrase`);
+				assert.match(figMatch[1], /year-bar-actual/, `${route}: Req 8 — figure has actual bar class`);
+				assert.match(figMatch[1], /year-bar-plan/, `${route}: Req 8 — figure has plan bar class`);
+
+				// Table with one row per fiscal year (2026, 2025, 2024, 2023), id="jahr-{year}", link to level, actual/planned/diff/sources
+				const tableMatch = html.match(/<table\b[^>]*data-trend-years-table[^>]*>([\s\S]*?)<\/table>/i);
+				assert.ok(tableMatch, `${route}: Req 8 — missing trend years table`);
+				for (const yr of [2026, 2025, 2024, 2023]) {
+					const rowMatch = tableMatch[1].match(new RegExp(`<tr\\b[^>]*id="jahr-${yr}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"));
+					assert.ok(rowMatch, `${route}: Req 8 — missing row id="jahr-${yr}"`);
+					const expectedYrHref =
+						spec.id === "root"
+							? locale === "de"
+								? `/${yr}/`
+								: `/en/${yr}/`
+							: locale === "de"
+								? `/${yr}/aufgabe/${spec.id}/`
+								: `/en/${yr}/task/${spec.id}/`;
+					assert.ok(
+						rowMatch[1].includes(`href="${expectedYrHref}"`),
+						`${route}: Req 8 — row ${yr} links to ${expectedYrHref}`,
+					);
+				}
+
+				// Parts list vs units sentence
+				if (spec.hasGroupParts) {
+					const partsUl = html.match(/<ul\b[^>]*data-trend-parts[^>]*>([\s\S]*?)<\/ul>/i);
+					assert.ok(partsUl, `${route}: Req 8 — node with area/group parts must render parts list`);
+					assert.doesNotMatch(html, /data-trend-units-note/, `${route}: Req 8 — must not show units note`);
+					for (const childId of spec.expectedChildIds) {
+						const childLi = partsUl[1].match(
+							new RegExp(`<li\\b[^>]*data-trend-part="${childId}"[^>]*>([\\s\\S]*?)<\\/li>`, "i"),
+						);
+						assert.ok(childLi, `${route}: Req 8 — missing part ${childId}`);
+						assert.ok(
+							childLi[1].includes(`href="${trendRoute(locale, childId)}"`),
+							`${route}: Req 8 — part ${childId} links to its own trend page`,
+						);
+						assert.ok(childLi[1].toLowerCase().includes(actualWord), `${route}: Req 8 — part names newest result`);
+						assert.ok(childLi[1].toLowerCase().includes(plannedWord), `${route}: Req 8 — part names newest plan`);
+						const spark = childLi[1].match(/<svg\b[^>]*data-trend-spark[^>]*>([\s\S]*?)<\/svg>/i);
+						assert.ok(spark, `${route}: Req 8 — part ${childId} missing sparkline SVG`);
+						assert.match(spark[1], /<title\b[^>]*>[\s\S]+?<\/title>/i, `${route}: Req 8 — sparkline needs text alt`);
+					}
+				} else {
+					assert.doesNotMatch(
+						html,
+						/data-trend-parts/,
+						`${route}: Req 8 — group whose parts are units holds no parts list`,
+					);
+					assert.ok(html.includes(t.trend.partsUnitsNote), `${route}: Req 8 — group holds catalogue units sentence`);
+				}
+
+				// Source line (hh-web-overview rule 7: every plan read, data page link, CSV download)
+				const srcLine = html.match(/<p\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/p>/i);
+				assert.ok(srcLine, `${route}: Req 8 — missing source line`);
+				assert.ok(
+					srcLine[1].includes("2025") && srcLine[1].includes("2026"),
+					`${route}: Req 8 — source line names all plans`,
+				);
+				const srcAnchors = parseAnchors(srcLine[1]);
+				assert.ok(
+					srcAnchors.some((a) => a.href === routes.data[locale]),
+					`${route}: Req 8 — source line links data page`,
+				);
+				const csvAnchor = srcAnchors.find(
+					(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
+				);
+				assert.ok(csvAnchor, `${route}: Req 8 — source line offers CSV download`);
+			}
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines at 10 newest years and verifies clean vs held_back and reverse other-basis year-before", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-compare-12y-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		const ars = "999990000012";
+		const area = { ars, name: "Langdorf" };
+		const release = { label: "2026-12-17.1", released_at: "2026-12-17T10:00:00Z", licence: "CC-BY-4.0" };
+		const budgetDir = path.join(apiDir, "v1/budget");
+		const arsDir = path.join(budgetDir, ars);
+		await mkdir(arsDir, { recursive: true });
+
+		// 12 fiscal years: 2015..2026, via 12 plans (2015..2026).
+		// Plan 2026 has held_back=0 (clean), plan 2024 has held_back=4.
+		// Fiscal year 2015 is plan-only, 2016..2024 are actual (each printed in plan y+2) + planned, 2025..2026 are plan-only.
+		const planYears = Array.from({ length: 12 }, (_, i) => 2015 + i).reverse();
+		await writeFile(
+			path.join(apiDir, "v1/budget.json"),
+			JSON.stringify({ release, budgets: [{ area, plan_years: planYears }] }),
+			"utf8",
+		);
+
+		const plans = [];
+		const documents = [];
+		for (const py of planYears) {
+			const heldBack = py === 2024 ? 4 : 0;
+			const doc = {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py} der Gemeinde Langdorf`,
+				official_url: `https://example.invalid/langdorf/haushalt-${py}.pdf`,
+				sha256: String(py).padStart(64, "0"),
+				pages: 50,
+				fetched_at: `${py}-01-10T08:00:00Z`,
+				tables: 8,
+				held_back: heldBack,
+			};
+			documents.push(doc);
+
+			// Each plan prints (py - 2) actual (for py >= 2018) and py plan.
+			const colSpecs = [];
+			if (py >= 2018) {
+				colSpecs.push({ fiscalYear: py - 2, role: "actual", expenses: 8_000_000 + (py - 2015) * 100_000 });
+			}
+			colSpecs.push({ fiscalYear: py, role: "plan", expenses: 8_200_000 + (py - 2015) * 100_000 });
+
+			const cols = colSpecs.map((c, idx) => ({
+				column: idx + 1,
+				kind: c.role === "actual" ? "result" : "plan",
+				role: c.role,
+				fiscal_year: c.fiscalYear,
+			}));
+			const totals = colSpecs.map((c) => ({
+				fiscal_year: c.fiscalYear,
+				role: c.role,
+				income: c.expenses + 200_000,
+				expenses: c.expenses,
+				result: 200_000,
+			}));
+			plans.push({ plan_year: py, document: doc, units: 1, totals });
+
+			const planDir = path.join(arsDir, "plans", String(py));
+			await mkdir(path.join(planDir, "lenses"), { recursive: true });
+			await mkdir(path.join(planDir, "units"), { recursive: true });
+			await writeFile(
+				path.join(arsDir, "plans", `${py}.json`),
+				JSON.stringify({
+					release,
+					area,
+					plan_year: py,
+					document: doc,
+					units: 1,
+					columns: cols,
+					totals,
+					lenses: ["task"],
+				}),
+				"utf8",
+			);
+
+			const unitRef = {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				code: "1.1.1",
+				name: "Verwaltung",
+			};
+			const nodes = [
+				{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: totals },
+				{
+					id: "area-1",
+					parent: "root",
+					kind: "area",
+					label: "Innere Verwaltung",
+					code: "1",
+					unit: null,
+					figures: totals,
+				},
+				{
+					id: "group-1-1",
+					parent: "area-1",
+					kind: "group",
+					label: "Steuerung",
+					code: "1.1",
+					unit: null,
+					figures: totals,
+				},
+				{
+					id: "unit-produktbudget-11101",
+					parent: "group-1-1",
+					kind: "unit",
+					label: "Verwaltung",
+					code: "1.1.1",
+					unit: unitRef,
+					figures: totals,
+				},
+			];
+			await writeFile(
+				path.join(planDir, "lenses/task.json"),
+				JSON.stringify({ release, area, plan_year: py, lens: "task", nodes }),
+				"utf8",
+			);
+			await writeFile(
+				path.join(planDir, "units/produktbudget-11101.json"),
+				JSON.stringify({
+					release,
+					area,
+					plan_year: py,
+					document: doc,
+					unit: unitRef,
+					trails: {
+						task: [
+							{ id: "root", kind: "root", label: "Gesamthaushalt" },
+							{ id: "area-1", kind: "area", label: "Innere Verwaltung" },
+							{ id: "group-1-1", kind: "group", label: "Steuerung" },
+							{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+						],
+						department: [
+							{ id: "root", kind: "root", label: "Gesamthaushalt" },
+							{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+						],
+					},
+					children: [],
+					tables: [
+						{
+							statement: "result",
+							part: 1,
+							detailed: false,
+							pages: [5],
+							check: "exact",
+							columns: cols,
+							lines: [
+								{
+									row: 18,
+									item: null,
+									breakdown: null,
+									total: true,
+									groups: [],
+									label: "Summe der Aufwendungen",
+									page: 5,
+									amounts: totals.map((t) => t.expenses),
+								},
+							],
+						},
+					],
+				}),
+				"utf8",
+			);
+		}
+
+		const years = computeFiscalYears(plans);
+		await writeFile(path.join(budgetDir, `${ars}.json`), JSON.stringify({ release, area, plans, years }), "utf8");
+		await writeFile(path.join(arsDir, "documents.json"), JSON.stringify({ release, area, documents }), "utf8");
+
+		runAstroBuild(apiDir, outDir);
+
+		// Req 8: trend page /verlauf/aufgabe/ has 12 rows in table, and part sparkline has AT MOST 10 points (2017..2026)!
+		const trendRootDe = await readFile(routeToDistFile(outDir, "/verlauf/aufgabe/"), "utf8");
+		const trendRows = [...trendRootDe.matchAll(/<tr\b[^>]*id="jahr-(\d{4})"/g)];
+		assert.equal(trendRows.length, 12, "Req 8: trend table must have all 12 fiscal years");
+		const sparkMatch = trendRootDe.match(/<svg\b[^>]*data-trend-spark="area-1"[^>]*>([\s\S]*?)<\/svg>/i);
+		assert.ok(sparkMatch, "Req 8: missing area-1 sparkline on /verlauf/aufgabe/");
+		const sparkYears = [...sparkMatch[1].matchAll(/data-point-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
+		assert.equal(sparkYears.length, 10, "Req 8: part sparkline must plot at most the 10 newest years");
+		assert.deepEqual(sparkYears, [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]);
+
+		// Req 2 (reverse direction): /2016/ is actual (from plan 2018), while 2015 is plan-only!
+		// So on /2016/, year before (2015) is shown with "geplant" and NO difference.
+		const de2016 = await readFile(routeToDistFile(outDir, "/2016/"), "utf8");
+		const prev2015 = de2016.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i);
+		assert.ok(prev2015, "Req 2: /2016/ must show 2015 plan-only year-before");
+		assert.ok(prev2015[1].toLowerCase().includes("geplant"), "Req 2: 2015 must carry word 'geplant'");
+		assert.doesNotMatch(prev2015[1], /data-compare-diff/, "Req 2: 2015 plan-only year-before must show NO difference");
+
+		// Req 6: /2022/ (actual from plan 2024 held_back=4) carries ⚠ and NO %, while /2023/ (actual from plan 2025 held_back=0, vs 2023 plan held_back=0) has NO ⚠ and HAS % on other-basis!
+		const de2022 = await readFile(routeToDistFile(outDir, "/2022/"), "utf8");
+		const dl2022 = de2022.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i);
+		assert.ok(dl2022?.[1].includes("⚠") && dl2022[1].includes("4 Tabellen zurückgehalten"));
+		assert.equal(dl2022[1].includes("%"), false, "Req 6: held_back=4 diff carries no %");
+
+		const de2023 = await readFile(routeToDistFile(outDir, "/2023/"), "utf8");
+		const ob2023 = de2023.match(/<div\b[^>]*data-compare-entry="other-basis"[^>]*>([\s\S]*?)<\/div>/i);
+		assert.ok(ob2023, "Req 3: /2023/ has 2023 planned");
+		assert.equal(ob2023[1].includes("⚠"), false, "Req 6: clean 2023 other-basis has no ⚠");
+		assert.ok(ob2023[1].includes("%"), "Req 6: clean 2023 other-basis shows %");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Requirement 12: docs/ideas/haushalt-portal.md updates rule 3, rule 6 and views table for comparison & Over the years", async () => {
+	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+	const norm = (s) => s.replace(/\s+/g, " ");
+
+	const rule3 = norm(doc.split("\n3. ")[1]?.split("\n4. ")[0] ?? "");
+	assert.match(rule3, /distribution of a year/i, "Req 12: rule 3 must name distribution of a year");
+	assert.match(rule3, /view over the years/i, "Req 12: rule 3 must name view over the years");
+	assert.match(rule3, /each with an address/i, "Req 12: rule 3 must state each has an address");
+
+	const rule6 = norm(doc.split("\n6. ")[1]?.split("\n7. ")[0] ?? "");
+	assert.doesNotMatch(rule6, /period the reader chooses/i, "Req 12: rule 6 must replace chosen-period paragraph");
+	assert.match(rule6, /same year's other basis/i, "Req 12: rule 6 names same year's other basis");
+	assert.match(rule6, /year before on the same basis/i, "Req 12: rule 6 names year before on the same basis");
+	assert.match(rule6, /course over all years is a page of its own/i, "Req 12: rule 6 names course over all years page");
+	assert.match(rule6, /free period is not offered/i, "Req 12: rule 6 states no free period");
+	assert.match(
+		rule6,
+		/difference is drawn only between figures of the same kind/i,
+		"Req 12: rule 6 states same-kind differences only",
+	);
+
+	const viewsSection = doc.split("## The views")[1]?.split("## ")[0] ?? "";
+	assert.match(
+		viewsSection,
+		/\*\*Over the years\*\*[\s\S]*\/verlauf\/aufgabe\//,
+		"Req 12: views table has Over the years at /verlauf/aufgabe/…",
+	);
+});

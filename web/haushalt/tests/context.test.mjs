@@ -396,7 +396,18 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 		const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
 		assert.ok(htmlFiles.length > 0 && cssFiles.length > 0);
 
-		const allCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		const fileCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		// Astro inlines a small style sheet into the pages that use it, so the
+		// rules of a component are in the CSS files or in a page's <style>.
+		const pagesWithStyles = await Promise.all(
+			allFiles.filter((f) => f.endsWith(".html")).map((f) => readFile(path.join(distDir, f), "utf8")),
+		);
+		const inlineCss = [
+			...new Set(
+				pagesWithStyles.flatMap((html) => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])),
+			),
+		].join("\n");
+		const allCss = `${fileCss}\n${inlineCss}`;
 		const cssRules = extractCssRules(allCss);
 
 		// Requirement 6 CSS: .header-basis hidden below 48rem and visible from 48rem (exact class boundary, L8).
@@ -682,7 +693,11 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			}
 		}
 
-		assert.equal(nonYearPageCount, 8, "Expected 8 pages outside /{year}/ (/, /daten/, /methode/, /glossar/ x2)");
+		assert.equal(
+			nonYearPageCount,
+			20,
+			"Expected 20 pages outside /{year}/ (/, /daten/, /methode/, /glossar/ + 6 trend pages x2)",
+		);
 		assert.ok(yearPageCount >= 100, `Expected year pages built, got ${yearPageCount}`);
 
 		// Requirement 3 & 7 spot-checks on concrete fixture pages:

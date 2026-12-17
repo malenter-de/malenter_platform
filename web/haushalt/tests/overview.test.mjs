@@ -300,7 +300,18 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 		const allFiles = await collectFiles(distDir);
 		const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
 		const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
-		const allCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		const fileCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		// Astro inlines a small style sheet into the pages that use it, so the
+		// rules of a component are in the CSS files or in a page's <style>.
+		const pagesWithStyles = await Promise.all(
+			allFiles.filter((f) => f.endsWith(".html")).map((f) => readFile(path.join(distDir, f), "utf8")),
+		);
+		const inlineCss = [
+			...new Set(
+				pagesWithStyles.flatMap((html) => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])),
+			),
+		].join("\n");
+		const allCss = `${fileCss}\n${inlineCss}`;
 		const cssRules = extractCssRules(allCss);
 
 		// Req 3 CSS: .year-bar-actual maps to fill and .year-bar-plan maps to outline (fill: none + stroke).

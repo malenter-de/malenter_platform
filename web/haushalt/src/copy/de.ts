@@ -191,9 +191,6 @@ export const de = {
 		}
 	>,
 	explorer: {
-		switchLegend: "Darstellung wählen",
-		ring: "Ring",
-		years: "Veränderung",
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
@@ -203,18 +200,6 @@ export const de = {
 			planned: "Geplante Aufwendungen {year}",
 		} satisfies Record<FigureMode, string>,
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
-		periodLegend: "Zeitraum wählen",
-		periodFrom: "Von",
-		periodTo: "Bis",
-		changeCaption:
-			"Veränderung der Aufwendungen von {from} bis {to}. Ein Balken nach rechts bedeutet mehr, nach links weniger. Die Linie dazwischen zeigt jedes Jahr des Zeitraums: gefüllte Punkte sind Ist-Ergebnisse, offene Punkte sind geplante Werte oder Finanzplanung.",
-		changeHeadName: "Bereich",
-		changeHeadCourse: "Verlauf",
-		changeHeadDelta: "Veränderung",
-		changeNone: "kein Wert für diesen Zeitraum",
-		sparkRowAlt: "Verlauf: {points}.",
-		sparkPoint: "{col} {amount}",
-		sparkMissing: "{col} {notReported}",
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
 		sumDetailUndistributed:
@@ -222,6 +207,74 @@ export const de = {
 		sumDetailMismatch:
 			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, Differenz {diffExact}).",
 		shareOfWholeSub: "{share} des gesamten Haushalts",
+	},
+	compare: {
+		sectionId: "vergleich",
+		sectionHeading: "Die Teile im Vergleich",
+		jumpLink: "Zu den Teilen im Vergleich",
+		viewSwitchLabel: "Ansicht wählen",
+		viewDistribution: "Verteilung {year}",
+		viewOverYears: "Über die Jahre",
+		leadOtherBasisPlanned: "Geplant waren ({year})",
+		leadOtherBasisActual: "Tatsächlich ({year})",
+		leadPrevYearActual: "Im Jahr davor, {year}, tatsächlich",
+		leadPrevYearPlanned: "Im Jahr davor, {year}, geplant",
+		leadNoDiffOtherBasis: "andere Grundlage, keine Differenz",
+		diffMore: "{amount} mehr",
+		diffLess: "{amount} weniger",
+		diffSame: "unverändert",
+		tableColPart: "Teil",
+		tableColActual: "{year} tatsächlich",
+		tableColPlanned: "{year} geplant",
+		tableCaption: "Vergleich der Teile dieser Ebene nach Aufwendungen (Beträge in Euro, nicht preisbereinigt).",
+		tableRegionLabel: "Vergleichstabelle der Teile",
+		notComparable: "nicht vergleichbar",
+		reasons: {
+			no_year_in_release: "Jahr nicht in dieser Veröffentlichung",
+			no_basis_in_release: "Grundlage nicht in dieser Veröffentlichung",
+			not_linked: "Einheiten sind über Pläne noch nicht verknüpft",
+			unassigned: "ohne Zuordnung im Produktrahmen",
+			missing_in_plan: "in diesem Plan nicht vorhanden",
+			not_reported: "nicht ausgewiesen",
+		},
+		unavailableUnits:
+			"Die einzelnen Einheiten lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil die Pläne sie unterschiedlich benennen.",
+		unavailableNoData:
+			"Für die Teile dieser Ebene liegen in dieser Veröffentlichung weder ein Plan desselben Jahres noch Zahlen des Vorjahres zum Vergleich vor.",
+		departmentUnlinkedNote:
+			"Unter „Nach Amt“ sind die Jahre über verschiedene Haushaltspläne hinweg noch nicht verknüpft, weil die Pläne Budgets und Bereiche unterschiedlich benennen. Den Vergleich über die Jahre finden Sie nach Aufgabe:",
+		unitUnlinkedNote:
+			"Für einzelne Einheiten sind frühere Haushaltspläne noch nicht verknüpft, weil die Pläne Einheiten unterschiedlich schlüsseln und benennen. Dasselbe Jahr nach Aufgabe:",
+		sameYearByTaskLink: "Jahr {year} nach Aufgabe ansehen",
+		sameYearByTaskLinkPlanned: "Jahr {year} (geplant) nach Aufgabe ansehen",
+	},
+	trend: {
+		metaTitleRoot: "Über die Jahre",
+		metaTitleNode: "{nodeName} – Über die Jahre",
+		metaDescription:
+			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		breadcrumbRoot: "Über die Jahre",
+		headingRoot: "Wie haben sich die Ausgaben von {municipality} entwickelt?",
+		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
+		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		leadActualOnly:
+			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+		leadPlanOnly:
+			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
+		chartCaptionTitle: "Aufwendungen über alle Jahre (nicht preisbereinigt)",
+		tableCaption:
+			"Aufwendungen von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableRegionLabel: "Tabelle der Haushaltsjahre für {nodeName}",
+		partsHeading: "Die Teile über die Jahre",
+		partsUnitsNote:
+			"Die einzelnen Einheiten dieser Produktgruppe sind über Haushaltspläne hinweg noch nicht verknüpft und haben daher keine eigenen Verlaufsseiten.",
+		partActualLabel: "{year} tatsächlich",
+		partPlannedLabel: "{year} geplant",
+		partLinkLabel: "Verlauf ansehen",
+		sparkPointActual: "{year} tatsächlich {amount}",
+		sparkPointPlanned: "{year} geplant {amount}",
+		sparkMissing: "{year} {notReported}",
+		sparkAlt: "Verlauf der letzten Jahre (nicht preisbereinigt): {points}.",
 	},
 	source: {
 		heading: "Quelle",
@@ -302,6 +355,7 @@ export const de = {
 		areasExplainer:
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
 		areasYearLink: "Das ganze Jahr {year} ansehen",
+		trendLink: "Die Aufgabenbereiche über die Jahre",
 		linksHeading: "Weiterführende Seiten",
 		linkData: "Daten und Downloads",
 		linkMethod: "So entstehen die Zahlen",
@@ -529,7 +583,7 @@ export const de = {
 				explainMethodDe,
 				{
 					heading: "Was noch nicht enthalten ist",
-					body: "Dieses Portal zeigt noch keine Zeitreihen über mehrere frühere Haushaltspläne hinweg, keine Beträge je Einwohnerin und Einwohner, keinen abgedruckten Gesamthaushalt und noch keine geprüften Jahresabschlüsse. Nachtragshaushalte sind noch nicht eingelesen: Ändert die Gemeinde einen Plan im laufenden Jahr, zeigt das Portal weiter den ursprünglichen Plan. Die Aufwendungen einer Aufgabe enthalten nicht, was andere Bereiche der Verwaltung ihr intern in Rechnung stellen (interne Leistungsbeziehungen). Diese Beträge stehen in den Tabellen der einzelnen Einheit; eine Übersicht im Haushaltsplan, die sie mitzählt, nennt deshalb höhere Aufwendungen.",
+					body: "Für einzelne Einheiten und unter „Nach Amt“ sind frühere Haushaltspläne noch nicht verknüpft; Verlaufsseiten und planübergreifende Vergleiche gibt es derzeit nach Aufgabe für Gesamthaushalt, Produktbereiche und Produktgruppen. Ebenfalls noch nicht enthalten sind Beträge je Einwohnerin und Einwohner, der abgedruckte Gesamthaushalt sowie geprüfte Jahresabschlüsse. Nachtragshaushalte sind noch nicht eingelesen: Ändert die Gemeinde einen Plan im laufenden Jahr, zeigt das Portal weiter den ursprünglichen Plan. Die Aufwendungen einer Aufgabe enthalten nicht, was andere Bereiche der Verwaltung ihr intern in Rechnung stellen (interne Leistungsbeziehungen). Diese Beträge stehen in den Tabellen der einzelnen Einheit; eine Übersicht im Haushaltsplan, die sie mitzählt, nennt deshalb höhere Aufwendungen.",
 				},
 				{
 					heading: "Kein Organ der Gemeinde",

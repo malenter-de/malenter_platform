@@ -1,0 +1,492 @@
+---
+// Shared trend view across all released fiscal years for a task-lens node of
+// kind root, area, or group (requirements 8 & 9):
+// /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
+import PageTrails from "../components/PageTrails.astro";
+import TermNotes from "../components/TermNotes.astro";
+import TrendPartsList from "../components/TrendPartsList.svelte";
+import ViewSwitch from "../components/ViewSwitch.astro";
+import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getBudget, resolveMunicipality } from "../lib/api/index.ts";
+import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	nodeId?: string;
+}
+
+const { locale, nodeId = "root" } = Astro.props;
+const t = copy[locale];
+const ov = t.overview;
+const tr = t.trend;
+const cmp = t.compare;
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const budget = await getBudget(selected.area.ars);
+const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
+const trend = prepareTrendPage(budget, snapshots, nodeId, locale);
+
+const { meta, newestActual, newestPlan } = trend;
+const isRoot = meta.kind === "root";
+const alternates = trendAlternates(isRoot ? undefined : meta.id);
+const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
+
+const displayNodeName = isRoot ? t.nodeKinds.root : meta.label;
+const pageTitle = isRoot ? tr.metaTitleRoot : fill(tr.metaTitleNode, { nodeName: meta.label });
+const description = fill(tr.metaDescription, {
+	nodeName: displayNodeName,
+	municipality: budget.area.name,
+});
+
+const eyebrowText = meta.code
+	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
+	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[meta.kind] });
+const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName });
+
+const trendTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ertraege",
+	"aufwendungen",
+	"ist-ergebnis",
+	"ansatz",
+	"produktbereich-produktgruppe",
+	"produkt",
+];
+const trendTermNotes = buildTermNotes(trendTermIds, locale);
+
+const leadTemplate =
+	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
+
+const viewSwitchItems = [
+	{
+		href: trend.newestLevelHref,
+		label: fill(cmp.viewDistribution, { year: trend.newestLevelYear }),
+		isCurrent: false,
+	},
+	{
+		href: alternates[locale],
+		label: cmp.viewOverYears,
+		isCurrent: true,
+	},
+] as const;
+---
+
+<Layout
+	locale={locale}
+	alternates={alternates}
+	title={pageTitle}
+	description={description}
+	municipality={budget.area.name}
+	release={budget.release}
+	bleed={true}
+>
+	<section class="section hero">
+		<div class="wrap hero-stack">
+			{parentStep && (
+				<PageTrails
+					trails={[{ ariaLabel: t.ui.breadcrumb, items: trend.trailSteps }]}
+					parentStep={parentStep}
+					parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+					detailsSummary={t.ui.trailSummary}
+				/>
+			)}
+
+			<p class="eyebrow mono">{eyebrowText}</p>
+
+			<h1 class="display-lg">
+				{isRoot
+					? tokenize(tr.headingRoot).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "municipality" ? (
+								dataLang ? (
+									<span lang={dataLang}>{budget.area.name}</span>
+								) : (
+									budget.area.name
+								)
+							) : null,
+						)
+					: tokenize(tr.headingNode).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "nodeName" ? (
+								dataLang ? (
+									<span lang={dataLang}>{meta.label}</span>
+								) : (
+									meta.label
+								)
+							) : null,
+						)}
+			</h1>
+
+			{leadTemplate && (
+				<p class="lead tnum" data-trend-lead>
+					{tokenize(leadTemplate).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "actualYear" && newestActual ? (
+							newestActual.year
+						) : part.key === "actualAmount" && newestActual ? (
+							<>
+								<strong title={newestActual.amountExact}>
+									<span aria-hidden="true">{newestActual.amountShort}</span>
+									<span class="sr-only">{newestActual.amountExact}</span>
+								</strong>
+								{newestActual.heldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {newestActual.heldBackAlt}</span>
+									</span>
+								)}
+							</>
+						) : part.key === "planYear" && newestPlan ? (
+							newestPlan.year
+						) : part.key === "planAmount" && newestPlan ? (
+							<>
+								<strong title={newestPlan.amountExact}>
+									<span aria-hidden="true">{newestPlan.amountShort}</span>
+									<span class="sr-only">{newestPlan.amountExact}</span>
+								</strong>
+								{newestPlan.heldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {newestPlan.heldBackAlt}</span>
+									</span>
+								)}
+							</>
+						) : null,
+					)}
+				</p>
+			)}
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="trend-years-heading">
+		<div class="wrap section-stack">
+			<h2 id="trend-years-heading" class="sr-only">{ov.yearsHeading}</h2>
+
+			<ViewSwitch ariaLabel={cmp.viewSwitchLabel} items={viewSwitchItems} />
+
+			{trend.showChart && (
+				<YearsOverviewChart
+					idPrefix={`trend-years-${locale}-${meta.id}`}
+					captionTitle={tr.chartCaptionTitle}
+					altSentence={trend.chartAltSentence}
+					legendActual={ov.chartLegendActual}
+					legendPlanned={ov.chartLegendPlanned}
+					legendHeldBack={ov.chartLegendHeldBack}
+					hasAnyHeldBack={trend.hasAnyHeldBack}
+					slots={trend.slots}
+				/>
+			)}
+
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
+				<table class="years-table tnum" data-trend-years-table>
+					<caption>
+						{tokenize(tr.tableCaption).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "nodeName" ? (
+								!isRoot && dataLang ? (
+									<span lang={dataLang}>{displayNodeName}</span>
+								) : (
+									displayNodeName
+								)
+							) : null,
+						)}
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ov.tableColYear}</th>
+							<th scope="col" class="num">{ov.tableColActual}</th>
+							<th scope="col" class="num">{ov.tableColPlanned}</th>
+							<th scope="col" class="num">{ov.tableColDiff}</th>
+							<th scope="col">{ov.tableColSources}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{trend.rows.map((row) => (
+							<tr
+								id={`jahr-${row.year}`}
+								data-trend-year={row.year}
+								data-held-back={row.hasHeldBack ? "true" : undefined}
+							>
+								<th scope="row">
+									<a class="year-link" href={row.href}>
+										{row.year}
+									</a>
+								</th>
+								<td class="num">
+									{row.actualShort && row.actualExact ? (
+										<span title={row.actualExact}>
+											<span aria-hidden="true">{row.actualShort}</span>
+											<span class="sr-only">{row.actualExact}</span>
+										</span>
+									) : (
+										<>
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+										</>
+									)}
+									{row.actualHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</td>
+								<td class="num">
+									{row.plannedShort && row.plannedExact ? (
+										<span title={row.plannedExact}>
+											<span aria-hidden="true">{row.plannedShort}</span>
+											<span class="sr-only">{row.plannedExact}</span>
+										</span>
+									) : (
+										<>
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+										</>
+									)}
+									{row.plannedHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</td>
+								<td class="num" data-trend-diff>
+									{row.diffShort && row.diffExact ? (
+										<>
+											<span title={row.diffExact}>
+												<span aria-hidden="true">{row.diffShort}</span>
+												<span class="sr-only">{row.diffExact}</span>
+											</span>
+											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+											{row.diffHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+												</span>
+											)}
+										</>
+									) : (
+										<>
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+										</>
+									)}
+								</td>
+								<td class="sources-cell">
+									{row.sources.map((src, sIdx) => (
+										<>
+											{sIdx > 0 && " · "}
+											<span class="source-item">
+												{src.label}
+												{src.heldBackDetail && (
+													<span class="held-back-detail" data-held-back-mark>
+														{" "}
+														<span aria-hidden="true">⚠</span>
+														<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+													</span>
+												)}
+											</span>
+										</>
+									))}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+		</div>
+	</section>
+
+	<section
+		class="section rule-top"
+		aria-labelledby={trend.parts.length > 0 || trend.partsAreUnits ? "trend-parts-heading" : undefined}
+	>
+		<div class="wrap section-stack">
+			{(trend.parts.length > 0 || trend.partsAreUnits) && (
+				<h2 id="trend-parts-heading" class="display-md">
+					{tr.partsHeading}
+				</h2>
+			)}
+
+			{trend.parts.length > 0 ? (
+				<TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />
+			) : trend.partsAreUnits ? (
+				<p class="trend-units-note" data-trend-units-note>
+					{tr.partsUnitsNote}
+				</p>
+			) : null}
+
+			<p class="trend-source" data-trend-source>
+				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")} ·{" "}
+				<a href={routes.data[locale]}>{ov.sourceLineDataLink}</a> ·{" "}
+				<a href={trend.csvHref} download={trend.csvFileName}>
+					{ov.sourceLineCsvLink}
+				</a>
+			</p>
+
+			<TermNotes heading={t.ui.termsHeading} items={trendTermNotes} />
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero-stack {
+	display: grid;
+	gap: 1.15rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.4rem;
+}
+
+.years-table-wrap {
+	position: relative;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.years-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.92rem;
+}
+
+.years-table caption {
+	text-align: left;
+	padding: 0.85rem 1rem 0.65rem;
+	font-size: 0.88rem;
+	color: var(--muted);
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.years-table th,
+.years-table td {
+	padding: 0.6rem 0.9rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
+}
+
+.years-table thead th {
+	border-top: 0;
+	font-size: 0.82rem;
+	font-weight: 620;
+	color: var(--muted);
+	background: var(--surface-2);
+	white-space: nowrap;
+}
+
+.years-table .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.years-table tbody tr:target {
+	background: var(--area-soft);
+}
+
+.year-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 620;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.year-link:hover {
+	color: var(--blue-hover);
+}
+
+.dash,
+.diff-pct {
+	color: var(--muted);
+}
+
+.held-back-mark,
+.held-back-detail {
+	color: var(--arbo-warning-text);
+	font-weight: 600;
+}
+
+.sources-cell {
+	min-width: 21rem;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.years-table tbody th,
+.years-table thead th:first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+}
+
+.years-table tbody th {
+	background: var(--surface);
+}
+
+.trend-units-note {
+	margin: 0;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.trend-source {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.trend-source strong {
+	color: var(--ink);
+}
+
+.trend-source a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.trend-source a:hover {
+	color: var(--blue-hover);
+}
+</style>

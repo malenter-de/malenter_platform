@@ -28,6 +28,11 @@ export const unitPathSegment = {
 	en: "unit",
 } as const satisfies Record<Locale, string>;
 
+export const trendPathSegment = {
+	de: "verlauf",
+	en: "trend",
+} as const satisfies Record<Locale, string>;
+
 export const glossaryTermIds = [
 	"haushaltsplan",
 	"ergebnisplan",
@@ -117,6 +122,24 @@ export function unitAlternates(
 	};
 }
 
+/** Address of a node's trend page across all fiscal years under the lens by task:
+ * /verlauf/aufgabe/[{id}/] (de) or /en/trend/task/[{id}/] (en). */
+export function trendRoute(locale: Locale, nodeId?: string): string {
+	const base = `${localePrefix(locale)}/${trendPathSegment[locale]}/${lensPathSegment.task[locale]}/`;
+	if (!nodeId || nodeId === "root") {
+		return base;
+	}
+	return `${base}${nodeId}/`;
+}
+
+/** Alternate addresses in all locales for a task-lens trend page. */
+export function trendAlternates(nodeId?: string): Record<Locale, string> {
+	return {
+		de: trendRoute("de", nodeId),
+		en: trendRoute("en", nodeId),
+	};
+}
+
 /** The file name a unit's table is saved under when a reader downloads it as CSV. */
 export function tableCsvFileName(planYear: number, slug: string, statement: Statement, part: number): string {
 	return `${planYear}-${slug}-${statement}-${part}.csv`;
@@ -125,6 +148,12 @@ export function tableCsvFileName(planYear: number, slug: string, statement: Stat
 /** The file name the overview years table is saved under when downloaded as CSV. */
 export function overviewYearsCsvFileName(locale: Locale): string {
 	return locale === "de" ? "haushalt-jahre.csv" : "budget-years.csv";
+}
+
+/** The file name a trend page's fiscal-years table is saved under when downloaded as CSV. */
+export function trendYearsCsvFileName(locale: Locale, nodeId: string): string {
+	const prefix = locale === "de" ? "haushalt-verlauf" : "budget-trend";
+	return nodeId === "root" ? `${prefix}.csv` : `${prefix}-${nodeId}.csv`;
 }
 
 /**
