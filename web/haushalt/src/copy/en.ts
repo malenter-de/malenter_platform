@@ -224,6 +224,9 @@ export const en: Copy = {
 		unavailableNoData:
 			"This release holds neither a plan for the same year nor figures for the previous year to compare the parts of this level.",
 		unavailableNotMatched: "The parts of this level do not match by id in the comparison plan and cannot be compared.",
+		unavailableNotReported: "No figures are reported for the parts of this level — so no comparison is possible here.",
+		unavailableUnassigned:
+			"Unassigned entries without a product-framework code cannot be matched across plans — so no comparison is possible here.",
 		departmentUnlinkedNote:
 			"Under “By department”, years are not yet linked across budget plans because plans name departments and budgets differently. For the view across years, switch to the same year by task:",
 		unitUnlinkedNote:

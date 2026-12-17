@@ -582,6 +582,7 @@ export function preparePartsCompare(
 	const rows: CompareRow[] = children.map((child) => {
 		const currentFig = getColumnFigure(child.figures, ctx.column);
 		const partExpenses = currentFig?.expenses ?? null;
+		if (partExpenses === null) reasonsSeen.add("not_reported");
 		const currentHeldBack = pagePlan ? pagePlan.heldBack > 0 : false;
 
 		let otherBasisCell: CompareCell | null = null;
@@ -641,7 +642,13 @@ export function preparePartsCompare(
 		? cmp.unavailableNoData
 		: reasonsSeen.has("not_linked")
 			? cmp.unavailableUnits
-			: cmp.unavailableNotMatched;
+			: reasonsSeen.has("missing_in_plan")
+				? cmp.unavailableNotMatched
+				: reasonsSeen.has("unassigned")
+					? cmp.unavailableUnassigned
+					: reasonsSeen.has("not_reported")
+						? cmp.unavailableNotReported
+						: cmp.unavailableNoData;
 
 	return {
 		hasComparable,

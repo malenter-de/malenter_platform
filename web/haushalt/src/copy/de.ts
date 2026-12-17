@@ -245,6 +245,10 @@ export const de = {
 			"Für die Teile dieser Ebene liegen in dieser Veröffentlichung weder ein Plan desselben Jahres noch Zahlen des Vorjahres zum Vergleich vor.",
 		unavailableNotMatched:
 			"Die Teile dieser Ebene stimmen nach ihrer Kennung im Vergleichsplan nicht überein und lassen sich daher nicht vergleichen.",
+		unavailableNotReported:
+			"Für die Teile dieser Ebene sind im Vergleich keine Zahlen ausgewiesen — deshalb ist hier kein Vergleich möglich.",
+		unavailableUnassigned:
+			"Einheiten ohne Zuordnung im Produktrahmen lassen sich zwischen Plänen nicht nach Kennung zuordnen — deshalb ist hier kein Vergleich möglich.",
 		departmentUnlinkedNote:
 			"Unter „Nach Amt“ sind die Jahre über verschiedene Haushaltspläne hinweg noch nicht verknüpft, weil die Pläne Budgets und Bereiche unterschiedlich benennen. Den Vergleich über die Jahre finden Sie nach Aufgabe:",
 		unitUnlinkedNote:
