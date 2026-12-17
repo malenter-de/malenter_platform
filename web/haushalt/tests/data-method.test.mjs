@@ -270,3 +270,58 @@ test("Review 1 L4: build without manifest.json beside HAUSHALT_API_DIR invents n
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Review 2 L4: Method page aggregates held_back counts per plan year when a plan has multiple documents", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-r2-l4-method-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		const docsPath = path.join(apiDir, "v1/budget/999990000000/documents.json");
+		const docsJson = JSON.parse(await readFile(docsPath, "utf8"));
+		const doc2026 = docsJson.documents.find((d) => d.plan_year === 2026);
+		assert.ok(doc2026, "fixture must contain 2026 document");
+		docsJson.documents.push({
+			...doc2026,
+			kind: "supplement",
+			title: "1. Nachtragshaushaltsplan 2026",
+			sha256: "b".repeat(64),
+			tables: 5,
+			held_back: 2,
+		});
+		await writeFile(docsPath, JSON.stringify(docsJson, null, 2), "utf8");
+
+		runAstroBuild(apiDir, distDir);
+
+		const expectedHeldBack = doc2026.held_back + 2;
+		const expectedTables = doc2026.tables + 5;
+		for (const [locale, rel] of [
+			["de", "methode/index.html"],
+			["en", "en/method/index.html"],
+		]) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const section = html.match(/<section\b[^>]*data-method-held-back[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const items = [...section.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((m) =>
+				m[1]
+					.replace(/<[^>]+>/g, "")
+					.replace(/\s+/g, " ")
+					.trim(),
+			);
+			const items2026 = items.filter((line) => line.includes("2026"));
+			assert.equal(
+				items2026.length,
+				1,
+				`${locale} L4: expected strictly one aggregated line for plan 2026 (got ${JSON.stringify(items2026)})`,
+			);
+			assert.ok(
+				items2026[0].includes(String(expectedHeldBack)) && items2026[0].includes(String(expectedTables)),
+				`${locale} L4: 2026 line must sum held_back=${expectedHeldBack} and tables=${expectedTables} (got "${items2026[0]}")`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
