@@ -302,3 +302,39 @@ def test_outlined_six_column_partial_financial_plan_is_read_and_checked(
     ]
     assert partial.rows[1].amounts[4] == partial_rows[1][0]
     assert partial.rows[36].amounts[6] == partial_rows[36][2]
+
+
+def test_reading_a_single_drawn_page_learns_only_from_requested_pages(
+    tmp_path, four_column_sheet, four_column_rows, outlined_pdf
+) -> None:
+    overall_rows = four_column_rows("result", overall=True, variant=25, base=1000)
+    partial_rows = four_column_rows("result", overall=False, variant=27, base=100)
+    written_overall = _labelled_four_column(
+        four_column_sheet, overall_rows, overall=True, page_no=1
+    )
+    drawn_partial = _labelled_four_column(
+        four_column_sheet,
+        partial_rows,
+        overall=False,
+        page_no=2,
+        units=(("Produkt", "11179", "Gebäude Plan"),),
+    )
+    path = outlined_pdf(
+        tmp_path / "subset.pdf",
+        [(written_overall, False), (drawn_partial, True)],
+        jitter=0.02,
+        borders=True,
+    )
+
+    full_pages = list(read_pages(path))
+    subset_pages = list(read_pages(path, numbers=[2]))
+
+    assert [p.number for p in subset_pages] == [2]
+    [subset_page] = subset_pages
+    assert subset_page.decoded
+    assert subset_page.alphabet_size < full_pages[1].alphabet_size
+    assert subset_page.unknown > 0
+    assert any(line.text == "1 2 3 4 5 6 7" for line in subset_page.lines)
+    assert any(
+        "bisheriger Ansatz mehr weniger neuer Gesamtansatz" in ln.text for ln in subset_page.lines
+    )
