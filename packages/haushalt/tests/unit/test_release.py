@@ -847,3 +847,15 @@ def test_release_label_uses_local_calendar_date_not_utc_date(
     assert res.released is True
     assert res.label == "2026-12-18.1"
     assert res.released_at == datetime(2026, 12, 17, 23, 30, tzinfo=UTC)
+
+
+def test_render_license_text_credits_default_project_when_unset() -> None:
+    text = release_mod.render_license_text(
+        label="2026-12-17.1",
+        licence="CC-BY-4.0",
+        area_name="Musterstadt",
+        ars="999990000000",
+    )
+    assert "malenter.de" in text
+    assert "Musterstadt" in text
+    assert "CC BY 4.0" in text
