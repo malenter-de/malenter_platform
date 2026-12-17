@@ -886,6 +886,7 @@ def release(
     hold_backs = load_corrections(instance.root) if corrections is None else tuple(corrections)
 
     with connection.transaction(), connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE malenter_release")
         licence = _fetch_dataset_licence(cur)
         area_name = _fetch_area_name(cur, instance)
         loaded_plans = _fetch_current_plans(cur, instance.area.ars)
