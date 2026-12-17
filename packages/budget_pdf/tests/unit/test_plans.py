@@ -433,3 +433,41 @@ def test_a_three_line_row_missing_c_line_is_incomplete(three_line_sheet, three_l
 
     assert table.problems == ["row 10: no amount in column [6, 9, 12, 15, 18]"]
     assert check(table).status == "incomplete"
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Teilfinanzplan 2025, B. Investitionsmaßnahmen",
+        "Teilfinanzplan 2025 - B. Investitionsmaßnahmen",
+    ],
+)
+def test_investment_measures_page_of_a_yearly_plan_is_passed_over(sheet, heading: str) -> None:
+    plan = sheet("financial", 2025)
+    page = plan.page(119)
+    page.lines = [
+        page.lines[0].__class__(plan.words(38, heading, 776)),
+        page.lines[1],
+    ]
+
+    reading = read_tables([page])
+
+    assert reading.tables == []
+    assert reading.skipped == []
+
+
+def test_a_stray_word_in_the_three_line_amount_area_is_reported(
+    three_line_sheet, three_line_rows
+) -> None:
+    rows = three_line_rows()
+    plan = three_line_sheet(2025).rows(rows, wrap=False)
+    page = plan.page(29)
+    # Insert a detached minus sign between the first b) mark and its amount on row 1.
+    row1_b = next(line for line in page.lines if line.words[0].text == "b)")
+    centre = plan.slot_centre(0)
+    row1_b.words.insert(1, plan.word(centre - 15.0, "-", row1_b.y0))
+
+    [table] = read_tables([page]).tables
+
+    assert any("unexpected text" in problem and "row 1" in problem for problem in table.problems)
+    assert check(table).status == "incomplete"

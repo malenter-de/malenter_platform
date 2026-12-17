@@ -21,13 +21,13 @@ pytestmark = pytest.mark.system
 PLANS = [f"Haushaltsplan_{year}.pdf" for year in (2021, 2023, 2024, 2025, 2026)]
 
 # Baseline measured on main before supplementary budget support:
-# stem -> (tables, verdicts by status, amounts). Every yearly plan has 0 outlined pages.
+# stem -> (exit_code, tables, verdicts by status, amounts). Every yearly plan has 0 outlined pages.
 YEARLY_EXPECTED = {
-    "Haushaltsplan_2021": (127, {"exact": 79, "rounding": 47, "incomplete": 1}, 32_396),
-    "Haushaltsplan_2023": (128, {"exact": 86, "rounding": 41, "incomplete": 1}, 26_574),
-    "Haushaltsplan_2024": (126, {"exact": 74, "rounding": 52}, 26_090),
-    "Haushaltsplan_2025": (138, {"exact": 84, "rounding": 54}, 28_511),
-    "Haushaltsplan_2026": (258, {"exact": 172, "rounding": 86}, 52_998),
+    "Haushaltsplan_2021": (1, 127, {"exact": 79, "rounding": 47, "incomplete": 1}, 32_396),
+    "Haushaltsplan_2023": (1, 128, {"exact": 86, "rounding": 41, "incomplete": 1}, 26_574),
+    "Haushaltsplan_2024": (0, 126, {"exact": 74, "rounding": 52}, 26_090),
+    "Haushaltsplan_2025": (0, 138, {"exact": 84, "rounding": 54}, 28_511),
+    "Haushaltsplan_2026": (0, 258, {"exact": 172, "rounding": 86}, 52_998),
 }
 
 SUPPLEMENTS = [
@@ -101,15 +101,18 @@ def test_a_plan_goes_from_pdf_to_csv(tmp_path, sheet, table_rows, plan_pdf) -> N
 @pytest.mark.timeout(1800)
 def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
     folder = archive / "Finanzen"
-    runs = [command(str(folder / plan), "--out", str(tmp_path)) for plan in PLANS]
-    for run in runs:
-        _, err = run.communicate(timeout=1800)
-        assert run.returncode in (0, 1), err
+    runs = [(plan, command(str(folder / plan), "--out", str(tmp_path))) for plan in PLANS]
+    for plan, run in runs:
+        out, err = run.communicate(timeout=1800)
+        stem = plan.removesuffix(".pdf")
+        want_rc = YEARLY_EXPECTED[stem][0]
+        assert run.returncode == want_rc, (plan, out, err)
+        assert "skipped page" not in out, (plan, out)
 
     needing_a_person = set()
     for plan in PLANS:
         stem = plan.removesuffix(".pdf")
-        want_tables, want_statuses, want_amounts = YEARLY_EXPECTED[stem]
+        _, want_tables, want_statuses, want_amounts = YEARLY_EXPECTED[stem]
         with (tmp_path / f"{stem}.tables.csv").open(encoding="utf-8") as handle:
             tables = list(csv.DictReader(handle))
         assert len(tables) == want_tables, plan
@@ -132,8 +135,9 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
 def test_archived_supplementary_budgets_read_and_check(tmp_path, archive) -> None:
     runs = [command(str(archive / rel), "--out", str(tmp_path)) for rel, _, _ in SUPPLEMENTS]
     for run in runs:
-        _, err = run.communicate(timeout=1800)
+        out, err = run.communicate(timeout=1800)
         assert run.returncode == 0, err
+        assert "skipped page" not in out, out
 
     for rel, want_counts, want_outlined in SUPPLEMENTS:
         stem = (archive / rel).stem
