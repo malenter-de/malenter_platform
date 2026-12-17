@@ -726,3 +726,74 @@ def test_department_lens_keeps_printed_parent_and_leaf_sum_root_when_they_differ
     )
     assert parent_2024["expenses"] == 251
     assert leaf_2024["expenses"] == 250
+
+
+def test_task_lens_places_one_and_two_part_codes_directly_under_their_area(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Leaves with 1- or 2-part framework codes belong under their product area, not unassigned."""
+    ars = sample_release.release.ars
+    sha_2026 = sample_release.documents[0].sha256
+
+    extra_units = (
+        UnitRow(2026, "bereich-12", "Produktbereich", "12", "1.2", "Sicherheit", None),
+        UnitRow(2026, "bereich-3", "Produktbereich", "3", "3", "Soziales", None),
+    )
+    extra_amounts = [
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug=slug,
+            part=1,
+            position=pos,
+            row_no=row_no,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label=f"Row {row_no}",
+            column_no=3,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=val,
+            check_status="exact",
+            document_sha256=sha_2026,
+            page=11,
+        )
+        for slug, (inc, exp, res) in (("bereich-12", (30, 70, -40)), ("bereich-3", (10, 40, -30)))
+        for pos, (row_no, val) in enumerate(((10, inc), (18, exp), (26, res)), start=1)
+    ]
+    extended = replace(
+        sample_release,
+        units=(*sample_release.units, *extra_units),
+        amounts=(*sample_release.amounts, *extra_amounts),
+    )
+
+    tree = get_lens(extended, ars, 2026, "task")
+    _assert_tree_invariants(tree["nodes"], plan_year=2026)
+    by_id = {node["id"]: node for node in tree["nodes"]}
+
+    assert by_id["bereich-12"]["parent"] == "area-1"
+    assert by_id["bereich-3"]["parent"] == "area-3"
+    assert by_id["area-3"]["parent"] == "root"
+    assert by_id["area-3"]["code"] == "3"
+
+    # Area 1 plan-year expenses increase from 950 to 1020 (+70).
+    area1_2026 = next(f for f in by_id["area-1"]["figures"] if f["fiscal_year"] == 2026)
+    assert area1_2026["expenses"] == 1020
+
+    # Unassigned still holds only the codeless sonderbudget-900.
+    unassigned_kids = [n["id"] for n in tree["nodes"] if n["parent"] == "unassigned"]
+    assert unassigned_kids == ["sonderbudget-900"]
+
+    unit_12 = get_unit(extended, ars, 2026, "bereich-12")
+    assert [n["id"] for n in unit_12["trails"]["task"]] == ["root", "area-1", "bereich-12"]
+    unit_3 = get_unit(extended, ars, 2026, "bereich-3")
+    assert [n["id"] for n in unit_3["trails"]["task"]] == ["root", "area-3", "bereich-3"]
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", tree)
+    validator.validate("getUnit", f"/v1/budget/{ars}/plans/2026/units/bereich-12", unit_12)
+    validator.validate("getUnit", f"/v1/budget/{ars}/plans/2026/units/bereich-3", unit_3)
