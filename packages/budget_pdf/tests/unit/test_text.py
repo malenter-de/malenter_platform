@@ -70,19 +70,21 @@ def test_a_narrow_gap_stays_inside_a_word() -> None:
     assert [w.text for w in line.words] == ["Grundsteuer"]
 
 
-def test_a_page_with_curves_and_at_most_a_page_number_is_outlined() -> None:
+def test_a_page_is_outlined_by_what_it_draws_not_by_its_footer_length() -> None:
     page_number = [Line([Word("31", 292.0, 302.0, 5.0, 15.0)])]
-    footer = [
+    longer_footer = [
         Line(
             [
-                Word("583", 500.0, 515.0, 5.0, 15.0),
-                Word("/", 517.0, 520.0, 5.0, 15.0),
-                Word("621", 522.0, 537.0, 5.0, 15.0),
+                Word("Seite", 280.0, 300.0, 24.0, 34.0),
+                Word("7", 302.0, 308.0, 24.0, 34.0),
+                Word("186", 292.0, 308.0, 5.0, 15.0),
             ]
         )
     ]
+    written_body = [Line([Word("A" * 250, 50.0, 500.0, 500.0, 510.0)])]
 
     assert Page(number=33, lines=page_number, curves=500).outlined
     assert Page(number=34, lines=[], curves=100).outlined
+    assert Page(number=188, lines=longer_footer, curves=1074).outlined
     assert not Page(number=35, lines=page_number, curves=99).outlined
-    assert not Page(number=584, lines=footer, curves=500).outlined
+    assert not Page(number=138, lines=written_body, curves=105).outlined

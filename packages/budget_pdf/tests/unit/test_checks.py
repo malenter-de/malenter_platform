@@ -249,3 +249,17 @@ def test_three_line_change_off_by_one_is_rounding(three_line_rows) -> None:
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
         (29, 6, "supplement", True)
     ]
+
+
+def test_partial_result_plan_27_row_variant_subtracts_row_18(four_column_rows) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    assert rows[18][0] is not None and rows[18][0] != 0
+    assert check(four_column_table("result", rows, overall=False)).status == "exact"
+
+    rows[19][3] = (rows[19][3] or 0) + 500
+    diff = (rows[19][3] or 0) - (rows[19][0] or 0)
+    rows[19][1] = diff if diff > 0 else None
+    rows[19][2] = -diff if diff < 0 else None
+    verdict = check(four_column_table("result", rows, overall=False))
+    assert verdict.status == "failed"
+    assert any(f.row == 19 and f.column == 7 and f.source == "rows" for f in verdict.findings)

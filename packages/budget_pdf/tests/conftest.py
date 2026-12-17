@@ -9,6 +9,7 @@ the 2026 plan's, carries no ToUnicode map.
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -186,7 +187,17 @@ def complete_four_column(
     `more` or `less` carrying the net difference where non-zero.
     """
     if not overall:
-        rules = [r for r in RULES[statement] if not r.optional]
+        if statement == "result" and variant == 27:
+            rules = [
+                Rule(10, tuple(range(1, 10))),
+                Rule(19, tuple(range(11, 17)), (18,)),
+                Rule(20, (10,), (19,)),
+                Rule(23, (21,), (22,)),
+                Rule(24, (20, 23)),
+                Rule(27, (24, 25), (26,)),
+            ]
+        else:
+            rules = [r for r in RULES[statement] if not r.optional]
     elif statement == "result":
         closing = Rule(25, (22, 24), (23,)) if variant == 25 else Rule(24, (22, 23))
         rules = [
@@ -731,6 +742,460 @@ def sheet_pdf(path: Path, pages: list[Page], font: str = "glyphs") -> Path:
 def plan_pdf() -> Callable[[Path, list[Page], str], Path]:
     """Pages of a Sheet as a PDF: `plan_pdf(path, [sheet.page()])`."""
     return sheet_pdf
+
+
+def complete_six_column(base: int = 100) -> dict[int, list[int]]:
+    """Return invented rows of a six-column supplementary financial plan whose totals hold.
+
+    Columns 4 to 6 hold Ansatz (`previous`, `change`, `new`); columns 7 to 9 hold
+    commitment authorisations (`previous`, `change`, `new`).
+    """
+    rules = [r for r in RULES["financial"] if not r.optional]
+    last = max(r.total for r in rules)
+    total_numbers = {r.total for r in rules}
+    prev_a: dict[int, int] = {}
+    new_a: dict[int, int] = {}
+    prev_v: dict[int, int] = {}
+    new_v: dict[int, int] = {}
+    for number in range(1, last + 1):
+        if number in total_numbers:
+            continue
+        pa = base * number
+        da = 20 * number if number % 3 == 1 else (-15 * number if number % 3 == 2 else 0)
+        pv = 50 * number if number in (29, 31) else 0
+        dv = 10 * number if number == 31 else 0
+        prev_a[number], new_a[number] = pa, pa + da
+        prev_v[number], new_v[number] = pv, pv + dv
+    for rule in rules:
+        prev_a[rule.total] = sum(prev_a[n] for n in rule.plus) - sum(prev_a[n] for n in rule.minus)
+        new_a[rule.total] = sum(new_a[n] for n in rule.plus) - sum(new_a[n] for n in rule.minus)
+        prev_v[rule.total] = sum(prev_v[n] for n in rule.plus) - sum(prev_v[n] for n in rule.minus)
+        new_v[rule.total] = sum(new_v[n] for n in rule.plus) - sum(new_v[n] for n in rule.minus)
+    return {
+        number: [
+            prev_a[number],
+            new_a[number] - prev_a[number],
+            new_a[number],
+            prev_v[number],
+            new_v[number] - prev_v[number],
+            new_v[number],
+        ]
+        for number in range(1, last + 1)
+    }
+
+
+class SixColumnSheet:
+    """Builds pages of a six-column supplementary financial plan (columns 1 to 9)."""
+
+    def __init__(
+        self,
+        year: int = 2026,
+        supplement: int = 1,
+        units: tuple[tuple[str, ...], ...] = (("Produkt", "11100", "Gemeindeorgane"),),
+    ) -> None:
+        self.year = year
+        self.supplement = supplement
+        self.units = units
+        self.body: list[tuple[float, list[Word]]] = []
+        self.y = 630.0
+
+    def centre(self, column: int) -> float:
+        """Return the centre of a column, numbered 1 to 9."""
+        return {1: 63.0, 2: 79.0, 3: 138.0}.get(column, 260.0 + 58.0 * (column - 4))
+
+    @staticmethod
+    def word(x0: float, text: str, y: float) -> Word:
+        """Return a word starting at x0 on the line at y."""
+        return Word(text, x0, x0 + 3.6 * len(text), y, y + 5.0)
+
+    def words(self, x0: float, text: str, y: float) -> list[Word]:
+        """Return the words of a text, set from x0 with single spaces."""
+        result = []
+        for part in text.split():
+            result.append(self.word(x0, part, y))
+            x0 += 3.6 * (len(part) + 1)
+        return result
+
+    def amounts(self, values: list[int | None], y: float) -> list[Word]:
+        """Return amounts set flush right in columns 4 to 9."""
+        result = []
+        for index, value in enumerate(values):
+            if value is None:
+                continue
+            text = german(value)
+            right = self.centre(4 + index) + 24.0
+            result.append(Word(text, right - 3.6 * len(text), right, y, y + 5.0))
+        return result
+
+    def line(self, words: list[Word], gap: float = 14.0) -> SixColumnSheet:
+        """Add a line of words below the last one."""
+        self.y -= gap
+        for word in words:
+            word.y0, word.y1 = self.y, self.y + 5.0
+        self.body.append((self.y, words))
+        return self
+
+    def row(self, number: int, label: str, values: list[int | None]) -> SixColumnSheet:
+        """Add a numbered row with its label and six amounts."""
+        words = [self.word(75.0, str(number), 0)]
+        words += [self.word(88.0, "+", 0), *self.words(96.0, label, 0), *self.amounts(values, 0)]
+        return self.line(words)
+
+    def rows(self, rows: dict[int, list[int]]) -> SixColumnSheet:
+        """Add every row of a table."""
+        for number, values in rows.items():
+            self.row(number, f"Zeile {number}", list(values))
+        return self
+
+    def header(self) -> list[Line]:
+        """Return title, unit, six-column headings and column numbers 1 to 9."""
+        title_words = []
+        tx = 62.0
+        for part in f"Teilfinanzplan {self.year} - {self.supplement}.Nachtrag".split():
+            title_words.append(Word(part, tx, tx + 4.5 * len(part), 734.0, 740.0))
+            tx += 4.5 * (len(part) + 1)
+        lines = [Line(title_words)]
+        y = 712.0
+        for unit in self.units:
+            level, *rest = unit
+            words = self.words(62.0, level, y) if level else []
+            if rest:
+                words += self.words(168.0, " ".join(rest), y)
+            lines.append(Line(words))
+            y -= 11.5
+        heads_top = (
+            self.words(self.centre(4) - 22.0, "bisheriger", 666)
+            + self.words(self.centre(5) - 24.0, "mehr o. weniger", 666)
+            + self.words(self.centre(6) - 22.0, "neuer Ansatz", 666)
+            + self.words(self.centre(7) - 24.0, "bish. Betrag an", 666)
+            + self.words(self.centre(8) - 24.0, "mehr o. weniger", 666)
+            + self.words(self.centre(9) - 24.0, "neuer Betrag an", 666)
+        )
+        heads_mid = (
+            self.words(76.0, "Ein- und Auszahlungsarten", 660)
+            + self.words(self.centre(4) - 18.0, "Ansatz", 659)
+            + self.words(self.centre(7) - 24.0, "Verpflichtungs-", 659)
+            + self.words(self.centre(9) - 24.0, "Verpflichtungs-", 659)
+        )
+        heads_bot = self.words(self.centre(8) - 22.0, "Betrag an VE", 650) + self.words(
+            self.centre(9) - 24.0, "ermächtigungen", 650
+        )
+        lines += [Line(heads_top), Line(heads_mid), Line(heads_bot)]
+        numbers = [self.word(self.centre(n) - 1.8, str(n), 635) for n in range(1, 10)]
+        lines.append(Line(numbers))
+        return lines
+
+    def page(self, number: int = 1) -> Page:
+        """Return a page of everything added since the last page, and start afresh."""
+        body = [Line(words) for _, words in self.body]
+        self.body, self.y = [], 630.0
+        return Page(number=number, lines=self.header() + body)
+
+
+@pytest.fixture
+def six_column_sheet() -> type[SixColumnSheet]:
+    """The six-column supplementary financial plan builder."""
+    return SixColumnSheet
+
+
+@pytest.fixture
+def six_column_rows() -> Callable[..., dict[int, list[int]]]:
+    """Invented six-column supplementary financial rows whose totals hold."""
+    return complete_six_column
+
+
+def _hamming_codewords(n_bits: int = 10, min_dist: int = 3) -> list[int]:
+    """Return a deterministic list of n-bit codewords with pairwise Hamming distance >= min_dist."""
+    chosen: list[int] = []
+    for candidate in range(1, 1 << n_bits):
+        if candidate.bit_count() < 3 or candidate.bit_count() > n_bits - 3:
+            continue
+        if all((candidate ^ prev).bit_count() >= min_dist for prev in chosen):
+            chosen.append(candidate)
+    return chosen
+
+
+_SYNTHETIC_CODES = _hamming_codewords(12, 4)
+_SYNTHETIC_CHAR_INDEX = {
+    ch: idx
+    for idx, ch in enumerate(
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzäöüÄÖÜß§.,-+=:/()[]%!?;"
+    )
+}
+
+
+def _synthetic_glyph_ops(
+    char: str,
+    x0: float,
+    y0: float,
+    cap_h: float,
+    *,
+    seed: int = 0,
+    jitter: float = 0.0,
+    step: int = 0,
+) -> tuple[bytes, float]:
+    """Render one synthetic character as filled PDF curve/rect operators.
+
+    Produces distinct, scale-invariant vector outlines (with inner counters for
+    looped glyphs, separate dots for umlauts and `i`, stacked bars for `=`, and
+    tall thin rects for `I` vs `l`) so tests exercise real curve geometry
+    without embedding any real font or real budget page.
+    """
+    jx = jitter * (((step * 7) % 5) - 2) / 2.0
+    jy = jitter * (((step * 11) % 5) - 2) / 2.0
+    x = x0 + jx
+    y = y0 + jy
+
+    def rect_op(rx: float, ry: float, rw: float, rh: float) -> bytes:
+        return b"%.3f %.3f %.3f %.3f re f\n" % (rx, ry, rw, rh)
+
+    if char == ".":
+        s = 0.14 * cap_h
+        return rect_op(x, y, s, s), s
+    if char == "-":
+        w, h = 0.38 * cap_h, 0.12 * cap_h
+        return rect_op(x, y + 0.36 * cap_h, w, h), w
+    if char == "=":
+        w, h = 0.56 * cap_h, 0.11 * cap_h
+        ops = rect_op(x, y + 0.24 * cap_h, w, h) + rect_op(x, y + 0.48 * cap_h, w, h)
+        return ops, w
+    if char == "l":
+        w, h = 0.15 * cap_h, 1.00 * cap_h
+        return rect_op(x, y, w, h), w
+    if char == "I":
+        w, h = 0.15 * cap_h, 0.93 * cap_h
+        return rect_op(x, y, w, h), w
+    if char == "i":
+        w = 0.15 * cap_h
+        ops = rect_op(x, y, w, 0.72 * cap_h) + rect_op(x, y + 0.85 * cap_h, w, 0.14 * cap_h)
+        return ops, w
+
+    # Determine height class and vertical offset (authentic typography bands)
+    if char in "gpqy":
+        h = 0.92 * cap_h
+        yb = y - 0.20 * cap_h
+        w = 0.62 * cap_h
+    elif char in "bdfhkt":
+        h = 1.00 * cap_h
+        yb = y
+        w = 0.58 * cap_h
+    elif char in "()":
+        h = 1.15 * cap_h
+        yb = y - 0.18 * cap_h
+        w = 0.32 * cap_h
+    elif char == ",":
+        h = 0.30 * cap_h
+        yb = y - 0.14 * cap_h
+        w = 0.18 * cap_h
+    elif char.islower() or char in "äöüß":
+        h = 0.74 * cap_h
+        yb = y
+        w = 0.60 * cap_h
+    else:
+        h = 0.94 * cap_h
+        yb = y
+        w = 0.64 * cap_h
+
+    # Build a genuinely distinct closed Bézier outline per character: a 14-vertex
+    # star polygon inside [x, x+w] x [yb, yb+h] whose 12 variable spokes use a
+    # guaranteed Hamming-distance >= 4 codeword so synthetic glyphs never collide.
+    char_idx = _SYNTHETIC_CHAR_INDEX.get(char, ord(char))
+    code12 = _SYNTHETIC_CODES[(char_idx + seed * 37) % len(_SYNTHETIC_CODES)]
+    cx = x + 0.5 * w
+    cy = yb + 0.5 * h
+    verts: list[tuple[float, float]] = []
+    bit_pos = 0
+    for k in range(14):
+        angle = 2.0 * math.pi * k / 14.0
+        # Keep left/right extremes (k=0, 7) at full width so glyph spacing stays uniform.
+        if k in (0, 7):
+            rad = 0.50
+        else:
+            rad = 0.50 if (code12 >> bit_pos) & 1 else 0.16
+            bit_pos += 1
+        verts.append((cx + rad * w * math.cos(angle), cy + rad * h * math.sin(angle)))
+    # Fit the polygon cleanly to [x, x+w] x [yb, yb+h] so glyphs share a true baseline and height.
+    vx0 = min(pt[0] for pt in verts)
+    vx1 = max(pt[0] for pt in verts)
+    vy0 = min(pt[1] for pt in verts)
+    vy1 = max(pt[1] for pt in verts)
+    verts = [
+        (
+            x + (pt[0] - vx0) / (vx1 - vx0) * w,
+            yb + (pt[1] - vy0) / (vy1 - vy0) * h,
+        )
+        for pt in verts
+    ]
+    # Emit first edge as a cubic Bézier so pdfminer always parses it as LTCurve.
+    p0, p1 = verts[0], verts[1]
+    mid = ((p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0)
+    parts = [
+        b"%.3f %.3f m\n" % p0,
+        b"%.3f %.3f %.3f %.3f %.3f %.3f c\n" % (*mid, *mid, *p1),
+        *(b"%.3f %.3f l\n" % pt for pt in verts[2:]),
+        b"h f\n",
+    ]
+    # Add realistic inner counters (separate curve) for looped characters
+    if char in "0469abdegopqABDOPQR":
+        cy_frac = 0.62 if char == "9" else (0.34 if char == "6" else 0.50)
+        rx, ry = 0.10 * w, 0.09 * h
+        cy_abs = yb + cy_frac * h
+        parts.append(
+            b"%.3f %.3f m %.3f %.3f %.3f %.3f %.3f %.3f c "
+            b"%.3f %.3f %.3f %.3f %.3f %.3f c h f\n"
+            % (
+                cx - rx,
+                cy_abs,
+                cx - rx,
+                cy_abs + ry,
+                cx + rx,
+                cy_abs + ry,
+                cx + rx,
+                cy_abs,
+                cx + rx,
+                cy_abs - ry,
+                cx - rx,
+                cy_abs - ry,
+                cx - rx,
+                cy_abs,
+            )
+        )
+    elif char in "8B":
+        for cy_frac in (0.32, 0.68):
+            rx, ry = 0.09 * w, 0.08 * h
+            cy_abs = yb + cy_frac * h
+            parts.append(rect_op(cx - rx, cy_abs - ry, 2 * rx, 2 * ry))
+    # Add two umlaut dots for ä, ö, ü, Ä, Ö, Ü
+    if char in "äöüÄÖÜ":
+        ds = 0.11 * cap_h
+        dy = max(pt[1] for pt in verts) + 0.05 * cap_h
+        parts.append(rect_op(x + 0.18 * w, dy, ds, ds))
+        parts.append(rect_op(x + 0.64 * w, dy, ds, ds))
+    return b"".join(parts), w
+
+
+def write_outlined_pdf(
+    path: Path,
+    pages: list[tuple[Page, bool]],
+    *,
+    footers: list[str | None] | None = None,
+    borders: bool = True,
+    jitter: float = 0.03,
+    seed: int = 0,
+    overrides: dict[str, str] | None = None,
+    unknown_marker: str | None = None,
+) -> Path:
+    """Write a PDF mixing written pages (`is_outlined=False`) and drawn pages (`is_outlined=True`).
+
+    On drawn pages every character is rendered as filled vector curves/rects,
+    with optional table border rules (`re f`), sub-point jitter, and an optional
+    plain-text footer. `overrides` maps a character to another character's shape
+    (to test collisions or unknown shapes); `unknown_marker` draws a unique shape
+    not used by any other character.
+    """
+    objects: list[bytes] = []
+
+    def add(body: bytes) -> int:
+        objects.append(body)
+        return len(objects)
+
+    plain = add(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+    )
+    pages_id = len(objects) + 2 * len(pages) + 1
+    kids = []
+    step = 0
+    for page_index, (page, is_outlined) in enumerate(pages):
+        stream = bytearray()
+        stream += b"0 0 0 rg\n"
+        if not is_outlined:
+            for line in page.lines:
+                for w in line.words:
+                    stream += (
+                        b"BT /F1 8 Tf 1 0 0 1 %.2f %.2f Tm " % (w.x0, w.y0)
+                        + pdf_string(w.text)
+                        + b" Tj ET\n"
+                    )
+        else:
+            if borders:
+                # Horizontal and vertical table border rules
+                stream += b"50 692 505 1 re f\n50 708 505 1 re f\n"
+                for vx in (48.0, 64.0, 248.0, 327.0, 406.0, 485.0, 555.0):
+                    for vy in range(250, 690, 16):
+                        stream += b"%.2f %.2f 1.0 15.0 re f\n" % (vx, float(vy))
+            for line_idx, line in enumerate(page.lines):
+                cap_h = 6.0 if line_idx == 0 else (5.5 if line_idx == 1 else 5.0)
+                char_gap = 0.08 * cap_h
+                for w in line.words:
+                    # Place glyphs flush-right for amounts (x0 > 240), flush-left otherwise
+                    widths_ops: list[tuple[bytes, float]] = []
+                    cx = w.x0
+                    for ch in w.text:
+                        step += 1
+                        draw_ch = (overrides or {}).get(ch, ch)
+                        ch_seed = seed + 99991 if unknown_marker and ch == unknown_marker else seed
+                        ops, gw = _synthetic_glyph_ops(
+                            draw_ch, cx, w.y0, cap_h, seed=ch_seed, jitter=jitter, step=step
+                        )
+                        widths_ops.append((ops, gw))
+                        cx += gw + char_gap
+                    total_w = cx - w.x0 - char_gap if widths_ops else 0.0
+                    # If right-aligned amount word, shift so its right edge matches w.x1
+                    if w.x0 > 240.0 and w.x1 - w.x0 > 0 and total_w > 0:
+                        shift = w.x1 - (w.x0 + total_w)
+                        cx = w.x0 + shift
+                        for ch in w.text:
+                            step += 1
+                            draw_ch = (overrides or {}).get(ch, ch)
+                            ch_seed = (
+                                seed + 99991 if unknown_marker and ch == unknown_marker else seed
+                            )
+                            ops, gw = _synthetic_glyph_ops(
+                                draw_ch, cx, w.y0, cap_h, seed=ch_seed, jitter=jitter, step=step
+                            )
+                            stream += ops
+                            cx += gw + char_gap
+                    else:
+                        for ops, _ in widths_ops:
+                            stream += ops
+            footer = footers[page_index] if footers is not None else str(page.number)
+            if footer:
+                stream += b"BT /F1 9 Tf 1 0 0 1 290 6 Tm " + pdf_string(footer) + b" Tj ET\n"
+        raw = bytes(stream)
+        content = add(b"<< /Length %d >>\nstream\n" % len(raw) + raw + b"endstream")
+        kids.append(
+            add(
+                b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 595 842] /Contents %d 0 R"
+                b" /Resources << /Font << /F1 %d 0 R >> >> >>" % (pages_id, content, plain)
+            )
+        )
+    add(
+        b"<< /Type /Pages /Kids ["
+        + b" ".join(b"%d 0 R" % k for k in kids)
+        + b"] /Count %d >>" % len(kids)
+    )
+    catalog = add(b"<< /Type /Catalog /Pages %d 0 R >>" % pages_id)
+    out = b"%PDF-1.7\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        catalog,
+        xref,
+    )
+    path.write_bytes(out)
+    return path
+
+
+@pytest.fixture
+def outlined_pdf() -> Callable[..., Path]:
+    """PDF writer with drawn vector pages and optional written pages."""
+    return write_outlined_pdf
 
 
 @pytest.fixture
