@@ -238,6 +238,11 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
     form tables are decoded into lines of positioned words, and outlined pages
     that hold no form table remain `outlined`.
 
+    When `numbers` selects a subset of pages, the alphabet is learned only from
+    the requested pages: a subset without the document's written reference
+    pages or sibling outlined pages may leave characters unknown (`U+FFFD`)
+    that a full-document read learns, never guessing them.
+
     Args:
         path: The PDF.
         numbers: The pages to read, counted from 1; all when None.

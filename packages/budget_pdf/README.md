@@ -88,7 +88,8 @@ unread.
   draws, not by the length of its footer: at least 100 filled, unstroked
   Bézier curves and more than twice as many such curves as non-whitespace
   text-layer characters (so pages carrying longer text footers or headers such
-  as `Seite 7 186`, `Seite 4 von 89` or `583 / 621` still count).
+  as `Seite 7 186`, `Seite 4 von 89` or `583 / 621` still count), unless its
+  text layer already holds a written table's column-number line.
 - **How outlined form pages are read:** the reader performs no OCR and hardcodes
   no font or municipality. On outlined pages, filled dark curves and
   glyph-sized rectangles (excluding table borders) are grouped into characters,
@@ -101,7 +102,10 @@ unread.
   only places where the count and order of shapes fit the known text. With
   that alphabet, outlined form pages are decoded into the same positioned word
   lines that written pages produce, so the parser and checks run unchanged;
-  the alphabet is discarded when the document ends.
+  the alphabet is discarded when the document ends. When `read_pages` is
+  called with a page subset (`numbers`), the alphabet is learned only from
+  the requested pages — read the whole document to learn from all written
+  reference and outlined pages.
 - **What is reported instead of guessed:** any shape that would receive two
   different characters during learning is dropped from the alphabet and
   reported in the command's output. Any shape not in the alphabet (or
