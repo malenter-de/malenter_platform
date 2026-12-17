@@ -204,3 +204,34 @@ code,
 		animation: none !important;
 	}
 }
+
+/* A link to a place in the page stops below the sticky header, not under it. */
+html {
+	scroll-padding-top: 5.5rem;
+}
+
+/* A phone: less air between sections, a headline that leaves room for the
+   first figures, and no sticky header to scroll past. */
+@media (max-width: 47.99rem) {
+	html {
+		scroll-padding-top: 0.5rem;
+	}
+
+	.section {
+		padding-block: 1.6rem;
+	}
+
+	.display-xl {
+		font-size: 1.6rem;
+	}
+
+	.display-lg {
+		font-size: 1.35rem;
+	}
+
+	/* A grid or flex child may shrink below its content's width, so one
+	   row that scrolls inside itself cannot widen the whole page. */
+	main :where(.wrap, .hero-inner, .section-stack) > * {
+		min-width: 0;
+	}
+}

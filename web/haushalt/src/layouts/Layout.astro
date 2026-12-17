@@ -70,7 +70,7 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 ---
 
 <!doctype html>
-<html lang={localeInfo[locale].htmlLang} data-area="arbosphere">
+<html lang={localeInfo[locale].htmlLang} data-area="arbosphere" data-theme="light">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -325,5 +325,55 @@ const navItems: { key: PageKey | "explore"; href: string; label: string }[] = [
 
 .foot-legal a:hover {
 	color: var(--blue-hover);
+}
+
+/* A phone: the header is two short rows that scroll away with the page.
+   A sticky header of three wrapped rows took a third of the screen, and
+   nine tenths of it at 400 % zoom. */
+@media (max-width: 47.99rem) {
+	.site-nav {
+		position: static;
+	}
+
+	.nav-inner {
+		gap: 0 0.75rem;
+		min-height: 0;
+		padding-block: 0.25rem 0.15rem;
+	}
+
+	.brand {
+		order: 1;
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
+	.nav-tools {
+		order: 2;
+	}
+
+	/* The switch offers the other language; the one being read needs no
+	   button of its own where every pixel of the row counts. */
+	.nav-tools :global(.lang a[aria-current="true"]) {
+		display: none;
+	}
+
+	.nav-links {
+		order: 3;
+		flex: 1 0 100%;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		gap: 0.1rem;
+		margin-inline: -0.5rem;
+		scrollbar-width: none;
+	}
+
+	.nav-links::-webkit-scrollbar {
+		display: none;
+	}
+
+	.nav-links a {
+		flex: none;
+		padding: 0 0.6rem;
+	}
 }
 </style>

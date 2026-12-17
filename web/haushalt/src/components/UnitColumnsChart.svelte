@@ -180,141 +180,145 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 		</span>
 	</figcaption>
 
-	<svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
-		<title id={titleId}>{captionHeading}</title>
-		<desc id={descId}>{altSentence}</desc>
-		<defs>
-			<pattern id={hatchIncomeId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-				<line x1="0" y1="0" x2="0" y2="7" class="hatch-inc" />
-			</pattern>
-			<pattern id={hatchExpensesId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-				<line x1="0" y1="0" x2="0" y2="7" class="hatch-exp" />
-			</pattern>
-		</defs>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must take keyboard focus, or a keyboard cannot scroll it (WCAG 2.1.1) -->
+	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
+		<svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
+			<title id={titleId}>{captionHeading}</title>
+			<desc id={descId}>{altSentence}</desc>
+			<defs>
+				<pattern id={hatchIncomeId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+					<line x1="0" y1="0" x2="0" y2="7" class="hatch-inc" />
+				</pattern>
+				<pattern id={hatchExpensesId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+					<line x1="0" y1="0" x2="0" y2="7" class="hatch-exp" />
+				</pattern>
+			</defs>
 
-		<line
-			x1={Math.max(8, layout.padX - 10)}
-			x2={Math.min(layout.width - 8, layout.width - layout.padX + 10)}
-			y1={layout.zeroY}
-			y2={layout.zeroY}
-			class="chart-axis"
-		/>
+			<line
+				x1={Math.max(8, layout.padX - 10)}
+				x2={Math.min(layout.width - 8, layout.width - layout.padX + 10)}
+				y1={layout.zeroY}
+				y2={layout.zeroY}
+				class="chart-axis"
+			/>
 
-		{#each layout.groups as grp, idx (idx)}
-			<g data-chart-col={grp.col.fiscalYear}>
-				{#if grp.incomeBar}
-					{#if grp.col.role === "actual"}
-						<rect
-							class="bar-inc bar-actual"
-							x={grp.incomeBar.x}
-							y={grp.incomeBar.y}
-							width={grp.incomeBar.width}
-							height={grp.incomeBar.height}
-						/>
-					{:else if grp.col.role === "plan"}
-						<rect
-							class="bar-inc bar-plan"
-							x={grp.incomeBar.x}
-							y={grp.incomeBar.y}
-							width={grp.incomeBar.width}
-							height={grp.incomeBar.height}
-							fill={`url(#${hatchIncomeId})`}
-						/>
-					{:else if grp.col.role === "previous_plan"}
-						<rect
-							class="bar-inc bar-prev"
-							x={grp.incomeBar.x}
-							y={grp.incomeBar.y}
-							width={grp.incomeBar.width}
-							height={grp.incomeBar.height}
-						/>
-					{:else}
-						<rect
-							class="bar-inc bar-planning"
-							x={grp.incomeBar.x}
-							y={grp.incomeBar.y}
-							width={grp.incomeBar.width}
-							height={grp.incomeBar.height}
-						/>
+			{#each layout.groups as grp, idx (idx)}
+				<g data-chart-col={grp.col.fiscalYear}>
+					{#if grp.incomeBar}
+						{#if grp.col.role === "actual"}
+							<rect
+								class="bar-inc bar-actual"
+								x={grp.incomeBar.x}
+								y={grp.incomeBar.y}
+								width={grp.incomeBar.width}
+								height={grp.incomeBar.height}
+							/>
+						{:else if grp.col.role === "plan"}
+							<rect
+								class="bar-inc bar-plan"
+								x={grp.incomeBar.x}
+								y={grp.incomeBar.y}
+								width={grp.incomeBar.width}
+								height={grp.incomeBar.height}
+								fill={`url(#${hatchIncomeId})`}
+							/>
+						{:else if grp.col.role === "previous_plan"}
+							<rect
+								class="bar-inc bar-prev"
+								x={grp.incomeBar.x}
+								y={grp.incomeBar.y}
+								width={grp.incomeBar.width}
+								height={grp.incomeBar.height}
+							/>
+						{:else}
+							<rect
+								class="bar-inc bar-planning"
+								x={grp.incomeBar.x}
+								y={grp.incomeBar.y}
+								width={grp.incomeBar.width}
+								height={grp.incomeBar.height}
+							/>
+						{/if}
+						{#if grp.incomeBar.leader}
+							<line
+								class="bar-leader"
+								x1={grp.incomeBar.labelX}
+								x2={grp.incomeBar.labelX}
+								y1={grp.incomeBar.leader.y1}
+								y2={grp.incomeBar.leader.y2}
+							/>
+						{/if}
+						<text class="bar-val tnum" x={grp.incomeBar.labelX} y={grp.incomeBar.labelY} text-anchor="middle">
+							{grp.incomeBar.shortLabel}
+						</text>
 					{/if}
-					{#if grp.incomeBar.leader}
-						<line
-							class="bar-leader"
-							x1={grp.incomeBar.labelX}
-							x2={grp.incomeBar.labelX}
-							y1={grp.incomeBar.leader.y1}
-							y2={grp.incomeBar.leader.y2}
-						/>
+
+					{#if grp.expensesBar}
+						{#if grp.col.role === "actual"}
+							<rect
+								class="bar-exp bar-actual"
+								x={grp.expensesBar.x}
+								y={grp.expensesBar.y}
+								width={grp.expensesBar.width}
+								height={grp.expensesBar.height}
+							/>
+						{:else if grp.col.role === "plan"}
+							<rect
+								class="bar-exp bar-plan"
+								x={grp.expensesBar.x}
+								y={grp.expensesBar.y}
+								width={grp.expensesBar.width}
+								height={grp.expensesBar.height}
+								fill={`url(#${hatchExpensesId})`}
+							/>
+						{:else if grp.col.role === "previous_plan"}
+							<rect
+								class="bar-exp bar-prev"
+								x={grp.expensesBar.x}
+								y={grp.expensesBar.y}
+								width={grp.expensesBar.width}
+								height={grp.expensesBar.height}
+							/>
+						{:else}
+							<rect
+								class="bar-exp bar-planning"
+								x={grp.expensesBar.x}
+								y={grp.expensesBar.y}
+								width={grp.expensesBar.width}
+								height={grp.expensesBar.height}
+							/>
+						{/if}
+						{#if grp.expensesBar.leader}
+							<line
+								class="bar-leader"
+								x1={grp.expensesBar.labelX}
+								x2={grp.expensesBar.labelX}
+								y1={grp.expensesBar.leader.y1}
+								y2={grp.expensesBar.leader.y2}
+							/>
+						{/if}
+						<text class="bar-val tnum" x={grp.expensesBar.labelX} y={grp.expensesBar.labelY} text-anchor="middle">
+							{grp.expensesBar.shortLabel}
+						</text>
 					{/if}
-					<text class="bar-val tnum" x={grp.incomeBar.labelX} y={grp.incomeBar.labelY} text-anchor="middle">
-						{grp.incomeBar.shortLabel}
+
+					<text
+						class="col-year tnum"
+						class:is-plan={grp.col.role === "plan"}
+						x={grp.centerX}
+						y={layout.height - 46}
+						text-anchor="middle"
+					>
+						{grp.col.fiscalYear}
 					</text>
-				{/if}
-
-				{#if grp.expensesBar}
-					{#if grp.col.role === "actual"}
-						<rect
-							class="bar-exp bar-actual"
-							x={grp.expensesBar.x}
-							y={grp.expensesBar.y}
-							width={grp.expensesBar.width}
-							height={grp.expensesBar.height}
-						/>
-					{:else if grp.col.role === "plan"}
-						<rect
-							class="bar-exp bar-plan"
-							x={grp.expensesBar.x}
-							y={grp.expensesBar.y}
-							width={grp.expensesBar.width}
-							height={grp.expensesBar.height}
-							fill={`url(#${hatchExpensesId})`}
-						/>
-					{:else if grp.col.role === "previous_plan"}
-						<rect
-							class="bar-exp bar-prev"
-							x={grp.expensesBar.x}
-							y={grp.expensesBar.y}
-							width={grp.expensesBar.width}
-							height={grp.expensesBar.height}
-						/>
-					{:else}
-						<rect
-							class="bar-exp bar-planning"
-							x={grp.expensesBar.x}
-							y={grp.expensesBar.y}
-							width={grp.expensesBar.width}
-							height={grp.expensesBar.height}
-						/>
-					{/if}
-					{#if grp.expensesBar.leader}
-						<line
-							class="bar-leader"
-							x1={grp.expensesBar.labelX}
-							x2={grp.expensesBar.labelX}
-							y1={grp.expensesBar.leader.y1}
-							y2={grp.expensesBar.leader.y2}
-						/>
-					{/if}
-					<text class="bar-val tnum" x={grp.expensesBar.labelX} y={grp.expensesBar.labelY} text-anchor="middle">
-						{grp.expensesBar.shortLabel}
+					<text class="col-role" x={grp.centerX} y={layout.height - 26} text-anchor="middle">
+						{grp.col.roleLabel}
 					</text>
-				{/if}
-
-				<text
-					class="col-year tnum"
-					class:is-plan={grp.col.role === "plan"}
-					x={grp.centerX}
-					y={layout.height - 46}
-					text-anchor="middle"
-				>
-					{grp.col.fiscalYear}
-				</text>
-				<text class="col-role" x={grp.centerX} y={layout.height - 26} text-anchor="middle">
-					{grp.col.roleLabel}
-				</text>
-			</g>
-		{/each}
-	</svg>
+				</g>
+			{/each}
+		</svg>
+	</section>
 </figure>
 
 <style>
@@ -387,6 +391,23 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	display: block;
 	width: 100%;
 	height: auto;
+}
+
+/* On a narrow screen the chart keeps a width at which its labels can be
+   read and scrolls inside its own frame, which a keyboard can focus. */
+.chart-scroll {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+@media (max-width: 47.99rem) {
+	.unit-chart {
+		padding: 0.85rem;
+	}
+
+	.unit-chart svg {
+		min-width: 36rem;
+	}
 }
 
 .chart-axis {

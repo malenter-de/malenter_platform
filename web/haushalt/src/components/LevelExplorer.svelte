@@ -517,11 +517,10 @@ const radioName = $derived(`${idPrefix}-picture`);
 }
 
 .rc-amt {
-	font-size: 1.25rem;
+	font-size: clamp(0.95rem, 4.5vw, 1.25rem);
 	font-weight: 650;
 	letter-spacing: -0.02em;
 	color: var(--ink);
-	white-space: nowrap;
 }
 
 .rc-lbl {
@@ -860,5 +859,24 @@ const radioName = $derived(`${idPrefix}-picture`);
 .level-explorer:has(.pics [data-seg="6"]:hover) li[data-seg="6"],
 .level-explorer:has(.pics [data-seg="other"]:hover) li[data-seg="other"] {
 	box-shadow: inset 3px 0 0 var(--ink);
+}
+
+/* A phone: the change table keeps the entry, the plan year and the change;
+   the year before and the bar would push the change off the screen. */
+@media (max-width: 39.99rem) {
+	.chg-table thead th:nth-child(2),
+	.chg-table tbody td:nth-of-type(1),
+	.chg-table .chg-bar {
+		display: none;
+	}
+
+	.chg-table th,
+	.chg-table td {
+		padding: 0.6rem 0.4rem;
+	}
+
+	.chg-table {
+		font-size: 0.92rem;
+	}
 }
 </style>

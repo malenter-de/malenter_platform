@@ -498,4 +498,33 @@ const columnTermNotes = buildTermNotes(collectRoleGlossaryIds(explorerFigures.ma
 	display: grid;
 	gap: 1.5rem;
 }
+
+/* A phone: each figure is one short row, label left and amount right,
+   so the three of them and the picture below share a screen. */
+@media (max-width: 39.99rem) {
+	.fig-strip {
+		gap: 0.5rem;
+	}
+
+	.fig-card {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 0 0.75rem;
+		padding: 0.6rem 0.9rem;
+	}
+
+	.fig-card dt {
+		grid-row: 1 / span 2;
+		align-self: center;
+	}
+
+	.fig-card dd {
+		text-align: right;
+		font-size: 1.2rem;
+	}
+
+	.fig-card .fig-exact {
+		font-size: 0.75rem;
+	}
+}
 </style>

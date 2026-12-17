@@ -15,6 +15,7 @@ export interface ShortUnits {
 interface LocaleFormatters {
 	currencyInPrefix: boolean;
 	exactEuro: Intl.NumberFormat;
+	plainEuro: Intl.NumberFormat;
 	signedExactEuro: Intl.NumberFormat;
 	shortDecimalEuro: Intl.NumberFormat;
 	signedShortDecimalEuro: Intl.NumberFormat;
@@ -44,6 +45,7 @@ function createFormatters(intlLocale: string): LocaleFormatters {
 	return {
 		currencyInPrefix,
 		exactEuro,
+		plainEuro: new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 0, useGrouping: "always" }),
 		signedExactEuro: new Intl.NumberFormat(intlLocale, {
 			style: "currency",
 			currency: "EUR",
@@ -125,6 +127,16 @@ function formatShortImpl(amount: number, locale: Locale, signed: boolean, units:
 		return formatScaled(value / 1_000_000, units.million, fmt.currencyInPrefix, dec);
 	}
 	return formatScaled(value / 1_000, units.thousand, fmt.currencyInPrefix, int);
+}
+
+/**
+ * Whole euros without the currency sign, e.g. "31.156.300" (de) or
+ * "31,156,300" (en), for a table column whose unit the caption names: every
+ * figure then ends on its last digit and the places stand under each other.
+ * A negative amount carries a true minus sign.
+ */
+export function formatEuroPlain(amount: number, locale: Locale): string {
+	return formatters[locale].plainEuro.format(normalizeZero(amount)).replace(/^-/, "\u2212");
 }
 
 /** Exact whole-euro form, e.g. "31.156.300 €" (de) or "€31,156,300" (en). */

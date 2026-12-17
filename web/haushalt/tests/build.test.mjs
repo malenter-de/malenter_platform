@@ -83,9 +83,10 @@ function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = fals
 	}
 
 	const themeBody = scripts[0][2];
-	assert.match(themeBody, /prefers-color-scheme/, `${pageLabel}: theme script must read prefers-color-scheme`);
+	assert.doesNotMatch(themeBody, /prefers-color-scheme/, `${pageLabel}: the portal is light by default, not by device`);
+	assert.match(themeBody, /dataset\.theme/, `${pageLabel}: theme script must set the theme`);
 	assert.match(themeBody, /localStorage/, `${pageLabel}: theme script must manage localStorage`);
-	assert.match(themeBody, /removeItem/, `${pageLabel}: theme script must clear storage when matching device`);
+	assert.match(themeBody, /removeItem/, `${pageLabel}: theme script must clear storage on returning to light`);
 	assert.match(themeBody, /theme-toggle/, `${pageLabel}: theme script must wire .theme-toggle`);
 
 	if (expectSwitchScript) {

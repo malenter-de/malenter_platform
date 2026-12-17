@@ -1,22 +1,20 @@
 ---
 // Inline theme script placed in <head> so the active theme is applied before
-// the first paint. Without a stored choice the portal follows the device's
-// prefers-color-scheme; clicking .theme-toggle switches to the other theme
-// and removes the stored choice whenever the result matches the device again.
+// the first paint. The portal is light unless a reader chose dark (Kyell,
+// 2026-12-17): the page is rendered with the light theme, this script turns
+// it dark where that choice is stored, and clicking .theme-toggle switches
+// and remembers. It does not follow the device's colour scheme.
 ---
 
 <script is:inline>
 (() => {
 	const STORAGE_KEY = "theme";
 	const root = document.documentElement;
-	const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-	const systemTheme = () => (media?.matches ? "dark" : "light");
 	const readStored = () => {
 		try {
-			const value = localStorage.getItem(STORAGE_KEY);
-			return value === "dark" || value === "light" ? value : null;
+			return localStorage.getItem(STORAGE_KEY) === "dark" ? "dark" : "light";
 		} catch {
-			return null;
+			return "light";
 		}
 	};
 	const syncButtons = (theme) => {
@@ -26,23 +24,17 @@
 			if (nextLabel) button.setAttribute("aria-label", nextLabel);
 		}
 	};
-	const apply = () => {
-		const active = readStored() ?? systemTheme();
-		root.dataset.theme = active;
-		syncButtons(active);
-	};
-	apply();
+	root.dataset.theme = readStored();
+	syncButtons(root.dataset.theme);
 	document.addEventListener("DOMContentLoaded", () => syncButtons(root.dataset.theme));
-	media?.addEventListener?.("change", () => {
-		if (!readStored()) apply();
-	});
 	document.addEventListener("click", (event) => {
 		const rawTarget = event.target;
 		const element = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget;
 		if (!element || typeof element.closest !== "function" || !element.closest(".theme-toggle")) return;
 		const next = root.dataset.theme === "dark" ? "light" : "dark";
 		try {
-			if (next === systemTheme()) {
+			// Light is the default and needs no memory; only dark is stored.
+			if (next === "light") {
 				localStorage.removeItem(STORAGE_KEY);
 			} else {
 				localStorage.setItem(STORAGE_KEY, next);

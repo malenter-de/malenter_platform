@@ -69,6 +69,15 @@ export const de = {
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungsermächtigung",
 	} satisfies Record<Role, string>,
+	// Column heads of a table: the same words with soft hyphens, so a narrow
+	// column breaks a long word at its joint and not where the room ends.
+	rolesHead: {
+		actual: "Ist-Ergebnis (tatsächlich)",
+		previous_plan: "Vorjahres\u00ADansatz (geplant)",
+		plan: "Ansatz (geplant)",
+		planning: "Finanz\u00ADplanung",
+		commitment: "Verpflichtungs\u00ADermächtigung",
+	} satisfies Record<Role, string>,
 	rolesShort: {
 		actual: "Ist-Ergebnis",
 		previous_plan: "Vorjahresansatz",
@@ -224,6 +233,7 @@ export const de = {
 		childrenHeading: "Untergeordnete Einheiten",
 		childrenIntro: "Der Haushaltsplan weist unterhalb dieser Einheit die folgenden Teilpläne aus:",
 		tablesHeading: "Tabellen aus dem Haushaltsplan",
+		tableAmountsUnit: "Beträge in Euro",
 		tableCaptionPart: "Teil {part}",
 		tableCaptionDetailed: "Teil {part}, aufgeschlüsselt",
 		tableRowHeader: "Zeile",

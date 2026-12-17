@@ -85,4 +85,36 @@ const { label, items } = Astro.props;
 	content: "✓ ";
 	white-space: pre;
 }
+
+/* A phone: the years stand in one row that scrolls sideways inside itself. */
+@media (max-width: 47.99rem) {
+	.plan-years {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.35rem;
+		margin-block: 0.75rem 0;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.plan-years ul {
+		flex-wrap: nowrap;
+		min-width: 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.plan-years li {
+		flex: none;
+	}
+
+	.plan-years ul {
+		gap: 0.3rem;
+	}
+
+	.plan-years a {
+		padding: 0 0.55rem;
+		font-size: 0.9rem;
+	}
+}
 </style>

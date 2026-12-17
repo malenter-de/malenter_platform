@@ -59,6 +59,13 @@ export const en: Copy = {
 		planning: "Financial planning",
 		commitment: "Commitment authorisation",
 	},
+	rolesHead: {
+		actual: "Actual result",
+		previous_plan: "Previous plan (planned)",
+		plan: "Plan (planned)",
+		planning: "Financial planning",
+		commitment: "Commitment authorisation",
+	},
 	rolesShort: {
 		actual: "Actual",
 		previous_plan: "Prev. plan",
@@ -209,6 +216,7 @@ export const en: Copy = {
 		childrenHeading: "Units below this one",
 		childrenIntro: "The budget plan lists the following sub-units below this unit:",
 		tablesHeading: "Tables from the budget plan",
+		tableAmountsUnit: "amounts in euros",
 		tableCaptionPart: "Part {part}",
 		tableCaptionDetailed: "Part {part}, detailed",
 		tableRowHeader: "Row",

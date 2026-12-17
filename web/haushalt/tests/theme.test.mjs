@@ -213,7 +213,7 @@ test("theme.css does not repeat :root aliases in a dark block and makes no unche
 	);
 });
 
-test("ThemeScript follows device preference, toggles, and clears storage when returning to device preference", async () => {
+test("ThemeScript is light by default whatever the device asks, toggles to dark and remembers only dark", async () => {
 	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
 	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
 	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
@@ -286,44 +286,35 @@ test("ThemeScript follows device preference, toggles, and clears storage when re
 		};
 	}
 
-	// Automatic on light device: follows device, stores nothing, button advertises switching to dark.
-	const lightAuto = createEnv({ systemDark: false });
-	assert.equal(lightAuto.root.dataset.theme, "light");
-	assert.equal(lightAuto.storage.size, 0);
-	assert.equal(lightAuto.button.attributes["aria-label"], "Switch to dark view");
+	// Light by default, on a light device and on a dark one: nothing stored.
+	for (const systemDark of [false, true]) {
+		const fresh = createEnv({ systemDark });
+		assert.equal(fresh.root.dataset.theme, "light");
+		assert.equal(fresh.storage.size, 0);
+		assert.equal(fresh.button.attributes["aria-label"], "Switch to dark view");
+	}
 
-	// Device switches to dark while automatic -> theme follows automatically.
-	lightAuto.setSystemDark(true);
-	assert.equal(lightAuto.root.dataset.theme, "dark");
-	assert.equal(lightAuto.storage.size, 0);
-	assert.equal(lightAuto.button.attributes["aria-label"], "Switch to light view");
+	// The device changing its scheme changes nothing.
+	const steady = createEnv({ systemDark: false });
+	steady.setSystemDark(true);
+	assert.equal(steady.root.dataset.theme, "light");
 
-	// Click toggle while device is dark -> switches to light and stores "light".
-	lightAuto.clickToggle();
-	assert.equal(lightAuto.root.dataset.theme, "light");
-	assert.equal(lightAuto.storage.get("theme"), "light");
-	assert.equal(lightAuto.button.attributes["aria-label"], "Switch to dark view");
+	// A click switches to dark and stores it; the next click returns to light and forgets.
+	steady.clickToggle();
+	assert.equal(steady.root.dataset.theme, "dark");
+	assert.equal(steady.storage.get("theme"), "dark");
+	assert.equal(steady.button.attributes["aria-label"], "Switch to light view");
+	steady.clickToggle();
+	assert.equal(steady.root.dataset.theme, "light");
+	assert.equal(steady.storage.has("theme"), false);
 
-	// Click toggle again -> returns to dark (= device theme) -> removes stored choice (automatic again!).
-	lightAuto.clickToggle();
-	assert.equal(lightAuto.root.dataset.theme, "dark");
-	assert.equal(lightAuto.storage.has("theme"), false);
-	assert.equal(lightAuto.button.attributes["aria-label"], "Switch to light view");
+	// A stored choice of dark is applied on the next page; an old stored "light" means light.
+	assert.equal(createEnv({ stored: "dark" }).root.dataset.theme, "dark");
+	assert.equal(createEnv({ systemDark: true, stored: "light" }).root.dataset.theme, "light");
 
-	// Since it is automatic again, device switching to light updates theme automatically.
-	lightAuto.setSystemDark(false);
-	assert.equal(lightAuto.root.dataset.theme, "light");
-
-	// Explicit stored override on light device stays dark even if OS changes, until toggled back.
-	const storedDark = createEnv({ systemDark: false, stored: "dark" });
-	assert.equal(storedDark.root.dataset.theme, "dark");
-	assert.equal(storedDark.button.attributes["aria-label"], "Switch to light view");
-	storedDark.setSystemDark(true);
-	assert.equal(storedDark.root.dataset.theme, "dark");
-
-	// Blocked storage (e.g. strict privacy mode) does not throw.
+	// Blocked storage (strict privacy mode) does not throw, and the click still switches.
 	const blocked = createEnv({ systemDark: true, storageThrows: true });
-	assert.equal(blocked.root.dataset.theme, "dark");
-	blocked.clickToggle();
 	assert.equal(blocked.root.dataset.theme, "light");
+	blocked.clickToggle();
+	assert.equal(blocked.root.dataset.theme, "dark");
 });

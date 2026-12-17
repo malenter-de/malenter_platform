@@ -193,3 +193,13 @@ test("serializeTableCsv writes header plus one line per table line with blank nu
 	);
 	assert.equal(quotedCsv.trimEnd().split("\n")[1], '1,,40 41,"Steuern, ""Abgaben""",5,100,,200,300');
 });
+
+test("formatEuroPlain gives table figures without a currency sign, grouped, with a true minus", async () => {
+	const { formatEuroPlain } = await import("../src/lib/format.ts");
+	assert.equal(formatEuroPlain(31156300, "de"), "31.156.300");
+	assert.equal(formatEuroPlain(31156300, "en"), "31,156,300");
+	assert.equal(formatEuroPlain(1040, "de"), "1.040");
+	assert.equal(formatEuroPlain(-1878359, "de"), "−1.878.359");
+	assert.equal(formatEuroPlain(-0, "de"), "0");
+	assert.equal(formatEuroPlain(0, "en"), "0");
+});

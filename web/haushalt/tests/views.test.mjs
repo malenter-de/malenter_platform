@@ -15,7 +15,7 @@ import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import { glossaryAnchor, glossaryTermIds, lensRoute, routes, tableCsvFileName, unitRoute } from "../src/i18n/routes.ts";
 import { getBranchNodes, getPlannedExpenses, indexLensTree } from "../src/lib/budget.ts";
-import { formatEuroExact } from "../src/lib/format.ts";
+import { formatEuroPlain } from "../src/lib/format.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -299,7 +299,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			for (const s of scripts) {
 				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
 			}
-			assert.match(scripts[0][2], /prefers-color-scheme/, `${label}: first script is ThemeScript`);
+			assert.match(scripts[0][2], /theme-toggle/, `${label}: first script is ThemeScript`);
 			if (hasExplorer) {
 				assert.match(scripts[1][2], /haushalt-picture/, `${label}: second script is PictureSwitchScript`);
 			}
@@ -602,8 +602,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						}
 						for (const amt of line.amounts) {
 							if (amt !== null) {
-								const formatted = formatEuroExact(amt, locale);
-								assert.ok(html.includes(formatted), `${label}: missing exact amount "${formatted}"`);
+								// Table cells hold the figure without the currency sign; the caption names the unit.
+								const formatted = formatEuroPlain(amt, locale);
+								assert.match(
+									html,
+									new RegExp(`<td[^>]*class="cell-amount[^"]*"[^>]*>\\s*${escapeRegExp(formatted)}\\s*</td>`),
+									`${label}: missing table amount "${formatted}"`,
+								);
 							}
 						}
 					}

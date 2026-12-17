@@ -1,7 +1,9 @@
 ---
 // Compact inline glossary reference block rendered beside the section where
 // municipal budget terms first appear (requirement 10). Takes pre-resolved
-// term entries as props and imports no catalogue.
+// term entries as props and imports no catalogue. With a heading it is a
+// closed disclosure: open, six definitions stood between the headline and
+// the figures and filled a whole phone screen.
 import type { TermNoteItem } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -12,9 +14,26 @@ interface Props {
 const { items, heading } = Astro.props;
 ---
 
-{items.length > 0 && (
-	<aside class="term-notes" aria-label={heading}>
-		{heading && <p class="term-notes-heading">{heading}</p>}
+{items.length > 0 && heading && (
+	<details class="term-notes">
+		<summary class="term-notes-heading">
+			{heading}
+			<span class="term-notes-count">({items.length})</span>
+		</summary>
+		<dl class="term-notes-list">
+			{items.map((item) => (
+				<div class="term-note-item">
+					<dt>
+						<a href={item.href}>{item.term}</a>
+					</dt>
+					<dd>{item.definition}</dd>
+				</div>
+			))}
+		</dl>
+	</details>
+)}
+{items.length > 0 && !heading && (
+	<aside class="term-notes">
 		<dl class="term-notes-list">
 			{items.map((item) => (
 				<div class="term-note-item">
@@ -30,22 +49,43 @@ const { items, heading } = Astro.props;
 
 <style>
 .term-notes {
-	display: grid;
-	gap: 0.45rem;
-	padding: 0.85rem 1.05rem;
+	padding: 0.2rem 1.05rem;
 	border-radius: var(--radius);
 	border: 1px solid var(--arbo-hairline);
 	background: var(--surface-2);
 	max-width: 68ch;
 }
 
+aside.term-notes {
+	padding-block: 0.85rem;
+}
+
 .term-notes-heading {
-	margin: 0;
-	font-size: 0.76rem;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: var(--arbo-target);
+	font-size: 0.9rem;
 	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.term-notes-heading::marker {
 	color: var(--muted);
+}
+
+.term-notes-heading:hover {
+	color: var(--blue-hover);
+}
+
+.term-notes-count {
+	font-weight: 450;
+	color: var(--muted);
+}
+
+details.term-notes[open] {
+	padding-bottom: 0.85rem;
 }
 
 .term-notes-list {

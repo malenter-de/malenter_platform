@@ -87,11 +87,13 @@ first screen is simple, and nothing is hidden behind it.
     inside charts; text at 7:1 contrast, marks at 3:1, touch targets of
     44 px, a layout that works at 360 px. Nothing may look like an
     official page of the municipality.
-12. **Light and dark from the first version** (Kyell, 2026-12-17), as
-    in Silvasonic: the portal follows the device, and a button in the
-    header switches to the other; a choice that equals the device's
-    becomes "automatic" again. Every chart takes its colours from the
-    tokens, so it follows.
+12. **Light and dark from the first version, light by default**
+    (Kyell, 2026-12-17): the portal is light for every reader, whatever
+    the device asks for, and a button in the header switches to dark and
+    remembers it. Every chart takes its colours from the tokens, so it
+    follows. The first version followed the device; shown on a phone
+    set to dark, the portal looked like a different site from the one
+    on the desk.
 13. **German and English from the first version** (Kyell, 2026-12-17),
     built like the landing page: German at the plain addresses, English
     under `/en/`, every text of the interface from a catalogue per

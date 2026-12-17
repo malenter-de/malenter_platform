@@ -67,7 +67,9 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 </script>
 
 <div class="table-block" {id} data-budget-table>
-	<div class="table-wrap">
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must take keyboard focus, or a keyboard cannot scroll it (WCAG 2.1.1) -->
+	<section class="table-wrap" tabindex="0" aria-label={captionTitle}>
 		<table class="budget-table tnum">
 			<caption>
 				<span class="cap-head">
@@ -115,13 +117,15 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 							<span lang={row.labelLang}>{row.label}</span>
 						</th>
 						{#each row.amounts as amount, colIdx (colIdx)}
-							<td class="cell-amount" class:is-plan={columns[colIdx]?.isPlan}>{amount ?? ""}</td>
+							<td class="cell-amount" class:is-plan={columns[colIdx]?.isPlan} class:is-zero={amount === "0"}>
+								{amount ?? ""}
+							</td>
 						{/each}
 					</tr>
 				{/each}
 			</tbody>
 		</table>
-	</div>
+	</section>
 
 	<div class="table-foot">
 		<div class={`verdict verdict-${checkKind}`} role="note">
@@ -160,17 +164,20 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 	background: var(--surface);
 }
 
+/* Separate borders: with collapsed ones a sticky cell loses its lines
+   while the table scrolls under it. */
 .budget-table {
-	border-collapse: collapse;
+	border-collapse: separate;
+	border-spacing: 0;
 	width: 100%;
-	font-size: 0.9rem;
+	font-size: 0.875rem;
+	line-height: 1.4;
 }
 
 .budget-table caption {
 	text-align: left;
 	padding: 0.85rem 0.95rem 0.7rem;
 	color: var(--ink);
-	border-bottom: 1px solid var(--arbo-hairline);
 }
 
 .cap-head {
@@ -207,17 +214,22 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 
 .budget-table th,
 .budget-table td {
-	padding: 0.5rem 0.65rem;
+	padding: 0.42rem 0.55rem;
 	border-top: 1px solid var(--arbo-hairline);
 	vertical-align: baseline;
+	background: var(--surface);
 }
 
 .budget-table thead th {
-	border-top: 0;
 	vertical-align: bottom;
+	padding-block: 0.6rem;
 	font-weight: 620;
 	color: var(--ink);
-	background: var(--surface);
+	border-bottom: 1px solid var(--arbo-border-strong);
+}
+
+.budget-table tbody tr:first-child > * {
+	border-top: 0;
 }
 
 .col-row,
@@ -226,26 +238,50 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 	text-align: left;
 }
 
+/* Figures: right-aligned, every digit the same width, no unit in the cell
+   (the caption names it), so units stand under units and thousands under
+   thousands down the whole column. */
 .col-amount,
 .cell-amount {
 	text-align: right;
 	white-space: nowrap;
+	font-variant-numeric: tabular-nums lining-nums;
+	font-feature-settings:
+		"tnum" 1,
+		"lnum" 1;
+}
+
+.cell-amount {
+	min-width: 5.6rem;
+	color: var(--ink);
+}
+
+/* A nought is a figure of the plan and stays, but steps back so the
+   amounts that are not nought can be found. */
+.cell-amount.is-zero {
+	color: var(--muted);
+	font-weight: 450;
 }
 
 .th-year {
 	display: block;
 	font-weight: 650;
+	font-size: 0.95rem;
 }
 
+/* A long role ("Verpflichtungsermächtigung") is hyphenated, never cut in
+   the middle of a syllable. */
 .th-role {
 	display: block;
-	font-size: 0.78rem;
+	font-size: 0.76rem;
 	font-weight: 450;
+	line-height: 1.3;
 	color: var(--muted);
 	white-space: normal;
+	hyphens: auto;
 }
 
-.is-plan {
+.budget-table .is-plan {
 	background: var(--surface-2);
 }
 
@@ -253,22 +289,37 @@ thead th.is-plan .th-role {
 	color: var(--ink);
 }
 
+tbody td.is-plan {
+	font-weight: 600;
+}
+
 .cell-row,
 .cell-groups {
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	color: var(--muted);
 	white-space: nowrap;
+}
+
+/* The label stays in place while the figures scroll under it, so a figure
+   far to the right can still be read against its row. */
+.col-label,
+.cell-label {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	border-inline-end: 1px solid var(--arbo-hairline);
 }
 
 .cell-label {
 	text-align: left;
 	font-weight: 450;
 	color: var(--ink);
-	min-width: 12rem;
+	min-width: 15rem;
+	max-width: 24rem;
 }
 
 tr.is-item .cell-label {
-	padding-inline-start: 1.75rem;
+	padding-inline-start: 1.6rem;
 	color: var(--muted);
 }
 
@@ -279,8 +330,18 @@ tr.is-item .cell-row {
 tr.is-total th,
 tr.is-total td {
 	font-weight: 680;
-	border-top: 2px solid var(--arbo-border-strong);
+	border-top: 1px solid var(--arbo-border-strong);
+	border-bottom: 1px solid var(--arbo-border-strong);
 	color: var(--ink);
+}
+
+tr.is-total + tr > * {
+	border-top: 0;
+}
+
+/* The row under the pointer is marked across its whole width. */
+tbody tr:hover > * {
+	background: var(--area-soft);
 }
 
 .table-foot {
@@ -347,5 +408,40 @@ tr.is-total td {
 .csv-meta {
 	font-size: 0.82rem;
 	color: var(--muted);
+}
+
+/* A phone: the row number and the account groups step aside and the label
+   narrows, so two or three columns of figures fit beside it. */
+@media (max-width: 39.99rem) {
+	.col-row,
+	.cell-row,
+	.col-groups,
+	.cell-groups {
+		display: none;
+	}
+
+	.budget-table {
+		font-size: 0.82rem;
+	}
+
+	.budget-table th,
+	.budget-table td {
+		padding: 0.4rem 0.45rem;
+	}
+
+	.cell-label {
+		min-width: 9.5rem;
+		max-width: 10.5rem;
+		hyphens: auto;
+		overflow-wrap: break-word;
+	}
+
+	.cell-amount {
+		min-width: 5.4rem;
+	}
+
+	tr.is-item .cell-label {
+		padding-inline-start: 0.9rem;
+	}
 }
 </style>

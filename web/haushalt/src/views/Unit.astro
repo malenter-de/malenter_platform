@@ -21,6 +21,7 @@ import { getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index
 import { getPlannedExpenses, getPlanFigure, indexLensTree, serializeTableCsv } from "../lib/budget.ts";
 import {
 	formatEuroExact,
+	formatEuroPlain,
 	formatEuroShort,
 	formatShare,
 	formatSignedChange,
@@ -114,7 +115,8 @@ const preparedTables = detail.tables.map((table) => {
 	const pagesText = formatPages(table.pages, locale);
 	const statementName = t.statements[table.statement];
 	const captionTitle = `${statementName} (${partText})`;
-	const captionMeta = `${pagesText} · ${partText}`;
+	// The caption names the unit once, so the cells hold figures only.
+	const captionMeta = `${pagesText} · ${t.unitView.tableAmountsUnit}`;
 	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
 
 	return {
@@ -124,7 +126,7 @@ const preparedTables = detail.tables.map((table) => {
 		captionMeta,
 		glossaryHref: glossaryAnchor(locale, glossaryId),
 		columns: table.columns.map((col) => ({
-			roleLabel: t.roles[col.role],
+			roleLabel: t.rolesHead[col.role],
 			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
 			isPlan: col.role === "plan",
 		})),
@@ -135,7 +137,7 @@ const preparedTables = detail.tables.map((table) => {
 			groups: line.groups,
 			label: line.label,
 			labelLang: dataLang,
-			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroExact(amt, locale))),
+			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 		})),
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
@@ -395,9 +397,12 @@ const description = fill(t.meta.unitDescription, {
 
 	<section class="section rule-top" aria-labelledby="unit-tables-heading">
 		<div class="wrap unit-layout">
-			<div class="tables-col">
+			<div class="tables-intro">
 				<h2 id="unit-tables-heading" class="display-md">{t.unitView.tablesHeading}</h2>
 				<TermNotes heading={t.ui.columnTermsHeading} items={unitColumnTermNotes} />
+			</div>
+
+			<div class="tables-col">
 				{preparedTables.map((tbl) => (
 					<BudgetTable
 						id={tbl.id}
@@ -569,15 +574,52 @@ const description = fill(t.meta.unitDescription, {
 		grid-template-columns: minmax(0, 1fr) 19rem;
 	}
 
-	.source-col {
-		position: sticky;
-		top: 5.5rem;
+	/* The tables take the whole width: nine columns of figures beside a
+	   side column had to be scrolled sideways on every desktop. */
+	.tables-col {
+		grid-column: 1 / -1;
+		grid-row: 2;
 	}
+}
+
+.tables-intro {
+	display: grid;
+	gap: 1.25rem;
+	min-width: 0;
 }
 
 .tables-col {
 	display: grid;
 	gap: 2.5rem;
 	min-width: 0;
+}
+
+/* A phone: each figure is one short row, label left and amount right,
+   so the three of them and the picture below share a screen. */
+@media (max-width: 39.99rem) {
+	.fig-strip {
+		gap: 0.5rem;
+	}
+
+	.fig-card {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 0 0.75rem;
+		padding: 0.6rem 0.9rem;
+	}
+
+	.fig-card dt {
+		grid-row: 1 / span 2;
+		align-self: center;
+	}
+
+	.fig-card dd {
+		text-align: right;
+		font-size: 1.2rem;
+	}
+
+	.fig-card .fig-exact {
+		font-size: 0.75rem;
+	}
 }
 </style>
