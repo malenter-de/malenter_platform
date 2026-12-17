@@ -312,7 +312,9 @@ def test_cli_exit_codes_and_error_handling(
         raise config.ConfigError(msg)
 
     monkeypatch.setattr(config, "database_url", fail_db_url)
-    rc = main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)])
+    rc = main(
+        ["--instance", str(musterstadt_dir), "--out", str(tmp_path), "--released-by", "tester"]
+    )
     assert rc == 1
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -344,7 +346,19 @@ def test_cli_exit_codes_and_error_handling(
         )
 
     monkeypatch.setattr(release_mod, "release", fake_release)
-    assert main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)]) == 1
+    assert (
+        main(
+            [
+                "--instance",
+                str(musterstadt_dir),
+                "--out",
+                str(tmp_path),
+                "--released-by",
+                "tester",
+            ]
+        )
+        == 1
+    )
     assert "no release written" in capsys.readouterr().out
 
     def fake_release_ok(*_args: Any, **_kwargs: Any) -> ReleaseResult:
@@ -374,7 +388,21 @@ def test_cli_exit_codes_and_error_handling(
         )
 
     monkeypatch.setattr(release_mod, "release", fake_release_ok)
-    assert main(["--instance", str(musterstadt_dir), "--out", str(tmp_path), "--note", "ok"]) == 0
+    assert (
+        main(
+            [
+                "--instance",
+                str(musterstadt_dir),
+                "--out",
+                str(tmp_path),
+                "--released-by",
+                "tester",
+                "--note",
+                "ok",
+            ]
+        )
+        == 0
+    )
     out_ok = capsys.readouterr().out
     assert "release 2026-12-17.1 (id 1)" in out_ok
     assert "totals 2026: income 100 EUR, expenses 80 EUR, result 20 EUR" in out_ok
@@ -556,7 +584,12 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
     # Missing core.dataset row raises a clear ReleaseError naming python -m haushalt.register.
     missing_conn: Any = _FakeConn(has_dataset=False)
     with pytest.raises(ReleaseError) as missing_exc:
-        release_mod.release(missing_conn, instance, released_at=released)
+        release_mod.release(
+            missing_conn,
+            instance,
+            released_by="tester",
+            released_at=released,
+        )
     assert "core.dataset" in str(missing_exc.value)
     assert "python -m haushalt.register --instance" in str(missing_exc.value)
 
@@ -1476,3 +1509,40 @@ def test_only_the_plan_years_column_keeps_a_plan_out() -> None:
 
     assert blocks_release((earlier,), 2026) == ()
     assert blocks_release((earlier, own_year), 2026) == (own_year,)
+
+
+def test_release_requires_explicit_released_by_and_never_reads_os_user(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``python -m haushalt.release`` refuses to run without ``--released-by`` and never uses OS user."""
+    from haushalt.instance import load_instance
+
+    assert not hasattr(release_mod, "getpass")
+    assert not hasattr(release_mod, "_default_released_by")
+
+    with pytest.raises(SystemExit) as missing_exc:
+        main(["--instance", str(musterstadt_dir), "--out", str(tmp_path)])
+    assert missing_exc.value.code == 2
+    assert "--released-by" in capsys.readouterr().err
+
+    rc_blank = main(
+        [
+            "--instance",
+            str(musterstadt_dir),
+            "--out",
+            str(tmp_path),
+            "--released-by",
+            "   ",
+        ]
+    )
+    assert rc_blank == 1
+    err_blank = capsys.readouterr().err
+    assert err_blank.startswith("error:")
+    assert "released_by" in err_blank
+
+    instance = load_instance(musterstadt_dir)
+    dummy_conn: Any = object()
+    with pytest.raises(ReleaseError, match="released_by"):
+        release_mod.release(dummy_conn, instance, released_by="  ")
