@@ -26,6 +26,14 @@ import psycopg
 
 from haushalt.kinds import attach_kinds, resolve_statement_leaves
 from haushalt.years import fiscal_years
+from malenter.freeze import (
+    ProblemError,
+    ReleaseRow,
+    area_dict,
+    format_iso_utc,
+    load_published_release_row,
+    release_dict,
+)
 
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
@@ -70,63 +78,6 @@ UNASSIGNED_LABEL = "Nicht zugeordnet"
 
 _CODE_PART_PATTERN = re.compile(r"^[a-z0-9]+$")
 _STATEMENT_ORDER = {"result": 0, "financial": 1}
-
-
-class ProblemError(LookupError):
-    """Error matching the contract's RFC 9457 ``Problem`` schema.
-
-    Attributes:
-        code: Stable problem identifier (for example ``"unknown_plan_year"``).
-        title: Short human-readable summary.
-        detail: Explanation of what was wrong and what exists instead.
-        allowed: Tuple of allowed values in string form.
-        status: HTTP status code (``404`` for unknown path parameters).
-        type: Problem type URI reference (default ``"about:blank"``).
-    """
-
-    def __init__(
-        self,
-        *,
-        code: str,
-        title: str,
-        detail: str,
-        allowed: Sequence[str] = (),
-        status: int = 404,
-        problem_type: str = "about:blank",
-    ) -> None:
-        self.code = code
-        self.title = title
-        self.detail = detail
-        self.allowed = tuple(allowed)
-        self.status = status
-        self.type = problem_type
-        allowed_text = ", ".join(self.allowed) if self.allowed else "(none)"
-        super().__init__(f"{code}: {detail} (allowed: {allowed_text})")
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialise this error as an RFC 9457 ``Problem`` object."""
-        return {
-            "type": self.type,
-            "title": self.title,
-            "status": self.status,
-            "code": self.code,
-            "detail": self.detail,
-            "allowed": list(self.allowed),
-        }
-
-
-@dataclass(frozen=True)
-class ReleaseRow:
-    """One row of ``published.release``."""
-
-    release_id: int
-    dataset_id: str
-    label: str
-    released_at: datetime | str
-    licence: str
-    ars: str
-    area_name: str
-    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -353,60 +304,7 @@ def _load_release_scoped(
     plan_year: int | None = None,
 ) -> PublishedRelease:
     with connection.cursor() as cur:
-        if release == "latest":
-            rel_row = cur.execute(
-                """
-                SELECT release_id, dataset_id, label, released_at, licence, ars, area_name, note
-                FROM published.release
-                WHERE dataset_id = %s
-                ORDER BY released_at DESC, release_id DESC
-                LIMIT 1
-                """,
-                (dataset_id,),
-            ).fetchone()
-        else:
-            rel_row = cur.execute(
-                """
-                SELECT release_id, dataset_id, label, released_at, licence, ars, area_name, note
-                FROM published.release
-                WHERE dataset_id = %s AND label = %s
-                """,
-                (dataset_id, release),
-            ).fetchone()
-
-        if rel_row is None:
-            available_rows = cur.execute(
-                """
-                SELECT label
-                FROM published.release
-                WHERE dataset_id = %s
-                ORDER BY released_at DESC, release_id DESC
-                """,
-                (dataset_id,),
-            ).fetchall()
-            allowed = tuple(str(row[0]) for row in available_rows)
-            detail = (
-                f"No release is available for dataset {dataset_id!r}."
-                if release == "latest"
-                else f"No release {release!r} exists for dataset {dataset_id!r}."
-            )
-            raise ProblemError(
-                code="unknown_release",
-                title="Unknown release",
-                detail=detail,
-                allowed=allowed,
-            )
-
-        release_obj = ReleaseRow(
-            release_id=int(rel_row[0]),
-            dataset_id=str(rel_row[1]),
-            label=str(rel_row[2]),
-            released_at=rel_row[3],
-            licence=str(rel_row[4]),
-            ars=str(rel_row[5]).strip(),
-            area_name=str(rel_row[6]),
-            note=None if rel_row[7] is None else str(rel_row[7]),
-        )
+        release_obj = load_published_release_row(cur, dataset_id, release)
 
         doc_rows = cur.execute(
             """
@@ -600,25 +498,15 @@ def _resolve_release(
 
 
 def _format_datetime(value: datetime | str) -> str:
-    parsed = datetime.fromisoformat(value) if isinstance(value, str) else value
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return format_iso_utc(value)
 
 
 def _release_dict(rel: ReleaseRow) -> dict[str, Any]:
-    return {
-        "label": rel.label,
-        "released_at": _format_datetime(rel.released_at),
-        "licence": rel.licence,
-    }
+    return release_dict(rel)
 
 
 def _area_dict(rel: ReleaseRow) -> dict[str, Any]:
-    return {
-        "ars": rel.ars,
-        "name": rel.area_name,
-    }
+    return area_dict(rel.ars, rel.area_name)
 
 
 def _document_dict(doc: DocumentRow) -> dict[str, Any]:

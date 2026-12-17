@@ -565,21 +565,15 @@ version = "0.1.0"
 source = { editable = "packages/haushalt" }
 dependencies = [
     { name = "budget-pdf" },
-    { name = "jsonschema" },
     { name = "malenter-platform" },
-    { name = "polars" },
     { name = "psycopg", extra = ["binary"] },
-    { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "budget-pdf", editable = "packages/budget_pdf" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "malenter-platform", editable = "packages/malenter" },
-    { name = "polars", specifier = ">=2.2.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
-    { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 
 [[package]]
@@ -1012,6 +1006,8 @@ dependencies = [
     { name = "alembic" },
     { name = "beautifulsoup4" },
     { name = "httpx" },
+    { name = "jsonschema" },
+    { name = "polars" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyyaml" },
     { name = "sqlalchemy" },
@@ -1022,6 +1018,8 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "beautifulsoup4", specifier = ">=4.13" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "polars", specifier = ">=2.2.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "sqlalchemy", specifier = ">=2.0.40" },
