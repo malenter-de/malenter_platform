@@ -728,7 +728,9 @@ def load_reading(
             cur,
             source_id=source_id,
             kind=state_doc.kind,
-            title=state_doc.title,
+            # A publisher's link may carry no text; the file's own name is then
+            # the only title there is ("Haushaltsplan_2026.pdf").
+            title=state_doc.title.strip() or Path(filename).stem.replace("_", " "),
             official_url=state_doc.url,
             filename=filename,
             sha256=sha256,
