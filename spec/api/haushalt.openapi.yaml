@@ -520,6 +520,35 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/YearSource"}
             - {type: "null"}
+        residents:
+          description: >-
+            The residents every figure of the year is divided by for a
+            figure per resident: the official population on 31 December
+            of the year before, which exists for every municipality. Null
+            where the release holds no figure for that day. In answers
+            from the release that first carries residents on.
+          oneOf:
+            - {$ref: "#/components/schemas/Residents"}
+            - {type: "null"}
+    Residents:
+      type: object
+      additionalProperties: false
+      required: [count, reference_date, basis, source]
+      properties:
+        count: {type: integer}
+        reference_date: {type: string, format: date}
+        basis:
+          type: [string, "null"]
+          description: The census the figure is continued from; figures on different censuses are not one series.
+        source:
+          type: object
+          additionalProperties: false
+          required: [title, publisher, licence, official_url]
+          properties:
+            title: {type: string}
+            publisher: {type: string}
+            licence: {type: string, description: SPDX id.}
+            official_url: {type: string, format: uri}
     YearSource:
       type: object
       description: >-

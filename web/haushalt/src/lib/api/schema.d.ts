@@ -297,6 +297,23 @@ export interface components {
 			status: "actual" | "plan" | "planning";
 			best: components["schemas"]["YearSource"];
 			planned: components["schemas"]["YearSource"] | null;
+			/** @description The residents every figure of the year is divided by for a figure per resident: the official population on 31 December of the year before, which exists for every municipality. Null where the release holds no figure for that day. In answers from the release that first carries residents on. */
+			residents?: components["schemas"]["Residents"] | null;
+		};
+		Residents: {
+			count: number;
+			/** Format: date */
+			reference_date: string;
+			/** @description The census the figure is continued from; figures on different censuses are not one series. */
+			basis: string | null;
+			source: {
+				title: string;
+				publisher: string;
+				/** @description SPDX id. */
+				licence: string;
+				/** Format: uri */
+				official_url: string;
+			};
 		};
 		/** @description Where a fiscal year's figures are read: a released plan and the column of it, with that column's totals of the whole budget. */
 		YearSource: {
