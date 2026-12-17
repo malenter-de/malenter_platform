@@ -1,0 +1,726 @@
+openapi: 3.1.0
+info:
+  title: Open budget, read API
+  version: 0.1.0
+  summary: The released budget data of a municipality, for portals, programs and agents.
+  description: |
+    Every answer comes from a released version of the dataset `haushalt`
+    and names that release. Released data never changes, so an answer
+    can be cached for good under its release.
+
+    Amounts are whole euros as the official budget document prints them.
+    Every amount can be traced: a unit's tables name their pages, and the
+    document carries the publisher's own address and the SHA-256 of the
+    file that was read. The platform does not hand out the documents
+    themselves.
+
+    Operations marked `x-frozen: true` take no query parameters. A
+    release writes every answer of theirs as a file, under the path of
+    its address with `.json` appended, and a client may read those files
+    instead of asking a running server: the bytes are the same.
+
+    Licence of the data: see `licence` in every answer (SPDX id).
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+    description: Wherever this document is served from.
+tags:
+  - name: budget
+    description: Plans, their units and their amounts.
+  - name: records
+    description: The same amounts as flat records, filtered and paged. A running server only.
+
+paths:
+  /v1/budget:
+    get:
+      operationId: listBudgets
+      tags: [budget]
+      summary: The municipalities with a released budget.
+      description: The entry point. Lists every municipality the release holds, with the plan years it has.
+      x-frozen: true
+      responses:
+        "200":
+          description: The municipalities, ordered by name.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BudgetList"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}:
+    get:
+      operationId: getBudget
+      tags: [budget]
+      summary: One municipality's budget, plan by plan.
+      description: >-
+        Every released plan of the municipality, newest first, each with its
+        document, its columns and the totals of its top-level units.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The municipality and its plans.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Budget"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/documents:
+    get:
+      operationId: listDocuments
+      tags: [budget]
+      summary: The official documents the amounts were read from.
+      description: >-
+        One entry per document, with the publisher's own address. A reader
+        who wants the original follows `official_url`; it leaves this
+        platform.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The documents, newest plan first.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DocumentList"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/plans/{plan_year}:
+    get:
+      operationId: getPlan
+      tags: [budget]
+      summary: One plan, its columns, totals and lenses.
+      description: >-
+        The plan of one budget year: the document, what each column of its
+        tables holds, the totals of the whole budget per column, and the
+        lenses the plan can be read through.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/plan_year"}
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Plan"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/plans/{plan_year}/lenses/{lens}:
+    get:
+      operationId: getLens
+      tags: [budget]
+      summary: The whole plan as a tree, sorted by one lens.
+      description: >-
+        Every node of the plan under one way of sorting it, as a flat list
+        with parents before their children. `task` sorts by the state's
+        product framework (product area, product group, the municipality's
+        units); `department` by the municipality's own budgets as the plan
+        prints them. Each node carries its figures of the result plan for
+        every column, so a list one level deep, a share of the whole and a
+        change against the year before need no further request. A node of
+        kind `unit` has tables: ask `getUnit` with its `unit`.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/plan_year"}
+        - {$ref: "#/components/parameters/lens"}
+      responses:
+        "200":
+          description: The tree.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LensTree"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/plans/{plan_year}/units/{slug}:
+    get:
+      operationId: getUnit
+      tags: [budget]
+      summary: One budget unit with its tables, line by line.
+      description: >-
+        A product, a budget group or a department as the plan prints it:
+        its place under each lens, the units below it, and its partial
+        result plan and financial plan with every line, every column and
+        the page each line stands on.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/plan_year"}
+        - {$ref: "#/components/parameters/slug"}
+      responses:
+        "200":
+          description: The unit.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UnitDetail"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/units:
+    get:
+      operationId: searchUnits
+      tags: [records]
+      summary: Find budget units by a word of their name, key or code.
+      description: >-
+        For a question such as "what does the municipality spend on its
+        fire brigade": finds the units, then `getUnit` answers with the
+        numbers. A running server only.
+      x-frozen: false
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - name: q
+          in: query
+          required: true
+          description: A word or part of one; matched without regard to case against name, key and code.
+          schema: {type: string, minLength: 2, maxLength: 80}
+          example: Feuerwehr
+        - name: plan_year
+          in: query
+          description: Only units of this plan; every plan when left out.
+          schema: {type: integer}
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/cursor"}
+      responses:
+        "200":
+          description: The units found, newest plan first.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UnitPage"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/amounts:
+    get:
+      operationId: listAmounts
+      tags: [records]
+      summary: The released amounts as flat records.
+      description: >-
+        One record per printed amount, with everything needed to read it
+        alone; the columns of the dataset's `amounts` file. Filter by any
+        of the parameters. For all of a plan, download the release's file
+        instead. A running server only.
+      x-frozen: false
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - name: plan_year
+          in: query
+          description: The budget year of the plan the amounts are printed in.
+          schema: {type: integer}
+        - name: unit
+          in: query
+          description: A unit's slug.
+          schema: {type: string}
+        - name: statement
+          in: query
+          schema: {$ref: "#/components/schemas/Statement"}
+        - name: row
+          in: query
+          description: A row number of the model form.
+          schema: {type: integer, minimum: 1}
+        - name: fiscal_year
+          in: query
+          description: The year an amount is for.
+          schema: {type: integer}
+        - name: kind
+          in: query
+          schema: {$ref: "#/components/schemas/Kind"}
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/cursor"}
+      responses:
+        "200":
+          description: The records, in the order of the plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AmountPage"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+components:
+  parameters:
+    ars:
+      name: ars
+      in: path
+      required: true
+      description: The municipality's official 12-digit regional key (Regionalschlüssel).
+      schema: {type: string, pattern: "^[0-9]{12}$"}
+      example: "999990000000"
+    plan_year:
+      name: plan_year
+      in: path
+      required: true
+      description: The budget year a plan is for.
+      schema: {type: integer}
+      example: 2026
+    lens:
+      name: lens
+      in: path
+      required: true
+      description: The way of sorting the plan. A plan names the lenses it has in `getPlan`.
+      schema: {$ref: "#/components/schemas/LensId"}
+    slug:
+      name: slug
+      in: path
+      required: true
+      description: A unit's name in addresses, unique within its plan.
+      schema: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+      example: produktbudget-120101
+    limit:
+      name: limit
+      in: query
+      description: The most records in one answer.
+      schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+    cursor:
+      name: cursor
+      in: query
+      description: "`next_cursor` of the answer before, for the records after it."
+      schema: {type: string}
+
+  responses:
+    Problem:
+      description: An error, as RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    NotFound:
+      description: Nothing is released under this address. `allowed` lists what exists in its place.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example:
+            type: "about:blank"
+            title: Unknown plan year
+            status: 404
+            code: unknown_plan_year
+            detail: No plan of 2019 is released for this municipality.
+            allowed: ["2026"]
+    BadRequest:
+      description: A parameter has a value the operation does not take. `allowed` lists the values it takes.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+
+  schemas:
+    Statement:
+      type: string
+      enum: [result, financial]
+      description: >-
+        `result` is the result plan (Ergebnisplan): what the running of the
+        municipality costs and brings in during a year. `financial` is the
+        financial plan (Finanzplan): the payments in and out, investments
+        included.
+    Kind:
+      type: string
+      enum: [result, plan, commitment]
+      description: >-
+        What a column holds: `result` an actual result, `plan` a planned
+        amount, `commitment` an authorisation to commit payments of later
+        years.
+    Role:
+      type: string
+      enum: [actual, previous_plan, plan, planning, commitment]
+      description: >-
+        A column's place in its plan, in words a reader understands:
+        `actual` the result of a past year, `previous_plan` what was
+        planned for the year before, `plan` the budget year itself,
+        `planning` a later year of the financial planning, `commitment` an
+        authorisation without a year.
+    Check:
+      type: string
+      enum: [exact, rounding]
+      description: >-
+        What recomputing a table's printed totals found: `exact` every
+        total equals the sum of its rows, `rounding` some differ by no more
+        than rounding of cents to euros explains.
+    LensId:
+      type: string
+      enum: [task, department]
+      description: "`task`: by the state's product framework. `department`: by the municipality's own budgets."
+    NodeKind:
+      type: string
+      enum: [root, area, group, unit, unassigned]
+      description: >-
+        `root` the whole budget; `area` and `group` a product area and a
+        product group of the framework; `unit` a budget unit the plan
+        prints; `unassigned` the units the plan prints without a framework
+        code, gathered so that the tree still adds up.
+
+    Release:
+      type: object
+      additionalProperties: false
+      required: [label, released_at, licence]
+      properties:
+        label:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+$"
+          description: The release's name, the date and a counter.
+          examples: ["2026-12-17.1"]
+        released_at: {type: string, format: date-time}
+        licence:
+          type: string
+          description: SPDX id of the licence the data is released under.
+          examples: [CC-BY-4.0]
+    Area:
+      type: object
+      additionalProperties: false
+      required: [ars, name]
+      properties:
+        ars: {type: string, pattern: "^[0-9]{12}$"}
+        name: {type: string, description: The official name.}
+    Document:
+      type: object
+      additionalProperties: false
+      required: [plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back]
+      properties:
+        plan_year: {type: integer}
+        kind: {type: string, description: "What the document is, `budget_plan` for a budget plan."}
+        title: {type: string, description: The title the publisher gives it.}
+        official_url:
+          type: string
+          format: uri
+          description: The publisher's own address of the file. It leaves this platform.
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the file that was read; a file fetched later may differ.
+        pages: {type: integer}
+        fetched_at: {type: string, format: date-time}
+        tables: {type: integer, description: Number of tables released from it.}
+        held_back:
+          type: integer
+          description: Tables read from it but not released, because their totals could not be confirmed.
+    Column:
+      type: object
+      additionalProperties: false
+      required: [column, kind, role, fiscal_year]
+      properties:
+        column: {type: integer, description: The column's printed number.}
+        kind: {$ref: "#/components/schemas/Kind"}
+        role: {$ref: "#/components/schemas/Role"}
+        fiscal_year:
+          type: [integer, "null"]
+          description: The year the column is for; null for a commitment column.
+    ResultFigures:
+      type: object
+      description: >-
+        The three totals of a result plan in one column, in whole euros:
+        income is row 10 of the model form, expenses row 18, result row 26
+        (negative: a deficit).
+      additionalProperties: false
+      required: [fiscal_year, role, income, expenses, result]
+      properties:
+        fiscal_year: {type: integer}
+        role: {$ref: "#/components/schemas/Role"}
+        income: {type: [integer, "null"]}
+        expenses: {type: [integer, "null"]}
+        result: {type: [integer, "null"]}
+    UnitRef:
+      type: object
+      additionalProperties: false
+      required: [slug, level, key, code, name]
+      properties:
+        slug: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        level: {type: string, description: "The level word as printed, `Produktbudget`."}
+        key: {type: [string, "null"], description: The unit's own key as printed.}
+        code: {type: [string, "null"], description: "Its code in the state's product framework, `1.1.1.20`."}
+        name: {type: string, description: Its name as printed.}
+    NodeRef:
+      type: object
+      description: A node of a lens, by its id and label.
+      additionalProperties: false
+      required: [id, kind, label]
+      properties:
+        id: {type: string}
+        kind: {$ref: "#/components/schemas/NodeKind"}
+        label: {type: string}
+
+    BudgetList:
+      type: object
+      additionalProperties: false
+      required: [release, budgets]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        budgets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [area, plan_years]
+            properties:
+              area: {$ref: "#/components/schemas/Area"}
+              plan_years:
+                type: array
+                description: The budget years with a released plan, newest first.
+                items: {type: integer}
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [release, area, plans]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        plans:
+          type: array
+          description: Newest plan year first.
+          items: {$ref: "#/components/schemas/PlanSummary"}
+    PlanSummary:
+      type: object
+      additionalProperties: false
+      required: [plan_year, document, units, totals]
+      properties:
+        plan_year: {type: integer}
+        document: {$ref: "#/components/schemas/Document"}
+        units: {type: integer, description: Number of units released.}
+        totals:
+          type: array
+          description: >-
+            The whole budget's result plan, one entry per column in the
+            plan's order: the sum of the plan's top-level units. It is the
+            sum of the partial plans, not the printed overall plan.
+          items: {$ref: "#/components/schemas/ResultFigures"}
+    DocumentList:
+      type: object
+      additionalProperties: false
+      required: [release, area, documents]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        documents:
+          type: array
+          items: {$ref: "#/components/schemas/Document"}
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [release, area, plan_year, document, units, columns, totals, lenses]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        plan_year: {type: integer}
+        document: {$ref: "#/components/schemas/Document"}
+        units: {type: integer}
+        columns:
+          type: array
+          description: The columns of the plan's result plans, in printed order.
+          items: {$ref: "#/components/schemas/Column"}
+        totals:
+          type: array
+          description: As in `PlanSummary`.
+          items: {$ref: "#/components/schemas/ResultFigures"}
+        lenses:
+          type: array
+          description: The lenses this plan can be read through.
+          items: {$ref: "#/components/schemas/LensId"}
+    LensTree:
+      type: object
+      additionalProperties: false
+      required: [release, area, plan_year, lens, nodes]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        plan_year: {type: integer}
+        lens: {$ref: "#/components/schemas/LensId"}
+        nodes:
+          type: array
+          description: Every node, the root first, parents before their children, siblings in the plan's order.
+          items: {$ref: "#/components/schemas/Node"}
+    Node:
+      type: object
+      additionalProperties: false
+      required: [id, parent, kind, label, code, unit, figures]
+      properties:
+        id:
+          type: string
+          description: Unique within the tree, usable in an address.
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        parent: {type: [string, "null"], description: The id of the node above; null for the root.}
+        kind: {$ref: "#/components/schemas/NodeKind"}
+        label: {type: string, description: "The name to show: a framework name, or the unit's name as printed."}
+        code: {type: [string, "null"], description: "The framework code of an area, group or unit: `1`, `1.1.1`, `1.1.1.20`."}
+        unit:
+          oneOf:
+            - {$ref: "#/components/schemas/UnitRef"}
+            - {type: "null"}
+          description: The unit, for a node of kind `unit`; ask `getUnit` with its slug for the tables.
+        figures:
+          type: array
+          description: >-
+            The node's result plan, one entry per column of the plan: for a
+            unit as printed, for a node above units the sum of the units
+            below it. Empty for a unit without a result plan.
+          items: {$ref: "#/components/schemas/ResultFigures"}
+    UnitDetail:
+      type: object
+      additionalProperties: false
+      required: [release, area, plan_year, document, unit, trails, children, tables]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        plan_year: {type: integer}
+        document: {$ref: "#/components/schemas/Document"}
+        unit: {$ref: "#/components/schemas/UnitRef"}
+        trails:
+          type: object
+          description: The way from the root to this unit under each lens, the root first, the unit itself last.
+          additionalProperties: false
+          required: [task, department]
+          properties:
+            task:
+              type: array
+              items: {$ref: "#/components/schemas/NodeRef"}
+            department:
+              type: array
+              items: {$ref: "#/components/schemas/NodeRef"}
+        children:
+          type: array
+          description: The units the plan prints directly below this one.
+          items: {$ref: "#/components/schemas/UnitRef"}
+        tables:
+          type: array
+          description: Result plan before financial plan, part 1 before part 2.
+          items: {$ref: "#/components/schemas/Table"}
+    Table:
+      type: object
+      additionalProperties: false
+      required: [statement, part, detailed, pages, check, columns, lines]
+      properties:
+        statement: {$ref: "#/components/schemas/Statement"}
+        part:
+          type: integer
+          minimum: 1
+          description: 1 for the unit's first table of this statement, 2 for a second, detailed one.
+        detailed: {type: boolean, description: Whether rows are broken down into items.}
+        pages:
+          type: array
+          minItems: 1
+          description: The pages of the document the table stands on, counted from 1.
+          items: {type: integer}
+        check: {$ref: "#/components/schemas/Check"}
+        columns:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/Column"}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/Line"}
+    Line:
+      type: object
+      additionalProperties: false
+      required: [row, item, breakdown, total, groups, label, page, amounts]
+      properties:
+        row:
+          type: integer
+          description: The row's number in the model form; for an item, the row it stands below.
+        item:
+          type: [string, "null"]
+          description: "For an item below a row, its number: an account (`4012000`) or a product; null for the row itself."
+        breakdown:
+          type: [boolean, "null"]
+          description: For an item, whether the row is the sum of its items; null for a row.
+        total: {type: boolean, description: Whether the row is a total of the model form.}
+        groups:
+          type: array
+          description: The account groups printed beside the line.
+          items: {type: string}
+        label: {type: string, description: The label as printed.}
+        page: {type: integer}
+        amounts:
+          type: array
+          description: Whole euros, one per entry of the table's `columns`; null for a blank cell.
+          items: {type: [integer, "null"]}
+    UnitPage:
+      type: object
+      additionalProperties: false
+      required: [release, items, next_cursor]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [plan_year, unit]
+            properties:
+              plan_year: {type: integer}
+              unit: {$ref: "#/components/schemas/UnitRef"}
+        next_cursor: {type: [string, "null"], description: Null when nothing follows.}
+    AmountPage:
+      type: object
+      additionalProperties: false
+      required: [release, items, next_cursor]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/AmountRecord"}
+        next_cursor: {type: [string, "null"], description: Null when nothing follows.}
+    AmountRecord:
+      type: object
+      description: One printed amount; the columns of `published.haushalt_amount` without the release.
+      additionalProperties: false
+      required:
+        - ars
+        - plan_year
+        - statement
+        - unit_slug
+        - part
+        - position
+        - row_no
+        - item_no
+        - breakdown
+        - is_total
+        - account_groups
+        - label
+        - column_no
+        - kind
+        - fiscal_year
+        - amount_eur
+        - check_status
+        - document_sha256
+        - page
+      properties:
+        ars: {type: string}
+        plan_year: {type: integer}
+        statement: {$ref: "#/components/schemas/Statement"}
+        unit_slug: {type: string}
+        part: {type: integer}
+        position: {type: integer}
+        row_no: {type: integer}
+        item_no: {type: [string, "null"]}
+        breakdown: {type: [boolean, "null"]}
+        is_total: {type: boolean}
+        account_groups:
+          type: array
+          items: {type: string}
+        label: {type: string}
+        column_no: {type: integer}
+        kind: {$ref: "#/components/schemas/Kind"}
+        fiscal_year: {type: [integer, "null"]}
+        amount_eur: {type: integer}
+        check_status: {$ref: "#/components/schemas/Check"}
+        document_sha256: {type: string}
+        page: {type: integer}
+    Problem:
+      type: object
+      description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer}
+        code:
+          type: string
+          description: A stable name of the problem, for programs.
+          examples: [unknown_plan_year, unknown_unit, unknown_area, unknown_lens, invalid_parameter]
+        detail: {type: string, description: What to do instead, in a sentence.}
+        allowed:
+          type: array
+          description: The values that exist or are taken in place of the wrong one.
+          items: {type: string}

@@ -7,6 +7,7 @@ both sides. Why it is built this way:
 | Path | Holds | Who must follow it |
 |---|---|---|
 | `tables/<schema>.<table>.yaml` | One declaration per database table: every column with type, description, unit, allowed codes and what it refers to | The migrations (a test compares the migrated database with the declarations), later the OpenAPI document, the Parquet field metadata and the data dictionary |
+| `api/<application>.openapi.yaml` | The read API of an application: every address, parameter and answer. Written before the code; operations marked `x-frozen` are also written out as files by a release | The API (a test compares the document its code produces with this one) and every client: the portal's types are generated from it |
 | `release/<dataset>/` | The files a release of a dataset writes, and their layout | The release that writes them and everyone who reads them |
 
 ## A table declaration
