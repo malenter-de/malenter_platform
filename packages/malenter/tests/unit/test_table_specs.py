@@ -962,3 +962,62 @@ def test_annual_accounts_migration_adds_carryover_cents_and_checks_table(
     assert "CREATE TABLE published.haushalt_accounts_check (" in upgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_accounts_check;" in downgrade_sql
     assert "published.haushalt_accounts_check" in role_privilege_contract.relations
+
+
+@pytest.mark.unit
+def test_migration_0007_downgrade_switches_owner_and_deletes_carryover_before_narrowing() -> None:
+    """Revision 0007 downgrade runs under malenter_owner and purges carryover rows before CHECK."""
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0007:0006", sql=True)
+
+    stmts = [
+        " ".join(
+            line.strip()
+            for line in raw.splitlines()
+            if line.strip() and not line.lstrip().startswith("--")
+        )
+        for raw in _split_sql_statements(downgrade_buf.getvalue())
+    ]
+    body = [
+        s for s in stmts if s and not s.startswith(("BEGIN", "COMMIT", "UPDATE alembic_version"))
+    ]
+
+    assert body[0].upper() == "SET LOCAL ROLE MALENTER_OWNER"
+    assert body[-1].upper() == "RESET ROLE"
+
+    del_pub = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "DELETE FROM published.haushalt_amount" in s and "'carryover'" in s
+        ),
+        None,
+    )
+    add_pub = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "ALTER TABLE published.haushalt_amount ADD CONSTRAINT ck_haushalt_amount_kind" in s
+        ),
+        None,
+    )
+    assert del_pub is not None and add_pub is not None and del_pub < add_pub
+
+    del_int = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "DELETE FROM haushalt.amount" in s and "'carryover'" in s
+        ),
+        None,
+    )
+    add_int = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "ALTER TABLE haushalt.amount ADD CONSTRAINT ck_amount_kind" in s
+        ),
+        None,
+    )
+    assert del_int is not None and add_int is not None and del_int < add_int
