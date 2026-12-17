@@ -451,6 +451,12 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			const t = locale === "de" ? de : en;
 			const label = `${locale}:${route}`;
 
+			// Retired task-root addresses are minimal meta-refresh redirect stubs with no header shell (hh-web-overview req 8).
+			if (/^\/(?:en\/)?\d{4}(?:\/plan)?\/(?:aufgabe|task)\/$/.test(route)) {
+				assert.match(html, /<meta\b[^>]*http-equiv="refresh"/i, `${label}: redirect stub must hold meta refresh`);
+				continue;
+			}
+
 			// Requirement 8: no built page contains "abgerechnet" or "noch nicht veröffentlicht".
 			assert.doesNotMatch(html, /abgerechnet/i, `${label}: must not contain "abgerechnet"`);
 			assert.doesNotMatch(html, /noch nicht veröffentlicht/i, `${label}: must not contain "noch nicht veröffentlicht"`);

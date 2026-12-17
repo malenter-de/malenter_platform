@@ -11,15 +11,7 @@ import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
-import {
-	dataDocumentsRoute,
-	datasetFileRoute,
-	externalLinks,
-	type PageKey,
-	routes,
-	urlHost,
-	yearRoute,
-} from "../i18n/routes.ts";
+import { dataDocumentsRoute, datasetFileRoute, externalLinks, type PageKey, routes, urlHost } from "../i18n/routes.ts";
 import type { Release } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import type { PlanHeaderData } from "../lib/plan-header.ts";
@@ -71,8 +63,7 @@ const fullTitle = title
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
-const homeHref =
-	page === "home" || !planHeader ? routes.home[locale] : yearRoute(locale, planHeader.fiscalYear, planHeader.view);
+const homeHref = routes.home[locale];
 
 const navItems: { key: PageKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },

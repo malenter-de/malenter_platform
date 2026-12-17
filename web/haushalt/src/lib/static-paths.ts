@@ -4,7 +4,7 @@
 
 import type { YearViewMode } from "../i18n/routes.ts";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
-import { getBranchNodes, getNavigableYears, hasBothYearViews, indexLensTree } from "./budget.ts";
+import { getBranchNodes, getNavigableYears, hasPlanView, indexLensTree } from "./budget.ts";
 
 interface ViewEntry {
 	fiscalYear: number;
@@ -17,7 +17,7 @@ function collectViewEntries(budget: Awaited<ReturnType<typeof getBudget>>, view:
 	const entries: ViewEntry[] = [];
 	for (const fy of navigable) {
 		if (view === "plan") {
-			if (!hasBothYearViews(fy) || !fy.planned) continue;
+			if (!hasPlanView(fy) || !fy.planned) continue;
 			entries.push({ fiscalYear: fy.fiscal_year, sourcePlanYear: fy.planned.plan_year, view });
 		} else {
 			entries.push({ fiscalYear: fy.fiscal_year, sourcePlanYear: fy.best.plan_year, view });

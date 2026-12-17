@@ -20,6 +20,7 @@ import {
 	getColumnFigure,
 	getNavigableYears,
 	hasBothYearViews,
+	hasPlanView,
 	indexLensTree,
 } from "../src/lib/budget.ts";
 
@@ -164,25 +165,25 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 
 		const allHtml = (await collectFiles(distDir)).filter((f) => f.endsWith(".html"));
 
-		// Requirement 2: planning year (2027) gets NO page; plan-only or planned:null years get NO /plan/ pages.
+		// Planning year (2027) and planned:null year (2023) get NO /plan/ page;
+		// every year with non-null planned (2024, 2025, 2026) DOES get /plan/ pages (hh-web-overview req 10).
 		for (const rel of allHtml) {
 			assert.doesNotMatch(rel, /^(?:en\/)?2027\//, `Planning year 2027 must get no page (found ${rel})`);
 			assert.doesNotMatch(rel, /^(?:en\/)?2023\/plan\//, `Year 2023 (planned: null) must get no /plan/ page (${rel})`);
-			assert.doesNotMatch(rel, /^(?:en\/)?2025\/plan\//, `Year 2025 (status: plan) must get no /plan/ page (${rel})`);
-			assert.doesNotMatch(rel, /^(?:en\/)?2026\/plan\//, `Year 2026 (status: plan) must get no /plan/ page (${rel})`);
+		}
+		for (const expectedPlanRoute of [
+			"/2026/plan/",
+			"/2025/plan/",
+			"/2024/plan/",
+			"/en/2026/plan/",
+			"/en/2025/plan/",
+			"/en/2024/plan/",
+		]) {
+			await access(routeToDistFile(distDir, expectedPlanRoute));
 		}
 
 		// Enumerate every fiscal-year & view page and verify headline figure + wording + view switch + source.
-		const viewsToCheck = [
-			{
-				fiscalYear: 2026,
-				view: "default",
-				source: budget.years.find((y) => y.fiscal_year === 2026).best,
-				isActual: false,
-				hasBoth: false,
-				isRootAlias: true,
-			},
-		];
+		const viewsToCheck = [];
 		for (const fy of navigable) {
 			viewsToCheck.push({
 				fiscalYear: fy.fiscal_year,
@@ -193,14 +194,14 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				hasBoth: hasBothYearViews(fy),
 				isRootAlias: false,
 			});
-			if (hasBothYearViews(fy) && fy.planned) {
+			if (hasPlanView(fy) && fy.planned) {
 				viewsToCheck.push({
 					fiscalYear: fy.fiscal_year,
 					view: "plan",
 					source: fy.planned,
-					otherSource: fy.best,
+					otherSource: hasBothYearViews(fy) ? fy.best : null,
 					isActual: false,
-					hasBoth: true,
+					hasBoth: hasBothYearViews(fy),
 					isRootAlias: false,
 				});
 			}
@@ -215,21 +216,6 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 
 			const pageSpecs = [];
 			for (const locale of locales) {
-				if (v.isRootAlias) {
-					pageSpecs.push({
-						locale,
-						route: routes.home[locale],
-						kind: "start",
-						expectedExpenses: v.source.totals.expenses,
-					});
-					continue;
-				}
-				pageSpecs.push({
-					locale,
-					route: yearRoute(locale, v.fiscalYear, v.view),
-					kind: "start",
-					expectedExpenses: v.source.totals.expenses,
-				});
 				for (const lens of plan.lenses) {
 					const idx = indices[lens];
 					for (const node of getBranchNodes(idx)) {
@@ -449,8 +435,10 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			}
 		}
 
-		// Confirm we walked every fiscal-year/view HTML page (all built HTML minus data/method/glossary x2 = 6).
-		assert.equal(checkedPages, allHtml.length - 6, "Must have walked every fiscal-year/view HTML page");
+		// Confirm we walked every fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary x2 = 8,
+		// and minus retired task-root redirect stubs = viewsToCheck.length * 2).
+		const redirectCount = viewsToCheck.length * locales.length;
+		assert.equal(checkedPages, allHtml.length - 8 - redirectCount, "Must have walked every fiscal-year/view HTML page");
 
 		// Requirement 5 & hh-web-context req 7: in-place basis switch vs fallback note on 2024.
 		const switchHref = async (route, option) => {
@@ -477,46 +465,27 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		assert.equal(await noteHref("/en/2024/task/unassigned/"), "/en/2024/plan/");
 		assert.equal(await noteHref("/en/2024/plan/unit/produktbudget-21199/"), "/en/2024/task/group-2-1/");
 
-		// Requirement 7: start page of 2024 (actual with planned) compares income, expenses and result in one line each + link;
-		// start page of 2023 (actual with planned: null) and planned start pages say nothing.
-		for (const [locale, route2024, route2023, route2024Plan, planName, expPlanHref] of [
-			["de", "/2024/", "/2023/", "/2024/plan/", "Haushaltsplan 2025", "/2024/plan/"],
-			["en", "/en/2024/", "/en/2023/", "/en/2024/plan/", "2025 budget plan", "/en/2024/plan/"],
+		// Overview page actual card (2024) compares actual expenses against same-year planned expenses and links to /2024/.
+		for (const [locale, homeRoute, expectedYearHref] of [
+			["de", "/", "/2024/"],
+			["en", "/en/", "/en/2024/"],
 		]) {
-			const html2024 = await readFile(routeToDistFile(distDir, route2024), "utf8");
-			for (const [kind, expectedPlanned, expectedDiff] of [
-				["income", 15_700_000, 3_300_000],
-				["expenses", 15_300_000, 3_100_000],
-				["result", 400_000, 200_000],
-			]) {
-				const m = html2024.match(
-					new RegExp(`<span\\b[^>]*data-plan-comparison="${kind}"[^>]*>([\\s\\S]*?)<\\/span>(?=\\s*<\\/dd>)`, "i"),
-				);
-				assert.ok(m, `${locale}:${route2024}: missing plan comparison for ${kind}`);
-				assert.ok(m[1].includes(planName), `${locale}:${route2024} ${kind}: must name ${planName}`);
-				const srAmounts = [...m[1].matchAll(/<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/gi)].map((x) =>
-					parseExactEuro(x[1]),
-				);
-				assert.deepEqual(
-					srAmounts,
-					[expectedPlanned, expectedDiff],
-					`${locale}:${route2024} ${kind}: expected [planned, diff]`,
-				);
-			}
-			assert.match(
-				html2024,
-				new RegExp(`data-plan-comparison-link[^>]*>[\\s\\S]*?href="${expPlanHref.replaceAll("/", "\\/")}"`),
-				`${locale}:${route2024}: must link to planned view ${expPlanHref}`,
+			const htmlHome = await readFile(routeToDistFile(distDir, homeRoute), "utf8");
+			const cardMatch = htmlHome.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i);
+			assert.ok(cardMatch, `${locale}:${homeRoute}: missing actual overview card`);
+			const srAmounts = [...cardMatch[1].matchAll(/<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/gi)]
+				.map((x) => x[1].trim())
+				.filter((text) => /\d/.test(text))
+				.map((text) => parseExactEuro(text));
+			assert.deepEqual(
+				srAmounts,
+				[18_400_000, 15_300_000, 3_100_000],
+				`${locale}:${homeRoute}: actual card must hold [actual, planned, diff] expenses`,
 			);
-
-			for (const silentRoute of [route2023, route2024Plan]) {
-				const silentHtml = await readFile(routeToDistFile(distDir, silentRoute), "utf8");
-				assert.equal(
-					silentHtml.includes("data-plan-comparison"),
-					false,
-					`${locale}:${silentRoute}: must not show plan comparison`,
-				);
-			}
+			assert.ok(
+				cardMatch[1].includes(`href="${expectedYearHref}"`),
+				`${locale}:${homeRoute}: actual card must link to ${expectedYearHref}`,
+			);
 		}
 
 		// Requirement 9: on 2024 actual (plan 2026 col 0), default change period is 2024 actual -> 2027 planning,
@@ -620,14 +589,21 @@ test("Requirement 3: / never picks a planning year even when only actual and pla
 		assert.equal(res.status, 0, `Build failed:\n${res.stdout}\n${res.stderr}`);
 
 		const deHome = await readFile(routeToDistFile(tmpOut, "/"), "utf8");
-		assert.ok(
-			deHome.includes("Jahr 2024 · Ergebnisplan · tatsächlich"),
-			"/ must show 2024 actual, never 2027 planning",
+		assert.match(
+			deHome,
+			/data-overview-card="actual"[^>]*data-card-year="2024"/,
+			"/ must show 2024 actual card, never 2027 planning",
 		);
+		assert.doesNotMatch(deHome, /data-overview-card="plan"/, "/ must hold only one card when no plan year exists");
 		assert.equal(extractHeadlineFigure(deHome, "de:/"), 18_400_000);
 
 		const enHome = await readFile(routeToDistFile(tmpOut, "/en/"), "utf8");
-		assert.ok(enHome.includes("Year 2024 · Result plan · actual"), "/en/ must show 2024 actual, never 2027 planning");
+		assert.match(
+			enHome,
+			/data-overview-card="actual"[^>]*data-card-year="2024"/,
+			"/en/ must show 2024 actual card, never 2027 planning",
+		);
+		assert.doesNotMatch(enHome, /data-overview-card="plan"/, "/en/ must hold only one card when no plan year exists");
 		assert.equal(extractHeadlineFigure(enHome, "en:/en/"), 18_400_000);
 
 		const built = (await collectFiles(tmpOut)).filter((f) => f.endsWith(".html"));

@@ -6,11 +6,11 @@ import BasisControl from "../components/BasisControl.astro";
 import Explain from "../components/Explain.svelte";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import PageTrails from "../components/PageTrails.astro";
 import PeriodScript from "../components/PeriodScript.astro";
 import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
-import Trail from "../components/Trail.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -102,6 +102,7 @@ const { planHeader, basisControl } = await buildLensContext(
 const isRoot = currentNode.kind === "root";
 const trailNodes = getTrail(index, currentNode.id);
 const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view);
+const parentStep = trailSteps[trailSteps.length - 2];
 
 const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : null;
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
@@ -132,7 +133,9 @@ const explainProps = prepareExplainProps(
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
 const statusTag = ctx.isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
 const pageTitle = isRoot
-	? `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
+	? lens === "task"
+		? fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })
+		: `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
 	: `${currentNode.label} (${fiscalYear}, ${statusTag})`;
 
 const description = fill(t.meta.lensDescription[mode], {
@@ -203,7 +206,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">
-			<Trail items={trailSteps} ariaLabel={t.ui.breadcrumb} />
+			<PageTrails
+				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
+				parentStep={parentStep}
+				parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+				detailsSummary={t.ui.trailSummary}
+			/>
 
 			<p class="eyebrow mono">{eyebrowText}</p>
 
@@ -238,14 +246,6 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			</h1>
 
 			<BasisControl {...basisControl} />
-
-			<LensSwitch
-				label={t.lensView.lensControlLabel}
-				items={lensSwitchItems}
-				explainer={t.lenses[lens].explainer}
-				glossaryHref={lens === "task" ? glossaryAnchor(locale, "produktbereich-produktgruppe") : undefined}
-				glossaryLinkLabel={lens === "task" ? t.ui.glossaryLink : undefined}
-			/>
 
 			{hasColFigures ? (
 				<>
@@ -357,6 +357,16 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	<section class="section rule-top" aria-labelledby="children-heading">
 		<div class="wrap section-stack">
 			<h2 id="children-heading" class="display-md">{fill(lensCopy.childrenHeading, { year: fiscalYear })}</h2>
+
+			{isRoot && plan.lenses.length > 1 && (
+				<LensSwitch
+					label={t.lensView.lensControlLabel}
+					items={lensSwitchItems}
+					explainer={t.lenses[lens].explainer}
+					glossaryHref={lens === "task" ? glossaryAnchor(locale, "produktbereich-produktgruppe") : undefined}
+					glossaryLinkLabel={lens === "task" ? t.ui.glossaryLink : undefined}
+				/>
+			)}
 
 			<LevelExplorer
 				idPrefix={`lens-${locale}-${fiscalYear}-${ctx.view}-${lens}-${currentNode.id}`}

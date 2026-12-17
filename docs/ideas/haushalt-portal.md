@@ -27,7 +27,8 @@ first screen is simple, and nothing is hidden behind it.
    number that replaces the real one.
 3. **A ring and a list, one control.** The ring is the first thing on
    the page after its sentence, large and in the middle (Kyell,
-   2026-12-17): it shows the level one is in as parts of a whole, with
+   2026-12-17) — on the overview (`/`), the years stand before the ring:
+   it shows the level one is in as parts of a whole, with
    the total in its centre; the ranked list
    beside it is its legend, its table and the way deeper: a row carries
    the name, the amount, the share and a bar of that share, and leads
@@ -48,7 +49,10 @@ first screen is simple, and nothing is hidden behind it.
    without labels, does not arise with six product areas and a list that
    names every part.
 4. **Every view has an address.** Year, lens and unit are in the path,
-   so a view can be linked, shared and cited.
+   so a view can be linked, shared and cited. An address without `/plan/`
+   shows the best figure known (actual result where a released plan
+   prints one, otherwise the plan in force); `/plan/` keeps the planned
+   figures for every year that has a plan.
 5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
    in every heading and legend, never by colour alone.
 6. **The year is the portal's fixed point, and time is a view of its
@@ -66,10 +70,11 @@ first screen is simple, and nothing is hidden behind it.
    is what was spent; what was planned is the second question, one
    switch away on every page of a year that holds the place in both
    bases (and otherwise a note linking to the level above), and the
-   comparison of the two is a view of its own. The start page stays on
-   the newest budget year, the one being decided and spent now, which
-   has a plan and no result yet (Kyell, 2026-12-17); on any page of a
-   year, every other year is reached from the header. An actual result
+   comparison of the two is a view of its own. The start page (`/`)
+   stands above the years (Kyell, 2026-12-17): it names the newest
+   budget year first and the newest result beside it, and shows every
+   year with a plan or a result; on any page of a year, every other
+   year is reached from the header. An actual result
    here is the one a later plan prints for the year, two years on; the
    page says which document it is from, and that it is no audited annual
    account until those are read.
@@ -133,7 +138,7 @@ first screen is simple, and nothing is hidden behind it.
     year control in the header.
     Its main navigation carries three entries in order: Start (Home),
     Data, Method. There is no separate Explore entry (the start page is
-    the entry point, with the lens switch at its ring) and no top-level
+    the entry point; the lens switch stands on a year's own page) and no top-level
     Glossary entry (terms are explained and linked where they stand). On
     narrow screens (below 48 rem) the header shows no navigation row —
     only the brand row (brand, the other language, theme switch) and, on
@@ -167,8 +172,9 @@ finance.
 
 | View | Address (German; English under `/en/`) | Shows | Milestone |
 |---|---|---|---|
-| **Start** | `/`, `/{year}/`, `/{year}/plan/` | One sentence with the fiscal year's total (actual result where a later plan prints one, otherwise the plan); the six task areas as ring and ranked list with euros and euros per resident; income against spending and result, with a one-line comparison to the plan on actual years that have one; ways on to data, method and glossary. `/` shows the newest year with an actual result or a plan (never financial planning) | 1, per resident and changes with 2 |
-| **Explore** | `/{year}/aufgabe/[{node}/]`, `/{year}/amt/[{node}/]` (and `/{year}/plan/...`; English `task` / `department`) | Ring and list one level at a time, with trail, lens, explanation block and the switch between actual and planned where a year has both, each named in words | 1 |
+| **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight), the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
+| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/`), with the anatomy of a level page and lens switch to by department where the plan names more than one lens | 1 |
+| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…`; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | on Start and Explore (the change picture) | The change over a chosen period (rule 6): within one plan's columns from the first version, across plans once the years are linked | 1 within a plan, 2 across plans |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of every release, the table of fiscal years (best figure and source plan), the documents, the API, the licence, how to cite | 1 |

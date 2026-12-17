@@ -1,0 +1,38 @@
+---
+// Minimal redirect stub for retired task-root addresses (/{year}/aufgabe/,
+// /{year}/plan/aufgabe/ and /en/ counterparts; requirement 8): holds only a
+// meta refresh and one link to the canonical year address, and nothing else.
+import { copy } from "../copy/index.ts";
+import { type Locale, localeInfo } from "../i18n/locales.ts";
+import { type YearViewMode, yearRoute } from "../i18n/routes.ts";
+import { fill } from "../lib/text.ts";
+
+interface Props {
+	locale: Locale;
+	fiscalYear: number;
+	view?: YearViewMode;
+}
+
+const { locale, fiscalYear, view = "default" } = Astro.props;
+const t = copy[locale];
+const target = yearRoute(locale, fiscalYear, view);
+const linkLabel = fill(view === "plan" ? t.ui.redirectLinkLabelPlanned : t.ui.redirectLinkLabel, {
+	year: fiscalYear,
+});
+const pageTitle = fill(t.ui.redirectTitle, { target: linkLabel });
+---
+
+<!doctype html>
+<html lang={localeInfo[locale].htmlLang}>
+	<head>
+		<meta charset="utf-8">
+		<meta name="robots" content="noindex, nofollow">
+		<meta http-equiv="refresh" content={`0; url=${target}`}>
+		<title>{pageTitle}</title>
+	</head>
+	<body>
+		<p>
+			{t.ui.redirectMessage} <a href={target}>{linkLabel}</a>
+		</p>
+	</body>
+</html>

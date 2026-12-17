@@ -5,9 +5,9 @@
 import BasisControl from "../components/BasisControl.astro";
 import BudgetTable from "../components/BudgetTable.svelte";
 import Explain from "../components/Explain.svelte";
+import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
-import Trail from "../components/Trail.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -98,6 +98,17 @@ const deptTrailSteps =
 	deptIndex && detail.trails.department.length > 0
 		? buildUnitTrail(detail.trails.department, deptIndex, locale, fiscalYear, "department", slug, ctx.view)
 		: [];
+
+const unitTrails = [
+	...(taskTrailSteps.length > 0
+		? [{ ariaLabel: t.ui.breadcrumbTask, prefixLabel: t.unitView.trailTaskPrefix, items: taskTrailSteps }]
+		: []),
+	...(deptTrailSteps.length > 0
+		? [{ ariaLabel: t.ui.breadcrumbDepartment, prefixLabel: t.unitView.trailDepartmentPrefix, items: deptTrailSteps }]
+		: []),
+];
+const primaryTrailSteps = unitTrails[0]?.items ?? [];
+const unitParentStep = primaryTrailSteps[primaryTrailSteps.length - 2];
 
 // The lens by task holds leaves only; a unit with units below it (a
 // department, a budget group) is a node of the lens by department alone.
@@ -240,18 +251,14 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">
-			<div class="trails-group">
-				{taskTrailSteps.length > 0 && (
-					<Trail items={taskTrailSteps} ariaLabel={t.ui.breadcrumbTask} prefixLabel={t.unitView.trailTaskPrefix} />
-				)}
-				{deptTrailSteps.length > 0 && (
-					<Trail
-						items={deptTrailSteps}
-						ariaLabel={t.ui.breadcrumbDepartment}
-						prefixLabel={t.unitView.trailDepartmentPrefix}
-					/>
-				)}
-			</div>
+			{unitTrails.length > 0 && unitParentStep && (
+				<PageTrails
+					trails={unitTrails}
+					parentStep={unitParentStep}
+					parentAriaLabel={fill(t.ui.parentLinkAria, { label: unitParentStep.label })}
+					detailsSummary={unitTrails.length > 1 ? t.ui.trailsSummary : t.ui.trailSummary}
+				/>
+			)}
 
 			<p class="eyebrow mono">
 				<span lang={dataLang}>{detail.unit.level}</span>
@@ -513,11 +520,6 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 .hero-stack {
 	display: grid;
 	gap: 1.05rem;
-}
-
-.trails-group {
-	display: grid;
-	gap: 0.25rem;
 }
 
 .eyebrow {

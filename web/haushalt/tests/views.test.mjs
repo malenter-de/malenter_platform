@@ -29,6 +29,7 @@ import {
 	getNavigableYears,
 	getTrail,
 	hasBothYearViews,
+	hasPlanView,
 	indexLensTree,
 	selectStartYear,
 } from "../src/lib/budget.ts";
@@ -189,7 +190,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			lensIndicesByYear.set(py, { task: indexLensTree(taskTree), department: indexLensTree(deptTree) });
 		}
 
-		// Build the list of (fiscalYear, view, source, isActual) views that get pages.
+		// Build the list of (fiscalYear, view, source, isActual) views that get pages (hh-web-overview req 10).
 		const activeViews = [];
 		for (const fy of navigableYears) {
 			activeViews.push({
@@ -200,20 +201,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				isActual: fy.status === "actual",
 				hasBoth: hasBothYearViews(fy),
 			});
-			if (hasBothYearViews(fy) && fy.planned) {
+			if (hasPlanView(fy) && fy.planned) {
 				activeViews.push({
 					fiscalYear: fy.fiscal_year,
 					view: "plan",
 					source: fy.planned,
 					column: { fiscalYear: fy.fiscal_year, role: fy.planned.role },
 					isActual: false,
-					hasBoth: true,
+					hasBoth: hasBothYearViews(fy),
 				});
 			}
 		}
 
 		// 1. Enumerate every expected route in both languages across all navigable fiscal years and views.
 		const expectedHtmlRoutes = [];
+		const redirectRoutes = [];
 		for (const locale of locales) {
 			for (const key of Object.keys(routes)) {
 				expectedHtmlRoutes.push({
@@ -230,16 +232,15 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			for (const v of activeViews) {
 				const plan = plansByYear.get(v.source.plan_year);
 				const indices = lensIndicesByYear.get(v.source.plan_year);
-				expectedHtmlRoutes.push({
-					route: yearRoute(locale, v.fiscalYear, v.view),
-					locale,
-					kind: "yearHome",
-					fiscalYear: v.fiscalYear,
-					view: v.view,
-					sourcePlanYear: v.source.plan_year,
-					column: v.column,
-					isActual: v.isActual,
-				});
+				const taskSeg = locale === "de" ? "aufgabe" : "task";
+				const redirectPrefix = `${locale === "de" ? "" : "/en"}/${v.fiscalYear}${v.view === "plan" ? "/plan" : ""}`;
+				if (plan.lenses.includes("task")) {
+					redirectRoutes.push({
+						route: `${redirectPrefix}/${taskSeg}/`,
+						target: yearRoute(locale, v.fiscalYear, v.view),
+						locale,
+					});
+				}
 				for (const lens of plan.lenses) {
 					const idx = indices[lens];
 					for (const node of getBranchNodes(idx)) {
@@ -278,8 +279,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const builtHtmlFiles = allDistFiles.filter((f) => f.endsWith(".html"));
 		assert.equal(
 			builtHtmlFiles.length,
-			expectedHtmlRoutes.length,
-			`Built HTML file count (${builtHtmlFiles.length}) must match expected routes (${expectedHtmlRoutes.length})`,
+			expectedHtmlRoutes.length + redirectRoutes.length,
+			`Built HTML file count (${builtHtmlFiles.length}) must match expected routes (${expectedHtmlRoutes.length + redirectRoutes.length})`,
 		);
 
 		// Cache HTML contents for fragment/link verification.
@@ -289,13 +290,18 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			await access(filePath);
 			htmlByFile.set(filePath, await readFile(filePath, "utf8"));
 		}
+		for (const redir of redirectRoutes) {
+			await access(routeToDistFile(redir.route));
+		}
 
 		// Pin literal expected routes independent of src/i18n/routes.ts (L3), so a
 		// wrong localized path segment (e.g. /aufgabe/ on English pages) cannot slip through.
 		const literalExpectedHtmlRoutes = [
 			"/",
 			"/2026/",
+			"/2026/plan/",
 			"/2025/",
+			"/2025/plan/",
 			"/2024/",
 			"/2024/plan/",
 			"/2023/",
@@ -309,9 +315,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/2026/amt/",
 			"/2026/amt/unit-produktbudget-11201/",
 			"/2026/einheit/produktbudget-11101/",
+			"/2026/plan/aufgabe/",
+			"/2026/plan/amt/",
 			"/2025/aufgabe/",
 			"/2025/aufgabe/area-1/",
 			"/2025/einheit/produktbudget-21199/",
+			"/2025/plan/aufgabe/",
+			"/2025/plan/amt/",
 			"/2024/aufgabe/",
 			"/2024/aufgabe/unassigned/",
 			"/2024/einheit/produktbudget-11203/",
@@ -322,7 +332,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/2023/einheit/produktbudget-21199/",
 			"/en/",
 			"/en/2026/",
+			"/en/2026/plan/",
 			"/en/2025/",
+			"/en/2025/plan/",
 			"/en/2024/",
 			"/en/2024/plan/",
 			"/en/2023/",
@@ -336,7 +348,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"/en/2026/department/",
 			"/en/2026/department/unit-produktbudget-11201/",
 			"/en/2026/unit/produktbudget-11101/",
+			"/en/2026/plan/task/",
 			"/en/2025/task/",
+			"/en/2025/plan/task/",
 			"/en/2025/unit/produktbudget-21199/",
 			"/en/2024/task/",
 			"/en/2024/plan/task/",
@@ -729,53 +743,23 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			"Built CSS must fold first year and sparkline below the entry name on phones",
 		);
 
-		// 3. Way-down pages (Start + per-year Start + every lens branch page): rows, segments, shares, sums, switch, trail.
-		const explorerPages = [
-			...locales.map((locale) => ({
-				route: routes.home[locale],
-				locale,
-				fiscalYear: startYearEntry.fiscal_year,
-				view: "default",
-				sourcePlanYear: startYearEntry.best.plan_year,
-				column: { fiscalYear: startYearEntry.fiscal_year, role: startYearEntry.best.role },
-				isActual: startYearEntry.status === "actual",
-				isLensPage: false,
-				isRoot: true,
-				node: lensIndicesByYear.get(startYearEntry.best.plan_year).task.root,
-				children: lensIndicesByYear.get(startYearEntry.best.plan_year).task.childrenByParent.get("root") ?? [],
-			})),
-			...expectedHtmlRoutes
-				.filter((e) => e.kind === "yearHome")
-				.map((e) => ({
-					route: e.route,
-					locale: e.locale,
-					fiscalYear: e.fiscalYear,
-					view: e.view,
-					sourcePlanYear: e.sourcePlanYear,
-					column: e.column,
-					isActual: e.isActual,
-					isLensPage: false,
-					isRoot: true,
-					node: lensIndicesByYear.get(e.sourcePlanYear).task.root,
-					children: lensIndicesByYear.get(e.sourcePlanYear).task.childrenByParent.get("root") ?? [],
-				})),
-			...expectedHtmlRoutes
-				.filter((e) => e.kind === "lens")
-				.map((e) => ({
-					route: e.route,
-					locale: e.locale,
-					fiscalYear: e.fiscalYear,
-					view: e.view,
-					sourcePlanYear: e.sourcePlanYear,
-					column: e.column,
-					isActual: e.isActual,
-					isLensPage: true,
-					isRoot: e.node.kind === "root",
-					lens: e.lens,
-					node: e.node,
-					children: lensIndicesByYear.get(e.sourcePlanYear)[e.lens].childrenByParent.get(e.node.id) ?? [],
-				})),
-		];
+		// 3. Way-down pages (every lens branch page, including /{year}/ as task root): rows, segments, shares, sums, switch, trail.
+		const explorerPages = expectedHtmlRoutes
+			.filter((e) => e.kind === "lens")
+			.map((e) => ({
+				route: e.route,
+				locale: e.locale,
+				fiscalYear: e.fiscalYear,
+				view: e.view,
+				sourcePlanYear: e.sourcePlanYear,
+				column: e.column,
+				isActual: e.isActual,
+				isLensPage: true,
+				isRoot: e.node.kind === "root",
+				lens: e.lens,
+				node: e.node,
+				children: lensIndicesByYear.get(e.sourcePlanYear)[e.lens].childrenByParent.get(e.node.id) ?? [],
+			}));
 
 		for (const page of explorerPages) {
 			const html = htmlByFile.get(routeToDistFile(page.route));
@@ -966,24 +950,28 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
 			);
 
-			// Trail on lens pages: Start plus every node from getTrail (root down to current page) (L2).
+			// Trail on lens pages: Start (/) -> Year (/{year}/) -> [By department ->] non-root nodes (hh-web-overview req 11).
 			if (page.isLensPage) {
 				const trailMatch = html.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i);
 				assert.ok(trailMatch, `${label}: missing breadcrumb trail`);
 				const trailLinks = [...trailMatch[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
-				const expectedTrailNodes = getTrail(lensIndicesByYear.get(page.sourcePlanYear)[page.lens], page.node.id);
+				const expectedTrailNodes = getTrail(lensIndicesByYear.get(page.sourcePlanYear)[page.lens], page.node.id).filter(
+					(n) => n.kind !== "root",
+				);
 				const expectedHrefs = [
+					routes.home[page.locale],
 					yearRoute(page.locale, page.fiscalYear, page.view),
-					...expectedTrailNodes.map((n) =>
-						lensRoute(page.locale, page.fiscalYear, page.lens, n.kind === "root" ? undefined : n.id, page.view),
-					),
+					...(page.lens === "department"
+						? [lensRoute(page.locale, page.fiscalYear, "department", undefined, page.view)]
+						: []),
+					...expectedTrailNodes.map((n) => lensRoute(page.locale, page.fiscalYear, page.lens, n.id, page.view)),
 				];
 				const actualHrefs = trailLinks.map((m) => {
 					const hrefMatch = m[1].match(/\bhref="([^"]+)"/);
 					assert.ok(hrefMatch, `${label}: trail link missing href`);
 					return hrefMatch[1];
 				});
-				assert.deepEqual(actualHrefs, expectedHrefs, `${label}: trail must equal Start + getTrail (L2)`);
+				assert.deepEqual(actualHrefs, expectedHrefs, `${label}: trail must begin with Start and year (req 11)`);
 				const lastAttrs = trailLinks[trailLinks.length - 1][1];
 				assert.match(lastAttrs, /\baria-current="page"/, `${label}: last trail step must carry aria-current="page"`);
 				assert.match(
@@ -994,11 +982,15 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 		}
 
-		// Verify lens switch keeps branch unit on same unit and switches non-unit to other lens root.
+		// Lens switch exists ONLY on root pages (/{year}/, /{year}/amt/ and /plan/ forms), never below root (hh-web-overview req 9).
+		const deTaskRoot = htmlByFile.get(routeToDistFile("/2026/"));
+		assert.match(deTaskRoot, /data-lens-switch[\s\S]*href="\/2026\/amt\/"/);
+		const enDeptRoot = htmlByFile.get(routeToDistFile("/en/2026/department/"));
+		assert.match(enDeptRoot, /data-lens-switch[\s\S]*href="\/en\/2026\/"/);
 		const deTaskUnitBranch = htmlByFile.get(routeToDistFile("/2026/aufgabe/unit-produktbudget-11201/"));
-		assert.match(deTaskUnitBranch, /href="\/2026\/amt\/unit-produktbudget-11201\/"/);
+		assert.doesNotMatch(deTaskUnitBranch, /data-lens-switch/);
 		const enTaskArea1 = htmlByFile.get(routeToDistFile("/en/2026/task/area-1/"));
-		assert.match(enTaskArea1, /href="\/en\/2026\/department\/"/);
+		assert.doesNotMatch(enTaskArea1, /data-lens-switch/);
 
 		// 4. Every unit page across all active views shows every line & amount of every fixture table, and the built CSV matches identically.
 		for (const v of activeViews) {

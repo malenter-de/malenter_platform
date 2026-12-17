@@ -77,6 +77,34 @@ export function hasBothYearViews(entry: FiscalYear): boolean {
 	return entry.status === "actual" && entry.planned !== null;
 }
 
+/** Whether a fiscal year gets permanent `/{year}/plan/…` routes (every year with non-null `planned`). */
+export function hasPlanView(entry: FiscalYear): boolean {
+	return entry.planned !== null;
+}
+
+export interface OverviewHighlights {
+	/** All navigable fiscal years (`actual` or `plan`), newest first. */
+	navigable: FiscalYear[];
+	/** Newest fiscal year of status `plan`, or null when none exists. */
+	newestPlan: FiscalYear | null;
+	/** Newest fiscal year of status `actual`, or null when none exists. */
+	newestActual: FiscalYear | null;
+	/** Year whose first level under the task lens stands on `/` (newest plan year, else newest actual). */
+	featuredYear: FiscalYear;
+}
+
+/** Select the years highlighted on the `/` overview page solely from `Budget.years`. */
+export function selectOverviewHighlights(budget: Budget): OverviewHighlights {
+	const navigable = getNavigableYears(budget);
+	if (navigable.length === 0) {
+		throw new Error(`No navigable fiscal years (status "actual" or "plan") found for ARS ${budget.area.ars}.`);
+	}
+	const newestPlan = navigable.find((entry) => entry.status === "plan") ?? null;
+	const newestActual = navigable.find((entry) => entry.status === "actual") ?? null;
+	const featuredYear = newestPlan ?? newestActual ?? navigable[0];
+	return { navigable, newestPlan, newestActual, featuredYear };
+}
+
 /** Resolve the source plan, column, and actual/planned mode for a fiscal year and view. */
 export function resolveYearContext(budget: Budget, fiscalYear?: number, view: YearViewMode = "default"): YearContext {
 	const navigable = getNavigableYears(budget);
@@ -87,8 +115,8 @@ export function resolveYearContext(budget: Budget, fiscalYear?: number, view: Ye
 	}
 	const hasBoth = hasBothYearViews(entry);
 	if (view === "plan") {
-		if (!hasBoth || !entry.planned) {
-			throw new Error(`Fiscal year ${entry.fiscal_year} has no separate planned view for ARS ${budget.area.ars}.`);
+		if (!entry.planned) {
+			throw new Error(`Fiscal year ${entry.fiscal_year} has no planned view for ARS ${budget.area.ars}.`);
 		}
 		return {
 			fiscalYear: entry.fiscal_year,
@@ -97,7 +125,7 @@ export function resolveYearContext(budget: Budget, fiscalYear?: number, view: Ye
 			source: entry.planned,
 			column: { fiscalYear: entry.fiscal_year, role: entry.planned.role },
 			isActual: false,
-			hasBothViews: true,
+			hasBothViews: hasBoth,
 		};
 	}
 	return {
@@ -659,6 +687,53 @@ export function serializeTableCsv(table: Table, headers: CsvHeaders): string {
 		];
 		return cells.map(escapeCsvCell).join(",");
 	});
+
+	return `${[headerRow, ...dataRows].join("\n")}\n`;
+}
+
+export interface OverviewYearsCsvHeaders {
+	year: string;
+	actual: string;
+	planned: string;
+	diffEur: string;
+	diffPct: string;
+	sources: string;
+}
+
+export interface OverviewYearCsvRow {
+	year: number;
+	actual: number | null;
+	planned: number | null;
+	diffEur: number | null;
+	diffPct: string | null;
+	sources: string;
+}
+
+/**
+ * Serialize the overview fiscal-years table to RFC 4180 UTF-8 CSV:
+ * one header line plus one line per navigable fiscal year (exact integer euros,
+ * blank where absent or withheld due to held-back tables).
+ */
+export function serializeOverviewYearsCsv(
+	rows: readonly OverviewYearCsvRow[],
+	headers: OverviewYearsCsvHeaders,
+): string {
+	const headerRow = [headers.year, headers.actual, headers.planned, headers.diffEur, headers.diffPct, headers.sources]
+		.map(escapeCsvCell)
+		.join(",");
+
+	const dataRows = rows.map((row) =>
+		[
+			String(row.year),
+			row.actual === null ? "" : String(row.actual),
+			row.planned === null ? "" : String(row.planned),
+			row.diffEur === null ? "" : String(row.diffEur),
+			row.diffPct ?? "",
+			row.sources,
+		]
+			.map(escapeCsvCell)
+			.join(","),
+	);
 
 	return `${[headerRow, ...dataRows].join("\n")}\n`;
 }

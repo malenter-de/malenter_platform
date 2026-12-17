@@ -67,7 +67,9 @@ export function yearAlternates(fiscalYear: number, view: YearViewMode = "default
 	};
 }
 
-/** Address of a lens root or a node with children under that lens. */
+/** Address of a lens root or a node with children under that lens.
+ * The root of the task lens lives directly at /{year}/ (or /{year}/plan/),
+ * never at /{year}/aufgabe/ (which is only a redirect stub). */
 export function lensRoute(
 	locale: Locale,
 	fiscalYear: number,
@@ -75,6 +77,9 @@ export function lensRoute(
 	nodeId?: string,
 	view: YearViewMode = "default",
 ): string {
+	if (lens === "task" && (!nodeId || nodeId === "root")) {
+		return yearRoute(locale, fiscalYear, view);
+	}
 	const base = `${yearPrefix(locale, fiscalYear, view)}/${lensPathSegment[lens][locale]}/`;
 	if (!nodeId || nodeId === "root") {
 		return base;
@@ -115,6 +120,11 @@ export function unitAlternates(
 /** The file name a unit's table is saved under when a reader downloads it as CSV. */
 export function tableCsvFileName(planYear: number, slug: string, statement: Statement, part: number): string {
 	return `${planYear}-${slug}-${statement}-${part}.csv`;
+}
+
+/** The file name the overview years table is saved under when downloaded as CSV. */
+export function overviewYearsCsvFileName(locale: Locale): string {
+	return locale === "de" ? "haushalt-jahre.csv" : "budget-years.csv";
 }
 
 /**

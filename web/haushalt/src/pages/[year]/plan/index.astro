@@ -1,7 +1,7 @@
 ---
-// "/{year}/plan/": start page for a fiscal year's planned view in German.
+// "/{year}/plan/": root level under the task lens in German (planned view).
 import { getYearPaths } from "../../../lib/static-paths.ts";
-import Home from "../../../views/Home.astro";
+import LensNode from "../../../views/LensNode.astro";
 
 export const getStaticPaths = () => getYearPaths("plan");
 
@@ -12,4 +12,4 @@ interface Props {
 const { fiscalYear } = Astro.props;
 ---
 
-<Home locale="de" fiscalYear={fiscalYear} view="plan" />
+<LensNode locale="de" fiscalYear={fiscalYear} lens="task" view="plan" />

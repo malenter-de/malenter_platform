@@ -1,0 +1,224 @@
+---
+// Responsive breadcrumb trails for level and unit pages (requirements 11 & 12).
+// From 48 rem, shows the full breadcrumb <nav> trail(s); below 48 rem, shows
+// one link to the parent level beside a closed <details> holding the full
+// trail(s) without duplicating <nav> landmarks. Imports no catalogue or formatter.
+import type { TrailStep } from "../lib/view-helpers.ts";
+import Trail from "./Trail.astro";
+
+interface TrailGroup {
+	ariaLabel: string;
+	prefixLabel?: string;
+	items: TrailStep[];
+}
+
+interface Props {
+	trails: readonly TrailGroup[];
+	parentStep: TrailStep;
+	parentAriaLabel?: string;
+	detailsSummary: string;
+}
+
+const { trails, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
+---
+
+<div class="page-trails" data-page-trails>
+	<div class="trail-desktop" data-trail-desktop>
+		{trails.map((group) => <Trail items={group.items} ariaLabel={group.ariaLabel} prefixLabel={group.prefixLabel} />)}
+	</div>
+
+	<div class="trail-mobile" data-trail-mobile>
+		<a
+			class="parent-link"
+			href={parentStep.href}
+			lang={parentStep.labelLang}
+			aria-label={parentAriaLabel}
+			data-parent-link
+		>
+			{parentStep.label}
+		</a>
+
+		<details class="trail-details" data-trail-details>
+			<summary class="trail-details-summary">{detailsSummary}</summary>
+			<div class="trail-details-panel">
+				{trails.map((group) => (
+					<div class="trail-details-group">
+						{group.prefixLabel && <span class="trail-details-prefix">{group.prefixLabel}</span>}
+						<ol class="trail-details-list">
+							{group.items.map((item, idx) => {
+								const isLast = idx === group.items.length - 1;
+								return (
+									<li>
+										<a href={item.href} lang={item.labelLang} aria-current={isLast ? "page" : undefined}>
+											{item.label}
+										</a>
+									</li>
+								);
+							})}
+						</ol>
+					</div>
+				))}
+			</div>
+		</details>
+	</div>
+</div>
+
+<style>
+.page-trails {
+	min-width: 0;
+}
+
+.trail-desktop {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.trail-mobile {
+	display: none;
+}
+
+@media (max-width: 47.99rem) {
+	.trail-desktop {
+		display: none;
+	}
+
+	.trail-mobile {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+		gap: 0.35rem 0.65rem;
+	}
+
+	.parent-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		min-height: var(--arbo-target);
+		min-width: 0;
+		color: var(--blue);
+		font-size: 0.9rem;
+		font-weight: 560;
+		text-decoration-line: underline;
+		text-underline-offset: 0.2em;
+		overflow-wrap: anywhere;
+	}
+
+	.parent-link::before {
+		content: "";
+		display: inline-block;
+		width: 0.42em;
+		height: 0.42em;
+		border-left: 1.5px solid currentColor;
+		border-bottom: 1.5px solid currentColor;
+		transform: rotate(45deg);
+		flex: none;
+	}
+
+	.parent-link:hover {
+		color: var(--blue-hover);
+	}
+
+	.trail-details {
+		grid-column: 2;
+		justify-self: end;
+	}
+
+	.trail-details[open] {
+		grid-column: 1 / -1;
+		width: 100%;
+	}
+
+	.trail-details-summary {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.35rem;
+		min-height: var(--arbo-target);
+		padding: 0 0.7rem;
+		border: 1px solid var(--arbo-border-strong);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--ink);
+		font-size: 0.86rem;
+		font-weight: 560;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.trail-details-summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.trail-details-summary::after {
+		content: "";
+		display: inline-block;
+		width: 0.38em;
+		height: 0.38em;
+		border-right: 1.5px solid currentColor;
+		border-bottom: 1.5px solid currentColor;
+		transform: translateY(-0.1em) rotate(45deg);
+		flex: none;
+	}
+
+	.trail-details[open] > .trail-details-summary::after {
+		transform: translateY(0.1em) rotate(-135deg);
+	}
+
+	.trail-details-panel {
+		margin-top: 0.45rem;
+		padding: 0.65rem 0.8rem;
+		border: 1px solid var(--arbo-hairline);
+		border-radius: var(--radius);
+		background: var(--surface);
+		display: grid;
+		gap: 0.6rem;
+		font-size: 0.88rem;
+	}
+
+	.trail-details-group {
+		display: grid;
+		gap: 0.2rem;
+	}
+
+	.trail-details-prefix {
+		font-weight: 600;
+		color: var(--muted);
+		font-size: 0.82rem;
+	}
+
+	.trail-details-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+
+	.trail-details-list li {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.trail-details-list li + li::before {
+		content: "›";
+		padding-inline: 0.35rem;
+		color: var(--muted);
+	}
+
+	.trail-details-list a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--arbo-target);
+		color: var(--blue);
+		text-decoration-line: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.trail-details-list a[aria-current="page"] {
+		color: var(--ink);
+		font-weight: 600;
+		text-decoration: none;
+	}
+}
+</style>
