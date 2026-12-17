@@ -568,7 +568,7 @@ export const de = {
 			lead: "Wie aus einem veröffentlichten Haushaltsplan-PDF geprüfte, nachvollziehbare Zahlen auf diesem Portal entstehen.",
 			heldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
 			heldBackIntro:
-				"Tabellen, deren Summen beim Einlesen nicht bestätigt werden können oder die eine bekannte Unstimmigkeit enthalten, werden über Einträge in corrections.toml zurückgehalten und erst nach Prüfung freigegeben. Stand dieser Veröffentlichung:",
+				"Tabellen, deren Summenprüfung beim Einlesen fehlschlägt, bleiben automatisch außen vor. Zusätzlich halten [[hold_back]]-Einträge in corrections.toml einzelne Tabellen mit bekannten Unstimmigkeiten zurück, bis sie geprüft sind. Zahl zurückgehaltener Tabellen je Plan in dieser Veröffentlichung:",
 			heldBackPlanZero: "Haushaltsplan {planYear}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
 			heldBackPlanOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten ({tables} Tabellen freigegeben).",
 			heldBackPlanMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",

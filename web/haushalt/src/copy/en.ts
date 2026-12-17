@@ -518,7 +518,7 @@ export const en: Copy = {
 			lead: "How published municipal budget PDFs become verified, traceable figures on this portal.",
 			heldBackHeading: "Tables held back in this release",
 			heldBackIntro:
-				"Tables whose totals cannot be confirmed when reading or that carry a known discrepancy are held back via entries in corrections.toml until reviewed. Counts in this release:",
+				"Tables whose totals check fails when reading are left out of a release automatically. In addition, [[hold_back]] entries in corrections.toml hold back individual tables with known discrepancies until reviewed. Total tables held back per plan in this release:",
 			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
 			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
 			heldBackPlanMany: "Budget plan {planYear}: {count} tables held back ({tables} tables released).",
