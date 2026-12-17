@@ -849,16 +849,27 @@ def test_release_label_uses_local_calendar_date_not_utc_date(
     assert res.released_at == datetime(2026, 12, 17, 23, 30, tzinfo=UTC)
 
 
-def test_render_license_text_credits_default_project_when_unset() -> None:
+def test_render_license_text_uses_neutral_default_and_instance_project_name() -> None:
     text = release_mod.render_license_text(
         label="2026-12-17.1",
         licence="CC-BY-4.0",
         area_name="Musterstadt",
         ars="999990000000",
     )
-    assert "malenter.de" in text
+    assert "malente" not in text.lower()
+    assert release_mod.DEFAULT_PROJECT_NAME in text
     assert "Musterstadt" in text
     assert "CC BY 4.0" in text
+
+    custom = release_mod.render_license_text(
+        label="2026-12-17.1",
+        licence="CC-BY-4.0",
+        area_name="Musterstadt",
+        ars="999990000000",
+        project_name="Musterstadt Open Data",
+    )
+    assert "Musterstadt Open Data" in custom
+    assert release_mod.DEFAULT_PROJECT_NAME not in custom
 
 
 def test_release_leaves_no_output_directory_if_commit_fails(
@@ -1097,7 +1108,9 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
     release_dirs = list((tmp_path / "haushalt").iterdir())
     assert len(release_dirs) == 1
     assert (release_dirs[0] / "manifest.json").is_file()
-    assert "malenter.de" in (release_dirs[0] / "LICENSE.txt").read_text(encoding="utf-8")
+    license_text = (release_dirs[0] / "LICENSE.txt").read_text(encoding="utf-8")
+    assert "malente" not in license_text.lower()
+    assert release_mod.DEFAULT_PROJECT_NAME in license_text
 
 
 def test_system_test_synthetic_readings_match_map_reading_and_structure() -> None:
