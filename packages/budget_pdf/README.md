@@ -52,7 +52,7 @@ The check's status:
 A supplementary budget (Nachtragshaushalt) amends a year's plan. The reader
 recognises a supplementary table by its title, `<plan> <year> - <n>.Nachtrag`
 (with or without a blank after the dash or full stop), sets `supplement` to
-`n` (`None` / empty in CSV on yearly plans), and supports two layouts:
+`n` (`None` / empty in CSV on yearly plans), and supports three layouts:
 
 - **Four-column form** (`Ergebnisplan`, `Finanzplan`, `Teilergebnisplan`,
   columns 4 to 7): `bisheriger Ansatz`, `mehr`, `weniger`,
@@ -60,6 +60,13 @@ recognises a supplementary table by its title, `<plan> <year> - <n>.Nachtrag`
   and 7, and `part` set to `previous`, `more`, `less`, `new`. Empty cells in
   `more` or `less` produce no amount. Each row is checked for
   `previous + more - less = new`, and the model-form totals are checked on
+  `previous` and on `new` (including both the 26-row and the 27-row partial
+  result form with row 18 `Globale Minderaufwendungen`).
+- **Six-column form** (`Teilfinanzplan`, columns 4 to 9): two triplets —
+  `Ansatz` (`plan`, columns 4 to 6) and `Verpflichtungsermächtigungen`
+  (`commitment`, columns 7 to 9) — each with `part` set to `previous`,
+  `change` (signed), and `new`. Each row and triplet is checked for
+  `previous + change = new`, and the model-form totals are checked on
   `previous` and on `new`.
 - **Three-line form** (`Teilfinanzplan`, column numbers `4, 5, 6` through
   `16, 17, 18`): each printed column (`Ansatz`, `Verpfl.Erm.`, `Planung`)
@@ -76,19 +83,37 @@ unread.
 
 ### Outlined pages and what is not read
 
-- **Outlined pages (`outlined`):** some PDFs draw page text as vector curves
-  instead of characters. A page with at most 5 non-whitespace characters (a
-  bare page number) and at least 100 Bézier curves (excluding straight table
-  lines and rectangles) is recorded in `Reading.outlined`, reported with its
-  count and page numbers in the command's summary line, and written to
-  `<name>.outlined.csv`. Pages drawn as curves that also carry a longer text
-  footer or header (more than 5 non-whitespace characters, such as
-  `Seite 4 von 89` or `583 / 621`, as on annexed enterprise plans) are not
-  counted under this threshold. The reader performs no text recognition (OCR).
-- **Not read:** outlined pages, the list of individual investment measures
-  (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`), yearly
-  overall plans, and non-integer memo or third-party rows (`35a`–`35f`,
-  `Nachrichtlich`).
+- **What an outlined page is:** some PDFs draw page text as filled vector
+  curves instead of characters. A page is detected as outlined by what it
+  draws, not by the length of its footer: at least 100 filled, unstroked
+  Bézier curves and more than twice as many such curves as non-whitespace
+  text-layer characters (so pages carrying longer text footers or headers such
+  as `Seite 7 186`, `Seite 4 von 89` or `583 / 621` still count).
+- **How outlined form pages are read:** the reader performs no OCR and hardcodes
+  no font or municipality. On outlined pages, filled dark curves and
+  glyph-sized rectangles (excluding table borders) are grouped into characters,
+  words and lines by geometry, and each character is described by a
+  scale-invariant vector shape matched with a geometric tolerance. The
+  document's alphabet is learned fresh per document from known places of the
+  model forms — the column-number line (`1` to `7` or `1` to `9`), sequential
+  row numbers, the form's column headings, and the account groups and row
+  labels printed as text on the written pages of the same document — using
+  only places where the count and order of shapes fit the known text. With
+  that alphabet, outlined form pages are decoded into the same positioned word
+  lines that written pages produce, so the parser and checks run unchanged;
+  the alphabet is discarded when the document ends.
+- **What is reported instead of guessed:** any shape that would receive two
+  different characters during learning is dropped from the alphabet and
+  reported in the command's output. Any shape not in the alphabet (or
+  ambiguous between two characters) becomes U+FFFD and is recorded with its
+  page and place as a problem of its table, making that table `incomplete`
+  (never `exact`). Outlined pages that hold no form table (such as annexed
+  enterprise plans) remain unread, are recorded in `Reading.outlined`,
+  reported in the summary line, and written to `<name>.outlined.csv`.
+- **Not read:** non-table outlined pages, the list of individual investment
+  measures (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`),
+  yearly overall plans, and non-integer memo or third-party rows
+  (`35a`–`35f`, `Nachrichtlich`).
 
 ## What it covers
 
