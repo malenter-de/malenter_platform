@@ -384,7 +384,7 @@ def test_freeze_rejects_mismatched_source_tampered_manifest_and_mutable_source_f
     tampered = json.loads(manifest_path.read_text(encoding="utf-8"))
     tampered["source"]["publisher"] = "Somebody Else"
     manifest_path.write_text(json.dumps(tampered, indent=2) + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match=r"LICENSE\.txt|source"):
+    with pytest.raises(ValueError, match=r"LICENSE\.txt"):
         freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
 
     # 4. Manifest whose release metadata (e.g. released_at) disagrees with published.release must fail.
@@ -483,3 +483,115 @@ def test_freeze_accepts_source_licence_differing_from_dataset_licence(tmp_path: 
     area_list = json.loads((release_dir / "api" / "v1" / "population.json").read_text("utf-8"))
     assert area_list["release"]["licence"] == "CC-BY-4.0"
     assert area_list["source"]["licence"] == "DL-DE-BY-2.0"
+
+
+def test_freeze_rejects_substring_spoofed_manifest_source_against_license_txt(
+    tmp_path: Path,
+) -> None:
+    """Editing ``manifest.json["source"]`` to substrings of ``LICENSE.txt`` must fail (L2)."""
+    sample = _sample_release()
+    rel = sample.release
+    release_dir = write_release_files(
+        tmp_path,
+        label=rel.label,
+        released_at=rel.released_at if isinstance(rel.released_at, datetime) else datetime.now(UTC),
+        licence=rel.licence,
+        ars=rel.ars,
+        area_name=rel.area_name,
+        source=SAMPLE_SOURCE,
+        note=rel.note,
+        population_rows=[
+            (
+                r.ars,
+                r.area_name,
+                r.reference_date,
+                r.residents,
+                r.male,
+                r.female,
+                r.basis,
+                r.official_url,
+                r.sha256,
+            )
+            for r in sample.rows
+        ],
+        project_name="Musterstadt Open Data",
+    )
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._one = (
+                    rel.release_id,
+                    rel.dataset_id,
+                    rel.label,
+                    rel.released_at,
+                    rel.licence,
+                    rel.ars,
+                    rel.area_name,
+                    rel.note,
+                )
+            elif "FROM published.bevoelkerung_population" in q:
+                self._all = [
+                    (
+                        r.ars,
+                        r.area_name,
+                        r.reference_date,
+                        r.residents,
+                        r.male,
+                        r.female,
+                        r.basis,
+                        r.official_url,
+                        r.sha256,
+                    )
+                    for r in sample.rows
+                ]
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    conn: Any = _FakeConn()
+    # Unedited release with custom project_name must succeed.
+    written = freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+    assert len(written) == 2
+
+    # Spoofing source fields with strings that each appear somewhere in LICENSE.txt must fail.
+    manifest_path = release_dir / "manifest.json"
+    spoofed = json.loads(manifest_path.read_text(encoding="utf-8"))
+    spoofed["source"] = {
+        "publisher": "Musterstadt Open Data",
+        "title": "population.csv",
+        "address": "https://www.govdata.de/dl-de/by-2-0",
+        "licence": "DL-DE-BY-2.0",
+    }
+    manifest_path.write_text(json.dumps(spoofed, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"LICENSE\.txt"):
+        freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
+
+    # Spoofing source.licence alone to another substring in LICENSE.txt must also fail.
+    spoofed_lic = json.loads(manifest_path.read_text(encoding="utf-8"))
+    spoofed_lic["source"] = {
+        **SAMPLE_SOURCE.to_dict(),
+        "licence": "DL-DE-BY",
+    }
+    manifest_path.write_text(json.dumps(spoofed_lic, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"LICENSE\.txt"):
+        freeze_release(conn, release_dir / "api", release=rel.label, spec_path=OPENAPI_SPEC)
