@@ -10,6 +10,7 @@ export const en: Copy = {
 		mainNav: "Main navigation",
 		languageNav: "Language",
 		breadcrumb: "Path in budget",
+		planYears: "Budget year",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
 		themeToggle: "Switch between light and dark view",

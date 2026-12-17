@@ -100,4 +100,10 @@ const {
 	font-size: 0.84rem;
 	color: var(--muted);
 }
+
+/* An address has no spaces: without this it stretches its column past the
+   page's edge and the page scrolls sideways. */
+.source-api code {
+	overflow-wrap: anywhere;
+}
 </style>

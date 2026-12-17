@@ -20,6 +20,7 @@ export const de = {
 		mainNav: "Hauptnavigation",
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
+		planYears: "Haushaltsjahr",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",

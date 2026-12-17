@@ -1,0 +1,88 @@
+---
+// The switch between the budget years a release holds: one link per plan,
+// newest first, the plan one is in marked. Texts come from the caller; the
+// component knows no language and no data module.
+interface Item {
+	year: number;
+	href: string;
+	isCurrent: boolean;
+}
+
+interface Props {
+	label: string;
+	items: Item[];
+}
+
+const { label, items } = Astro.props;
+---
+
+<nav class="plan-years" aria-label={label}>
+	<span class="plan-years-label">{label}</span>
+	<ul>
+		{items.map((item) => (
+			<li>
+				<a href={item.href} aria-current={item.isCurrent ? "page" : undefined} class="tnum">
+					{item.year}
+				</a>
+			</li>
+		))}
+	</ul>
+</nav>
+
+<style>
+.plan-years {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem 0.9rem;
+	margin-block: 1.1rem 0;
+}
+
+.plan-years-label {
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--muted);
+}
+
+.plan-years ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plan-years a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	min-width: var(--arbo-target);
+	padding: 0 1rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	text-decoration: none;
+	font-size: 0.92rem;
+	font-weight: 560;
+}
+
+.plan-years a:hover {
+	background: var(--surface-2);
+}
+
+.plan-years a[aria-current="page"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+}
+
+.plan-years a[aria-current="page"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+</style>
