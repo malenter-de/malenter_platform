@@ -134,6 +134,24 @@ as a question about what the plans print:
    three other figures in circulation for Malente do not (the one the
    fiscal equalisation uses, the one the plan's preliminary report
    prints, and the municipality's own count including second homes).
+8. **Supplementary budgets.** A supplementary budget replaces figures
+   of a plan during its year and is the plan in force from then on; a
+   portal that shows the original says less than the municipality has
+   decided. Measured on 2026-12-17: the archive holds the first
+   supplementary budget of 2025 (137 pages) and of 2026 (two files, 423
+   pages), and the reader finds no table in any of them. Their form is
+   another one: per row the plan so far, more, less and the new total,
+   instead of the plan's columns of years; the overall result and
+   financial plans, partial financial plans and the lists of
+   investments, no partial result plan per unit as far as a first look
+   showed; in the 2026 files 156 pages carry no text at all, and the
+   2025 file has 1,558 characters the reader cannot name. What the
+   2026 one changes is not small: on its page 30 the borrowing for
+   investments falls from 14,084,100 € to 4,688,000 €. The step: an
+   adapter for this form in `budget_pdf`, a supplementary budget as a
+   version of its plan in the tables and the contract (which document
+   an amount comes from, and what it replaced), and a page that shows
+   the figure in force and the one it replaced.
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:
