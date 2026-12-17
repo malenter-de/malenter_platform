@@ -523,6 +523,19 @@ def _evaluate_migration_privileges(
     )
 
 
+def _assert_sql_matches_privilege_contract(
+    upgrade_sql: str,
+    role_privilege_contract: Any,
+) -> None:
+    actual_relations, actual_sequences, actual_schemas = _evaluate_migration_privileges(
+        upgrade_sql,
+        role_privilege_contract.roles,
+    )
+    assert actual_relations == role_privilege_contract.relations
+    assert actual_sequences == role_privilege_contract.sequences
+    assert actual_schemas == role_privilege_contract.schemas
+
+
 @pytest.mark.unit
 def test_migration_history_matches_pinned_table_by_table_role_privilege_contract(
     spec_tables_dir: Path,
@@ -539,14 +552,53 @@ def test_migration_history_matches_pinned_table_by_table_role_privilege_contract
     with contextlib.redirect_stdout(upgrade_buf):
         db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
 
-    actual_relations, actual_sequences, actual_schemas = _evaluate_migration_privileges(
-        upgrade_buf.getvalue(),
-        role_privilege_contract.roles,
-    )
+    _assert_sql_matches_privilege_contract(upgrade_buf.getvalue(), role_privilege_contract)
 
-    assert actual_relations == role_privilege_contract.relations
-    assert actual_sequences == role_privilege_contract.sequences
-    assert actual_schemas == role_privilege_contract.schemas
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("case_name", "extra_sql"),
+    [
+        ("direct table grant", "GRANT UPDATE ON TABLE core.area TO malenter_loader;"),
+        ("schema grant to PUBLIC", "GRANT USAGE ON SCHEMA core TO PUBLIC;"),
+        ("table grant to PUBLIC", "GRANT SELECT ON TABLE core.area TO PUBLIC;"),
+        (
+            "schema-wide table grant to PUBLIC",
+            "GRANT SELECT ON ALL TABLES IN SCHEMA core, haushalt TO PUBLIC;",
+        ),
+        (
+            "widened default privileges",
+            "ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA core "
+            "GRANT INSERT ON TABLES TO malenter_api;",
+        ),
+        ("changed table owner", "ALTER TABLE core.area OWNER TO malenter_api;"),
+        (
+            "DO block granting to PUBLIC",
+            "DO $$ BEGIN EXECUTE 'GRANT SELECT ON TABLE core.area TO PUBLIC'; END $$;",
+        ),
+        ("ALTER ROLE escalation", "ALTER ROLE malenter_api SUPERUSER;"),
+        ("role membership grant", "GRANT malenter_loader TO malenter_api;"),
+        (
+            "unlisted table created under owner",
+            "SET LOCAL ROLE malenter_owner; "
+            "CREATE TABLE core.unlisted (id serial PRIMARY KEY); "
+            "RESET ROLE;",
+        ),
+    ],
+)
+def test_privilege_replay_catches_all_widening_vectors(
+    role_privilege_contract: Any,
+    case_name: str,
+    extra_sql: str,
+) -> None:
+    """The offline privilege replay must fail on every way a later revision can widen rights."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    mutated_sql = f"{upgrade_buf.getvalue()}\n{extra_sql}\n"
+    with pytest.raises(AssertionError, match=r".+"):
+        _assert_sql_matches_privilege_contract(mutated_sql, role_privilege_contract)
 
 
 def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
