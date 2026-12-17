@@ -8,10 +8,12 @@ import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import astroConfig from "../astro.config.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const siteOrigin = new URL(astroConfig.site).origin;
 
 function runAstroBuild(apiDir, outDir) {
 	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
@@ -56,11 +58,21 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 				frozenLinkCount += 1;
 				const href = m[1];
 				const text = m[2].replace(/<[^>]+>/g, "").trim();
-				assert.ok(href.startsWith(apiPrefix), `${rel}: frozen link href must start with ${apiPrefix} (got ${href})`);
-				assert.ok(href.endsWith(".json"), `${rel}: frozen link href must end with .json (got ${href})`);
-				assert.match(text, /^https:\/\/[^/]+\/daten\/2026-01-15\.1\/api\/v1\/.+\.json$/, `${rel}: full URL text`);
+				let parsed;
+				try {
+					parsed = new URL(href);
+				} catch {
+					assert.fail(`${rel}: Review 1 L3 — frozen API link href must be a full URL with host (got "${href}")`);
+				}
+				assert.equal(parsed.origin, siteOrigin, `${rel}: Review 1 L3 — frozen API link origin must equal site origin`);
+				assert.ok(
+					parsed.pathname.startsWith(apiPrefix),
+					`${rel}: frozen link pathname must start with ${apiPrefix} (got ${parsed.pathname})`,
+				);
+				assert.ok(parsed.pathname.endsWith(".json"), `${rel}: frozen link pathname must end with .json (got ${href})`);
+				assert.equal(text, href, `${rel}: visible URL text must match full href`);
 				assert.doesNotMatch(text, /\{[^}]+\}/, `${rel}: must contain no template placeholders`);
-				await access(path.join(fixtureApiRoot, href.slice(apiPrefix.length)));
+				await access(path.join(fixtureApiRoot, parsed.pathname.slice(apiPrefix.length)));
 			}
 		}
 		assert.ok(
