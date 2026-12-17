@@ -587,6 +587,11 @@ export function groupLevelChildren(
 export interface OuterRingArc {
 	startAngle: number;
 	endAngle: number;
+	node?: Node;
+	isOther?: boolean;
+	otherCount?: number;
+	expenses: number;
+	share: number;
 }
 
 export interface OuterRingContext {
@@ -627,10 +632,11 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	for (let i = 0; i < headCount; i++) {
 		const child = topChildren[i];
 		const exp = Math.max(0, getColumnExpenses(child, col));
-		const span = (exp / rootExpenses) * TAU;
+		const share = exp / rootExpenses;
+		const span = share * TAU;
 		const start = cursor;
 		const end = cursor + span;
-		slices.push({ startAngle: start, endAngle: end });
+		slices.push({ startAngle: start, endAngle: end, node: child, expenses: exp, share });
 		sliceBounds.set(child.id, { start, end, slot: CHART_SLOTS[i] });
 		cursor = end;
 	}
@@ -638,14 +644,23 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	if (overflow) {
 		const tailStart = cursor;
 		let tailCursor = tailStart;
+		let tailExpenses = 0;
 		for (let i = MAX_INDIVIDUAL_SEGMENTS; i < topChildren.length; i++) {
 			const child = topChildren[i];
 			const exp = Math.max(0, getColumnExpenses(child, col));
+			tailExpenses += exp;
 			const span = (exp / rootExpenses) * TAU;
 			sliceBounds.set(child.id, { start: tailCursor, end: tailCursor + span, slot: "other" });
 			tailCursor += span;
 		}
-		slices.push({ startAngle: tailStart, endAngle: Math.min(TAU, tailCursor) });
+		slices.push({
+			startAngle: tailStart,
+			endAngle: Math.min(TAU, tailCursor),
+			isOther: true,
+			otherCount: topChildren.length - MAX_INDIVIDUAL_SEGMENTS,
+			expenses: tailExpenses,
+			share: tailExpenses / rootExpenses,
+		});
 	}
 
 	const topAncestor = trail[1];
@@ -682,7 +697,13 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 
 	return {
 		slices,
-		highlight: { startAngle: hlStart, endAngle: hlEnd },
+		highlight: {
+			startAngle: hlStart,
+			endAngle: hlEnd,
+			node: current,
+			expenses: Math.max(0, currentExpenses),
+			share: shareOfWhole,
+		},
 		colorSlot: topInfo.slot,
 		shareOfWhole,
 	};

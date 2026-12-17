@@ -38,9 +38,16 @@ export interface ExplorerSegment {
 	href?: string;
 }
 
+export interface OuterRingSliceProps {
+	startAngle: number;
+	endAngle: number;
+	title?: string;
+	titleLang?: string;
+}
+
 export interface OuterRingProps {
-	slices: { startAngle: number; endAngle: number }[];
-	highlight: { startAngle: number; endAngle: number };
+	slices: OuterRingSliceProps[];
+	highlight: OuterRingSliceProps;
 	colorSlot: ChartSlot;
 	nodeName: string;
 	nodeNameLang?: string;
@@ -123,8 +130,14 @@ const outerPaths = $derived.by(() => {
 	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(138).outerRadius(144).padAngle(0.01);
 	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(136).outerRadius(148);
 	return {
-		muted: outerRing.slices.map((s) => mutedGen(s) ?? ""),
+		muted: outerRing.slices.map((s) => ({
+			path: mutedGen(s) ?? "",
+			title: s.title,
+			titleLang: s.titleLang,
+		})),
 		highlight: hlGen(outerRing.highlight) ?? "",
+		highlightTitle: outerRing.highlight.title,
+		highlightTitleLang: outerRing.highlight.titleLang,
 		colorSlot: outerRing.colorSlot,
 	};
 });
@@ -138,10 +151,20 @@ const outerPaths = $derived.by(() => {
 					<svg class="ring-svg" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
 						<g transform={`translate(${RING_CX}, ${RING_CY})`}>
 							{#if outerPaths}
-								{#each outerPaths.muted as d, idx (idx)}
-									<path class="ring-rest" {d} />
+								{#each outerPaths.muted as slice, idx (idx)}
+									<g class="ring-rest-slice">
+										{#if slice.title}
+											<title lang={slice.titleLang}>{slice.title}</title>
+										{/if}
+										<path class="ring-rest" d={slice.path} />
+									</g>
 								{/each}
-								<path class={`ring-hl slot-${outerPaths.colorSlot}`} d={outerPaths.highlight} />
+								<g class="ring-hl-slice">
+									{#if outerPaths.highlightTitle}
+										<title lang={outerPaths.highlightTitleLang}>{outerPaths.highlightTitle}</title>
+									{/if}
+									<path class={`ring-hl slot-${outerPaths.colorSlot}`} d={outerPaths.highlight} />
+								</g>
 							{/if}
 
 							{#each ringArcs as item (item.segment.key)}

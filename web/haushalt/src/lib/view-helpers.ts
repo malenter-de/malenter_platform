@@ -349,10 +349,23 @@ export function prepareLevelExplorer(
 
 	const nodeDisp = displayNodeLabel(node, locale);
 	const outerCtx = computeOuterRingContext(index, node.id, col);
+	const formatOuterArcTitle = (arc: (typeof outerCtx & object)["highlight"]) => {
+		const disp = arc.node ? displayNodeLabel(arc.node, locale) : null;
+		const label = arc.isOther
+			? fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: arc.otherCount ?? 0 })
+			: (disp?.label ?? nodeDisp.label);
+		const titleLang = arc.isOther ? undefined : disp ? disp.labelLang : nodeDisp.labelLang;
+		return {
+			startAngle: arc.startAngle,
+			endAngle: arc.endAngle,
+			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatShare(arc.share, locale)})`,
+			titleLang,
+		};
+	};
 	const outerRing: OuterRingProps | null = outerCtx
 		? {
-				slices: outerCtx.slices,
-				highlight: outerCtx.highlight,
+				slices: outerCtx.slices.map((s) => formatOuterArcTitle(s)),
+				highlight: formatOuterArcTitle(outerCtx.highlight),
 				colorSlot: outerCtx.colorSlot,
 				nodeName: nodeDisp.label,
 				nodeNameLang: nodeDisp.labelLang,
