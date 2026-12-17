@@ -1,14 +1,30 @@
-"""Unit tests for ``haushalt.kinds`` (pure form derivation and aggregation)."""
+"""Unit tests for ``haushalt.kinds`` and ``get_lens`` kind breakdowns."""
 
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from budget_pdf.forms import Rule
-from haushalt.answers import AmountRow
-from haushalt.freeze import load_contract_validator
+from budget_pdf.forms import RULES, Rule
+from haushalt.answers import (
+    AmountRow,
+    DocumentRow,
+    PublishedRelease,
+    ReleaseRow,
+    UnitRow,
+    get_budget,
+    get_lens,
+    get_plan,
+    get_unit,
+    list_budgets,
+    list_documents,
+)
+from haushalt.freeze import build_frozen_answers, load_contract_validator
 from haushalt.kinds import KindSpec, form_kinds, sum_kinds, unit_kinds
 
 pytestmark = pytest.mark.unit
@@ -53,6 +69,174 @@ def _make_amount(
         document_sha256="a" * 64,
         page=1,
     )
+
+
+def _full_result_table_amounts(
+    *,
+    unit_slug: str,
+    plan_year: int = 2026,
+    base: int = 10,
+    check_status: str = "exact",
+    label_overrides: dict[int, str] | None = None,
+    blank_cells: set[tuple[int, int]] | None = None,
+    total_offsets: dict[int, int] | None = None,
+) -> list[AmountRow]:
+    """Build a full 26-row result table across two fiscal-year columns."""
+    cols = (
+        (1, "result", plan_year - 2),
+        (3, "plan", plan_year),
+    )
+    blanks = blank_cells or set()
+    labels = label_overrides or {}
+    offsets = total_offsets or {}
+    rules = RULES["result"]
+    total_rows = {rule.total for rule in rules}
+
+    # Populate every non-total row (1..26 minus totals, including row 17).
+    values: dict[int, dict[int, int | None]] = {}
+    for row_no in range(1, max(total_rows) + 1):
+        if row_no in total_rows:
+            continue
+        values[row_no] = {}
+        for col_no, _kind, _fy in cols:
+            if (row_no, col_no) in blanks:
+                values[row_no][col_no] = None
+            else:
+                values[row_no][col_no] = base * row_no + col_no
+
+    # Compute totals from RULES["result"], applying optional rounding/broken offsets.
+    for rule in rules:
+        values[rule.total] = {}
+        for col_no, _kind, _fy in cols:
+            plus_sum = sum(values[n][col_no] or 0 for n in rule.plus)
+            minus_sum = sum(values[n][col_no] or 0 for n in rule.minus)
+            values[rule.total][col_no] = plus_sum - minus_sum + offsets.get(rule.total, 0)
+
+    out: list[AmountRow] = []
+    position = 0
+    for row_no in sorted(values):
+        position += 1
+        row_label = labels.get(row_no, f"Zeile {row_no}")
+        for col_no, col_kind, fy in cols:
+            amt = values[row_no][col_no]
+            if amt is None:
+                continue
+            out.append(
+                _make_amount(
+                    unit_slug=unit_slug,
+                    plan_year=plan_year,
+                    position=position,
+                    row_no=row_no,
+                    is_total=row_no in total_rows,
+                    label=row_label,
+                    column_no=col_no,
+                    kind=col_kind,
+                    fiscal_year=fy,
+                    amount_eur=amt,
+                    check_status=check_status,
+                )
+            )
+    return out
+
+
+def _assert_kinds_identity(
+    nodes: list[dict[str, Any]],
+    release: PublishedRelease,
+    plan_year: int,
+) -> None:
+    """Assert requirement 2's identity on every node and every column of a lens tree."""
+    income_row = RULES["result"][0].total
+    expenses_row = RULES["result"][1].total
+
+    # Collect each unit's first result table check status and printed kind rows per column.
+    result_parts: dict[str, dict[int, list[AmountRow]]] = defaultdict(lambda: defaultdict(list))
+    for amt in release.amounts:
+        if (
+            amt.ars == release.release.ars
+            and amt.plan_year == plan_year
+            and amt.statement == "result"
+        ):
+            result_parts[amt.unit_slug][amt.part].append(amt)
+
+    first_table_check: dict[str, str] = {}
+    for slug, parts in result_parts.items():
+        first_rows = parts[min(parts)]
+        first_table_check[slug] = first_rows[0].check_status
+
+    children_by_id: dict[str, list[str]] = defaultdict(list)
+    nodes_by_id = {node["id"]: node for node in nodes}
+    for node in nodes:
+        if node["parent"] is not None:
+            children_by_id[node["parent"]].append(node["id"])
+
+    def _descendant_leaf_slugs(node_id: str) -> list[str]:
+        node = nodes_by_id[node_id]
+        unit = node["unit"]
+        slug = unit["slug"] if node["kind"] == "unit" and unit is not None else None
+        child_ids = children_by_id.get(node_id, [])
+        child_leaves = [leaf for cid in child_ids for leaf in _descendant_leaf_slugs(cid)]
+        if slug is not None and slug in first_table_check and not child_leaves:
+            return [slug]
+        return child_leaves
+
+    for node in nodes:
+        figures = node["figures"]
+        kinds = node["kinds"]
+        if not figures:
+            assert kinds == []
+            continue
+
+        for entry in kinds:
+            assert len(entry["amounts"]) == len(figures)
+
+        unit = node["unit"]
+        slug = unit["slug"] if node["kind"] == "unit" and unit is not None else None
+        if slug is not None and slug in first_table_check:
+            contributing_slugs = [slug]
+        else:
+            contributing_slugs = _descendant_leaf_slugs(node["id"])
+
+        all_exact = bool(contributing_slugs) and all(
+            first_table_check[s] == "exact" for s in contributing_slugs
+        )
+        leaf_count = max(len(contributing_slugs), 1)
+
+        for col_idx, fig in enumerate(figures):
+            inc_vals = [
+                k["amounts"][col_idx]
+                for k in kinds
+                if k["feeds"] == income_row and k["amounts"][col_idx] is not None
+            ]
+            exp_vals = [
+                k["amounts"][col_idx]
+                for k in kinds
+                if k["feeds"] == expenses_row and k["amounts"][col_idx] is not None
+            ]
+            signed_vals = [
+                k["sign"] * k["amounts"][col_idx]
+                for k in kinds
+                if k["amounts"][col_idx] is not None
+            ]
+
+            inc_sum = sum(inc_vals)
+            exp_sum = sum(exp_vals)
+            res_sum = sum(signed_vals)
+
+            if fig["income"] is not None:
+                inc_tol = 0.0 if all_exact else 0.5 * (len(inc_vals) * leaf_count + leaf_count)
+                assert abs(inc_sum - fig["income"]) <= inc_tol, (
+                    f"{node['id']} col {col_idx}: income kinds sum {inc_sum} != {fig['income']}"
+                )
+            if fig["expenses"] is not None:
+                exp_tol = 0.0 if all_exact else 0.5 * (len(exp_vals) * leaf_count + leaf_count)
+                assert abs(exp_sum - fig["expenses"]) <= exp_tol, (
+                    f"{node['id']} col {col_idx}: expenses kinds sum {exp_sum} != {fig['expenses']}"
+                )
+            if fig["result"] is not None:
+                res_tol = 0.0 if all_exact else 0.5 * (len(signed_vals) * leaf_count + leaf_count)
+                assert abs(res_sum - fig["result"]) <= res_tol, (
+                    f"{node['id']} col {col_idx}: signed kinds sum {res_sum} != {fig['result']}"
+                )
 
 
 def test_form_kinds_pins_result_form_values() -> None:
@@ -447,3 +631,206 @@ def test_sum_kinds_picks_most_frequent_label_and_breaks_ties_deterministically()
     ba = sum_kinds([leaf_2, leaf_1])
     assert ab == ba
     assert ab[0]["label"] == "Personalaufwand"
+
+
+def test_get_lens_attaches_kinds_satisfies_identity_and_validates_sample_release(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    ars = sample_release.release.ars
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    for plan_year in (2026, 2025):
+        for lens in ("task", "department"):
+            tree = get_lens(sample_release, ars, plan_year, lens)
+            validator.validate(
+                "getLens",
+                f"/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
+                tree,
+            )
+            for node in tree["nodes"]:
+                assert "kinds" in node
+            _assert_kinds_identity(tree["nodes"], sample_release, plan_year)
+
+    # Check specific node semantics on plan 2026.
+    dept_by_id = {n["id"]: n for n in get_lens(sample_release, ars, 2026, "department")["nodes"]}
+    task_by_id = {n["id"]: n for n in get_lens(sample_release, ars, 2026, "task")["nodes"]}
+
+    # Financial-only unit has no result table -> empty kinds.
+    assert dept_by_id["finanz-55199"]["kinds"] == []
+
+    # Container unit without its own result table sums its descendant leaves.
+    assert dept_by_id["budgetgruppe-100"]["kinds"] == [
+        {
+            "row": 1,
+            "label": "Steuern und aehnliche Abgaben",
+            "sign": 1,
+            "feeds": 10,
+            "amounts": [350, 375, 400, 425],
+        },
+        {
+            "row": 11,
+            "label": "Personalaufwendungen",
+            "sign": -1,
+            "feeds": 18,
+            "amounts": [700, 750, 950, 980],
+        },
+    ]
+
+    # Root in both lenses agrees (no double-counting of budgetgruppe-500).
+    assert dept_by_id["root"]["kinds"] == task_by_id["root"]["kinds"]
+    assert task_by_id["group-1-1-1"]["kinds"] == dept_by_id["produktgruppe-111"]["kinds"]
+
+    # Every other frozen operation is unchanged and validates against the contract.
+    assert "kinds" not in list_budgets(sample_release)
+    assert "kinds" not in get_budget(sample_release, ars)
+    assert "kinds" not in list_documents(sample_release, ars)
+    assert "kinds" not in get_plan(sample_release, ars, 2026)
+    assert "kinds" not in get_unit(sample_release, ars, 2026, "produktbudget-11110")
+
+    for op_id, address, payload in build_frozen_answers(sample_release):
+        validator.validate(op_id, address, payload)
+
+
+def test_get_lens_full_form_identity_with_blanks_differing_labels_and_rounding(
+    haushalt_openapi_spec: Path,
+) -> None:
+    ars = "999990000000"
+    sha = "a" * 64
+    release_base = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-17.1",
+            released_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=4,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=3,
+                held_back=0,
+            ),
+        ),
+        units=(
+            UnitRow(
+                2026, "produktbudget-11110", "Produktbudget", "11110", "1.1.1.10", "Amt A", None
+            ),
+            UnitRow(
+                2026, "produktbudget-11120", "Produktbudget", "11120", "1.1.1.20", "Amt B", None
+            ),
+            UnitRow(
+                2026, "produktbudget-11130", "Produktbudget", "11130", "1.1.1.30", "Amt C", None
+            ),
+        ),
+        amounts=(),
+    )
+
+    # Three leaves in the same group: full 19-row form, row 20 blank in col 1 for all three,
+    # differing labels for row 11 (2 vs 1), and one rounding table within half a euro per term.
+    amounts = (
+        *_full_result_table_amounts(
+            unit_slug="produktbudget-11110",
+            base=10,
+            check_status="exact",
+            label_overrides={11: "Personalaufwendungen"},
+            blank_cells={(20, 1)},
+        ),
+        *_full_result_table_amounts(
+            unit_slug="produktbudget-11120",
+            base=20,
+            check_status="exact",
+            label_overrides={11: "Personalaufwendungen"},
+            blank_cells={(20, 1)},
+        ),
+        *_full_result_table_amounts(
+            unit_slug="produktbudget-11130",
+            base=30,
+            check_status="rounding",
+            label_overrides={11: "Personalaufwand"},
+            blank_cells={(20, 1)},
+            # Within half a euro per term: 9 income rows (+4), 6 expense rows (+2), result (+2).
+            total_offsets={10: 4, 18: 2, 26: 2},
+        ),
+    )
+    rel = replace(release_base, amounts=amounts)
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    for lens in ("task", "department"):
+        tree = get_lens(rel, ars, 2026, lens)
+        validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", tree)
+        _assert_kinds_identity(tree["nodes"], rel, 2026)
+
+    task_by_id = {n["id"]: n for n in get_lens(rel, ars, 2026, "task")["nodes"]}
+    group_kinds = {k["row"]: k for k in task_by_id["group-1-1-1"]["kinds"]}
+    assert len(group_kinds) == 19
+    assert 17 not in group_kinds
+    # Most frequent label wins across the three leaves (2x Personalaufwendungen vs 1x Personalaufwand).
+    assert group_kinds[11]["label"] == "Personalaufwendungen"
+    # Blank in col 1 for every leaf -> None in col 0, sum in col 1.
+    assert group_kinds[20]["amounts"][0] is None
+    assert group_kinds[20]["amounts"][1] == (10 * 20 + 3) + (20 * 20 + 3) + (30 * 20 + 3)
+
+
+def test_get_lens_keeps_unadjusted_kinds_when_identity_breaks_beyond_rounding(
+    haushalt_openapi_spec: Path,
+) -> None:
+    ars = "999990000000"
+    sha = "a" * 64
+    # Printed totals (row 10 and row 26) are off by +500 EUR, far beyond rounding.
+    broken_amounts = tuple(
+        _full_result_table_amounts(
+            unit_slug="produktbudget-11110",
+            base=10,
+            check_status="rounding",
+            total_offsets={10: 500, 26: 500},
+        )
+    )
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-17.1",
+            released_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=2,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=1,
+                held_back=0,
+            ),
+        ),
+        units=(
+            UnitRow(
+                2026, "produktbudget-11110", "Produktbudget", "11110", "1.1.1.10", "Amt A", None
+            ),
+        ),
+        amounts=broken_amounts,
+    )
+
+    tree = get_lens(rel, ars, 2026, "department")
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", tree)
+
+    unit_node = next(n for n in tree["nodes"] if n["id"] == "produktbudget-11110")
+    income_sum = sum(k["amounts"][1] for k in unit_node["kinds"] if k["feeds"] == 10)
+    # Neither the kind amounts nor the printed figure were adjusted to hide the 500 EUR gap.
+    assert unit_node["figures"][1]["income"] - income_sum == 500
+    assert unit_node["kinds"][0]["amounts"][1] == 10 * 1 + 3
