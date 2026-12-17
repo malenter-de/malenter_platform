@@ -940,3 +940,25 @@ def test_migration_comments_match_every_declared_table_and_column(
             fqcol = f"{table}.{col['name']}"
             expected_col = " ".join(col["description"].split())
             assert col_comments.get(fqcol) == expected_col, f"{fqcol}: COMMENT ON COLUMN mismatch"
+
+
+@pytest.mark.unit
+def test_annual_accounts_migration_adds_carryover_cents_and_checks_table(
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0007 widens amount kinds for carryover, stores cents, and adds checks table."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    assert "ADD COLUMN amount_cents bigint" in upgrade_sql
+    assert "'carryover'" in upgrade_sql
+    assert "CREATE TABLE published.haushalt_accounts_check (" in upgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_accounts_check;" in downgrade_sql
+    assert "published.haushalt_accounts_check" in role_privilege_contract.relations

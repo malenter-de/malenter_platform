@@ -10,7 +10,7 @@ columns:
     references: core.release.id
   - name: plan_year
     type: integer
-    description: The budget year the document plans.
+    description: The fiscal year the document plans or closes.
   - name: kind
     type: text
     description: What the document is.
