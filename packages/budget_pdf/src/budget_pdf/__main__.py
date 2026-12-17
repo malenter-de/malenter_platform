@@ -71,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         summary = ", ".join(
             f"{counts[s]} {s}" for s in ("exact", "rounding", "failed", "incomplete")
         )
+        supplements = sorted({t.supplement for t in reading.tables if t.supplement is not None})
+        if supplements:
+            summary += f"; supplement {', '.join(str(n) for n in supplements)}"
         outlined = (
             f"{len(reading.outlined)} outlined (pages {format_pages(reading.outlined)})"
             if reading.outlined
@@ -85,7 +88,12 @@ def main(argv: list[str] | None = None) -> int:
             if verdict.status not in NEEDS_A_PERSON:
                 continue
             attention = True
-            unit = " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
+            unit = (
+                "overall"
+                if table.overall
+                else " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
+            )
+            supp = f" supplement {table.supplement}" if table.supplement is not None else ""
             reasons = table.problems + verdict.missing
             reasons += [
                 f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed}"
@@ -93,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not f.rounding
             ]
             sys.stdout.write(
-                f"  {verdict.status}: {table.statement} {unit}, pages {table.pages}: "
+                f"  {verdict.status}: {table.statement}{supp} {unit}, pages {table.pages}: "
                 f"{'; '.join(reasons[:4])}\n"
             )
         for number, reason in reading.skipped:

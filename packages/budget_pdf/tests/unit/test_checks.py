@@ -91,3 +91,74 @@ def test_every_total_is_a_row_of_its_form() -> None:
         for rule in rules:
             assert rule.total not in rule.terms
             assert rule.tolerance == (len(rule.terms) + 1) // 2
+
+
+def four_column_table(
+    statement: str,
+    rows: dict[int, list[int | None]],
+    *,
+    overall: bool = False,
+) -> Table:
+    """Return a four-column supplementary table built directly from rows."""
+    parts = ("previous", "more", "less", "new")
+    columns = [Column(4 + i, "plan", 2026, 0.0, part) for i, part in enumerate(parts)]
+    unit = Unit("", None, None, "") if overall else Unit("Budgetgruppe", "1201", None, "Test")
+    result = Table(statement, 2026, unit, [], columns, supplement=1, overall=overall)
+    result.rows = {
+        n: Row(
+            n,
+            1,
+            amounts={4 + c: v for c, v in enumerate(values) if v is not None},
+        )
+        for n, values in rows.items()
+    }
+    return result
+
+
+def test_four_column_horizontal_mismatch_fails_and_names_row_and_column(four_column_rows) -> None:
+    rows = four_column_rows("result", overall=False)
+    # Break row 1 horizontally (previous + more != new) while keeping vertical totals untouched
+    # by altering column 5 (`more`) by 500.
+    assert rows[1][1] is not None
+    rows[1][1] += 500
+
+    verdict = check(four_column_table("result", rows))
+
+    assert verdict.status == "failed"
+    assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
+        (1, 7, "supplement", False)
+    ]
+
+
+def test_four_column_vertical_mismatch_on_previous_or_new_fails(four_column_rows) -> None:
+    rows = four_column_rows("result", overall=True, variant=25)
+    # Break row 25 (`new`) vertically AND keep horizontal check consistent by adjusting `more`.
+    rows[25][3] = (rows[25][3] or 0) + 1000
+    diff = (rows[25][3] or 0) - (rows[25][0] or 0)
+    rows[25][1] = diff if diff > 0 else None
+    rows[25][2] = -diff if diff < 0 else None
+
+    verdict = check(four_column_table("result", rows, overall=True))
+
+    assert verdict.status == "failed"
+    assert [(f.row, f.column, f.source) for f in verdict.findings] == [(25, 7, "rows")]
+
+
+def test_four_column_unchanged_row_off_by_one_fails(four_column_rows) -> None:
+    rows = four_column_rows("result", overall=False)
+    # Row 3 has neither `more` nor `less`; a 1-euro difference cannot be rounding.
+    assert rows[3][1] is None and rows[3][2] is None
+    rows[3][3] = (rows[3][0] or 0) + 1
+    # Adjust total rows vertically so only the horizontal finding appears.
+    for total_row in (10, 19, 23, 26):
+        rows[total_row][3] = (rows[total_row][3] or 0) + 1
+        diff = (rows[total_row][3] or 0) - (rows[total_row][0] or 0)
+        rows[total_row][1] = diff if diff > 0 else None
+        rows[total_row][2] = -diff if diff < 0 else None
+
+    verdict = check(four_column_table("result", rows))
+
+    assert verdict.status == "failed"
+    assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
+        (3, 7, "supplement", False)
+    ]

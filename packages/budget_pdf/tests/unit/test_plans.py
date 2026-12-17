@@ -261,3 +261,109 @@ def test_outlined_pages_are_counted_and_listed_by_number(sheet, table_rows) -> N
 
     assert len(reading.tables) == 1
     assert reading.outlined == [2, 5]
+
+
+@pytest.mark.parametrize(
+    ("title_text", "expected_supplement"),
+    [
+        ("Teilergebnisplan 2025 - 1.Nachtrag", 1),
+        ("Teilergebnisplan 2025 -1.Nachtrag", 1),
+        ("Teilergebnisplan 2025 - 1. Nachtrag", 1),
+        ("Teilergebnisplan 2025 -2. Nachtrag", 2),
+    ],
+)
+def test_a_supplementary_four_column_partial_plan_is_read(
+    four_column_sheet, four_column_rows, title_text: str, expected_supplement: int
+) -> None:
+    rows = four_column_rows("result", overall=False)
+    page = four_column_sheet("result", 2025, title_text=title_text).rows(rows).page(24)
+
+    reading = read_tables([page])
+
+    assert reading.skipped == []
+    [table] = reading.tables
+    assert (table.statement, table.year, table.supplement, table.overall) == (
+        "result",
+        2025,
+        expected_supplement,
+        False,
+    )
+    assert table.unit == Unit("Budgetgruppe", "1201", "1.1.1", "Verwaltungssteuerung und -Service")
+    assert [(c.number, c.kind, c.year, c.part) for c in table.columns] == [
+        (4, "plan", 2025, "previous"),
+        (5, "plan", 2025, "more"),
+        (6, "plan", 2025, "less"),
+        (7, "plan", 2025, "new"),
+    ]
+    # Unchanged rows (row 3) carry no amount in columns 5 and 6.
+    assert set(table.rows[3].amounts) == {4, 7}
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+@pytest.mark.parametrize("variant", [24, 25])
+def test_an_overall_supplementary_result_plan_is_read(
+    four_column_sheet, four_column_rows, variant: int
+) -> None:
+    rows = four_column_rows("result", overall=True, variant=variant)
+    page = four_column_sheet("result", 2026, overall=True).rows(rows).page(26)
+
+    reading = read_tables([page])
+
+    assert reading.skipped == []
+    [table] = reading.tables
+    assert (table.statement, table.year, table.supplement, table.overall) == (
+        "result",
+        2026,
+        1,
+        True,
+    )
+    assert table.unit == Unit("", None, None, "")
+    assert table.parents == []
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_an_overall_supplementary_financial_plan_spans_pages(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("financial", overall=True)
+    plan = four_column_sheet("financial", 2026, overall=True)
+    first = plan.rows({n: v for n, v in rows.items() if n <= 35}).page(29)
+    second = plan.rows({n: v for n, v in rows.items() if n > 35}).page(30)
+
+    reading = read_tables([first, second])
+
+    assert reading.skipped == []
+    [table] = reading.tables
+    assert (table.statement, table.year, table.supplement, table.overall, table.pages) == (
+        "financial",
+        2026,
+        1,
+        True,
+        [29, 30],
+    )
+    assert table.unit == Unit("", None, None, "")
+    assert table.problems == []
+    assert check(table).status == "exact"
+
+
+def test_yearly_overall_plans_stay_unread(sheet, table_rows) -> None:
+    page = sheet("result", 2026, units=()).rows(table_rows("result")).page(10)
+    page.lines[0].words[0].text = "Ergebnisplan"
+
+    reading = read_tables([page])
+
+    assert reading.tables == []
+    assert reading.skipped == []
+
+
+def test_a_four_column_row_missing_previous_or_new_is_incomplete(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False)
+    rows[1] = [rows[1][0], rows[1][1], rows[1][2], None]
+    [table] = read_tables([four_column_sheet("result", 2025).rows(rows).page()]).tables
+
+    assert table.problems == ["row 1: no amount in column [7]"]
+    assert check(table).status == "incomplete"

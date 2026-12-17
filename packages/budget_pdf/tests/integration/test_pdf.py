@@ -108,3 +108,20 @@ def test_outlined_pages_in_a_pdf_are_reported_and_exported(tmp_path, pdf, capsys
     assert "2 outlined (pages 2-3)" in report
     with (tmp_path / "out" / "outlined.outlined.csv").open(encoding="utf-8") as handle:
         assert [row["page"] for row in csv.DictReader(handle)] == ["2", "3"]
+
+
+def test_the_command_reports_supplement_in_its_summary(
+    tmp_path, four_column_sheet, four_column_rows, plan_pdf, capsys
+) -> None:
+    page = (
+        four_column_sheet("result", 2026, overall=True)
+        .rows(four_column_rows("result", overall=True, variant=25))
+        .page(26)
+    )
+    path = plan_pdf(tmp_path / "Nachtrag_2026.pdf", [page], "plain")
+
+    status = main([str(path), "--out", str(tmp_path / "out")])
+
+    assert status == 0
+    report = capsys.readouterr().out
+    assert "1 tables (1 exact, 0 rounding, 0 failed, 0 incomplete; supplement 1)" in report

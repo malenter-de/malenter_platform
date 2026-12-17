@@ -31,6 +31,8 @@ TABLE_FIELDS = [
     "status",
     "differences",
     "problems",
+    "supplement",
+    "overall",
 ]
 AMOUNT_FIELDS = [
     "table",
@@ -44,6 +46,7 @@ AMOUNT_FIELDS = [
     "year",
     "amount",
     "page",
+    "part",
 ]
 OUTLINED_FIELDS = ["document_sha256", "page"]
 
@@ -70,6 +73,8 @@ def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[
         "status": verdict.status,
         "differences": "; ".join(differences),
         "problems": "; ".join(table.problems + verdict.missing),
+        "supplement": "" if table.supplement is None else table.supplement,
+        "overall": "yes" if table.overall else "no",
     }
 
 
@@ -94,6 +99,7 @@ def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
                     "year": column.year or "",
                     "amount": entry.amounts[column.number],
                     "page": entry.page,
+                    "part": column.part or "",
                 }
             )
 
