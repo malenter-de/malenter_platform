@@ -51,18 +51,132 @@ What exists for earlier years, checked 2026-12-17:
 | Old malente.de, Internet Archive *(verified)* | `https://web.archive.org/web/2023id_/http://www.malente.de/docs/<file>` with `haushaltssatzung_2010.pdf`, `haushaltssatzung_2012.pdf`, `haushaltsatzung_2013.pdf`, `i_nachtragshaushaltssatzung_der_gemeinde_malente_fr_das_haushaltsjahr_2011.pdf`, `ii_nachtragshaushaltssatzung_der_gemeinde_malente_fr_das_haushaltsjahr_2012.pdf`, `jahresabschluss_2008_kurverwaltung.pdf`, `jahresabschluss_2008_gemeindewerke.pdf` | 2008–2013 | Budget statutes with their totals (still cameral: Verwaltungshaushalt 2010 income EUR 11,747,800, spending EUR 14,810,900), credits, tax rates, posts; the notices of the 2008 accounts of Kurverwaltung and Gemeindewerke. `haushaltssatzung_2011_1.pdf` and `1_nachtragshaushaltssatzung_2009.pdf` are listed but not retrievable | § 5 UrhG (official notices) |
 | Old malente.de, later files *(verified)* | Same prefix: `haushaltsplan_2020.pdf`, `hh-plan_2021_endfassung_001.pdf`, `haushaltsplan_2022_gesamt.pdf` | 2020–2022 | Other editions of plans the finance page has today (0.9–1 MB against 6–21 MB) | — |
 | Kommunaler Finanzausgleich, Land SH *(verified)* | `https://transparenz.schleswig-holstein.de/api/3/action/package_search?q=Finanzausgleich%20Schl%C3%BCsselzuweisungen`, annexes `…anlage_03.2_steuerkraft_gemeinden.pdf` and `…anlage_04.2_gem.-schlsselzuw._gemeinden.pdf` | 2020–2026 | Per municipality: inhabitants, tax capacity, key allocations (row `55028 Malente`) | CC BY-ND 4.0 |
-| Statistikamt Nord, Realsteuervergleich (series L II 7) *(verified)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j20_SH.pdf` (also `j04` … `j22`, older ones on `epub.sub.uni-hamburg.de` and `statistischebibliothek.de`) | 2004 on | Per municipality: tax base, tax rates, tax revenue. 2020 has text rows for Malente; 2004 lists "Steuereinnahmekraft nach Gemeinden" but yields almost no text, so its tables are likely images (OCR needed) | — |
-| Statistikamt Nord, municipal debt *(verified)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH-2020.pdf`; series L III 1, e.g. `https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00010916/L_III_1_j_2004_S.pdf` | 2004 on | Debt of the core budget per municipality (2004: EUR 6,355,587) | — |
+| Statistikamt Nord, Realsteuervergleich (series L II 7) *(verified)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j20_SH.pdf` (also `j04` … `j22`, older ones on `epub.sub.uni-hamburg.de` and `statistischebibliothek.de`) | 2004 on | Per municipality: tax base, tax rates, tax revenue. 2020 has text rows for Malente; 2004 lists "Steuereinnahmekraft nach Gemeinden" but yields almost no text, so its tables are likely images (OCR needed). From 2012 also as XLSX ([below](#budget-data-as-data)) | — |
+| Statistikamt Nord, municipal debt *(verified)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH-2020.pdf`; series L III 1, e.g. `https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00010916/L_III_1_j_2004_S.pdf` | 2004 on | Debt of the core budget per municipality (2004: EUR 6,355,587). 2022–2024 also as XLSX ([below](#budget-data-as-data)) | — |
 | Statistikamt Nord, Finanzausgleich (series L II 9) *(unverified)* | `epub.sub.uni-hamburg.de`, e.g. `…/2016/52581/pdf/L_II_9_j15_SH.pdf` | 2015 on | Tax capacity and key allocations; the host refused our requests (403) | — |
-| Regionalstatistik.de | GENESIS tables on municipal finance and taxes | — | Refused us (403); needs a free account | dl-de/by-2.0 |
+| Regionaldatenbank Deutschland (regionalstatistik.de) *(verified)* | Statistic 71517, cash results per municipality ([below](#budget-data-as-data)) | 2014 confirmed | Gross revenue and spending in eight to nine columns; blocks our address (403) | dl-de/by-2.0 |
 
-Not reached: the old council system at `www.malente.de/bi/` and
-`/buergerinformationssystem/` (ALLRIS 3, archived 2013–2023) may hold
-older budget drafts; the Internet Archive was offline for its listing on
-2026-12-17. The 2008 accounts of the Kurverwaltung and the Gemeindewerke
-are notices only; the full accounts of the municipal companies would be
-in the Unternehmensregister, not searched. Anything older or more
-detailed is a request under the IZG-SH ([budget-2026-12.md](budget-2026-12.md)).
+Partly reached: the old council system (ALLRIS 3) at
+`www.malente.de/bi/` and `/buergerinformationssystem/`, archived
+2013–2023. One snapshot of its list of council papers,
+`https://web.archive.org/web/20190825165106id_/https://www.malente.de/bi/vo040.asp`,
+is retrievable *(verified)*: 50 papers from March to August 2019, among
+them the 2nd supplementary budget statute 2019 (`VOLFDNR` 348), the 2018
+annual result (346), the consolidation concept (349) and the budget
+report as of 2019-04-30 (325). None of the eight budget papers has a
+page of its own in the archive's index (exact lookups of
+`vo020.asp?VOLFDNR=<n>`, 2026-12-17). Listings of `/bi/*` by prefix
+still failed with 503 or 504 that day while exact addresses answered,
+so older drafts and their attachments (`getfile.asp`, `do027.asp`)
+remain unverified; try the CDX listing again.
+
+The 2008 accounts of the Kurverwaltung and the Gemeindewerke are notices
+only; the full accounts of the municipal companies would be in the
+Unternehmensregister, not searched. Anything older or more detailed has
+to be asked for: [Budget data as data](#budget-data-as-data) says of
+whom.
+
+## Budget data as data
+
+Malente publishes its budget as PDF, but it holds the same figures as
+data and reports part of them every year. Checked 2026-12-17; not legal
+advice.
+
+**What the municipality reports.** Under the Finanz- und
+Personalstatistikgesetz (FPStatG) it sends the Statistikamt Nord its
+cash results and its annual accounts. The annual accounts
+(Jahresrechnungsstatistik) go as an ASCII file, mailed as an attachment
+in a record layout the office prescribes: receipts and payments of the
+Finanzrechnung by product and account *(verified:*
+`https://statistik-nord.de/fileadmin/Dokumente/Erhebungen/Jahresrechnungsstatistik/03_Hinweise_doppisch.pdf`,
+*chart of accounts* `…/02_Kontenrahmen_2023_S-H.pdf`*)*. Plan figures
+are in no statistic; only the municipality has them. The Kreis as
+supervisory authority receives the plan as a document *(unverified)*.
+
+### Open without a request
+
+| Source | Address | Years | What it holds for Malente | Licence |
+|---|---|---|---|---|
+| Statistikamt Nord, Realsteuervergleich as XLSX *(verified: 2012, 2024)* | `https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_12_SH.xlsx` … `L_II_7_j22_SH.xlsx`, then `https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j23_SH.xlsx` and `L_II_7_j24_SH.xlsx`. The file names vary (`j_12`, `j18`, `j_15_SH_Korrektur`, `j19_SH_Korrektur`); GovData lists them all: `https://ckan.govdata.de/api/3/action/package_search?q=title:%22Realsteuervergleich%20in%20Schleswig-Holstein%22` | 2012–2024 | Table "Realsteueristaufkommen … nach Gemeinden" (Tab. 6 in 2024, Tab. 5.3 in 2012), row `028 Malente`: Grundsteuer A and B and Gewerbesteuer, each with revenue, rate and base amount; shares of income and turnover tax; tax revenue capacity; inhabitants. 2024: Grundsteuer B EUR 1,831,739 at 425 %, Gewerbesteuer EUR 2,007,957 at 380 % | None in the catalogue entry |
+| Statistikamt Nord, debt of the core budgets as XLSX *(verified: 2024)* | `https://www.statistik-nord.de/fileadmin/Dokumente/2024_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH_-volle_Euro-.xlsx`; 2022 and 2023 under `…/Erhebungen/%C3%96ffentliche_Finanzen/` with other file names, listed by GovData under `title:"Schulden der kommunalen Kernhaushalte in Schleswig-Holstein"` | 2022–2024 | Sheet `Gemeindetabelle`, key `05502849`: debt in total, investment and cash credits, change on the year before, per inhabitant. 2024: EUR 19,659,197, EUR 1,803 per inhabitant | None in the catalogue entry |
+| Regionaldatenbank Deutschland, cash results *(verified from another network)* | `https://www.regionalstatistik.de/genesisws/downloader/01/tables/71517-01-03-5_01.csv` (gross revenue) and `…/71517-02-03-5_01.csv` (gross spending); `01` is the state. Statistic 71517 has no deeper table for municipalities | Header year 2014; others unconfirmed | Row `01055028;Malente`, eight to nine columns: administrative and capital budget, taxes, general allocations, fees, personnel, material costs, investment, repayment. 2014: revenue EUR 12,435,646, spending EUR 13,626,940 | dl-de/by-2.0 |
+| Wegweiser Kommune | See [Budget history before 2020](#budget-history-before-2020) | 2006–2024 | 28 indicators per inhabitant | CC0 |
+
+The XLSX files are print reports, one a year, with header rows over
+several lines; they parse cleanly but are downloads, not an API.
+regionalstatistik.de answers our address with 403 on every path, in a
+browser too; the files came through a fetch from another network. Its
+API needs a free account.
+
+### Held by an office, not published
+
+| Holder | What it holds | How to get it |
+|---|---|---|
+| Statistikamt Nord, Sachgebiet 142 (Finanzen) | Malente's annual accounts by product and account, every year in one layout; its cash results | Ask informally for the municipality's results as a file; the contact is in the Hinweise named above. § 15 FPStatG allows publishing results "auf der Ebene der Erhebungseinheit", so statistical secrecy (§ 16 BStatG) does not bar it (`https://www.gesetze-im-internet.de/fpstatg/BJNR021190992.html`). Not checked: whether the office charges for a special evaluation, and which freedom of information act binds this joint institution of Hamburg and Schleswig-Holstein |
+| Gemeinde Malente | The delivery files it mailed to the office; plan figures and results by product and account in its finance software | A request under the IZG-SH, see below. Not known: which software it runs, and how long it keeps old delivery files |
+| Kreis Ostholstein, Kommunalaufsicht | The budget statute and plan as submitted | Nothing to gain: a document, not data *(unverified)* |
+
+### Asking the municipality under the IZG-SH
+
+Read on 2026-12-17: the statute as printed in the ULD's Praxisreihe 7
+(`https://www.datenschutzzentrum.de/uploads/praxisreihe/Praxisreihe-7-Informationszugang.pdf`),
+the cost ordinance of 2025-01-14 (GVOBl. 2025/12,
+`https://verkuendungsportal.schleswig-holstein.de/home/gvobl/veroeffentlichungen/2025/2025-12_Januar24`),
+the ULD's activity report 44, chapter 12
+(`https://www.datenschutzzentrum.de/tb/tb44/kap12.html`) and its note on
+costs (`https://www.datenschutzzentrum.de/artikel/857-Bemessung-der-Kosten-nach-dem-IZG-SH.html`).
+
+- **The claim.** Anyone has access to the information a municipality
+  holds, without giving a reason (§ 3); figures and data "in
+  Datenverarbeitungsform" count (§ 2 (1)). What a database yields with
+  its built-in functions counts as held; new programming or an
+  evaluation is not owed (report 44, 12.3, citing the OVG Schleswig and
+  ECJ C-491/15 P).
+- **Form and time.** The municipality follows the kind of access asked
+  for unless it has important reasons; another kind is a refusal it
+  must justify (§ 5 (1), § 6 (1)). One month, two for extensive cases
+  with the reasons given within the first (§ 5 (2)). The decision is an
+  administrative act: objection, then the Verwaltungsgericht (§ 7). The
+  Landesbeauftragte für Informationszugang (ULD) mediates free of
+  charge (§ 14).
+- **Format and reuse.** Once access is granted the Datennutzungsgesetz
+  applies: every requested format that exists (§ 7 (1)), any purpose
+  (§ 4), no database right (§ 2 (5)). It grants no access itself
+  (§ 1 (2)).
+- **Costs.** Simple electronic information is free, also with fewer
+  than ten copies (tariff 1.1); the ULD takes 30 to 45 minutes of work
+  as simple. Above that EUR 30–350 for extensive information, at most
+  EUR 700 per request; several requests in one application are charged
+  apart (§ 2 of the ordinance). The municipality may waive costs for
+  equity or public interest (§ 4) and has to announce foreseeable costs
+  beforehand; a refusal costs nothing. An objection or a lawsuit can
+  cost; not checked.
+- **What the municipality can answer.** Strongest: information already
+  published in an easily accessible way may be pointed to (§ 5 (1)
+  sentence 3). That covers what the PDFs show, not the delivery files
+  and not the depth by product and account. "Not held in that format"
+  fails for the delivery files; for an export of plan figures it
+  depends on whether the software has one. Statistical secrecy
+  (§ 10 no. 3) protects those who report, not the municipality's own
+  figures. "Data not yet processed" (§ 9 (2) no. 4) fits a running year
+  at most.
+- **Practice.** FragDenStaat lists the municipality as public body
+  7187 (`https://fragdenstaat.de/api/v1/request/?public_body=7187`);
+  its three requests of 2025 fell asleep unanswered. The one objection
+  (Beanstandung) the ULD raised in the period of report 44 was against
+  Malente, for refusing statements on a draft Bebauungsplan; the
+  municipality sued against it. Requests elsewhere for "the budget plan
+  as CSV" mostly ended with the PDF or a pointer to it (Ahrensburg
+  147773, Stadt Pinneberg 32149, Amt Mittelangeln 25755; the numbers
+  are FragDenStaat request ids, `…/api/v1/request/<id>/`). Excel files
+  came from Niedersachsen (24972) and Sachsen-Anhalt (24975). Rudersberg
+  (187777) announced EUR 100 and Heidelberg (27234) EUR 381.60, and the
+  requesters withdrew. Nobody in that sample of about 25 asked for the
+  statistics delivery file.
+- **So ask for** the delivery files of the Jahresrechnungsstatistik as
+  sent, for every year still held; second, as part of the same matter,
+  the standard export of plan figures; electronic delivery, notice of
+  costs beforehand, and a waiver for the public purpose.
 
 ## Calendars around the municipality
 
@@ -185,7 +299,7 @@ Schierensee are in the master list as closed gauges without data.
 | Wegweiser Kommune *(verified)* | `https://www.wegweiser-kommune.de/data-api/rest/export/demografische-entwicklung+malente+2017-2024+tabelle.csv` | Municipality | CC0 |
 | Destatis Gemeindeverzeichnis *(verified)* | `AuszugGV3QAktuell.xlsx` | 69.07 km², 10,842 inhabitants (2025-12-31) | dl-de/by-2.0 |
 | Zensus 2022 *(verified)* | Grid: `https://www.destatis.de/static/DE/zensus/gitterdaten/Zensus2022_Bevoelkerungszahl.zip`; database API needs a free account | 100 m grid | dl-de/by-2.0 |
-| Regionalstatistik.de | GENESIS API | Refused us (403); needs a free account | dl-de/by-2.0 |
+| Regionaldatenbank Deutschland (regionalstatistik.de) *(verified from another network)* | CSV per table and state: `https://www.regionalstatistik.de/genesisws/downloader/01/tables/<table>_01.csv`; GENESIS API with a free account | Blocks our address (403, in a browser too); tables at depth "Gemeinden" carry Malente as `01055028` | dl-de/by-2.0 |
 | Marktstammdatenregister *(verified)* | Bulk `https://download.marktstammdatenregister.de/Gesamtdatenexport_<date>_<version>.zip` (3.4 GB, daily); per municipality (web UI's endpoint) `…/MaStR/Einheit/EinheitJson/GetErweiterteOeffentlicheEinheitStromerzeugung?…&filter=Gemeindeschlüssel~eq~'01055028'` | 1,288 generating units with coordinates | dl-de/by-2.0 |
 | OpenStreetMap | Overpass, relation 382435 | Everything mapped | ODbL |
 
