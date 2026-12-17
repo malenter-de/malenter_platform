@@ -38,11 +38,11 @@ first screen is simple, and nothing is hidden behind it.
    screen reader, and it is the table the accessibility rules ask for;
    the ring is never the only way. With more than about seven parts the
    smallest are drawn as one segment and stay single rows in the list.
-   **The picture is the reader's choice** (Kyell, 2026-12-17), as on the
-   federal portal: a switch offers the ring and the change over time
-   (rule 6), and the choice carries over from level to level. Ranked
-   bars alone are no picture of their own: beside the list they said
-   the same thing twice.
+   **The picture is the reader's choice** (Kyell, 2026-12-17): a switch
+   offers the distribution of a year (the ring and list) and the view
+   over the years (rule 6), each with an address of its own. Ranked bars
+   alone are no picture of their own: beside the list they said the same
+   thing twice.
    **Why a ring** (Kyell, 2026-12-17): it is the one form that shows the
    share of the whole at a glance and keeps that context while one goes
    deeper, as the federal portal's does; its weakness there, 26 slices
@@ -78,19 +78,19 @@ first screen is simple, and nothing is hidden behind it.
    here is the one a later plan prints for the year, two years on; the
    page says which document it is from, and that it is no audited annual
    account until those are read.
-   **The change over time is read over a period the reader chooses:**
-   from one year to another, by default from the year before to the
-   plan year. Per entry it shows the first year, the last year, the
-   change between them in euros and percent, and the course of the
-   years in between as a small line whose points are filled where the
-   figure is an actual result and open where it is planned. A period,
-   not a pair: ten years are few enough to show the way between two of
-   them, and the way is what tells a one-off from a trend. A period of
-   several plans needs the years linked, so it exists under the lens by
-   task, whose order is the same in every plan; under the lens by
-   department it reaches as far as one plan's own columns. The default
-   stands in the page without JavaScript; choosing another period loads
-   the figures in the browser.
+   **Comparison on the page, and the course over all years on a page of
+   its own:** a level names the same year's other basis and the year
+   before on the same basis, both for itself and for its parts; the
+   course over all years is a page of its own under the lens by task
+   (`/verlauf/aufgabe/…`, English `/en/trend/task/…`), showing actual
+   results and planned figures side by side with small lines over at
+   most ten years for its parts. A free period is not offered, and a
+   difference is drawn only between figures of the same kind (never
+   between a plan of one year and a result of another). Across plans,
+   comparison and trend pages match product areas and product groups by
+   node id under the lens by task; departments and individual units
+   compare within one plan's own columns until the years are linked in
+   the data.
 7. **Figures a person can hold:** euros per resident beside every large
    amount, and amounts written out ("31,2 Mio. €"), with the exact
    figure in the table.
@@ -176,7 +176,7 @@ finance.
 | **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/`), with the anatomy of a level page and lens switch to by department where the plan names more than one lens | 1 |
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…`; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
-| **Over the years** | on Start and Explore (the change picture) | The change over a chosen period (rule 6): within one plan's columns from the first version, across plans once the years are linked | 1 within a plan, 2 across plans |
+| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of every release, the table of fiscal years (best figure and source plan), the documents, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why, where the numbers come from, how they are checked, what is missing, what was corrected | 1 |
 | **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence | 1, grows |
