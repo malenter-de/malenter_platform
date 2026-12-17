@@ -317,6 +317,17 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			assert.doesNotMatch(html, /<(?:iframe|embed|object)\b/i, `${label}: no embedded documents`);
 			assert.doesNotMatch(html, /\bhref\s*=\s*["']\/[^"']*\.pdf(?:[?#][^"']*)?["']/i, `${label}: no local PDF link`);
 
+			// No link to another page may carry aria-current="page" (L3).
+			for (const currentMatch of html.matchAll(/<a\b([^>]*\baria-current="page"[^>]*)>/gi)) {
+				const hrefMatch = currentMatch[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+				assert.ok(hrefMatch, `${label}: aria-current="page" link missing href (L3)`);
+				assert.equal(
+					hrefMatch[1],
+					entry.route,
+					`${label}: aria-current="page" must not mark a link to another page (${hrefMatch[1]}) (L3)`,
+				);
+			}
+
 			// Every internal link (<a>) resolves to an existing file (and fragment id if present).
 			for (const anchor of html.matchAll(/<a\b([^>]*)>/gi)) {
 				const attrs = anchor[1];
