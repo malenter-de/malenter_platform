@@ -2,7 +2,7 @@
 // for LevelExplorer, format page ranges, build column headers and breadcrumb
 // trails. Pure transformation only; touches no filesystem or network.
 
-import type { ExplorerRow, ExplorerSegment, OuterRingProps, PeriodColumn } from "../components/LevelExplorer.svelte";
+import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components/LevelExplorer.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 
@@ -19,7 +19,7 @@ export interface TermNoteItem {
 	href: string;
 }
 
-import { type Locale, localeInfo } from "../i18n/locales.ts";
+import type { Locale } from "../i18n/locales.ts";
 import {
 	type GlossaryTermId,
 	glossaryAnchor,
@@ -36,7 +36,6 @@ import {
 	type ColumnRef,
 	type CsvHeaders,
 	computeOuterRingContext,
-	computeSparklineGeometry,
 	getColumnExpenses,
 	getColumnFigure,
 	getNavigableYears,
@@ -239,11 +238,6 @@ export interface PreparedLevelExplorer {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang: string | undefined;
-	periodColumns: PeriodColumn[];
-	defaultFromIdx: number;
-	defaultToIdx: number;
-	changeCaption: string;
-	periodDataJson: string;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
@@ -301,70 +295,10 @@ export function prepareLevelExplorer(
 		};
 	});
 
-	// Determine the plan's fiscal-year columns in printed order and the default period:
-	// - actual view: from the view's column to the newest column of the same plan;
-	// - planned view: stays as previous_plan -> plan.
-	const firstFigures =
-		node.figures.length > 0 ? node.figures : (grouped.segments.find((s) => s.figures.length > 0)?.figures ?? []);
-	const periodColumns: PeriodColumn[] = firstFigures.map((fig) => ({
-		fiscalYear: fig.fiscal_year,
-		role: fig.role,
-		heading: `${t.columnRolePrefix[fig.role]} ${fig.fiscal_year}`,
-		isActual: fig.role === "actual",
-	}));
-
-	let defaultFromIdx: number;
-	let defaultToIdx: number;
-	if (isActual) {
-		const viewColIdx = periodColumns.findIndex((c) => c.fiscalYear === col.fiscalYear && c.role === col.role);
-		defaultFromIdx = Math.max(viewColIdx, 0);
-		defaultToIdx = Math.max(defaultFromIdx, periodColumns.length - 1);
-	} else {
-		const planColIdx = periodColumns.findIndex((c) => c.role === "plan");
-		const prevColIdx = periodColumns.findIndex((c) => c.role === "previous_plan");
-		defaultToIdx = planColIdx >= 0 ? planColIdx : Math.max(0, periodColumns.length - 1);
-		defaultFromIdx = prevColIdx >= 0 && prevColIdx <= defaultToIdx ? prevColIdx : Math.max(0, defaultToIdx - 1);
-	}
-
-	const defaultPeriodCols = periodColumns.slice(defaultFromIdx, defaultToIdx + 1);
-	const fromCol = periodColumns[defaultFromIdx];
-	const toCol = periodColumns[defaultToIdx];
-
-	const periodRowsPayload: { key: string; values: (number | null)[] }[] = [];
-
 	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
-		const yearValues = periodColumns.map((pCol) => {
-			const match = seg.figures.find((fig) => fig.fiscal_year === pCol.fiscalYear && fig.role === pCol.role);
-			return {
-				fiscalYear: pCol.fiscalYear,
-				role: pCol.role,
-				value: match?.expenses ?? null,
-			};
-		});
-		const allValues = yearValues.map((yv) => yv.value);
 		const label = seg.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
 			: seg.label;
-		periodRowsPayload.push({ key: seg.key, values: allValues });
-
-		const fromExpenses = allValues[defaultFromIdx] ?? null;
-		const toExpenses = allValues[defaultToIdx] ?? null;
-		const change = fromExpenses !== null && toExpenses !== null ? toExpenses - fromExpenses : null;
-		let deltaLabel: string | undefined;
-		if (change !== null && fromExpenses !== null && fromExpenses > 0) {
-			deltaLabel = formatSignedShareRounded(change / fromExpenses, locale);
-		}
-
-		const periodSliceValues = allValues.slice(defaultFromIdx, defaultToIdx + 1);
-		const spark = computeSparklineGeometry(periodSliceValues, defaultPeriodCols);
-		const pointDescriptions = defaultPeriodCols.map((pCol, idx) => {
-			const val = periodSliceValues[idx] ?? null;
-			return val !== null
-				? fill(t.explorer.sparkPoint, { col: pCol.heading, amount: formatEuroShort(val, locale) })
-				: fill(t.explorer.sparkMissing, { col: pCol.heading, notReported: t.lensView.notReported });
-		});
-		const sparkAlt = fill(t.explorer.sparkRowAlt, { points: pointDescriptions.join(", ") });
-
 		return {
 			key: seg.key,
 			label,
@@ -378,18 +312,6 @@ export function prepareLevelExplorer(
 			value: seg.expenses,
 			colorSlot: seg.colorSlot,
 			href: seg.href,
-			yearValues,
-			deltaLabel,
-			fromAmountShort: fromExpenses !== null ? formatEuroShort(fromExpenses, locale) : undefined,
-			fromAmountExact: fromExpenses !== null ? formatEuroExact(fromExpenses, locale) : undefined,
-			toAmountShort: toExpenses !== null ? formatEuroShort(toExpenses, locale) : undefined,
-			toAmountExact: toExpenses !== null ? formatEuroExact(toExpenses, locale) : undefined,
-			changeShort: change !== null ? formatSignedChange(change, locale) : undefined,
-			changeExact: change !== null ? formatSignedChangeExact(change, locale) : undefined,
-			change,
-			sparkPaths: spark.paths,
-			sparkPoints: spark.points,
-			sparkAlt,
 		};
 	});
 
@@ -417,28 +339,6 @@ export function prepareLevelExplorer(
 			}
 		: null;
 
-	const changeCaption = fill(t.explorer.changeCaption, {
-		from: fromCol?.heading ?? String(fiscalYear - 1),
-		to: toCol?.heading ?? String(fiscalYear),
-	});
-
-	const periodDataJson = JSON.stringify({
-		intlLocale: localeInfo[locale].intlLocale,
-		units: t.format,
-		fromIdx: defaultFromIdx,
-		toIdx: defaultToIdx,
-		columns: periodColumns,
-		rows: periodRowsPayload,
-		text: {
-			captionTemplate: t.explorer.changeCaption,
-			noFigure: t.explorer.changeNone,
-			notReported: t.lensView.notReported,
-			sparkTemplate: t.explorer.sparkRowAlt,
-			sparkPointTemplate: t.explorer.sparkPoint,
-			sparkMissingTemplate: t.explorer.sparkMissing,
-		},
-	});
-
 	const levelTotal = grouped.totalExpenses;
 	const exactAmount = formatEuroExact(levelTotal, locale);
 	const shortAmount = formatEuroShort(levelTotal, locale);
@@ -461,11 +361,6 @@ export function prepareLevelExplorer(
 		centreAmountExact: exactAmount,
 		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : node.label,
 		centreLabelLang: isRoot ? undefined : dataLang,
-		periodColumns,
-		defaultFromIdx,
-		defaultToIdx,
-		changeCaption,
-		periodDataJson,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,

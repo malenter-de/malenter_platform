@@ -12,7 +12,7 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, routes, yearRoute } from "../i18n/routes.ts";
+import { type GlossaryTermId, routes, trendRoute, yearRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
@@ -517,6 +517,12 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 					))}
 				</div>
 			)}
+
+			<p class="years-trend-row" data-overview-trend-link>
+				<a class="years-trend-link" href={trendRoute(locale)}>
+					{ov.trendLink}
+				</a>
+			</p>
 		</div>
 	</section>
 
@@ -653,7 +659,8 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 }
 
 .card-year-link,
-.areas-year-link {
+.areas-year-link,
+.years-trend-link {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
@@ -664,8 +671,13 @@ function renderableRows(rows: readonly OverviewYearTableRow[]) {
 }
 
 .card-year-link:hover,
-.areas-year-link:hover {
+.areas-year-link:hover,
+.years-trend-link:hover {
 	color: var(--blue-hover);
+}
+
+.years-trend-row {
+	margin: 0;
 }
 
 .section-stack {

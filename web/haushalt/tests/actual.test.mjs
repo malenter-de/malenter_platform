@@ -85,11 +85,13 @@ function extractOwnFiguresText(html) {
 
 	const hero = html.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i);
 	if (hero) {
-		// Remove TermNotes and basis switch/note inside hero so glossary definitions and other-basis links are excluded.
+		// Remove TermNotes, basis switch/note, and lead comparison <dl> inside hero so glossary definitions,
+		// other-basis links and comparison figures (hh-web-compare req 3) are excluded from own-figure wording checks.
 		const cleanHero = hero[1]
 			.replace(/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi, "")
 			.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
-			.replace(/<p\b[^>]*data-basis-note[^>]*>[\s\S]*?<\/p>/gi, "");
+			.replace(/<p\b[^>]*data-basis-note[^>]*>[\s\S]*?<\/p>/gi, "")
+			.replace(/<dl\b[^>]*data-lead-compare[^>]*>[\s\S]*?<\/dl>/gi, "");
 		parts.push(cleanHero);
 	}
 
@@ -436,9 +438,15 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		}
 
 		// Confirm we walked every fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary x2 = 8,
-		// and minus retired task-root redirect stubs = viewsToCheck.length * 2).
+		// minus retired task-root redirect stubs = viewsToCheck.length * 2, and minus /verlauf/aufgabe/ & /en/trend/task/ pages).
 		const redirectCount = viewsToCheck.length * locales.length;
-		assert.equal(checkedPages, allHtml.length - 8 - redirectCount, "Must have walked every fiscal-year/view HTML page");
+		const trendCount = allHtml.filter((rel) => /^(?:verlauf\/aufgabe|en\/trend\/task)\//.test(rel)).length;
+		assert.ok(trendCount >= 2, "Expected trend pages under /verlauf/aufgabe/ and /en/trend/task/");
+		assert.equal(
+			checkedPages,
+			allHtml.length - 8 - redirectCount - trendCount,
+			"Must have walked every fiscal-year/view HTML page",
+		);
 
 		// Requirement 5 & hh-web-context req 7: in-place basis switch vs fallback note on 2024.
 		const switchHref = async (route, option) => {
@@ -488,23 +496,13 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			);
 		}
 
-		// Requirement 9: on 2024 actual (plan 2026 col 0), default change period is 2024 actual -> 2027 planning,
-		// and Explain omits the change part (no earlier column in plan 2026) while rendering composition, coverage and bridge.
-		for (const [locale, route, fromHead, toHead] of [
-			["de", "/2024/", "Ist 2024", "Planung 2027"],
-			["en", "/en/2024/", "Actual 2024", "Planning 2027"],
+		// Requirement 9: on 2024 actual (plan 2026 col 0), Explain omits the change part
+		// (no earlier column in plan 2026) while rendering composition, coverage and bridge.
+		for (const [locale, route] of [
+			["de", "/2024/"],
+			["en", "/en/2024/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			assert.match(
-				html,
-				new RegExp(`<th\\b[^>]*data-chg-head-from[^>]*>\\s*${fromHead}\\s*<\\/th>`),
-				`${locale}:${route}: actual default change period must start at ${fromHead}`,
-			);
-			assert.match(
-				html,
-				new RegExp(`<th\\b[^>]*data-chg-head-to[^>]*>\\s*${toHead}\\s*<\\/th>`),
-				`${locale}:${route}: actual default change period must end at ${toHead}`,
-			);
 			assert.match(html, /data-explain-part="composition"/, `${locale}:${route}: Explain must render composition`);
 			assert.match(html, /data-explain-part="coverage"/, `${locale}:${route}: Explain must render coverage`);
 			assert.match(html, /data-explain-part="bridge"/, `${locale}:${route}: Explain must render bridge`);

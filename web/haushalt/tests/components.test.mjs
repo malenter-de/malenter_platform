@@ -61,7 +61,7 @@ test("no Svelte component imports a catalogue, locale module, or formatter", asy
 	}
 });
 
-test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other, the change table, and full BarRow list", async () => {
+test("LevelExplorer SSR renders the ring with outer context and 7+Other, compare jump link, full BarRow list, and no radios or selects", async () => {
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
 	const rows = Array.from({ length: 9 }, (_, i) => ({
 		id: `child-${i}`,
@@ -75,11 +75,6 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 		segmentKey: i < 7 ? String(i) : "other",
 		href: `/2026/einheit/p-${i}/`,
 	}));
-	const periodColumns = [
-		{ fiscalYear: 2024, role: "actual", heading: "Ist 2024", isActual: true },
-		{ fiscalYear: 2025, role: "previous_plan", heading: "Plan 2025", isActual: false },
-		{ fiscalYear: 2026, role: "plan", heading: "Plan 2026", isActual: false },
-	];
 	const segments = [
 		...rows.slice(0, 7).map((r, i) => ({
 			key: String(i),
@@ -94,22 +89,6 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 			value: (9 - i) * 100_000,
 			colorSlot: r.colorSlot,
 			href: r.href,
-			yearValues: [
-				{ fiscalYear: 2024, role: "actual", value: (8 - i) * 100_000 },
-				{ fiscalYear: 2025, role: "previous_plan", value: (9 - i) * 95_000 },
-				{ fiscalYear: 2026, role: "plan", value: (9 - i) * 100_000 },
-			],
-			fromAmountShort: `${(9 - i) * 95} Tsd. €`,
-			toAmountShort: r.amountShort,
-			changeShort: `+${(9 - i) * 5} Tsd. €`,
-			deltaLabel: "+5 %",
-			change: (9 - i) * 5_000,
-			sparkPaths: ["M8 22 L88 6"],
-			sparkPoints: [
-				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 8, y: 22 },
-				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
-			],
-			sparkAlt: `Verlauf für ${r.label}: Plan 2025 ${(9 - i) * 95} Tsd. €, Plan 2026 ${r.amountShort}.`,
 		})),
 		{
 			key: "other",
@@ -122,53 +101,22 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 			share: 3 / 45,
 			value: 300_000,
 			colorSlot: "other",
-			yearValues: [
-				{ fiscalYear: 2024, role: "actual", value: 260_000 },
-				{ fiscalYear: 2025, role: "previous_plan", value: 280_000 },
-				{ fiscalYear: 2026, role: "plan", value: 300_000 },
-			],
-			fromAmountShort: "280 Tsd. €",
-			toAmountShort: "300 Tsd. €",
-			changeShort: "+20 Tsd. €",
-			deltaLabel: "+7 %",
-			change: 20_000,
-			sparkPaths: ["M8 22 L88 6"],
-			sparkPoints: [
-				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 8, y: 22 },
-				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
-			],
-			sparkAlt: "Verlauf für Übrige: Plan 2025 280 Tsd. €, Plan 2026 300 Tsd. €.",
 		},
 	];
 
 	const { body } = render(LevelExplorer, {
 		props: {
-			idPrefix: "test-exp",
-			switchLegend: "Darstellung",
-			labelRing: "Ring",
-			labelYears: "Veränderung",
 			centreAmountShort: "4,5 Mio. €",
 			centreAmountExact: "4.500.000 €",
 			centreLabel: "Schulträgeraufgaben",
 			centreLabelLang: "de",
-			periodLegend: "Zeitraum",
-			periodFromLabel: "Von",
-			periodToLabel: "Bis",
-			periodColumns,
-			defaultFromIdx: 1,
-			defaultToIdx: 2,
-			changeCaption: "Veränderung von Plan 2025 bis Plan 2026.",
-			changeHeadName: "Bereich",
-			changeHeadCourse: "Verlauf",
-			changeHeadDelta: "Veränderung",
-			changeNone: "kein Wert für diesen Zeitraum",
-			notReportedLabel: "nicht ausgewiesen",
-			periodDataJson: JSON.stringify({ columns: periodColumns, rows: [] }),
 			sumSummaryPrefix: "Zusammen:",
 			sumSummaryAmount: "4,5 Mio. €",
 			sumSummaryDetail: "(genau 4.500.000 €)",
 			rows,
 			segments,
+			compareJumpHref: "#vergleich",
+			compareJumpLabel: "Zu den Teilen im Vergleich",
 			outerRing: {
 				slices: [
 					{ startAngle: 0, endAngle: Math.PI },
@@ -183,15 +131,13 @@ test("LevelExplorer SSR renders the switch, ring with outer context and 7+Other,
 		},
 	});
 
-	assert.equal([...body.matchAll(/data-pic-choice="(ring|years)"/g)].length, 2);
-	assert.doesNotMatch(body, /data-pic(?:-choice)?="bars"/, "the bars picture repeated the list and is gone");
-	assert.match(body, /data-pic="ring"/);
-	assert.match(body, /data-pic="years"/);
-	// The change table: one row per segment, each naming its entry, with the
-	// two years and the change as text, not only as a bar.
-	assert.equal([...body.matchAll(/data-change-row="/g)].length, 8, "one change row per segment");
-	assert.match(body, /<th scope="col"[^>]*>Plan 2025<\/th>/);
-	assert.match(body, /<th scope="col"[^>]*>Plan 2026<\/th>/);
+	assert.doesNotMatch(body, /<input\b/i, "LevelExplorer must hold no radio or input controls (Req 11)");
+	assert.doesNotMatch(body, /<select\b/i, "LevelExplorer must hold no period select controls (Req 11)");
+	assert.match(body, /<a\b[^>]*href="#vergleich"[^>]*>Zu den Teilen im Vergleich<\/a>/, "compare jump link present");
+	assert.ok(
+		body.indexOf('href="#vergleich"') < body.indexOf('class="ranked-list'),
+		"compare jump link must stand directly above the ranked list",
+	);
 	assert.equal([...body.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
 	assert.equal([...body.matchAll(/data-bar-row\b/g)].length, 9, "ranked list keeps all 9 rows");
 	assert.match(body, /class="ring-rest[^"]*"/, "outer context ring muted slices rendered");
@@ -206,10 +152,6 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 	// Shares chosen so 0..4 are well above 0.35 rad (~5.6%) and 5..7 are well below (3%, 2%, 1%).
 	const shares = [0.32, 0.24, 0.18, 0.12, 0.08, 0.03, 0.02, 0.01];
 	const total = 10_000_000;
-	const periodColumns = [
-		{ fiscalYear: 2025, role: "previous_plan", heading: "Plan 2025", isActual: false },
-		{ fiscalYear: 2026, role: "plan", heading: "Plan 2026", isActual: false },
-	];
 	const segments = shares.map((share, i) => {
 		const isOther = i === 7;
 		const key = isOther ? "other" : String(i);
@@ -227,21 +169,6 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 			value: val,
 			colorSlot,
 			href: isOther ? undefined : `/2026/aufgabe/n-${i}/`,
-			yearValues: [
-				{ fiscalYear: 2025, role: "previous_plan", value: val },
-				{ fiscalYear: 2026, role: "plan", value: val },
-			],
-			fromAmountShort: `${Math.round(val / 1000)} Tsd. €`,
-			toAmountShort: `${Math.round(val / 1000)} Tsd. €`,
-			changeShort: "0 €",
-			changeExact: "0 €",
-			change: 0,
-			sparkPaths: ["M8 14 L88 14"],
-			sparkPoints: [
-				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 8, y: 14 },
-				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 14 },
-			],
-			sparkAlt: `Verlauf für ${isOther ? "Übrige" : `Bereich ${i + 1}`}.`,
 		};
 	});
 	const rows = segments.map((seg, i) => ({
@@ -258,26 +185,9 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 
 	const { body } = render(LevelExplorer, {
 		props: {
-			idPrefix: "test-l2",
-			switchLegend: "Darstellung",
-			labelRing: "Ring",
-			labelYears: "Veränderung",
 			centreAmountShort: "10,0 Mio. €",
 			centreAmountExact: "10.000.000 €",
 			centreLabel: "Gesamthaushalt",
-			periodLegend: "Zeitraum",
-			periodFromLabel: "Von",
-			periodToLabel: "Bis",
-			periodColumns,
-			defaultFromIdx: 0,
-			defaultToIdx: 1,
-			changeCaption: "Vergleich",
-			changeHeadName: "Bereich",
-			changeHeadCourse: "Verlauf",
-			changeHeadDelta: "Veränderung",
-			changeNone: "kein Wert",
-			notReportedLabel: "nicht ausgewiesen",
-			periodDataJson: JSON.stringify({ columns: periodColumns, rows: [] }),
 			sumSummaryPrefix: "Zusammen:",
 			sumSummaryAmount: "10,0 Mio. €",
 			sumSummaryDetail: "(genau 10.000.000 €)",
@@ -307,158 +217,94 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 	);
 });
 
-test("LevelExplorer change table renders period selects, column role headings, build-time sparklines with filled/open points and missing-value words", async () => {
-	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
-	const periodColumns = [
-		{ fiscalYear: 2024, role: "actual", heading: "Ist 2024", isActual: true },
-		{ fiscalYear: 2025, role: "previous_plan", heading: "Plan 2025", isActual: false },
-		{ fiscalYear: 2026, role: "plan", heading: "Plan 2026", isActual: false },
-		{ fiscalYear: 2027, role: "planning", heading: "Planung 2027", isActual: false },
-	];
-	const segments = [
-		{
-			key: "0",
-			label: "Schule und Kultur",
-			isOther: false,
-			amountShort: "10,0 Mio. €",
-			amountExact: "10.000.000 €",
-			shareLabel: "70,0 %",
-			shareDirectLabel: "70 %",
-			share: 0.7,
-			value: 10_000_000,
-			colorSlot: "1",
-			href: "/2026/aufgabe/area-2/",
-			yearValues: [
-				{ fiscalYear: 2024, role: "actual", value: 9_200_000 },
-				{ fiscalYear: 2025, role: "previous_plan", value: 9_600_000 },
-				{ fiscalYear: 2026, role: "plan", value: 10_000_000 },
-				{ fiscalYear: 2027, role: "planning", value: 10_400_000 },
-			],
-			fromAmountShort: "9,2 Mio. €",
-			fromAmountExact: "9.200.000 €",
-			toAmountShort: "10,0 Mio. €",
-			toAmountExact: "10.000.000 €",
-			changeShort: "+800 Tsd. €",
-			changeExact: "+800.000 €",
-			deltaLabel: "+9 %",
-			change: 800_000,
-			sparkPaths: ["M8 22 L48 14 L88 6"],
-			sparkPoints: [
-				{ fiscalYear: 2024, role: "actual", isActual: true, x: 8, y: 22 },
-				{ fiscalYear: 2025, role: "previous_plan", isActual: false, x: 48, y: 14 },
-				{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
-			],
-			sparkAlt: "Verlauf für Schule und Kultur: Ist 2024 9,2 Mio. €, Plan 2025 9,6 Mio. €, Plan 2026 10,0 Mio. €.",
-		},
-		{
-			key: "1",
-			label: "Neuer Bereich",
-			isOther: false,
-			amountShort: "500 Tsd. €",
-			amountExact: "500.000 €",
-			shareLabel: "30,0 %",
-			shareDirectLabel: "30 %",
-			share: 0.3,
-			value: 500_000,
-			colorSlot: "2",
-			href: "/2026/aufgabe/area-3/",
-			yearValues: [
-				{ fiscalYear: 2024, role: "actual", value: null },
-				{ fiscalYear: 2025, role: "previous_plan", value: null },
-				{ fiscalYear: 2026, role: "plan", value: 500_000 },
-				{ fiscalYear: 2027, role: "planning", value: 550_000 },
-			],
-			fromAmountShort: undefined,
-			fromAmountExact: undefined,
-			toAmountShort: "500 Tsd. €",
-			toAmountExact: "500.000 €",
-			changeShort: undefined,
-			changeExact: undefined,
-			deltaLabel: undefined,
-			change: null,
-			sparkPaths: [],
-			sparkPoints: [{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 14 }],
-			sparkAlt:
-				"Verlauf für Neuer Bereich: Ist 2024 nicht ausgewiesen, Plan 2025 nicht ausgewiesen, Plan 2026 500 Tsd. €.",
-		},
-	];
-	const rows = segments.map((s, i) => ({
-		id: `r-${i}`,
-		label: s.label,
-		amountShort: s.amountShort,
-		amountExact: s.amountExact,
-		shareLabel: s.shareLabel,
-		share: s.share,
-		colorSlot: s.colorSlot,
-		segmentKey: s.key,
-		href: s.href,
-	}));
-
-	const { body } = render(LevelExplorer, {
+test("CompareTable and TrendPartsList SSR render accessible tables, exact sr-only amounts, held-back marks, and sparklines", async () => {
+	const CompareTable = await loadSvelteComponent("CompareTable.svelte");
+	const { body: cmpBody } = render(CompareTable, {
 		props: {
-			idPrefix: "test-period",
-			switchLegend: "Darstellung",
-			labelRing: "Ring",
-			labelYears: "Veränderung",
-			centreAmountShort: "10,5 Mio. €",
-			centreAmountExact: "10.500.000 €",
-			centreLabel: "Gesamthaushalt",
-			periodLegend: "Zeitraum",
-			periodFromLabel: "Von",
-			periodToLabel: "Bis",
-			periodColumns,
-			defaultFromIdx: 0,
-			defaultToIdx: 2,
-			changeCaption:
-				"Veränderung von Ist 2024 bis Plan 2026. Gefüllte Punkte zeigen Ist-Ergebnisse, offene geplante Werte.",
-			changeHeadName: "Bereich",
-			changeHeadCourse: "Verlauf",
-			changeHeadDelta: "Veränderung",
-			changeNone: "kein Wert für diesen Zeitraum",
-			notReportedLabel: "nicht ausgewiesen",
-			periodDataJson: JSON.stringify({ columns: periodColumns, rows: [] }),
-			sumSummaryPrefix: "Zusammen:",
-			sumSummaryAmount: "10,5 Mio. €",
-			sumSummaryDetail: "(genau 10.500.000 €)",
-			rows,
-			segments,
+			sectionId: "vergleich",
+			heading: "Die Teile im Vergleich",
+			caption: "Vergleich der Teile nach Aufwendungen.",
+			regionLabel: "Vergleichstabelle",
+			colPart: "Teil",
+			colCurrent: "2024 tatsächlich",
+			colOtherBasis: "2024 geplant",
+			colPrevYear: "2023 tatsächlich",
+			heldBackShortAlt: "unvollständig",
+			heldBackDiffAlt: "Abweichung unvollständig",
+			heldBackNotes: ["Haushaltsplan 2026: 1 Tabelle zurückgehalten"],
+			rows: [
+				{
+					id: "area-1",
+					label: "Innere Verwaltung",
+					href: "/2024/aufgabe/area-1/",
+					currentAmountShort: "6,4 Mio. €",
+					currentAmountExact: "6.400.000 €",
+					currentHeldBack: true,
+					currentMissingLabel: "nicht vergleichbar",
+					currentMissingReason: "nicht ausgewiesen",
+					otherBasis: {
+						comparable: true,
+						amountShort: "6,0 Mio. €",
+						amountExact: "6.000.000 €",
+						amountHeldBack: false,
+						basisWord: null,
+						diffShort: "+400 Tsd. €",
+						diffExact: "+400.000 €",
+						diffPct: null,
+						diffHeldBack: true,
+					},
+					prevYear: {
+						comparable: false,
+						notComparableLabel: "nicht vergleichbar",
+						reasonText: "in diesem Plan nicht vorhanden",
+					},
+				},
+			],
 		},
 	});
 
-	// Period selects labelled "Von" and "Bis" with every fiscal-year column heading.
-	assert.match(body, /<label\b[^>]*for="test-period-from"[^>]*>Von<\/label>/);
-	assert.match(body, /<select\b[^>]*id="test-period-from"[^>]*data-period-from/);
-	assert.match(body, /<label\b[^>]*for="test-period-to"[^>]*>Bis<\/label>/);
-	assert.match(body, /<select\b[^>]*id="test-period-to"[^>]*data-period-to/);
-	for (const col of periodColumns) {
-		assert.ok(body.includes(col.heading), `Period select must include option "${col.heading}"`);
-	}
+	assert.match(cmpBody, /<section\b[^>]*id="vergleich"/);
+	assert.match(cmpBody, /<caption\b[^>]*>[\s\S]*Vergleich der Teile[\s\S]*<\/caption>/);
+	assert.match(cmpBody, /<th scope="col"[^>]*>2024 geplant<\/th>/);
+	assert.match(cmpBody, /title="6\.400\.000 €"[\s\S]*<span class="sr-only">6\.400\.000 €<\/span>/);
+	assert.match(cmpBody, /title="\+400\.000 €"[\s\S]*<span class="sr-only">\+400\.000 €<\/span>/);
+	assert.ok(cmpBody.includes("nicht vergleichbar"));
+	assert.ok(cmpBody.includes("in diesem Plan nicht vorhanden"));
 
-	// Table caption and column headers name role + year.
-	assert.match(body, /<caption\b[^>]*data-chg-caption[^>]*>[\s\S]*Ist 2024[\s\S]*Plan 2026[\s\S]*<\/caption>/);
-	assert.match(body, /<th\b[^>]*data-chg-head-from[^>]*>Ist 2024<\/th>/);
-	assert.match(body, /<th\b[^>]*data-chg-head-to[^>]*>Plan 2026<\/th>/);
+	const TrendPartsList = await loadSvelteComponent("TrendPartsList.svelte");
+	const { body: partsBody } = render(TrendPartsList, {
+		props: {
+			idPrefix: "tp-test",
+			parts: [
+				{
+					id: "area-1",
+					label: "Innere Verwaltung",
+					href: "/verlauf/aufgabe/area-1/",
+					actualLabel: "2024 tatsächlich",
+					actualShort: "6,4 Mio. €",
+					actualExact: "6.400.000 €",
+					actualHeldBack: true,
+					plannedLabel: "2026 geplant",
+					plannedShort: "7,0 Mio. €",
+					plannedExact: "7.000.000 €",
+					plannedHeldBack: true,
+					heldBackShortAlt: "unvollständig",
+					sparkPaths: ["M8 22 L88 6"],
+					sparkPoints: [
+						{ fiscalYear: 2024, role: "actual", isActual: true, x: 8, y: 22 },
+						{ fiscalYear: 2026, role: "plan", isActual: false, x: 88, y: 6 },
+					],
+					sparkAlt: "Verlauf: 2024 tatsächlich 6,4 Mio. €, 2026 geplant 7,0 Mio. €.",
+				},
+			],
+		},
+	});
 
-	// Row 0 sparkline has 3 points (1 filled actual, 2 open planned) and ONE <title> sentence.
-	const row0 = body.match(/<tr\b[^>]*data-change-row="0"[^>]*>([\s\S]*?)<\/tr>/i);
-	assert.ok(row0, "Expected row 0");
-	const r0Spark = row0[1].match(/<svg\b[^>]*data-chg-spark[^>]*>([\s\S]*?)<\/svg>/i);
-	assert.ok(r0Spark, "Expected sparkline SVG in row 0");
-	assert.equal([...r0Spark[1].matchAll(/<title\b/gi)].length, 1, "One <title> per row sparkline, not per point");
-	assert.equal([...r0Spark[1].matchAll(/<circle\b/gi)].length, 3, "Three points for 2024..2026 period");
-	assert.equal([...r0Spark[1].matchAll(/class="spark-pt is-actual"/g)].length, 1, "One filled actual point (2024)");
-	assert.equal(
-		[...r0Spark[1].matchAll(/class="spark-pt is-planned"/g)].length,
-		2,
-		"Two open planned points (2025, 2026)",
-	);
-
-	// Row 1 missing first-year figure says so in words and has NO bar rect.
-	const row1 = body.match(/<tr\b[^>]*data-change-row="1"[^>]*>([\s\S]*?)<\/tr>/i);
-	assert.ok(row1, "Expected row 1");
-	assert.ok(row1[1].includes("nicht ausgewiesen"), "Missing first-year figure must say so in words");
-	assert.ok(row1[1].includes("kein Wert für diesen Zeitraum"), "Missing change must say so in words");
-	assert.doesNotMatch(row1[1], /data-chg-bar-rect/, "Row without first-year figure must have no bar");
+	assert.match(partsBody, /<a\b[^>]*href="\/verlauf\/aufgabe\/area-1\/"/);
+	assert.match(partsBody, /<svg\b[^>]*role="img"[^>]*aria-labelledby="tp-test-spark-area-1"/);
+	assert.match(partsBody, /<title id="tp-test-spark-area-1">Verlauf:/);
+	assert.match(partsBody, /class="[^"]*\bspark-pt is-actual\b[^"]*"/);
+	assert.match(partsBody, /class="[^"]*\bspark-pt is-planned\b[^"]*"/);
 });
 
 test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bars, patterns and roles", async () => {

@@ -1,0 +1,125 @@
+---
+// Lead comparison definition list rendered after a level or unit page's lead
+// (requirements 3, 5, 6): up to two entries — same year's other basis and
+// the year before — each with rounded amount, exact amount in title & sr-only,
+// basis word, euro and percent difference where rule 1 & 2 allow, and held-back
+// warning marks where Document.held_back > 0. Imports no catalogue or formatter.
+export interface LeadCompareEntryProp {
+	kind: "other-basis" | "prev-year";
+	term: string;
+	amountShort: string;
+	amountExact: string;
+	amountHeldBack: boolean;
+	amountHeldBackAlt: string;
+	diffText: string | null;
+	diffExact: string | null;
+	diffPct: string | null;
+	diffHeldBack: boolean;
+	diffHeldBackAlt: string;
+	noDiffNote: string | null;
+	heldBackNote: string | null;
+}
+
+interface Props {
+	entries: readonly LeadCompareEntryProp[];
+}
+
+const { entries } = Astro.props;
+---
+
+{entries.length > 0 && (
+	<dl class="lead-compare tnum" data-lead-compare>
+		{entries.map((entry) => (
+			<div class="lead-compare-row" data-compare-entry={entry.kind}>
+				<dt>{entry.term}</dt>
+				<dd>
+					<span class="cmp-amt" title={entry.amountExact}>
+						<span aria-hidden="true">{entry.amountShort}</span>
+						<span class="sr-only">{entry.amountExact}</span>
+					</span>
+					{entry.amountHeldBack && (
+						<span class="held-back-mark" data-held-back-mark>
+							{" "}
+							<span aria-hidden="true">⚠</span>
+							<span class="sr-only"> {entry.amountHeldBackAlt}</span>
+						</span>
+					)}
+					{entry.diffText && entry.diffExact && (
+						<>
+							<span class="cmp-sep" aria-hidden="true">
+								{" "}
+								·{" "}
+							</span>
+							<span class="cmp-diff" data-compare-diff title={entry.diffExact}>
+								<span aria-hidden="true">{entry.diffText}</span>
+								<span class="sr-only">{entry.diffExact}</span>
+							</span>
+							{entry.diffPct && <span class="cmp-pct"> ({entry.diffPct})</span>}
+							{entry.diffHeldBack && (
+								<span class="held-back-mark" data-held-back-mark>
+									{" "}
+									<span aria-hidden="true">⚠</span>
+									<span class="sr-only"> {entry.diffHeldBackAlt}</span>
+								</span>
+							)}
+						</>
+					)}
+					{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
+					{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}
+				</dd>
+			</div>
+		))}
+	</dl>
+)}
+
+<style>
+.lead-compare {
+	margin: 0;
+	padding: 0.75rem 1rem;
+	display: grid;
+	gap: 0.45rem;
+	border-left: 3px solid var(--arbo-border-strong);
+	background: var(--surface);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	max-width: 64ch;
+}
+
+.lead-compare-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.75rem;
+	font-size: 0.94rem;
+}
+
+.lead-compare-row dt {
+	color: var(--muted);
+	font-weight: 520;
+}
+
+.lead-compare-row dd {
+	margin: 0;
+	color: var(--ink);
+}
+
+.cmp-amt {
+	font-weight: 620;
+}
+
+.cmp-sep,
+.cmp-pct,
+.cmp-note {
+	color: var(--muted);
+}
+
+.cmp-diff {
+	font-weight: 560;
+}
+
+.held-back-mark,
+.cmp-held-note {
+	color: var(--arbo-warning-text);
+	font-weight: 600;
+	font-size: 0.88rem;
+}
+</style>

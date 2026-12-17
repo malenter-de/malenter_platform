@@ -3,14 +3,15 @@
 // default (`best`) and explicit `/plan/` views:
 // /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
 import BasisControl from "../components/BasisControl.astro";
+import CompareTable from "../components/CompareTable.svelte";
 import Explain from "../components/Explain.svelte";
+import LeadCompare from "../components/LeadCompare.astro";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
-import PeriodScript from "../components/PeriodScript.astro";
-import PictureSwitchScript from "../components/PictureSwitchScript.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import ViewSwitch from "../components/ViewSwitch.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -19,9 +20,11 @@ import {
 	glossaryAnchor,
 	lensAlternates,
 	routes,
+	trendRoute,
 	unitRoute,
 	urlHost,
 	type YearViewMode,
+	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
@@ -33,6 +36,7 @@ import {
 	resolveLensSwitchHref,
 	resolveYearContext,
 } from "../lib/budget.ts";
+import { isTaskTrackableKind, loadPlanSnapshots, prepareLeadCompare, preparePartsCompare } from "../lib/compare.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
 	formatEuroExact,
@@ -118,6 +122,15 @@ const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / 
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
 const explorer = prepareLevelExplorer(index, currentNode, locale, fiscalYear, lens, ctx.column, ctx.view, ctx.isActual);
+const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
+const leadCompareEntries = prepareLeadCompare(currentNode, ctx, budget, snapshots, locale);
+const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
+const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
+const sameYearTaskHref = yearRoute(locale, fiscalYear, ctx.view);
+const sameYearTaskLabel = fill(
+	ctx.view === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
+	{ year: fiscalYear },
+);
 const explainProps = prepareExplainProps(
 	currentNode,
 	index,
@@ -131,6 +144,20 @@ const explainProps = prepareExplainProps(
 );
 
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
+const viewSwitchItems = hasTrendPage
+	? ([
+			{
+				href: alternates[locale],
+				label: fill(t.compare.viewDistribution, { year: fiscalYear }),
+				isCurrent: true,
+			},
+			{
+				href: `${trendRoute(locale, isRoot ? undefined : currentNode.id)}#jahr-${fiscalYear}`,
+				label: t.compare.viewOverYears,
+				isCurrent: false,
+			},
+		] as const)
+	: null;
 const statusTag = ctx.isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
 const pageTitle = isRoot
 	? lens === "task"
@@ -333,6 +360,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 										)}
 						</p>
 					)}
+
+					<LeadCompare entries={leadCompareEntries} />
 				</>
 			) : (
 				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
@@ -368,28 +397,22 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				/>
 			)}
 
+			{lens === "department" && (
+				<p class="years-unlinked-note" data-years-unlinked-note>
+					{t.compare.departmentUnlinkedNote}{" "}
+					<a class="years-unlinked-link" href={sameYearTaskHref}>
+						{sameYearTaskLabel}
+					</a>
+				</p>
+			)}
+
+			{viewSwitchItems && <ViewSwitch ariaLabel={t.compare.viewSwitchLabel} items={viewSwitchItems} />}
+
 			<LevelExplorer
-				idPrefix={`lens-${locale}-${fiscalYear}-${ctx.view}-${lens}-${currentNode.id}`}
-				switchLegend={t.explorer.switchLegend}
-				labelRing={t.explorer.ring}
-				labelYears={t.explorer.years}
 				centreAmountShort={explorer.centreAmountShort}
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
-				periodLegend={t.explorer.periodLegend}
-				periodFromLabel={t.explorer.periodFrom}
-				periodToLabel={t.explorer.periodTo}
-				periodColumns={explorer.periodColumns}
-				defaultFromIdx={explorer.defaultFromIdx}
-				defaultToIdx={explorer.defaultToIdx}
-				changeCaption={explorer.changeCaption}
-				changeHeadName={t.explorer.changeHeadName}
-				changeHeadCourse={t.explorer.changeHeadCourse}
-				changeHeadDelta={t.explorer.changeHeadDelta}
-				changeNone={t.explorer.changeNone}
-				notReportedLabel={t.lensView.notReported}
-				periodDataJson={explorer.periodDataJson}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
@@ -397,10 +420,32 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
+				compareJumpHref={partsCompare.hasComparable ? partsCompare.jumpHref : undefined}
+				compareJumpLabel={partsCompare.hasComparable ? partsCompare.jumpLabel : undefined}
 			/>
-			<PictureSwitchScript />
+
+			{partsCompare.hasComparable ? (
+				<CompareTable
+					sectionId={partsCompare.sectionId}
+					heading={partsCompare.heading}
+					caption={partsCompare.caption}
+					regionLabel={partsCompare.regionLabel}
+					colPart={partsCompare.colPart}
+					colCurrent={partsCompare.colCurrent}
+					colOtherBasis={partsCompare.colOtherBasis}
+					colPrevYear={partsCompare.colPrevYear}
+					heldBackShortAlt={partsCompare.heldBackShortAlt}
+					heldBackDiffAlt={partsCompare.heldBackDiffAlt}
+					heldBackNotes={partsCompare.heldBackNotes}
+					rows={partsCompare.rows}
+				/>
+			) : (
+				<p class="compare-unavailable" data-compare-unavailable>
+					{partsCompare.unavailableSentence}
+				</p>
+			)}
+
 			{explainProps && <Explain {...explainProps} />}
-			<PeriodScript />
 			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
 
@@ -516,6 +561,28 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 .section-stack {
 	display: grid;
 	gap: 1.5rem;
+}
+
+.compare-unavailable,
+.years-unlinked-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.years-unlinked-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.years-unlinked-link:hover {
+	color: var(--blue-hover);
 }
 
 /* A phone: each figure is one short row, label left and amount right,

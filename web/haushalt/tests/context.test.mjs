@@ -682,7 +682,11 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			}
 		}
 
-		assert.equal(nonYearPageCount, 8, "Expected 8 pages outside /{year}/ (/, /daten/, /methode/, /glossar/ x2)");
+		assert.equal(
+			nonYearPageCount,
+			20,
+			"Expected 20 pages outside /{year}/ (/, /daten/, /methode/, /glossar/ + 6 trend pages x2)",
+		);
 		assert.ok(yearPageCount >= 100, `Expected year pages built, got ${yearPageCount}`);
 
 		// Requirement 3 & 7 spot-checks on concrete fixture pages:

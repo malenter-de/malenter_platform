@@ -71,14 +71,9 @@ function assertImagesAndSvgsAccessible(html, pageLabel) {
 	}
 }
 
-function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = false } = {}) {
+function assertAllowedInlineScripts(html, pageLabel) {
 	const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-	const expectedCount = expectSwitchScript ? 3 : 1;
-	assert.equal(
-		scripts.length,
-		expectedCount,
-		`${pageLabel}: expected ${expectedCount} inline <script>(s) (theme${expectSwitchScript ? " + switch + period" : ""})`,
-	);
+	assert.equal(scripts.length, 1, `${pageLabel}: expected strictly 1 inline <script> (ThemeScript)`);
 	for (const match of scripts) {
 		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
 	}
@@ -89,14 +84,6 @@ function assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript = fals
 	assert.match(themeBody, /localStorage/, `${pageLabel}: theme script must manage localStorage`);
 	assert.match(themeBody, /removeItem/, `${pageLabel}: theme script must clear storage on returning to light`);
 	assert.match(themeBody, /theme-toggle/, `${pageLabel}: theme script must wire .theme-toggle`);
-
-	if (expectSwitchScript) {
-		const switchBody = scripts[1][2];
-		assert.match(switchBody, /haushalt-picture/, `${pageLabel}: switch script must persist haushalt-picture`);
-		assert.match(switchBody, /data-pic-choice/, `${pageLabel}: switch script must sync data-pic-choice`);
-		const periodBody = scripts[2][2];
-		assert.match(periodBody, /periodFrom|data-period-from/, `${pageLabel}: period script must wire period selector`);
-	}
 
 	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
 	assert.ok(headMatch, `${pageLabel}: missing <head>`);
@@ -272,8 +259,8 @@ test("build from fixture renders all four pages in both languages with full shel
 				await access(targetFile);
 			}
 
-			// Inline theme script in <head>, no external .js loaded (the `/` overview holds no switch or period script).
-			assertAllowedInlineScripts(html, pageLabel, { expectSwitchScript: false });
+			// Inline theme script in <head>, no external .js loaded.
+			assertAllowedInlineScripts(html, pageLabel);
 
 			// Header contains both the theme switch <button> and the language link to the other locale.
 			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
