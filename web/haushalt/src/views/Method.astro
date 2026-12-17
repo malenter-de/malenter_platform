@@ -16,6 +16,19 @@ const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
 const docList = await listDocuments(selected.area.ars);
+const heldBackByPlan = [...docList.documents]
+	.reduce((acc, doc) => {
+		const prev = acc.get(doc.plan_year);
+		if (prev) {
+			prev.heldBack += doc.held_back;
+			prev.tables += doc.tables;
+		} else {
+			acc.set(doc.plan_year, { planYear: doc.plan_year, heldBack: doc.held_back, tables: doc.tables });
+		}
+		return acc;
+	}, new Map<number, { planYear: number; heldBack: number; tables: number }>())
+	.values();
+const planHeldBackRows = [...heldBackByPlan].sort((a, b) => b.planYear - a.planYear);
 const methodTermNotes = buildTermNotes(
 	[
 		"haushaltsplan",
@@ -57,15 +70,15 @@ const methodTermNotes = buildTermNotes(
 			<h2 class="display-md">{t.pages.method.heldBackHeading}</h2>
 			<p>{t.pages.method.heldBackIntro}</p>
 			<ul class="held-back-list tnum">
-				{docList.documents.map((doc) => (
+				{planHeldBackRows.map((row) => (
 					<li>
 						{fill(
-							doc.held_back === 0
+							row.heldBack === 0
 								? t.pages.method.heldBackPlanZero
-								: doc.held_back === 1
+								: row.heldBack === 1
 									? t.pages.method.heldBackPlanOne
 									: t.pages.method.heldBackPlanMany,
-							{ planYear: doc.plan_year, count: doc.held_back, tables: doc.tables },
+							{ planYear: row.planYear, count: row.heldBack, tables: row.tables },
 						)}
 					</li>
 				))}
