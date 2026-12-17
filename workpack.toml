@@ -1,0 +1,16 @@
+# Work packages for headless builders, run with the house tool `workpack`:
+# a clone, a build by one model, the gate below, a blind review by a model of
+# another family, bounded fix rounds. `workpack run <id>` in this checkout.
+#
+# Who builds and who reviews is workpack's own default, and so are the
+# profiles `light` and `deep`: `workpack profiles` prints them and says which
+# package gets which.
+#
+# Briefs are session scratch and live in the git-ignored .tmp/.
+briefs = ".tmp/work"
+# The gate runs in the package's clone, on the commit, before a review is
+# spent. A clone has no environment of its own, so `just setup` builds it first.
+gate = "sh -c 'just setup && just check --full && just test'"
+# What a sandboxed agent needs to run the tests itself: uv's cache and its
+# interpreters.
+read = ["~/.cache/uv", "~/.local/share/uv/python"]
