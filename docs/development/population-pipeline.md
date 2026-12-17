@@ -1,25 +1,30 @@
-# Population pipeline: from official workbooks to database rows
+# Population pipeline: from official workbooks to a release folder with answers
 
 > **Status:** Normative · **Scope:** anyone configuring an instance's
-> population source or loading official population workbooks into PostgreSQL
+> population source or running official population workbooks through register,
+> load, release and freeze
 
 Population is a dataset of its own beside the budget
 ([ARCHITECTURE.md](../../ARCHITECTURE.md), "The data store"). This guide
-describes how archived official population workbooks (Statistischer Bericht
-A I 2, fourth quarter) are read and loaded into `bevoelkerung.population`.
-Starting and migrating the database is in [database.md](database.md). Every
-command reads `MALENTER_DATABASE_URL` from the environment (or the gitignored
-`.env` loaded by `just`) and never takes a connection string on the command
-line.
+takes an operator from archived official population workbooks (Statistischer
+Bericht A I 2, fourth quarter) to a published release folder and frozen
+read-API answers. Starting and migrating the database is in
+[database.md](database.md). Every command reads `MALENTER_DATABASE_URL` from
+the environment (or the gitignored `.env` loaded by `just`) and never takes a
+connection string on the command line.
 
 ## Instance configuration
 
-Loading population figures for an instance `instances/<name>/` uses two files:
+Loading, registering and releasing population figures for an instance
+`instances/<name>/` uses two files:
 
 ### `instance.toml`
 
-The required `[area]` table supplies `ars` (12-digit official regional key),
-`name`, and `level` (`municipality`).
+| Section / key | Required | Meaning |
+|---|---|---|
+| `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`). |
+| `[datasets.bevoelkerung]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title and description in the portal's language, SPDX licence identifier (e.g. `DL-DE-BY-2.0`), and cadence (`yearly`). |
+| `[project]` `name` | no | Attribution name credited beside the publisher in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 
 The A I 2 workbooks identify municipalities by their 8-digit Amtlicher
 Gemeindeschlüssel (AGS), whereas `core.area` stores the 12-digit Amtlicher
@@ -40,17 +45,33 @@ reference date:
 |---|---|---|
 | `id` | yes | Stable source identifier written to `core.source.id`. |
 | `title` | yes | Official source title. |
-| `publisher` | yes | Publishing office. |
+| `publisher` | yes | Publishing office (credited in `LICENSE.txt` and API answers). |
 | `address` | yes | Portal or source landing page URL (`base` is accepted as fallback). |
 | `licence` | no | Publisher licence identifier (for example `DL-DE-BY-2.0`). |
 | `terms` | no | Terms-of-use note. |
 | `[files]` `"YYYY-MM-DD" = "<url>"` | yes | Publisher's own file address per reference date, recorded in `core.document.official_url`. |
 
-## Loading population workbooks
+## Step by step
 
-With `MALENTER_DATABASE_URL` set (pointing at a migrated database as a login
-role permitted to `SET LOCAL ROLE malenter_loader`) and the archived `.xlsx`
-files on disk, load one or more workbooks with:
+### 1. Register the dataset
+
+```sh
+just budget-register --instance instances/<name>
+```
+
+(Or directly `uv run --locked python -m malenter.register --instance instances/<name>`.)
+
+- **Needs:** a migrated database ([database.md](database.md)),
+  `[datasets.bevoelkerung]` in `instance.toml`, and `MALENTER_DATABASE_URL`
+  with the **database owner's** rights (other roles cannot write
+  `core.dataset`).
+- **Prints / exits:** one line per `[datasets.<id>]` entry in `instance.toml`
+  showing `created`, `updated` or `unchanged`, its SPDX licence, cadence and
+  title. Exits `0` on success, `1` on error.
+- **Person decides:** confirm the dataset's title, description, SPDX licence
+  (`DL-DE-BY-2.0`) and cadence (`yearly`) before the first release.
+
+### 2. Load population workbooks
 
 ```sh
 just population-load \
@@ -85,18 +106,90 @@ This runs `uv run --locked python -m bevoelkerung load ...`:
 Exits `0` after printing one summary line per file, or `1` with
 `error: <reason>` on stderr (leaving the database unchanged).
 
+### 3. Release population figures and write the dataset files
+
+```sh
+just population-release \
+  --instance instances/<name> \
+  --out _workspace/releases \
+  --released-by "<your name>" \
+  --note "<what changed>"
+```
+
+This runs `uv run --locked python -m bevoelkerung release ...`:
+
+- **Needs:** `bevoelkerung` registered in `core.dataset` (Step 1), at least one
+  loaded row for the instance's area in `bevoelkerung.population` (Step 2),
+  `--released-by` set explicitly, and `MALENTER_DATABASE_URL` as a login role
+  that may `SET LOCAL ROLE malenter_release`.
+- **Does:** opens a single transaction as `malenter_release`, writes a new row
+  in `core.release` and `published.release` with label `YYYY-MM-DD.<n>`, copies
+  the instance's area's rows from `bevoelkerung.population` into
+  `published.bevoelkerung_population`, and atomically writes
+  `<out>/bevoelkerung/<label>/` containing `population.csv`,
+  `population.parquet`, `datapackage.json`, `LICENSE.txt` (crediting the
+  publisher under the source's licence) and `manifest.json`
+  ([spec/release/bevoelkerung/README.md](../../spec/release/bevoelkerung/README.md)).
+  Earlier releases in the database and on disk are left untouched. Releasing
+  when no rows exist for the area fails with an error message and writes
+  nothing.
+- **Person decides:** verify legal clearance and attribution terms
+  ([ARCHITECTURE.md](../../ARCHITECTURE.md), "Release") before putting your
+  name in `--released-by`.
+
+### 4. Freeze read-API answers
+
+```sh
+just population-freeze \
+  --release <label or latest> \
+  --out _workspace/releases/bevoelkerung/<label>/api
+```
+
+This runs `uv run --locked python -m bevoelkerung freeze ...`:
+
+- **Needs:** a committed release in `published.*` (Step 3),
+  `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
+  contract ([spec/api/bevoelkerung.openapi.yaml](../../spec/api/bevoelkerung.openapi.yaml);
+  override with `--spec <path>` if needed).
+- **Source attribution metadata:** the contract requires a `source` object
+  (`title`, `publisher`, `address`, `licence`) on every answer, while
+  `published.release` and `published.bevoelkerung_population` do not store
+  source title, publisher or landing-page address and `malenter_api` cannot
+  read `core.source`. When `--out` is `<release_dir>/api`, `freeze` reads
+  `source` from the sibling `<release_dir>/manifest.json` written in Step 3.
+  When freezing to another directory without a sibling manifest, pass
+  `--instance instances/<name> --source population`.
+- **Prints / exits:** validates every frozen answer (`listPopulationAreas` at
+  `v1/population.json` and `getPopulation` at `v1/population/<ars>.json`)
+  against the OpenAPI contract before writing, prunes stale `*.json` files
+  under `<out>/v1/population/` on re-freeze, and prints
+  `wrote <N> files to <out>`. Exits `0` on success, `1` with
+  `error: <reason>` on stderr on any error (leaving `--out` untouched on
+  validation failure).
+
 ## Census break
 
 Figures through 31 December 2021 are continued from `Zensus 2011`; figures from
 31 December 2022 onward are continued from `Zensus 2022`. Each row records its
-census in `bevoelkerung.population.basis` so readers and downstream views do
-not silently treat both halves as one unbroken time series.
+census in `bevoelkerung.population.basis`, `published.bevoelkerung_population.basis`
+and `PopulationFigure.basis` so readers and downstream views do not silently
+treat both halves as one unbroken time series.
 
-## Verifying against the archive
+## Verifying against PostgreSQL and the archive
 
-With `POPULATION_ARCHIVE` pointing at the archived `BEVOELKERUNG_GEMEINDEN`
-directory and `MALENTER_TEST_DATABASE_URL` pointing at a PostGIS superuser URL
-(or via `just test-db`), the system suite loads all eight years (2018-2025) and
+With `MALENTER_TEST_DATABASE_URL` pointing at a PostGIS superuser URL (or via
+`just test-db`), the system suite migrates a fresh database, registers
+`bevoelkerung`, loads workbooks, releases into `published`, verifies every file
+in the release folder against
+[spec/release/bevoelkerung/README.md](../../spec/release/bevoelkerung/README.md),
+and freezes and validates the answers under `malenter_api`:
+
+```sh
+just test-db
+```
+
+With `POPULATION_ARCHIVE` also pointing at the archived `BEVOELKERUNG_GEMEINDEN`
+directory, the archive system test loads all eight years (2018-2025) and
 verifies every date, figure and census basis:
 
 ```sh
