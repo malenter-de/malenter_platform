@@ -264,6 +264,59 @@ test("selectTargetYearView, resolveLensTarget and resolveUnitTarget follow rule 
 		),
 		{ href: "/en/2024/plan/", isFallback: true, fallbackTargetLabel: null },
 	);
+
+	// M1: a unit that is a branch on a lens page in one plan and a leaf in the target plan keeps its unit page without fallback.
+	const leafOnlyTarget = indexLensTree({
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2025,
+		lens: "task",
+		nodes: [
+			{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [] },
+			{ id: "area-1", parent: "root", kind: "area", label: "Innere Verwaltung", code: "1", unit: null, figures: [] },
+			{
+				id: "unit-produktbudget-11201",
+				parent: "area-1",
+				kind: "unit",
+				label: "Bürgerbüro und Wahlen",
+				code: "1.1.2",
+				unit: {
+					slug: "produktbudget-11201",
+					level: "Produktbudget",
+					key: "11201",
+					code: "1.1.2",
+					name: "Bürgerbüro und Wahlen",
+				},
+				figures: [],
+			},
+		],
+	});
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("unit-produktbudget-11201"),
+			"task",
+			getTrail(task2026, "unit-produktbudget-11201"),
+			leafOnlyTarget,
+			leafOnlyTarget,
+			"de",
+			2025,
+			"default",
+		),
+		{ href: "/2025/einheit/produktbudget-11201/", isFallback: false, fallbackTargetLabel: null },
+	);
+	assert.deepEqual(
+		resolveLensTarget(
+			task2026.byId.get("unit-produktbudget-11201"),
+			"department",
+			getTrail(task2026, "unit-produktbudget-11201"),
+			null,
+			leafOnlyTarget,
+			"en",
+			2024,
+			"plan",
+		),
+		{ href: "/en/2024/plan/unit/produktbudget-11201/", isFallback: false, fallbackTargetLabel: null },
+	);
 });
 
 test("getNavigableYears, selectStartYear and resolveYearContext exclude planning years and resolve both views", async () => {

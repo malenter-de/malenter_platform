@@ -1017,16 +1017,10 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
 			],
 			[
-				"/2024/amt/unit-produktbudget-11101/",
-				"/2023/aufgabe/area-1/",
-				"/2024/plan/aufgabe/area-1/",
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Innere Verwaltung, geplant.",
-			],
-			[
-				"/en/2024/department/unit-produktbudget-11101/",
-				"/en/2023/task/area-1/",
-				"/en/2024/plan/task/area-1/",
-				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Innere Verwaltung, planned.",
+				"/en/2024/department/dept-1/",
+				"/en/2023/",
+				"/en/2024/plan/",
+				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, planned.",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(outDept, route), "utf8");
@@ -1046,6 +1040,59 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 			assert.equal(links[0].href, expectedPlanFallbackHref, `M1/L2: ${route} fallback note target`);
 			assert.doesNotMatch(links[0].rawInner, /^\s|\s$/, `L1: ${route} fallback link has no edge spaces`);
 			assert.equal(domText(noteMatch[1]), expectedBasisNote, `M1/L1: ${route} neutral level fallback text`);
+		}
+
+		// M1 (Review 2): unit-produktbudget-11101 is a branch in plan 2026 and a leaf with a built unit page in plan 2025.
+		// Year links and basis switch must keep the unit at its unit page without fallback.
+		const html2026TaskUnit = await readFile(
+			routeToDistFile(outDept, "/2026/aufgabe/unit-produktbudget-11101/"),
+			"utf8",
+		);
+		assert.match(
+			html2026TaskUnit,
+			/href="\/2025\/einheit\/produktbudget-11101\/"[^>]*data-year-neighbor="prev"/,
+			"M1: /2026/aufgabe/unit-produktbudget-11101/ prev link must point to /2025/einheit/produktbudget-11101/",
+		);
+		assert.doesNotMatch(
+			html2026TaskUnit,
+			/href="\/2025\/einheit\/produktbudget-11101\/"[^>]*data-year-fallback/,
+			"M1: /2026/aufgabe/unit-produktbudget-11101/ prev link must not mark data-year-fallback",
+		);
+		for (const [route, expectedPrev2023, expectedPlanHref] of [
+			[
+				"/2024/aufgabe/unit-produktbudget-11101/",
+				"/2023/einheit/produktbudget-11101/",
+				"/2024/plan/einheit/produktbudget-11101/",
+			],
+			[
+				"/2024/amt/unit-produktbudget-11101/",
+				"/2023/einheit/produktbudget-11101/",
+				"/2024/plan/einheit/produktbudget-11101/",
+			],
+			[
+				"/en/2024/department/unit-produktbudget-11101/",
+				"/en/2023/unit/produktbudget-11101/",
+				"/en/2024/plan/unit/produktbudget-11101/",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(outDept, route), "utf8");
+			assert.match(
+				html,
+				new RegExp(`href="${expectedPrev2023.replaceAll("/", "\\/")}"[^>]*data-year-neighbor="prev"`),
+				`M1: ${route} prev neighbour 2023 must keep unit at ${expectedPrev2023}`,
+			);
+			assert.doesNotMatch(
+				html,
+				new RegExp(`href="${expectedPrev2023.replaceAll("/", "\\/")}"[^>]*data-year-fallback`),
+				`M1: ${route} prev neighbour 2023 must not mark data-year-fallback`,
+			);
+			const swMatch = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>/i);
+			assert.ok(swMatch, `M1: ${route} must render two-link basis switch <nav> after <h1>`);
+			const swLinks = parseAnchors(swMatch[1]);
+			assert.equal(swLinks.length, 2, `M1: ${route} basis switch must hold two links`);
+			assert.equal(swLinks[1].href, expectedPlanHref, `M1: ${route} planned link must point to ${expectedPlanHref}`);
+			await access(routeToDistFile(outDept, expectedPlanHref));
+			await access(routeToDistFile(outDept, expectedPrev2023));
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

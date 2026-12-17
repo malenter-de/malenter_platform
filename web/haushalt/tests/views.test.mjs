@@ -518,6 +518,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 								otherLensTree?.byId.has(entry.node.id) &&
 									(entry.node.kind === "root" || (otherLensTree.childrenByParent.get(entry.node.id)?.length ?? 0) > 0),
 							);
+							const existsAsUnit = Boolean(
+								entry.node.kind === "unit" &&
+									entry.node.unit &&
+									(otherIndices.task.unitNodeBySlug.has(entry.node.unit.slug) ||
+										otherIndices.department.unitNodeBySlug.has(entry.node.unit.slug)),
+							);
 							if (existsAsBranch) {
 								expectedHref = lensRoute(
 									entry.locale,
@@ -526,6 +532,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 									entry.node.kind === "root" ? undefined : entry.node.id,
 									targetView,
 								);
+							} else if (existsAsUnit) {
+								expectedHref = unitRoute(entry.locale, targetYear, entry.node.unit.slug, targetView);
 							} else {
 								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
 								const curTaskTrail =

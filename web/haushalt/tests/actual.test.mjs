@@ -346,10 +346,17 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 							placeExistsInOtherBasis = true;
 						} else if (spec.kind === "lens") {
 							const otherTree = otherPlan.lenses.includes(spec.lens) ? otherIndices[spec.lens] : null;
-							placeExistsInOtherBasis = Boolean(
+							const existsAsBranch = Boolean(
 								otherTree?.byId.has(spec.node.id) &&
 									(spec.node.kind === "root" || (otherTree.childrenByParent.get(spec.node.id)?.length ?? 0) > 0),
 							);
+							const existsAsUnit = Boolean(
+								spec.node.kind === "unit" &&
+									spec.node.unit &&
+									(otherIndices.task.unitNodeBySlug.has(spec.node.unit.slug) ||
+										otherIndices.department.unitNodeBySlug.has(spec.node.unit.slug)),
+							);
+							placeExistsInOtherBasis = existsAsBranch || existsAsUnit;
 						} else if (spec.kind === "unit") {
 							placeExistsInOtherBasis =
 								otherIndices.task.unitNodeBySlug.has(spec.slug) ||
