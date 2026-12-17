@@ -6,9 +6,14 @@
 
 # The plan 2025 prints, under the two budget groups for fire protection and
 # disaster control, tables that hold the totals of the whole budget (income
-# 29,664,150 EUR in 2025, the sum of all nine departments), on pages 179 and
-# 180 and in their financial plans. The department they belong to does not
-# add up with them and adds up without them. Found on 2026-12-17.
+# 29,664,150 EUR in 2025, the sum of all nine departments): the result plans
+# on PDF pages 179 and 180, the financial plans on pages 210 to 213. The
+# department they belong to does not add up with them and adds up without
+# them (page 176). The groups' real figures are nought: the overviews under
+# section 4 (2) GemHVO print 0 for both, 2023 to 2025, on pages 77 and 80 of
+# the plan 2025 and on pages 82 and 86 of the plan 2026; the fire brigade's
+# money stands in budget group 8101 (pages 374 to 379). Found on 2026-12-17,
+# checked against the PDF by a second agent session the same day.
 [[hold_back]]
 plan_year = 2025
 level = "Budgetgruppe"
