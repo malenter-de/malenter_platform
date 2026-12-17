@@ -313,3 +313,56 @@ def test_loader_core_area_insert_grant_is_upgraded_and_revoked_on_downgrade() ->
     assert downgrade_sql.index("REVOKE INSERT ON TABLE core.area FROM malenter_loader;") < (
         downgrade_sql.index("DROP TABLE IF EXISTS core.area;")
     )
+
+
+@pytest.mark.unit
+def test_downgrade_base_restores_public_schema_and_database_temp_privileges() -> None:
+    """Downgrading to base revokes platform grants on ``public`` and restores PUBLIC rights."""
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    assert (
+        "REVOKE USAGE ON SCHEMA public FROM malenter_owner, malenter_loader, malenter_release;"
+        in downgrade_sql
+    )
+    assert "GRANT USAGE ON SCHEMA public TO PUBLIC;" in downgrade_sql
+    assert "GRANT TEMPORARY ON DATABASE " in downgrade_sql
+    assert " TO PUBLIC" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_owner_role_carries_default_privileges_and_schema_ownership(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0003 binds default privileges and ownership to the named ``malenter_owner`` role."""
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head:base", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+
+    assert "CREATE ROLE malenter_owner NOLOGIN;" in upgrade_sql
+    assert "duplicate_object" in upgrade_sql
+    assert "unique_violation" in upgrade_sql
+    assert "GRANT USAGE ON SCHEMA public TO malenter_owner" in upgrade_sql
+
+    for schema in ("core", "haushalt", "intake", "published"):
+        assert f"ALTER SCHEMA {schema} OWNER TO malenter_owner;" in upgrade_sql
+        assert f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in upgrade_sql
+        assert (
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in downgrade_sql
+        )
+        assert downgrade_sql.index(
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}"
+        ) < downgrade_sql.index(f"DROP SCHEMA IF EXISTS {schema};")
+
+    for _, spec in _load_specs(spec_tables_dir):
+        table = spec["table"]
+        assert f"ALTER TABLE {table} OWNER TO malenter_owner;" in upgrade_sql
+    assert "ALTER VIEW haushalt.current_load OWNER TO malenter_owner;" in upgrade_sql

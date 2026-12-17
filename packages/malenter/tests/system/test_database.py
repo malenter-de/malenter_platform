@@ -8,6 +8,7 @@ PostgreSQL + PostGIS database.
 from __future__ import annotations
 
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -25,6 +26,18 @@ from malenter import db
 
 PLATFORM_SCHEMAS = ("core", "haushalt", "intake", "published")
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
+OWNER_ROLE = "malenter_owner"
+ALL_CLUSTER_ROLES = (OWNER_ROLE, *PLATFORM_ROLES)
+ALL_TABLE_PRIVILEGES = (
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "TRUNCATE",
+    "REFERENCES",
+    "TRIGGER",
+)
+ALL_SEQUENCE_PRIVILEGES = ("USAGE", "SELECT", "UPDATE")
 
 
 class _RollbackSavepoint(Exception):
@@ -714,15 +727,67 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                         f"{role} {priv} on {schema}.{name}: expected {priv in want}, got {row[0]}"
                     )
 
-        # Verify ALTER DEFAULT PRIVILEGES applies to tables created in later revisions.
-        with pytest.raises(_RollbackSavepoint), conn.transaction():
-            conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
-            conn.execute("CREATE TABLE published._future_probe (id integer PRIMARY KEY)")
+        # Verify malenter_owner exists as NOLOGIN and owns the four schemas and all relations.
+        owner_row = conn.execute(
+            "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s",
+            (OWNER_ROLE,),
+        ).fetchone()
+        assert owner_row == (False,), f"{OWNER_ROLE} must exist as a NOLOGIN role"
 
+        schema_owners = {
+            row[0]: row[1]
+            for row in conn.execute(
+                """
+                SELECT nspname::text, pg_get_userbyid(nspowner)::text
+                FROM pg_namespace
+                WHERE nspname = ANY(%s)
+                """,
+                (list(PLATFORM_SCHEMAS),),
+            ).fetchall()
+        }
+        assert schema_owners == dict.fromkeys(PLATFORM_SCHEMAS, OWNER_ROLE)
+
+        relation_owners = {
+            f"{row[0]}.{row[1]}": row[2]
+            for row in conn.execute(
+                """
+                SELECT n.nspname::text, c.relname::text, pg_get_userbyid(c.relowner)::text
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = ANY(%s) AND c.relkind IN ('r', 'v')
+                """,
+                (list(PLATFORM_SCHEMAS),),
+            ).fetchall()
+        }
+        assert all(owner == OWNER_ROLE for owner in relation_owners.values()), (
+            f"All platform relations must be owned by {OWNER_ROLE}: {relation_owners}"
+        )
+
+        # Verify ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner applies when a
+        # *different* superuser assumes malenter_owner to create future tables.
+        probe_admin = f"malenter_probe_su_{secrets.token_hex(4)}"
+        with pytest.raises(_RollbackSavepoint), conn.transaction():
+            conn.execute(sql.SQL("CREATE ROLE {} SUPERUSER").format(sql.Identifier(probe_admin)))
+            conn.execute(
+                sql.SQL("SET LOCAL SESSION AUTHORIZATION {}").format(sql.Identifier(probe_admin))
+            )
+            conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(OWNER_ROLE)))
+            conn.execute("CREATE TABLE core._future_probe (id integer PRIMARY KEY)")
+            conn.execute("CREATE TABLE haushalt._future_probe (id serial PRIMARY KEY)")
+            conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
+            conn.execute("CREATE TABLE published._future_probe (id serial PRIMARY KEY)")
+            conn.execute("RESET ROLE")
+
+            probe_tables = (
+                ("core", "_future_probe"),
+                ("haushalt", "_future_probe"),
+                ("intake", "_future_probe"),
+                ("published", "_future_probe"),
+            )
             for role in PLATFORM_ROLES:
-                for schema, name in (("intake", "_future_probe"), ("published", "_future_probe")):
+                for schema, name in probe_tables:
                     want = expected_privs(role, schema, name)
-                    for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                    for priv in ALL_TABLE_PRIVILEGES:
                         row = conn.execute(
                             "SELECT has_table_privilege(%s, %s, %s)",
                             (role, f"{schema}.{name}", priv),
@@ -732,7 +797,58 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                             f"default privilege {role} {priv} on {schema}.{name}: "
                             f"expected {priv in want}, got {row[0]}"
                         )
+
+            expected_seq_privs: dict[tuple[str, str], set[str]] = {
+                ("malenter_loader", "haushalt._future_probe_id_seq"): {"USAGE", "SELECT"},
+                ("malenter_loader", "intake._future_probe_id_seq"): {"USAGE", "SELECT"},
+                ("malenter_release", "published._future_probe_id_seq"): {"USAGE", "SELECT"},
+            }
+            for seq in (
+                "haushalt._future_probe_id_seq",
+                "intake._future_probe_id_seq",
+                "published._future_probe_id_seq",
+            ):
+                for role in PLATFORM_ROLES:
+                    want_seq = expected_seq_privs.get((role, seq), set())
+                    for priv in ALL_SEQUENCE_PRIVILEGES:
+                        row = conn.execute(
+                            "SELECT has_sequence_privilege(%s, %s, %s)",
+                            (role, seq, priv),
+                        ).fetchone()
+                        assert row is not None
+                        assert row[0] is (priv in want_seq), (
+                            f"default sequence privilege {role} {priv} on {seq}: "
+                            f"expected {priv in want_seq}, got {row[0]}"
+                        )
             raise _RollbackSavepoint
+
+
+def _normalized_public_acl(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
+    return conn.execute(
+        """
+        SELECT (a).grantor, (a).grantee, (a).privilege_type, (a).is_grantable
+        FROM (
+            SELECT aclexplode(COALESCE(nspacl, acldefault('n', nspowner))) AS a
+            FROM pg_namespace
+            WHERE nspname = 'public'
+        ) s
+        ORDER BY 1, 2, 3, 4
+        """
+    ).fetchall()
+
+
+def _normalized_database_acl(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
+    return conn.execute(
+        """
+        SELECT (a).grantor, (a).grantee, (a).privilege_type, (a).is_grantable
+        FROM (
+            SELECT aclexplode(COALESCE(datacl, acldefault('d', datdba))) AS a
+            FROM pg_database
+            WHERE datname = current_database()
+        ) s
+        ORDER BY 1, 2, 3, 4
+        """
+    ).fetchall()
 
 
 @pytest.mark.system
@@ -741,7 +857,11 @@ def test_downgrade_base_and_reupgrade_head(
     database_url: str,
     spec_tables_dir: Path,
 ) -> None:
-    """Requirement 8e: ``downgrade base`` removes tables/schemas only, then ``upgrade head`` succeeds."""
+    """Requirement 8e + Finding 1: ``downgrade base`` restores ``public`` and DB ACLs, keeps roles/PostGIS."""
+    with psycopg.connect(database_url) as conn:
+        public_acl_before = _normalized_public_acl(conn)
+        db_acl_before = _normalized_database_acl(conn)
+
     db.upgrade(database_url, "head")
     db.downgrade(database_url, "base")
 
@@ -756,14 +876,20 @@ def test_downgrade_base_and_reupgrade_head(
             row[0]: row[1]
             for row in conn.execute(
                 "SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname = ANY(%s)",
-                (list(PLATFORM_ROLES),),
+                (list(ALL_CLUSTER_ROLES),),
             ).fetchall()
         }
-        assert roles == dict.fromkeys(PLATFORM_ROLES, False)
+        assert roles == dict.fromkeys(ALL_CLUSTER_ROLES, False)
 
         ext = conn.execute("SELECT extname FROM pg_extension WHERE extname = 'postgis'").fetchone()
         assert ext is not None
 
+        assert _normalized_public_acl(conn) == public_acl_before
+        assert _normalized_database_acl(conn) == db_acl_before
+
+    db.upgrade(database_url, "head")
+    # Also verify a one-step downgrade (0003 -> 0002) and re-upgrade restores PUBLIC revocations.
+    db.downgrade(database_url, "0002")
     db.upgrade(database_url, "head")
 
     expected_tables = {spec["table"] for spec in _load_specs(spec_tables_dir)}
@@ -781,6 +907,10 @@ def test_downgrade_base_and_reupgrade_head(
             ).fetchall()
         }
         assert actual_tables == expected_tables
+        api_public = conn.execute(
+            "SELECT has_schema_privilege('malenter_api', 'public', 'USAGE')"
+        ).fetchone()
+        assert api_public == (False,)
 
 
 @pytest.mark.system
