@@ -631,9 +631,11 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 		const checkCompareWidthViolation = (selector, body) => {
 			for (const wm of body.matchAll(/(?:^|;)\s*(?:min-|max-)?width\s*:\s*([^;]+)/gi)) {
 				const val = wm[1].trim();
-				if (/^(?:auto|100%|0|none|fit-content|max-content|min-content)$/i.test(val)) continue;
-				const unitMatch = val.match(/^([\d.]+)(rem|em|ch|px|vw|dvw|svw|lvw|cqi|cqw|cm|mm|in|pt|pc)$/i);
-				if (!unitMatch) continue;
+				if (/^(?:auto|0|none|fit-content|max-content|min-content|inherit|initial|unset)$/i.test(val)) continue;
+				const unitMatch = val.match(/^([\d.]+)(%|rem|em|ch|px|vw|dvw|svw|lvw|cqi|cqw|cm|mm|in|pt|pc)$/i);
+				if (!unitMatch) {
+					return `rule "${selector}" uses unverified width expression "${val}" (must be a safe keyword or plain length <= 320px / 100%)`;
+				}
 				const n = Number.parseFloat(unitMatch[1]);
 				const unit = unitMatch[2].toLowerCase();
 				const pxEquiv =
@@ -643,7 +645,8 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 							? n * 8
 							: unit === "px"
 								? n
-								: unit === "vw" ||
+								: unit === "%" ||
+										unit === "vw" ||
 										unit === "dvw" ||
 										unit === "svw" ||
 										unit === "lvw" ||
