@@ -361,34 +361,89 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		assert.match(titleMatch[1], /%/, "Rule 1: <title> must hold share of its side");
 	}
 
-	// Proportional band widths on ONE scale across left and right sides (desktop height).
+	// Proportional band widths AND middle bar on ONE scale across the picture (Review 2 L1).
+	// Derive scale from the bands themselves (never from the middle bar), then verify every band
+	// AND the middle expenses bar follow that single scale. When there is a surplus (income > expenses),
+	// the middle expenses bar height must equal rootExpenses * scale (NOT sideTotal * scale), and a
+	// separate hatched surplus segment closes the remaining height on the middle column.
 	const allBands = [...modelDe.leftBands, ...modelDe.rightBands];
-	const deskMidHMatch = deskSvg.match(/<rect\b[^>]*class="flow-middle-bar[^"]*"[^>]*\bheight="([\d.]+)"/i);
-	assert.ok(deskMidHMatch, "Desktop middle bar height missing");
-	const deskScale = Number.parseFloat(deskMidHMatch[1]) / modelDe.sideTotal;
-	for (const band of allBands) {
+	const bandHeights = allBands.map((band) => {
 		const barRe = new RegExp(
 			`data-flow-id="${band.id}"[^>]*>[\\s\\S]*?<rect\\b[^>]*class="flow-bar[^"]*"[^>]*\\bheight="([\\d.]+)"`,
 			"i",
 		);
 		const m = deskSvg.match(barRe);
 		assert.ok(m, `Desktop bar height missing for ${band.id}`);
-		const actualH = Number.parseFloat(m[1]);
+		return { band, actualH: Number.parseFloat(m[1]) };
+	});
+	const refBand = bandHeights.reduce((best, cur) => (cur.band.amount > best.band.amount ? cur : best));
+	const deskScale = refBand.actualH / refBand.band.amount;
+	for (const { band, actualH } of bandHeights) {
 		const expectedH = band.amount * deskScale;
 		assert.ok(
 			Math.abs(actualH - expectedH) <= 0.15,
 			`Desktop band ${band.id}: height ${actualH} not proportional to amount (expected ${expectedH.toFixed(2)})`,
 		);
 	}
+	const deskMidHMatch = deskSvg.match(/<rect\b[^>]*class="flow-middle-bar[^"]*"[^>]*\bheight="([\d.]+)"/i);
+	assert.ok(deskMidHMatch, "Desktop middle bar height missing");
+	const actualMidH = Number.parseFloat(deskMidHMatch[1]);
+	const expectedMidH = modelDe.middle.amount * deskScale;
+	assert.ok(
+		Math.abs(actualMidH - expectedMidH) <= 0.2,
+		`L1: Desktop middle bar height ${actualMidH} must match rootExpenses * scale (${expectedMidH.toFixed(2)}), not sideTotal`,
+	);
+	assert.match(
+		deskSvg,
+		/<rect\b[^>]*class="flow-middle-surplus[^"]*"[^>]*\bheight="([\d.]+)"/i,
+		"L1: Desktop middle column must render a distinct surplus pass-through segment when income > expenses",
+	);
+
+	// Review 2 L2: desktop SVG labels must remain readable (>= 12 px) even just above the 48 rem breakpoint
+	// (768 px viewport -> ~696 px inner SVG width after 2rem .wrap gutter and 2.5rem figure padding).
+	const deskVbMatch = deskMatch[0].match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/i);
+	assert.ok(deskVbMatch, "Desktop SVG viewBox missing");
+	const deskVbW = Number.parseFloat(deskVbMatch[1]);
+	const deskRenderScaleAt48Rem = 696 / deskVbW;
+	for (const cls of ["flow-lbl", "flow-lbl-amt", "col-hdr", "mid-lbl", "mid-amt"]) {
+		const sizeMatch = head.match(new RegExp(`\\.${cls}[^{]*\\{[^}]*font-size\\s*:\\s*([\\d.]+)px`, "s"));
+		assert.ok(sizeMatch, `L2: missing font-size rule for .${cls}`);
+		const renderedPx = Number.parseFloat(sizeMatch[1]) * deskRenderScaleAt48Rem;
+		assert.ok(
+			renderedPx >= 12.0,
+			`L2: .${cls} renders at ${renderedPx.toFixed(1)}px at the 48rem breakpoint (must be >= 12px)`,
+		);
+	}
 
 	// Rule 7 & Review 1 M3: mobile SVG shows readable labels beside wide bars, number keys for narrow bars,
-	// no overlaps, and rendered font size >= 11.5 px at a 320 px screen (~260 px SVG width).
+	// no overlaps, and rendered font size >= 12 px at a 320 px screen (~260 px SVG width).
 	const mobVbMatch = mobMatch[0].match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/i);
 	assert.ok(mobVbMatch, "Mobile SVG viewBox missing");
 	const mobVbW = Number.parseFloat(mobVbMatch[1]);
 	assert.ok(mobVbW <= 320, `Mobile viewBox width ${mobVbW} must be <= 320`);
 	const mobSvg = mobMatch[1];
 	const mobRenderScaleAt320 = 260 / mobVbW;
+
+	// L1 on mobile too: middle expenses bar width matches rootExpenses * mobile scale.
+	const mobBandWidths = allBands.map((band) => {
+		const barRe = new RegExp(
+			`data-flow-id="${band.id}"[^>]*>[\\s\\S]*?<rect\\b[^>]*class="flow-bar[^"]*"[^>]*\\bwidth="([\\d.]+)"`,
+			"i",
+		);
+		const m = mobSvg.match(barRe);
+		assert.ok(m, `Mobile bar width missing for ${band.id}`);
+		return { band, actualW: Number.parseFloat(m[1]) };
+	});
+	const mobRef = mobBandWidths.reduce((best, cur) => (cur.band.amount > best.band.amount ? cur : best));
+	const mobScale = mobRef.actualW / mobRef.band.amount;
+	const mobMidWMatch = mobSvg.match(/<rect\b[^>]*class="flow-middle-bar[^"]*"[^>]*\bwidth="([\d.]+)"/i);
+	assert.ok(mobMidWMatch, "L1: Mobile middle expenses bar missing");
+	const actualMobMidW = Number.parseFloat(mobMidWMatch[1]);
+	const expectedMobMidW = modelDe.middle.amount * mobScale;
+	assert.ok(
+		Math.abs(actualMobMidW - expectedMobMidW) <= 0.25,
+		`L1: Mobile middle bar width ${actualMobMidW} must match rootExpenses * scale (${expectedMobMidW.toFixed(2)})`,
+	);
 
 	// Wide bars (e.g. Steuern 60%, Schule und Kultur 48.8%, Innere Verwaltung 34.1%) must carry direct text labels beside the bars.
 	assert.match(
@@ -419,8 +474,8 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		assert.ok(sizeMatch, `M3: missing font-size rule for .${cls}`);
 		const renderedPx = Number.parseFloat(sizeMatch[1]) * mobRenderScaleAt320;
 		assert.ok(
-			renderedPx >= 11.5,
-			`M3: .${cls} renders at ${renderedPx.toFixed(1)}px on a 320px phone (must be >= 11.5px)`,
+			renderedPx >= 12.0,
+			`M3: .${cls} renders at ${renderedPx.toFixed(1)}px on a 320px phone (must be >= 12px)`,
 		);
 	}
 
@@ -550,7 +605,49 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		}
 	}
 
-	assert.match(head, /:focus-visible/, "Rule 3: visible focus styling in component CSS");
+	// Rule 2 & 3 / Review 2 L3: assert actual dimming CSS and visible focus ring rules + token contrast in both themes.
+	const dimRuleMatch = head.match(/\.flow-wrap\.has-active[^{]*\.flow-band[^{]*:not\(\.is-active\)[^{]*\{([^}]*)\}/s);
+	assert.ok(dimRuleMatch, "Rule 2 / L3: missing CSS rule dimming non-active bands when .flow-wrap.has-active is set");
+	const dimOpacity = Number.parseFloat(dimRuleMatch[1].match(/opacity\s*:\s*([\d.]+)/)?.[1] ?? "NaN");
+	assert.ok(
+		Number.isFinite(dimOpacity) && dimOpacity > 0 && dimOpacity < 0.5,
+		`Rule 2 / L3: dimmed band opacity must be in (0, 0.5), got ${dimOpacity}`,
+	);
+	const activeRuleMatch = head.match(/\.flow-wrap\.has-active[^{]*\.flow-band[^{]*\.is-active[^{]*\{([^}]*)\}/s);
+	assert.ok(activeRuleMatch, "Rule 2 / L3: missing CSS rule keeping active band opaque");
+	assert.equal(
+		Number.parseFloat(activeRuleMatch[1].match(/opacity\s*:\s*([\d.]+)/)?.[1] ?? "NaN"),
+		1,
+		"Rule 2 / L3: active band opacity must be 1",
+	);
+
+	const themeCss = await readFile(path.join(pkgRoot, "src/styles/theme.css"), "utf8");
+	const focusWidthPx = Number.parseFloat(tokensCss.match(/--arbo-focus-width\s*:\s*([\d.]+)px/)?.[1] ?? "0");
+	assert.ok(focusWidthPx >= 2, `Rule 3 / L3: --arbo-focus-width must be >= 2px, got ${focusWidthPx}`);
+	assert.match(themeCss, /--focus\s*:\s*var\(--arbo-focus\)/, "Rule 3 / L3: --focus must alias --arbo-focus");
+	for (const sel of [
+		/\.flow-band[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
+		/\.flow-node[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
+		/\.flow-row[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
+	]) {
+		const fm = head.match(sel);
+		assert.ok(fm, `Rule 3 / L3: missing :focus-visible rule matching ${sel}`);
+		assert.match(
+			fm[1],
+			/outline\s*:\s*var\(--arbo-focus-width\)\s+solid\s+var\(--focus\)/,
+			"Rule 3 / L3: :focus-visible must draw a visible solid outline using --arbo-focus-width and --focus",
+		);
+		assert.doesNotMatch(fm[1], /outline\s*:\s*(?:none|0)\b/, "Rule 3 / L3: :focus-visible must not hide outline");
+	}
+	for (const [themeName, tok] of [
+		["light", lightTok],
+		["dark", darkTok],
+	]) {
+		for (const ground of ["--arbo-bg", "--arbo-surface"]) {
+			const ratio = contrastRatio(tok.get("--arbo-focus"), tok.get(ground));
+			assert.ok(ratio >= 3.0, `Rule 3 / L3 (${themeName}): --arbo-focus vs ${ground} = ${ratio.toFixed(2)}:1 < 3:1`);
+		}
+	}
 
 	// L6: SSR with a null-amount kind names it in the Woher table as "nicht ausgewiesen" / "not reported" (never 0 €).
 	const nullKindTree = structuredClone(tree2026);
@@ -715,8 +812,13 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dep
 	assert.equal(tip.textContent, "Schule");
 	fire(docListeners, "keydown", { key: "Escape" });
 
-	// Rule 3 & Review 1 M1: real browser touch sequence pointerdown -> focusin -> click on <a tabindex="0">.
+	// Rule 3 & Review 1 M1 + Review 2 M1: full W3C Pointer Events touch sequence on <a tabindex="0">
+	// (pointerdown -> pointerup -> pointerout -> pointerleave -> focusin -> click).
+	// On non-hovering touch devices, pointerleave fires on wrap before click and must NOT clear armedId or active state.
 	fire(wrapListeners, "pointerdown", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "pointerup", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "pointerout", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "pointerleave", { target: wrap, pointerType: "touch" });
 	fire(wrapListeners, "focusin", { target: bandArea });
 	let prevented1 = false;
 	fire(wrapListeners, "click", {
@@ -725,16 +827,16 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dep
 			prevented1 = true;
 		},
 	});
-	assert.equal(
-		prevented1,
-		true,
-		"M1: first touch tap (pointerdown -> focusin -> click) on area link must show box instead of following link",
-	);
+	assert.equal(prevented1, true, "M1: first touch tap on area link must show box instead of following link");
 	assert.equal(bandArea.classList.contains("is-active"), true);
 	assert.equal(tip.hidden, false);
 
-	// Second touch tap on the already-shown area link follows its link (does not preventDefault).
+	// Second touch tap on the already-shown area link (including pointerup -> pointerout -> pointerleave before click)
+	// MUST follow its link (not call preventDefault).
 	fire(wrapListeners, "pointerdown", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "pointerup", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "pointerout", { target: bandArea, pointerType: "touch" });
+	fire(wrapListeners, "pointerleave", { target: wrap, pointerType: "touch" });
 	fire(wrapListeners, "focusin", { target: bandArea });
 	let prevented2 = false;
 	fire(wrapListeners, "click", {
@@ -743,7 +845,18 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dep
 			prevented2 = true;
 		},
 	});
-	assert.equal(prevented2, false, "M1: second touch tap on already-shown area link must follow its link");
+	assert.equal(
+		prevented2,
+		false,
+		"Review 2 M1: second touch tap on already-shown area link must follow its link even after touch pointerleave",
+	);
+
+	// Mouse pointerleave MUST still clear active state.
+	fire(wrapListeners, "pointerover", { target: bandInc, pointerType: "mouse", clientX: 100, clientY: 100 });
+	assert.equal(wrap.classList.contains("has-active"), true);
+	fire(wrapListeners, "pointerleave", { target: wrap, pointerType: "mouse" });
+	assert.equal(wrap.classList.contains("has-active"), false, "Mouse pointerleave must still clear highlight");
+	assert.equal(tip.hidden, true);
 });
 
 test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and synthetic shortfall/zero/mismatch/no-held-back builds", async () => {
