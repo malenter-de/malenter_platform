@@ -106,7 +106,18 @@ jobs:
           # TLS is required and the server's certificate is verified: a
           # password is never sent to a host that cannot prove its name.
           # A command that fails ends the session.
-          settings='set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 20; set cmd:fail-exit true'
+          # A secret that is no host name, or one that does not resolve, makes
+          # lftp wait without a word; say so instead. Neither message shows
+          # the value.
+          if ! grep -qxE '[A-Za-z0-9.-]+' <<<"$host"; then
+            echo "HAUSHALT_FTP_HOST is not a bare host name (no ftp://, no path, no spaces)." >&2
+            exit 1
+          fi
+          if ! getent hosts "$host" >/dev/null; then
+            echo "HAUSHALT_FTP_HOST does not resolve to an address." >&2
+            exit 1
+          fi
+          settings='set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set dns:max-retries 2; set dns:fatal-timeout 30; set net:max-retries 2; set net:timeout 20; set net:reconnect-interval-base 5; set cmd:fail-exit true'
           ftp() { lftp --env-password -u "$user" -e "$settings; $1; bye" "$host"; }
           # The mirror deletes what dist/ no longer has. It may only do that
           # in a folder that is empty or already holds this kind of site: an
