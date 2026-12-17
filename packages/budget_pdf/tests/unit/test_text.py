@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from budget_pdf.text import UNKNOWN, Char, decode, family, glyph_map, lines
+from budget_pdf.text import UNKNOWN, Char, Line, Page, Word, decode, family, glyph_map, lines
 
 pytestmark = pytest.mark.unit
 
@@ -68,3 +68,21 @@ def test_a_narrow_gap_stays_inside_a_word() -> None:
     [line] = lines(chars)
 
     assert [w.text for w in line.words] == ["Grundsteuer"]
+
+
+def test_a_page_with_curves_and_at_most_a_page_number_is_outlined() -> None:
+    page_number = [Line([Word("31", 292.0, 302.0, 5.0, 15.0)])]
+    footer = [
+        Line(
+            [
+                Word("583", 500.0, 515.0, 5.0, 15.0),
+                Word("/", 517.0, 520.0, 5.0, 15.0),
+                Word("621", 522.0, 537.0, 5.0, 15.0),
+            ]
+        )
+    ]
+
+    assert Page(number=33, lines=page_number, curves=500).outlined
+    assert Page(number=34, lines=[], curves=100).outlined
+    assert not Page(number=35, lines=page_number, curves=99).outlined
+    assert not Page(number=584, lines=footer, curves=500).outlined

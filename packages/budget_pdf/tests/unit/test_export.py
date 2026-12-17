@@ -31,7 +31,7 @@ def test_tables_and_amounts_are_written_with_their_source(tmp_path, sheet, table
     reading = read_tables([plan.page(584)])
     verdicts = [check(t) for t in reading.tables]
 
-    tables_path, amounts_path = write(tmp_path, "plan", "ab" * 32, reading.tables, verdicts)
+    tables_path, amounts_path, _ = write(tmp_path, "plan", "ab" * 32, reading.tables, verdicts)
 
     [line] = read(tables_path)
     assert line["document_sha256"] == "ab" * 32
@@ -62,3 +62,73 @@ def test_tables_and_amounts_are_written_with_their_source(tmp_path, sheet, table
     )
     extra = amounts[-1]
     assert (extra["row"], extra["item"], extra["breakdown"]) == ("26", "6927000", "no")
+
+
+def test_outlined_pages_are_written_to_their_own_file(tmp_path) -> None:
+    tables_path, amounts_path, outlined_path = write(
+        tmp_path, "plan", "ab" * 32, [], [], outlined=[33, 34, 137]
+    )
+
+    assert tables_path.is_file()
+    assert amounts_path.is_file()
+    assert read(outlined_path) == [
+        {"document_sha256": "ab" * 32, "page": "33"},
+        {"document_sha256": "ab" * 32, "page": "34"},
+        {"document_sha256": "ab" * 32, "page": "137"},
+    ]
+
+
+def test_export_keeps_existing_column_order_and_appends_supplement_fields(
+    tmp_path, four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=True, variant=24)
+    reading = read_tables([four_column_sheet("result", 2025, overall=True).rows(rows).page(18)])
+    verdicts = [check(t) for t in reading.tables]
+
+    tables_path, amounts_path, _ = write(tmp_path, "supp", "cd" * 32, reading.tables, verdicts)
+
+    with tables_path.open(encoding="utf-8", newline="") as handle:
+        table_reader = csv.DictReader(handle)
+        assert table_reader.fieldnames == [
+            "table",
+            "document_sha256",
+            "statement",
+            "year",
+            "level",
+            "key",
+            "code",
+            "name",
+            "parents",
+            "pages",
+            "status",
+            "differences",
+            "problems",
+            "supplement",
+            "overall",
+        ]
+        [table_row] = list(table_reader)
+    assert (table_row["supplement"], table_row["overall"], table_row["level"]) == ("1", "yes", "")
+
+    with amounts_path.open(encoding="utf-8", newline="") as handle:
+        amount_reader = csv.DictReader(handle)
+        assert amount_reader.fieldnames == [
+            "table",
+            "row",
+            "item",
+            "breakdown",
+            "groups",
+            "label",
+            "column",
+            "kind",
+            "year",
+            "amount",
+            "page",
+            "part",
+        ]
+        amounts = list(amount_reader)
+    row1 = [a for a in amounts if a["row"] == "1"]
+    assert [(a["column"], a["part"], a["kind"], a["year"]) for a in row1] == [
+        ("4", "previous", "plan", "2025"),
+        ("5", "more", "plan", "2025"),
+        ("7", "new", "plan", "2025"),
+    ]

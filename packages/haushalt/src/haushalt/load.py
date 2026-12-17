@@ -198,6 +198,16 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
     except Exception as exc:
         msg = f"Failed to read PDF {path}: {exc}"
         raise LoadError(msg) from exc
+    # The reader reads a supplementary budget; the tables do not yet say
+    # which plan a row amends and what it replaced, so loading one would
+    # store it as a yearly plan of its own. Refused until they do.
+    amended = sorted({table.supplement for table in reading.tables if table.supplement is not None})
+    if amended:
+        msg = (
+            f"{path} is a supplementary budget (supplement {amended[0]}): the reader reads it, "
+            "the loader does not load one yet"
+        )
+        raise LoadError(msg)
     return reading, digest, file_bytes
 
 

@@ -1,30 +1,47 @@
-"""The partial result and financial plans of a budget, read from its pages.
+"""The partial and supplementary plans of a budget, read from its pages.
 
-A partial plan (Teilergebnisplan, Teilfinanzplan) is one table per budget
-unit on one page or more. Its layout follows the state's model forms:
+A partial plan (`Teilergebnisplan`, `Teilfinanzplan`) is one table per budget
+unit on one page or more. A supplementary budget (`- <n>.Nachtrag`) prints
+partial plans and overall plans (`Ergebnisplan`, `Finanzplan`, with an empty
+unit) in two forms. Yearly overall plans stay unread. The layouts follow the
+state's model forms:
 
-- a title, the plan's kind and year (`Teilfinanzplan 2026`);
-- the budget unit, one line or more from the general to the specific: a
-  level word, a key, a product code, a name (`Produktbudget 120101
-  1.1.1.20 Haupt- und Personalamt`, or `Sachgebietsbudget 12 Hauptamt`
+- a title: `<plan> <year>` for a yearly partial plan, or
+  `<plan> <year> - <n>.Nachtrag` (with or without blanks after the dash or full
+  stop) for a supplementary plan;
+- the budget unit (omitted on overall plans), one line or more from the general
+  to the specific: a level word, a key, a product code, a name (`Produktbudget
+  120101 1.1.1.20 Haupt- und Personalamt`, or `Sachgebietsbudget 12 Hauptamt`
   over `Produktgruppe 111 Verwaltungssteuerung`); department and whole-budget
   totals (`Sachbereichs- / Sonderbudget`, `Gesamtbudget`) are units too;
-- column headings, a kind word over a year (`Ansatz` over `2026`);
-- a line numbering the columns 1 to N: 1 the account groups, 2 the row
-  number, 3 the label, 4 to N the amounts;
-- the rows, each with its number, its account groups and label, which may
-  wrap onto following lines, and one amount per column;
-- items below a row, each opening its label with a number of five digits
-  or more: the accounts a detailed plan breaks a row into (`4012000
-  Grundsteuer B`), or the products of a department's plan (`11184 KiTa`).
-  Items below a total row are no breakdown of it: the general finance
-  product lists its loans and repayments after its last total.
+- column headings and a column-number line:
+  - yearly plans: a kind word over a year (`Ansatz` over `2026`), columns 1 to N
+    (1 account groups, 2 row number, 3 label, 4 to N amounts);
+  - four-column supplementary form: `bisheriger Ansatz`, `mehr`, `weniger`,
+    `neuer Gesamtansatz` with the year over 4 and 7, columns 1 to 7 (`part`
+    `previous`, `more`, `less`, `new`; empty `more`/`less` cells give no
+    amount);
+  - three-line supplementary form: printed columns (`Ansatz`, `Verpfl.Erm.`,
+    `Planung` with years) each split vertically into `a)` (`previous`), `b)`
+    (`change`, signed, optional), `c)` (`new`), numbered `1 2 3 4, 5, 6 ...`;
+- the rows, each with its number, its account groups and label (which may wrap
+  onto following lines, including `b)`/`c)` lines in the three-line form), and
+  its amounts;
+- items below a row, each opening its label with a number of five digits or
+  more: the accounts a detailed plan breaks a row into (`4012000 Grundsteuer
+  B`), or the products of a department's plan (`11184 KiTa`). Items below a
+  total row are no breakdown of it: the general finance product lists its loans
+  and repayments after its last total.
+
+Pages whose text is drawn as Bézier curves with next to no characters (see
+`Page.outlined`) are collected by page number in `Reading.outlined` without
+text recognition.
 
 The column-number line is the anchor: every position on the page is read
-against it, so the reader needs no coordinates of its own. An amount
-belongs to the column whose number stands at or left of its right edge,
-within one column's width, because amounts are set flush right. Whatever
-does not fit is reported as a problem of its table, never guessed.
+against it, so the reader needs no coordinates of its own. An amount belongs to
+the column whose number stands at or left of its right edge, within one
+column's width, because amounts are set flush right. Whatever does not fit is
+reported as a problem of its table, never guessed.
 """
 
 from __future__ import annotations
@@ -37,13 +54,29 @@ from budget_pdf.forms import totals
 from budget_pdf.text import Line, Page, Word
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
+OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
+ALL_TITLES = {**TITLES, **OVERALL_TITLES}
+TITLE = re.compile(
+    r"^(Teilergebnisplan|Teilfinanzplan|Ergebnisplan|Finanzplan)\s+"
+    r"((?:19|20)\d{2})(?:\s*[-–]\s*([1-9]\d*)\.\s*Nachtrag)?$"
+)
 KINDS = {
     "Ergebnis": "result",
     "Ist": "result",
     "Ansatz": "plan",
     "Planung": "plan",
     "Verpfl.": "commitment",
+    "Verpfl.Erm.": "commitment",
 }
+FOUR_COLUMN_PARTS = {
+    "bisheriger": "previous",
+    "mehr": "more",
+    "weniger": "less",
+    "neuer": "new",
+    "Gesamtansatz": "new",
+}
+THREE_LINE_MARKS = {"a)": "previous", "b)": "change", "c)": "new"}
+THREE_LINE_PARTS = ("previous", "change", "new")
 YEAR = re.compile(r"^(19|20)\d{2}$")
 # A product or budget-group code of the state's product framework, 1.1.1.20
 # or 3.6.6.; never an amount such as 1.200.436.
@@ -62,6 +95,7 @@ class Column:
     kind: str | None
     year: int | None
     centre: float
+    part: str | None = None
 
 
 @dataclass
@@ -112,13 +146,17 @@ class Unit:
     name: str
 
 
+OVERALL_UNIT = Unit("", None, None, "")
+
+
 @dataclass
 class Table:
-    """One partial plan of one budget unit, over all its pages.
+    """One partial or overall plan of one budget unit, over all its pages.
 
-    `unit` is the most specific unit the page names; `parents` are the ones
-    named above it, from the general down. `extra` holds the items listed
-    below a total row, which are no breakdown of it.
+    `unit` is the most specific unit the page names (`Unit("", None, None, "")`
+    for an overall plan); `parents` are the ones named above it, from the
+    general down. `extra` holds the items listed below a total row, which are
+    no breakdown of it.
     """
 
     statement: str
@@ -132,11 +170,13 @@ class Table:
     problems: list[str] = field(default_factory=list)
     last: Row | Item | None = None
     row: Row | None = None
+    supplement: int | None = None
+    overall: bool = False
 
     @property
-    def identity(self) -> tuple[str, int, Unit]:
-        """What makes a page part of this table: statement, year and unit."""
-        return self.statement, self.year, self.unit
+    def identity(self) -> tuple[str, int, Unit, int | None, bool]:
+        """What makes a page part of this table: statement, year, unit, supplement, overall."""
+        return self.statement, self.year, self.unit, self.supplement, self.overall
 
     @property
     def detailed(self) -> bool:
@@ -151,11 +191,18 @@ class Grid:
     groups: float
     rows: float
     amounts: list[Column]
+    three_line: bool = False
+
+    @property
+    def slots(self) -> tuple[float, ...]:
+        """The horizontal centres of the printed amount columns."""
+        cols = self.amounts[::3] if self.three_line else self.amounts
+        return tuple(column.centre for column in cols)
 
     @property
     def spacing(self) -> float:
-        """The distance between two amount columns."""
-        return self.amounts[1].centre - self.amounts[0].centre
+        """The distance between two printed amount columns."""
+        return self.slots[1] - self.slots[0]
 
     @property
     def row_edge(self) -> float:
@@ -175,22 +222,52 @@ class Grid:
             and word.x1 <= self.row_edge
         )
 
-    def column(self, word: Word) -> Column | None:
-        """Return the amount column a word belongs to, or None."""
-        if not AMOUNT.match(word.text) or word.x1 <= self.amounts[0].centre:
+    def part_mark(self, word: Word) -> tuple[int, str] | None:
+        """Return `(slot, part)` for a three-line mark (`a)`, `b)`, `c)`), or None."""
+        if not self.three_line or word.text not in THREE_LINE_MARKS:
             return None
-        for column in reversed(self.amounts):
-            if column.centre <= word.x1 < column.centre + self.spacing:
-                return column
+        for index, centre in enumerate(self.slots):
+            if centre - self.spacing / 2 <= word.x0 < centre:
+                return index, THREE_LINE_MARKS[word.text]
         return None
 
+    def slot(self, word: Word) -> int | None:
+        """Return the printed column index an amount word belongs to, or None."""
+        if not AMOUNT.match(word.text) or word.x1 <= self.slots[0]:
+            return None
+        for index in range(len(self.slots) - 1, -1, -1):
+            centre = self.slots[index]
+            if centre <= word.x1 < centre + self.spacing:
+                return index
+        return None
 
-def title(lines: list[Line]) -> tuple[int, str, int] | None:
-    """Return the title line's index, statement and year, if the page is a partial plan."""
+    def column(self, word: Word) -> Column | None:
+        """Return the amount column a word belongs to, or None."""
+        index = self.slot(word)
+        return None if index is None else self.amounts[index]
+
+    def three_line_column(self, slot: int, part: str) -> Column:
+        """Return the sub-column for printed column `slot` and `part`."""
+        return self.amounts[slot * 3 + THREE_LINE_PARTS.index(part)]
+
+
+def title(lines: list[Line]) -> tuple[int, str, int, int | None, bool] | None:
+    """Return index, statement, year, supplement number and overall flag, if a plan page.
+
+    Overall plans (`Ergebnisplan`, `Finanzplan`) are recognised only when they
+    carry a supplement suffix (`- <n>.Nachtrag`); yearly overall plans stay
+    unread.
+    """
     for index, line in enumerate(lines[:6]):
-        words = [w.text for w in line.words]
-        if len(words) >= 2 and words[0] in TITLES and YEAR.match(words[1]):
-            return index, TITLES[words[0]], int(words[1])
+        match = TITLE.match(line.text)
+        if match is None:
+            continue
+        plan, year_text, supp_text = match.groups()
+        overall = plan in OVERALL_TITLES
+        supplement = int(supp_text) if supp_text is not None else None
+        if overall and supplement is None:
+            continue
+        return index, ALL_TITLES[plan], int(year_text), supplement, overall
     return None
 
 
@@ -229,7 +306,43 @@ def units(lines: list[Line]) -> list[Unit]:
     return found
 
 
-def grid(lines: list[Line]) -> tuple[int, Grid] | None:
+def _three_line_grid(lines: list[Line], index: int, start: int) -> Grid | None:
+    """Parse a three-line column-number line (`1 2 3 4, 5, 6 7, 8, 9 ...`) and its headings."""
+    line = lines[index]
+    words = [w.text for w in line.words]
+    if len(words) < 5 or words[:3] != ["1", "2", "3"] or not any("," in w for w in words[3:]):
+        return None
+    tokens: list[tuple[str, Word]] = [
+        (part, word) for word in line.words[3:] for part in word.text.split(",") if part
+    ]
+    if (
+        len(tokens) < 6
+        or len(tokens) % 3 != 0
+        or [text for text, _ in tokens] != [str(n) for n in range(4, 4 + len(tokens))]
+    ):
+        return None
+    centres = [(tokens[k][1].x0 + tokens[k + 2][1].x1) / 2 for k in range(0, len(tokens), 3)]
+    spacing = centres[1] - centres[0]
+    window = lines[max(start + 1, index - 6) : index]
+    head_start = next(
+        (i for i, above in enumerate(window) if any(w.text in KINDS for w in above.words)),
+        0,
+    )
+    heads = [w for above in window[head_start:] for w in above.words]
+    columns: list[Column] = []
+    for slot, centre in enumerate(centres):
+        near = [h for h in heads if abs(h.centre - centre) < spacing / 2]
+        kind = next((KINDS[h.text] for h in near if h.text in KINDS), None)
+        year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
+        base = 4 + 3 * slot
+        for offset, part in enumerate(THREE_LINE_PARTS):
+            columns.append(Column(base + offset, kind, year, centre, part))
+    return Grid(line.words[0].centre, line.words[1].centre, columns, three_line=True)
+
+
+def grid(
+    lines: list[Line], *, supplement: int | None = None, start: int = 0
+) -> tuple[int, Grid] | None:
     """Find the column-number line and the headings above it.
 
     Returns:
@@ -238,18 +351,48 @@ def grid(lines: list[Line]) -> tuple[int, Grid] | None:
     """
     for index, line in enumerate(lines):
         words = [w.text for w in line.words]
-        if len(words) < 9 or words != [str(n) for n in range(1, len(words) + 1)]:
-            continue
-        numbers = line.words
-        spacing = numbers[4].centre - numbers[3].centre
-        heads = [w for above in lines[max(0, index - 4) : index] for w in above.words]
-        columns = []
-        for word in numbers[3:]:
-            near = [h for h in heads if abs(h.centre - word.centre) < spacing / 2]
-            kind = next((KINDS[h.text] for h in near if h.text in KINDS), None)
-            year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
-            columns.append(Column(int(word.text), kind, year, word.centre))
-        return index, Grid(numbers[0].centre, numbers[1].centre, columns)
+        if supplement is None:
+            if len(words) < 9 or words != [str(n) for n in range(1, len(words) + 1)]:
+                continue
+            numbers = line.words
+            spacing = numbers[4].centre - numbers[3].centre
+            heads = [w for above in lines[max(0, index - 4) : index] for w in above.words]
+            columns = []
+            for word in numbers[3:]:
+                near = [h for h in heads if abs(h.centre - word.centre) < spacing / 2]
+                kind = next((KINDS[h.text] for h in near if h.text in KINDS), None)
+                year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
+                columns.append(Column(int(word.text), kind, year, word.centre))
+            return index, Grid(numbers[0].centre, numbers[1].centre, columns)
+        if words == ["1", "2", "3", "4", "5", "6", "7"]:
+            numbers = line.words
+            spacing = numbers[4].centre - numbers[3].centre
+            heads = [w for above in lines[max(0, index - 4) : index] for w in above.words]
+            parts: list[str | None] = []
+            years: list[int | None] = []
+            for word in numbers[3:]:
+                near = [h for h in heads if abs(h.centre - word.centre) < spacing / 2]
+                part = next(
+                    (FOUR_COLUMN_PARTS[h.text] for h in near if h.text in FOUR_COLUMN_PARTS), None
+                )
+                year = next((int(h.text) for h in near if YEAR.match(h.text)), None)
+                parts.append(part)
+                years.append(year)
+            shared_year = years[0] if years[0] is not None and years[0] == years[3] else None
+            columns = [
+                Column(
+                    int(word.text),
+                    "plan" if part is not None else None,
+                    shared_year if shared_year is not None else year,
+                    word.centre,
+                    part,
+                )
+                for word, part, year in zip(numbers[3:], parts, years, strict=True)
+            ]
+            return index, Grid(numbers[0].centre, numbers[1].centre, columns)
+        three_line = _three_line_grid(lines, index, start)
+        if three_line is not None:
+            return index, three_line
     return None
 
 
@@ -263,27 +406,59 @@ class Parsed:
     words: list[str] = field(default_factory=list)
     amounts: dict[int, int] = field(default_factory=dict)
     twice: list[int] = field(default_factory=list)
+    marks: dict[int, str] = field(default_factory=dict)
+    unmarked_amounts: bool = False
+    bad_marks: bool = False
+    stray: list[str] = field(default_factory=list)
+
+
+def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
+    """Classify a word left of the amount columns as row, item, group or label word."""
+    if parsed.row is None and parsed.item is None and not parsed.words:
+        if layout.is_row(word):
+            parsed.row = int(word.text)
+        elif ITEM.match(word.text):
+            parsed.item = word.text
+        elif layout.is_group(word):
+            parsed.groups.append(word.text.rstrip(","))
+        elif word.text not in OPERATORS:
+            parsed.words.append(word.text)
+    elif word.text not in OPERATORS:
+        parsed.words.append(word.text)
 
 
 def parse(line: Line, layout: Grid) -> Parsed:
     """Split a line into row number or item number, groups, label words and amounts."""
     parsed = Parsed()
+    if not layout.three_line:
+        for word in line.words:
+            if (column := layout.column(word)) is not None:
+                if column.number in parsed.amounts:
+                    parsed.twice.append(column.number)
+                parsed.amounts[column.number] = int(word.text.replace(".", ""))
+            else:
+                _parse_left(word, layout, parsed)
+        return parsed
+    left_edge = layout.slots[0] - layout.spacing / 2
     for word in line.words:
-        if (column := layout.column(word)) is not None:
-            if column.number in parsed.amounts:
-                parsed.twice.append(column.number)
-            parsed.amounts[column.number] = int(word.text.replace(".", ""))
-        elif parsed.row is None and parsed.item is None and not parsed.words:
-            if layout.is_row(word):
-                parsed.row = int(word.text)
-            elif ITEM.match(word.text):
-                parsed.item = word.text
-            elif layout.is_group(word):
-                parsed.groups.append(word.text.rstrip(","))
-            elif word.text not in OPERATORS:
-                parsed.words.append(word.text)
-        elif word.text not in OPERATORS:
-            parsed.words.append(word.text)
+        if (marked := layout.part_mark(word)) is not None:
+            slot, part = marked
+            if slot in parsed.marks and parsed.marks[slot] != part:
+                parsed.bad_marks = True
+            parsed.marks[slot] = part
+        elif (slot := layout.slot(word)) is not None:
+            part = parsed.marks.get(slot)
+            if part is None:
+                parsed.unmarked_amounts = True
+            else:
+                column = layout.three_line_column(slot, part)
+                if column.number in parsed.amounts:
+                    parsed.twice.append(column.number)
+                parsed.amounts[column.number] = int(word.text.replace(".", ""))
+        elif word.x0 < left_edge:
+            _parse_left(word, layout, parsed)
+        else:
+            parsed.stray.append(word.text)
     return parsed
 
 
@@ -305,7 +480,12 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
     current = table.last
     last_y = None
     previous = 0
-    form_totals = totals(table.statement)
+    form_totals = totals(table.statement, overall=table.overall, rows=table.rows)
+    required = (
+        layout.amounts
+        if table.supplement is None
+        else [c for c in layout.amounts if c.part in ("previous", "new")]
+    )
     for line in lines:
         parsed = parse(line, layout)
         if parsed.row is not None and parsed.row <= previous:
@@ -325,9 +505,16 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             previous = parsed.row
             if parsed.twice:
                 table.problems.append(f"row {parsed.row}: two amounts in column {parsed.twice}")
-            missing = [c.number for c in layout.amounts if c.number not in parsed.amounts]
-            if missing:
-                table.problems.append(f"row {parsed.row}: no amount in column {missing}")
+            if parsed.bad_marks or parsed.unmarked_amounts:
+                table.problems.append(f"row {parsed.row}: unmarked amount on page {page.number}")
+            if parsed.stray:
+                table.problems.append(
+                    f"row {parsed.row}: unexpected text {parsed.stray} in amount area on page {page.number}"
+                )
+            if not layout.three_line:
+                missing = [c.number for c in required if c.number not in parsed.amounts]
+                if missing:
+                    table.problems.append(f"row {parsed.row}: no amount in column {missing}")
             if parsed.row in table.rows:
                 first = table.rows[parsed.row].page
                 table.problems.append(f"row {parsed.row} twice, pages {first} and {page.number}")
@@ -344,6 +531,10 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 continue
             if parsed.twice:
                 table.problems.append(f"item {parsed.item}: two amounts in column {parsed.twice}")
+            if parsed.stray:
+                table.problems.append(
+                    f"item {parsed.item}: unexpected text {parsed.stray} in amount area on page {page.number}"
+                )
             current = Item(
                 parsed.item,
                 table.row.number,
@@ -356,7 +547,29 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 table.extra.append(current)
             else:
                 table.row.items.append(current)
-        elif parsed.amounts:
+        elif layout.three_line and parsed.marks:
+            if current is None or "previous" in parsed.marks.values():
+                table.problems.append(f"page {page.number}: part line below no row")
+                current = None
+                continue
+            if parsed.bad_marks or parsed.unmarked_amounts:
+                table.problems.append(
+                    f"page {page.number}: unmarked amount on row {current.number}"
+                )
+            if parsed.stray:
+                table.problems.append(
+                    f"row {current.number}: unexpected text {parsed.stray} in amount area on page {page.number}"
+                )
+            duplicates = list(parsed.twice)
+            for col_no, amount in parsed.amounts.items():
+                if col_no in current.amounts:
+                    duplicates.append(col_no)
+                current.amounts[col_no] = amount
+            if duplicates:
+                table.problems.append(f"row {current.number}: two amounts in column {duplicates}")
+            current.groups += parsed.groups
+            current.words += parsed.words
+        elif parsed.amounts or parsed.unmarked_amounts:
             current = None
         elif current is not None and close:
             current.groups += parsed.groups
@@ -372,20 +585,22 @@ class Reading:
 
     tables: list[Table] = field(default_factory=list)
     skipped: list[tuple[int, str]] = field(default_factory=list)
+    outlined: list[int] = field(default_factory=list)
     pages: int = 0
     repaired: int = 0
     unknown: int = 0
 
 
 def read_tables(pages: Iterable[Page]) -> Reading:
-    """Read every partial plan from a document's pages.
+    """Read every yearly partial plan and supplementary plan from a document's pages.
 
-    A page continues a table of the last three with the same statement, year
-    and unit, so a page printed out of order still finds its table; a page
-    that starts again at row 1 begins a table of its own, as a detailed
-    plan does after its summary. A page whose title names a partial plan but
-    whose unit or columns cannot be found is listed in `skipped` with the
-    reason, never dropped silently.
+    A page continues a table of the last three with the same identity
+    (statement, year, unit, supplement and overall flag), so a page printed
+    out of order still finds its table; a page that starts again at row 1
+    begins a table of its own, as a detailed plan does after its summary. A
+    page whose title names a plan but whose unit or columns cannot be found is
+    listed in `skipped` with the reason, never dropped silently. Outlined
+    pages (`Page.outlined`) are collected by number in `Reading.outlined`.
     """
     reading = Reading()
     tables = reading.tables
@@ -393,19 +608,22 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         reading.pages += 1
         reading.repaired += page.repaired
         reading.unknown += page.unknown
+        if page.outlined:
+            reading.outlined.append(page.number)
+            continue
         named = title(page.lines)
         if named is None:
             continue
-        start, statement, year = named
-        found = units(page.lines[start + 1 :])
-        layout = grid(page.lines)
+        start, statement, year, supplement, overall = named
+        found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 :])
+        layout = grid(page.lines, supplement=supplement, start=start)
         if not found or layout is None:
             reason = "no budget unit" if not found else "no column-number line"
             reading.skipped.append((page.number, reason))
             continue
         index, columns = layout
         body = page.lines[index + 1 :]
-        identity = (statement, year, found[-1])
+        identity = (statement, year, found[-1], supplement, overall)
         table = next((t for t in reversed(tables[-3:]) if t.identity == identity), None)
         if table is not None and first_row(body, columns) == 1 and 1 in table.rows:
             table = None
@@ -415,7 +633,15 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                     f"page {page.number}: other columns than page {table.pages[0]}"
                 )
         else:
-            table = Table(statement, year, found[-1], found[:-1], columns.amounts)
+            table = Table(
+                statement,
+                year,
+                found[-1],
+                found[:-1],
+                columns.amounts,
+                supplement=supplement,
+                overall=overall,
+            )
             tables.append(table)
             unknown = [c.number for c in columns.amounts if c.kind is None]
             if unknown:
@@ -426,4 +652,10 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         read_rows(table, page, body, columns)
     for table in tables:
         table.rows = dict(sorted(table.rows.items()))
+        if table.supplement is not None and any(c.part == "change" for c in table.columns):
+            required = [c.number for c in table.columns if c.part in ("previous", "new")]
+            for row in table.rows.values():
+                missing = [col for col in required if col not in row.amounts]
+                if missing:
+                    table.problems.append(f"row {row.number}: no amount in column {missing}")
     return reading

@@ -422,3 +422,22 @@ def test_ensure_source_upserts_declared_title_and_publisher_without_invention() 
         "CC-BY-4.0",
         "Checked 2026-12-17",
     )
+
+
+def test_read_pdf_refuses_a_supplementary_budget(tmp_path, monkeypatch) -> None:
+    """A supplementary budget is read by the reader and not loaded: its rows would stand as a yearly plan."""
+    from haushalt import load
+
+    pdf = tmp_path / "nachtrag.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n")
+    table = Table(
+        statement="result", year=2026, unit=Unit("", None, None, ""), parents=[], columns=[]
+    )
+    table.supplement = 1
+    reading = Reading()
+    reading.tables.append(table)
+    monkeypatch.setattr(load, "read_pages", lambda _path: [])
+    monkeypatch.setattr(load, "read_tables", lambda _pages: reading)
+
+    with pytest.raises(load.LoadError, match="supplementary budget"):
+        load.read_pdf(pdf)

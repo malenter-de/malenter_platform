@@ -1,12 +1,14 @@
-"""Read budget PDFs, check every partial plan, write the tables and amounts as CSV.
+"""Read budget PDFs, check every plan table, write tables, amounts and outlined pages as CSV.
 
 Run as `python -m budget_pdf <pdf>... --out <dir>`. For each document it
-prints how many tables were read and how they fared, then every table that
-failed its check or could not be read whole, with the reason and its pages.
+prints how many tables were read (with any supplement number), how their check
+fared, repaired and unknown character counts and any outlined pages, then every
+table that failed its check or could not be read whole, with the reason and its
+pages, and any skipped plan page.
 
 Exit status: 0 when every table was read and every printed total holds (to
-the euro or within rounding), 1 when a table needs a person, 2 on a usage
-error.
+the euro or within rounding) and no plan page was skipped, 1 when a table
+needs a person or a plan page was skipped, 2 on a usage error.
 """
 
 from __future__ import annotations
@@ -34,6 +36,22 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def format_pages(pages: list[int]) -> str:
+    """Format sorted page numbers as compact ranges, e.g. `33-137, 182-187`."""
+    if not pages:
+        return ""
+    ranges: list[str] = []
+    start = end = pages[0]
+    for page in pages[1:]:
+        if page == end + 1:
+            end = page
+        else:
+            ranges.append(f"{start}-{end}" if start != end else str(start))
+            start = end = page
+    ranges.append(f"{start}-{end}" if start != end else str(start))
+    return ", ".join(ranges)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Read every document given and report it; see the module docstring."""
     parser = argparse.ArgumentParser(
@@ -48,20 +66,36 @@ def main(argv: list[str] | None = None) -> int:
     for pdf in args.pdfs:
         reading = read_tables(read_pages(pdf))
         verdicts = [check(table) for table in reading.tables]
-        tables_path, _ = write(args.out, pdf.stem, sha256(pdf), reading.tables, verdicts)
+        tables_path, _, _ = write(
+            args.out, pdf.stem, sha256(pdf), reading.tables, verdicts, reading.outlined
+        )
         counts = Counter(v.status for v in verdicts)
         summary = ", ".join(
             f"{counts[s]} {s}" for s in ("exact", "rounding", "failed", "incomplete")
         )
+        supplements = sorted({t.supplement for t in reading.tables if t.supplement is not None})
+        if supplements:
+            summary += f"; supplement {', '.join(str(n) for n in supplements)}"
+        outlined = (
+            f"{len(reading.outlined)} outlined (pages {format_pages(reading.outlined)})"
+            if reading.outlined
+            else "0 outlined"
+        )
         sys.stdout.write(
             f"{pdf.name}: {reading.pages} pages, {len(reading.tables)} tables ({summary}); "
-            f"{reading.repaired} characters repaired, {reading.unknown} unknown -> {tables_path}\n"
+            f"{reading.repaired} characters repaired, {reading.unknown} unknown, {outlined} "
+            f"-> {tables_path}\n"
         )
         for table, verdict in zip(reading.tables, verdicts, strict=True):
             if verdict.status not in NEEDS_A_PERSON:
                 continue
             attention = True
-            unit = " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
+            unit = (
+                "overall"
+                if table.overall
+                else " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
+            )
+            supp = f" supplement {table.supplement}" if table.supplement is not None else ""
             reasons = table.problems + verdict.missing
             reasons += [
                 f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed}"
@@ -69,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not f.rounding
             ]
             sys.stdout.write(
-                f"  {verdict.status}: {table.statement} {unit}, pages {table.pages}: "
+                f"  {verdict.status}: {table.statement}{supp} {unit}, pages {table.pages}: "
                 f"{'; '.join(reasons[:4])}\n"
             )
         for number, reason in reading.skipped:
