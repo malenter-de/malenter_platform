@@ -17,6 +17,8 @@ import pytest
 import yaml
 
 from malenter import config
+from malenter import freeze as freeze_mod
+from malenter import release as release_mod
 from malenter.export import (
     ColumnSpec,
     TableSpec,
@@ -614,3 +616,93 @@ def test_shared_malenter_modules_name_no_application_or_municipality_and_require
 
     with pytest.raises(TypeError):
         fetch_dataset_licence(_DummyCur(), "sample", tmp_path)  # type: ignore[arg-type,missing-argument]
+
+
+def test_published_source_release_write_and_freeze_read_helpers() -> None:
+    """Shared ``malenter`` helpers write and read ``published.source`` rows deterministically (Req 8)."""
+    source_row_cls: Any = getattr(release_mod, "SourceRow", None)
+    insert_sources: Any = getattr(release_mod, "insert_release_sources", None)
+    insert_sources_for_docs: Any = getattr(
+        release_mod, "insert_release_sources_for_documents", None
+    )
+    load_sources: Any = getattr(freeze_mod, "load_published_release_sources", None)
+    assert source_row_cls is not None, "malenter.release.SourceRow must exist"
+    assert insert_sources is not None, "malenter.release.insert_release_sources must exist"
+    assert insert_sources_for_docs is not None, (
+        "malenter.release.insert_release_sources_for_documents must exist"
+    )
+    assert load_sources is not None, "malenter.freeze.load_published_release_sources must exist"
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self.executed: list[tuple[str, Any]] = []
+            self.executemany_calls: list[tuple[str, list[tuple[Any, ...]]]] = []
+            self._all: list[Any] = []
+
+        def execute(self, query: str, params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            self.executed.append((q, params))
+            if "FROM published.source" in q:
+                self._all = [
+                    (
+                        "src_a",
+                        "Source A",
+                        "Publisher A",
+                        "https://a.example.invalid",
+                        "DL-DE-BY-2.0",
+                    ),
+                    (
+                        "src_b",
+                        "Source B",
+                        "Publisher B",
+                        "https://b.example.invalid",
+                        None,
+                    ),
+                ]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            self.executemany_calls.append((" ".join(query.split()), [tuple(r) for r in params]))
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    cur = _FakeCur()
+    row_b = source_row_cls(
+        source_id="src_b",
+        title="Source B",
+        publisher="Publisher B",
+        address="https://b.example.invalid",
+        licence=None,
+    )
+    row_a = source_row_cls(
+        source_id="src_a",
+        title="Source A",
+        publisher="Publisher A",
+        address="https://a.example.invalid",
+        licence="DL-DE-BY-2.0",
+    )
+    # Deduplicates and orders by source_id ascending.
+    insert_sources(cur, 7, [row_b, row_a, row_a])
+    assert len(cur.executemany_calls) == 1
+    sql_text, rows = cur.executemany_calls[0]
+    assert sql_text.startswith("INSERT INTO published.source")
+    assert rows == [
+        (7, "src_a", "Source A", "Publisher A", "https://a.example.invalid", "DL-DE-BY-2.0"),
+        (7, "src_b", "Source B", "Publisher B", "https://b.example.invalid", None),
+    ]
+
+    # Document-based copy writes INSERT INTO published.source ... SELECT DISTINCT ... FROM core.document.
+    insert_sources_for_docs(cur, 7, [12, 5, 12])
+    doc_sql, doc_params = cur.executed[-1]
+    assert doc_sql.startswith("INSERT INTO published.source")
+    assert "FROM core.document" in doc_sql
+    assert "JOIN core.source" in doc_sql
+    assert doc_params == (7, [5, 12])
+
+    # Reader selects from published.source ordered by source_id.
+    loaded = load_sources(cur, 7)
+    assert loaded == (row_a, row_b)
+    read_sql, read_params = cur.executed[-1]
+    assert "FROM published.source" in read_sql
+    assert read_params == (7,)
