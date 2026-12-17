@@ -682,3 +682,47 @@ def test_first_result_table_part_wins_over_detailed_part_2(
     )
     assert part1_row18["amounts"][2] == 300
     assert part2_row18["amounts"][2] == 800
+
+
+def test_department_lens_keeps_printed_parent_and_leaf_sum_root_when_they_differ(
+    sample_release: PublishedRelease,
+) -> None:
+    """When a printed parent differs from its leaves in a non-plan year, keep printed unit and leaf-sum root."""
+    ars = sample_release.release.ars
+    tweaked_amounts = tuple(
+        replace(row, amount_eur=row.amount_eur + 1)
+        if (
+            row.plan_year == 2026
+            and row.unit_slug == "budgetgruppe-500"
+            and row.statement == "result"
+            and row.row_no == 18
+            and row.fiscal_year == 2024
+        )
+        else row
+        for row in sample_release.amounts
+    )
+    modified = replace(sample_release, amounts=tweaked_amounts)
+
+    plan = get_plan(modified, ars, 2026)
+    dept = get_lens(modified, ars, 2026, "department")
+    task = get_lens(modified, ars, 2026, "task")
+
+    _assert_tree_invariants(task["nodes"], plan_year=2026)
+
+    dept_by_id = {node["id"]: node for node in dept["nodes"]}
+    task_by_id = {node["id"]: node for node in task["nodes"]}
+
+    # Root stays equal to Plan.totals and the task lens root (sum of leaves = 1050 in 2024).
+    assert dept_by_id["root"]["figures"] == plan["totals"] == task_by_id["root"]["figures"]
+    root_2024 = next(f for f in dept_by_id["root"]["figures"] if f["fiscal_year"] == 2024)
+    assert root_2024["expenses"] == 1050
+
+    # Printed parent keeps its own printed 2024 expenses (251) while its leaf keeps 250.
+    parent_2024 = next(
+        f for f in dept_by_id["budgetgruppe-500"]["figures"] if f["fiscal_year"] == 2024
+    )
+    leaf_2024 = next(
+        f for f in dept_by_id["produktbudget-55101"]["figures"] if f["fiscal_year"] == 2024
+    )
+    assert parent_2024["expenses"] == 251
+    assert leaf_2024["expenses"] == 250

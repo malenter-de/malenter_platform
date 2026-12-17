@@ -874,6 +874,10 @@ def _emit_preorder(
 
 
 def _build_department_nodes(data: PublishedRelease, ctx: _PlanContext) -> list[dict[str, Any]]:
+    # Root carries ctx.totals (the sum of the plan's leaves) so Plan.totals, task root and
+    # department root agree in every column. Each unit with its own printed result table keeps its
+    # printed figures ("for a unit as printed" in the OpenAPI contract); in non-plan-year columns
+    # rounding or departmental moves may cause a printed parent to differ slightly from its leaves.
     nodes_by_id: dict[str, dict[str, Any]] = {
         ROOT_NODE_ID: {
             "id": ROOT_NODE_ID,
