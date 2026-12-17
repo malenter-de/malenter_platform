@@ -25,7 +25,7 @@ from typing import Any
 
 import psycopg
 
-from bevoelkerung.release import DATASET_ID, SourceInfo
+from bevoelkerung.release import DATASET_ID, SourceInfo, render_license_text
 from malenter.export import file_digest_and_size
 from malenter.freeze import (
     ProblemError,
@@ -63,6 +63,20 @@ class PublishedPopulationRelease:
     release: ReleaseRow
     source: SourceInfo
     rows: tuple[PopulationRow, ...]
+
+
+_PROCESSOR_PREFIX = "2. Structured and released by: "
+_PROCESSOR_SUFFIX = ", which extracted the rows for"
+
+
+def _extract_project_name(license_text: str) -> str | None:
+    """Extract the processor/project label from a rendered population ``LICENSE.txt``."""
+    for line in license_text.splitlines():
+        if line.startswith(_PROCESSOR_PREFIX) and line.endswith(_PROCESSOR_SUFFIX):
+            extracted = line[len(_PROCESSOR_PREFIX) : -len(_PROCESSOR_SUFFIX)]
+            if extracted:
+                return extracted
+    return None
 
 
 def _verify_manifest_file_hashes(
@@ -123,8 +137,9 @@ def load_source_from_manifest(
 
     Binds the manifest against ``expected_release`` (dataset, label, UTC
     ``released_at``, licence and area), checks the recorded checksums of sibling
-    release files, and verifies that ``LICENSE.txt`` names the same source
-    attribution so an edited manifest or mismatched release is rejected.
+    release files, and compares ``LICENSE.txt`` byte for byte against
+    :func:`bevoelkerung.release.render_license_text` for the manifest's source
+    so an edited manifest or mismatched release is rejected.
 
     Returns ``None`` only when ``manifest_path`` does not exist. Raises
     :class:`ValueError` if ``manifest_path`` exists but disagrees with
@@ -199,19 +214,26 @@ def load_source_from_manifest(
     if license_path is None:
         msg = f"{manifest_path}: manifest 'files' must list LICENSE.txt"
         raise ValueError(msg)
-    license_text = license_path.read_text(encoding="utf-8")
-    for field_name, expected_value in (
-        ("publisher", source.publisher),
-        ("title", source.title),
-        ("address", source.address),
-        ("licence", source.licence),
-    ):
-        if expected_value not in license_text:
-            msg = (
-                f"{manifest_path}: source.{field_name} ({expected_value!r}) "
-                "does not match LICENSE.txt in the release directory"
-            )
-            raise ValueError(msg)
+    license_bytes = license_path.read_bytes()
+    try:
+        license_text = license_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        msg = f"{manifest_path}: LICENSE.txt is not valid UTF-8"
+        raise ValueError(msg) from exc
+    expected_license_bytes = render_license_text(
+        label=expected_release.label,
+        licence=expected_release.licence,
+        area_name=expected_release.area_name,
+        ars=expected_release.ars,
+        source=source,
+        project_name=_extract_project_name(license_text),
+    ).encode("utf-8")
+    if license_bytes != expected_license_bytes:
+        msg = (
+            f"{manifest_path}: manifest source attribution does not match "
+            "LICENSE.txt in the release directory byte for byte"
+        )
+        raise ValueError(msg)
 
     return source
 
