@@ -1,0 +1,25 @@
+# Population application for the open data platform: workbook reader and
+# transactional loader for official municipal population statistics into the
+# internal PostgreSQL schema. Knows no municipality; a member of the uv
+# workspace (docs/monorepo.md).
+[project]
+name = "bevoelkerung"
+version = "0.1.0"
+description = "Read and load official municipal population statistics into the open data platform database"
+authors = [
+    { name = "Kyell Jensen" }
+]
+requires-python = ">=3.15"
+# The LICENSE file stands at the repository root, which a package's
+# license-files cannot reach; the SPDX id is the declaration.
+license = "MIT"
+dependencies = [
+    "openpyxl>=3.1.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bevoelkerung"]
