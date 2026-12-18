@@ -1,5 +1,5 @@
 // Unit tests for population denominator selection, per-resident amount rounding
-// and exact quotient formatting, planning-year marks, and census-break detection.
+// and exact quotient formatting, and planning-year marks.
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { formatDate, formatEuroCents, formatInteger, formatSignedEuroCents } from "../src/lib/format.ts";
-import { computePerCapitaAmount, hasCensusBreak, resolvePopulationDenominator } from "../src/lib/population.ts";
+import { computePerCapitaAmount, resolvePopulationDenominator } from "../src/lib/population.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -155,19 +155,6 @@ test("computePerCapitaAmount rounds exact halves symmetrically away from zero (L
 	assert.equal(negUnitHalf.roundedEur, -1);
 	assert.equal(negBelowHalf.roundedEur, 0);
 	assert.equal(Object.is(negBelowHalf.roundedEur, -0), false);
-});
-
-test("hasCensusBreak detects transition across distinct census bases", () => {
-	const withBreak = makePopulation([
-		{ date: "2021-12-31", residents: 9850, basis: "Zensus 2011" },
-		{ date: "2022-12-31", residents: 9900, basis: "Zensus 2022" },
-	]);
-	const singleBasis = makePopulation([
-		{ date: "2022-12-31", residents: 9900, basis: "Zensus 2022" },
-		{ date: "2023-12-31", residents: 10000, basis: "Zensus 2022" },
-	]);
-	assert.equal(hasCensusBreak(withBreak.figures), true);
-	assert.equal(hasCensusBreak(singleBasis.figures), false);
 });
 
 test("format helpers format resident counts, euro cents, and ISO calendar dates", () => {

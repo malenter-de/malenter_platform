@@ -106,12 +106,6 @@ export function computePerCapitaAmount(
 	};
 }
 
-/** Whether a sequence of population figures crosses a census continuation break (distinct non-null `basis` values). */
-export function hasCensusBreak(figures: readonly PopulationFigure[]): boolean {
-	const bases = new Set(figures.map((f) => f.basis).filter((b): b is string => b !== null && b.trim() !== ""));
-	return bases.size > 1;
-}
-
 function splitPublisherSentence(
 	template: string,
 	values: Record<string, string | number>,
