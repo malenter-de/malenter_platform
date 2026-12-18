@@ -153,11 +153,11 @@ def test_2020_partial_result_plan_reads_cents_units_and_normalizes_negative_expe
     )
     assert table.parents == [
         Unit("Sachbereich", "1", None, "Hauptamt"),
-        Unit("Produktbereich", "5.1", "5.1", "Räumliche Planung und Entwicklung"),
+        Unit("Produktbereich", "51", "5.1", "Räumliche Planung und Entwicklung"),
     ]
     assert table.unit == Unit(
         "Produktgruppe",
-        "5.1.1",
+        "511",
         "5.1.1",
         "Räumliche Planungs- und Entwicklungsmaßnahmen",
     )
@@ -324,9 +324,9 @@ def test_2022_partial_result_plan_places_unnumbered_totals_and_handles_empty_row
     )
     assert table.parents == [
         Unit("Sachbereich", "1", None, "Hauptamt"),
-        Unit("Produktbereich", "2.1-2.4", "2.1-2.4", "Schulträgeraufgaben"),
+        Unit("Produktbereich", "21-24", "2.1-2.4", "Schulträgeraufgaben"),
     ]
-    assert table.unit == Unit("Produktgruppe", "2.1.1", "2.1.1", "Grundschulen")
+    assert table.unit == Unit("Produktgruppe", "211", "2.1.1", "Grundschulen")
     assert [(c.number, c.kind, c.year) for c in table.columns] == [
         (4, "result", 2020),
         (5, "plan", 2021),

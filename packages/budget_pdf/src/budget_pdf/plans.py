@@ -433,15 +433,15 @@ def _bare_units(lines: list[Line]) -> list[Unit]:
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif rest and FRAMEWORK_AREA.match(first):
             code = "-".join(part.rstrip(".") for part in first.split("-"))
-            found.append(Unit("Produktbereich", code, code, rest))
+            found.append(Unit("Produktbereich", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif rest and FRAMEWORK_GROUP.match(first):
             code = first.rstrip(".")
-            found.append(Unit("Produktgruppe", code, code, rest))
+            found.append(Unit("Produktgruppe", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif rest and FRAMEWORK_PRODUCT.match(first):
             code = first.rstrip(".")
-            found.append(Unit("Produkt", code, code, rest))
+            found.append(Unit("Produkt", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif any(w.text in KINDS for w in line.words) or text == "in EUR":
             break

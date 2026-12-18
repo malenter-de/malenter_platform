@@ -177,30 +177,30 @@ OLDER_KNOWN = {
     # 2020 pp. 93-95 (overall Finanzplan): p. 95 leaves row 45 col 6 blank (blocking row 48
     # col 6), and p. 94 col 7 (VE) prints outflows and row 35 balance both positive.
     ("haushaltsplan_2020", "financial", "yes", "", "93 94 95", "incomplete"),
-    # 2020 p. 235 (Produktgruppe 5.4.6): rows 24 and 25 both print -300,00 in col 6 while
+    # 2020 p. 235 (Produktgruppe 546): rows 24 and 25 both print -300,00 in col 6 while
     # row 26 prints 14.300,00 instead of 14.600,00 + (-300,00) - 300,00 = 14.000,00.
-    ("haushaltsplan_2020", "result", "no", "5.4.6", "235", "failed"),
-    # 2020 pp. 296-297 (Produktgruppe 6.1.1): row 21 prints 0,00 in all 5 columns while its
+    ("haushaltsplan_2020", "result", "no", "546", "235", "failed"),
+    # 2020 pp. 296-297 (Produktgruppe 611): row 21 prints 0,00 in all 5 columns while its
     # item 5592000 prints -5.000,00 and row 22 prints -5.000,00.
-    ("haushaltsplan_2020", "result", "no", "6.1.1", "296 297", "failed"),
-    # 2020 p. 300 (Produktgruppe 6.1.2): row 7 prints 0,00 in all 5 columns while its item
+    ("haushaltsplan_2020", "result", "no", "611", "296 297", "failed"),
+    # 2020 p. 300 (Produktgruppe 612): row 7 prints 0,00 in all 5 columns while its item
     # 4562000 prints 2.500 / 1.000 / 2.500 / 2.500 / 2.500 (rolled into row 1 in the PDF).
-    ("haushaltsplan_2020", "result", "no", "6.1.2", "300", "failed"),
-    # 2020 pp. 301-303 (Produktgruppe 6.1.2): row 44 col 7 (VE) prints the municipality total
+    ("haushaltsplan_2020", "result", "no", "612", "300", "failed"),
+    # 2020 pp. 301-303 (Produktgruppe 612): row 44 col 7 (VE) prints the municipality total
     # 19.785.000,00 while row 36 col 7 is blank and row 43 col 7 is 0,00.
-    ("haushaltsplan_2020", "financial", "no", "6.1.2", "301 302 303", "failed"),
-    # 2022 p. 105 (misprinted as Produktgruppe 1.1.1): duplicate of p. 102 (precedes 1.2.2
-    # financial plan on pp. 106-107); flagged incomplete so it is not silently filed under 1.1.1.
-    ("Haushaltsplan_2022", "result", "no", "1.1.1", "105", "incomplete"),
-    # 2022 p. 230 (misprinted as Produktgruppe 5.3.7): duplicate of p. 227 (precedes 5.4.6
+    ("haushaltsplan_2020", "financial", "no", "612", "301 302 303", "failed"),
+    # 2022 p. 105 (misprinted as Produktgruppe 111): duplicate of p. 102 (precedes 122
+    # financial plan on pp. 106-107); flagged incomplete so it is not silently filed under 111.
+    ("Haushaltsplan_2022", "result", "no", "111", "105", "incomplete"),
+    # 2022 p. 230 (misprinted as Produktgruppe 537): duplicate of p. 227 (precedes 546
     # financial plan on pp. 231-232); flagged incomplete.
-    ("Haushaltsplan_2022", "result", "no", "5.3.7", "230", "incomplete"),
-    # 2022 p. 233 (Produktgruppe 5.5.3): Excel printed `####` instead of `13` in col 1 for
+    ("Haushaltsplan_2022", "result", "no", "537", "230", "incomplete"),
+    # 2022 p. 233 (Produktgruppe 553): Excel printed `####` instead of `13` in col 1 for
     # row 13, leaving row 13 unread (`missing: rows [13] for row 18`).
-    ("Haushaltsplan_2022", "result", "no", "5.5.3", "233", "incomplete"),
-    # 2022 p. 236 (misprinted as Produktgruppe 5.3.7): duplicate of p. 227 (precedes 5.7.3
+    ("Haushaltsplan_2022", "result", "no", "553", "233", "incomplete"),
+    # 2022 p. 236 (misprinted as Produktgruppe 537): duplicate of p. 227 (precedes 573
     # financial plan on pp. 237-238); flagged incomplete.
-    ("Haushaltsplan_2022", "result", "no", "5.3.7", "236", "incomplete"),
+    ("Haushaltsplan_2022", "result", "no", "537", "236", "incomplete"),
 }
 
 # Three figures per older plan read directly off rendered pages (`pdftoppm -r 150`):

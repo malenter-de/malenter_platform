@@ -142,9 +142,16 @@ several ways handled from the page's own structure:
   |---|---|---|---|---|
   | `1 Sachbereich Hauptamt` | `Sachbereich` | `1` | `None` | `Hauptamt` |
   | `5 Budget Gemeindeorgane` (or `5 Gemeindeorgane`) | `Budget` | `5` | `None` | `Gemeindeorgane` |
-  | `1.1.` / `1.1` `Innere Verwaltung` (or range `2.1.-2.4. Schulträgeraufgaben`) | `Produktbereich` | `1.1` (`2.1-2.4`) | `1.1` (`2.1-2.4`) | `Innere Verwaltung` |
-  | `1.1.1.` / `1.1.1` `Verwaltungssteuerung und -service` | `Produktgruppe` | `1.1.1` | `1.1.1` | `Verwaltungssteuerung und -service` |
-  | `1.1.1.20` `<name>` | `Produkt` | `1.1.1.20` | `1.1.1.20` | `<name>` |
+  | `1.1.` / `1.1` `Innere Verwaltung` (or range `2.1.-2.4. Schulträgeraufgaben`) | `Produktbereich` | `11` (`21-24`) | `1.1` (`2.1-2.4`) | `Innere Verwaltung` |
+  | `1.1.1.` / `1.1.1` `Verwaltungssteuerung und -service` | `Produktgruppe` | `111` | `1.1.1` | `Verwaltungssteuerung und -service` |
+  | `1.1.1.20` `<name>` | `Produkt` | `11120` | `1.1.1.20` | `<name>` |
+
+  Framework-numbered units carry the dotless form in `key` (`111`, `11120`, `11` /
+  `21-24`) and keep the dotted product-framework code in `code` (`1.1.1`,
+  `1.1.1.20`, `1.1` / `2.1-2.4`). That way the same `Produktgruppe` or `Produkt`
+  has the same `(level, key)` and base slug (`produktgruppe-111`) in 2020 and
+  2022 as in 2021 and 2023–2026, where the plans print dotless keys (`Produktgruppe
+  111`) and the release derives the dotted `code`.
 
   Overall plans (`Ergebnisplan`, `Finanzplan`) carry `overall=True` and
   `Unit("", None, None, "")` (mapped to `Gesamthaushalt` in `haushalt.load`).

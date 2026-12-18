@@ -788,8 +788,8 @@ def test_map_reading_handles_older_cent_plan_overall_unit_and_framework_tree() -
 
     # Partial result plan under Sachbereich -> Produktbereich -> Produktgruppe.
     sb = Unit("Sachbereich", "1", None, "Hauptamt")
-    pb = Unit("Produktbereich", "1.1", "1.1", "Innere Verwaltung")
-    pg = Unit("Produktgruppe", "1.1.1", "1.1.1", "Verwaltungssteuerung und -Service")
+    pb = Unit("Produktbereich", "11", "1.1", "Innere Verwaltung")
+    pg = Unit("Produktgruppe", "111", "1.1.1", "Verwaltungssteuerung und -Service")
     part_vals: dict[int, int] = dict.fromkeys(range(1, 27), 0)
     part_vals[1] = 100_50
     part_vals[10] = 100_50
@@ -820,14 +820,14 @@ def test_map_reading_handles_older_cent_plan_overall_unit_and_framework_tree() -
     assert set(by_slug) == {
         "gesamthaushalt",
         "sachbereich-1",
-        "produktbereich-1-1",
-        "produktgruppe-1-1-1",
+        "produktbereich-11",
+        "produktgruppe-111",
     }
     assert by_slug["gesamthaushalt"][1].level == "Gesamthaushalt"
     assert by_slug["gesamthaushalt"][1].parent_index is None
     assert by_slug["sachbereich-1"][1].parent_index is None
-    assert by_slug["produktbereich-1-1"][1].parent_index == by_slug["sachbereich-1"][0]
-    assert by_slug["produktgruppe-1-1-1"][1].parent_index == by_slug["produktbereich-1-1"][0]
+    assert by_slug["produktbereich-11"][1].parent_index == by_slug["sachbereich-1"][0]
+    assert by_slug["produktgruppe-111"][1].parent_index == by_slug["produktbereich-11"][0]
 
     ov_mapped, part_mapped = mapped.tables
     assert ov_mapped.check_status == "exact"
