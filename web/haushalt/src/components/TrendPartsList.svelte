@@ -4,6 +4,8 @@
 // sparkline over at most the ten newest years with a text alternative, and a
 // link to the part's own trend page. Imports no catalogue or formatter.
 
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+
 export interface TrendPartSparkPoint {
 	fiscalYear: number;
 	role: string;
@@ -17,6 +19,7 @@ export interface TrendPartItem {
 	label: string;
 	labelLang?: string;
 	href: string;
+	colorSlot?: ChartSlot;
 	actualLabel: string | null;
 	actualShort: string | null;
 	actualExact: string | null;
@@ -45,7 +48,11 @@ const SPARK_H = 28;
 
 <ul class="trend-parts" data-trend-parts>
 	{#each parts as part (part.id)}
-		<li class="trend-part-item arbo-surface" data-trend-part={part.id}>
+		<li
+			class={`trend-part-item arbo-surface slot-${part.colorSlot ?? "neutral"}`}
+			data-trend-part={part.id}
+			data-slot={part.colorSlot ?? "neutral"}
+		>
 			<div class="part-main">
 				<a class="part-link" href={part.href} lang={part.labelLang}>{part.label}</a>
 				<div class="part-figures tnum">
@@ -92,7 +99,7 @@ const SPARK_H = 28;
 
 			{#if part.sparkPoints.length > 0}
 				<svg
-					class="trend-spark"
+					class={`trend-spark slot-${part.colorSlot ?? "neutral"}`}
 					viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
 					role="img"
 					aria-labelledby={`${idPrefix}-spark-${part.id}`}
@@ -104,7 +111,7 @@ const SPARK_H = 28;
 					{/each}
 					{#each part.sparkPoints as pt (pt.fiscalYear)}
 						<circle
-							class={pt.isActual ? "spark-pt is-actual" : "spark-pt is-planned"}
+							class={pt.isActual ? "spark-pt is-actual" : "spark-pt is-plan"}
 							data-point-year={pt.fiscalYear}
 							cx={pt.x}
 							cy={pt.y}
@@ -178,7 +185,7 @@ const SPARK_H = 28;
 }
 
 .held-back-mark {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 600;
 }
 
@@ -190,22 +197,22 @@ const SPARK_H = 28;
 }
 
 .spark-line {
-	stroke: var(--arbo-chart-1);
+	stroke: var(--hh-color);
 	stroke-width: 1.75;
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
 
 .spark-pt {
-	stroke: var(--arbo-chart-1);
+	stroke: var(--hh-color);
 	stroke-width: 1.75;
 }
 
 .spark-pt.is-actual {
-	fill: var(--arbo-chart-1);
+	fill: var(--hh-color);
 }
 
-.spark-pt.is-planned {
+.spark-pt.is-plan {
 	fill: var(--surface);
 }
 </style>

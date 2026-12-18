@@ -5,7 +5,8 @@
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 export interface RingListRow {
 	id: string;
@@ -16,6 +17,7 @@ export interface RingListRow {
 	shareLabel: string;
 	share: number;
 	colorSlot?: ChartSlot;
+	colorShade?: ShadeStep;
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
@@ -32,6 +34,7 @@ export interface RingListSegment {
 	shareDirectLabel: string;
 	value: number;
 	colorSlot: ChartSlot;
+	colorShade?: ShadeStep;
 	href?: string;
 }
 
@@ -109,14 +112,20 @@ const ringArcs = $derived.by(() => {
 								<title lang={item.segment.labelLang}>
 									{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
 								</title>
-								<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
+								<path
+									class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
+									d={item.path}
+								/>
 							</a>
 						{:else}
 							<g data-ring-segment={item.segment.key} data-seg={item.segment.key}>
 								<title lang={item.segment.labelLang}>
 									{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
 								</title>
-								<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
+								<path
+									class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
+									d={item.path}
+								/>
 							</g>
 						{/if}
 					{/each}
@@ -170,6 +179,7 @@ const ringArcs = $derived.by(() => {
 						share={row.share}
 						href={row.href}
 						colorSlot={row.colorSlot}
+						colorShade={row.colorShade}
 						subLabel={row.subLabel}
 						reported={row.reported}
 					/>
@@ -216,6 +226,7 @@ const ringArcs = $derived.by(() => {
 }
 
 .ring-seg {
+	fill: var(--hh-color);
 	stroke: var(--ground);
 	stroke-width: 2;
 }
@@ -274,7 +285,7 @@ const ringArcs = $derived.by(() => {
 	width: 0.75rem;
 	height: 0.75rem;
 	border-radius: 3px;
-	background: var(--arbo-chart-other);
+	background: var(--hh-other);
 }
 
 .ring-basis-note {
@@ -308,33 +319,5 @@ const ringArcs = $derived.by(() => {
 
 .rank-sum strong {
 	color: var(--ink);
-}
-
-.slot-1 {
-	fill: var(--arbo-chart-1);
-}
-.slot-2 {
-	fill: var(--arbo-chart-2);
-}
-.slot-3 {
-	fill: var(--arbo-chart-3);
-}
-.slot-4 {
-	fill: var(--arbo-chart-4);
-}
-.slot-5 {
-	fill: var(--arbo-chart-5);
-}
-.slot-6 {
-	fill: var(--arbo-chart-6);
-}
-.slot-7 {
-	fill: var(--arbo-chart-7);
-}
-.slot-8 {
-	fill: var(--arbo-chart-8);
-}
-.slot-other {
-	fill: var(--arbo-chart-other);
 }
 </style>

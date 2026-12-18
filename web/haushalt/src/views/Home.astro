@@ -574,12 +574,13 @@ const onwardLinks = [
 								idPrefix={`overview-years-${locale}`}
 								captionTitle={ov.chartCaptionTitle}
 								altSentence={overviewYears.chartAltSentence}
-								legendActual={ov.chartLegendActual}
-								legendPlanned={ov.chartLegendPlanned}
+								legendActual={t.chartTextures.actual}
+								legendPlanned={t.chartTextures.plan}
 								legendHeldBack={ov.chartLegendHeldBack}
 								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 								legendCorrected={t.corrections.chartLegend}
 								hasAnyCorrected={overviewYears.hasAnyCorrected}
+								colorSlot="neutral"
 								slots={overviewYears.slots}
 							/>
 						)}
@@ -659,10 +660,11 @@ const onwardLinks = [
 								idPrefix={`overview-years-per-capita-${locale}`}
 								captionTitle={t.perCapita.overviewChartCaptionTitle}
 								altSentence={overviewYears.perCapita.chartAltSentence}
-								legendActual={ov.chartLegendActual}
-								legendPlanned={ov.chartLegendPlanned}
+								legendActual={t.chartTextures.actual}
+								legendPlanned={t.chartTextures.plan}
 								legendHeldBack={ov.chartLegendHeldBack}
 								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+								colorSlot="neutral"
 								slots={overviewYears.perCapita.slots}
 							/>
 						)}
@@ -757,12 +759,13 @@ const onwardLinks = [
 						idPrefix={`overview-years-${locale}`}
 						captionTitle={ov.chartCaptionTitle}
 						altSentence={overviewYears.chartAltSentence}
-						legendActual={ov.chartLegendActual}
-						legendPlanned={ov.chartLegendPlanned}
+						legendActual={t.chartTextures.actual}
+						legendPlanned={t.chartTextures.plan}
 						legendHeldBack={ov.chartLegendHeldBack}
 						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 						legendCorrected={t.corrections.chartLegend}
 						hasAnyCorrected={overviewYears.hasAnyCorrected}
+						colorSlot="neutral"
 						slots={overviewYears.slots}
 					/>
 				)}
@@ -1240,7 +1243,7 @@ const onwardLinks = [
 .held-back-detail,
 .years-table :global(.held-back-mark),
 .years-table :global(.held-back-detail) {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 600;
 }
 
@@ -1248,7 +1251,7 @@ const onwardLinks = [
 .corrected-detail,
 .years-table :global(.corrected-mark),
 .years-table :global(.corrected-detail) {
-	color: var(--arbo-info-text);
+	color: var(--hh-corrected);
 	font-weight: 600;
 }
 

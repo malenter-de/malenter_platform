@@ -6,6 +6,8 @@
 // Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
 
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+
 export interface OverviewChartSlotInput {
 	year: number;
 	present: boolean;
@@ -30,6 +32,8 @@ interface Props {
 	hasAnyHeldBack: boolean;
 	legendCorrected?: string;
 	hasAnyCorrected?: boolean;
+	/** Colour slot for the chart's bars and legend ("neutral" for root, area slot below). */
+	colorSlot?: ChartSlot;
 	slots: readonly OverviewChartSlotInput[];
 }
 
@@ -43,6 +47,7 @@ const {
 	hasAnyHeldBack,
 	legendCorrected,
 	hasAnyCorrected = false,
+	colorSlot = "neutral",
 	slots,
 }: Props = $props();
 
@@ -137,12 +142,12 @@ const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
 </script>
 
-<figure class="years-chart" data-years-chart>
+<figure class={`years-chart slot-${colorSlot}`} data-years-chart data-slot={colorSlot}>
 	<figcaption id={capId}>
 		<strong class="cap-title">{captionTitle}</strong>
 		<span class="chart-legend" data-years-legend>
-			<span class="leg-item"><span class="leg-swatch leg-actual" aria-hidden="true"></span>{legendActual}</span>
-			<span class="leg-item"><span class="leg-swatch leg-plan" aria-hidden="true"></span>{legendPlanned}</span>
+			<span class="leg-item"><span class="leg-swatch is-actual" aria-hidden="true"></span>{legendActual}</span>
+			<span class="leg-item"><span class="leg-swatch is-plan" aria-hidden="true"></span>{legendPlanned}</span>
 			{#if hasAnyHeldBack}
 				<span class="leg-item"><span class="leg-warn" aria-hidden="true">⚠</span>{legendHeldBack}</span>
 			{/if}
@@ -174,7 +179,7 @@ const descId = $derived(`${idPrefix}-desc`);
 					{/if}
 					{#if item.actualBar}
 						<rect
-							class="year-bar year-bar-actual"
+							class="year-bar is-actual"
 							data-bar-kind="actual"
 							x={item.actualBar.x}
 							y={item.actualBar.y}
@@ -185,7 +190,7 @@ const descId = $derived(`${idPrefix}-desc`);
 					{/if}
 					{#if item.plannedBar}
 						<rect
-							class="year-bar year-bar-plan"
+							class="year-bar is-plan"
 							data-bar-kind="plan"
 							x={item.plannedBar.x}
 							y={item.plannedBar.y}
@@ -277,22 +282,13 @@ const descId = $derived(`${idPrefix}-desc`);
 	border-radius: 2px;
 }
 
-.leg-actual {
-	background: var(--arbo-chart-1);
-}
-
-.leg-plan {
-	border: 2px solid var(--arbo-chart-1);
-	background: transparent;
-}
-
 .leg-warn {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 700;
 }
 
 .leg-corrected {
-	color: var(--arbo-info-text);
+	color: var(--hh-corrected);
 	font-weight: 700;
 }
 
@@ -312,26 +308,15 @@ const descId = $derived(`${idPrefix}-desc`);
 	stroke-width: 1.5;
 }
 
-.year-bar-actual {
-	fill: var(--arbo-chart-1);
-	stroke: none;
-}
-
-.year-bar-plan {
-	fill: none;
-	stroke: var(--arbo-chart-1);
-	stroke-width: 2;
-}
-
 .year-warn {
-	fill: var(--arbo-warning-text);
+	fill: var(--hh-held-back);
 	font-size: 13px;
 	font-weight: 700;
 	font-family: var(--body);
 }
 
 .year-corrected {
-	fill: var(--arbo-info-text);
+	fill: var(--hh-corrected);
 	font-size: 15px;
 	font-weight: 700;
 	font-family: var(--body);

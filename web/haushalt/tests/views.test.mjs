@@ -25,6 +25,7 @@ import {
 } from "../src/i18n/routes.ts";
 import {
 	canonicalYearView,
+	countIndividualSegments,
 	getBranchNodes,
 	getColumnExpenses,
 	getColumnFigure,
@@ -36,6 +37,7 @@ import {
 	hasPlanView,
 	indexLensTree,
 	selectStartYear,
+	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
 import { formatEuroPlain } from "../src/lib/format.ts";
 
@@ -844,24 +846,33 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.match(rowMatch[1], /\bdata-bar-row\b/, `${label}: each list item must render a BarRow`);
 			}
 
-			const reportedChildren = page.children.filter((c) => {
-				const fig = getColumnFigure(c.figures, page.column);
-				return fig !== undefined && fig.expenses !== null;
-			});
+			const reportedChildren = sortChildrenByExpenses(
+				page.children.filter((c) => {
+					const fig = getColumnFigure(c.figures, page.column);
+					return fig !== undefined && fig.expenses !== null;
+				}),
+				page.column,
+			);
+			const reportedTotal = reportedChildren.reduce(
+				(sum, c) => sum + Math.max(0, getColumnExpenses(c, page.column)),
+				0,
+			);
+			const headCount = countIndividualSegments(reportedChildren, page.column, reportedTotal);
+			const hasOther = reportedChildren.length > headCount;
 			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
-			const expectedSegments = reportedChildren.length > 7 ? 8 : reportedChildren.length;
+			const expectedSegments = hasOther ? headCount + 1 : headCount;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
-			if (reportedChildren.length > 7) {
-				assert.equal(ringSegments[7], "other", `${label}: 8th segment must be "other"`);
+			if (hasOther) {
+				assert.equal(ringSegments[headCount], "other", `${label}: last segment must be "other"`);
 				const otherWord = page.locale === "de" ? "Übrige" : "Other";
 				assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
-				// Every reported row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
-				const otherRows = barRows.slice(7, reportedChildren.length);
-				assert.ok(otherRows.length === reportedChildren.length - 7);
+				// Every reported row combined into "other" must state that in words (not colour alone).
+				const otherRows = barRows.slice(headCount, reportedChildren.length);
+				assert.ok(otherRows.length === reportedChildren.length - headCount);
 				for (const rowMatch of otherRows) {
 					assert.ok(
 						rowMatch[0].includes(otherWord),
-						`${label}: row past 7th must name "${otherWord}" in text, not only by colour`,
+						`${label}: row in combined rest must name "${otherWord}" in text, not only by colour`,
 					);
 				}
 			}

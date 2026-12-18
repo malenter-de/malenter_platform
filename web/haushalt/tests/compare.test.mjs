@@ -1131,8 +1131,8 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				assert.ok(figMatch, `${route}: Req 8 — missing years chart figure`);
 				assert.equal(parseAnchors(figMatch[1]).length, 0, `${route}: Req 8 — no links inside figure`);
 				assert.ok(figMatch[1].includes(inflationPhrase), `${route}: Req 8 — figure caption includes inflation phrase`);
-				assert.match(figMatch[1], /year-bar-actual/, `${route}: Req 8 — figure has actual bar class`);
-				assert.match(figMatch[1], /year-bar-plan/, `${route}: Req 8 — figure has plan bar class`);
+				assert.match(figMatch[1], /year-bar is-actual/, `${route}: Req 8 — figure has actual bar class`);
+				assert.match(figMatch[1], /year-bar is-plan/, `${route}: Req 8 — figure has plan bar class`);
 
 				// Table with one row per fiscal year (2026, 2025, 2024, 2023), id="jahr-{year}", link to level, actual/planned/diff/sources
 				const tableMatch = html.match(/<table\b[^>]*data-trend-years-table[^>]*>([\s\S]*?)<\/table>/i);

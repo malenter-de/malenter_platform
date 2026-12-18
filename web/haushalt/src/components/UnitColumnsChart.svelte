@@ -1,11 +1,13 @@
 <script lang="ts">
 // Build-time grouped column chart for a unit's result plan columns (requirement 7).
-// Shows income and expenses side by side with direct short-form labels, an axis
-// line at zero, role words beneath each column, and pattern/outline distinctions
-// between actual, planned and planning years. Imports no catalogue or formatter.
+// Shows income (--hh-income) and expenses (the unit's area slot) side by side
+// with direct short-form labels, an axis line at zero, role words beneath each
+// column, and shared filled/outline/dashed textures for actual, planned and
+// planning years. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
 
 type ColumnRole = "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
 
 export interface UnitColumnBar {
 	fiscalYear: number;
@@ -28,9 +30,10 @@ interface Props {
 	incomeLegend: string;
 	expensesLegend: string;
 	actualLegend: string;
-	previousPlanLegend?: string;
 	plannedLegend: string;
 	planningLegend?: string;
+	/** Colour slot for the unit's expenses bars (its task area's slot, or "neutral"). */
+	expensesColorSlot?: ChartSlot;
 	columns: UnitColumnBar[];
 }
 
@@ -44,9 +47,9 @@ const {
 	incomeLegend,
 	expensesLegend,
 	actualLegend,
-	previousPlanLegend,
 	plannedLegend,
 	planningLegend,
+	expensesColorSlot = "neutral",
 	columns,
 }: Props = $props();
 
@@ -155,16 +158,19 @@ const layout = $derived.by(() => {
 	return { width, height, padX, padBottom, zeroY, groups };
 });
 
-const hasPreviousPlan = $derived(columns.some((c) => c.role === "previous_plan"));
-const hasPlanning = $derived(columns.some((c) => c.role === "planning"));
+function roleTextureClass(role: ColumnRole): "is-actual" | "is-plan" | "is-planning" {
+	if (role === "actual") return "is-actual";
+	if (role === "plan" || role === "previous_plan" || role === "updated_plan") return "is-plan";
+	return "is-planning";
+}
+
+const hasPlanning = $derived(columns.some((c) => roleTextureClass(c.role) === "is-planning"));
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
-const hatchIncomeId = $derived(`${idPrefix}-hatch-inc`);
-const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 </script>
 
-<figure class="unit-chart" data-unit-chart>
+<figure class={`unit-chart slot-${expensesColorSlot}`} data-unit-chart data-slot={expensesColorSlot}>
 	<figcaption id={capId}>
 		<strong>
 			{captionHeading}
@@ -178,13 +184,10 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 		<span class="chart-legend" aria-hidden="true">
 			<span class="leg-item"><span class="leg-swatch leg-inc"></span>{incomeLegend}</span>
 			<span class="leg-item"><span class="leg-swatch leg-exp"></span>{expensesLegend}</span>
-			<span class="leg-item"><span class="leg-swatch leg-actual"></span>{actualLegend}</span>
-			{#if hasPreviousPlan && previousPlanLegend}
-				<span class="leg-item"><span class="leg-swatch leg-prev"></span>{previousPlanLegend}</span>
-			{/if}
-			<span class="leg-item"><span class="leg-swatch leg-planned"></span>{plannedLegend}</span>
+			<span class="leg-item"><span class="leg-swatch leg-texture is-actual"></span>{actualLegend}</span>
+			<span class="leg-item"><span class="leg-swatch leg-texture is-plan"></span>{plannedLegend}</span>
 			{#if hasPlanning && planningLegend}
-				<span class="leg-item"><span class="leg-swatch leg-planning"></span>{planningLegend}</span>
+				<span class="leg-item"><span class="leg-swatch leg-texture is-planning"></span>{planningLegend}</span>
 			{/if}
 		</span>
 	</figcaption>
@@ -195,14 +198,6 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 		<svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
 			<title id={titleId}>{captionHeading}</title>
 			<desc id={descId}>{altSentence}</desc>
-			<defs>
-				<pattern id={hatchIncomeId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-					<line x1="0" y1="0" x2="0" y2="7" class="hatch-inc" />
-				</pattern>
-				<pattern id={hatchExpensesId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-					<line x1="0" y1="0" x2="0" y2="7" class="hatch-exp" />
-				</pattern>
-			</defs>
 
 			<line
 				x1={Math.max(8, layout.padX - 10)}
@@ -213,6 +208,7 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 			/>
 
 			{#each layout.groups as grp, idx (idx)}
+				{@const textureClass = roleTextureClass(grp.col.role)}
 				<g
 					data-chart-col={grp.col.fiscalYear}
 					data-chart-role={grp.col.role}
@@ -222,40 +218,13 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 						<rect class="col-active-bg" x={grp.groupX} y={8} width={grp.groupW} height={layout.height - 18} rx="6" />
 					{/if}
 					{#if grp.incomeBar}
-						{#if grp.col.role === "actual"}
-							<rect
-								class="bar-inc bar-actual"
-								x={grp.incomeBar.x}
-								y={grp.incomeBar.y}
-								width={grp.incomeBar.width}
-								height={grp.incomeBar.height}
-							/>
-						{:else if grp.col.role === "plan"}
-							<rect
-								class="bar-inc bar-plan"
-								x={grp.incomeBar.x}
-								y={grp.incomeBar.y}
-								width={grp.incomeBar.width}
-								height={grp.incomeBar.height}
-								fill={`url(#${hatchIncomeId})`}
-							/>
-						{:else if grp.col.role === "previous_plan"}
-							<rect
-								class="bar-inc bar-prev"
-								x={grp.incomeBar.x}
-								y={grp.incomeBar.y}
-								width={grp.incomeBar.width}
-								height={grp.incomeBar.height}
-							/>
-						{:else}
-							<rect
-								class="bar-inc bar-planning"
-								x={grp.incomeBar.x}
-								y={grp.incomeBar.y}
-								width={grp.incomeBar.width}
-								height={grp.incomeBar.height}
-							/>
-						{/if}
+						<rect
+							class={`bar-inc ${textureClass}`}
+							x={grp.incomeBar.x}
+							y={grp.incomeBar.y}
+							width={grp.incomeBar.width}
+							height={grp.incomeBar.height}
+						/>
 						{#if grp.incomeBar.leader}
 							<line
 								class="bar-leader"
@@ -271,40 +240,13 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 					{/if}
 
 					{#if grp.expensesBar}
-						{#if grp.col.role === "actual"}
-							<rect
-								class="bar-exp bar-actual"
-								x={grp.expensesBar.x}
-								y={grp.expensesBar.y}
-								width={grp.expensesBar.width}
-								height={grp.expensesBar.height}
-							/>
-						{:else if grp.col.role === "plan"}
-							<rect
-								class="bar-exp bar-plan"
-								x={grp.expensesBar.x}
-								y={grp.expensesBar.y}
-								width={grp.expensesBar.width}
-								height={grp.expensesBar.height}
-								fill={`url(#${hatchExpensesId})`}
-							/>
-						{:else if grp.col.role === "previous_plan"}
-							<rect
-								class="bar-exp bar-prev"
-								x={grp.expensesBar.x}
-								y={grp.expensesBar.y}
-								width={grp.expensesBar.width}
-								height={grp.expensesBar.height}
-							/>
-						{:else}
-							<rect
-								class="bar-exp bar-planning"
-								x={grp.expensesBar.x}
-								y={grp.expensesBar.y}
-								width={grp.expensesBar.width}
-								height={grp.expensesBar.height}
-							/>
-						{/if}
+						<rect
+							class={`bar-exp ${textureClass}`}
+							x={grp.expensesBar.x}
+							y={grp.expensesBar.y}
+							width={grp.expensesBar.width}
+							height={grp.expensesBar.height}
+						/>
 						{#if grp.expensesBar.leader}
 							<line
 								class="bar-leader"
@@ -388,30 +330,15 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 }
 
 .leg-inc {
-	background: var(--arbo-chart-1);
+	background: var(--hh-income);
 }
 
 .leg-exp {
-	background: var(--arbo-chart-2);
+	background: var(--hh-color);
 }
 
-.leg-actual {
-	background: var(--ink);
-}
-
-.leg-prev {
-	border: 2px solid var(--ink);
-	background: var(--surface);
-}
-
-.leg-planned {
-	border: 2px solid var(--ink);
-	background: repeating-linear-gradient(-45deg, var(--ink), var(--ink) 2px, var(--surface) 2px, var(--surface) 5px);
-}
-
-.leg-planning {
-	border: 2px dashed var(--ink);
-	background: var(--surface);
+.leg-texture {
+	--hh-color: var(--ink);
 }
 
 .unit-chart svg {
@@ -442,58 +369,8 @@ const hatchExpensesId = $derived(`${idPrefix}-hatch-exp`);
 	stroke-width: 1.5;
 }
 
-.hatch-inc {
-	stroke: var(--arbo-chart-1);
-	stroke-width: 2;
-}
-
-.hatch-exp {
-	stroke: var(--arbo-chart-2);
-	stroke-width: 2;
-}
-
-.bar-inc.bar-actual {
-	fill: var(--arbo-chart-1);
-}
-
-.bar-exp.bar-actual {
-	fill: var(--arbo-chart-2);
-}
-
-.bar-inc.bar-plan {
-	stroke: var(--arbo-chart-1);
-	stroke-width: 2.2;
-}
-
-.bar-exp.bar-plan {
-	stroke: var(--arbo-chart-2);
-	stroke-width: 2.2;
-}
-
-.bar-inc.bar-prev {
-	fill: none;
-	stroke: var(--arbo-chart-1);
-	stroke-width: 2;
-}
-
-.bar-exp.bar-prev {
-	fill: none;
-	stroke: var(--arbo-chart-2);
-	stroke-width: 2;
-}
-
-.bar-inc.bar-planning {
-	fill: none;
-	stroke: var(--arbo-chart-1);
-	stroke-width: 1.8;
-	stroke-dasharray: 4 2;
-}
-
-.bar-exp.bar-planning {
-	fill: none;
-	stroke: var(--arbo-chart-2);
-	stroke-width: 1.8;
-	stroke-dasharray: 4 2;
+.bar-inc {
+	--hh-color: var(--hh-income);
 }
 
 .bar-leader {

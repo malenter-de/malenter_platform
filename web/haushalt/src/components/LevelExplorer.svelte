@@ -6,7 +6,8 @@
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 export interface ExplorerRow {
 	id: string;
@@ -17,6 +18,7 @@ export interface ExplorerRow {
 	shareLabel: string;
 	share: number;
 	colorSlot?: ChartSlot;
+	colorShade?: ShadeStep;
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
@@ -35,6 +37,7 @@ export interface ExplorerSegment {
 	share: number;
 	value: number;
 	colorSlot: ChartSlot;
+	colorShade?: ShadeStep;
 	href?: string;
 }
 
@@ -184,14 +187,20 @@ const outerPaths = $derived.by(() => {
 										<title lang={item.segment.labelLang}>
 											{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
 										</title>
-										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
+										<path
+											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
+											d={item.path}
+										/>
 									</a>
 								{:else}
 									<g data-ring-segment={item.segment.key} data-seg={item.segment.key}>
 										<title lang={item.segment.labelLang}>
 											{item.segment.label}: {item.segment.amountExact} ({item.segment.shareLabel})
 										</title>
-										<path class={`ring-seg slot-${item.segment.colorSlot}`} d={item.path} />
+										<path
+											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
+											d={item.path}
+										/>
 									</g>
 								{/if}
 							{/each}
@@ -248,6 +257,7 @@ const outerPaths = $derived.by(() => {
 							share={row.share}
 							href={row.href}
 							colorSlot={row.colorSlot}
+							colorShade={row.colorShade}
 							subLabel={row.subLabel}
 							reported={row.reported}
 						/>
@@ -320,6 +330,7 @@ const outerPaths = $derived.by(() => {
 }
 
 .ring-seg {
+	fill: var(--hh-color);
 	stroke: var(--ground);
 	stroke-width: 2;
 }
@@ -331,6 +342,7 @@ const outerPaths = $derived.by(() => {
 }
 
 .ring-hl {
+	fill: var(--hh-color);
 	stroke: var(--ground);
 	stroke-width: 1.5;
 }
@@ -405,7 +417,7 @@ const outerPaths = $derived.by(() => {
 	width: 0.75rem;
 	height: 0.75rem;
 	border-radius: 3px;
-	background: var(--arbo-chart-other);
+	background: var(--hh-other);
 }
 
 .explorer-list {
@@ -471,33 +483,5 @@ const outerPaths = $derived.by(() => {
 
 .ring-basis-link:hover {
 	color: var(--blue-hover);
-}
-
-.slot-1 {
-	fill: var(--arbo-chart-1);
-}
-.slot-2 {
-	fill: var(--arbo-chart-2);
-}
-.slot-3 {
-	fill: var(--arbo-chart-3);
-}
-.slot-4 {
-	fill: var(--arbo-chart-4);
-}
-.slot-5 {
-	fill: var(--arbo-chart-5);
-}
-.slot-6 {
-	fill: var(--arbo-chart-6);
-}
-.slot-7 {
-	fill: var(--arbo-chart-7);
-}
-.slot-8 {
-	fill: var(--arbo-chart-8);
-}
-.slot-other {
-	fill: var(--arbo-chart-other);
 }
 </style>

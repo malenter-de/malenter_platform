@@ -51,6 +51,7 @@ import {
 	sortChildrenByExpenses,
 	type YearContext,
 } from "./budget.ts";
+import { type ChartSlot, nodeColour } from "./colours.ts";
 import {
 	buildAncestorSummaryLinks,
 	descendantCorrectedUnits,
@@ -179,6 +180,7 @@ export interface TrendNodeMeta {
 	kind: "root" | "area" | "group";
 	label: string;
 	code: string | null;
+	colorSlot: ChartSlot;
 	/** Trail of root/area/group ancestors from root down to this node (inclusive) in the newest plan holding it. */
 	trail: { id: string; kind: "root" | "area" | "group"; label: string }[];
 }
@@ -935,6 +937,7 @@ export function collectTrendNodes(budget: Budget, plansByYear: ReadonlyMap<numbe
 				kind: node.kind,
 				label: node.label,
 				code: node.code,
+				colorSlot: nodeColour(taskIndex, node.id).slot,
 				trail,
 			});
 		}
@@ -1335,7 +1338,10 @@ export function prepareTrendPage(
 
 	// Collect child parts of kind area or group across released plans (newest plan first for labels and ordering).
 	const planYearsDesc = [...budget.plans].map((p) => p.plan_year).sort((a, b) => b - a);
-	const childMetaMap = new Map<string, { id: string; kind: "area" | "group"; label: string; sortAmount: number }>();
+	const childMetaMap = new Map<
+		string,
+		{ id: string; kind: "area" | "group"; label: string; sortAmount: number; colorSlot: ChartSlot }
+	>();
 	let hasUnitChild = false;
 	for (const py of planYearsDesc) {
 		const taskIndex = plansByYear.get(py)?.taskIndex;
@@ -1357,6 +1363,7 @@ export function prepareTrendPage(
 				kind: child.kind,
 				label: child.label,
 				sortAmount,
+				colorSlot: nodeColour(taskIndex, child.id).slot,
 			});
 		}
 	}
@@ -1463,6 +1470,7 @@ export function prepareTrendPage(
 				label: part.label,
 				labelLang: dataLang,
 				href: trendRoute(locale, part.id),
+				colorSlot: part.colorSlot,
 				actualLabel: partNewestActual ? fill(tr.partActualLabel, { year: partNewestActual.year }) : null,
 				actualShort: partNewestActual ? formatEuroShort(partNewestActual.amount, locale) : null,
 				actualExact: partNewestActual ? formatEuroExact(partNewestActual.amount, locale) : null,

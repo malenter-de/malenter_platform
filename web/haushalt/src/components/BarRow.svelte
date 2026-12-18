@@ -5,7 +5,8 @@
 // proportional to the numeric share. Imports no catalogue and knows no language.
 import { scaleLinear } from "d3-scale";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 interface Props {
 	label: string;
@@ -21,8 +22,10 @@ interface Props {
 	share: number;
 	/** Optional target URL; when present the label renders as a link. */
 	href?: string;
-	/** Optional chart colour slot ("1".."8" or "other") matching a ring segment. */
+	/** Optional chart colour slot ("1".."8", "other", or "neutral") matching a ring segment. */
 	colorSlot?: ChartSlot;
+	/** Optional shade step (1..5) for children of an area or neutral department entries. */
+	colorShade?: ShadeStep;
 	/** Optional secondary note below the bar (e.g. share of the whole budget). */
 	subLabel?: string;
 	/** Whether the node has a reported result-plan figure; when false, no bar is drawn. */
@@ -38,20 +41,23 @@ const {
 	share,
 	href,
 	colorSlot,
+	colorShade,
 	subLabel,
 	reported = true,
 }: Props = $props();
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
-const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
+const colourClasses = $derived(
+	`${colorSlot ? `slot-${colorSlot}` : "slot-neutral"}${colorShade ? ` shade-${colorShade}` : ""}`,
+);
 </script>
 
-<div class={`bar-row ${slotClass}`} data-bar-row data-slot={colorSlot}>
+<div class={`bar-row ${colourClasses}`} data-bar-row data-slot={colorSlot} data-shade={colorShade}>
 	<div class="bar-head">
 		<div class="bar-label">
 			{#if colorSlot}
-				<span class="bar-mark" aria-hidden="true"></span>
+				<span class={`bar-mark ${colourClasses}`} aria-hidden="true"></span>
 			{/if}
 			{#if href}
 				<a class="bar-link" {href} lang={labelLang}>{label}</a>
@@ -76,7 +82,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 			<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
 				<rect class="bar-track" x="0" y="0" width="100" height="10" />
 				{#if barWidth > 0}
-					<rect class="bar-fill" x="0" y="0" width={barWidth} height="10" />
+					<rect class={`bar-fill ${colourClasses}`} x="0" y="0" width={barWidth} height="10" />
 				{/if}
 			</svg>
 		</div>
@@ -116,7 +122,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 	width: 0.85rem;
 	height: 0.85rem;
 	border-radius: 3px;
-	background: var(--arbo-chart-1);
+	background: var(--hh-color);
 }
 
 .bar-link {
@@ -186,62 +192,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 }
 
 .bar-fill {
-	fill: var(--arbo-chart-1);
-}
-
-.slot-1 .bar-mark {
-	background: var(--arbo-chart-1);
-}
-.slot-1 .bar-fill {
-	fill: var(--arbo-chart-1);
-}
-.slot-2 .bar-mark {
-	background: var(--arbo-chart-2);
-}
-.slot-2 .bar-fill {
-	fill: var(--arbo-chart-2);
-}
-.slot-3 .bar-mark {
-	background: var(--arbo-chart-3);
-}
-.slot-3 .bar-fill {
-	fill: var(--arbo-chart-3);
-}
-.slot-4 .bar-mark {
-	background: var(--arbo-chart-4);
-}
-.slot-4 .bar-fill {
-	fill: var(--arbo-chart-4);
-}
-.slot-5 .bar-mark {
-	background: var(--arbo-chart-5);
-}
-.slot-5 .bar-fill {
-	fill: var(--arbo-chart-5);
-}
-.slot-6 .bar-mark {
-	background: var(--arbo-chart-6);
-}
-.slot-6 .bar-fill {
-	fill: var(--arbo-chart-6);
-}
-.slot-7 .bar-mark {
-	background: var(--arbo-chart-7);
-}
-.slot-7 .bar-fill {
-	fill: var(--arbo-chart-7);
-}
-.slot-8 .bar-mark {
-	background: var(--arbo-chart-8);
-}
-.slot-8 .bar-fill {
-	fill: var(--arbo-chart-8);
-}
-.slot-other .bar-mark {
-	background: var(--arbo-chart-other);
-}
-.slot-other .bar-fill {
-	fill: var(--arbo-chart-other);
+	fill: var(--hh-color);
 }
 
 .bar-sub {

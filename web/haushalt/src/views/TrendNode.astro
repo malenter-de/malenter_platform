@@ -204,12 +204,13 @@ const viewSwitchItems = [
 					idPrefix={`trend-years-${locale}-${meta.id}`}
 					captionTitle={tr.chartCaptionTitle}
 					altSentence={trend.chartAltSentence}
-					legendActual={ov.chartLegendActual}
-					legendPlanned={ov.chartLegendPlanned}
+					legendActual={t.chartTextures.actual}
+					legendPlanned={t.chartTextures.plan}
 					legendHeldBack={ov.chartLegendHeldBack}
 					hasAnyHeldBack={trend.hasAnyHeldBack}
 					legendCorrected={t.corrections.chartLegend}
 					hasAnyCorrected={trend.hasAnyCorrected}
+					colorSlot={meta.colorSlot}
 					slots={trend.slots}
 				/>
 			)}
@@ -564,13 +565,13 @@ const viewSwitchItems = [
 
 .held-back-mark,
 .held-back-detail {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 600;
 }
 
 .corrected-mark,
 .corrected-detail {
-	color: var(--arbo-info-text);
+	color: var(--hh-corrected);
 	font-weight: 600;
 }
 

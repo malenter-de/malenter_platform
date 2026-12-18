@@ -125,6 +125,7 @@ test("every CSS custom property used by components, layouts and pages is defined
 		path.join(srcDir, "styles/arbo/tokens.css"),
 		path.join(srcDir, "styles/arbo/site.css"),
 		path.join(srcDir, "styles/theme.css"),
+		path.join(srcDir, "styles/chart-colours.css"),
 		path.join(srcDir, "styles/global.css"),
 	];
 

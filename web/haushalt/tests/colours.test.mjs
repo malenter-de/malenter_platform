@@ -1,0 +1,827 @@
+// Verification tests for hh-web-colours (Requirements 1–10):
+// - Req 1: areaSlot(node) and nodeColour(index, nodeId, rank) in src/lib/colours.ts;
+//          no other file computes a slot; same node id returns the same slot across
+//          every year and both bases of the fixture.
+// - Req 2: src/styles/chart-colours.css is the only file under src/ (outside styles/arbo/)
+//          containing --arbo-chart- and defines all required tokens, slots, shades, textures.
+// - Req 3: ring, list swatch and bar of top-level nodes carry slot-<code>; across all
+//          year roots, /plan/ roots, start page and both languages (including rank swaps),
+//          every area label maps to a single slot class.
+// - Req 4: children of an area use the area's slot + shade by rank; every shade meets >= 3:1
+//          against --ground (and --surface) in both themes and adjacent shades differ by >= 8
+//          OKLCH lightness points; highlighted outer arc uses the area's base colour.
+// - Req 5: flow picture uses --hh-income, --hh-whole middle bar, area slots for task bands
+//          matching each node's ring segment on the page, --hh-whole for by-kind expense
+//          bands, and the required legend texts.
+// - Req 6: year chart & sparklines use --hh-whole on roots and the area's slot below root
+//          and per row in "Die Teile über die Jahre"; unit chart uses unit's area slot for
+//          expenses and --hh-income for income.
+// - Req 7: every chart uses .is-actual, .is-plan, .is-planning and the three legend texts
+//          from one catalogue entry; no hatch pattern id in UnitColumnsChart; hatching only
+//          in flow shortfall/surplus bands.
+// - Req 8: "Nach Amt" uses a 5-step neutral slate ramp, never slots 1–8; dark-theme
+//          --hh-corrected differs from every slot by >= 15 L or >= 60° hue (and >= 4.5:1 text).
+// - Req 9: docs/ideas/haushalt-portal.md documents rules 1–7 and the 2 % segment rule.
+// - Req 10: individual segment only if among first 7 AND >= 2 %, rest "Übrige (n)" with n >= 2,
+//           list unchanged, bars carry the same slot class as the ring segment of the same node.
+
+import assert from "node:assert/strict";
+import { execFile, spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { countIndividualSegments, groupLevelChildren, indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
+import { areaSlot, nodeColour, SHADE_STEPS } from "../src/lib/colours.ts";
+import { findHeadlessChrome } from "./helpers/chrome.mjs";
+
+const execFileAsync = promisify(execFile);
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const srcDir = path.join(pkgRoot, "src");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+
+function runAstroBuild(apiDir, outDir) {
+	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
+		encoding: "utf8",
+	});
+	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+async function collectFiles(dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			out.push(...(await collectFiles(full)));
+		} else if (entry.isFile()) {
+			out.push(full);
+		}
+	}
+	return out.sort();
+}
+
+function oklchToOklab(L, C, hDeg) {
+	const rad = (hDeg * Math.PI) / 180;
+	return [L, C * Math.cos(rad), C * Math.sin(rad)];
+}
+
+function oklabToOklch(L, a, b) {
+	const C = Math.hypot(a, b);
+	let h = (Math.atan2(b, a) * 180) / Math.PI;
+	if (h < 0) h += 360;
+	return { L, C, h };
+}
+
+function oklchToLinearRgbRaw(L, C, hDeg) {
+	const [l0, a, b] = oklchToOklab(L, C, hDeg);
+	const l_ = l0 + 0.3963377774 * a + 0.2158037573 * b;
+	const m_ = l0 - 0.1055613458 * a - 0.0638541728 * b;
+	const s_ = l0 - 0.0894841775 * a - 1.291485548 * b;
+	const l = l_ ** 3;
+	const m = m_ ** 3;
+	const s = s_ ** 3;
+	return [
+		+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+		-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+	];
+}
+
+function gamutMapOklchToLinearRgb(L, C, hDeg) {
+	const inGamut = (rgb) => rgb.every((v) => v >= -1e-6 && v <= 1 + 1e-6);
+	const raw = oklchToLinearRgbRaw(L, C, hDeg);
+	if (inGamut(raw)) return raw.map((v) => Math.min(1, Math.max(0, v)));
+	let lo = 0;
+	let hi = C;
+	for (let i = 0; i < 32; i++) {
+		const mid = (lo + hi) / 2;
+		if (inGamut(oklchToLinearRgbRaw(L, mid, hDeg))) lo = mid;
+		else hi = mid;
+	}
+	return oklchToLinearRgbRaw(L, lo, hDeg).map((v) => Math.min(1, Math.max(0, v)));
+}
+
+function relativeLuminance([r, g, b]) {
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(rgb1, rgb2) {
+	const l1 = relativeLuminance(rgb1);
+	const l2 = relativeLuminance(rgb2);
+	return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function hueDiff(a, b) {
+	const d = Math.abs(a - b) % 360;
+	return d > 180 ? 360 - d : d;
+}
+
+function parseOklchMap(cssBlock) {
+	const map = new Map();
+	for (const m of cssBlock.matchAll(/(--[a-z0-9-]+)\s*:\s*oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)/gi)) {
+		map.set(m[1], {
+			L: Number.parseFloat(m[2]),
+			C: Number.parseFloat(m[3]),
+			h: Number.parseFloat(m[4]),
+		});
+	}
+	return map;
+}
+
+function extractSlotAndShade(classList) {
+	const slot = classList.match(/\bslot-([a-z0-9]+)\b/)?.[1] ?? null;
+	const shade = classList.match(/\bshade-([1-5])\b/)?.[1] ?? null;
+	return { slot, shade };
+}
+
+function extractRingAndBarClasses(html) {
+	// Collect ring segments keyed by data-seg
+	const ringBySeg = new Map();
+	for (const m of html.matchAll(
+		/<(?:a|g)\b[^>]*\bdata-ring-segment="([^"]+)"[^>]*>[\s\S]*?<title\b[^>]*>([\s\S]*?)<\/title>[\s\S]*?<path\b[^>]*\bclass="([^"]*)"/gi,
+	)) {
+		const segKey = m[1];
+		const titleLabel = m[2].split(":")[0].replace(/\s+/g, " ").trim();
+		ringBySeg.set(segKey, { label: titleLabel, ...extractSlotAndShade(m[3]) });
+	}
+
+	// Collect bar rows keyed by <li data-seg="...">
+	const rows = [];
+	for (const m of html.matchAll(/<li\b[^>]*\bdata-seg="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi)) {
+		const segKey = m[1];
+		const body = m[2];
+		const rowClass = body.match(/<div\b[^>]*\bclass="([^"]*bar-row[^"]*)"/i)?.[1] ?? "";
+		const markClass = body.match(/<span\b[^>]*\bclass="([^"]*bar-mark[^"]*)"/i)?.[1] ?? "";
+		const fillClass = body.match(/<rect\b[^>]*\bclass="([^"]*bar-fill[^"]*)"/i)?.[1] ?? "";
+		const labelRaw =
+			body.match(/<(?:a|span)\b[^>]*\bclass="(?:bar-link|bar-name)[^"]*"[^>]*>([\s\S]*?)<\/(?:a|span)>/i)?.[1] ?? "";
+		const label = labelRaw
+			.replace(/<[^>]+>/g, "")
+			.replace(/\s+/g, " ")
+			.trim();
+		rows.push({
+			segKey,
+			label,
+			row: extractSlotAndShade(rowClass),
+			mark: markClass ? extractSlotAndShade(markClass) : null,
+			fill: fillClass ? extractSlotAndShade(fillClass) : null,
+		});
+	}
+
+	return { ringBySeg, rows };
+}
+
+test("Req 1: areaSlot and nodeColour assign stable area slots across all fixture years and bases, and no other file computes a slot", async () => {
+	for (const code of ["1", "2", "3", "4", "5", "6", "7"]) {
+		assert.equal(areaSlot({ code }), code);
+	}
+	for (const code of [null, "", "8", "1.1", "2.1.1", "area-1"]) {
+		assert.equal(areaSlot({ code }), "other");
+	}
+	assert.equal(areaSlot(null), "other");
+	assert.equal(areaSlot(undefined), "other");
+
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const plansByYear = new Map();
+	for (const plan of budget.plans) {
+		const task = JSON.parse(
+			await readFile(
+				path.join(fixtureApiRoot, `v1/budget/999990000000/plans/${plan.plan_year}/lenses/task.json`),
+				"utf8",
+			),
+		);
+		const dept = JSON.parse(
+			await readFile(
+				path.join(fixtureApiRoot, `v1/budget/999990000000/plans/${plan.plan_year}/lenses/department.json`),
+				"utf8",
+			),
+		);
+		plansByYear.set(plan.plan_year, { task: indexLensTree(task), dept: indexLensTree(dept) });
+	}
+
+	// Across every navigable year and both views (default & plan), the same node id returns the exact same slot.
+	const slotsByNodeId = new Map();
+	for (const fy of budget.years.filter((y) => y.status === "actual" || y.status === "plan")) {
+		const views = fy.planned ? ["default", "plan"] : ["default"];
+		for (const view of views) {
+			const ctx = resolveYearContext(budget, fy.fiscal_year, view);
+			const taskIdx = plansByYear.get(ctx.source.plan_year).task;
+			for (const node of taskIdx.byId.values()) {
+				const cBase = nodeColour(taskIdx, node.id);
+				const cRanked = nodeColour(taskIdx, node.id, 3);
+				assert.equal(cBase.slot, cRanked.slot, `slot for ${node.id} must not depend on rank`);
+				const set = slotsByNodeId.get(node.id) ?? new Set();
+				set.add(cBase.slot);
+				slotsByNodeId.set(node.id, set);
+			}
+		}
+	}
+
+	assert.ok(slotsByNodeId.size >= 8, "Expected fixture nodes across years");
+	for (const [nodeId, set] of slotsByNodeId) {
+		assert.equal(set.size, 1, `node ${nodeId} must have exactly one slot across all years/bases, got ${[...set]}`);
+	}
+	assert.deepEqual([...slotsByNodeId.get("root")], ["neutral"]);
+	assert.deepEqual([...slotsByNodeId.get("area-1")], ["1"]);
+	assert.deepEqual([...slotsByNodeId.get("group-1-1")], ["1"]);
+	assert.deepEqual([...slotsByNodeId.get("unit-produktbudget-11101")], ["1"]);
+	assert.deepEqual([...slotsByNodeId.get("area-2")], ["2"]);
+	assert.deepEqual([...slotsByNodeId.get("group-2-1")], ["2"]);
+	assert.deepEqual([...slotsByNodeId.get("unit-produktbudget-21101")], ["2"]);
+	assert.deepEqual([...slotsByNodeId.get("unassigned")], ["other"]);
+
+	// Department lens never returns slots 1..8.
+	const deptIdx = plansByYear.get(2026).dept;
+	for (const node of deptIdx.byId.values()) {
+		const c = nodeColour(deptIdx, node.id, 0);
+		assert.equal(c.slot, "neutral", `department node ${node.id} must use neutral slot`);
+		assert.equal(c.shade, 1);
+	}
+
+	// Source invariant: no file under src/ other than src/lib/colours.ts computes a slot.
+	const srcFiles = await collectFiles(srcDir);
+	const coloursFile = path.join(srcDir, "lib/colours.ts");
+	for (const filePath of srcFiles) {
+		if (filePath === coloursFile) continue;
+		if (!/\.(ts|js|mjs|astro|svelte)$/.test(filePath)) continue;
+		const content = await readFile(filePath, "utf8");
+		const rel = path.relative(pkgRoot, filePath);
+		assert.doesNotMatch(content, /\bCHART_SLOTS\s*\[/, `${rel} must not index CHART_SLOTS directly`);
+		assert.doesNotMatch(content, /\bfunction\s+areaSlot\b/, `${rel} must not redefine areaSlot`);
+	}
+});
+
+test("Req 2: chart-colours.css is the sole file under src/ (outside styles/arbo/) referencing --arbo-chart- and defines every required token and class", async () => {
+	const arboDir = path.join(srcDir, "styles/arbo");
+	const chartColoursPath = path.join(srcDir, "styles/chart-colours.css");
+	const files = await collectFiles(srcDir);
+	const matches = [];
+	for (const filePath of files) {
+		if (filePath.startsWith(`${arboDir}${path.sep}`)) continue;
+		const content = await readFile(filePath, "utf8");
+		if (content.includes("--arbo-chart-")) {
+			matches.push(path.relative(pkgRoot, filePath));
+		}
+	}
+	assert.deepEqual(matches, ["src/styles/chart-colours.css"]);
+
+	const css = await readFile(chartColoursPath, "utf8");
+	for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "neutral"]) {
+		assert.match(css, new RegExp(`\\.slot-${slot}\\b`), `missing .slot-${slot}`);
+	}
+	for (const step of SHADE_STEPS) {
+		assert.match(css, new RegExp(`\\.shade-${step}\\b`), `missing .shade-${step}`);
+	}
+	assert.match(css, /--hh-income\s*:\s*var\(--arbo-chart-8\)/);
+	assert.match(css, /--hh-whole\s*:\s*var\(--arbo-cat-slate\)/);
+	assert.match(css, /--hh-held-back\s*:\s*var\(--arbo-warning-text\)/);
+	assert.match(css, /--hh-corrected\s*:/);
+	for (const cls of ["is-actual", "is-plan", "is-planning"]) {
+		assert.match(css, new RegExp(`\\.${cls}\\b`), `missing .${cls}`);
+	}
+});
+
+test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8 L spacing in both themes; dark --hh-corrected differs from every slot by >= 15 L or >= 60 deg hue", async () => {
+	const tokensCss = await readFile(path.join(srcDir, "styles/arbo/tokens.css"), "utf8");
+	const chartCss = await readFile(path.join(srcDir, "styles/chart-colours.css"), "utf8");
+
+	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
+	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
+	const darkIdx = tokensCss.indexOf('[data-theme$="dark"]');
+	const sharedIdx = tokensCss.indexOf("[data-theme] {");
+	const lightTok = parseOklchMap(tokensCss.slice(lightIdx, mediaDarkIdx));
+	const darkTok = parseOklchMap(tokensCss.slice(darkIdx, sharedIdx));
+
+	const darkChartIdx = chartCss.indexOf('[data-theme$="dark"]');
+	assert.ok(darkChartIdx > 0, "chart-colours.css must define a [data-theme$='dark'] block");
+	const lightChartBlock = chartCss.slice(0, darkChartIdx);
+	const darkChartBlock = chartCss.slice(darkChartIdx, chartCss.indexOf("}", darkChartIdx) + 1);
+
+	const parseShadeLs = (block) =>
+		SHADE_STEPS.map((step) => {
+			const m = block.match(new RegExp(`--hh-shade-${step}-l\\s*:\\s*([\\d.]+)%`));
+			assert.ok(m, `missing --hh-shade-${step}-l`);
+			return Number.parseFloat(m[1]);
+		});
+
+	const lightShadeLs = parseShadeLs(lightChartBlock);
+	const darkShadeLs = parseShadeLs(darkChartBlock);
+
+	const baseTokens = [
+		"--arbo-chart-1",
+		"--arbo-chart-2",
+		"--arbo-chart-3",
+		"--arbo-chart-4",
+		"--arbo-chart-5",
+		"--arbo-chart-6",
+		"--arbo-chart-7",
+		"--arbo-chart-8",
+		"--arbo-chart-other",
+		"--arbo-cat-slate",
+	];
+
+	for (const [themeName, tok, shadeLs] of [
+		["light", lightTok, lightShadeLs],
+		["dark", darkTok, darkShadeLs],
+	]) {
+		// Adjacent shades must differ by at least 8 points of OKLCH lightness (including wrap 5->1).
+		for (let i = 0; i < shadeLs.length; i++) {
+			const next = shadeLs[(i + 1) % shadeLs.length];
+			const diff = Math.abs(shadeLs[i] - next);
+			assert.ok(
+				diff >= 8,
+				`${themeName}: shade ${i + 1} (${shadeLs[i]}%) vs shade ${((i + 1) % shadeLs.length) + 1} (${next}%) differs by ${diff.toFixed(1)} < 8 L`,
+			);
+		}
+
+		const ground = tok.get("--arbo-bg");
+		const surface = tok.get("--arbo-surface");
+		const groundRgb = gamutMapOklchToLinearRgb(ground.L / 100, ground.C, ground.h);
+		const surfaceRgb = gamutMapOklchToLinearRgb(surface.L / 100, surface.C, surface.h);
+
+		for (const name of baseTokens) {
+			const base = tok.get(name);
+			assert.ok(base, `${themeName}: missing ${name}`);
+			for (let s = 0; s < shadeLs.length; s++) {
+				const rgb = gamutMapOklchToLinearRgb(shadeLs[s] / 100, base.C, base.h);
+				const vsGround = contrastRatio(rgb, groundRgb);
+				const vsSurface = contrastRatio(rgb, surfaceRgb);
+				assert.ok(
+					vsGround >= 3.0,
+					`${themeName}: ${name} shade-${s + 1} (L=${shadeLs[s]}%) vs --ground contrast ${vsGround.toFixed(2)}:1 < 3:1`,
+				);
+				assert.ok(
+					vsSurface >= 3.0,
+					`${themeName}: ${name} shade-${s + 1} (L=${shadeLs[s]}%) vs --surface contrast ${vsSurface.toFixed(2)}:1 < 3:1`,
+				);
+			}
+		}
+	}
+
+	// Req 8: dark-theme --hh-corrected must differ from every chart slot (1..8, other) by >= 15 L or >= 60 deg hue
+	// AND meet >= 4.5:1 text contrast against dark bg, surface, surface-2.
+	const corrMatch = darkChartBlock.match(
+		/--hh-corrected\s*:\s*color-mix\(\s*in\s+oklab\s*,\s*var\((--[a-z0-9-]+)\)\s+([\d.]+)%\s*,\s*var\((--[a-z0-9-]+)\)\s*\)/i,
+	);
+	assert.ok(corrMatch, "dark --hh-corrected must be defined via color-mix(in oklab, var(...), var(...))");
+	const c1 = darkTok.get(corrMatch[1]);
+	const w1 = Number.parseFloat(corrMatch[2]) / 100;
+	const c2 = darkTok.get(corrMatch[3]);
+	assert.ok(c1 && c2, `dark --hh-corrected references unknown tokens ${corrMatch[1]} / ${corrMatch[3]}`);
+	const [L1, a1, b1] = oklchToOklab(c1.L, c1.C, c1.h);
+	const [L2, a2, b2] = oklchToOklab(c2.L, c2.C, c2.h);
+	const darkCorr = oklabToOklch(w1 * L1 + (1 - w1) * L2, w1 * a1 + (1 - w1) * a2, w1 * b1 + (1 - w1) * b2);
+
+	for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other"]) {
+		const sc = darkTok.get(`--arbo-chart-${slot}`);
+		const dL = Math.abs(darkCorr.L - sc.L);
+		const dh = hueDiff(darkCorr.h, sc.h);
+		assert.ok(
+			dL >= 15 || dh >= 60,
+			`dark --hh-corrected (L=${darkCorr.L.toFixed(1)}, h=${darkCorr.h.toFixed(1)}) too close to slot-${slot} (L=${sc.L}, h=${sc.h}): dL=${dL.toFixed(1)}, dh=${dh.toFixed(1)}`,
+		);
+	}
+
+	const corrRgb = gamutMapOklchToLinearRgb(darkCorr.L / 100, darkCorr.C, darkCorr.h);
+	for (const bgName of ["--arbo-bg", "--arbo-surface", "--arbo-surface-2"]) {
+		const bg = darkTok.get(bgName);
+		const ratio = contrastRatio(corrRgb, gamutMapOklchToLinearRgb(bg.L / 100, bg.C, bg.h));
+		assert.ok(ratio >= 4.5, `dark --hh-corrected vs ${bgName} text contrast ${ratio.toFixed(2)}:1 < 4.5:1`);
+	}
+});
+
+test("Req 10 (unit): segment cutoff requires first 7 AND >= 2 %, rest is 'Übrige (n)' with n >= 2, list keeps all rows", () => {
+	const makeTree = (amounts) => {
+		const total = amounts.reduce((s, a) => s + a, 0);
+		const col = { fiscal_year: 2026, role: "plan", income: 0, expenses: total, result: -total };
+		return indexLensTree({
+			release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			plan_year: 2026,
+			lens: "task",
+			nodes: [
+				{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [col] },
+				{
+					id: "area-2",
+					parent: "root",
+					kind: "area",
+					label: "Schule und Kultur",
+					code: "2",
+					unit: null,
+					figures: [col],
+				},
+				...amounts.map((exp, idx) => ({
+					id: `group-2-${idx + 1}`,
+					parent: "area-2",
+					kind: "group",
+					label: `Gruppe ${idx + 1}`,
+					code: `2.${idx + 1}`,
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: exp, result: -exp }],
+				})),
+			],
+		});
+	};
+	const col = { fiscalYear: 2026, role: "plan" };
+
+	// Case 1: 5 entries with one < 2% -> never a rest of 1, so all 5 stay individual.
+	{
+		const idx = makeTree([400, 300, 200, 90, 10]);
+		const kids = idx.childrenByParent.get("area-2");
+		assert.equal(countIndividualSegments(kids, col, 1000), 5);
+		const g = groupLevelChildren(kids, idx, "de", 2026, "task", "Übrige", col);
+		assert.equal(g.rows.length, 5);
+		assert.equal(g.segments.length, 5);
+		assert.equal(g.otherCount, 0);
+		assert.equal(
+			g.segments.some((s) => s.isOther),
+			false,
+		);
+	}
+
+	// Case 2: 6 entries where 2 are < 2% -> 4 individual + "Übrige (2)", list keeps all 6.
+	{
+		const idx = makeTree([400, 300, 200, 80, 10, 10]);
+		const kids = idx.childrenByParent.get("area-2");
+		const g = groupLevelChildren(kids, idx, "de", 2026, "task", "Übrige", col);
+		assert.equal(g.rows.length, 6);
+		assert.equal(g.segments.length, 5);
+		assert.equal(g.otherCount, 2);
+		assert.equal(g.segments[4].isOther, true);
+		assert.equal(g.segments[4].expenses, 20);
+		for (let i = 0; i < 4; i++) {
+			assert.equal(g.rows[i].colorSlot, g.segments[i].colorSlot);
+			assert.equal(g.rows[i].colorShade, g.segments[i].colorShade);
+		}
+		assert.equal(g.rows[4].colorSlot, "other");
+		assert.equal(g.rows[5].colorSlot, "other");
+	}
+
+	// Case 3: 8 entries all >= 2% (12.5% each) -> max 7 AND rest >= 2 -> 6 individual + "Übrige (2)".
+	{
+		const idx = makeTree([125, 125, 125, 125, 125, 125, 125, 125]);
+		const kids = idx.childrenByParent.get("area-2");
+		const g = groupLevelChildren(kids, idx, "de", 2026, "task", "Übrige", col);
+		assert.equal(g.rows.length, 8);
+		assert.equal(g.segments.length, 7);
+		assert.equal(g.otherCount, 2);
+		assert.equal(g.segments[6].isOther, true);
+	}
+
+	// Case 4: 9 entries where 5 are < 2% -> 4 individual + "Übrige (5)", list keeps all 9.
+	{
+		const idx = makeTree([350, 300, 200, 100, 15, 12, 10, 8, 5]);
+		const kids = idx.childrenByParent.get("area-2");
+		const g = groupLevelChildren(kids, idx, "de", 2026, "task", "Übrige", col);
+		assert.equal(g.rows.length, 9);
+		assert.equal(g.segments.length, 5);
+		assert.equal(g.otherCount, 5);
+		assert.equal(g.segments[4].isOther, true);
+		assert.equal(g.segments[4].expenses, 50);
+	}
+});
+
+test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consistent slots, shades, flow parity, trends, units, neutral department lens, unified textures", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-colours-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, tmpApi, { recursive: true });
+
+		// Swap rank of area-1 and area-2 in plan 2025 (so 2023/2024 plan/2025 have area-1 > area-2,
+		// while 2024 actual & 2026 have area-2 > area-1) to prove slot never follows rank.
+		const task2025Path = path.join(tmpApi, "v1/budget/999990000000/plans/2025/lenses/task.json");
+		const task2025 = JSON.parse(await readFile(task2025Path, "utf8"));
+		const a1 = task2025.nodes.find((n) => n.id === "area-1");
+		const a2 = task2025.nodes.find((n) => n.id === "area-2");
+		for (let i = 0; i < a1.figures.length; i++) {
+			const tmpExp = a1.figures[i].expenses;
+			a1.figures[i].expenses = a2.figures[i].expenses;
+			a2.figures[i].expenses = tmpExp;
+		}
+		await writeFile(task2025Path, JSON.stringify(task2025, null, 2), "utf8");
+
+		runAstroBuild(tmpApi, tmpOut);
+
+		// Req 3: Across ALL year roots, /plan/ roots, start page, and both languages, every area label has exactly 1 slot class.
+		const rootRoutes = [
+			"/",
+			"/en/",
+			"/2026/",
+			"/en/2026/",
+			"/2025/",
+			"/en/2025/",
+			"/2024/",
+			"/en/2024/",
+			"/2024/plan/",
+			"/en/2024/plan/",
+			"/2023/",
+			"/en/2023/",
+		];
+		const slotsByAreaLabel = new Map();
+		const normalizeAreaLabel = (lbl) => (lbl === "Not assigned" ? "Ohne Zuordnung" : lbl);
+
+		for (const route of rootRoutes) {
+			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
+			const { ringBySeg, rows } = extractRingAndBarClasses(html);
+			assert.ok(ringBySeg.size >= 2, `${route}: expected ring segments`);
+			assert.ok(rows.length >= 2, `${route}: expected ranked rows`);
+
+			// Req 10: every reported row's bar carries the same slot class as its ring segment.
+			for (const row of rows) {
+				const ring = ringBySeg.get(row.segKey);
+				assert.ok(ring, `${route}: missing ring segment for segKey=${row.segKey}`);
+				assert.equal(row.row.slot, ring.slot, `${route}: bar-row slot mismatch for ${row.label}`);
+				assert.equal(row.mark?.slot, ring.slot, `${route}: bar-mark slot mismatch for ${row.label}`);
+				assert.equal(row.fill?.slot, ring.slot, `${route}: bar-fill slot mismatch for ${row.label}`);
+				assert.equal(ring.shade, null, `${route}: top-level area ${row.label} must not carry a shade class`);
+
+				const key = normalizeAreaLabel(row.label);
+				const set = slotsByAreaLabel.get(key) ?? new Set();
+				set.add(ring.slot);
+				slotsByAreaLabel.set(key, set);
+			}
+		}
+
+		assert.deepEqual([...slotsByAreaLabel.get("Innere Verwaltung")], ["1"]);
+		assert.deepEqual([...slotsByAreaLabel.get("Schule und Kultur")], ["2"]);
+		assert.deepEqual([...slotsByAreaLabel.get("Ohne Zuordnung")], ["other"]);
+		for (const [label, set] of slotsByAreaLabel) {
+			assert.equal(set.size, 1, `Area "${label}" must keep one slot across all pages, got ${[...set]}`);
+		}
+
+		// Verify "Ohne Zuordnung" at /2026/ root is NOT mislabelled as grouped under "Übrige".
+		const root2026Html = await readFile(routeToDistFile(tmpOut, "/2026/"), "utf8");
+		assert.doesNotMatch(root2026Html, /in der Grafik unter „Übrige“/, "/2026/ root has no Übrige segment");
+
+		// Req 4 & Req 10 on child level /2026/aufgabe/group-2-1/ (under area-2, 9 children -> 7 + Übrige(2)).
+		const group21Html = await readFile(routeToDistFile(tmpOut, "/2026/aufgabe/group-2-1/"), "utf8");
+		const { ringBySeg: g21Ring, rows: g21Rows } = extractRingAndBarClasses(group21Html);
+		assert.equal(g21Ring.size, 8, "group-2-1 has 7 individual segments + Übrige(2)");
+		assert.equal(g21Rows.length, 9, "group-2-1 list keeps all 9 rows");
+		for (let i = 0; i < 7; i++) {
+			const seg = g21Ring.get(String(i));
+			assert.equal(seg.slot, "2", `group-2-1 segment ${i} must use area-2 slot-2`);
+			assert.equal(seg.shade, String((i % 5) + 1), `group-2-1 segment ${i} shade`);
+		}
+		assert.equal(g21Ring.get("other").slot, "other");
+		assert.equal(g21Ring.get("other").shade, null);
+		for (const row of g21Rows) {
+			const seg = g21Ring.get(row.segKey);
+			assert.equal(row.row.slot, seg.slot, `group-2-1 bar slot must match ring for ${row.label}`);
+			assert.equal(row.fill?.slot, seg.slot, `group-2-1 bar-fill slot must match ring for ${row.label}`);
+			assert.equal(row.row.shade, seg.shade, `group-2-1 bar shade must match ring for ${row.label}`);
+		}
+		// Outer ring highlight uses area-2's base colour (slot-2, no shade).
+		const hlClass = group21Html.match(/<path\b[^>]*\bclass="([^"]*ring-hl[^"]*)"/i)?.[1] ?? "";
+		assert.deepEqual(extractSlotAndShade(hlClass), { slot: "2", shade: null });
+
+		// Req 5: Flow picture task bands carry the EXACT same slot class as the ring segment on the page.
+		for (const route of ["/2026/", "/2024/", "/en/2026/", "/en/2024/"]) {
+			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
+			const { ringBySeg, rows } = extractRingAndBarClasses(html);
+			const slotById = new Map();
+			for (const row of rows) {
+				const seg = ringBySeg.get(row.segKey);
+				const hrefMatch = html.match(
+					new RegExp(`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(area-\\d+|unassigned)/"`),
+				);
+				if (hrefMatch) slotById.set(hrefMatch[1], seg.slot);
+			}
+			assert.ok(slotById.size >= 2, `${route}: expected area ring ids`);
+			for (const [nodeId, ringSlot] of slotById) {
+				const bandMatches = [
+					...html.matchAll(
+						new RegExp(`<(?:a|g)\\b[^>]*class="([^"]*flow-band[^"]*)"[^>]*data-flow-id="${nodeId}"`, "gi"),
+					),
+				];
+				assert.equal(bandMatches.length, 2, `${route}: expected desktop + mobile flow bands for ${nodeId}`);
+				for (const bm of bandMatches) {
+					assert.equal(
+						extractSlotAndShade(bm[1]).slot,
+						ringSlot,
+						`${route}: flow band ${nodeId} slot must equal ring segment slot-${ringSlot}`,
+					);
+				}
+			}
+			const expectedIncomeLegend = route.startsWith("/en/") ? en.flow.legendIncome : de.flow.legendIncome;
+			const expectedTasksLegend = route.startsWith("/en/") ? en.flow.legendExpensesTasks : de.flow.legendExpensesTasks;
+			assert.ok(html.includes(expectedIncomeLegend), `${route}: missing flow income legend`);
+			assert.ok(html.includes(expectedTasksLegend), `${route}: missing flow task-colour legend`);
+		}
+
+		// Req 6: Year chart and sparklines.
+		const homeHtml = await readFile(routeToDistFile(tmpOut, "/"), "utf8");
+		assert.match(homeHtml, /<figure\b[^>]*class="years-chart slot-neutral\b/);
+
+		const trendRootHtml = await readFile(routeToDistFile(tmpOut, "/verlauf/aufgabe/"), "utf8");
+		assert.match(trendRootHtml, /<figure\b[^>]*class="years-chart slot-neutral\b/);
+		assert.match(trendRootHtml, /<li\b[^>]*class="[^"]*\bslot-1\b[^"]*"[^>]*data-trend-part="area-1"/);
+		assert.match(trendRootHtml, /<li\b[^>]*class="[^"]*\bslot-2\b[^"]*"[^>]*data-trend-part="area-2"/);
+		assert.match(trendRootHtml, /<svg\b[^>]*class="trend-spark slot-1\b[^>]*data-trend-spark="area-1"/);
+		assert.match(trendRootHtml, /<svg\b[^>]*class="trend-spark slot-2\b[^>]*data-trend-spark="area-2"/);
+
+		const trendArea1Html = await readFile(routeToDistFile(tmpOut, "/verlauf/aufgabe/area-1/"), "utf8");
+		assert.match(trendArea1Html, /<figure\b[^>]*class="years-chart slot-1\b/);
+		assert.match(trendArea1Html, /<li\b[^>]*class="[^"]*\bslot-1\b[^"]*"[^>]*data-trend-part="group-1-1"/);
+
+		const trendGroup21Html = await readFile(routeToDistFile(tmpOut, "/verlauf/aufgabe/group-2-1/"), "utf8");
+		assert.match(trendGroup21Html, /<figure\b[^>]*class="years-chart slot-2\b/);
+
+		// Req 6 & Req 7: Unit chart uses area slot for expenses, --hh-income for income, unified textures, NO hatch pattern.
+		for (const [slug, expectedSlot] of [
+			["produktbudget-11101", "1"],
+			["produktbudget-21101", "2"],
+			["produktbudget-90001", "other"],
+		]) {
+			const unitHtml = await readFile(routeToDistFile(tmpOut, `/2026/einheit/${slug}/`), "utf8");
+			assert.match(unitHtml, new RegExp(`<figure\\b[^>]*class="unit-chart slot-${expectedSlot}\\b`));
+			assert.doesNotMatch(unitHtml, /hatch/i, `${slug}: UnitColumnsChart must contain no hatch pattern id`);
+			assert.ok(unitHtml.includes(de.chartTextures.actual), `${slug}: missing unified actual texture legend`);
+			assert.ok(unitHtml.includes(de.chartTextures.plan), `${slug}: missing unified plan texture legend`);
+			assert.ok(unitHtml.includes(de.chartTextures.planning), `${slug}: missing unified planning texture legend`);
+			assert.match(unitHtml, /class="bar-exp is-actual\b/);
+			assert.match(unitHtml, /class="bar-exp is-plan\b/);
+			assert.match(unitHtml, /class="bar-exp is-planning\b/);
+		}
+
+		// Req 7: single catalogue entry for chart textures in both languages.
+		assert.equal(de.chartTextures.actual, "tatsächlich (gefüllt)");
+		assert.equal(de.chartTextures.plan, "geplant (Umriss)");
+		assert.equal(de.chartTextures.planning, "Finanzplanung (gestrichelt)");
+		assert.equal(en.chartTextures.actual, "actual (filled)");
+		assert.equal(en.chartTextures.plan, "planned (outline)");
+		assert.equal(en.chartTextures.planning, "financial planning (dashed)");
+
+		// Req 8: "Nach Amt" lens uses neutral ramp (slot-neutral + shade-1..5 / slot-other), NEVER slots 1..8.
+		for (const route of ["/2026/amt/", "/en/2026/department/", "/2026/amt/unit-produktbudget-11201/"]) {
+			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
+			assert.doesNotMatch(html, /\bslot-[1-8]\b/, `${route}: department lens must never use slots 1..8`);
+			assert.match(html, /\bslot-neutral\b/, `${route}: department lens must use slot-neutral`);
+			assert.match(html, /\bshade-1\b/, `${route}: department lens must use neutral shade steps`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Req 5 (annual accounts flow): expense-kind bands use slot-neutral (--hh-whole), never task slots", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpOut = await mkdtemp(path.join(astroCache, "test-colours-acc-"));
+	try {
+		runAstroBuild(accountsApiRoot, tmpOut);
+		const html = await readFile(routeToDistFile(tmpOut, "/2024/"), "utf8");
+		const flowBlock = html.match(/<div\b[^>]*data-flow-wrap[\s\S]*?<\/figure>/i)?.[0] ?? "";
+		assert.ok(flowBlock.length > 0, "Expected flow figure on /2024/ accounts root");
+		assert.doesNotMatch(flowBlock, /\bslot-[1-7]\b/, "accounts flow expense-kind bands must not use task slots 1..7");
+		assert.match(flowBlock, /class="flow-band flow-band-expense slot-neutral\b/);
+		assert.ok(flowBlock.includes(de.flow.legendIncome));
+		assert.ok(flowBlock.includes(de.flow.legendExpenses));
+		assert.equal(flowBlock.includes(de.flow.legendExpensesTasks), false);
+	} finally {
+		await rm(tmpOut, { recursive: true, force: true });
+	}
+});
+
+test("Req 9: docs/ideas/haushalt-portal.md documents colour rules 1–7 and the 2 % segment rule", async () => {
+	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+	assert.match(doc, /One thing, one colour/i);
+	assert.match(doc, /src\/lib\/colours\.ts/);
+	assert.match(doc, /src\/styles\/chart-colours\.css/);
+	assert.match(doc, /--hh-income/);
+	assert.match(doc, /--hh-whole/);
+	assert.match(doc, /--hh-corrected/);
+	assert.match(doc, /tatsächlich \(gefüllt\)/);
+	assert.match(doc, /geplant \(Umriss\)/);
+	assert.match(doc, /Finanzplanung \(gestrichelt\)/);
+	assert.match(doc, /at least 2 %/);
+});
+
+test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, and flow bands, shades are distinct, and dark --hh-corrected differs from slots", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		if (process.env.REQUIRE_CHROMIUM === "1") {
+			assert.fail("REQUIRE_CHROMIUM=1 is set but no headless Chromium binary was found");
+		}
+		t.skip("No headless Chromium binary found; skipping live computed-colour verification");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpOut = await mkdtemp(path.join(astroCache, "test-colours-chrome-"));
+
+	const PROBE_SCRIPT = `<script>addEventListener("load",()=>{
+		const params=new URLSearchParams(location.search);
+		if(params.get("dark")==="1") document.documentElement.dataset.theme="dark";
+		const out={};
+		const seg0=document.querySelector('[data-ring-segment="0"] .ring-seg');
+		const seg1=document.querySelector('[data-ring-segment="1"] .ring-seg');
+		const fill0=document.querySelector('li[data-seg="0"] .bar-fill');
+		const mark0=document.querySelector('li[data-seg="0"] .bar-mark');
+		const hl=document.querySelector('.ring-hl');
+		const flowA2=document.querySelector('[data-flow-svg="desktop"] [data-flow-id="area-2"] .flow-bar');
+		const flowMid=document.querySelector('[data-flow-svg="desktop"] .flow-middle-bar');
+		const flowInc=document.querySelector('[data-flow-svg="desktop"] .bar-income');
+		if(seg0) out.seg0=getComputedStyle(seg0).fill;
+		if(seg1) out.seg1=getComputedStyle(seg1).fill;
+		if(fill0) out.fill0=getComputedStyle(fill0).fill;
+		if(mark0) out.mark0=getComputedStyle(mark0).backgroundColor;
+		if(hl) out.hl=getComputedStyle(hl).fill;
+		if(flowA2) out.flowA2=getComputedStyle(flowA2).fill;
+		if(flowMid) out.flowMid=getComputedStyle(flowMid).fill;
+		if(flowInc) out.flowInc=getComputedStyle(flowInc).fill;
+		out.corr=getComputedStyle(document.documentElement).getPropertyValue('--hh-corrected').trim();
+		document.title="PROBE "+JSON.stringify(out);
+	});</script>`;
+
+	const MIME = {
+		".html": "text/html; charset=utf-8",
+		".css": "text/css; charset=utf-8",
+		".js": "text/javascript; charset=utf-8",
+		".svg": "image/svg+xml",
+		".woff2": "font/woff2",
+	};
+
+	let server;
+	try {
+		runAstroBuild(fixtureApiRoot, tmpOut);
+		server = http.createServer(async (req, res) => {
+			try {
+				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+				let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+				if (rel === "" || rel.endsWith("/")) rel += "index.html";
+				const filePath = path.resolve(tmpOut, rel);
+				if (!filePath.startsWith(tmpOut)) {
+					res.writeHead(403).end();
+					return;
+				}
+				const ext = path.extname(filePath).toLowerCase();
+				let buf = await readFile(filePath);
+				if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
+					buf = Buffer.from(buf.toString("utf8").replace("</body>", `${PROBE_SCRIPT}</body>`), "utf8");
+				}
+				res.writeHead(200, { "Content-Type": MIME[ext] ?? "application/octet-stream" });
+				res.end(buf);
+			} catch {
+				res.writeHead(404).end();
+			}
+		});
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address();
+
+		const probe = async (route, dark = false) => {
+			const url = `http://127.0.0.1:${port}${route}?probe=1${dark ? "&dark=1" : ""}`;
+			const { stdout } = await execFileAsync(
+				chromeBin,
+				["--headless", "--disable-gpu", "--no-sandbox", "--window-size=1280,900", "--dump-dom", url],
+				{ maxBuffer: 16 * 1024 * 1024 },
+			);
+			const m = stdout.match(/<title>PROBE (\{[\s\S]*?\})<\/title>/);
+			assert.ok(m, `Missing PROBE title for ${route}`);
+			return JSON.parse(m[1].replaceAll("&quot;", '"'));
+		};
+
+		// On /2026/: seg0 is area-2 (largest); ring, bar-fill, bar-mark and flow area-2 band must compute identically;
+		// flow middle bar and income band must differ from area-2 and from each other.
+		const r2026 = await probe("/2026/");
+		assert.equal(r2026.fill0, r2026.seg0, "bar-fill must compute to same colour as ring segment");
+		assert.equal(r2026.mark0, r2026.seg0, "bar-mark must compute to same colour as ring segment");
+		assert.equal(r2026.flowA2, r2026.seg0, "flow task band area-2 must compute to same colour as ring segment");
+		assert.notEqual(r2026.flowMid, r2026.flowA2, "flow middle bar (--hh-whole) must differ from area-2");
+		assert.notEqual(r2026.flowInc, r2026.flowA2, "flow income (--hh-income) must differ from area-2");
+		assert.notEqual(r2026.flowInc, r2026.flowMid, "flow income must differ from flow middle bar");
+
+		// On /2026/aufgabe/group-2-1/ (light & dark): adjacent shades compute to distinct colours,
+		// and outer ring highlight computes to area-2's base colour.
+		for (const dark of [false, true]) {
+			const rRoot = await probe("/2026/", dark);
+			const rChild = await probe("/2026/aufgabe/group-2-1/", dark);
+			assert.notEqual(rChild.seg0, rChild.seg1, `dark=${dark}: adjacent shades must compute to different colours`);
+			assert.equal(rChild.fill0, rChild.seg0, `dark=${dark}: child bar-fill must match child ring shade`);
+			assert.equal(rChild.hl, rRoot.seg0, `dark=${dark}: outer ring highlight must match area-2 base colour`);
+		}
+	} finally {
+		if (server) await new Promise((resolve) => server.close(resolve));
+		await rm(tmpOut, { recursive: true, force: true });
+	}
+});

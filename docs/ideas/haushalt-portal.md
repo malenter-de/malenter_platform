@@ -49,8 +49,11 @@ first screen is simple, and nothing is hidden behind it.
    view: a thin outer ring still shows the whole budget and marks where
    one is. The list reads without JavaScript, on a phone and with a
    screen reader, and it is the table the accessibility rules ask for;
-   the ring is never the only way. With more than about seven parts the
-   smallest are drawn as one segment and stay single rows in the list.
+   the ring is never the only way. A level entry receives a ring segment
+   of its own only if it is among the first seven **and** at least 2 % of
+   the level; everything else is drawn as one "Übrige (n)" segment with
+   n ≥ 2 (never a rest of one), while every entry stays a single row in
+   the list.
    **The picture is the reader's choice** (Kyell, 2026-12-17): a switch
    offers the distribution of a year (the ring and list) and the view
    over the years (rule 6), each with an address of its own. Ranked bars
@@ -229,6 +232,41 @@ first screen is simple, and nothing is hidden behind it.
     band runs directly from a kind of income to a task — because general
     municipal income (taxes, general grants) is not tied to a single
     task (*Gesamtdeckungsprinzip*).
+16. **One thing, one colour** (2026-12-18): colour names what a thing is,
+    never its rank in a sorted list. `src/lib/colours.ts` is the only
+    place that maps a node to a slot and shade, and
+    `src/styles/chart-colours.css` is the only file outside
+    `styles/arbo/` referencing `--arbo-chart-*`:
+    1. *A task area's colour is fixed by its framework code.* The
+       top-level node with one-segment code `n` takes slot `n` across
+       every year, basis, lens page, chart and language. A top-level node
+       without a code ("Ohne Zuordnung") and the "Übrige" rest segment
+       take `other`.
+    2. *Everything below an area carries the area's hue* in five
+       lightness steps by rank (each at least 3:1 contrast against
+       `--ground` in both themes and adjacent shades at least 8 points of
+       OKLCH lightness apart); the highlighted outer context arc uses the
+       area's base colour.
+    3. *A chart about one area, group or unit is drawn in that area's
+       colour; a chart about the whole budget in a neutral* (`--hh-whole`,
+       backed by `--arbo-cat-slate`): overview year chart, root trend
+       chart, flow middle bar and by-kind expense bands.
+    4. *Income has one colour of its own* that no task area uses
+       (`--hh-income`, slot 8), in the flow picture, the unit chart and
+       future income views.
+    5. *The "Nach Amt" (by department) lens is not a task classification
+       and takes no area colour:* a five-step neutral ramp of
+       `--arbo-cat-slate`, repeated across segments, never slots 1–8.
+    6. *Actual, planned and planning are never hues, always the same
+       texture* across every chart and legend from one catalogue entry:
+       filled (`.is-actual`, "tatsächlich (gefüllt)"), outline
+       (`.is-plan`, "geplant (Umriss)"), dashed outline (`.is-planning`,
+       "Finanzplanung (gestrichelt)"). Hatching is reserved for the
+       shortfall and surplus bands of the flow picture.
+    7. *Held-back (`⚠`) and corrected (`*`) marks use named semantic
+       tokens* (`--hh-held-back` from warning, `--hh-corrected` from info
+       in light theme and distinct in dark theme from every chart slot by
+       at least 15 points of lightness or 60° of hue).
 
 ## Three ways through one budget
 

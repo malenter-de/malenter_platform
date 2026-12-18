@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./arbo/site.css";
+@import "./chart-colours.css";
 
 /* Arbo editorial base layer — strictly token-driven, zero raw colours. */
 

@@ -314,16 +314,18 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 		const allCss = `${fileCss}\n${inlineCss}`;
 		const cssRules = extractCssRules(allCss);
 
-		// Req 3 CSS: .year-bar-actual maps to fill and .year-bar-plan maps to outline (fill: none + stroke).
+		// Req 3 / hh-web-colours Req 7 CSS: .is-actual maps to fill and .is-plan maps to outline (fill: none + stroke).
 		const actualFillRule = cssRules.find(
-			(r) => /\.year-bar-actual(?![\w-])/.test(r.selector) && /fill\s*:\s*(?!none\b)[^;]+/i.test(r.body),
+			(r) => /\bsvg\s+\.is-actual(?![\w-])/.test(r.selector) && /fill\s*:\s*(?!none\b)[^;]+/i.test(r.body),
 		);
 		const planOutlineRule = cssRules.find(
 			(r) =>
-				/\.year-bar-plan(?![\w-])/.test(r.selector) && /fill\s*:\s*none\b/i.test(r.body) && /stroke\s*:/i.test(r.body),
+				/\bsvg\s+\.is-plan(?![\w-])/.test(r.selector) &&
+				/fill\s*:\s*none\b/i.test(r.body) &&
+				/stroke\s*:/i.test(r.body),
 		);
-		assert.ok(actualFillRule, "Req 3: CSS must map .year-bar-actual to fill");
-		assert.ok(planOutlineRule, "Req 3: CSS must map .year-bar-plan to outline (fill: none + stroke)");
+		assert.ok(actualFillRule, "Req 3: CSS must map svg .is-actual to fill");
+		assert.ok(planOutlineRule, "Req 3: CSS must map svg .is-plan to outline (fill: none + stroke)");
 
 		// Req 12 CSS: below 48rem .trail-desktop is hidden and .trail-mobile is shown; above 48rem .trail-mobile is hidden.
 		const trailMobileHiddenDefault = cssRules.find(
@@ -478,8 +480,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				figHtml.match(
 					/<g\b[^>]*data-year-slot="2024"[^>]*>([\s\S]*?)<\/g>\s*(?=<g\b[^>]*data-year-slot="2025")/i,
 				)?.[1] ?? "";
-			assert.match(slot2024, /year-bar-actual/, `${route}: Req 3 — 2024 must have actual mark`);
-			assert.match(slot2024, /year-bar-plan/, `${route}: Req 3 — 2024 must have plan mark`);
+			assert.match(slot2024, /year-bar is-actual/, `${route}: Req 3 — 2024 must have actual mark`);
+			assert.match(slot2024, /year-bar is-plan/, `${route}: Req 3 — 2024 must have plan mark`);
 			assert.match(
 				slot2024,
 				/data-held-back-mark[\s\S]*<title>[^<]+<\/title>[\s\S]*⚠/,

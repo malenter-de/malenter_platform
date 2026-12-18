@@ -1,0 +1,165 @@
+/* One thing, one colour: the single file under src/ (outside styles/arbo/)
+   that references --arbo-chart-* tokens. Defines chart slots, shade steps,
+   semantic portal chart tokens and shared actual/plan/planning textures. */
+
+:root {
+	--hh-income: var(--arbo-chart-8);
+	--hh-whole: var(--arbo-cat-slate);
+	--hh-other: var(--arbo-chart-other);
+	--hh-held-back: var(--arbo-warning-text);
+	--hh-corrected: var(--arbo-info-text);
+	--hh-slot: var(--hh-whole);
+	--hh-color: var(--hh-slot);
+	/* Five OKLCH lightness steps (>= 8 points apart, >= 3:1 vs --ground and --surface). */
+	--hh-shade-1-l: 26%;
+	--hh-shade-2-l: 35%;
+	--hh-shade-3-l: 44%;
+	--hh-shade-4-l: 53%;
+	--hh-shade-5-l: 62%;
+}
+
+[data-theme$="dark"] {
+	/* Distinct in dark theme from every chart slot 1..8 and other by >= 15 L or >= 60 deg hue,
+	   while keeping >= 4.5:1 text contrast against bg, surface and surface-2. */
+	--hh-corrected: color-mix(in oklab, var(--arbo-cat-scarlet-text) 65%, var(--arbo-text));
+	--hh-shade-1-l: 90%;
+	--hh-shade-2-l: 81%;
+	--hh-shade-3-l: 72%;
+	--hh-shade-4-l: 63%;
+	--hh-shade-5-l: 54%;
+}
+
+.slot-1 {
+	--hh-slot: var(--arbo-chart-1);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-2 {
+	--hh-slot: var(--arbo-chart-2);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-3 {
+	--hh-slot: var(--arbo-chart-3);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-4 {
+	--hh-slot: var(--arbo-chart-4);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-5 {
+	--hh-slot: var(--arbo-chart-5);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-6 {
+	--hh-slot: var(--arbo-chart-6);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-7 {
+	--hh-slot: var(--arbo-chart-7);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-8 {
+	--hh-slot: var(--arbo-chart-8);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-other {
+	--hh-slot: var(--arbo-chart-other);
+	--hh-color: var(--hh-slot);
+}
+
+.slot-neutral {
+	--hh-slot: var(--hh-whole);
+	--hh-color: var(--hh-slot);
+}
+
+/* Shade steps by rank inside an area or in the neutral department ramp. */
+.shade-1 {
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-1-l) c h);
+}
+
+.shade-2 {
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-2-l) c h);
+}
+
+.shade-3 {
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-3-l) c h);
+}
+
+.shade-4 {
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-4-l) c h);
+}
+
+.shade-5 {
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-5-l) c h);
+}
+
+/* Multi-colour legend swatch for task-coloured flow bands. */
+.leg-expense-tasks {
+	background: linear-gradient(
+		90deg,
+		var(--arbo-chart-1) 0 33.3%,
+		var(--arbo-chart-2) 33.3% 66.6%,
+		var(--arbo-chart-3) 66.6% 100%
+	);
+}
+
+/* Shared textures across every chart: actual = filled, plan = outline, planning = dashed outline. */
+svg .is-actual {
+	fill: var(--hh-color);
+	stroke: none;
+}
+
+svg .is-plan {
+	fill: none;
+	stroke: var(--hh-color);
+	stroke-width: 2;
+}
+
+svg .is-planning {
+	fill: none;
+	stroke: var(--hh-color);
+	stroke-width: 2;
+	stroke-dasharray: 4 2;
+}
+
+/* Sparkline dots keep a solid surface centre when planned so the line does not cut through them. */
+svg circle.is-actual {
+	fill: var(--hh-color);
+	stroke: var(--hh-color);
+	stroke-width: 1.75;
+}
+
+svg circle.is-plan {
+	fill: var(--surface);
+	stroke: var(--hh-color);
+	stroke-width: 1.75;
+}
+
+svg circle.is-planning {
+	fill: var(--surface);
+	stroke: var(--hh-color);
+	stroke-width: 1.75;
+	stroke-dasharray: 3 1.5;
+}
+
+/* HTML legend swatches using the same three texture classes. */
+.leg-swatch.is-actual {
+	background: var(--hh-color);
+}
+
+.leg-swatch.is-plan {
+	border: 2px solid var(--hh-color);
+	background: transparent;
+}
+
+.leg-swatch.is-planning {
+	border: 2px dashed var(--hh-color);
+	background: transparent;
+}

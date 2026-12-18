@@ -57,7 +57,6 @@ import {
 	hasChildren,
 	hasPlanActualColumn,
 	type LensIndex,
-	MAX_INDIVIDUAL_SEGMENTS,
 	type OverviewYearCsvRow,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
@@ -357,7 +356,7 @@ export function prepareLevelExplorer(
 	// printed percentages always add up to 100% and match the ring arcs.
 	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
 	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
-	const otherCount = Math.max(0, reportedRowCount - MAX_INDIVIDUAL_SEGMENTS);
+	const otherCount = grouped.otherCount;
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
 		// A unit without a figure in this column has no expenses to show: saying "0 €",
@@ -373,7 +372,7 @@ export function prepareLevelExplorer(
 			if (cmpRow) {
 				subParts.push(...formatRowCompareSubParts(cmpRow, fiscalYear, isActual, locale));
 			}
-			if (item.colorSlot === "other") {
+			if (item.segmentKey === "other") {
 				subParts.push(t.explorer.otherRowTag);
 			}
 		}
@@ -387,6 +386,7 @@ export function prepareLevelExplorer(
 			shareLabel: reported ? formatShare(item.share, locale) : "–",
 			share: item.share,
 			colorSlot: item.colorSlot,
+			colorShade: item.colorShade,
 			segmentKey: item.segmentKey,
 			href: item.href,
 			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
@@ -412,6 +412,7 @@ export function prepareLevelExplorer(
 			share: seg.share,
 			value: seg.expenses,
 			colorSlot: seg.colorSlot,
+			colorShade: seg.colorShade,
 			href: seg.href,
 		};
 	});
