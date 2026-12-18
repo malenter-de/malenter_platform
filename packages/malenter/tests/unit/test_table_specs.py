@@ -1033,3 +1033,48 @@ def test_migration_0007_downgrade_switches_owner_and_deletes_carryover_before_na
         None,
     )
     assert del_int is not None and add_int is not None and del_int < add_int
+
+
+@pytest.mark.unit
+def test_database_system_test_probes_cover_every_declared_code_column(
+    spec_tables_dir: Path,
+) -> None:
+    """Every ``codes`` column in ``spec/tables/`` has a CHECK probe in ``test_database.py``."""
+    import ast
+
+    declared = {
+        (spec["table"], col["name"])
+        for _, spec in _load_specs(spec_tables_dir)
+        for col in spec["columns"]
+        if "codes" in col
+    }
+    sys_test = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
+    tree = ast.parse(sys_test.read_text(encoding="utf-8"))
+    probe_keys: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.FunctionDef)
+            and node.name == "test_codes_columns_accept_declared_values_and_refuse_invalid"
+        ):
+            for child in ast.walk(node):
+                if (
+                    isinstance(child, ast.AnnAssign)
+                    and isinstance(child.target, ast.Name)
+                    and child.target.id == "probes"
+                    and isinstance(child.value, ast.Dict)
+                ):
+                    for key_node in child.value.keys:
+                        if (
+                            isinstance(key_node, ast.Tuple)
+                            and len(key_node.elts) == 2
+                            and all(
+                                isinstance(e, ast.Constant) and isinstance(e.value, str)
+                                for e in key_node.elts
+                            )
+                        ):
+                            t_node, c_node = key_node.elts
+                            assert isinstance(t_node, ast.Constant)
+                            assert isinstance(c_node, ast.Constant)
+                            probe_keys.add((str(t_node.value), str(c_node.value)))
+
+    assert probe_keys == declared, f"Probe coverage mismatch: {probe_keys ^ declared}"
