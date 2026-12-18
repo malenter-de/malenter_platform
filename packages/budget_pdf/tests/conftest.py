@@ -1579,6 +1579,365 @@ def outlined_pdf() -> Callable[..., Path]:
     return write_outlined_pdf
 
 
+def german_signed_cents(cents: int) -> str:
+    """Format a cent amount with a leading minus sign: 1.234.567,89 or -800,50."""
+    negative = cents < 0
+    euros, rem = divmod(abs(cents), 100)
+    text = f"{euros:,}".replace(",", ".") + f",{rem:02d}"
+    return f"-{text}" if negative else text
+
+
+class CentPlanSheet:
+    """Builds synthetic pages of a cent-denominated bare-title plan (2020 layout)."""
+
+    def __init__(
+        self,
+        statement: str = "result",
+        year: int = 2020,
+        *,
+        overall: bool = False,
+        section: str | None = None,
+        units: tuple[str, ...] = (
+            "1 Sachbereich Hauptamt",
+            "1.1. Innere Verwaltung",
+            "1.1.1. Verwaltungssteuerung und -Service",
+        ),
+    ) -> None:
+        self.statement = statement
+        self.year = year
+        self.overall = overall
+        self.section = section
+        self.units = units
+        self.col_numbers = (5, 6, 7, 8, 9) if statement == "result" else (5, 6, 7, 8, 9, 10)
+        self.spacing = 54.0 if statement == "result" else 48.0
+        self.first = 290.0 if statement == "result" else 276.0
+        self.body: list[tuple[float, list[Word]]] = []
+        self.y = 680.0
+
+    def centre(self, column: int) -> float:
+        """Return horizontal centre for column 1, 2, 3 or 5..10."""
+        if column == 1:
+            return 74.0
+        if column == 2:
+            return 90.0
+        if column == 3:
+            return 175.0
+        return self.first + self.spacing * (column - 5)
+
+    @staticmethod
+    def word(x0: float, text: str, y: float) -> Word:
+        """Return a word starting at x0 on line y."""
+        return Word(text, x0, x0 + WIDTH * len(text), y, y + 7.5)
+
+    def words(self, x0: float, text: str, y: float) -> list[Word]:
+        """Return positioned words from x0."""
+        result: list[Word] = []
+        for part in text.split():
+            result.append(self.word(x0, part, y))
+            x0 += WIDTH * (len(part) + 1)
+        return result
+
+    def amounts(self, values: list[int | None], y: float) -> list[Word]:
+        """Return right-aligned cent amounts in columns 5..9 or 5..10."""
+        result: list[Word] = []
+        for idx, val in enumerate(values):
+            if val is None:
+                continue
+            text = german_signed_cents(val)
+            right = self.centre(self.col_numbers[idx]) + self.spacing * 0.44
+            result.append(Word(text, right - WIDTH * len(text), right, y, y + 7.5))
+        return result
+
+    def line(self, words: list[Word], gap: float = 15.0) -> CentPlanSheet:
+        """Append a body line."""
+        self.y -= gap
+        for w in words:
+            w.y0, w.y1 = self.y, self.y + 7.5
+        self.body.append((self.y, words))
+        return self
+
+    def row(
+        self,
+        number: int,
+        label: str,
+        values: list[int | None],
+        *,
+        operator: str = "+",
+        groups: tuple[str, ...] = (),
+        above_label: str | None = None,
+    ) -> CentPlanSheet:
+        """Add a row, optionally with wrapped account groups or label line above it."""
+        for g in groups[:-1]:
+            self.line([self.word(66.0, g, 0)], gap=8.0)
+        if above_label:
+            self.line(self.words(110.0, above_label, 0), gap=8.0)
+        words: list[Word] = []
+        if groups:
+            words.append(self.word(66.0, groups[-1], 0))
+        num_text = str(number)
+        words.append(self.word(94.0 - WIDTH * len(num_text), num_text, 0))
+        if operator:
+            words.append(self.word(102.0, operator, 0))
+        words += self.words(110.0, label, 0) + self.amounts(values, 0)
+        gap = 8.0 if above_label or len(groups) > 1 else 15.0
+        return self.line(words, gap=gap)
+
+    def item(
+        self,
+        number: str,
+        label: str,
+        values: list[int | None],
+        *,
+        wrap_line: str | None = None,
+    ) -> CentPlanSheet:
+        """Add an account item, optionally splitting its label so amounts sit on the second line."""
+        if wrap_line is None:
+            return self.line(self.words(110.0, f"{number} {label}", 0) + self.amounts(values, 0))
+        self.line(self.words(110.0, f"{number} {label}", 0), gap=12.0)
+        return self.line(self.words(110.0, wrap_line, 0) + self.amounts(values, 0), gap=8.0)
+
+    def header(self) -> list[Line]:
+        """Build title, unit lines, column headings and column-number line."""
+        if self.overall:
+            title_word = "Ergebnisplan" if self.statement == "result" else "Finanzplan"
+        else:
+            title_word = "Teilergebnisplan" if self.statement == "result" else "Teilfinanzplan"
+        out = [Line(self.words(260.0, title_word, 789.0))]
+        y = 774.0
+        if self.section:
+            out.append(Line(self.words(250.0, self.section, y)))
+            y -= 10.0
+        if self.overall:
+            out.append(Line(self.words(250.0, "Gemeinde Musterstadt", y)))
+            y -= 10.0
+        else:
+            for u in self.units:
+                out.append(Line(self.words(250.0, u, y)))
+                y -= 10.0
+        # Headings over columns 5..9 or 5..10
+        row1: list[Word] = []
+        row2: list[Word] = []
+        row3: list[Word] = []
+        row4: list[Word] = []
+        if self.statement == "result":
+            specs = [
+                (5, "Ansatz des", "Vorjahres", str(self.year - 1)),
+                (6, "Ansatz des", "Haushaltsjahres", str(self.year)),
+                (7, "Planung", "", str(self.year + 1)),
+                (8, "Planung", "", str(self.year + 2)),
+                (9, "Planung", "", str(self.year + 3)),
+            ]
+        else:
+            specs = [
+                (5, "Ansatz des", "Vorjahres", str(self.year - 1)),
+                (6, "Ansatz des", "Haushaltsjahres", str(self.year)),
+                (7, "Verpflichtungs-", "ermächtigung", ""),
+                (8, "Planung", "", str(self.year + 1)),
+                (9, "Planung", "", str(self.year + 2)),
+                (10, "Planung", "", str(self.year + 3)),
+            ]
+        for col_no, h1, h2, yr in specs:
+            c = self.centre(col_no)
+            row1 += self.words(c - WIDTH * len(h1) / 2, h1, 735.0)
+            if h2:
+                row2 += self.words(c - WIDTH * len(h2) / 2, h2, 726.0)
+            if yr:
+                row3.append(self.word(c - WIDTH * len(yr) / 2, yr, 714.0))
+                row4 += self.words(c - WIDTH * 3.0, "in EUR", 704.0)
+        out.append(Line(row1))
+        if row2:
+            out.append(Line(row2))
+        out.append(Line(row3))
+        out.append(Line(row4))
+        nums = [
+            self.word(self.centre(n) - WIDTH * len(str(n)) / 2, str(n), 695.0)
+            for n in (1, 2, 3, *self.col_numbers)
+        ]
+        out.append(Line(nums))
+        return out
+
+    def page(self, number: int = 1) -> Page:
+        """Emit one Page and reset body."""
+        body = [Line(words) for _, words in self.body]
+        self.body, self.y = [], 680.0
+        return Page(number=number, lines=self.header() + body)
+
+
+class PivotPlanSheet:
+    """Builds synthetic pages of a swapped-column, unnumbered-total plan (2022 layout)."""
+
+    def __init__(
+        self,
+        statement: str = "result",
+        year: int = 2022,
+        *,
+        section: str | None = None,
+        units: tuple[str, ...] = (
+            "1 Sachbereich Hauptamt",
+            "1.1 Innere Verwaltung",
+            "1.1.1 Verwaltungssteuerung und -service",
+        ),
+    ) -> None:
+        self.statement = statement
+        self.year = year
+        self.section = section
+        self.units = units
+        self.spacing = 42.0
+        self.first = 297.0 if statement == "result" else 269.0
+        self.body: list[tuple[float, list[Word]]] = []
+        self.y = 635.0
+
+    def slot_centre(self, slot: int) -> float:
+        """Horizontal centre of amount slot (0..5 for result; 0..6 for financial with VE at 3)."""
+        return self.first + self.spacing * slot
+
+    @staticmethod
+    def word(x0: float, text: str, y: float) -> Word:
+        """Return a word starting at x0."""
+        return Word(text, x0, x0 + WIDTH * len(text), y, y + 7.5)
+
+    def words(self, x0: float, text: str, y: float) -> list[Word]:
+        """Return positioned words from x0."""
+        result: list[Word] = []
+        for part in text.split():
+            result.append(self.word(x0, part, y))
+            x0 += WIDTH * (len(part) + 1)
+        return result
+
+    def amounts(self, values: list[int | None], y: float) -> list[Word]:
+        """Return right-aligned whole-euro amounts."""
+        result: list[Word] = []
+        for slot, val in enumerate(values):
+            if val is None:
+                continue
+            text = german(val)
+            right = self.slot_centre(slot) + 19.0
+            result.append(Word(text, right - WIDTH * len(text), right, y, y + 7.5))
+        return result
+
+    def line(self, words: list[Word], gap: float = 13.0) -> PivotPlanSheet:
+        """Append a body line."""
+        self.y -= gap
+        for w in words:
+            w.y0, w.y1 = self.y, self.y + 7.5
+        self.body.append((self.y, words))
+        return self
+
+    def row(
+        self,
+        number: int | None,
+        label: str,
+        values: list[int | None],
+        *,
+        group: str = "",
+        wrap_after: str | None = None,
+    ) -> PivotPlanSheet:
+        """Add a numbered row (col 1 = row, col 2 = group) or unnumbered `= ...` total row."""
+        words: list[Word] = []
+        if number is not None:
+            num_text = str(number)
+            row_x1 = 127.0 if self.statement == "result" else 97.0
+            words.append(self.word(row_x1 - WIDTH * len(num_text), num_text, 0))
+            if group:
+                grp_x = 137.0 if self.statement == "result" else 108.0
+                words.append(self.word(grp_x, group, 0))
+            lbl_x = 156.0 if self.statement == "result" else 128.0
+        else:
+            lbl_x = 110.0 if self.statement == "result" else 75.0
+        if wrap_after is None:
+            words += self.words(lbl_x, label, 0) + self.amounts(values, 0)
+            return self.line(words)
+        words += self.words(lbl_x, label, 0)
+        self.line(words)
+        return self.line(self.words(lbl_x, wrap_after, 0) + self.amounts(values, 0), gap=8.0)
+
+    def header(self) -> list[Line]:
+        """Build title, unit lines, column headings and column-number line."""
+        title_word = "Teilergebnisplan" if self.statement == "result" else "Teilfinanzplan"
+        out = [Line(self.words(300.0, title_word, 773.0))]
+        y = 748.0
+        for u in self.units:
+            parts = u.split(maxsplit=1)
+            row_words = [self.word(277.0, parts[0], y)]
+            if len(parts) > 1:
+                row_words += self.words(319.0, parts[1], y)
+            out.append(Line(row_words))
+            y -= 12.5
+        if self.section:
+            out.append(Line(self.words(71.0, self.section, y)))
+        if self.statement == "result":
+            heads = [
+                (0, "vorl.", "Ergebnis", str(self.year - 2)),
+                (1, "Planung", "", str(self.year - 1)),
+                (2, "Haushalts-jahr", "", str(self.year)),
+                (3, "Planung", "", str(self.year + 1)),
+                (4, "Planung", "", str(self.year + 2)),
+                (5, "Planung", "", str(self.year + 3)),
+            ]
+            col_nums = [
+                (117.5, "1"),
+                (141.9, "2"),
+                (215.6, "3"),
+                *[(self.slot_centre(i), str(4 + i)) for i in range(6)],
+            ]
+        else:
+            heads = [
+                (0, "vorl.", "Ergebnis", str(self.year - 2)),
+                (1, "Planung", "", str(self.year - 1)),
+                (2, "Haushalts-", "jahr", str(self.year)),
+                (3, "Verpflichtungs-", "ermächtigung", ""),
+                (4, "Planung", "", str(self.year + 1)),
+                (5, "Planung", "", str(self.year + 2)),
+                (6, "Planung", "", str(self.year + 3)),
+            ]
+            # Unnumbered VE column sits at slot 3 between printed numbers 6 and 7!
+            col_nums = [
+                (84.2, "1"),
+                (112.6, "2"),
+                (187.5, "3"),
+                (self.slot_centre(0), "4"),
+                (self.slot_centre(1), "5"),
+                (self.slot_centre(2), "6"),
+                (self.slot_centre(4), "7"),
+                (self.slot_centre(5), "8"),
+                (self.slot_centre(6), "9"),
+            ]
+        h_line1: list[Word] = []
+        h_line2: list[Word] = []
+        h_line3: list[Word] = []
+        for slot, a, b, yr in heads:
+            c = self.slot_centre(slot)
+            h_line1.append(self.word(c - WIDTH * len(a) / 2, a, 684.0))
+            if b:
+                h_line2.append(self.word(c - WIDTH * len(b) / 2, b, 678.0))
+            if yr:
+                h_line3.append(self.word(c - WIDTH * len(yr) / 2, yr, 672.0))
+        out.append(Line(h_line1))
+        out.append(Line(h_line2))
+        out.append(Line(h_line3))
+        out.append(Line(self.words(self.slot_centre(0) - 10.0, "in EUR", 660.0)))
+        out.append(Line([self.word(x - WIDTH * len(t) / 2, t, 647.0) for x, t in col_nums]))
+        return out
+
+    def page(self, number: int = 1) -> Page:
+        """Emit one Page and reset body."""
+        body = [Line(words) for _, words in self.body]
+        self.body, self.y = [], 635.0
+        return Page(number=number, lines=self.header() + body)
+
+
+@pytest.fixture
+def cent_plan_sheet() -> type[CentPlanSheet]:
+    """Synthetic builder for 2020-style cent-denominated bare-title plan pages."""
+    return CentPlanSheet
+
+
+@pytest.fixture
+def pivot_plan_sheet() -> type[PivotPlanSheet]:
+    """Synthetic builder for 2022-style swapped-column unnumbered-total plan pages."""
+    return PivotPlanSheet
+
+
 @pytest.fixture
 def archive() -> Path:
     """The archived budget documents, one version of `MALENTE_DE/HAUSHALT`.

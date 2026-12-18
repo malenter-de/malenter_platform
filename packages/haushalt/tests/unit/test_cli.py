@@ -210,3 +210,40 @@ def test_cli_accepts_fiscal_year_alias_for_plan_year() -> None:
         ]
     )
     assert args.plan_year == 2024
+
+
+def test_cli_exits_1_when_reader_reads_no_tables(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from budget_pdf.plans import Reading
+    from haushalt import load
+
+    pdf = tmp_path / "Haushaltsplan_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
+    monkeypatch.setattr(load, "read_pages", lambda _path: [])
+    monkeypatch.setattr(load, "read_tables", lambda _pages: Reading(pages=4))
+
+    code = main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "2026-12-16",
+            str(pdf),
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("error:")
+    assert "no tables" in captured.err

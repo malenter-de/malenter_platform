@@ -14,14 +14,23 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
 
-from pdfminer.high_level import extract_pages
-from pdfminer.layout import LTChar, LTComponent, LTContainer, LTCurve
+from pdfminer.converter import PDFPageAggregator
+from pdfminer.layout import LTChar, LTComponent, LTContainer, LTCurve, LTPage, LTRect
+from pdfminer.pdfcolor import PDFColorSpace
+from pdfminer.pdfdocument import PDFDocument
+from pdfminer.pdffont import PDFFont
+from pdfminer.pdfinterp import PDFGraphicState, PDFPageInterpreter, PDFResourceManager, PDFStackT
+from pdfminer.pdfpage import PDFPage
+from pdfminer.pdfparser import PDFParser
+from pdfminer.pdftypes import dict_value, resolve1
+from pdfminer.psparser import PSLiteral, literal_name
+from pdfminer.utils import Matrix, PathSegment, apply_matrix_pt
 
 from budget_pdf.outlines import (
     OutlinePage,
@@ -229,6 +238,191 @@ def _is_written_reference(page: Page) -> bool:
     return False
 
 
+def _is_light_color(ncolor: object, ncs_name: str | None) -> bool:
+    """Return whether a fill color is white or near-white background shading."""
+    if ncs_name == "DeviceGray":
+        value = ncolor[0] if isinstance(ncolor, (tuple, list)) and ncolor else ncolor
+        return isinstance(value, (int, float)) and value >= 0.9
+    if ncs_name == "DeviceRGB" and isinstance(ncolor, (tuple, list)) and len(ncolor) == 3:
+        return all(isinstance(v, (int, float)) and v >= 0.9 for v in ncolor)
+    if ncs_name == "DeviceCMYK" and isinstance(ncolor, (tuple, list)) and len(ncolor) == 4:
+        return all(isinstance(v, (int, float)) and v <= 0.1 for v in ncolor)
+    return False
+
+
+class _ClippingInterpreter(PDFPageInterpreter):
+    """PDF page interpreter tracking clipping bounds and fill opacity/blend state."""
+
+    def __init__(self, rsrcmgr: PDFResourceManager, device: _VisiblePageAggregator) -> None:
+        super().__init__(rsrcmgr, device)
+        self.state_stack: list[
+            tuple[tuple[float, float, float, float] | None, float, str | None]
+        ] = []
+        self.clip_box: tuple[float, float, float, float] | None = None
+        self.fill_alpha: float = 1.0
+        self.blend_mode: str | None = None
+
+    @property
+    def opaque_fill(self) -> bool:
+        """Whether the current non-stroking fill paints opaquely over underlying content."""
+        return self.fill_alpha >= 0.99 and self.blend_mode in (None, "Normal", "Compatible")
+
+    def do_q(self) -> None:
+        self.state_stack.append((self.clip_box, self.fill_alpha, self.blend_mode))
+        super().do_q()
+
+    def do_Q(self) -> None:
+        super().do_Q()
+        if self.state_stack:
+            self.clip_box, self.fill_alpha, self.blend_mode = self.state_stack.pop()
+        else:
+            self.clip_box, self.fill_alpha, self.blend_mode = None, 1.0, None
+
+    def do_gs(self, name: PDFStackT) -> None:
+        ext_gstate = dict_value(dict_value(self.resources).get("ExtGState"))
+        spec = dict_value(ext_gstate.get(literal_name(name)))
+        if spec:
+            if "ca" in spec:
+                ca = resolve1(spec["ca"])
+                if isinstance(ca, (int, float)):
+                    self.fill_alpha = float(ca)
+            if "BM" in spec:
+                bm = resolve1(spec["BM"])
+                if isinstance(bm, list) and bm:
+                    bm = bm[0]
+                self.blend_mode = literal_name(bm) if isinstance(bm, PSLiteral) else None
+        super().do_gs(name)
+
+    def _update_clip(self) -> None:
+        if not self.curpath:
+            return
+        xs: list[float] = []
+        ys: list[float] = []
+        for seg in self.curpath:
+            pts = seg[1:]
+            for idx in range(0, len(pts) - 1, 2):
+                x, y = apply_matrix_pt(self.ctm, (pts[idx], pts[idx + 1]))
+                xs.append(x)
+                ys.append(y)
+        if not xs:
+            return
+        box = (min(xs), min(ys), max(xs), max(ys))
+        if self.clip_box is None:
+            self.clip_box = box
+        else:
+            self.clip_box = (
+                max(self.clip_box[0], box[0]),
+                max(self.clip_box[1], box[1]),
+                min(self.clip_box[2], box[2]),
+                min(self.clip_box[3], box[3]),
+            )
+
+    def do_W(self) -> None:
+        self._update_clip()
+        super().do_W()
+
+    def do_W_a(self) -> None:
+        self._update_clip()
+        super().do_W_a()
+
+
+class _VisiblePageAggregator(PDFPageAggregator):
+    """Layout aggregator recording character and filled-rectangle paint order."""
+
+    def __init__(self, rsrcmgr: PDFResourceManager) -> None:
+        super().__init__(rsrcmgr, laparams=None)
+        self.interpreter: _ClippingInterpreter | None = None
+        self.char_events: list[tuple[int, LTChar, tuple[float, float, float, float] | None]] = []
+        self.cover_rects: list[tuple[int, float, float, float, float]] = []
+        self._seq = 0
+
+    def begin_page(self, page: PDFPage, ctm: Matrix) -> None:
+        self.char_events = []
+        self.cover_rects = []
+        self._seq = 0
+        super().begin_page(page, ctm)
+
+    def render_char(
+        self,
+        matrix: Matrix,
+        font: PDFFont,
+        fontsize: float,
+        scaling: float,
+        rise: float,
+        cid: int,
+        ncs: PDFColorSpace,
+        graphicstate: PDFGraphicState,
+    ) -> float:
+        adv = super().render_char(matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate)
+        if self.cur_item is not None and self.cur_item._objs:
+            last = self.cur_item._objs[-1]
+            if isinstance(last, LTChar):
+                clip = self.interpreter.clip_box if self.interpreter is not None else None
+                self.char_events.append((self._seq, last, clip))
+                self._seq += 1
+        return adv
+
+    def paint_path(
+        self,
+        gstate: PDFGraphicState,
+        stroke: bool,
+        fill: bool,
+        evenodd: bool,
+        path: Sequence[PathSegment],
+    ) -> None:
+        before = len(self.cur_item._objs) if self.cur_item is not None else 0
+        super().paint_path(gstate, stroke, fill, evenodd, path)
+        opaque = self.interpreter is None or self.interpreter.opaque_fill
+        if fill and opaque and self.cur_item is not None:
+            for obj in self.cur_item._objs[before:]:
+                if (
+                    isinstance(obj, LTRect)
+                    and (obj.x1 - obj.x0) >= 8.0
+                    and (obj.y1 - obj.y0) >= 6.0
+                ):
+                    self.cover_rects.append((self._seq, obj.x0, obj.y0, obj.x1, obj.y1))
+                    self._seq += 1
+
+
+def _extract_visible_pages(
+    path: Path, wanted: list[int] | None
+) -> Iterator[tuple[int, LTPage, list[LTChar]]]:
+    """Yield `(page_number, layout, visible_chars)` for each requested PDF page."""
+    rsrcmgr = PDFResourceManager()
+    device = _VisiblePageAggregator(rsrcmgr)
+    interpreter = _ClippingInterpreter(rsrcmgr, device)
+    device.interpreter = interpreter
+    wanted_set = None if wanted is None else set(wanted)
+    with path.open("rb") as handle:
+        parser = PDFParser(handle)
+        document = PDFDocument(parser)
+        for index, pdf_page in enumerate(PDFPage.create_pages(document)):
+            if wanted_set is not None and index not in wanted_set:
+                continue
+            interpreter.state_stack = []
+            interpreter.clip_box = None
+            interpreter.fill_alpha = 1.0
+            interpreter.blend_mode = None
+            interpreter.process_page(pdf_page)
+            layout = device.get_result()
+            visible: list[LTChar] = []
+            covers = device.cover_rects
+            for seq, char, clip in device.char_events:
+                if _is_light_color(char.graphicstate.ncolor, getattr(char.ncs, "name", None)):
+                    continue
+                cx = (char.x0 + char.x1) / 2
+                cy = (char.y0 + char.y1) / 2
+                if clip is not None and not (clip[0] <= cx <= clip[2] and clip[1] <= cy <= clip[3]):
+                    continue
+                if any(
+                    cseq > seq and x0 <= cx <= x1 and y0 <= cy <= y1
+                    for cseq, x0, y0, x1, y1 in covers
+                ):
+                    continue
+                visible.append(char)
+            yield index + 1, layout, visible
+
+
 def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Page]:
     """Read a PDF's pages as lines of words, decoding outlined form pages from curves.
 
@@ -237,6 +431,11 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
     learned from known places on the written and outlined form pages, outlined
     form tables are decoded into lines of positioned words, and outlined pages
     that hold no form table remain `outlined`.
+
+    Characters painted in white or pale background shading, clipped outside
+    the active PDF clipping path, or painted over by a subsequent opaque
+    filled rectangle are skipped so hidden spreadsheet text does not mix with
+    visible labels or units.
 
     When `numbers` selects a subset of pages, the alphabet is learned only from
     the requested pages: a subset without the document's written reference
@@ -256,11 +455,10 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
     buffered: list[tuple[Page, OutlinePage | None]] = []
     outlined_seen = False
 
-    for index, layout in enumerate(extract_pages(path, page_numbers=wanted, laparams=None)):
-        number = index + 1 if wanted is None else wanted[index] + 1
+    for number, layout, visible_chars in _extract_visible_pages(path, wanted):
         page = Page(number=number, lines=[])
         found = []
-        for raw in chars(layout):
+        for raw in visible_chars:
             text, repaired = decode(raw.get_text(), raw.fontname)
             page.fonts.add(raw.fontname)
             page.repaired += repaired

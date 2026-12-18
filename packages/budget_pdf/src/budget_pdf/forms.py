@@ -148,6 +148,8 @@ def rules(
     if not overall:
         if statement == "result" and rows is not None and 27 in rows:
             return PARTIAL_RESULT_27
+        if statement == "financial" and rows is not None and 44 in rows:
+            return (*RULES["financial"], Rule(44, (36, 43), optional=True))
         return RULES[statement]
     if statement == "financial":
         return OVERALL_FINANCIAL
@@ -170,3 +172,82 @@ def totals(
 ) -> set[int]:
     """Return the numbers of the total rows of a statement's form."""
     return {rule.total for rule in rules(statement, overall=overall, accounts=accounts, rows=rows)}
+
+
+def expense_rows(
+    statement: str,
+    *,
+    overall: bool = False,
+    rows: Collection[int] | None = None,
+) -> set[int]:
+    """Return the expense or outflow row numbers that some layouts print negative.
+
+    These are the subtracted terms of the form's rules together with the
+    component rows that sum into a subtracted total (plus row 17 `davon
+    Verfügungsmittel` on partial result plans).
+    """
+    if statement == "financial":
+        return {10, 11, 12, 13, 14, 15, 16, 27, 28, 29, 30, 31, 32, 33, 34, 40, 41, 42, 46}
+    if statement == "result":
+        if overall:
+            extra = {23} if rows is not None and 25 in rows else set()
+            return {11, 12, 13, 14, 15, 16, 17, 20} | extra
+        if rows is not None and 27 in rows:
+            return {11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 26}
+        return {11, 12, 13, 14, 15, 16, 17, 18, 21, 25}
+    raise KeyError(statement)
+
+
+def place_unnumbered_total(
+    statement: str,
+    label: str,
+    previous: int,
+    following: int | None,
+    existing: Collection[int],
+    *,
+    overall: bool = False,
+) -> int | None:
+    """Place a total row printed without a row number using its label and position.
+
+    Returns the form row number when both the printed label and the position
+    between `previous` and `following` uniquely identify a total row that has
+    not yet been read, or None otherwise.
+    """
+    if overall:
+        return None
+    low = " ".join(label.lower().split())
+    if statement == "result":
+        candidates: tuple[tuple[int, int, bool], ...] = (
+            (10, 0, low == "erträge" or low.startswith("erträge (")),
+            (18, 11, low == "aufwendungen" or low.startswith("aufwendungen (")),
+            (19, 17, "ergebnis" in low and "laufenden verwaltungstätigkeit" in low),
+            (22, 20, "finanzergebnis" in low),
+            (23, 21, "ergebnis vor berücksichtigung" in low),
+            (26, 24, low == "ergebnis" or low.startswith("ergebnis (")),
+        )
+    elif statement == "financial":
+        candidates = (
+            (9, 0, "einzahlungen aus" in low and "verwaltungstätigkeit" in low),
+            (16, 10, "auszahlungen aus" in low and "verwaltungstätigkeit" in low),
+            (17, 15, "saldo aus laufender verwaltungstätigkeit" in low),
+            (
+                26,
+                18,
+                "investiven einzahlungen" in low or "einzahlungen aus investitionstätigkeit" in low,
+            ),
+            (
+                34,
+                27,
+                "investiven auszahlungen" in low or "auszahlungen aus investitionstätigkeit" in low,
+            ),
+            (35, 33, "saldo aus investitionstätigkeit" in low),
+            (36, 34, "finanzmittelüberschuss" in low),
+        )
+    else:
+        return None
+    for row_no, min_prev, matched in candidates:
+        if not matched or row_no in existing:
+            continue
+        if min_prev <= previous < row_no and (following is None or row_no < following):
+            return row_no
+    return None
