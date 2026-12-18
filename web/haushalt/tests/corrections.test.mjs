@@ -643,9 +643,22 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			assert.ok(!plain.includes("Haushaltsplan 2020"), `${route}: must not list plan 2020 as missing`);
 			assert.ok(!plain.includes("budget plan 2020"), `${route}: must not list budget plan 2020 as missing`);
-			const missingSection = catalogue.pages.method.sections.find((s) => s.id === "missing");
-			assert.ok(missingSection, `${locale}: missing section expected in method catalogue`);
-			assert.doesNotMatch(missingSection.body, /\b2020\b/, `${locale}: method "missing" section must not name 2020`);
+			for (const section of catalogue.pages.method.sections) {
+				assert.doesNotMatch(
+					section.body,
+					/\b2020\b/,
+					`${locale}: method section "${section.id}" must not name plan 2020`,
+				);
+			}
+			for (const [key, text] of Object.entries(catalogue.pages.method.accountsSections)) {
+				assert.doesNotMatch(text, /\b2020\b/, `${locale}: method accountsSections.${key} must not name plan 2020`);
+			}
+		}
+
+		// Every copy module under src/copy/ must not name plan 2020 as missing (Req 4 / Review 2 L3).
+		for (const file of await collectFiles(path.join(pkgRoot, "src/copy"))) {
+			const src = await readFile(path.join(pkgRoot, "src/copy", file), "utf8");
+			assert.doesNotMatch(src, /\b2020\b/, `src/copy/${file}: must not name plan 2020`);
 		}
 
 		// 9. CSS overflow safety at 375 px width across built CSS (including grid track shrinking minmax(0, 1fr)).
