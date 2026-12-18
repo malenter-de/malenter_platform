@@ -3237,3 +3237,103 @@ def test_release_still_holds_back_refiled_table_when_own_sums_fail(
     assert res.plans[0].rejection_reason == "structure check failed"
     assert len(res.plans[0].held_back_tables) == 1
     assert res.plans[0].held_back_tables[0].unit_slug == "produktgruppe-122"
+
+
+def test_evaluate_plans_packs_partial_vs_overall_result_rows_by_unit_level(
+    tmp_path: Path,
+) -> None:
+    """Partial tables never fall back to Muster 1 rows (10/17/22) when row 26 is absent."""
+    from haushalt.instance import AreaConfig, InstanceConfig
+    from haushalt.release import _evaluate_plans, _LoadedPlan
+    from haushalt.structure import ColumnKey, ResultTotals
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._all: list[Any] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FakeCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+                    (2, "sachbereich-1", "Sachbereich", "1", None, "Hauptamt", None),
+                    (3, "produktgruppe-111", "Produktgruppe", "111", "1.1.1", "Verwaltung", 2),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (101, 1, "result", 1, "exact", None, [1]),
+                    (102, 2, "result", 1, "exact", None, [2]),
+                    (103, 3, "result", 1, "exact", None, [3]),
+                ]
+            elif "FROM haushalt.line" in q:
+                self._all = [
+                    # Overall Muster 1 table (rows 10, 17, 22).
+                    (101, 10, "plan", 2022, 500),
+                    (101, 17, "plan", 2022, 400),
+                    (101, 22, "plan", 2022, 100),
+                    # Partial department table (rows 10, 17, 18, 22, 26 in 2022; row 26 absent in 2020).
+                    (102, 10, "plan", 2022, 500),
+                    (102, 17, "plan", 2022, 5),
+                    (102, 18, "plan", 2022, 400),
+                    (102, 22, "plan", 2022, 12),
+                    (102, 26, "plan", 2022, 100),
+                    (102, 10, "result", 2020, 450),
+                    (102, 17, "result", 2020, 7),
+                    (102, 18, "result", 2020, 390),
+                    (102, 22, "result", 2020, 15),
+                    # Partial leaf table with the same 2020 column where row 26 is absent.
+                    (103, 10, "plan", 2022, 500),
+                    (103, 17, "plan", 2022, 5),
+                    (103, 18, "plan", 2022, 400),
+                    (103, 22, "plan", 2022, 12),
+                    (103, 26, "plan", 2022, 100),
+                    (103, 10, "result", 2020, 450),
+                    (103, 17, "result", 2020, 7),
+                    (103, 18, "result", 2020, 390),
+                    (103, 22, "result", 2020, 15),
+                ]
+            else:
+                self._all = []
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return list(self._all)
+
+    plan = _LoadedPlan(
+        load_id=10,
+        document_id=1,
+        area_id=1,
+        plan_year=2022,
+        kind="budget_plan",
+        title="Haushaltsplan 2022",
+        official_url="https://example.invalid/22.pdf",
+        sha256="a" * 64,
+        pages=3,
+        fetched_at=datetime(2026, 12, 18, tzinfo=UTC),
+    )
+    evaluated = _evaluate_plans(
+        _FakeCursor(),  # type: ignore[arg-type]
+        [plan],
+        instance,
+        hold_backs=(),
+        refiles=(),
+    )
+    assert len(evaluated) == 1
+    tree = evaluated[0].tree
+    col_2022 = ColumnKey(kind="plan", fiscal_year=2022)
+    col_2020 = ColumnKey(kind="result", fiscal_year=2020)
+
+    overall_figs = tree.units["gesamthaushalt"].result_figures
+    assert overall_figs is not None
+    assert overall_figs[col_2022] == ResultTotals(income=500, expenses=400, result=100)
+
+    leaf_figs = tree.units["produktgruppe-111"].result_figures
+    assert leaf_figs is not None
+    assert leaf_figs[col_2020] == ResultTotals(income=450, expenses=390, result=0)
+    assert evaluated[0].summary.totals[col_2020] == ResultTotals(income=450, expenses=390, result=0)
