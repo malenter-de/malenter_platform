@@ -34,3 +34,11 @@ bevoelkerung/<release>/              <release> is core.release.label, e.g. 2026-
 - **Originals stay with the publisher:** every row carries the
   publisher's `official_url` and the `sha256` of the workbook that was
   read; the workbooks themselves are not redistributed.
+
+## Versioning and address stability
+
+- A release's label and the files under it never change once published.
+- Every release stays at its address (`/daten/bevoelkerung/<label>/`,
+  including its frozen answers under `/daten/bevoelkerung/<label>/api/`).
+- The read API's paths begin with `/v1/`. A change that breaks a client
+  gets `/v2/` beside it, never in place of it.

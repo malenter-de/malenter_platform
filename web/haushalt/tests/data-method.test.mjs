@@ -347,3 +347,34 @@ test("Review 2 L4: Method page aggregates held_back counts per plan year when a 
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Data page links /openapi.yaml and /llms.txt with descriptions and states address stability", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-data-machine-links-"));
+	try {
+		runAstroBuild(fixtureApiRoot, distDir);
+		for (const [locale, rel] of [
+			["de", "daten/index.html"],
+			["en", "en/data/index.html"],
+		]) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-machine-link[^>]*>/gi)].map((m) => m[1]);
+			assert.deepEqual(links, ["/openapi.yaml", "/llms.txt"], `${rel}: must link /openapi.yaml and /llms.txt`);
+			await access(path.join(distDir, "openapi.yaml"));
+			await access(path.join(distDir, "llms.txt"));
+			assert.match(html, /data-api-stability-note/, `${rel}: must state release and API address stability`);
+			assert.ok(html.includes("/v1/") && html.includes("/v2/"), `${rel}: stability note must name /v1/ and /v2/`);
+			assert.ok(
+				html.includes(locale === "de" ? "Lese-Schnittstelle" : "read API"),
+				`${rel}: must describe /openapi.yaml in plain language`,
+			);
+			assert.ok(
+				html.includes(locale === "de" ? "Programme" : "programs and agents"),
+				`${rel}: must describe /llms.txt in plain language`,
+			);
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});

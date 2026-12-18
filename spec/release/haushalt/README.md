@@ -27,3 +27,11 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   bytes, so the OpenAPI document is the one contract of both
   ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces").
 - Only tables whose check is `exact` or `rounding` are in a release.
+
+## Versioning and address stability
+
+- A release's label and the files under it never change once published.
+- Every release stays at its address (`/daten/<label>/`, including its
+  frozen answers under `/daten/<label>/api/`).
+- The read API's paths begin with `/v1/`. A change that breaks a client
+  gets `/v2/` beside it, never in place of it.

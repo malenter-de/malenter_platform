@@ -289,6 +289,17 @@ if (samplePlanYear !== undefined) {
 		<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
 		<p>{t.pages.data.apiIntro}</p>
 		<p class="api-search-note" data-api-search-note>{t.pages.data.apiSearchNote}</p>
+		<p class="api-search-note" data-api-stability-note>{t.pages.data.apiStabilityNote}</p>
+		<ul class="dataset-list">
+			<li class="dataset-item arbo-surface">
+				<a class="dataset-link mono" href="/openapi.yaml" data-machine-link>/openapi.yaml</a>
+				<p class="dataset-desc">{t.pages.data.openApiDesc}</p>
+			</li>
+			<li class="dataset-item arbo-surface">
+				<a class="dataset-link mono" href="/llms.txt" data-machine-link>/llms.txt</a>
+				<p class="dataset-desc">{t.pages.data.llmsTxtDesc}</p>
+			</li>
+		</ul>
 		<dl class="api-list">
 			{apiEndpoints.map((ep) => {
 				const epUrl = frozenApiUrl(Astro.site, docList.release.label, ep.path);

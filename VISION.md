@@ -1,7 +1,16 @@
 # Malenter — Vision
 
-> **Status:** TO-BE. Nothing behind `malenter.de` is built yet; the
-> landing page says the same in public.
+> **Status:** AS-IS / TO-BE (2026-12-18). Live as a prototype: the open
+> budget at [`haushalt.malenter.de`](https://haushalt.malenter.de)
+> ([`web/haushalt/`](web/haushalt/), built on
+> [`packages/malenter/`](packages/malenter/),
+> [`packages/budget_pdf/`](packages/budget_pdf/README.md),
+> [`packages/haushalt/`](packages/haushalt/) and
+> [`packages/bevoelkerung/`](packages/bevoelkerung/)), with dataset
+> files, frozen API answers, `/openapi.yaml` and `/llms.txt`. Still the
+> plan: a running API server, the MCP server, and the other areas
+> (council, calendar, elections, environment, participation) — see
+> [ROADMAP.md](ROADMAP.md).
 
 Malenter makes public information about Malente and its villages easy to
 find, to understand and to reuse: the budget, the council, local dates,

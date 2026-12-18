@@ -4,65 +4,87 @@
 > budget, the council, local dates, elections and environmental data of
 > Malente, as open data, through APIs and clearly explained.
 
-**Status:** nothing built yet. Why it exists: [VISION.md](VISION.md);
-what comes: [ROADMAP.md](ROADMAP.md); how it will be built:
+**Status (2026-12-18):** The first application is live as a prototype at
+[haushalt.malenter.de](https://haushalt.malenter.de) (budget plans 2021
+and 2023 to 2026; fiscal years 2019 to 2029; German and English;
+indexable by search engines since 2026-12-18). Beside the pages it serves
+data release `2026-12-17.7` of `haushalt` under `/daten/<label>/`, data
+release `2026-12-17.1` of `bevoelkerung` under
+`/daten/bevoelkerung/<label>/` (each with its dataset files and frozen
+read-API answers), `/openapi.yaml` and `/llms.txt`. The landing page
+lives in its own repository at [malenter.de](https://malenter.de).
+
+- **Built:** `packages/malenter/` (database, migrations 0001 to 0006,
+  shared release code, `malenter.discover`),
+  [`packages/budget_pdf/`](packages/budget_pdf/README.md) (reads budget
+  plans, supplementary budgets and pages drawn as outlines; checks every
+  total), `packages/haushalt/` (load, register, release, freeze,
+  answers), `packages/bevoelkerung/` (load, release, answers), the
+  budget portal `web/haushalt/`, and the deploy workflow
+  `.github/workflows/haushalt.yml`.
+- **Not built yet:** a running API server, the MCP server, the other
+  datasets of the vision (council, calendar, elections, environment),
+  annual accounts, budget plans 2020 and 2022, overall plans, browser
+  tests, and database tests in CI.
+
+Why it exists: [VISION.md](VISION.md); what comes:
+[ROADMAP.md](ROADMAP.md); how it is built:
 [ARCHITECTURE.md](ARCHITECTURE.md); the parts one by one:
 [docs/ideas/](docs/ideas/).
 
 **Author:** Kyell Jensen · **Licence:** code MIT, data CC BY 4.0
 
-## 🚀 Quickstart
+## Quickstart
 
-This project is built with [uv](https://github.com/astral-sh/uv) and [just](https://github.com/casey/just).
+This repository is operated through [just](https://github.com/casey/just)
+(with [uv](https://github.com/astral-sh/uv) for Python and pnpm for the
+web packages).
 
 ```bash
-# 1. Install dependencies
+# 1. Build the virtual environment, install web dependencies and wire git hooks
 just setup
 
-# 2. Start Jupyter Lab or run tools
-
-# IMPORTANT: Always use `just lab` so that notebooks run in the isolated .venv
-# and imports from src/ work smoothly! Its first run installs Jupyter, the
-# `notebook` group in pyproject.toml, which `just setup` leaves out.
-just lab
-just lint
+# 2. List every recipe available in this repository
+just --list
 ```
 
-## 📂 Structure
+## Guides
 
-- `packages/malenter/` - The first Python package of the uv workspace ([docs/monorepo.md](docs/monorepo.md) adds more, a crate, a web app)
-- `notebooks/` - Jupyter notebooks for exploration
-- `data/` - Contains `raw/` and `test/` data (content is gitignored)
+How to run the database, pipelines, sources and tests:
 
-## 🧪 Quality checks
+- [docs/development/database.md](docs/development/database.md) — start, migrate and test the local Postgres + PostGIS database
+- [docs/development/budget-pipeline.md](docs/development/budget-pipeline.md) — from budget PDF to release folder and frozen API answers
+- [docs/development/population-pipeline.md](docs/development/population-pipeline.md) — from official population workbooks to a release folder with answers
+- [docs/development/sources.md](docs/development/sources.md) — check sources and archive originals
+- [docs/development/testing.md](docs/development/testing.md) — test tiers, markers and database tests
+- [docs/development/commit.md](docs/development/commit.md) — commit conventions
+
+## Structure
+
+- `packages/` — Python uv workspace: `malenter` (core), `budget_pdf` (PDF reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline); see [docs/monorepo.md](docs/monorepo.md)
+- `web/haushalt/` — static Astro budget portal for `haushalt.malenter.de`
+- `instances/malente/` — municipality configuration, source definitions and public `corrections.toml`
+- `spec/` — database table declarations, OpenAPI contracts and release folder specifications
+- `deploy/` — container and Compose files for the local database
+- `docs/` — architecture, ideas, research notes and development guides
+
+## Quality checks
 
 ```bash
-just fix      # format and autofix lint issues
-just check    # lockfile, formatting, linting, typing
+just fix      # format and apply safe lint fixes
+just check    # static gate (lockfile, formatting, linting, typing, dependencies)
 just test     # unit + integration tests
-just ci       # full local CI (runs all tests)
+just ci       # static gate and all test tiers
 just push     # just ci on a clean tree, then push and mark the commit as proved
 ```
-## 🗄️ Workspace (Generated Data)
 
+## Workspace (generated data)
 
-Intermediate data (Parquet, DuckDB, plots) is stored in **`_workspace/`** inside this
-repository. This directory is gitignored — it is never committed and is fully regenerable.
-
-```
-_workspace/
-├── output/
-│   ├── figures/   ← Generated plots (PNG, PDF)
-│   └── tables/    ← Generated Typst tables
-└── ...           ← Parquet, DuckDB intermediate files
-```
-
-To wipe and rebuild:
+Generated output (such as `budget_pdf` CSV exports or release folders)
+goes to `_workspace/`, which is gitignored and fully regenerable. To wipe
+and rebuild the environment:
 
 ```bash
 just nuke
 just setup
 ```
-
-
-

@@ -1,7 +1,12 @@
 # Idea: the budget portal at haushalt.malenter.de
 
-> **Status: concept, 2026-12-17 (Kyell).** Not built. What the portal
-> shows and how. Its order of work is in
+> **Status: AS-IS / TO-BE (2026-12-18).** Built and live as a prototype
+> at [`haushalt.malenter.de`](https://haushalt.malenter.de) in
+> [`web/haushalt/`](../../web/haushalt/) (plans 2021 and 2023 to 2026;
+> years 2019 to 2029; German and English; dataset downloads, frozen API
+> answers, `/openapi.yaml` and `/llms.txt`). Still the plan: annual
+> accounts, plans 2020 and 2022, overall plans, and a running API and
+> MCP server. Its order of work is in
 > [ROADMAP.md](../../ROADMAP.md), "The open budget"; its place in the
 > platform in [ARCHITECTURE.md](../../ARCHITECTURE.md), "Components and
 > their contracts"; the portals it learned from in

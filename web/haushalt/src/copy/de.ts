@@ -616,6 +616,10 @@ export const de = {
 				"Diese Dateien werden je Veröffentlichung eingefroren bereitgestellt; ein eigener API-Server läuft derzeit noch nicht. Jede Adresse liefert eine statische JSON-Datei derselben Struktur, wie sie eine laufende Schnittstelle ausgeben würde.",
 			apiSearchNote:
 				"Suche und Filterung folgen, sobald eine laufende Schnittstelle betrieben wird. Bis dahin enthält amounts.csv jeden freigegebenen Betrag dieser Veröffentlichung.",
+			apiStabilityNote:
+				"Jede Veröffentlichung bleibt unverändert unter ihrer Adresse. Die Adressen der Schnittstelle beginnen mit /v1/. Ändert sich ihr Aufbau grundlegend, kommt /v2/ dazu, und /v1/ bleibt.",
+			openApiDesc: "Beschreibt die Lese-Schnittstelle und den Aufbau jeder Antwort.",
+			llmsTxtDesc: "Fasst die Daten und alle wichtigen Adressen für Programme zusammen.",
 			apiEndpointDescriptions: {
 				budgets: "Listet alle Gemeinden dieser Veröffentlichung mit ihren freigegebenen Haushaltsjahren auf.",
 				budget:

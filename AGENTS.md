@@ -18,13 +18,18 @@ and the home of the whole project's vision, roadmap, architecture and
 ideas. The landing page itself is `~/code/web/malenter.de`, a site of its
 own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
-- **Little is built yet:** `malenter.discover`, which finds a source's
-  documents and what changed; `malenter.db` and its migrations for the
-  platform database; [`budget_pdf`](packages/budget_pdf/README.md), which
-  reads the partial plans of a budget PDF and checks their totals; and
-  `haushalt`, which loads a reading into the database. The rest of
-  [ARCHITECTURE.md](ARCHITECTURE.md) is the plan; a decision in it is
-  Kyell's, and the commit that changes one changes the document with it.
+- **Built so far:** `malenter` (`discover`, `db` with migrations 0001 to
+  0006, and the shared release code);
+  [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
+  supplementary budgets and pages drawn as outlines; checks every total);
+  `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
+  (load, release, answers); the budget portal `web/haushalt/` (live as a
+  prototype at `haushalt.malenter.de` with frozen answers); and the
+  deploy workflow `.github/workflows/haushalt.yml`. A running API server,
+  the MCP server and the other datasets of
+  [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it
+  is Kyell's, and the commit that changes one changes the document with
+  it.
 - **An application package depends on the core package `malenter`,
   never on another application.** **Why:** each application is to be
   retired on its own once the municipality offers the same
