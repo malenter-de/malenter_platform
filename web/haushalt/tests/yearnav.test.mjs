@@ -158,6 +158,12 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 					1,
 					`${label}:${rel}: expected exactly 1 nav.plan-years, found ${planYearNavs.length}`,
 				);
+				// L5: explicit role="banner" keeps the banner landmark where mobile CSS uses display: contents on <header>.
+				assert.match(
+					html,
+					/<header\b[^>]*\brole="banner"/i,
+					`${label}:${rel}: <header> must carry explicit role="banner" alongside mobile display: contents (L5)`,
+				);
 
 				const isEn = rel.startsWith("en/");
 				// F3: Verify on EVERY built non-redirect page (DE + EN) that the phone-menu glossary link
