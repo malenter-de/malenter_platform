@@ -11,11 +11,15 @@
 // - CSS overflow safety at 375 px width.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
@@ -35,6 +39,100 @@ const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const NBSP = "\u00A0";
+
+const execFileAsync = promisify(execFile);
+
+/** Locate a headless Chromium binary (env, PATH, or Playwright cache) for live 375 px layout checks. */
+function findHeadlessChrome() {
+	if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
+		return process.env.CHROME_PATH;
+	}
+	for (const cmd of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
+		const which = spawnSync("which", [cmd], { encoding: "utf8" });
+		if (which.status === 0) {
+			const bin = which.stdout.trim();
+			if (bin && existsSync(bin)) return bin;
+		}
+	}
+	const pwCache = path.join(os.homedir(), ".cache/ms-playwright");
+	if (existsSync(pwCache)) {
+		const dirs = readdirSync(pwCache)
+			.filter((name) => name.startsWith("chromium_headless_shell-"))
+			.sort()
+			.reverse();
+		for (const dir of dirs) {
+			const base = path.join(pwCache, dir);
+			for (const sub of readdirSync(base)) {
+				const candidate = path.join(base, sub, "chrome-headless-shell");
+				if (existsSync(candidate)) return candidate;
+			}
+		}
+	}
+	return null;
+}
+
+const MIME_TYPES = {
+	".html": "text/html; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".svg": "image/svg+xml",
+	".json": "application/json; charset=utf-8",
+	".txt": "text/plain; charset=utf-8",
+};
+
+const OVERFLOW_PROBE_SCRIPT = `<script>addEventListener("load",()=>{const vw=document.documentElement.clientWidth;let worst="";let max=0;for(const el of document.querySelectorAll("[data-correction-notice],[data-correction-summary],[data-trend-corrections],[data-refile-moved],.correction-line,.correction-trend-line,.correction-summary")){const r=el.getBoundingClientRect();if(r.right>max){max=r.right;worst=el.className;}}document.title="PROBE sw="+document.documentElement.scrollWidth+" vw="+vw+" corrRight="+Math.ceil(max)+" "+worst;});</script>`;
+
+async function measureOverflowAt375(chromeBin, distDir, routes) {
+	const server = http.createServer(async (req, res) => {
+		try {
+			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+			let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+			if (rel === "" || rel.endsWith("/")) rel += "index.html";
+			const filePath = path.resolve(distDir, rel);
+			if (!filePath.startsWith(distDir)) {
+				res.writeHead(403).end();
+				return;
+			}
+			const ext = path.extname(filePath).toLowerCase();
+			let content = await readFile(filePath);
+			if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
+				content = Buffer.from(content.toString("utf8").replace("</body>", `${OVERFLOW_PROBE_SCRIPT}</body>`), "utf8");
+			}
+			res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
+			res.end(content);
+		} catch {
+			res.writeHead(404).end();
+		}
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	const port = typeof address === "object" && address ? address.port : 0;
+	try {
+		const results = [];
+		// Run in small parallel batches of 4 to keep build-test runtime short.
+		for (let i = 0; i < routes.length; i += 4) {
+			const batch = routes.slice(i, i + 4);
+			const measured = await Promise.all(
+				batch.map(async (route) => {
+					const url = `http://127.0.0.1:${port}${route}?probe=1`;
+					const { stdout } = await execFileAsync(
+						chromeBin,
+						["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", url],
+						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
+					);
+					const m = stdout.match(/<title>PROBE sw=(\d+) vw=(\d+) corrRight=(\d+)([^<]*)<\/title>/);
+					assert.ok(m, `${route}: headless Chromium probe did not report layout metrics`);
+					return { route, sw: Number(m[1]), vw: Number(m[2]), corrRight: Number(m[3]), worst: m[4].trim() };
+				}),
+			);
+			results.push(...measured);
+		}
+		return results;
+	} finally {
+		await new Promise((resolve) => server.close(resolve));
+	}
+}
 
 function runAstroBuild(apiDir, outDir) {
 	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
@@ -697,6 +795,38 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				/grid-template-columns\s*:\s*minmax\(\s*0\s*,\s*1fr\s*\)/i,
 				`${gridCls}: CSS grid container must constrain its track with minmax(0, 1fr) so long German words cannot widen past 375px`,
 			);
+		}
+
+		// 9b. Live 375 px horizontal overflow measurement in headless Chromium when available (Review 2 L2).
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const overflowRoutes = [
+				"/",
+				"/en/",
+				"/2026/",
+				"/en/2026/",
+				"/2026/einheit/produktbudget-11101/",
+				"/en/2026/unit/produktbudget-11101/",
+				"/2026/einheit/produktbudget-11201/",
+				"/en/2026/unit/produktbudget-11201/",
+				"/2026/aufgabe/unit-produktbudget-11201/",
+				"/en/2026/task/unit-produktbudget-11201/",
+				"/2026/aufgabe/group-1-1/",
+				"/verlauf/aufgabe/group-1-1/",
+				"/daten/",
+				"/en/data/",
+			];
+			const measurements = await measureOverflowAt375(chromeBin, distDir, overflowRoutes);
+			for (const m of measurements) {
+				assert.ok(
+					m.sw <= m.vw,
+					`${m.route}: horizontal overflow at 375 px (scrollWidth=${m.sw} > clientWidth=${m.vw})`,
+				);
+				assert.ok(
+					m.corrRight <= m.vw,
+					`${m.route}: correction element (${m.worst}) overflows viewport at 375 px (right=${m.corrRight} > vw=${m.vw})`,
+				);
+			}
 		}
 
 		// 11. Concept doc updated.
