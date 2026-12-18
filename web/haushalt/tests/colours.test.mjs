@@ -960,6 +960,7 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 			for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "neutral"]) {
 				const renderedShades = rRoot.shades[slot];
 				assert.equal(renderedShades.length, 5, `dark=${dark} slot-${slot}: expected 5 rendered shades`);
+				let prevL = null;
 				for (let i = 0; i < renderedShades.length; i++) {
 					const shadeLin = srgbBytesToLinearRgb(renderedShades[i]);
 					const ratio = contrastRatio(shadeLin, groundLin);
@@ -967,13 +968,20 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 						ratio >= 3.0,
 						`Chromium dark=${dark} slot-${slot} shade-${i + 1} contrast vs --ground = ${ratio.toFixed(2)}:1 (must be >= 3:1)`,
 					);
-					if (i > 0) {
+					const renderedL = linearRgbToOklch(shadeLin).L;
+					if (prevL !== null) {
 						assert.notDeepEqual(
 							renderedShades[i],
 							renderedShades[i - 1],
 							`Chromium dark=${dark} slot-${slot} shade-${i} and shade-${i + 1} must render distinct RGB`,
 						);
+						const deltaL = Math.abs(renderedL - prevL);
+						assert.ok(
+							deltaL >= 8.0,
+							`Chromium dark=${dark} slot-${slot} shade-${i}→${i + 1} rendered ΔL = ${deltaL.toFixed(2)} (must be >= 8.0 OKLab L points)`,
+						);
 					}
+					prevL = renderedL;
 				}
 			}
 
