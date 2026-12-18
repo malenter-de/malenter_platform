@@ -312,6 +312,54 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			assert.ok(trendLinks.includes(routesSpec.area), `${locale} trend area chart must link to ${routesSpec.area}`);
 		}
 
+		// Review 1 M1: on every built unit page (DE & EN), each ring segment's direct percentage
+		// must match the rounded share shown in the list row of the same data-seg.
+		const unitHtmlFiles = htmlFiles.filter((rel) => /(?:^|\/)(?:einheit|unit)\/[^/]+\/index\.html$/.test(rel));
+		assert.ok(unitHtmlFiles.length >= 10, "expected built unit pages in DE and EN");
+		const parsePct = (raw) => {
+			const cleaned = raw
+				.replace(/\u2212/g, "-")
+				.replace(/\s|%/g, "")
+				.replace(",", ".");
+			return Number.parseFloat(cleaned);
+		};
+		for (const rel of unitHtmlFiles) {
+			const html = allHtmlMap.get(rel) ?? "";
+			const picSec = html.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1];
+			if (!picSec?.includes("data-level-explorer")) continue;
+
+			const segKeys = [...picSec.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
+			const ringLabels = [...picSec.matchAll(/<text\b[^>]*data-ring-label="(full|number)"[^>]*>([\s\S]*?)<\/text>/gi)];
+			assert.equal(ringLabels.length, segKeys.length, `${rel}: every ring segment must have one label`);
+
+			const rowPctBySeg = new Map();
+			for (const li of picSec.matchAll(/<li\b[^>]*data-seg="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi)) {
+				const seg = li[1];
+				const shareMatch = li[2].match(/<span\b[^>]*class="bar-share[^"]*"[^>]*>([^<]+)<\/span>/i);
+				if (shareMatch && !rowPctBySeg.has(seg)) {
+					rowPctBySeg.set(seg, parsePct(shareMatch[1]));
+				}
+			}
+
+			for (let i = 0; i < segKeys.length; i++) {
+				const seg = segKeys[i];
+				if (seg === "other") continue;
+				const [_, kind, body] = ringLabels[i];
+				if (kind !== "full") continue;
+				const pctText =
+					body.match(/<tspan\b[^>]*class="ring-label-pct[^"]*"[^>]*>([^<]+)<\/tspan>/i)?.[1] ??
+					body.replace(/<[^>]+>/g, "");
+				const ringPct = parsePct(pctText);
+				const rowPct = rowPctBySeg.get(seg);
+				assert.ok(Number.isFinite(rowPct), `${rel}: missing list share for segment ${seg}`);
+				assert.equal(
+					ringPct,
+					Math.round(rowPct),
+					`${rel} seg=${seg}: ring percentage (${ringPct}%) disagrees with list share (${rowPct}%)`,
+				);
+			}
+		}
+
 		// Optional live 375 px Chromium layout check in both ring and bars modes (when Chromium is installed).
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
