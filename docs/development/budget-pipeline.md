@@ -314,12 +314,13 @@ form ([packages/budget_pdf/src/budget_pdf/forms.py](../../packages/budget_pdf/sr
 | `investing_out` | 34 | Payments made for investments (sum of rows 27 to 33) |
 | `investing` | 35 | Investing cash balance (row 26 minus row 34) |
 | `balance` | 36 | Combined surplus or shortfall (row 17 plus row 35) |
-| `borrowing` | 37 | Loans taken up for investments (optional financing block; `null` where no unit below prints it) |
-| `repayment` | 40 | Loan repayments (optional financing block; `null` where no unit below prints it) |
+| `borrowing` | 37 | Loans taken up for investments (optional financing block; where only accounts below row 36 list them, the sum of account group 692; `null` where no unit below has either) |
+| `repayment` | 40 | Loan repayments (optional financing block; where only accounts below row 36 list them, the sum of account group 792; `null` where no unit below has either) |
 
 Aggregation follows the same rules as `figures` and `kinds`: a unit with its
 own financial plan carries its first financial table (smallest `part`, ignoring
-item breakdowns); a node above units (root, area, group, unassigned, or a
+item breakdowns), except borrowing and repayment, which come from a later part
+or from the account items below row 36 where the first table prints no row 37 or 40; a node above units (root, area, group, unassigned, or a
 container unit without its own financial plan) sums the financial leaves below
 it; a unit without a financial plan and a node with none below carry empty
 lists (`[]`). In the `task` lens, any plan financial leaf that is not itself a

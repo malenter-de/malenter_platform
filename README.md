@@ -24,8 +24,7 @@ lives in its own repository at [malenter.de](https://malenter.de).
   `.github/workflows/haushalt.yml`.
 - **Not built yet:** a running API server, the MCP server, the other
   datasets of the vision (council, calendar, elections, environment),
-  the budget plan 2020 (read, held back: its printed sums do not add
-  up), balance sheets, overall plans, browser
+  balance sheets, overall plans, browser
   tests, and database tests in CI.
 
 Why it exists: [VISION.md](VISION.md); what comes:

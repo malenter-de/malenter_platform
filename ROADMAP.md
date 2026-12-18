@@ -43,7 +43,7 @@ output)*:
 
 | | Plan 2026 | Plans 2021, 2023 to 2025 | Plans 2020, 2022 |
 |---|---|---|---|
-| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | not read: layouts of their own |
+| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 32 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
 | The departments add up to the printed overall plan | not checked: the overall plans are not read yet | not checked | |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
@@ -53,9 +53,12 @@ portal, with a page over the years for the whole budget, each product
 area and each product group (`/verlauf/aufgabe/`). The annual accounts
 2019 to 2025 give each closed year's result and its kinds of income and
 expense. The plan 2022 has three result tables filed under the unit they
-belong to by a visible `[[refile]]` correction. The plan 2020 is read but
-held back: three of its tables print sums that do not add up (the taxes
-of product group 611 among them), so its departments cannot be checked.
+belong to by a visible `[[refile]]` correction. Misprinted amounts that
+another printed figure proves wrong are corrected by visible `[[amend]]`
+entries (Kyell, 2026-12-18): 22 in the plan 2020, which is released with
+them, and 10 in the plan 2022's Sachbereich 3; each is named in the
+release and, once `hh-web-corrections` is merged, above the figures it
+changed.
 The balance sheets and the overall plans are still open.
 
 ### Milestones
@@ -91,8 +94,8 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 | Lane | Merged today | Running | Waiting, in order |
 |---|---|---|---|
 | The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual`, `hh-web-context`, `hh-web-overview`, `hh-web-compare`, `hh-web-ux2`, `hh-web-flow`, `hh-docs-state`, `hh-web-accounts`; by hand: the method page in plain language, the prototype note on the start page | — | `hh-web-percapita`, `hh-web-taxes`, the check report's page, `hh-web-planning`, then `hh-web-ux3`, a directory per year, a browser test; the two open low findings of `hh-web-accounts` (the plan-versus-accounts sentence weighs expenses only; on a department page a comparison figure from the page's own plan looks up its held-back mark in the task tree) |
-| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines`; `hh-accounts`, `hh-reader-older`, `hh-reader-older-2`; by an agent session: a row printed with the number of the row above it | — | `hh-loans-reader` (borrowing and repayment); the plan 2020, once Kyell decides how a plan with wrong printed sums is shown; then the overall plans, the memo rows, and the slow read of outlined annex pages |
-| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api`; by hand: the tables held back, by name | (touched by `hh-accounts`) | the check report's interface: the cross-document checks of `hh-accounts`, the structure differences of every release, the reader's notes, the held-back and the refiled tables as one answer; then this lane's open low findings |
+| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines`; `hh-accounts`, `hh-reader-older`, `hh-reader-older-2`, `hh-loans-reader`; by an agent session: a row printed with the number of the row above it | — | then the overall plans, the memo rows, and the slow read of outlined annex pages |
+| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api`, `hh-amend`; by hand: the tables held back, by name | (touched by `hh-accounts`) | the check report's interface: the cross-document checks of `hh-accounts`, the structure differences of every release, the reader's notes, the held-back and the refiled tables as one answer; then this lane's open low findings |
 | Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
 | Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers under `/daten/<label>/api/`; `daten/` only added to; the population release under `/daten/bevoelkerung/<label>/` | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run |
 
@@ -225,14 +228,15 @@ these steps, each still to be checked against the documents:
   measures the plans print after the partial plans;
 - for the reader: the memo rows below a partial result plan are not
   read, and "(= Zeilen 10 / 18)" loses its stroke.
-- for the reader and the answers: borrowing and repayment are empty in
-  every answer of the real release (checked 2026-12-17 after
-  `hh-finance-api`). The plans do not print rows 37 to 43 for the
-  general finance product; they list the loans as accounts below row
-  36 (6927000 and its neighbours), which the reader keeps as items
-  after a total and no answer shows. The merge message of
-  `hh-finance-api` says otherwise and is wrong in that sentence.
-  Investments are right: 14,084,100 € paid out in the plan 2026.
+- from the review of `hh-loans-reader`: the account-item fallback stops
+  at the first part with mapped items (a plan that spreads 692 and 792
+  over two parts would lose its repayment; none does today), and the
+  2026 repayment is row 40's 1,634,700 €, not the brief's 1,515,200 €.
+- from the review of `hh-amend`: the re-check of an amended table
+  assumes the older form's flags and relies on the reader's notes for
+  blank cells (an archive-gated round-trip test would pin it); one
+  release test passes without its amends; re-freezing a release older
+  than `2026-12-18.4` answers `corrections: []`.
 
 For the deploy: an upload replaces the style sheets before the pages
 that name them, so for some minutes pages stand unstyled. Assets go up

@@ -322,7 +322,7 @@ export interface components {
 			fiscal_year: number | null;
 			/** @description For an `amend`, what the column holds (`result`, `plan` or `commitment`); null for a `refile`. */
 			column_kind: ("result" | "plan" | "commitment") | null;
-			/** @description For an `amend`, the amount as printed in whole euros; null where nothing was printed, and for a `refile`. */
+			/** @description For an `amend`, the amount as printed in whole euros, in the release's sign convention (expense rows positive, as every other amount), which may differ from the sign on the page; null where nothing was printed, and for a `refile`. */
 			printed_eur: number | null;
 			/** @description For an `amend`, the corrected amount shown in the release in whole euros; null for a `refile`. */
 			corrected_eur: number | null;
@@ -512,7 +512,7 @@ export interface components {
 			/** @description The node's financial plan by kind of payment: one entry per row of the financial plan's model form that is no total and that a total adds or subtracts, in the form's order, with `amounts` in the order of `financial`. `feeds` is 9 for payments received in running the administration, 16 for payments made in it, 26 for payments received for investments, 34 for payments made for investments, 43 for borrowing and repayment; `sign` is 1 for a row that brings money in and -1 for one that pays it out. Empty for a unit without a financial plan. */
 			financial_kinds?: components["schemas"]["KindFigures"][];
 		};
-		/** @description The totals of a financial plan in one column, in whole euros, by the rows of the model form: `operating_in` row 9 and `operating_out` row 16, payments received and made in running the administration, and `operating` row 17, their balance; `investing_in` row 26 and `investing_out` row 34, payments received and made for investments, and `investing` row 35, their balance; `balance` row 36, the surplus or shortfall of both (in annual accounts, row 36 also includes third-party cash flows, sub-row `35c` / Saldo aus fremden Finanzmitteln, so `balance` equals `operating + investing + 35c`). `borrowing` is row 37, loans taken up for investments, and `repayment` row 40, their repayment: rows only the general finance product prints, and null elsewhere and above it only where no unit below prints them. A column without a year is an authorisation to commit to payments of later years (`role` `commitment`). */
+		/** @description The totals of a financial plan in one column, in whole euros, by the rows of the model form: `operating_in` row 9 and `operating_out` row 16, payments received and made in running the administration, and `operating` row 17, their balance; `investing_in` row 26 and `investing_out` row 34, payments received and made for investments, and `investing` row 35, their balance; `balance` row 36, the surplus or shortfall of both (in annual accounts, row 36 also includes third-party cash flows, sub-row `35c` / Saldo aus fremden Finanzmitteln, so `balance` equals `operating + investing + 35c`). `borrowing` is row 37, loans taken up for investments, and `repayment` row 40, their repayment: printed as rows, or, where a plan lists the loans only as accounts below row 36 (account groups 692 and 792), summed from those accounts; null where no unit below has either. A column without a year is an authorisation to commit to payments of later years (`role` `commitment`). */
 		FinancialFigures: {
 			fiscal_year: number | null;
 			role: components["schemas"]["Role"];

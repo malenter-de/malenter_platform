@@ -562,7 +562,7 @@ components:
             - {type: "null"}
         printed_eur:
           type: [integer, "null"]
-          description: "For an `amend`, the amount as printed in whole euros; null where nothing was printed, and for a `refile`."
+          description: "For an `amend`, the amount as printed in whole euros, in the release's sign convention (expense rows positive, as every other amount), which may differ from the sign on the page; null where nothing was printed, and for a `refile`."
         corrected_eur:
           type: [integer, "null"]
           description: "For an `amend`, the corrected amount shown in the release in whole euros; null for a `refile`."
@@ -998,8 +998,9 @@ components:
         row 36 also includes third-party cash flows, sub-row `35c` / Saldo aus
         fremden Finanzmitteln, so `balance` equals `operating + investing + 35c`).
         `borrowing` is row 37, loans taken up for investments, and `repayment`
-        row 40, their repayment: rows only the general finance product prints,
-        and null elsewhere and above it only where no unit below prints them.
+        row 40, their repayment: printed as rows, or, where a plan lists the
+        loans only as accounts below row 36 (account groups 692 and 792),
+        summed from those accounts; null where no unit below has either.
         A column without a year is an authorisation to commit to payments
         of later years (`role` `commitment`).
       additionalProperties: false
