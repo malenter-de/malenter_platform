@@ -276,6 +276,8 @@ export const de = {
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
+		negativeKindRingNote:
+			"Der Ring zeigt die positiven Ausgabenarten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe und den Prozentanteilen enthalten.",
 		otherRowTag: "in der Grafik unter „Übrige“",
 		ringRootLabel: {
 			actual: "Tatsächliche Aufwendungen {year}",

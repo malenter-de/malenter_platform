@@ -237,6 +237,8 @@ export const en: Copy = {
 		otherSegment: "Other",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",
+		negativeKindRingNote:
+			"The ring shows positive expense kinds; negative amounts (for example reimbursements) appear in the list and are included in the total and percentage shares.",
 		otherRowTag: "grouped under “Other” in the chart",
 		ringRootLabel: {
 			actual: "Actual expenses {year}",

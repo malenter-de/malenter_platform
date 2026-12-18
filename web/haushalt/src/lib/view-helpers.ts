@@ -312,6 +312,7 @@ export interface PreparedLevelExplorer {
 	segments: ExplorerSegment[];
 	outerRing: OuterRingProps | null;
 	otherNote: string | undefined;
+	expensesBasisNote?: string;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
@@ -640,10 +641,12 @@ export function prepareUnitKindExplorer(
 	}));
 
 	const positiveRows = rawRows.filter((r) => r.item.amount > 0);
+	const hasNegativeKind = items.some((item) => item.amount < 0);
 	const segments: ExplorerSegment[] = [];
 	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : positiveRows.length;
 	for (let i = 0; i < headCount; i++) {
 		const r = positiveRows[i];
+		const displayShare = r.item.shareRounded ?? r.share;
 		segments.push({
 			key: String(i),
 			label: r.label,
@@ -653,7 +656,7 @@ export function prepareUnitKindExplorer(
 			amountShort: r.amountShort,
 			amountExact: r.amountExact,
 			shareLabel: r.shareLabel,
-			shareDirectLabel: formatShareRounded(r.share, locale),
+			shareDirectLabel: formatShareRounded(displayShare, locale),
 			share: r.share,
 			value: r.item.amount,
 			colorSlot: r.colorSlot ?? "other",
@@ -665,6 +668,7 @@ export function prepareUnitKindExplorer(
 		const tailRows = positiveRows.slice(MAX_INDIVIDUAL_SEGMENTS);
 		const tailExpenses = tailRows.reduce((sum, r) => sum + r.item.amount, 0);
 		const tailShare = positiveTotal > 0 ? tailExpenses / positiveTotal : 0;
+		const tailDisplayShare = totalExpenses > 0 ? tailExpenses / totalExpenses : tailShare;
 		segments.push({
 			key: "other",
 			label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
@@ -673,8 +677,8 @@ export function prepareUnitKindExplorer(
 			isOther: true,
 			amountShort: formatAmtShort(tailExpenses),
 			amountExact: formatAmtExact(tailExpenses),
-			shareLabel: formatShare(tailShare, locale),
-			shareDirectLabel: formatShareRounded(tailShare, locale),
+			shareLabel: formatShare(tailDisplayShare, locale),
+			shareDirectLabel: formatShareRounded(tailDisplayShare, locale),
 			share: tailShare,
 			value: tailExpenses,
 			colorSlot: "other",
@@ -704,6 +708,7 @@ export function prepareUnitKindExplorer(
 		segments,
 		outerRing,
 		otherNote,
+		expensesBasisNote: hasNegativeKind ? t.explorer.negativeKindRingNote : undefined,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
 		centreLabel: unitName,
