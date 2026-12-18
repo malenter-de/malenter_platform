@@ -283,7 +283,27 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 				`${route}: per-capita-active switch list must not mark total as aria-current`,
 			);
 
-			// Both total and per-capita views exist in static HTML without JavaScript.
+			// Both cards carry per-resident second lines when population answers are present (hh-web-home Req 1).
+			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			const actualCard =
+				html.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(planCard.includes(expected2026), `${route}: plan card must show ${expected2026} per resident`);
+			assert.ok(
+				planCard.includes(`title="${expected2026Title}`),
+				`${route}: plan card per-resident title must include ${expected2026Title}`,
+			);
+			assert.equal(
+				[...planCard.matchAll(/data-per-capita/g)].length,
+				3,
+				`${route}: plan card must show per-resident second lines on all 3 figures`,
+			);
+			assert.equal(
+				[...actualCard.matchAll(/data-per-capita/g)].length,
+				3,
+				`${route}: actual card must show per-resident second lines on all 3 figures`,
+			);
+
+			// Both total and per-capita chart views exist in static HTML without JavaScript (no overview table on /).
 			assert.match(html, /data-overview-unit-view="total"/, `${route}: missing total view container`);
 			const perCapView =
 				html.match(
@@ -295,26 +315,13 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 				/<figure\b[^>]*data-years-chart/,
 				`${route}: per-capita view must include overview chart`,
 			);
-			assert.match(
-				perCapView,
-				/<table\b[^>]*data-overview-years-per-capita-table/,
-				`${route}: per-capita view must include overview table`,
-			);
-			const row2026 = perCapView.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			assert.ok(row2026.includes(expected2026), `${route}: per-capita table 2026 must show ${expected2026}`);
+			assert.ok(perCapView.includes(expected2026), `${route}: per-capita chart 2026 slot must show ${expected2026}`);
+			assert.match(html, /data-per-capita-note/, `${route}: start page must carry attribution sentence`);
+			assert.ok(html.includes("DL-DE-BY-2.0"), `${route}: start page must name DL-DE-BY-2.0`);
+			assert.ok(html.includes("Statistisches Landesamt Musterland"), `${route}: start page must name publisher`);
 			assert.ok(
-				row2026.includes(`title="${expected2026Title}"`),
-				`${route}: per-capita table 2026 title must show ${expected2026Title}`,
-			);
-			assert.match(perCapView, /data-per-capita-note/, `${route}: per-capita view must carry attribution sentence`);
-			assert.ok(perCapView.includes("DL-DE-BY-2.0"), `${route}: per-capita view must name DL-DE-BY-2.0`);
-			assert.ok(
-				perCapView.includes("Statistisches Landesamt Musterland"),
-				`${route}: per-capita view must name publisher`,
-			);
-			assert.ok(
-				locale === "de" ? perCapView.includes("31. Dezember 2025") : perCapView.includes("31 December 2025"),
-				`${route}: per-capita view must name reference date`,
+				locale === "de" ? html.includes("31. Dezember 2025") : html.includes("31 December 2025"),
+				`${route}: start page must name reference date`,
 			);
 		}
 
@@ -391,14 +398,33 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 			);
 		}
 
-		// Overview per-capita table: 2026 names fallback date, 2024 shows dash (no figure).
+		// Overview start page: 2026 plan card uses 2024-12-31 fallback (1.961 €), 2024 actual card has NO per-capita figure,
+		// and the per-capita chart marks 2024 as absent rather than inventing a figure from 2024-12-31.
 		const deHome = await readFile(routeToDistFile(distDir, "/"), "utf8");
-		const perCapTable =
-			deHome.match(/<table\b[^>]*data-overview-years-per-capita-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
-		const row2026 = perCapTable.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-		assert.ok(row2026.includes("31. Dezember 2024"), "overview per-capita 2026 row must name fallback day");
-		const row2024 = perCapTable.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-		assert.equal(row2024.includes("€"), false, "overview per-capita 2024 row must not invent a figure from 2024-12-31");
+		const planCard = deHome.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+		assert.ok(
+			planCard.includes(`1.961${NBSP}€ je Einwohnerin und Einwohner`),
+			"overview 2026 plan card must use fallback 2024-12-31",
+		);
+		const actualCard =
+			deHome.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+		assert.doesNotMatch(
+			actualCard,
+			/data-per-capita/,
+			"overview 2024 actual card must not invent a per-resident figure from 2024-12-31",
+		);
+		const perCapChart =
+			deHome.match(/<div\b[^>]*data-overview-unit-view="per-capita"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+		assert.match(
+			perCapChart,
+			/data-year-slot="2024"\s+data-year-present="false"/,
+			"overview per-capita chart must leave 2024 absent when no prior resident count exists",
+		);
+		const homeNote = stripTags(deHome.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+		assert.ok(
+			homeNote.includes("31. Dezember 2024"),
+			"overview per-capita note must name fallback date 31. Dezember 2024",
+		);
 
 		// hh-web-order Req 10 (positive case): because non-planning year 2026 truly lacks 2025-12-31,
 		// /daten/ and /en/data/ MUST keep the fallback wording.

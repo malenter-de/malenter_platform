@@ -412,23 +412,23 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 			"Welcher Sachbereich verantwortete 2024 wie viel?",
 		);
 
-		// Start-page cards say Einnahmen/Ausgaben with technical term once in brackets.
-		const deHomeCards = deHome.match(/<div\b[^>]*data-overview-cards[^>]*>([\s\S]*?)<\/div>\s*<\/div>/i)?.[1] ?? "";
+		// Start-page cards say plain Einnahmen / Ausgaben / Ergebnis (hh-web-home Req 6).
+		const deHomeCards =
+			deHome.match(/<div\b[^>]*data-overview-cards[^>]*>([\s\S]*?)<\/div>\s*<p\b[^>]*data-prototype-hint/i)?.[1] ?? "";
 		const deHomeCardDts = [...deHomeCards.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/gi)].map((m) => stripTags(m[1]));
-		assert.ok(deHomeCardDts.some((d) => d.startsWith("Ausgaben (ordentliche Aufwendungen)")));
-		assert.ok(deHomeCardDts.some((d) => d.startsWith("Einnahmen (ordentliche Erträge)")));
-		assert.equal(
-			[...deHomeCards.matchAll(/\(ordentliche Aufwendungen\)/gi)].length,
-			1,
-			"DE start page cards name (ordentliche Aufwendungen) exactly once",
+		assert.deepEqual(
+			deHomeCardDts,
+			["Einnahmen", "Ausgaben", "Ergebnis", "Einnahmen", "Ausgaben", "Ergebnis"],
+			"DE start page cards say Einnahmen, Ausgaben, Ergebnis",
 		);
-		assert.equal(
-			[...deHomeCards.matchAll(/\(ordentliche Erträge\)/gi)].length,
-			1,
-			"DE start page cards name (ordentliche Erträge) exactly once",
+		const enHomeCards =
+			enHome.match(/<div\b[^>]*data-overview-cards[^>]*>([\s\S]*?)<\/div>\s*<p\b[^>]*data-prototype-hint/i)?.[1] ?? "";
+		const enHomeCardDts = [...enHomeCards.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/gi)].map((m) => stripTags(m[1]));
+		assert.deepEqual(
+			enHomeCardDts,
+			["Income", "Expenses", "Result", "Income", "Expenses", "Result"],
+			"EN start page cards say Income, Expenses, Result",
 		);
-		assert.ok(enHome.includes("Expenses (ordinary expenses)"));
-		assert.ok(enHome.includes("Income (ordinary income)"));
 
 		// Req 3 & 5: Unit page uses TotalsStrip, has no InternalChargesNote (moved to Explain bridge),
 		// plain-language eyebrow only, and key/code inside SourceNotice.

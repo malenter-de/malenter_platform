@@ -106,8 +106,8 @@ export const de = {
 	},
 	prototype: {
 		label: "Prototyp",
-		text: "Die Zahlen werden automatisch aus den Haushaltsplänen und Jahresabschlüssen der Gemeinde gelesen und können Fehler enthalten. Verbindlich sind die Originaldokumente der Gemeinde.",
-		feedback: "Fehler gefunden? Rückmeldung auf {host}",
+		text: "Zahlen automatisch aus den Dokumenten gelesen; verbindlich sind die Originale.",
+		feedback: "Fehler melden auf {host}",
 		issue: "Fehler melden auf {host}",
 	},
 	format: {
@@ -576,6 +576,9 @@ export const de = {
 	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
+		cardIncomeLabel: "Einnahmen",
+		cardExpensesLabel: "Ausgaben",
+		cardResultLabel: "Ergebnis",
 		planCardHeading: "Der Haushalt {year} · geplant",
 		planCardExpensesLabel: "Ausgaben (ordentliche Aufwendungen), geplant",
 		planCardIncomeLabel: "Einnahmen (ordentliche Erträge), geplant",
@@ -587,6 +590,7 @@ export const de = {
 		actualCardExpensesLabel: "Ausgaben, tatsächlich",
 		actualCardExpensesLabelWithTechnical: "Ausgaben (ordentliche Aufwendungen), tatsächlich",
 		actualCardPlannedLabel: "Geplant waren ({year})",
+		actualCardPlannedPrefix: "Geplant:",
 		actualCardDiffLabel: "Abweichung vom Plan",
 		actualCardDiffLess: "{amount} weniger",
 		actualCardDiffMore: "{amount} mehr",
@@ -630,7 +634,7 @@ export const de = {
 		areasExplainer:
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
 		areasYearLink: "Das ganze Jahr {year} ansehen",
-		trendLink: "Die Aufgabenbereiche über die Jahre",
+		trendLink: "Als Tabelle und nach Aufgaben: Über die Jahre",
 		linksHeading: "Weiterführende Seiten",
 		linkData: "Daten und Downloads",
 		linkMethod: "So entstehen die Zahlen",

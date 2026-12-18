@@ -362,10 +362,16 @@ const descId = $derived(`${idPrefix}-desc`);
 	stroke-width: 2.5;
 }
 
+.year-col-link .year-tick {
+	fill: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 2px;
+}
+
 .year-col-link:hover .year-tick,
 .year-col-link:focus-visible .year-tick {
-	fill: var(--blue);
-	text-decoration: underline;
+	fill: var(--blue-hover);
+	text-decoration-line: underline;
 }
 .year-warn {
 	fill: var(--hh-held-back);

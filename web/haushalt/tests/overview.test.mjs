@@ -383,42 +383,61 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: Req 2 — must hold no basis, lens or view switch`,
 			);
 
-			// Req 1: strict order inside <main>: h1 -> cards -> figure -> table -> ranked list -> 3 links -> source line.
+			// Req 1 + hh-web-home Req 2, 3, 6: strict order inside <main>:
+			// h1 -> plan card -> actual card -> prototype hint -> picture block (#bild / ranked list) -> year chart (<figure>, no <table>) -> trend link -> 3 links -> source line -> closed glossary fold.
 			const h1Matches = [...mainHtml.matchAll(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi)];
 			assert.equal(h1Matches.length, 1, `${route}: Req 1 — exactly one <h1>`);
 
 			const idxH1 = mainHtml.indexOf("<h1");
 			const idxPlanCard = mainHtml.indexOf('data-overview-card="plan"');
 			const idxActualCard = mainHtml.indexOf('data-overview-card="actual"');
-			const idxFigure = mainHtml.indexOf("<figure");
-			const idxTable = mainHtml.indexOf("<table");
+			const idxProto = mainHtml.indexOf("data-prototype-hint");
+			const idxPicture = mainHtml.indexOf('id="bild"');
 			const idxRanked = mainHtml.indexOf('class="ranked-list');
+			const idxFigure = mainHtml.indexOf("<figure");
+			const idxTrend = mainHtml.indexOf("data-overview-trend-link");
 			const idxLinks = mainHtml.indexOf("data-overview-links");
 			const idxSource = mainHtml.indexOf("data-overview-source");
+			const idxTerms = mainHtml.indexOf('class="term-notes');
 			assert.ok(
 				idxH1 >= 0 &&
 					idxPlanCard > idxH1 &&
 					idxActualCard > idxPlanCard &&
-					idxFigure > idxActualCard &&
-					idxTable > idxFigure &&
-					idxRanked > idxTable &&
-					idxLinks > idxRanked &&
-					idxSource > idxLinks,
-				`${route}: Req 1 — elements out of required order (${[idxH1, idxPlanCard, idxActualCard, idxFigure, idxTable, idxRanked, idxLinks, idxSource].join(", ")})`,
+					idxProto > idxActualCard &&
+					idxPicture > idxProto &&
+					idxRanked > idxPicture &&
+					idxFigure > idxRanked &&
+					idxTrend > idxFigure &&
+					idxLinks > idxTrend &&
+					idxSource > idxLinks &&
+					idxTerms > idxSource,
+				`${route}: hh-web-home Req 2 & 6 — elements out of required order (${[idxH1, idxPlanCard, idxActualCard, idxProto, idxPicture, idxRanked, idxFigure, idxTrend, idxLinks, idxSource, idxTerms].join(", ")})`,
 			);
+			assert.doesNotMatch(mainHtml, /<table\b/i, `${route}: hh-web-home Req 2 — start page holds no years table`);
+			assert.doesNotMatch(
+				mainHtml,
+				/<aside\b[^>]*class="term-notes/i,
+				`${route}: hh-web-home Req 3 — no open glossary`,
+			);
+			const termFold = mainHtml.match(/<details\b([^>]*class="term-notes[^"]*"[^>]*)>/i);
+			assert.ok(termFold, `${route}: hh-web-home Req 3 — glossary stands in a closed <details>`);
+			assert.doesNotMatch(termFold[1], /\bopen\b/i, `${route}: hh-web-home Req 3 — glossary <details> must be closed`);
 
-			// Req 1: Plan card holds expenses, income, result each with "geplant"/"planned", and 1 link to /2026/.
+			// Req 1 + hh-web-home Req 1 & 6: Plan card holds Einnahmen, Ausgaben, Ergebnis (Income, Expenses, Result) with heading naming "geplant"/"planned", result word, and 1 link to /2026/.
 			const planCard = mainHtml.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i);
 			assert.ok(planCard, `${route}: Req 1 — missing plan card`);
 			const planDts = [...planCard[1].matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/gi)].map((m) => stripTags(m[1]));
-			assert.equal(planDts.length, 3, `${route}: Req 1 — plan card must list expenses, income, result`);
+			assert.deepEqual(
+				planDts,
+				locale === "de" ? ["Einnahmen", "Ausgaben", "Ergebnis"] : ["Income", "Expenses", "Result"],
+				`${route}: hh-web-home Req 1 & 6 — plan card must list Einnahmen, Ausgaben, Ergebnis`,
+			);
 			const plannedWord = locale === "de" ? "geplant" : "planned";
-			for (const dt of planDts) {
-				assert.ok(
-					dt.toLowerCase().includes(plannedWord),
-					`${route}: Req 1 — plan card figure "${dt}" must say "${plannedWord}"`,
-				);
-			}
+			assert.ok(
+				planCard[1].toLowerCase().includes(plannedWord),
+				`${route}: Req 1 — plan card must say "${plannedWord}"`,
+			);
+			assert.match(planCard[1], /data-result-word/, `${route}: hh-web-home Req 1 — plan card shows result word`);
 			const planLinks = parseAnchors(planCard[1]);
 			assert.equal(planLinks.length, 1, `${route}: Req 1 — plan card must have exactly one link`);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
@@ -431,9 +450,16 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: L7 — plan card must name plan 2026 and count 1`,
 			);
 
-			// Req 1 & 5: Actual card holds expenses with "tatsächlich"/"actual", same-year planned expenses, diff (with held-back mark & no % because 2024 actual is from plan 2026 with held_back=1), and 1 link to /2024/.
+			// Req 1 & 5 + hh-web-home Req 1 & 6: Actual card holds Einnahmen, Ausgaben, Ergebnis with result word, plus one-line same-year plan deviation (with held-back mark & no % because 2024 actual is from plan 2026 with held_back=1), and 1 link to /2024/.
 			const actualCard = mainHtml.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i);
 			assert.ok(actualCard, `${route}: Req 1 — missing actual card`);
+			const actualDts = [...actualCard[1].matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/gi)].map((m) => stripTags(m[1]));
+			assert.deepEqual(
+				actualDts,
+				locale === "de" ? ["Einnahmen", "Ausgaben", "Ergebnis"] : ["Income", "Expenses", "Result"],
+				`${route}: hh-web-home Req 1 & 6 — actual card must list Einnahmen, Ausgaben, Ergebnis`,
+			);
+			assert.match(actualCard[1], /data-result-word/, `${route}: hh-web-home Req 1 — actual card shows result word`);
 			const actualWord = locale === "de" ? "tatsächlich" : "actual";
 			assert.ok(
 				actualCard[1].toLowerCase().includes(actualWord),
@@ -448,8 +474,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				actualCard[1].includes(expectedCardCaveat),
 				`${route}: actual card must include provisional source wording "${expectedCardCaveat}"`,
 			);
-			const cardDiff = actualCard[1].match(/<dd\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/dd>/i);
-			assert.ok(cardDiff, `${route}: Req 1 — actual card must show difference when planned is not null`);
+			const cardDiff = actualCard[1].match(/<p\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(cardDiff, `${route}: Req 1 — actual card must show one-line plan deviation when planned is not null`);
 			assert.ok(cardDiff[1].includes("⚠"), `${route}: Req 5 — 2024 diff (held_back=1) must carry warning mark`);
 			assert.equal(cardDiff[1].includes("%"), false, `${route}: Req 5 — diff with held-back side must carry no %`);
 			assert.match(actualCard[1], /data-held-back-mark/, `${route}: L7 — actual card must carry held-back mark`);
@@ -508,52 +534,19 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: Req 5 — clean year 2023 must carry no held-back mark`,
 			);
 
-			// Req 4 & 5: <table> checks.
-			const tableHtml = mainHtml.match(/<table\b[^>]*data-overview-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
-			assert.ok(tableHtml.length > 0, `${route}: Req 4 — missing overview years table`);
-			assert.doesNotMatch(
-				mainHtml,
-				/data-overview-decade/,
-				`${route}: Req 4 — <= 8 years must not fold rows into decade details`,
-			);
-			const rowYears = [...tableHtml.matchAll(/data-overview-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
-			assert.deepEqual(
-				rowYears,
-				[2026, 2025, 2024, 2023],
-				`${route}: Req 4 — table rows newest first without planning year 2027`,
-			);
-			for (const yr of [2026, 2025, 2024, 2023]) {
-				const expectedHref = locale === "de" ? `/${yr}/` : `/en/${yr}/`;
-				assert.ok(
-					tableHtml.includes(`href="${expectedHref}"`),
-					`${route}: Req 4 — table year ${yr} links to ${expectedHref}`,
-				);
-			}
-			const row2026 = tableHtml.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			assert.ok(
-				row2026.includes(t.overview.planYearNoResultYet),
-				`${route}: L5 — plan-status year 2026 must say "${t.overview.planYearNoResultYet}"`,
+			// hh-web-home Req 2: no overview table on /; the trend link sends readers to /verlauf/aufgabe/ (/en/trend/task/).
+			const trendLinkRow = mainHtml.match(/<p\b[^>]*data-overview-trend-link[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const trendAnchors = parseAnchors(trendLinkRow);
+			assert.equal(trendAnchors.length, 1, `${route}: hh-web-home Req 2 — trend link under year chart`);
+			assert.equal(
+				trendAnchors[0].href,
+				locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/",
+				`${route}: hh-web-home Req 2 — trend link targets Over the years`,
 			);
 			assert.equal(
-				row2026.includes(t.ui.notReported),
-				false,
-				`${route}: L5 — plan-status year 2026 must not say "${t.ui.notReported}"`,
-			);
-
-			const row2024 = tableHtml.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			assert.ok(row2024.includes("⚠"), `${route}: Req 5 — 2024 row must carry held-back mark`);
-			assert.ok(
-				row2024.includes(
-					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
-				),
-				`${route}: Req 5 — 2024 row must name plan 2026 and count 1`,
-			);
-			const diffCell2024 = row2024.match(/<td\b[^>]*data-overview-diff[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
-			assert.ok(diffCell2024.includes("⚠"), `${route}: Req 5 — 2024 diff cell must carry warning mark`);
-			assert.equal(
-				diffCell2024.includes("%"),
-				false,
-				`${route}: Req 5 — 2024 diff cell with held-back side must show no %`,
+				trendAnchors[0].text,
+				locale === "de" ? "Als Tabelle und nach Aufgaben: Über die Jahre" : "As a table and by task: Over the years",
+				`${route}: hh-web-home Req 2 — exact trend link wording`,
 			);
 
 			// Req 6: no sentence on / holds a difference or per cent between two different years.
@@ -802,11 +795,8 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 		for (const route of ["/", "/en/"]) {
 			const html = await readFile(routeToDistFile(out2, route), "utf8");
 			assert.doesNotMatch(html, /<figure\b/i, `${route}: Req 3 — <figure> must be absent with fewer than 3 years`);
-			assert.match(
-				html,
-				/<table\b[^>]*data-overview-years-table/i,
-				`${route}: Req 4 — table still present with 2 years`,
-			);
+			assert.doesNotMatch(html, /<table\b/i, `${route}: hh-web-home Req 2 — no table on start page`);
+			assert.match(html, /data-overview-trend-link/, `${route}: trend link still present with 2 years`);
 		}
 		for (const rootRoute of ["/2026/", "/en/2026/"]) {
 			const html = await readFile(routeToDistFile(out2, rootRoute), "utf8");
@@ -877,11 +867,12 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 				],
 				`${route}: Req 3 — missing years 2022, 2023, 2025 must leave empty slots`,
 			);
-			// Clean year 2024 (held_back=0 on both sides) shows percentage (-5%) and NO warning mark.
-			const row2024 = html.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const diff2024 = row2024.match(/<td\b[^>]*data-overview-diff[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
-			assert.ok(diff2024.includes("%"), `${route}: Req 4 — clean 2024 diff must include per cent`);
-			assert.equal(diff2024.includes("⚠"), false, `${route}: Req 5 — clean 2024 diff must carry no warning mark`);
+			// Clean year 2024 (held_back=0 on both sides) shows percentage (-5%) and NO warning mark on actual card diff.
+			const actualCard2024 =
+				html.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			const diff2024 = actualCard2024.match(/<p\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(diff2024.includes("%"), `${route}: Req 4 — clean 2024 card diff must include per cent`);
+			assert.equal(diff2024.includes("⚠"), false, `${route}: Req 5 — clean 2024 card diff must carry no warning mark`);
 
 			// L6: clean 2024 CSV row uses plain numeric diffPct (e.g. -5), no % or Unicode minus.
 			const gapSourceLine = html.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
@@ -902,18 +893,19 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			);
 			assert.equal(csv2024Cols[4], "-5", `${route}: L6 — expected exact numeric -5 for 9.5M vs 10.0M`);
 
-			// Year 2021 (held_back=4) names plan 2023 and count 4.
-			const row2021 = html.match(/<tr\b[^>]*data-overview-year="2021"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			// Year 2021 (held_back=4) names plan 2023 and count 4 in chart mark alt and CSV.
+			const slot2021 =
+				html.match(/<g\b[^>]*data-year-slot="2021"[^>]*>([\s\S]*?)<\/g>\s*(?=<g\b[^>]*data-year-slot="2022")/i)?.[1] ??
+				"";
 			assert.ok(
-				row2021.includes(
+				slot2021.includes(
 					locale === "de" ? "Haushaltsplan 2023: 4 Tabellen zurückgehalten" : "Budget plan 2023: 4 tables held back",
 				),
-				`${route}: Req 5 — 2021 row must name plan 2023 and count 4`,
+				`${route}: Req 5 — 2021 chart slot must name plan 2023 and count 4`,
 			);
 		}
 
-		// 3) 11 navigable years (2016..2026 > 8): newest 4 open in top table, remaining 7 folded in closed decade <details> (2020s & 2010s).
-		// Plan 2022 carries heldBack=3 so folded 2020s decade rows exercise the shared held-back rendering (L4).
+		// 3) 11 navigable years (2016..2026): all 11 years render as chart slots and CSV rows (no table on /; plan 2022 heldBack=3 marked in chart slot and CSV).
 		const api11 = path.join(tmpBase, "api-11");
 		const out11 = path.join(tmpBase, "dist-11");
 		const specs11 = [];
@@ -936,38 +928,22 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			["en", "/en/"],
 		]) {
 			const html = await readFile(routeToDistFile(out11, route), "utf8");
-			const topTable = html.match(/<table\b[^>]*data-overview-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
-			const topYears = [...topTable.matchAll(/data-overview-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
-			assert.deepEqual(topYears, [2026, 2025, 2024, 2023], `${route}: Req 4 — top table must show newest 4 years`);
-
-			const decadeMatches = [
-				...html.matchAll(/<details\b([^>]*)data-overview-decade="(\d{4})"[^>]*>([\s\S]*?)<\/details>/gi),
-			];
-			assert.equal(
-				decadeMatches.length,
-				2,
-				`${route}: Req 4 — remaining years 2022..2016 must fold into 2 decade <details>`,
-			);
-			for (const dm of decadeMatches) {
-				assert.doesNotMatch(dm[1], /\bopen\b/i, `${route}: Req 4 — decade <details> must be closed`);
-			}
-			assert.equal(decadeMatches[0][2], "2020");
+			assert.doesNotMatch(html, /<table\b/i, `${route}: hh-web-home Req 2 — no table on start page even with 11 years`);
+			const slotYears11 = [...html.matchAll(/data-year-slot="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
 			assert.deepEqual(
-				[...decadeMatches[0][3].matchAll(/data-overview-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10)),
-				[2022, 2021, 2020],
+				slotYears11,
+				[2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
+				`${route}: 11 navigable years render in chart`,
 			);
-			// L4: folded decade row for 2020 (actual from plan 2022, held_back=3) carries identical held-back mark & plan detail.
-			assert.ok(decadeMatches[0][3].includes("⚠"), `${route}: L4 — folded decade row must carry held-back mark`);
+			const slot2020 =
+				html.match(/<g\b[^>]*data-year-slot="2020"[^>]*>([\s\S]*?)<\/g>\s*(?=<g\b[^>]*data-year-slot="2021")/i)?.[1] ??
+				"";
+			assert.ok(slot2020.includes("⚠"), `${route}: 2020 chart slot must carry held-back mark`);
 			assert.ok(
-				decadeMatches[0][3].includes(
+				slot2020.includes(
 					locale === "de" ? "Haushaltsplan 2022: 3 Tabellen zurückgehalten" : "Budget plan 2022: 3 tables held back",
 				),
-				`${route}: L4 — folded decade row must name plan 2022 and count 3`,
-			);
-			assert.equal(decadeMatches[1][2], "2010");
-			assert.deepEqual(
-				[...decadeMatches[1][3].matchAll(/data-overview-year="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10)),
-				[2019, 2018, 2017, 2016],
+				`${route}: 2020 chart slot must name plan 2022 and count 3`,
 			);
 		}
 
@@ -1002,8 +978,8 @@ test("Requirement 13: docs/ideas/haushalt-portal.md updates rules 3, 4, 6 and vi
 	const rule3 = norm(doc.split("\n3. ")[1]?.split("\n4. ")[0] ?? "");
 	assert.match(
 		rule3,
-		/on the overview[\s\S]*years stand before the ring/i,
-		"Req 13: rule 3 must state years stand before ring on overview",
+		/on the overview[\s\S]*picture block[\s\S]*before the year chart/i,
+		"Req 13 / hh-web-home: rule 3 must state picture block stands before the year chart on overview",
 	);
 
 	const rule4 = norm(doc.split("\n4. ")[1]?.split("\n5. ")[0] ?? "");

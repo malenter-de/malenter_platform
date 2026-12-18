@@ -1,15 +1,17 @@
 ---
-// Shared overview start page rendered at `/` and `/en/` (requirements 1–7).
-// Stands above all fiscal years with no selects, inputs, year nav, or switches:
-// one h1, up to two highlight cards (newest plan year + newest actual year),
-// years overview chart figure (when >= 3 years), fiscal-years table (with
-// closed decade details when > 8 years), first level by task of the newest
-// plan year as ring and ranked list, three onward links, and a source line
-// naming every plan read with a link to the data page and CSV download.
+// Shared overview start page rendered at `/` and `/en/`.
+// Stands above all fiscal years: header carries the neutral year menu
+// ("Jahr wählen" / "Choose a year"); <main> answers "how much, for what,
+// deficit?" in order: H1 -> two symmetric cards (newest plan year + newest
+// actual result, each with Einnahmen, Ausgaben, Ergebnis + word and
+// per-resident second line, plus one-line plan deviation on the result card)
+// -> one quiet prototype line -> picture block of the newest plan year
+// (ring/bars + ranked list) -> year chart (neutral --hh-whole, no table,
+// linking to /verlauf/aufgabe/) -> further pages, source line with CSV,
+// per-resident attribution note and a closed glossary fold.
+import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import OverviewUnitScript from "../components/OverviewUnitScript.astro";
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
-import OverviewYearRows from "../components/OverviewYearRows.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
@@ -45,6 +47,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "../lib/format.ts";
+import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -60,6 +63,7 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const ov = t.overview;
+const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
@@ -72,10 +76,12 @@ const taskIndicesByPlanYear = new Map([...snapshots.entries()].map(([planYear, s
 const highlights = selectOverviewHighlights(budget);
 const overviewYears = prepareOverviewYears(budget, locale, population, taskIndicesByPlanYear);
 const unitQuery = overviewPerCapitaQuery[locale];
-const pcTableRegion = t.perCapita.overviewTableRegionLabel;
 
 const { newestPlan, newestActual, featuredYear } = highlights;
 const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
+
+const resultWordFor = (value: number | null): string | null =>
+	value === null ? null : value > 0 ? ts.resultSurplus : value < 0 ? ts.resultDeficit : ts.resultBalanced;
 
 // Prepare the newest plan year card figures (status === "plan").
 const planTotals = newestPlan?.best.totals ?? null;
@@ -94,22 +100,33 @@ const planCorrectedCount =
 const planCorrected = planCorrectedCount > 0;
 const planCorrectedDetail =
 	planDoc && planCorrected ? formatCorrectionDetail(planDoc, planCorrectedCount, locale) : null;
-const planResultSentence =
-	planTotals?.result === null || planTotals === null
-		? null
-		: planTotals.result > 0
-			? ov.planCardSurplus
-			: planTotals.result < 0
-				? ov.planCardDeficit
-				: ov.planCardBalanced;
+const planResultWord = resultWordFor(planTotals?.result ?? null);
+const planDenom = newestPlan
+	? resolvePopulationDenominator(population, newestPlan.fiscal_year, newestPlan.status)
+	: null;
+const planIncomePerCapita = computePerCapitaAmount(planTotals?.income ?? null, planDenom, locale, false);
+const planExpensesPerCapita = computePerCapitaAmount(planTotals?.expenses ?? null, planDenom, locale, false);
+const planResultPerCapita = computePerCapitaAmount(planTotals?.result ?? null, planDenom, locale, true);
 
 // Prepare the newest actual year card figures (status === "actual"), including
-// same-year plan comparison where `planned` is not null (never cross-year!).
-// Whole budget's actual result comes from annual accounts whenever released (Req 2).
+// income, expenses, result with its word, per-resident second lines, and the
+// same-year plan deviation line below where `planned` is not null.
+// Whole budget's actual result comes from annual accounts whenever released.
 const actualFromAccounts = newestActual !== null && hasAccountsResult(newestActual);
-const actualExpenses = actualFromAccounts
-	? (newestActual?.accounts?.totals.expenses ?? null)
-	: (newestActual?.best.totals.expenses ?? null);
+const actualTotals = actualFromAccounts
+	? (newestActual?.accounts?.totals ?? null)
+	: (newestActual?.best.totals ?? null);
+const actualIncome = actualTotals?.income ?? null;
+const actualExpenses = actualTotals?.expenses ?? null;
+const actualResult = actualTotals?.result ?? null;
+const actualResultWord = resultWordFor(actualResult);
+const actualDenom = newestActual
+	? resolvePopulationDenominator(population, newestActual.fiscal_year, newestActual.status)
+	: null;
+const actualIncomePerCapita = computePerCapitaAmount(actualIncome, actualDenom, locale, false);
+const actualExpensesPerCapita = computePerCapitaAmount(actualExpenses, actualDenom, locale, false);
+const actualResultPerCapita = computePerCapitaAmount(actualResult, actualDenom, locale, true);
+
 const actualPlannedExpenses = newestActual?.planned?.totals.expenses ?? null;
 const actualDiff =
 	actualExpenses !== null && actualPlannedExpenses !== null ? actualExpenses - actualPlannedExpenses : null;
@@ -199,7 +216,7 @@ const actualDiffText =
 
 // Prepare the first level under the task lens of the newest plan year
 // (falling back to the newest actual year if no year of status "plan" exists).
-// Parts below root are only labelled actual when a plan prints an actual column (Req 1).
+// Parts below root are only labelled actual when a plan prints an actual column.
 const featuredSource = featuredYear.best;
 const featuredIsActual = hasPlanActualColumn(featuredYear);
 const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
@@ -287,90 +304,120 @@ const onwardLinks = [
 					) : null,
 				)}
 			</h1>
-			<p class="prototype-hint" data-prototype-hint>
-				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
-				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
-					>{fill(t.prototype.feedback, { host: urlHost(externalLinks.feedback[locale]) })}</a
-				>
-			</p>
 
 			<div class="overview-cards" data-overview-cards>
 				{newestPlan && planTotals && (
 					<article class="overview-card arbo-surface" data-overview-card="plan" data-card-year={newestPlan.fiscal_year}>
-						<h2 class="card-heading">{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}</h2>
+						<div class="card-head">
+							<h2 class="card-heading">{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}</h2>
+							<a class="card-year-link" href={yearRoute(locale, newestPlan.fiscal_year, "default")}>
+								{fill(ov.cardYearLink, { year: newestPlan.fiscal_year })}
+							</a>
+						</div>
 						<dl class="card-figures tnum">
-							<div class="card-fig card-fig-primary">
-								<dt>{ov.planCardExpensesLabel}</dt>
-								{planTotals.expenses !== null ? (
-									<dd title={formatEuroExact(planTotals.expenses, locale)} data-headline-figure>
-										<span aria-hidden="true">{formatEuroShort(planTotals.expenses, locale)}</span>
-										<span class="sr-only">{formatEuroExact(planTotals.expenses, locale)}</span>
-										{planHeldBack && (
-											<span class="held-back-mark" data-held-back-mark>
-												{" "}
-												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackShortAlt}</span>
-											</span>
-										)}
-										{planCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
-										)}
-									</dd>
-								) : (
-									<dd class="card-missing">{t.lensView.notReported}</dd>
-								)}
-							</div>
-							<div class="card-fig">
-								<dt>{ov.planCardIncomeLabel}</dt>
+							<div class="card-fig" data-card-item="income">
+								<dt>{ov.cardIncomeLabel}</dt>
 								{planTotals.income !== null ? (
-									<dd title={formatEuroExact(planTotals.income, locale)}>
-										<span aria-hidden="true">{formatEuroShort(planTotals.income, locale)}</span>
-										<span class="sr-only">{formatEuroExact(planTotals.income, locale)}</span>
-										{planHeldBack && (
-											<span class="held-back-mark" data-held-back-mark>
-												{" "}
-												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackShortAlt}</span>
-											</span>
+									<>
+										<dd class="card-amount" title={formatEuroExact(planTotals.income, locale)} data-card-amount>
+											<span aria-hidden="true">{formatEuroShort(planTotals.income, locale)}</span>
+											<span class="sr-only">{formatEuroExact(planTotals.income, locale)}</span>
+											{planHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{planCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+										</dd>
+										{planIncomePerCapita && (
+											<dd class="card-per-capita" title={planIncomePerCapita.exactLabel} data-per-capita>
+												{planIncomePerCapita.roundedLabel}
+											</dd>
 										)}
-										{planCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
-										)}
-									</dd>
+									</>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
 							</div>
-							<div class="card-fig">
-								<dt>{ov.planCardResultLabel}</dt>
+							<div class="card-fig card-fig-primary" data-card-item="expenses">
+								<dt>{ov.cardExpensesLabel}</dt>
+								{planTotals.expenses !== null ? (
+									<>
+										<dd
+											class="card-amount"
+											title={formatEuroExact(planTotals.expenses, locale)}
+											data-card-amount
+											data-headline-figure
+										>
+											<span aria-hidden="true">{formatEuroShort(planTotals.expenses, locale)}</span>
+											<span class="sr-only">{formatEuroExact(planTotals.expenses, locale)}</span>
+											{planHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{planCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+										</dd>
+										{planExpensesPerCapita && (
+											<dd class="card-per-capita" title={planExpensesPerCapita.exactLabel} data-per-capita>
+												{planExpensesPerCapita.roundedLabel}
+											</dd>
+										)}
+									</>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							<div class="card-fig" data-card-item="result">
+								<dt>{ov.cardResultLabel}</dt>
 								{planTotals.result !== null ? (
-									<dd title={formatSignedChangeExact(planTotals.result, locale)}>
-										<span aria-hidden="true">{formatSignedChange(planTotals.result, locale)}</span>
-										<span class="sr-only">{formatSignedChangeExact(planTotals.result, locale)}</span>
-										{planHeldBack && (
-											<span class="held-back-mark" data-held-back-mark>
-												{" "}
-												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackShortAlt}</span>
-											</span>
+									<>
+										<dd class="card-amount" title={formatSignedChangeExact(planTotals.result, locale)} data-card-amount>
+											<span aria-hidden="true">{formatSignedChange(planTotals.result, locale)}</span>
+											<span class="sr-only">{formatSignedChangeExact(planTotals.result, locale)}</span>
+											{planHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{planCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+											{planResultWord && (
+												<span class="card-result-word" data-result-word>
+													{" "}
+													{planResultWord}
+												</span>
+											)}
+										</dd>
+										{planResultPerCapita && (
+											<dd class="card-per-capita" title={planResultPerCapita.exactLabel} data-per-capita>
+												{planResultPerCapita.roundedLabel}
+											</dd>
 										)}
-										{planCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
-										)}
-										{planResultSentence && <span class="card-sub"> · {planResultSentence}</span>}
-									</dd>
+									</>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
@@ -392,11 +439,6 @@ const onwardLinks = [
 								</span>
 							</p>
 						)}
-						<p class="card-action">
-							<a class="card-year-link" href={yearRoute(locale, newestPlan.fiscal_year, "default")}>
-								{fill(ov.cardYearLink, { year: newestPlan.fiscal_year })}
-							</a>
-						</p>
 					</article>
 				)}
 
@@ -406,86 +448,164 @@ const onwardLinks = [
 						data-overview-card="actual"
 						data-card-year={newestActual.fiscal_year}
 					>
-						<h2 class="card-heading">{fill(ov.actualCardHeading, { year: newestActual.fiscal_year })}</h2>
+						<div class="card-head">
+							<h2 class="card-heading">{fill(ov.actualCardHeading, { year: newestActual.fiscal_year })}</h2>
+							<a class="card-year-link" href={yearRoute(locale, newestActual.fiscal_year, "default")}>
+								{fill(ov.cardYearLink, { year: newestActual.fiscal_year })}
+							</a>
+						</div>
 						<dl class="card-figures tnum">
-							<div class="card-fig card-fig-primary">
-								<dt>
-									{newestPlan && planTotals ? ov.actualCardExpensesLabel : ov.actualCardExpensesLabelWithTechnical}
-								</dt>
-								{actualExpenses !== null ? (
-									<dd
-										title={formatEuroExact(actualExpenses, locale)}
-										data-headline-figure={!newestPlan ? "" : undefined}
-									>
-										<span aria-hidden="true">{formatEuroShort(actualExpenses, locale)}</span>
-										<span class="sr-only">{formatEuroExact(actualExpenses, locale)}</span>
-										{actualBestHeldBack && (
-											<span class="held-back-mark" data-held-back-mark>
-												{" "}
-												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackShortAlt}</span>
-											</span>
+							<div class="card-fig" data-card-item="income">
+								<dt>{ov.cardIncomeLabel}</dt>
+								{actualIncome !== null ? (
+									<>
+										<dd class="card-amount" title={formatEuroExact(actualIncome, locale)} data-card-amount>
+											<span aria-hidden="true">{formatEuroShort(actualIncome, locale)}</span>
+											<span class="sr-only">{formatEuroExact(actualIncome, locale)}</span>
+											{actualBestHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{actualBestCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+										</dd>
+										{actualIncomePerCapita && (
+											<dd class="card-per-capita" title={actualIncomePerCapita.exactLabel} data-per-capita>
+												{actualIncomePerCapita.roundedLabel}
+											</dd>
 										)}
-										{actualBestCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
-										)}
-									</dd>
+									</>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
 							</div>
-							{actualPlannedExpenses !== null && (
-								<div class="card-fig">
-									<dt>{fill(ov.actualCardPlannedLabel, { year: newestActual.fiscal_year })}</dt>
-									<dd title={formatEuroExact(actualPlannedExpenses, locale)}>
-										<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
-										<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
-										{actualPlannedHeldBack && (
-											<span class="held-back-mark" data-held-back-mark>
-												{" "}
-												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackShortAlt}</span>
-											</span>
+							<div class="card-fig card-fig-primary" data-card-item="expenses">
+								<dt>{ov.cardExpensesLabel}</dt>
+								{actualExpenses !== null ? (
+									<>
+										<dd
+											class="card-amount"
+											title={formatEuroExact(actualExpenses, locale)}
+											data-card-amount
+											data-headline-figure={!newestPlan ? "" : undefined}
+										>
+											<span aria-hidden="true">{formatEuroShort(actualExpenses, locale)}</span>
+											<span class="sr-only">{formatEuroExact(actualExpenses, locale)}</span>
+											{actualBestHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{actualBestCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+										</dd>
+										{actualExpensesPerCapita && (
+											<dd class="card-per-capita" title={actualExpensesPerCapita.exactLabel} data-per-capita>
+												{actualExpensesPerCapita.roundedLabel}
+											</dd>
 										)}
-										{actualPlannedCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
+									</>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							<div class="card-fig" data-card-item="result">
+								<dt>{ov.cardResultLabel}</dt>
+								{actualResult !== null ? (
+									<>
+										<dd class="card-amount" title={formatSignedChangeExact(actualResult, locale)} data-card-amount>
+											<span aria-hidden="true">{formatSignedChange(actualResult, locale)}</span>
+											<span class="sr-only">{formatSignedChangeExact(actualResult, locale)}</span>
+											{actualBestHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{actualBestCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+											{actualResultWord && (
+												<span class="card-result-word" data-result-word>
+													{" "}
+													{actualResultWord}
+												</span>
+											)}
+										</dd>
+										{actualResultPerCapita && (
+											<dd class="card-per-capita" title={actualResultPerCapita.exactLabel} data-per-capita>
+												{actualResultPerCapita.roundedLabel}
+											</dd>
 										)}
-									</dd>
-								</div>
-							)}
-							{actualDiffText !== null && actualDiffExactSigned !== null && (
-								<div class="card-fig">
-									<dt>{ov.actualCardDiffLabel}</dt>
-									<dd title={actualDiffExactSigned} data-card-diff>
-										<span aria-hidden="true">{actualDiffText}</span>
-										<span class="sr-only">{actualDiffExactSigned}</span>
-										{actualDiffPct && <span class="card-pct"> ({actualDiffPct})</span>}
-										{actualDiffHeldBack && (
-											<span class="held-back-mark" data-held-back-mark>
-												{" "}
-												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackDiffAlt}</span>
-											</span>
-										)}
-										{actualDiffCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
-										)}
-									</dd>
-								</div>
-							)}
+									</>
+								) : (
+									<dd class="card-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
 						</dl>
+						{actualPlannedExpenses !== null && actualDiffText !== null && actualDiffExactSigned !== null && (
+							<p class="card-plan-diff tnum" data-card-diff>
+								{ov.actualCardPlannedPrefix}{" "}
+								<span title={formatEuroExact(actualPlannedExpenses, locale)}>
+									<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
+									<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
+								</span>
+								{actualPlannedHeldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {ov.heldBackShortAlt}</span>
+									</span>
+								)}
+								{actualPlannedCorrected && (
+									<span class="corrected-mark" data-corrected-mark>
+										{" "}
+										<span aria-hidden="true">*</span>
+										<span class="sr-only"> {t.corrections.markAlt}</span>
+									</span>
+								)}
+								{" · "}
+								<span title={actualDiffExactSigned}>
+									<span aria-hidden="true">{actualDiffText}</span>
+									<span class="sr-only">{actualDiffExactSigned}</span>
+								</span>
+								{actualDiffPct && <span class="card-pct"> ({actualDiffPct})</span>}
+								{actualDiffHeldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+									</span>
+								)}
+								{actualDiffCorrected && (
+									<span class="corrected-mark" data-corrected-mark>
+										{" "}
+										<span aria-hidden="true">*</span>
+										<span class="sr-only"> {t.corrections.markAlt}</span>
+									</span>
+								)}
+							</p>
+						)}
 						{actualHeldBackDetail && (
 							<p class="card-held-back">
 								<span class="held-back-detail" data-held-back-mark>
@@ -511,19 +631,56 @@ const onwardLinks = [
 								fill(ov.actualCardSourceCaveat, { planYear: newestActual.best.plan_year })
 							)}
 						</p>
-						<p class="card-action">
-							<a class="card-year-link" href={yearRoute(locale, newestActual.fiscal_year, "default")}>
-								{fill(ov.cardYearLink, { year: newestActual.fiscal_year })}
-							</a>
-						</p>
 					</article>
 				)}
 			</div>
+
+			<p class="prototype-hint" data-prototype-hint>
+				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
+				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
+					>{fill(t.prototype.feedback, { host: urlHost(externalLinks.feedback[locale]) })}</a
+				>
+			</p>
 		</div>
 	</section>
 
-	<section class="section rule-top" aria-labelledby="years-overview-heading">
-		{overviewYears.perCapita ? (
+	<section class="section rule-top areas-section" aria-labelledby="areas-heading">
+		<div class="wrap section-stack">
+			<div class="areas-head">
+				<h2 id="areas-heading" class="display-md">{areasHeading}</h2>
+				<a class="areas-year-link" href={yearRoute(locale, featuredYear.fiscal_year, "default")}>
+					{fill(ov.areasYearLink, { year: featuredYear.fiscal_year })}
+				</a>
+			</div>
+
+			{featuredCorrectionLinks.length > 0 && (
+				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={featuredCorrectionLinks} />
+			)}
+
+			<LevelExplorer
+				radioName={`picture-home-${locale}`}
+				pictureSwitchLegend={featuredExplorer.pictureSwitchLegend}
+				pictureRingLabel={featuredExplorer.pictureRingLabel}
+				pictureBarsLabel={featuredExplorer.pictureBarsLabel}
+				centreAmountShort={featuredExplorer.centreAmountShort}
+				centreAmountExact={featuredExplorer.centreAmountExact}
+				centreLabel={featuredExplorer.centreLabel}
+				centreLabelLang={featuredExplorer.centreLabelLang}
+				sumSummaryPrefix={featuredExplorer.sumSummaryPrefix}
+				sumSummaryAmount={featuredExplorer.sumSummaryAmount}
+				sumSummaryDetail={featuredExplorer.sumSummaryDetail}
+				rows={featuredExplorer.rows}
+				segments={featuredExplorer.segments}
+				otherNote={featuredExplorer.otherNote}
+				expensesBasisSummary={featuredExplorer.expensesBasisSummary}
+				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
+				lensExplainer={ov.areasExplainer}
+			/>
+		</div>
+	</section>
+
+	<section class="section rule-top years-section" aria-labelledby="years-overview-heading">
+		{overviewYears.showChart && overviewYears.perCapita ? (
 			<>
 				<div
 					class="wrap section-stack years-overview-wrap"
@@ -571,175 +728,35 @@ const onwardLinks = [
 					</div>
 
 					<div class="years-unit-view" data-overview-unit-view="total">
-						{overviewYears.showChart && (
-							<YearsOverviewChart
-								idPrefix={`overview-years-${locale}`}
-								captionTitle={ov.chartCaptionTitle}
-								altSentence={overviewYears.chartAltSentence}
-								legendActual={t.chartTextures.actual}
-								legendPlanned={t.chartTextures.plan}
-								legendHeldBack={ov.chartLegendHeldBack}
-								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-								legendCorrected={t.corrections.chartLegend}
-								hasAnyCorrected={overviewYears.hasAnyCorrected}
-								colorSlot="neutral"
-								slots={overviewYears.slots}
-							/>
-						)}
-
-						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
-						<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={ov.tableRegionLabel}>
-							<table class="years-table tnum" data-overview-years-table>
-								<caption>{ov.tableCaption}</caption>
-								<thead>
-									<tr>
-										<th scope="col">{ov.tableColYear}</th>
-										<th scope="col" class="num">
-											{ov.tableColActual}
-										</th>
-										<th scope="col" class="num">
-											{ov.tableColPlanned}
-										</th>
-										<th scope="col" class="num">
-											{ov.tableColDiff}
-										</th>
-										<th scope="col">{ov.tableColSources}</th>
-									</tr>
-								</thead>
-								<tbody>
-									<OverviewYearRows
-										rows={overviewYears.openRows}
-										heldBackShortAlt={ov.heldBackShortAlt}
-										heldBackDiffAlt={ov.heldBackDiffAlt}
-										correctedShortAlt={t.corrections.markAlt}
-									/>
-								</tbody>
-							</table>
-						</section>
-
-						{overviewYears.decadeGroups.length > 0 && (
-							<div class="decade-folds" data-overview-decade-folds>
-								{overviewYears.decadeGroups.map((group) => (
-									<details class="decade-fold arbo-surface" data-overview-decade={group.decade}>
-										<summary class="decade-fold-summary tnum">{group.summary}</summary>
-										<div class="years-table-wrap">
-											<table class="years-table tnum">
-												<caption class="sr-only">{group.caption}</caption>
-												<thead>
-													<tr>
-														<th scope="col">{ov.tableColYear}</th>
-														<th scope="col" class="num">
-															{ov.tableColActual}
-														</th>
-														<th scope="col" class="num">
-															{ov.tableColPlanned}
-														</th>
-														<th scope="col" class="num">
-															{ov.tableColDiff}
-														</th>
-														<th scope="col">{ov.tableColSources}</th>
-													</tr>
-												</thead>
-												<tbody>
-													<OverviewYearRows
-														rows={group.rows}
-														heldBackShortAlt={ov.heldBackShortAlt}
-														heldBackDiffAlt={ov.heldBackDiffAlt}
-														correctedShortAlt={t.corrections.markAlt}
-													/>
-												</tbody>
-											</table>
-										</div>
-									</details>
-								))}
-							</div>
-						)}
+						<YearsOverviewChart
+							idPrefix={`overview-years-${locale}`}
+							captionTitle={ov.chartCaptionTitle}
+							altSentence={overviewYears.chartAltSentence}
+							legendActual={t.chartTextures.actual}
+							legendPlanned={t.chartTextures.plan}
+							legendHeldBack={ov.chartLegendHeldBack}
+							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+							legendCorrected={t.corrections.chartLegend}
+							hasAnyCorrected={overviewYears.hasAnyCorrected}
+							colorSlot="neutral"
+							slots={overviewYears.slots}
+						/>
 					</div>
 
 					<div class="years-unit-view" data-overview-unit-view="per-capita">
-						{overviewYears.showChart && (
-							<YearsOverviewChart
-								idPrefix={`overview-years-per-capita-${locale}`}
-								captionTitle={t.perCapita.overviewChartCaptionTitle}
-								altSentence={overviewYears.perCapita.chartAltSentence}
-								legendActual={t.chartTextures.actual}
-								legendPlanned={t.chartTextures.plan}
-								legendHeldBack={ov.chartLegendHeldBack}
-								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-								colorSlot="neutral"
-								slots={overviewYears.perCapita.slots}
-							/>
-						)}
-
-						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
-						<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={pcTableRegion}>
-							<table class="years-table tnum" data-overview-years-per-capita-table>
-								<caption>{t.perCapita.overviewTableCaption}</caption>
-								<thead>
-									<tr>
-										<th scope="col">{ov.tableColYear}</th>
-										<th scope="col" class="num">
-											{ov.tableColActual}
-										</th>
-										<th scope="col" class="num">
-											{ov.tableColPlanned}
-										</th>
-										<th scope="col" class="num">
-											{ov.tableColDiff}
-										</th>
-										<th scope="col">{ov.tableColSources}</th>
-									</tr>
-								</thead>
-								<tbody>
-									<OverviewYearRows
-										rows={overviewYears.perCapita.openRows}
-										heldBackShortAlt={ov.heldBackShortAlt}
-										heldBackDiffAlt={ov.heldBackDiffAlt}
-										correctedShortAlt={t.corrections.markAlt}
-									/>
-								</tbody>
-							</table>
-						</section>
-
-						{overviewYears.perCapita.decadeGroups.length > 0 && (
-							<div class="decade-folds" data-overview-decade-folds-per-capita>
-								{overviewYears.perCapita.decadeGroups.map((group) => (
-									<details class="decade-fold arbo-surface" data-overview-decade-per-capita={group.decade}>
-										<summary class="decade-fold-summary tnum">{group.summary}</summary>
-										<div class="years-table-wrap">
-											<table class="years-table tnum">
-												<caption class="sr-only">{group.caption}</caption>
-												<thead>
-													<tr>
-														<th scope="col">{ov.tableColYear}</th>
-														<th scope="col" class="num">
-															{ov.tableColActual}
-														</th>
-														<th scope="col" class="num">
-															{ov.tableColPlanned}
-														</th>
-														<th scope="col" class="num">
-															{ov.tableColDiff}
-														</th>
-														<th scope="col">{ov.tableColSources}</th>
-													</tr>
-												</thead>
-												<tbody>
-													<OverviewYearRows
-														rows={group.rows}
-														heldBackShortAlt={ov.heldBackShortAlt}
-														heldBackDiffAlt={ov.heldBackDiffAlt}
-														correctedShortAlt={t.corrections.markAlt}
-													/>
-												</tbody>
-											</table>
-										</div>
-									</details>
-								))}
-							</div>
-						)}
-
-						<PerCapitaNote {...overviewYears.perCapita.note} />
+						<YearsOverviewChart
+							idPrefix={`overview-years-per-capita-${locale}`}
+							captionTitle={t.perCapita.overviewChartCaptionTitle}
+							altSentence={overviewYears.perCapita.chartAltSentence}
+							legendActual={t.chartTextures.actual}
+							legendPlanned={t.chartTextures.plan}
+							legendHeldBack={ov.chartLegendHeldBack}
+							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+							legendCorrected={t.corrections.chartLegend}
+							hasAnyCorrected={overviewYears.hasAnyCorrected}
+							colorSlot="neutral"
+							slots={overviewYears.perCapita.slots}
+						/>
 					</div>
 
 					<p class="years-trend-row" data-overview-trend-link>
@@ -772,74 +789,6 @@ const onwardLinks = [
 					/>
 				)}
 
-				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
-				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={ov.tableRegionLabel}>
-					<table class="years-table tnum" data-overview-years-table>
-						<caption>{ov.tableCaption}</caption>
-						<thead>
-							<tr>
-								<th scope="col">{ov.tableColYear}</th>
-								<th scope="col" class="num">
-									{ov.tableColActual}
-								</th>
-								<th scope="col" class="num">
-									{ov.tableColPlanned}
-								</th>
-								<th scope="col" class="num">
-									{ov.tableColDiff}
-								</th>
-								<th scope="col">{ov.tableColSources}</th>
-							</tr>
-						</thead>
-						<tbody>
-							<OverviewYearRows
-								rows={overviewYears.openRows}
-								heldBackShortAlt={ov.heldBackShortAlt}
-								heldBackDiffAlt={ov.heldBackDiffAlt}
-								correctedShortAlt={t.corrections.markAlt}
-							/>
-						</tbody>
-					</table>
-				</section>
-
-				{overviewYears.decadeGroups.length > 0 && (
-					<div class="decade-folds" data-overview-decade-folds>
-						{overviewYears.decadeGroups.map((group) => (
-							<details class="decade-fold arbo-surface" data-overview-decade={group.decade}>
-								<summary class="decade-fold-summary tnum">{group.summary}</summary>
-								<div class="years-table-wrap">
-									<table class="years-table tnum">
-										<caption class="sr-only">{group.caption}</caption>
-										<thead>
-											<tr>
-												<th scope="col">{ov.tableColYear}</th>
-												<th scope="col" class="num">
-													{ov.tableColActual}
-												</th>
-												<th scope="col" class="num">
-													{ov.tableColPlanned}
-												</th>
-												<th scope="col" class="num">
-													{ov.tableColDiff}
-												</th>
-												<th scope="col">{ov.tableColSources}</th>
-											</tr>
-										</thead>
-										<tbody>
-											<OverviewYearRows
-												rows={group.rows}
-												heldBackShortAlt={ov.heldBackShortAlt}
-												heldBackDiffAlt={ov.heldBackDiffAlt}
-												correctedShortAlt={t.corrections.markAlt}
-											/>
-										</tbody>
-									</table>
-								</div>
-							</details>
-						))}
-					</div>
-				)}
-
 				<p class="years-trend-row" data-overview-trend-link>
 					<a class="years-trend-link" href={trendRoute(locale)}>
 						{ov.trendLink}
@@ -849,43 +798,7 @@ const onwardLinks = [
 		)}
 	</section>
 
-	<section class="section rule-top" aria-labelledby="areas-heading">
-		<div class="wrap section-stack">
-			<div class="areas-head">
-				<div class="areas-head-text">
-					<h2 id="areas-heading" class="display-md">{areasHeading}</h2>
-					<p class="section-explainer">{ov.areasExplainer}</p>
-				</div>
-				<a class="areas-year-link" href={yearRoute(locale, featuredYear.fiscal_year, "default")}>
-					{fill(ov.areasYearLink, { year: featuredYear.fiscal_year })}
-				</a>
-			</div>
-
-			{featuredCorrectionLinks.length > 0 && (
-				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={featuredCorrectionLinks} />
-			)}
-
-			<LevelExplorer
-				radioName={`picture-home-${locale}`}
-				pictureSwitchLegend={featuredExplorer.pictureSwitchLegend}
-				pictureRingLabel={featuredExplorer.pictureRingLabel}
-				pictureBarsLabel={featuredExplorer.pictureBarsLabel}
-				centreAmountShort={featuredExplorer.centreAmountShort}
-				centreAmountExact={featuredExplorer.centreAmountExact}
-				centreLabel={featuredExplorer.centreLabel}
-				centreLabelLang={featuredExplorer.centreLabelLang}
-				sumSummaryPrefix={featuredExplorer.sumSummaryPrefix}
-				sumSummaryAmount={featuredExplorer.sumSummaryAmount}
-				sumSummaryDetail={featuredExplorer.sumSummaryDetail}
-				rows={featuredExplorer.rows}
-				segments={featuredExplorer.segments}
-				otherNote={featuredExplorer.otherNote}
-				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
-			/>
-		</div>
-	</section>
-
-	<section class="section rule-top" aria-labelledby="overview-links-heading">
+	<section class="section rule-top links-section" aria-labelledby="overview-links-heading">
 		<div class="wrap section-stack">
 			<h2 id="overview-links-heading" class="sr-only">{ov.linksHeading}</h2>
 			<ul class="overview-links" data-overview-links>
@@ -906,18 +819,38 @@ const onwardLinks = [
 				</a>
 			</p>
 
-			<TermNotes items={overviewTermNotes} ariaLabel={t.ui.termsHeading} />
+			{overviewYears.perCapita && <PerCapitaNote {...overviewYears.perCapita.note} />}
+
+			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
 		</div>
 	</section>
 </Layout>
 
 <style>
-/* The portal is a prototype: the start page says so in one quiet line
-   under its heading, with the way to report a mistake. */
+.hero {
+	padding-block: 0.95rem 1.05rem;
+}
+
+.hero-inner {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.hero-inner h1 {
+	font-size: clamp(1.6rem, 3vw, 2.35rem);
+}
+
+.areas-section,
+.years-section,
+.links-section {
+	padding-block: clamp(1.1rem, 2vw, 1.5rem);
+}
+
+/* The portal is a prototype: one quiet line after the cards, never between H1 and the first figure. */
 .prototype-hint {
-	margin: -0.5rem 0 0;
-	max-width: 68ch;
-	font-size: 0.86rem;
+	margin: 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
 	color: var(--muted);
 }
 
@@ -927,96 +860,138 @@ const onwardLinks = [
 	text-underline-offset: 0.2em;
 }
 
-.hero-inner {
-	display: grid;
-	gap: 1.5rem;
-}
-
 .overview-cards {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-	gap: 1.15rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+	gap: 0.9rem;
 }
 
 .overview-card {
-	padding: 1.25rem 1.35rem;
+	padding: 0.3rem 1rem 0.7rem;
 	display: grid;
 	align-content: start;
-	gap: 0.85rem;
+	gap: 0.38rem;
+}
+
+.card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.15rem 0.75rem;
 }
 
 .card-heading {
 	margin: 0;
-	font-size: 1.05rem;
+	font-size: 0.98rem;
 	font-weight: 640;
+	line-height: 1.25;
 	color: var(--ink);
 }
 
 .card-figures {
 	margin: 0;
 	display: grid;
-	gap: 0.55rem;
+	gap: 0.25rem;
 }
 
 .card-fig {
 	display: grid;
-	gap: 0.1rem;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: baseline;
+	gap: 0.04rem 0.65rem;
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.card-fig:first-child {
+	padding-top: 0;
+	border-top: 0;
 }
 
 .card-fig dt {
-	font-size: 0.84rem;
-	color: var(--muted);
-}
-
-.card-fig dd {
-	margin: 0;
-	font-size: 1rem;
-	font-weight: 600;
-	color: var(--ink);
-}
-
-.card-fig-primary dd {
-	font-size: clamp(1.35rem, 2.6vw, 1.85rem);
-	font-weight: 660;
-	letter-spacing: -0.025em;
-}
-
-.card-sub,
-.card-pct {
+	grid-column: 1;
+	grid-row: 1;
 	font-size: 0.88rem;
-	font-weight: 460;
+	line-height: 1.25;
 	color: var(--muted);
+	white-space: nowrap;
 }
 
-.card-missing {
-	color: var(--muted);
+.card-fig .card-amount,
+.card-fig .card-missing {
+	grid-column: 2;
+	grid-row: 1;
+	margin: 0;
+	text-align: right;
+	font-size: 1.08rem;
+	font-weight: 650;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	color: var(--ink);
+	white-space: nowrap;
+}
+
+.card-fig-primary .card-amount {
+	font-size: 1.18rem;
+	font-weight: 680;
+}
+
+.card-fig .card-missing {
+	font-size: 0.92rem;
 	font-weight: 500;
+	color: var(--muted);
 }
 
+.card-result-word {
+	font-size: 0.84rem;
+	font-weight: 560;
+	letter-spacing: 0;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.card-fig .card-per-capita {
+	grid-column: 1 / -1;
+	grid-row: 2;
+	margin: 0;
+	text-align: right;
+	font-size: 0.78rem;
+	font-weight: 500;
+	line-height: 1.22;
+	color: var(--muted);
+}
+
+.card-pct {
+	font-size: 0.84rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
+.card-plan-diff,
 .card-caveat,
 .card-held-back,
 .card-corrected {
 	margin: 0;
-	font-size: 0.84rem;
+	font-size: 0.82rem;
+	line-height: 1.35;
 	color: var(--muted);
 }
 
-.card-source-link,
-.years-table :global(.source-doc-link) {
+.card-plan-diff {
+	padding-top: 0.35rem;
+	border-top: 1px solid var(--arbo-hairline);
+	color: var(--ink);
+}
+
+.card-source-link {
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
 
-.card-source-link:hover,
-.years-table :global(.source-doc-link:hover) {
+.card-source-link:hover {
 	color: var(--blue-hover);
-}
-
-.card-action {
-	margin: 0;
-	padding-top: 0.35rem;
-	border-top: 1px solid var(--arbo-hairline);
 }
 
 .card-year-link,
@@ -1026,9 +1001,11 @@ const onwardLinks = [
 	align-items: center;
 	min-height: var(--arbo-target);
 	color: var(--blue);
+	font-size: 0.9rem;
 	font-weight: 600;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
+	white-space: nowrap;
 }
 
 .card-year-link:hover,
@@ -1058,7 +1035,7 @@ const onwardLinks = [
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.75rem 1.25rem;
+	gap: 0.65rem 1.25rem;
 }
 
 .years-head h2 {
@@ -1111,7 +1088,7 @@ const onwardLinks = [
 
 .years-unit-view {
 	display: grid;
-	gap: 1.4rem;
+	gap: 1rem;
 }
 
 [data-overview-unit-view="per-capita"] {
@@ -1159,149 +1136,27 @@ const onwardLinks = [
 
 .section-stack {
 	display: grid;
-	gap: 1.4rem;
-}
-
-.section-explainer {
-	margin: 0;
-	color: var(--muted);
-	max-width: 68ch;
+	gap: 0.7rem;
 }
 
 .areas-head {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 0.5rem 1.5rem;
-}
-
-.areas-head-text {
-	display: grid;
-	gap: 0.4rem;
-}
-
-.years-table-wrap {
-	/* Positioned, so that the texts for screen readers inside the table,
-	   which are taken out of the flow, scroll with it instead of widening
-	   the page. */
-	position: relative;
-	max-width: 100%;
-	overflow-x: auto;
-}
-
-.years-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 0.92rem;
-}
-
-.years-table caption {
-	text-align: left;
-	padding: 0.85rem 1rem 0.65rem;
-	font-size: 0.88rem;
-	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
-}
-
-.years-table :global(th),
-.years-table :global(td) {
-	padding: 0.6rem 0.9rem;
-	border-top: 1px solid var(--arbo-hairline);
-	text-align: left;
-	vertical-align: middle;
-}
-
-.years-table thead th {
-	border-top: 0;
-	font-size: 0.82rem;
-	font-weight: 620;
-	color: var(--muted);
-	background: var(--surface-2);
-	white-space: nowrap;
-}
-
-.years-table :global(.num) {
-	text-align: right;
-	white-space: nowrap;
-}
-
-.years-table :global(.year-link) {
-	display: inline-flex;
 	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 620;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.years-table :global(.year-link:hover) {
-	color: var(--blue-hover);
-}
-
-.years-table :global(.dash),
-.years-table :global(.diff-pct) {
-	color: var(--muted);
+	justify-content: space-between;
+	gap: 0.25rem 1.25rem;
 }
 
 .held-back-mark,
-.held-back-detail,
-.years-table :global(.held-back-mark),
-.years-table :global(.held-back-detail) {
+.held-back-detail {
 	color: var(--hh-held-back);
 	font-weight: 600;
 }
 
 .corrected-mark,
-.corrected-detail,
-.years-table :global(.corrected-mark),
-.years-table :global(.corrected-detail) {
+.corrected-detail {
 	color: var(--hh-corrected);
 	font-weight: 600;
-}
-
-.years-table :global(.sources-cell) {
-	/* Wide enough that a row stays two or three lines high on a phone; the
-	   table then scrolls sideways inside its frame, with the year kept in
-	   sight. */
-	min-width: 21rem;
-	font-size: 0.86rem;
-	color: var(--muted);
-}
-
-.years-table :global(tbody th),
-.years-table thead th:first-child {
-	position: sticky;
-	left: 0;
-	z-index: 1;
-}
-
-.years-table :global(tbody th) {
-	background: var(--surface);
-}
-
-.decade-folds {
-	display: grid;
-	gap: 0.75rem;
-}
-
-.decade-fold {
-	overflow: hidden;
-}
-
-.decade-fold-summary {
-	display: flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	padding: 0.35rem 1rem;
-	font-weight: 620;
-	color: var(--blue);
-	cursor: pointer;
-}
-
-.decade-fold-summary:hover {
-	background: var(--surface-2);
 }
 
 .overview-links {
@@ -1310,7 +1165,7 @@ const onwardLinks = [
 	padding: 0;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.35rem 1.5rem;
+	gap: 0.25rem 1.4rem;
 }
 
 .overview-link {
@@ -1329,11 +1184,11 @@ const onwardLinks = [
 
 .overview-source {
 	margin: 0;
-	padding-top: 1rem;
+	padding-top: 0.8rem;
 	border-top: 1px solid var(--arbo-hairline);
-	font-size: 0.9rem;
+	font-size: 0.88rem;
 	color: var(--muted);
-	line-height: 1.7;
+	line-height: 1.55;
 }
 
 .overview-source strong {
@@ -1341,9 +1196,6 @@ const onwardLinks = [
 }
 
 .overview-source a {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
@@ -1351,5 +1203,191 @@ const onwardLinks = [
 
 .overview-source a:hover {
 	color: var(--blue-hover);
+}
+
+@media (max-width: 47.99rem) {
+	.hero {
+		padding-block: 0.55rem 0.75rem;
+	}
+
+	.hero-inner {
+		gap: 0.5rem;
+	}
+
+	.hero-inner h1 {
+		font-size: 1.38rem;
+		line-height: 1.12;
+	}
+
+	.areas-section,
+	.years-section,
+	.links-section {
+		padding-block: 0.7rem;
+	}
+
+	.section-stack {
+		gap: 0.45rem;
+	}
+
+	.overview-cards {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.45rem;
+	}
+
+	.overview-card {
+		padding: 0.2rem 0.75rem 0.45rem;
+		gap: 0.24rem;
+	}
+
+	.card-head {
+		flex-wrap: nowrap;
+		gap: 0.4rem;
+	}
+
+	.card-heading {
+		font-size: 0.88rem;
+		line-height: 1.2;
+		min-width: 0;
+	}
+
+	.card-year-link {
+		font-size: 0.84rem;
+		flex: 0 0 auto;
+	}
+
+	.card-figures {
+		gap: 0.18rem;
+	}
+
+	.card-fig {
+		padding-top: 0.18rem;
+		gap: 0.02rem 0.5rem;
+	}
+
+	.card-fig dt {
+		font-size: 0.8rem;
+		line-height: 1.2;
+	}
+
+	.card-fig .card-amount,
+	.card-fig .card-missing {
+		font-size: 0.98rem;
+		line-height: 1.2;
+	}
+
+	.card-fig-primary .card-amount {
+		font-size: 1.04rem;
+	}
+
+	.card-fig .card-missing {
+		font-size: 0.86rem;
+	}
+
+	.card-result-word {
+		font-size: 0.76rem;
+	}
+
+	.card-fig .card-per-capita {
+		font-size: 0.72rem;
+		line-height: 1.15;
+	}
+
+	.card-plan-diff,
+	.card-caveat,
+	.card-held-back,
+	.card-corrected {
+		font-size: 0.75rem;
+		line-height: 1.22;
+	}
+
+	.card-plan-diff {
+		padding-top: 0.18rem;
+	}
+
+	.prototype-hint {
+		font-size: 0.78rem;
+		line-height: 1.3;
+	}
+
+	.areas-head {
+		flex-wrap: nowrap;
+		gap: 0.5rem;
+	}
+
+	.areas-head .display-md {
+		font-size: 1.05rem;
+	}
+
+	.areas-year-link {
+		font-size: 0.82rem;
+		flex: 0 0 auto;
+	}
+
+	.areas-section :global(.level-explorer) {
+		gap: 0.55rem;
+	}
+
+	.areas-section :global(.explorer-main) {
+		gap: 0.65rem;
+	}
+
+	/* Each bar row stretches its link over the full row (>= 44 px tall), so tighter
+	   row padding keeps a 7-area start page well under 3,500 px at 375 px. */
+	.areas-section :global(.bar-row) {
+		padding-block: 0.26rem;
+		gap: 0.14rem 0.5rem;
+		min-height: var(--arbo-target);
+		font-size: 0.9rem;
+	}
+
+	.areas-section :global(.bar-link) {
+		min-height: 0;
+		line-height: 1.2;
+	}
+
+	.areas-section :global(.rank-sum) {
+		margin-top: 0.35rem;
+		font-size: 0.82rem;
+		line-height: 1.3;
+	}
+
+	.years-head {
+		gap: 0.35rem 0.75rem;
+	}
+
+	.years-unit-view {
+		gap: 0.6rem;
+	}
+
+	.years-section :global(.years-chart) {
+		padding: 0.65rem 0.75rem;
+	}
+
+	.years-section :global(.years-chart figcaption) {
+		margin-bottom: 0.45rem;
+		gap: 0.25rem 0.75rem;
+		font-size: 0.84rem;
+	}
+
+	.unit-switch a {
+		padding: 0 0.7rem;
+		font-size: 0.82rem;
+	}
+
+	.overview-links {
+		gap: 0.1rem 1rem;
+		font-size: 0.88rem;
+	}
+
+	.overview-source {
+		padding-top: 0.45rem;
+		font-size: 0.8rem;
+		line-height: 1.4;
+	}
+
+	.links-section :global([data-per-capita-note]) {
+		font-size: 0.76rem;
+		line-height: 1.34;
+	}
 }
 </style>

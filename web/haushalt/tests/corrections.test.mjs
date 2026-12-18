@@ -634,7 +634,7 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			assert.doesNotMatch(cleanHtml, /data-corrected-mark/, `${cleanRoute}: unrelated trend must have no mark`);
 		}
 
-		// 6b. Home page (M1): marks corrected 2026 totals on the plan card, years chart, years table, and featured areas.
+		// 6b. Home page (M1): marks corrected 2026 totals on the plan card, years chart, and featured areas.
 		for (const [locale, route] of [
 			["de", "/"],
 			["en", "/en/"],
@@ -647,14 +647,17 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				planCard.includes(locale === "de" ? de.corrections.markAlt : en.corrections.markAlt),
 				`${route}: plan card mark must carry text alternative`,
 			);
-			const row2026 = html.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const row2025 = html.match(/<tr\b[^>]*data-overview-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			assert.match(row2026, /data-corrected-mark/, `${route}: 2026 overview table row must mark corrected totals`);
-			assert.doesNotMatch(row2025, /data-corrected-mark/, `${route}: 2025 overview table row must not be marked`);
+			const figHtml = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
+			const slot2026 = figHtml.match(/<g\b[^>]*data-year-slot="2026"[\s\S]*?(?=<\/svg>)/i)?.[0] ?? "";
+			const slot2025 =
+				figHtml.match(/<g\b[^>]*data-year-slot="2025"[\s\S]*?(?=<g\b[^>]*data-year-slot="2026")/i)?.[0] ?? "";
+			assert.ok(slot2026.length > 0 && slot2025.length > 0, `${route}: expected 2025 and 2026 chart slots`);
+			assert.match(slot2026, /data-corrected-mark/, `${route}: 2026 overview chart slot must mark corrected totals`);
+			assert.doesNotMatch(slot2025, /data-corrected-mark/, `${route}: 2025 overview chart slot must not be marked`);
 			assert.match(
-				html,
-				/data-overview-year="2026"[^>]*data-corrected="true"/,
-				`${route}: 2026 overview row must carry data-corrected="true"`,
+				slot2026,
+				/data-year-slot="2026"[^>]*data-corrected="true"/,
+				`${route}: 2026 overview chart slot must carry data-corrected="true"`,
 			);
 			assert.match(
 				html,
@@ -887,7 +890,7 @@ test("Requirement 6 (built older answers): release without Document.corrections 
 			"/daten/: legacy documents without corrections field must omit the corrections count",
 		);
 		const legacyHomeDe = await readFile(routeToDistFile(distDir, "/"), "utf8");
-		assert.match(legacyHomeDe, /data-overview-years-table/, "/: legacy overview table must render intact");
+		assert.match(legacyHomeDe, /data-years-chart/, "/: legacy overview year chart must render intact");
 		const legacyUnitDe = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-11101/"), "utf8");
 		assert.match(legacyUnitDe, /id="table-result-1"/, "legacy unit page must render its budget table intact");
 	} finally {
