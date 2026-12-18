@@ -603,6 +603,18 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				plain.includes(locale === "de" ? "Korrekturen bei Druckfehlern" : "Corrections for printing errors"),
 				`${route}: must include corrections explanation section`,
 			);
+			const contradictedClaim =
+				locale === "de"
+					? "Es übernimmt jede Zahl genau so, wie sie im Dokument steht"
+					: "It takes every figure exactly as the document prints it";
+			assert.ok(
+				!plain.includes(contradictedClaim),
+				`${route}: must not promise "${contradictedClaim}" while explaining printing-error corrections`,
+			);
+			assert.ok(
+				!catalogue.pages.method.accountsSections.secondWithAccounts.includes(contradictedClaim),
+				`${locale}: accountsSections.secondWithAccounts must not promise "${contradictedClaim}"`,
+			);
 			assert.ok(!plain.includes("Haushaltsplan 2020"), `${route}: must not list plan 2020 as missing`);
 			assert.ok(!plain.includes("budget plan 2020"), `${route}: must not list budget plan 2020 as missing`);
 			const missingSection = catalogue.pages.method.sections.find((s) => s.id === "missing");
