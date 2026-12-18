@@ -126,6 +126,7 @@ const { prefix, links = [], trendRows = [], movedRefiles = [] } = Astro.props;
 	box-sizing: border-box;
 	padding: 0.7rem 1rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
 	background: var(--surface);
 	border: 1px solid var(--arbo-hairline);
@@ -140,6 +141,7 @@ const { prefix, links = [], trendRows = [], movedRefiles = [] } = Astro.props;
 
 .correction-trend-line {
 	margin: 0;
+	min-width: 0;
 	max-width: 78ch;
 }
 
@@ -152,6 +154,7 @@ const { prefix, links = [], trendRows = [], movedRefiles = [] } = Astro.props;
 	margin: 0;
 	padding-inline-start: 1.15rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.35rem;
 }
 
