@@ -283,7 +283,7 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 		}
 	});
 
-	it("keeps llms.txt prose inside the src/copy/ catalogues (Review 2 L3)", async () => {
+	it("keeps llms.txt prose inside the src/copy/ catalogues (Review 2 L3, percapita L2)", async () => {
 		const src = await readFile(path.join(pkgRoot, "src/pages/llms.txt.ts"), "utf8");
 		assert.match(src, /from\s+["']\.\.\/copy\/index\.ts["']/, "llms.txt.ts must read prose from src/copy/");
 		assert.doesNotMatch(
@@ -291,5 +291,16 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 			/Open, machine-verified|no live query server runs yet|Each row of amounts\.csv/i,
 			"llms.txt.ts must not hardcode prose sentences outside src/copy/",
 		);
+		// Every static text fragment inside template literals (outside ${...} interpolations
+		// and /v1/... API paths) must contain no prose words; all visible wording belongs in src/copy/.
+		const withoutComments = src.replace(/\/\/.*$/gm, "");
+		for (const tplMatch of withoutComments.matchAll(/`((?:\\.|[^`])*)`/g)) {
+			const staticText = tplMatch[1].replace(/\$\{[^}]*\}/g, " ").replace(/\/v\d+\/[a-z/]+/gi, " ");
+			assert.doesNotMatch(
+				staticText,
+				/\b[A-Za-z]{2,}\b/,
+				`llms.txt.ts template literal contains literal word outside src/copy/: \`${tplMatch[1]}\``,
+			);
+		}
 	});
 });
