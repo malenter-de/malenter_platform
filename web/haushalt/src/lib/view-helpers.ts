@@ -702,6 +702,7 @@ export function prepareUnitKindExplorer(
 
 		const isPositive = item.amount > 0;
 		const barShare = isPositive && positiveTotal > 0 ? item.amount / positiveTotal : 0;
+		const rowBarShare = isPositive ? (item.shareRounded !== null ? Math.max(0, item.shareRounded) : barShare) : 0;
 		let colorSlot: ChartSlot | undefined;
 		let segmentKey = "negative";
 		if (isPositive) {
@@ -722,7 +723,8 @@ export function prepareUnitKindExplorer(
 			amountShort: formatAmtShort(item.amount),
 			amountExact: formatAmtExact(item.amount),
 			shareLabel: item.shareRounded !== null ? formatPct(item.shareRounded) : "–",
-			share: barShare,
+			share: rowBarShare,
+			ringShare: barShare,
 			colorSlot,
 			segmentKey,
 			subLabel: undefined,

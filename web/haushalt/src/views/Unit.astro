@@ -530,6 +530,20 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				<h2 id="unit-picture-heading" class="display-md">
 					{explainProps.composition.heading}
 				</h2>
+				{explainProps.composition.introSegments && (
+					<p class="unit-picture-intro" data-unit-picture-intro>
+						{explainProps.composition.introSegments.map((seg) =>
+							seg.kind === "text" ? (
+								seg.value
+							) : (
+								<span class="tnum" title={seg.exact}>
+									<span aria-hidden="true">{seg.short}</span>
+									<span class="sr-only">{seg.exact}</span>
+								</span>
+							),
+						)}
+					</p>
+				)}
 				{unitKindExplorer ? (
 					<LevelExplorer
 						radioName={`picture-unit-${locale}-${fiscalYear}-${slug}`}
@@ -818,6 +832,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 .share-sentence,
 .no-result-note,
 .section-explainer,
+.unit-picture-intro,
 .unit-picture-empty,
 .unit-zero-note,
 .years-unlinked-note {
