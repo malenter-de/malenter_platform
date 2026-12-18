@@ -4,9 +4,11 @@
 # OPENDATA_SH/SCHULDEN_KERNHAUSHALTE (~/code/infra/datasets).
 #
 # Note on 2021: the 2021 XLSX reports only debt "beim nicht-öffentlichen Bereich"
-# (excluding public-sector debt) and lacks an overall "Insgesamt" block. Because
-# its total is not the same measure as 2022 onward, 2021 is intentionally omitted
-# here; 2009 to 2020 are PDF tables and out of scope for the XLSX loader.
+# (excluding public-sector debt) and lacks an overall "Insgesamt" block. The
+# reader therefore loads only its three matching non-public indicators
+# (`debt_non_public_total`, `debt_investment_credits`, `debt_cash_credits`) and
+# emits no `debt_core_total` or `debt_core_per_resident` for 2021. 2009 to 2020
+# are PDF tables and out of scope for the XLSX loader.
 id = "sh_core_budget_debt"
 format = "debt_xlsx"
 # What the loader records about the source in core.source. German, as the
@@ -19,6 +21,7 @@ licence = "DL-DE-BY-2.0"
 # Per fiscal year (YYYY), the publisher's own address of the workbook recorded
 # in core.document.official_url.
 [files]
+"2021" = "https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/Schulden_der_kommunalen_Kernhaushalte-beim_nicht-%C3%B6ffentlichen_Bereich-in-SH-2021.xlsx"
 "2022" = "https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH_2022.xlsx"
 "2023" = "https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/2023_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH.xlsx"
 "2024" = "https://www.statistik-nord.de/fileadmin/Dokumente/2024_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH_-volle_Euro-.xlsx"

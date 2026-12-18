@@ -2,9 +2,11 @@
 
 Locates the municipality table sheet, its multi-row header block, columns and
 currency unit (``1 000 Euro`` or ``volle Euro``) strictly by cell content
-rather than by sheet name or fixed positions, refuses tables that report only
-non-public-sector debt without an overall ``Insgesamt`` total, scales amounts
-to euros, and verifies the internal sums on every municipality row. Knows no
+rather than by sheet name or fixed positions, handles both full tables
+(overall ``Insgesamt`` plus non-public/public breakdown) and non-public-only
+tables (such as 2021, emitting only ``debt_non_public_total``,
+``debt_investment_credits`` and ``debt_cash_credits``), scales amounts to
+euros, and verifies the internal sums on every municipality row. Knows no
 municipality.
 """
 
@@ -63,12 +65,18 @@ class DebtWorkbookError(ValueError):
 
 @dataclass(frozen=True)
 class MunicipalityDebt:
-    """One municipality's core-budget debt figures in euros from one workbook."""
+    """One municipality's core-budget debt figures in euros from one workbook.
+
+    In workbooks that report only debt to the non-public sector (such as 2021),
+    ``total_eur``, ``per_resident_eur``, ``yoy_change_pct`` and
+    ``public_sector_total_eur`` are ``None`` so only the matching non-public
+    indicators are emitted.
+    """
 
     key: str
     name: str
-    total_eur: Decimal
-    per_resident_eur: Decimal
+    total_eur: Decimal | None
+    per_resident_eur: Decimal | None
     yoy_change_pct: Decimal | None
     non_public_total_eur: Decimal
     investment_credits_eur: Decimal
@@ -114,8 +122,8 @@ class _DebtHeader:
     key_col: int
     key_kind: KeyKind
     name_col: int
-    total_col: int
-    per_resident_col: int
+    total_col: int | None
+    per_resident_col: int | None
     yoy_col: int | None
     non_public_total_col: int | None
     investment_col: int
@@ -273,7 +281,6 @@ def _inspect_sheet_header(
         investment_col: int | None = None
         cash_col: int | None = None
         public_total_col: int | None = None
-        saw_non_public_insgesamt = False
 
         col_stacks: list[list[str]] = [
             [grid[r][c] for r in range(len(grid)) if grid[r][c]] for c in range(width)
@@ -308,43 +315,60 @@ def _inspect_sheet_header(
                     investment_col = col_idx
                 elif has_cash and cash_col is None:
                     cash_col = col_idx
-                elif has_insgesamt:
-                    saw_non_public_insgesamt = True
-                    if not is_per_res and not is_yoy and non_public_total_col is None:
-                        non_public_total_col = col_idx
+                elif (
+                    has_insgesamt and not is_per_res and not is_yoy and non_public_total_col is None
+                ):
+                    non_public_total_col = col_idx
             elif is_pub and has_insgesamt and not has_cash and public_total_col is None:
                 public_total_col = col_idx
 
-        if total_col is None:
-            if saw_non_public_insgesamt:
+        if total_col is None and non_public_total_col is None:
+            return (
+                None,
+                f"{path}: sheet {ws.title!r} is missing an overall 'Insgesamt' or "
+                "'beim nicht-öffentlichen Bereich' debt total column",
+            )
+
+        if total_col is not None:
+            missing_full: list[str] = []
+            if per_resident_col is None:
+                missing_full.append("overall per-resident ('pro Kopf' / 'Betrag je Einwohner:in')")
+            if investment_col is None:
+                missing_full.append("investment credits ('Investitions-kredite')")
+            if cash_col is None:
+                missing_full.append("cash credits ('Kassen-kredite')")
+            if missing_full:
                 return (
                     None,
-                    f"{path}: sheet {ws.title!r} reports only debt 'beim nicht-öffentlichen Bereich' "
-                    "and has no overall 'Insgesamt' core-budget debt block (non-public + public)",
+                    f"{path}: sheet {ws.title!r} is missing required debt columns: "
+                    f"{', '.join(missing_full)}",
                 )
-            return (
-                None,
-                f"{path}: sheet {ws.title!r} is missing an overall 'Insgesamt' debt total column",
-            )
-
-        if per_resident_col is None or investment_col is None or cash_col is None:
-            missing: list[str] = []
-            if per_resident_col is None:
-                missing.append("overall per-resident ('pro Kopf' / 'Betrag je Einwohner:in')")
+            primary_amount_col = total_col
+        else:
+            # Non-public-only table (e.g. 2021): emit only the matching non-public indicators.
+            missing_np: list[str] = []
             if investment_col is None:
-                missing.append("investment credits ('Investitions-kredite')")
+                missing_np.append("investment credits ('Investitions-kredite')")
             if cash_col is None:
-                missing.append("cash credits ('Kassen-kredite')")
-            return (
-                None,
-                f"{path}: sheet {ws.title!r} is missing required debt columns: {', '.join(missing)}",
-            )
+                missing_np.append("cash credits ('Kassen-kredite')")
+            if missing_np:
+                return (
+                    None,
+                    f"{path}: sheet {ws.title!r} is missing required non-public debt columns: "
+                    f"{', '.join(missing_np)}",
+                )
+            assert non_public_total_col is not None
+            per_resident_col = None
+            yoy_col = None
+            public_total_col = None
+            primary_amount_col = non_public_total_col
 
-        unit_multiplier = _detect_unit_multiplier(col_stacks[total_col])
+        assert investment_col is not None and cash_col is not None
+        unit_multiplier = _detect_unit_multiplier(col_stacks[primary_amount_col])
         if unit_multiplier is None:
             return (
                 None,
-                f"{path}: sheet {ws.title!r}: could not determine currency unit for 'Insgesamt' "
+                f"{path}: sheet {ws.title!r}: could not determine currency unit for debt total "
                 "(looked for 'volle Euro' or '1 000 Euro')",
             )
 
@@ -578,13 +602,21 @@ def read_debt_workbook(path: Path) -> DebtWorkbook:
         raise DebtWorkbookError(msg)
 
     header, data_rows = matches[0]
-    title_texts = [
+    date_texts = [
         cell.strip()
         for row in data_rows[: header.header_top_row]
         for cell in row
         if isinstance(cell, str) and cell.strip()
     ]
-    reference_date = _extract_reference_date(title_texts, path)
+    # Also inspect debt-block header cells (ignoring the population column's 30.06. date),
+    # because the 2021 table prints "am 31.12.2021" in its debt block heading rather than row 1.
+    for row in data_rows[header.header_top_row : header.header_bottom_row + 1]:
+        for cell in row:
+            if isinstance(cell, str) and cell.strip():
+                norm = cell.casefold()
+                if "bevölkerung" not in norm and "bevoelkerung" not in norm:
+                    date_texts.append(cell.strip())
+    reference_date = _extract_reference_date(date_texts, path)
 
     tolerance = Decimal(header.unit_multiplier) if header.unit_multiplier > 1 else Decimal(0)
     records: list[MunicipalityDebt] = []
@@ -624,25 +656,29 @@ def read_debt_workbook(path: Path) -> DebtWorkbook:
             raise DebtWorkbookError(msg)
         name = raw_name.strip()
 
-        raw_total = _parse_decimal_cell(
-            _cell_at(row, header.total_col),
-            path=path,
-            row_number=row_number,
-            key=key,
-            column_label="overall total debt ('Insgesamt')",
-        )
-        assert raw_total is not None
-        total_eur = _scale_eur(raw_total, header.unit_multiplier)
+        total_eur: Decimal | None = None
+        if header.total_col is not None:
+            raw_total = _parse_decimal_cell(
+                _cell_at(row, header.total_col),
+                path=path,
+                row_number=row_number,
+                key=key,
+                column_label="overall total debt ('Insgesamt')",
+            )
+            assert raw_total is not None
+            total_eur = _scale_eur(raw_total, header.unit_multiplier)
 
-        raw_per_res = _parse_decimal_cell(
-            _cell_at(row, header.per_resident_col),
-            path=path,
-            row_number=row_number,
-            key=key,
-            column_label="debt per resident",
-        )
-        assert raw_per_res is not None
-        per_resident_eur = raw_per_res.quantize(_QUANT_2, rounding=ROUND_HALF_UP)
+        per_resident_eur: Decimal | None = None
+        if header.per_resident_col is not None:
+            raw_per_res = _parse_decimal_cell(
+                _cell_at(row, header.per_resident_col),
+                path=path,
+                row_number=row_number,
+                key=key,
+                column_label="debt per resident",
+            )
+            assert raw_per_res is not None
+            per_resident_eur = raw_per_res.quantize(_QUANT_2, rounding=ROUND_HALF_UP)
 
         yoy_change_pct: Decimal | None = None
         if header.yoy_col is not None:
@@ -689,6 +725,7 @@ def read_debt_workbook(path: Path) -> DebtWorkbook:
             assert raw_np is not None
             non_public_total_eur = _scale_eur(raw_np, header.unit_multiplier)
         else:
+            assert total_eur is not None
             non_public_total_eur = total_eur
 
         public_sector_total_eur: Decimal | None = None
@@ -715,7 +752,7 @@ def read_debt_workbook(path: Path) -> DebtWorkbook:
             raise DebtWorkbookError(msg)
 
         # Arithmetic check 2: non-public total + public-sector total == overall total.
-        if public_sector_total_eur is not None:
+        if total_eur is not None and public_sector_total_eur is not None:
             combined = non_public_total_eur + public_sector_total_eur
             if abs(combined - total_eur) > tolerance:
                 msg = (

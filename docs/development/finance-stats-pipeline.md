@@ -49,7 +49,7 @@ just finance-stats-load \
   --instance instances/<name> \
   --source core_budget_debt \
   --fetched-at <ISO date or timestamp> \
-  /path/to/2022/*.xlsx /path/to/2023/*.xlsx /path/to/2024/*.xlsx
+  /path/to/2021/*.xlsx /path/to/2022/*.xlsx /path/to/2023/*.xlsx /path/to/2024/*.xlsx
 ```
 
 This runs `uv run --locked python -m finanzstatistik load ...`:
@@ -57,9 +57,12 @@ This runs `uv run --locked python -m finanzstatistik load ...`:
 1. **Reads and checks every workbook before opening a transaction.** The reader
    locates the municipality table sheet, its multi-row merged header block,
    columns and currency unit (`1 000 Euro` vs `volle Euro`) by cell content
-   rather than fixed coordinates. It refuses any workbook that lacks an overall
-   `Insgesamt` debt block (such as a table reporting only debt to the
-   non-public sector, e.g. the 2021 table).
+   rather than fixed coordinates. For workbooks that report only debt to the
+   non-public sector without an overall `Insgesamt` block (such as 2021), it
+   loads only the three matching non-public indicators
+   (`debt_non_public_total`, `debt_investment_credits`, `debt_cash_credits`)
+   and emits no `debt_core_total` or `debt_core_per_resident`. Blank amount
+   cells are refused (only documented dashes `-`/`–` and `'0'` count as zero).
 2. **Scales thousands to whole euros and checks internal sums.** Every row's
    `investment_credits + cash_credits == non_public_total` and
    `non_public_total + public_sector_total == total` must hold exactly in
@@ -172,8 +175,9 @@ just test-db
 ```
 
 With `FINANZSTATISTIK_ARCHIVE` also pointing at the datasets root
-(`~/datasets`), the archive system test loads the 2022–2024 debt workbooks and
-the Wegweiser export and verifies the 2024 core-budget debt figures:
+(`~/datasets`), the archive system test loads the 2021–2024 debt workbooks and
+the Wegweiser export and verifies the 2024 core-budget debt figures (and that
+2021 emits only the three matching non-public indicators):
 
 ```sh
 FINANZSTATISTIK_ARCHIVE=~/datasets just test-db
