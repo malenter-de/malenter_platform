@@ -196,11 +196,23 @@ describe("Internal charges in built site (Requirement 14)", () => {
 
 	it("shows internal charges inside the Explain bridge on unit pages with feeds 26 (no standalone box)", async () => {
 		const checks = [
-			{ file: "2026/einheit/produktbudget-21101/index.html", locale: "de", net: -40000 },
-			{ file: "en/2026/unit/produktbudget-21101/index.html", locale: "en", net: -40000 },
-			{ file: "2026/einheit/produktbudget-21103/index.html", locale: "de", net: 40000 },
-			{ file: "2026/einheit/produktbudget-90001/index.html", locale: "de", net: 80000 },
-			{ file: "en/2026/unit/produktbudget-90001/index.html", locale: "en", net: 80000 },
+			{ file: "2026/einheit/produktbudget-21101/index.html", locale: "de", received: 0, charged: 40000, net: -40000 },
+			{ file: "en/2026/unit/produktbudget-21101/index.html", locale: "en", received: 0, charged: 40000, net: -40000 },
+			{ file: "2026/einheit/produktbudget-21103/index.html", locale: "de", received: 40000, charged: 0, net: 40000 },
+			{
+				file: "2026/einheit/produktbudget-90001/index.html",
+				locale: "de",
+				received: 100000,
+				charged: 20000,
+				net: 80000,
+			},
+			{
+				file: "en/2026/unit/produktbudget-90001/index.html",
+				locale: "en",
+				received: 100000,
+				charged: 20000,
+				net: 80000,
+			},
 		];
 
 		for (const c of checks) {
@@ -216,11 +228,25 @@ describe("Internal charges in built site (Requirement 14)", () => {
 				bridgeHtml.includes("#interne-leistungsbeziehungen"),
 				`${c.file}: bridge must link #interne-leistungsbeziehungen glossary entry`,
 			);
+			// Review 1 F4: verify exact net balance AND both received and charged amounts inside the internal_charges bridge row.
+			const rowMatch = bridgeHtml.match(/<tr\b[^>]*data-bridge-row="internal_charges"[^>]*>([\s\S]*?)<\/tr>/i);
+			assert.ok(rowMatch, `${c.file}: bridge must contain data-bridge-row="internal_charges"`);
+			const rowNorm = normalizeSpaces(rowMatch[1]);
 			const expectedNet = formatEuroExact(c.net, c.locale).replace("-", "\u2212");
 			const expectedWithSign = c.net > 0 ? `+${expectedNet}` : expectedNet;
 			assert.ok(
-				normalizeSpaces(bridgeHtml).includes(normalizeSpaces(expectedWithSign)),
-				`${c.file}: bridge must contain exact internal charges balance ${expectedWithSign}`,
+				rowNorm.includes(normalizeSpaces(expectedWithSign)),
+				`${c.file}: bridge row must contain exact internal charges balance ${expectedWithSign}`,
+			);
+			const expectedReceived = formatEuroExact(c.received, c.locale);
+			const expectedCharged = formatEuroExact(c.charged, c.locale);
+			assert.ok(
+				rowNorm.includes(normalizeSpaces(expectedReceived)),
+				`${c.file}: bridge row must contain exact received amount ${expectedReceived}`,
+			);
+			assert.ok(
+				rowNorm.includes(normalizeSpaces(expectedCharged)),
+				`${c.file}: bridge row must contain exact charged amount ${expectedCharged}`,
 			);
 		}
 	});

@@ -30,11 +30,17 @@ first screen is simple, and nothing is hidden behind it.
    verantwortet {year} wie viel?"). Directly below the H1 of every level
    and unit page sits the shared totals strip (*Einnahmen*, *Ausgaben*,
    *Ergebnis* with its word *Überschuss* / *Fehlbetrag* /
-   *ausgeglichen*), each with its short amount, the exact amount in
-   `title`, and — on level pages — the per-resident figure; it replaces
-   the lead sentence and the separate "Kennzahlen" section. Every card
-   and strip uses plain *Einnahmen* and *Ausgaben* with the technical
-   word at most once in brackets.
+   *ausgeglichen*), naming the year and planned/actual basis, each with
+   its short amount, the exact amount in `title`, and — on level pages —
+   the per-resident figure; it replaces the lead sentence and the
+   separate "Kennzahlen" section. Every card, strip and unit chart uses
+   plain *Einnahmen* and *Ausgaben* with the technical word at most once
+   in brackets. On pages without a correction notice above the strip,
+   the strip ends within 420 px (1280 px desktop) / 560 px (375 px
+   phone) and the ring starts within 600 px / 760 px; when a node
+   carries a correction notice, the notice stands directly above the
+   totals strip it changed (rule 16.5), shifting strip and ring down by
+   the notice height.
 2. **Simple at the top, complete below.** Every aggregate opens: task
    area, product group, product, the rows of its plan, the printed line
    with its page. A simplification is a level one can leave, never a

@@ -27,6 +27,7 @@ import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
+const plainApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
@@ -350,13 +351,29 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				3,
 				`${spec.route}: strip must carry 3 per-resident figures`,
 			);
-			assert.equal(
-				[...stripHtml.matchAll(/<dd\b[^>]*class="fig-amount[^"]*"[^>]*title="[^"]+€[^"]*"/g)].length +
-					[...stripHtml.matchAll(/<dd\b[^>]*class="fig-amount[^"]*"[^>]*title="[^"]*€[^"]*"/g)].length >
-					0,
-				true,
-				`${spec.route}: strip amounts carry exact amount in title`,
-			);
+			// Review 1 F4: verify every one of the 3 cards (income, expenses, result) carries an exact € amount in title and matching sr-only.
+			for (const kind of ["income", "expenses", "result"]) {
+				const cardMatch = stripHtml.match(
+					new RegExp(`<div\\b[^>]*data-totals-item="${kind}"[^>]*>([\\s\\S]*?)<\\/div>`, "i"),
+				);
+				assert.ok(cardMatch, `${spec.route}: missing totals card "${kind}"`);
+				const ddMatch = cardMatch[1].match(
+					/<dd\b[^>]*class="fig-amount[^"]*"[^>]*title="([^"]+)"[^>]*>([\s\S]*?)<\/dd>/i,
+				);
+				assert.ok(ddMatch, `${spec.route}: card "${kind}" must have <dd class="fig-amount" title="...">`);
+				assert.ok(
+					ddMatch[1].includes("€"),
+					`${spec.route}: card "${kind}" title must carry € amount ("${ddMatch[1]}")`,
+				);
+				const srText = stripTags(
+					ddMatch[2].match(/<span\b[^>]*class="sr-only[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "",
+				);
+				assert.equal(
+					srText,
+					ddMatch[1].replace(/\s+/g, " ").trim(),
+					`${spec.route}: card "${kind}" sr-only must match exact title amount`,
+				);
+			}
 		}
 
 		// Req 4: exact ring headings, department lens label & H1, start-page cards plain language.
@@ -489,16 +506,54 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 			}
 		}
 
-		// Req 6: Flow picture band order (descending amounts, "sonstige Erträge" last),
-		// shortfall label "Nicht gedeckt vor Zinsen", result line with word + link to bridge.
-		const deskSvg2026 = de2026.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
-		const leftBandIds2026 = [
-			...deskSvg2026.matchAll(/<g\b[^>]*data-flow-side="left"[^>]*data-flow-id="([^"]+)"/gi),
-		].map((m) => m[1]);
+		// Req 6 + Review 1 F4: Parse actual rendered income band amounts and labels directly from the built desktop SVG
+		// across root pages and assert band order equals exact amounts descending with catch-all "sonstige Erträge" last.
+		function parseRenderedIncomeBands(pageHtml, locale) {
+			const svg = pageHtml.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const bands = [];
+			for (const m of svg.matchAll(
+				/<g\b[^>]*data-flow-side="left"[^>]*data-flow-id="(inc-[^"]+)"[^>]*>[\s\S]*?<title\b[^>]*>([\s\S]*?)<\/title>/gi,
+			)) {
+				const titleText = domText(m[2]);
+				const amtMatch = locale === "de" ? titleText.match(/(\d[\d.]*)\s*€/) : titleText.match(/€\s*(\d[\d,]*)/);
+				assert.ok(amtMatch, `Could not parse exact euro amount from flow band title "${titleText}"`);
+				const amount = Number.parseInt(amtMatch[1].replace(/[.,]/g, ""), 10);
+				bands.push({ id: m[1], label: titleText.split(":")[0].trim(), amount });
+			}
+			return bands;
+		}
+		const de2024 = await readFile(routeToDistFile(distAccounts, "/2024/"), "utf8");
+		const de2025 = await readFile(routeToDistFile(distAccounts, "/2025/"), "utf8");
+		const en2025 = await readFile(routeToDistFile(distAccounts, "/en/2025/"), "utf8");
+		for (const [route, pageHtml, locale] of [
+			["/2024/", de2024, "de"],
+			["/2025/", de2025, "de"],
+			["/2026/", de2026, "de"],
+			["/en/2026/", en2026, "en"],
+		]) {
+			const bands = parseRenderedIncomeBands(pageHtml, locale);
+			assert.ok(bands.length >= 4, `${route}: expected >= 4 rendered income bands in desktop flow SVG`);
+			const nonOther = bands.filter((b) => !isOtherIncomeKind(b));
+			for (let i = 1; i < nonOther.length; i++) {
+				assert.ok(
+					nonOther[i].amount <= nonOther[i - 1].amount,
+					`${route}: Req 6 band "${nonOther[i].label}" (${nonOther[i].amount}) must not exceed "${nonOther[i - 1].label}" (${nonOther[i - 1].amount})`,
+				);
+			}
+			if (bands.some((b) => isOtherIncomeKind(b))) {
+				assert.equal(
+					isOtherIncomeKind(bands[bands.length - 1]),
+					true,
+					`${route}: Req 6 catch-all other-income band must stand last (last was "${bands[bands.length - 1].label}")`,
+				);
+			}
+		}
+		// Mutated /2026/ also confirms inc-7 (370k) sits after inc-6 (100k) and inc-2 (12.3M) precedes inc-1 (6.1M).
+		const bands2026 = parseRenderedIncomeBands(de2026, "de");
 		assert.deepEqual(
-			leftBandIds2026,
+			bands2026.map((b) => b.id),
 			["inc-2", "inc-1", "inc-5", "inc-4", "inc-6", "inc-7"],
-			"Req 6: built /2026/ flow income bands must follow amounts descending with 'Sonstige ordentliche Erträge' (inc-7) last",
+			"Req 6: mutated /2026/ bands follow exact descending amounts with sonstige Erträge (inc-7, 370k > inc-6, 100k) last",
 		);
 		const foot2026De = de2026.match(/<p\b[^>]*data-flow-footnote[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 		assert.ok(foot2026De.includes("Überschuss"), "/2026/ flow footnote must name Überschuss");
@@ -515,8 +570,6 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 		assert.match(en2026, /id="bridge"[^>]*data-explain-part="bridge"/, "/en/2026/ bridge has id=bridge");
 
 		// /2025/ has accounts shortfall (income 17.1M < expenses 17.45M, result -360k deficit).
-		const de2025 = await readFile(routeToDistFile(distAccounts, "/2025/"), "utf8");
-		const en2025 = await readFile(routeToDistFile(distAccounts, "/en/2025/"), "utf8");
 		const flow2025De = de2025.slice(de2025.indexOf("data-flow-section"), de2025.indexOf("data-explain-section"));
 		const flow2025En = en2025.slice(en2025.indexOf("data-flow-section"), en2025.indexOf("data-explain-section"));
 		assert.ok(
@@ -534,12 +587,17 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 		assert.ok(foot2025En.includes("deficit"), "Req 6: /en/2025/ flow footnote must name deficit");
 		assert.match(foot2025En, /href="#bridge"/, "Req 6: /en/2025/ flow footnote must link to bridge");
 
-		// Req 7 (M9): /2025/ & /en/2025/ split-basis year shows BOTH amounts with their words in the ring centre,
-		// and the split note stands BELOW the list.
+		// Req 7 (M9) + Review 1 F1: /2025/ & /en/2025/ split-basis year shows actual totals in the strip,
+		// BOTH amounts with their words in the ring centre (primary planned, secondary actual), and the split note BELOW the list.
 		for (const [route, html, planWord, actualWord, planShort, actualShort] of [
 			["/2025/", de2025, "geplant", "tatsächlich", "16,0", "17,5"],
 			["/en/2025/", en2025, "planned", "actual", "16.0", "17.5"],
 		]) {
+			const strip2025Text = stripTags(html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "");
+			assert.ok(
+				strip2025Text.toLowerCase().includes(actualWord) && !strip2025Text.toLowerCase().includes(planWord),
+				`${route}: F1 — split-basis strip must say "${actualWord}" (not "${planWord}"), got "${strip2025Text}"`,
+			);
 			const ringCentre = stripTags(
 				html.match(/<div\b[^>]*class="ring-centre[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "",
 			);
@@ -577,10 +635,14 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-totals-cdp-"));
 	const distAccounts = path.join(tmpBase, "dist-accounts");
+	const distPlain = path.join(tmpBase, "dist-plain");
 
-	// Use accounts + population (the densest build: per-resident lines in the strip AND M9 on /2025/).
+	// Use accounts + population (the densest notice-free build: per-resident lines in the strip AND M9 on /2025/),
+	// plus the plain fixture (which carries a correction notice above the strip on /2026/aufgabe/unit-produktbudget-11201/).
 	runAstroBuild(accountsApiRoot, distAccounts, popFixtureApiRoot);
+	runAstroBuild(plainApiRoot, distPlain, popFixtureApiRoot);
 	const server = await startDistServer(distAccounts);
+	const plainServer = await startDistServer(distPlain);
 	const browser = await launchCdpBrowser(chromeBin);
 
 	try {
@@ -629,10 +691,50 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 					`${vp.width}px ${route}: ring top ${m.ringTop} px exceeds ${vp.maxRingTop} px`,
 				);
 			}
+
+			// Review 1 F2: page with a correction notice places the notice directly above the totals strip;
+			// subtracting the notice height (+ gap) keeps strip bottom and ring top within the same layout budgets.
+			const noticeRoute = "/2026/aufgabe/unit-produktbudget-11201/";
+			await browser.goto(`${plainServer.origin}${noticeRoute}`);
+			const nm = await browser.eval(`(() => {
+				const notice = document.querySelector("[data-correction-notice]");
+				const strip = document.querySelector("[data-totals-strip]");
+				const ring = document.querySelector(".ring-svg");
+				const noticeRect = notice ? notice.getBoundingClientRect() : null;
+				const stripRect = strip ? strip.getBoundingClientRect() : null;
+				const ringRect = ring ? ring.getBoundingClientRect() : null;
+				const noticeShift = noticeRect && stripRect ? Math.round(stripRect.top - noticeRect.top) : 0;
+				return {
+					hasNotice: Boolean(noticeRect),
+					noticeAboveStrip: Boolean(noticeRect && stripRect && noticeRect.bottom <= stripRect.top + 1),
+					noticeShift,
+					stripBottom: stripRect ? Math.round(stripRect.bottom + window.scrollY) : -1,
+					ringTop: ringRect ? Math.round(ringRect.top + window.scrollY) : -1,
+					sw: document.documentElement.scrollWidth,
+					vw: document.documentElement.clientWidth,
+				};
+			})()`);
+			const netStripBottom = nm.stripBottom - nm.noticeShift;
+			const netRingTop = nm.ringTop - nm.noticeShift;
+			t.diagnostic(
+				`${vp.width}px ${noticeRoute} (with correction notice, shift=${nm.noticeShift}px): stripBottom=${nm.stripBottom}px (net ${netStripBottom}px <= ${vp.maxStripBottom}) ringTop=${nm.ringTop}px (net ${netRingTop}px <= ${vp.maxRingTop}) sw=${nm.sw}/${nm.vw}`,
+			);
+			assert.equal(nm.hasNotice, true, `${vp.width}px ${noticeRoute}: expected correction notice`);
+			assert.equal(nm.noticeAboveStrip, true, `${vp.width}px ${noticeRoute}: correction notice must precede strip`);
+			assert.ok(nm.sw <= nm.vw, `${vp.width}px ${noticeRoute}: horizontal overflow ${nm.sw} > ${nm.vw}`);
+			assert.ok(
+				netStripBottom > 0 && netStripBottom <= vp.maxStripBottom,
+				`${vp.width}px ${noticeRoute}: net strip bottom ${netStripBottom} px exceeds ${vp.maxStripBottom} px`,
+			);
+			assert.ok(
+				netRingTop > 0 && netRingTop <= vp.maxRingTop,
+				`${vp.width}px ${noticeRoute}: net ring top ${netRingTop} px exceeds ${vp.maxRingTop} px`,
+			);
 		}
 	} finally {
 		await browser.close();
 		await server.close();
+		await plainServer.close();
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
