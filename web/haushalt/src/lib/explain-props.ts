@@ -152,13 +152,14 @@ export function prepareExplainProps(
 	const covMode = t.coverage.modes[mode];
 	const chgMode = t.change.modes[mode];
 	const bridgeMode = t.bridge.modes[mode];
-	const isRoot = node.kind === "root";
+	const isTaskRoot = node.kind === "root" && lens === "task";
 	const isUnit = node.kind === "unit";
 	const childById = new Map(children.map((child) => [child.id, child]));
 
-	// Part 1: Composition of ordinary expenses (omitted on a year's root, where the flow picture shows kinds).
+	// Part 1: Composition of ordinary expenses (omitted on a year's task root, where the flow picture
+	// and statement table show kinds; kept on department root which has no flow picture).
 	const shownExpenseRows = new Set<number>();
-	const compositionItems: ExplainCompositionItem[] = isRoot
+	const compositionItems: ExplainCompositionItem[] = isTaskRoot
 		? []
 		: data.composition.items.map((item) => {
 				shownExpenseRows.add(item.row);
@@ -484,7 +485,7 @@ export function prepareExplainProps(
 	return {
 		headingId,
 		heading: t.heading,
-		composition: isRoot
+		composition: isTaskRoot
 			? null
 			: {
 					heading: fill(compMode.heading, { year: fiscalYear }),
@@ -499,7 +500,7 @@ export function prepareExplainProps(
 					items: compositionItems,
 					zeroOmittedNote,
 				},
-		coverage: isRoot
+		coverage: isTaskRoot
 			? null
 			: {
 					heading: covMode.heading,
