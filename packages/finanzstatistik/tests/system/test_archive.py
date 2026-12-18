@@ -8,6 +8,8 @@ inhabitant for key ``01055028``) appear here.
 
 from __future__ import annotations
 
+import ast
+import re
 import subprocess
 import sys
 from decimal import ROUND_HALF_UP, Decimal
@@ -265,3 +267,91 @@ def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
     )
     assert ww_run_2.returncode == 0, ww_run_2.stderr
     assert ": unchanged " in ww_run_2.stdout
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_no_non_archive_test_file_embeds_real_archive_figures(
+    finanzstatistik_archive: Path,
+) -> None:
+    """No test file outside ``test_archive.py`` may embed figures from the archived files (M1)."""
+    debt_files, debt_2021 = _archive_debt_files(finanzstatistik_archive)
+    ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
+    instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
+    instance = load_instance(instance_dir)
+    debt_source = load_source(instance_dir, "core_budget_debt")
+
+    # Collect every non-trivial figure from the target municipality's real debt rows
+    # (both raw thousands and scaled euros) and its real Wegweiser CSV cells.
+    forbidden_values: set[Decimal] = set()
+    for path in (debt_2021, *debt_files):
+        wb = read_debt_workbook(path)
+        rec = match_debt_record(
+            wb,
+            ars=instance.area.ars,
+            state_code=debt_source.state_code,
+            filename=path.name,
+        )
+        for _, val in rec.to_indicator_values():
+            forbidden_values.add(val.normalize())
+            if wb.unit_multiplier > 1 and val != 0:
+                forbidden_values.add((val / Decimal(wb.unit_multiplier)).normalize())
+
+    ww_export = read_wegweiser_csv(ww_csv)
+    for obs in ww_export.records:
+        if obs.value is not None:
+            forbidden_values.add(obs.value.normalize())
+
+    # Ignore small integers (-99..99), calendar years (2000..2100), and round powers of 10
+    # that naturally appear in synthetic arithmetic (0, 100, 1000, ...).
+    def _is_meaningful_real_figure(val: Decimal) -> bool:
+        if val == val.to_integral_value():
+            iv = int(val)
+            if -99 <= iv <= 99 or 2000 <= iv <= 2100:
+                return False
+            if iv > 0 and set(str(iv)) <= {"0", "1"} and str(iv).count("1") == 1:
+                return False
+        return True
+
+    forbidden = {v for v in forbidden_values if _is_meaningful_real_figure(v)}
+    assert forbidden
+
+    german_num_re = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$")
+    plain_num_re = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+    tests_root = Path(__file__).resolve().parents[1]
+    this_file = Path(__file__).resolve()
+
+    hits: list[str] = []
+    for py_file in sorted(tests_root.rglob("*.py")):
+        if py_file.resolve() == this_file:
+            continue
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and not isinstance(node.value, bool):
+                val_dec: Decimal | None = None
+                if isinstance(node.value, (int, float)):
+                    val_dec = Decimal(str(node.value)).normalize()
+                elif isinstance(node.value, str):
+                    s = node.value.strip()
+                    if german_num_re.fullmatch(s) and ("." in s or "," in s):
+                        val_dec = Decimal(s.replace(".", "").replace(",", ".")).normalize()
+                    elif plain_num_re.fullmatch(s):
+                        val_dec = Decimal(s).normalize()
+                if val_dec is not None and val_dec in forbidden:
+                    hits.append(
+                        f"{py_file.relative_to(tests_root)}:{node.lineno} literal {node.value!r}"
+                    )
+            elif (
+                isinstance(node, ast.UnaryOp)
+                and isinstance(node.op, ast.USub)
+                and isinstance(node.operand, ast.Constant)
+                and isinstance(node.operand.value, (int, float))
+                and not isinstance(node.operand.value, bool)
+            ):
+                neg_dec = (-Decimal(str(node.operand.value))).normalize()
+                if neg_dec in forbidden:
+                    hits.append(
+                        f"{py_file.relative_to(tests_root)}:{node.lineno} literal -{node.operand.value!r}"
+                    )
+
+    assert not hits, "Real archived figures found in non-archive tests:\n" + "\n".join(hits)

@@ -135,3 +135,24 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
         assert src.licence == "CC0-1.0"
         assert src.area_name
         assert src.url_for_export().startswith("https://")
+
+
+@pytest.mark.unit
+def test_tests_outside_archive_use_only_synthetic_regional_keys() -> None:
+    """Non-archive test files must not embed real-state ARS or Gem./Gv. keys (M1)."""
+    tests_root = Path(__file__).resolve().parents[1]
+    archive_test = tests_root / "system" / "test_archive.py"
+    real_ars_re = re.compile(r"['\"](?:0[1-9]|1[0-6])\d{10}['\"]")
+    real_gem_gv_re = re.compile(r"['\"]0\d{7}['\"]")
+    for py_file in sorted(tests_root.rglob("*.py")):
+        if py_file == archive_test:
+            continue
+        text = py_file.read_text(encoding="utf-8")
+        assert real_ars_re.search(text) is None, (
+            f"{py_file.relative_to(tests_root)} embeds a real-state ARS literal"
+        )
+        match = real_gem_gv_re.search(text)
+        assert match is None, (
+            f"{py_file.relative_to(tests_root)} embeds a real Gem./Gv. key {match.group(0)}; "
+            "use synthetic keys starting with '9' (e.g. '99502849')"
+        )
