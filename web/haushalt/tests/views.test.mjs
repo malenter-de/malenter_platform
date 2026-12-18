@@ -142,25 +142,26 @@ function extractCataloguePhrases(obj) {
 	return phrases;
 }
 
-function collectAllLeaves(node, out = new Set()) {
-	if (typeof node === "string") {
-		const trimmed = node.trim();
-		if (trimmed && !trimmed.includes("{")) out.add(trimmed);
+// Words that legitimately appear verbatim in both catalogues at different keys
+// (e.g. de.ui.yearStatusPlanned = "Plan" vs en.rolesShort.plan = "Plan").
+const SHARED_BILINGUAL_LEAVES = new Set(["Plan"]);
+
+function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
+	if (typeof deNode === "string" && typeof enNode === "string") {
+		const deTrim = deNode.trim();
+		const enTrim = enNode.trim();
+		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
+			if (!SHARED_BILINGUAL_LEAVES.has(deTrim)) out.deOnly.add(deTrim);
+			if (!SHARED_BILINGUAL_LEAVES.has(enTrim)) out.enOnly.add(enTrim);
+		}
 		return out;
 	}
-	if (node && typeof node === "object") {
-		for (const value of Object.values(node)) collectAllLeaves(value, out);
+	if (deNode && enNode && typeof deNode === "object" && typeof enNode === "object") {
+		for (const key of Object.keys(deNode)) {
+			if (key in enNode) collectDifferingLeaves(deNode[key], enNode[key], out);
+		}
 	}
 	return out;
-}
-
-function collectDifferingLeaves(deNode, enNode) {
-	const deAll = collectAllLeaves(deNode);
-	const enAll = collectAllLeaves(enNode);
-	return {
-		deOnly: new Set([...deAll].filter((value) => !enAll.has(value))),
-		enOnly: new Set([...enAll].filter((value) => !deAll.has(value))),
-	};
 }
 
 test("built site covers every route, link, way-down invariant, unit table/CSV, source notice, and zero-external-request rule", async () => {

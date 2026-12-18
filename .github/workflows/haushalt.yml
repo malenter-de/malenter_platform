@@ -135,6 +135,8 @@ jobs:
           fi
           test -f web/haushalt/dist/index.html
           test -f web/haushalt/dist/404.html
+          # public/.htaccess carries ErrorDocument 404 /404.html for this static webspace;
+          # lftp mirror uploads dotfiles from dist/ and the smoke test below verifies HTTP 404.
           test -f web/haushalt/dist/.htaccess
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
       - name: Upload dist/

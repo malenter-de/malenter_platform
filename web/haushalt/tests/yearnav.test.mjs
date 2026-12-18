@@ -130,11 +130,28 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			};
 
 			let checkedContentPages = 0;
+			let checkedRedirectStubs = 0;
 			for (const [rel, html] of htmlCache.entries()) {
-				if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+				// F2: Only genuine minimal RedirectPage stubs (no <header>, no <main>, noindex, 1 <a>) are exempt from nav.plan-years.
+				if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) {
+					checkedRedirectStubs += 1;
+					assert.doesNotMatch(html, /<header\b/i, `${label}:${rel}: redirect stub must hold no <header>`);
+					assert.doesNotMatch(html, /<main\b/i, `${label}:${rel}: redirect stub must hold no <main>`);
+					assert.match(
+						html,
+						/<meta\b[^>]*name="robots"[^>]*content="noindex/i,
+						`${label}:${rel}: redirect stub must be noindex`,
+					);
+					assert.equal(
+						(html.match(/<a\b/gi) ?? []).length,
+						1,
+						`${label}:${rel}: redirect stub must hold strictly 1 link`,
+					);
+					continue;
+				}
 				checkedContentPages += 1;
 
-				// Req 1: exactly one nav.plan-years on every built page.
+				// Req 1: exactly one nav.plan-years on every non-redirect built page.
 				const planYearNavs = html.match(/<nav\b[^>]*class="plan-years\b/gi) ?? [];
 				assert.equal(
 					planYearNavs.length,
@@ -143,6 +160,23 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 				);
 
 				const isEn = rel.startsWith("en/");
+				// F3: Verify on EVERY built non-redirect page (DE + EN) that the phone-menu glossary link
+				// sits within 6 focusable stops before it (skip links + brand + phone-menu summary + earlier phone links).
+				const glossaryHref = isEn ? "/en/glossary/" : "/glossar/";
+				const phoneMenuIdx = html.indexOf('class="phone-menu"');
+				assert.ok(phoneMenuIdx > 0, `${label}:${rel}: missing phone-menu details`);
+				const beforePhoneMenu = html.slice(0, phoneMenuIdx);
+				const focusableBeforePhoneSummary = (beforePhoneMenu.match(/<(?:a\b[^>]*href=|button\b|summary\b)/gi) ?? [])
+					.length;
+				const phoneMenuBody = html.match(/<details\b[^>]*class="phone-menu"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+				const phoneHrefs = [...phoneMenuBody.matchAll(/<a\b[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
+				const glossaryPosInMenu = phoneHrefs.indexOf(glossaryHref);
+				assert.ok(glossaryPosInMenu >= 0, `${label}:${rel}: phone menu must contain ${glossaryHref}`);
+				const stopsBeforeGlossaryAll = focusableBeforePhoneSummary + 1 + glossaryPosInMenu;
+				assert.ok(
+					stopsBeforeGlossaryAll <= 6,
+					`${label}:${rel}: phone-menu glossary link has ${stopsBeforeGlossaryAll} focusable elements before it (max 6)`,
+				);
 				const mainBasis = extractMainBasis(html);
 				const summaryText = stripTags(
 					html.match(/<summary\b[^>]*class="year-picker-summary[^"]*"[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "",
@@ -199,6 +233,7 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 				}
 			}
 			assert.ok(checkedContentPages > 50, `${label}: expected >50 checked content pages, got ${checkedContentPages}`);
+			assert.ok(checkedRedirectStubs >= 2, `${label}: expected redirect stubs verified, got ${checkedRedirectStubs}`);
 		}
 
 		// --- Req 2: /2026/ has no /plan/ links; /2024/plan/ links years with both views to /plan/ ---
@@ -455,6 +490,8 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			"/glossar/",
 			"/daten/",
 			"/404.html",
+			"/en/2025/",
+			"/en/glossary/",
 		];
 
 		// --- Desktop 1280 x 800 ---
@@ -579,13 +616,14 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			}
 
 			// Req 8: open phone menu -> glossary link reachable within 6 tab stops, Escape closes & restores focus, click outside closes.
+			const expectedGlossaryHref = route.startsWith("/en/") ? "/en/glossary/" : "/glossar/";
 			const phoneChecks = await browser.eval(`(() => {
 				const menu = document.querySelector("details.phone-menu");
 				const summary = menu.querySelector("summary");
 				summary.click();
 				const opened = menu.open;
-				const stopsBeforeGlossary = ${countFocusableBeforeExpr('details.phone-menu a[href="/glossar/"]')};
-				const glossaryLink = menu.querySelector('a[href="/glossar/"]');
+				const stopsBeforeGlossary = ${countFocusableBeforeExpr(`details.phone-menu a[href="${expectedGlossaryHref}"]`)};
+				const glossaryLink = menu.querySelector('a[href="${expectedGlossaryHref}"]');
 				glossaryLink.focus();
 				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 				const closedOnEsc = !menu.open;
