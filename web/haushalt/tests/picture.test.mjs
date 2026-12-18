@@ -484,7 +484,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				".js": "text/javascript; charset=utf-8",
 				".svg": "image/svg+xml",
 			};
-			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine;});</script>`;
+			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;let minEff=999,parentEff=999,clipped=0;const svg=document.querySelector(".ring-svg");if(svg){const sr=svg.getBoundingClientRect();const vb=svg.viewBox.baseVal;const scale=vb&&vb.width?sr.width/vb.width:1;for(const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")){const ef=parseFloat(getComputedStyle(el).fontSize)*scale;if(ef<minEff)minEff=ef;}for(const t of svg.querySelectorAll("text[data-ring-label]")){const r=t.getBoundingClientRect();if(r.width>0&&(r.left<sr.left-2||r.right>sr.right+2||r.top<sr.top-2||r.bottom>sr.bottom+2))clipped++;}const par=document.querySelector(".rc-parent");if(par)parentEff=parseFloat(getComputedStyle(par).fontSize);}const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine+" minEff="+minEff.toFixed(1)+" parEff="+parentEff.toFixed(1)+" clip="+clipped;});</script>`;
 			const server = http.createServer(async (req, res) => {
 				try {
 					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -531,6 +531,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					"/2026/",
 					"/2026/aufgabe/group-2-1/",
 					"/2026/einheit/produktbudget-11101/",
+					"/2026/einheit/produktbudget-21103/",
 					"/verlauf/aufgabe/area-2/",
 				];
 				for (const route of probeRoutes) {
@@ -541,7 +542,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
 					);
 					const m = stdout.match(
-						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+) sameLine=(\d)<\/title>/,
+						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+) sameLine=(\d) minEff=([0-9.]+) parEff=([0-9.]+) clip=(\d+)<\/title>/,
 					);
 					assert.ok(m, `${route}: Chromium probe did not report metrics`);
 					const vw = Number(m[1]);
@@ -552,6 +553,9 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					const listW = Number(m[6]);
 					const wrapW = Number(m[7]);
 					const sameLine = Number(m[8]);
+					const minEff = Number(m[9]);
+					const parEff = Number(m[10]);
+					const clipped = Number(m[11]);
 					assert.ok(swRing <= vw, `${route}: ring mode overflows 375 px (${swRing} > ${vw})`);
 					assert.ok(swBars <= vw, `${route}: bars mode overflows 375 px (${swBars} > ${vw})`);
 					if (!route.startsWith("/verlauf/")) {
@@ -562,6 +566,15 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 							`${route}: bars mode list width (${listW}) must fill explorer width (${wrapW})`,
 						);
 						assert.equal(sameLine, 1, `${route}: bars mode amount/share must sit on the bar's line`);
+						assert.ok(
+							minEff >= 10,
+							`${route}: Review 2 M1: ring label effective font size at 375 px must be >= 10 px, got ${minEff} px`,
+						);
+						assert.ok(
+							parEff >= 10,
+							`${route}: Review 2 M1: ring centre parent link font size at 375 px must be >= 10 px, got ${parEff} px`,
+						);
+						assert.equal(clipped, 0, `${route}: Review 2 M1: ${clipped} ring labels clipped outside SVG viewBox`);
 					}
 				}
 
