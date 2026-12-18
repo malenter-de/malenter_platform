@@ -263,12 +263,15 @@ export const explainDe = {
 		>,
 	},
 	bridge: {
+		sectionId: "ueberleitung",
 		heading: "Von den Einnahmen zum Ergebnis ({year})",
 		regionLabel: "Überleitung von den Einnahmen zum Ergebnis {year}",
 		colStep: "Block im Plan",
 		accountsColStep: "Block im Jahresabschluss",
 		accountsCaption: "So entstand das Jahresergebnis {year} aus den Blöcken der Ergebnisrechnung.",
 		totalSrPrefix: "Ergebnis",
+		internalNote: "Interne Verrechnungen sind Teil des Ergebnisses und nicht der laufenden Ausgaben.",
+		internalGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		modes: {
 			planned: {
 				heading: "Von den Einnahmen zum Ergebnis ({year}, geplant)",

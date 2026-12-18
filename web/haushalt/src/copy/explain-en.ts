@@ -183,12 +183,15 @@ export const explainEn: ExplainCopy = {
 		},
 	},
 	bridge: {
+		sectionId: "bridge",
 		heading: "From income to result ({year})",
 		regionLabel: "Bridge from income to result {year}",
 		colStep: "Operating plan block",
 		accountsColStep: "Annual accounts block",
 		accountsCaption: "How the {year} annual result was built from the result statement blocks.",
 		totalSrPrefix: "Result",
+		internalNote: "Internal charges are part of the result and not of operating expenses.",
+		internalGlossaryLink: "Internal charges in the glossary",
 		modes: {
 			planned: {
 				heading: "From income to result ({year}, planned)",

@@ -15,6 +15,7 @@ import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -73,13 +74,7 @@ import {
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
 import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
-import {
-	formatEuroExact,
-	formatEuroShort,
-	formatShare,
-	formatSignedChange,
-	formatSignedChangeExact,
-} from "../lib/format.ts";
+import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
 import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "../lib/held-back.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
@@ -87,6 +82,7 @@ import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildLensTrail,
 	buildTermNotes,
+	buildTotalsStripItems,
 	collectRoleGlossaryIds,
 	displayNodeLabel,
 	prepareLevelExplorer,
@@ -144,8 +140,6 @@ const lensCopy = t.lensView.modes[heroMode];
 // Breakdown below root always follows the plan column (actual only when a plan
 // prints an actual column; planned on accounts-only actual years, Req 1).
 const partsIsActual = ctx.isPartsActual;
-const partsMode: FigureMode = partsIsActual ? "actual" : "planned";
-const partsCopy = t.lensView.modes[partsMode];
 
 const currentTaskTrail = (() => {
 	if (lens === "task") {
@@ -173,10 +167,7 @@ const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view
 const parentStep = trailSteps[trailSteps.length - 2];
 
 const currentDisp = displayNodeLabel(currentNode, locale);
-const parentNode = currentNode.parent ? index.byId.get(currentNode.parent) : null;
-const parentDisp = parentNode ? displayNodeLabel(parentNode, locale) : null;
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
-const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
 const nodeExpenses =
 	useAccountsAtHero && accountsSummary ? accountsSummary.totals.expenses : (nodeFigures?.expenses ?? null);
@@ -189,11 +180,17 @@ const popDenom =
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
+const totalsStripItems = buildTotalsStripItems({
+	income: nodeIncome,
+	expenses: nodeExpenses,
+	result: nodeResult,
+	locale,
+	incomePerCapita,
+	expensesPerCapita,
+	resultPerCapita,
+});
 const perCapitaNote =
 	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
-
-const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
-const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
 const leadCompareEntries = prepareLeadCompare(
@@ -226,8 +223,9 @@ const explorer = prepareLevelExplorer(
 	partsIsActual,
 	partsCompare.hasComparable ? partsCompare.rows : null,
 	ctx.view,
+	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
 );
-const flowModel =
+const rawFlowModel =
 	isRoot && lens === "task"
 		? useAccountsAtHero && accounts && accountsSummary
 			? prepareAccountsFlowModel(accounts, accountsSummary, locale)
@@ -254,6 +252,10 @@ const explainProps =
 				ctx.subpageView,
 				heroIsActual,
 			);
+const flowModel =
+	rawFlowModel?.available && !explainProps
+		? { ...rawFlowModel, footnote: { ...rawFlowModel.footnote, bridgeHref: null } }
+		: rawFlowModel;
 
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
 const trendBase = trendRoute(locale, isRoot ? undefined : currentNode.id);
@@ -516,99 +518,20 @@ const primaryApiPath =
 						)}
 			</h1>
 
-			{hasColFigures && nodeExpenses !== null ? (
-				<p class="share-sentence tnum" data-lead-sentence>
-					{useAccountsAtHero && accountsSummary ? (
-						<>
-							{tokenize(t.lensView.accountsShareRootPrefix).map((part) =>
-								part.kind === "text" ? (
-									part.value
-								) : part.key === "year" ? (
-									fiscalYear
-								) : part.key === "municipality" ? (
-									dataLang ? (
-										<span lang={dataLang}>{plan.area.name}</span>
-									) : (
-										plan.area.name
-									)
-								) : null,
-							)}
-							<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
-								<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-								<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-							</strong>
-							{[
-								t.lensView.accountsShareRootMiddle,
-								// biome-ignore format: single-line <a> prevents Astro from emitting a space before ")."
-								<a class="share-source-link" href={dataDocumentRoute(locale, accountsSummary.sha256)}>{fill(t.source.fromAccounts, { year: fiscalYear })}</a>,
-								t.lensView.accountsShareRootSuffix,
-							]}
-						</>
-					) : isRoot ? (
-						tokenize(lensCopy.shareRootSentence).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "year" ? (
-								fiscalYear
-							) : part.key === "municipality" ? (
-								dataLang ? (
-									<span lang={dataLang}>{plan.area.name}</span>
-								) : (
-									plan.area.name
-								)
-							) : part.key === "amount" ? (
-								<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
-									<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-									<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-								</strong>
-							) : null,
-						)
-					) : parentNode && parentDisp && parentNode.kind !== "root" ? (
-						tokenize(lensCopy.shareNestedSentence).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "nodeName" ? (
-								<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
-							) : part.key === "parentName" ? (
-								<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
-							) : part.key === "amount" ? (
-								<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
-									<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-									<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-								</strong>
-							) : part.key === "shareOfParent" ? (
-								<strong>{formatShare(shareOfParent, locale)}</strong>
-							) : part.key === "shareOfWhole" ? (
-								<strong>{formatShare(shareOfWhole, locale)}</strong>
-							) : part.key === "year" ? (
-								fiscalYear
-							) : null,
-						)
-					) : (
-						tokenize(lensCopy.shareTopSentence).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "nodeName" ? (
-								<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
-							) : part.key === "amount" ? (
-								<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
-									<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-									<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-								</strong>
-							) : part.key === "shareOfWhole" ? (
-								<strong>{formatShare(shareOfWhole, locale)}</strong>
-							) : part.key === "year" ? (
-								fiscalYear
-							) : null,
-						)
+			{hasColFigures ? (
+				<>
+					{directHeroCorrections.length > 0 && <CorrectionNotice items={directHeroCorrections} scope="lens-unit" />}
+					{heroAncestorSummaryLinks.length > 0 && (
+						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
 					)}
-				</p>
-			) : !hasColFigures ? (
+					<TotalsStrip items={totalsStripItems} />
+				</>
+			) : (
 				<>
 					{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
 					<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
 				</>
-			) : null}
+			)}
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
 		</div>
@@ -617,7 +540,21 @@ const primaryApiPath =
 	<section class="section picture-section" aria-labelledby="children-heading" data-picture-section>
 		<div class="wrap section-stack">
 			<div class="picture-head">
-				<h2 id="children-heading" class="display-md">{fill(partsCopy.childrenHeading, { year: fiscalYear })}</h2>
+				<h2 id="children-heading" class="display-md">
+					{isRoot
+						? fill(t.lenses[lens].rootRingHeading, { year: fiscalYear })
+						: tokenize(t.lensView.childrenHeadingNode).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "nodeName" ? (
+									currentDisp.labelLang ? (
+										<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
+									) : (
+										currentDisp.label
+									)
+								) : null,
+							)}
+				</h2>
 				{pictureTrendLink && (
 					<a
 						class="picture-view-link"
@@ -631,11 +568,6 @@ const primaryApiPath =
 				)}
 			</div>
 
-			{accountsPlanOnlyNote && (
-				<p class="accounts-breakdown-note" data-accounts-plan-only-note>
-					{accountsPlanOnlyNote}
-				</p>
-			)}
 			{accountsPlanDiffAboveThreshold && accountsPlanDiffNote && (
 				<p class="accounts-breakdown-note" data-accounts-plan-diff-note>
 					{accountsPlanDiffNote}
@@ -656,6 +588,7 @@ const primaryApiPath =
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
+				centreSecondary={explorer.centreSecondary}
 				parentHref={explorer.parentHref}
 				parentLabel={explorer.parentLabel}
 				parentLabelLang={explorer.parentLabelLang}
@@ -674,6 +607,12 @@ const primaryApiPath =
 					: undefined}
 				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
+
+			{accountsPlanOnlyNote && (
+				<p class="accounts-breakdown-note" data-accounts-plan-only-note>
+					{accountsPlanOnlyNote}
+				</p>
+			)}
 
 			{lens === "department" && (
 				<p class="years-unlinked-note" data-years-unlinked-note>
@@ -708,110 +647,26 @@ const primaryApiPath =
 					{partsCompare.unavailableSentence}
 				</p>
 			)}
+
+			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+
+			{unitDetailHref && (
+				<p class="unit-link-row">
+					<a class="unit-detail-link" href={unitDetailHref}>
+						{tokenize(t.lensView.unitDetailLink).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "unitName" ? (
+								<span lang={dataLang}>{currentNode.label}</span>
+							) : null,
+						)}
+					</a>
+				</p>
+			)}
 		</div>
 	</section>
-
-	{(hasColFigures || unitDetailHref) && (
-		<section class="section rule-top" aria-labelledby="key-figures-heading" data-key-figures-section>
-			<div class="wrap section-stack">
-				<h2 id="key-figures-heading" class="display-md">
-					{fill(lensCopy.keyFiguresHeading, { year: fiscalYear })}
-				</h2>
-
-				{hasColFigures && (
-					<>
-						{directHeroCorrections.length > 0 && <CorrectionNotice items={directHeroCorrections} scope="lens-unit" />}
-						{heroAncestorSummaryLinks.length > 0 && (
-							<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
-						)}
-						<dl class="fig-strip tnum">
-							<div class="fig-card arbo-surface">
-								<dt>{fill(lensCopy.incomeLabel, { year: fiscalYear })}</dt>
-								{nodeIncome !== null ? (
-									<>
-										<dd title={formatEuroExact(nodeIncome, locale)}>
-											<span aria-hidden="true">{formatEuroShort(nodeIncome, locale)}</span>
-											<span class="sr-only">{formatEuroExact(nodeIncome, locale)}</span>
-										</dd>
-										<dd class="fig-exact mono" aria-hidden="true">
-											{formatEuroExact(nodeIncome, locale)}
-										</dd>
-										{incomePerCapita && (
-											<dd class="fig-per-capita" title={incomePerCapita.exactLabel} data-per-capita>
-												{incomePerCapita.roundedLabel}
-											</dd>
-										)}
-									</>
-								) : (
-									<dd class="fig-missing">{t.lensView.notReported}</dd>
-								)}
-							</div>
-							<div class="fig-card arbo-surface">
-								<dt>{fill(lensCopy.expensesLabel, { year: fiscalYear })}</dt>
-								{nodeExpenses !== null ? (
-									<>
-										<dd title={formatEuroExact(nodeExpenses, locale)}>
-											<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-											<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-										</dd>
-										<dd class="fig-exact mono" aria-hidden="true">
-											{formatEuroExact(nodeExpenses, locale)}
-										</dd>
-										{expensesPerCapita && (
-											<dd class="fig-per-capita" title={expensesPerCapita.exactLabel} data-per-capita>
-												{expensesPerCapita.roundedLabel}
-											</dd>
-										)}
-									</>
-								) : (
-									<dd class="fig-missing">{t.lensView.notReported}</dd>
-								)}
-							</div>
-							<div class="fig-card arbo-surface">
-								<dt>{fill(lensCopy.resultLabel, { year: fiscalYear })}</dt>
-								{nodeResult !== null ? (
-									<>
-										<dd title={formatSignedChangeExact(nodeResult, locale)}>
-											<span aria-hidden="true">{formatSignedChange(nodeResult, locale)}</span>
-											<span class="sr-only">{formatSignedChangeExact(nodeResult, locale)}</span>
-										</dd>
-										<dd class="fig-exact mono" aria-hidden="true">
-											{formatSignedChangeExact(nodeResult, locale)}
-										</dd>
-										{resultPerCapita && (
-											<dd class="fig-per-capita" title={resultPerCapita.exactLabel} data-per-capita>
-												{resultPerCapita.roundedLabel}
-											</dd>
-										)}
-									</>
-								) : (
-									<dd class="fig-missing">{t.lensView.notReported}</dd>
-								)}
-							</div>
-						</dl>
-
-						{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
-
-						<LeadCompare entries={leadCompareEntries} />
-					</>
-				)}
-
-				{unitDetailHref && (
-					<p class="unit-link-row">
-						<a class="unit-detail-link" href={unitDetailHref}>
-							{tokenize(t.lensView.unitDetailLink).map((part) =>
-								part.kind === "text" ? (
-									part.value
-								) : part.key === "unitName" ? (
-									<span lang={dataLang}>{currentNode.label}</span>
-								) : null,
-							)}
-						</a>
-					</p>
-				)}
-			</div>
-		</section>
-	)}
 
 	{flowModel && (
 		<section id={flowModel.sectionId} class="section rule-top" aria-labelledby="flow-heading" data-flow-section>
@@ -889,16 +744,16 @@ const primaryApiPath =
 
 <style>
 .hero {
-	padding-block: clamp(1.25rem, 3vw, 2.25rem) clamp(0.75rem, 2vw, 1.25rem);
+	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
 }
 
 .picture-section {
-	padding-top: clamp(0.5rem, 1.5vw, 1rem);
+	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
 }
 
 .hero-stack {
 	display: grid;
-	gap: 0.85rem;
+	gap: 0.65rem;
 }
 
 .picture-head {
@@ -934,79 +789,11 @@ const primaryApiPath =
 	color: var(--area-text);
 }
 
-.fig-strip {
-	margin: 0;
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-	gap: 0.9rem;
-}
-
-.fig-card {
-	padding: 1rem 1.2rem;
-	display: grid;
-	gap: 0.25rem;
-}
-
-.fig-card dt {
-	font-size: 0.88rem;
-	color: var(--muted);
-}
-
-.fig-card dd {
-	margin: 0;
-	font-size: clamp(1.35rem, 2.6vw, 1.8rem);
-	font-weight: 650;
-	letter-spacing: -0.025em;
-	color: var(--ink);
-}
-
-.fig-card .fig-exact {
-	font-size: 0.82rem;
-	font-weight: 450;
-	color: var(--muted);
-}
-
-.fig-card .fig-per-capita {
-	font-size: 0.88rem;
-	font-weight: 520;
-	letter-spacing: 0;
-	color: var(--muted);
-	padding-top: 0.25rem;
-	border-top: 1px solid var(--arbo-hairline);
-}
-
-.fig-card .fig-missing {
-	font-size: 1rem;
-	font-weight: 500;
-	color: var(--muted);
-}
-
 .no-result-note {
 	margin: 0;
 	font-size: 1rem;
 	color: var(--muted);
 	max-width: 68ch;
-}
-
-.share-sentence {
-	margin: 0;
-	font-size: 1rem;
-	color: var(--muted);
-	max-width: 68ch;
-}
-
-.share-sentence strong {
-	color: var(--ink);
-}
-
-.share-source-link {
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.share-source-link:hover {
-	color: var(--blue-hover);
 }
 
 .accounts-breakdown-note {
@@ -1036,7 +823,7 @@ const primaryApiPath =
 
 .section-stack {
 	display: grid;
-	gap: 1.5rem;
+	gap: 1.25rem;
 }
 
 .compare-unavailable,
@@ -1061,50 +848,22 @@ const primaryApiPath =
 	color: var(--blue-hover);
 }
 
-/* A phone: compact head so the ring starts above 700 px, and each key figure
-   is one short row with label left and amount right. */
+/* A phone: compact head so the strip sits above 560 px and the ring starts above 700 px. */
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.85rem 0.5rem;
+		padding-block: 0.55rem 0.35rem;
 	}
 
 	.hero-stack {
-		gap: 0.5rem;
+		gap: 0.45rem;
 	}
 
 	.picture-section {
-		padding-top: 0.4rem;
+		padding-top: 0.25rem;
 	}
 
 	.picture-section .section-stack {
-		gap: 0.85rem;
-	}
-}
-
-@media (max-width: 39.99rem) {
-	.fig-strip {
-		gap: 0.5rem;
-	}
-
-	.fig-card {
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: baseline;
-		gap: 0 0.75rem;
-		padding: 0.6rem 0.9rem;
-	}
-
-	.fig-card dt {
-		grid-row: 1 / span 3;
-		align-self: center;
-	}
-
-	.fig-card dd {
-		text-align: right;
-		font-size: 1.2rem;
-	}
-
-	.fig-card .fig-exact {
-		font-size: 0.75rem;
+		gap: 0.75rem;
 	}
 }
 </style>

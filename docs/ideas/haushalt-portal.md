@@ -25,27 +25,43 @@ first screen is simple, and nothing is hidden behind it.
 
 ## Rules of the presentation
 
-1. **A sentence and one number first, then its parts.** Headlines are
-   questions ("Wofür gibt die Gemeinde Geld aus?").
+1. **The three totals first, then their parts.** Headlines are
+   questions ("Welche Aufgaben kosten … wie viel?", "Welcher Sachbereich
+   verantwortet {year} wie viel?"). Directly below the H1 of every level
+   and unit page sits the shared totals strip (*Einnahmen*, *Ausgaben*,
+   *Ergebnis* with its word *Überschuss* / *Fehlbetrag* /
+   *ausgeglichen*), each with its short amount, the exact amount in
+   `title`, and — on level pages — the per-resident figure; it replaces
+   the lead sentence and the separate "Kennzahlen" section. Every card
+   and strip uses plain *Einnahmen* and *Ausgaben* with the technical
+   word at most once in brackets.
 2. **Simple at the top, complete below.** Every aggregate opens: task
    area, product group, product, the rows of its plan, the printed line
    with its page. A simplification is a level one can leave, never a
    number that replaces the real one.
 3. **A ring and a list, switchable to bars, one control.** The ring is
-   the first thing on the page after its sentence, centered with its
+   the first picture on the page after the totals strip and control bar,
+   headed *"Wofür? Die Aufgaben {year}"* at the task root (*"Die
+   Zuständigkeiten {year}"* under *Nach Zuständigkeit*) and *"Woraus
+   besteht „{name}“?"* below, centered with its
    direct segment labels beside it (Kyell, 2026-12-17, 2026-12-18; on
    narrow phones the ring shares the column width with its side callouts
    while keeping at least roughly half the figure width and readable
    centre text) — on the overview (`/`), the
    years stand before the ring: it shows the level one is in as parts of
-   a whole, with the total in its centre; the ranked list beside it is
+   a whole, with the total in its centre (and where a year's split comes
+   from another basis than its totals, the ring's centre shows both
+   amounts with their words — *geplant* and *tatsächlich* — while the
+   explanatory note stands below the list); the ranked list beside it is
    its legend, its table and the way deeper: each whole row is one click
    area (one tab stop) carrying the name, the amount, the share, a bar
    of that share, and same-year plan and previous-year deviations as a
    second line (`subLabel`), and leads one level down to `#bild`, as its
    segment does. The comparison table of parts sits below the list in a
    closed `<details>` disclosure with short amount and percent per cell
-   (exact figures and held-back notes in its CSV download), and the
+   (exact figures and held-back notes in its CSV download), followed by
+   the plan-deviation and previous-year lines (`LeadCompare`) before the
+   flow picture, and the
    closed "Was zählt hier mit?" disclosure below the list explains that
    internal charges are excluded from the picture and, on multi-lens
    roots, how the current lens groups the budget with its glossary link.
@@ -265,13 +281,18 @@ first screen is simple, and nothing is hidden behind it.
     documents, data licence, source code), and project and legal
     (project site, legal notice and contact, privacy statement).
 15. **One node in the middle for where the money comes from and where it
-    goes** (2026-12-17): on a year's root page (`/{year}/`,
+    goes** (2026-12-17; updated 2026-12-18): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on
-    the left, ordinary expenses as one node in the middle, and expenses
+    the left — sorted by amount descending with *"sonstige Erträge"*
+    last —, ordinary expenses as one node in the middle, and expenses
     by task area on the right (or, where a year's root shows annual
     accounts, ordinary expenses by kind on the right with one sentence
     saying that annual accounts give no task breakdown), with a
-    shortfall or surplus band keeping both sides equal and one closed
+    shortfall (*"Nicht gedeckt vor Zinsen"* / *"Not covered before
+    interest"*) or surplus band keeping both sides equal, one line below
+    the picture naming the year's result with its word (*Überschuss* /
+    *Fehlbetrag* / *ausgeglichen*) and linking to the bridge *Von den
+    Einnahmen zum Ergebnis*, and one closed
     `<details>` disclosure below holding the full statement by kind as
     one table with its CSV download (no separate by-kind section; on a
     year's task root, "Was steckt dahinter?" omits expense composition and
@@ -305,7 +326,7 @@ first screen is simple, and nothing is hidden behind it.
     4. *Income has one colour of its own* that no task area uses
        (`--hh-income`, slot 8), in the flow picture, the unit chart and
        future income views.
-    5. *The "Nach Amt" (by department) lens is not a task classification
+    5. *The "Nach Zuständigkeit" (by department) lens is not a task classification
        and takes no area colour:* a five-step neutral ramp of
        `--arbo-cat-slate`, repeated across segments, never slots 1–8.
     6. *Actual, planned and planning are never hues, always the same
@@ -341,17 +362,10 @@ finance.
 | View | Address (German; English under `/en/`) | Shows | Milestone |
 |---|---|---|---|
 | **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight) with a `"gesamt \| je Einwohnerin und Einwohner"` / `"total \| per resident"` choice (`?je=einwohner` / `?per=resident`) when population answers are present, the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
-<<<<<<< HEAD
-| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), following the fixed level-page anatomy: trail, H1 and one sentence with the one number, plus one unified control bar (*Zahlen*, *Gliederung*, later *Zeige* and *Form*; current choice as text with `aria-current`) → picture (`#bild`) with *Über die Jahre* link at its caption, ring and ranked list (plan/previous-year deviations in `subLabel`, closed "Was zählt hier mit?" fold, and closed comparison table with CSV) → key figures (income, expenses, result, per-resident second line, plan/previous-year comparison, correction notices directly above what they changed; internal charges only in the bridge table) → flow picture with one closed full-statement table (excluding internal charges) and CSV → "Was steckt dahinter?" (change and bridge only on the task root) → source → one closed glossary fold; everyday words (*Einnahmen*/*Ausgaben*) throughout with technical terms once in brackets at first place | 1 |
-| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture (on `/…/amt/`, the control bar holds *Gliederung* on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage) | 1 |
-| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
+| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), following the fixed level-page anatomy: trail, H1, totals strip (*Einnahmen*, *Ausgaben*, *Ergebnis* with *Überschuss* / *Fehlbetrag* / *ausgeglichen*, exact amount in `title`, per-resident second line, correction notices directly above it) and one unified control bar (*Zahlen*, *Form*, *Gliederung*, later *Zeige*; current choice as text with `aria-current`) → picture (`#bild`, headed *"Wofür? Die Aufgaben {year}"* with *Über die Jahre* link at its caption; on split-basis years both totals with their words in the ring centre and the split note below the list), ring/bars and ranked list (plan/previous-year deviations in `subLabel`, closed "Was zählt hier mit?" fold, closed comparison table with CSV, plan/previous-year `LeadCompare` lines, and per-resident attribution note) → flow picture (income bands sorted by amount with *"sonstige Erträge"* last, shortfall *"Nicht gedeckt vor Zinsen"*, result line linking to the bridge, and one closed full-statement table with CSV) → "Was steckt dahinter?" (change and bridge only on the task root; internal charges only in the bridge) → source → one closed glossary fold; everyday words (*Einnahmen*/*Ausgaben*) throughout with technical terms once in brackets | 1 |
+| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture, headed *"Woraus besteht „{name}“?"* below root (on `/…/amt/`, lens label *Nach Zuständigkeit* and H1 *"Welcher Sachbereich verantwortet {year} wie viel?"*, the control bar holds *Gliederung* on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage) | 1 |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Plain-language eyebrow (*"Produkt im Bereich …"*, with key and framework code moved to the source block); the same totals strip (*Einnahmen*, *Ausgaben*, *Ergebnis* with its word, without per-resident figures); the ring/bars picture block broken down by kind of ordinary expense; "Was steckt dahinter?" with internal charges in the bridge *Von den Einnahmen zum Ergebnis*; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source block with key, framework code, page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with *Verteilung {year}* linked at the picture's caption, parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
-=======
-| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), following the fixed level-page anatomy: trail, H1 and one sentence with the one number, plus compact head controls (basis switch, lens switch to by department, view switch) → ring/bars and ranked list (plan/previous-year deviations in `subLabel`, closed "Was zählt hier mit?" fold, and closed comparison table with CSV) → key figures (income, expenses, result, per-resident second line, plan/previous-year comparison, correction notices directly above what they changed; internal charges only in the bridge table) → flow picture with one closed full-statement table (excluding internal charges) and CSV → "Was steckt dahinter?" (change and bridge only on the task root) → source → one closed glossary fold; everyday words (*Einnahmen*/*Ausgaben*) throughout with technical terms once in brackets at first place | 1 |
-| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture (on `/…/amt/`, head controls hold the lens switch on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage) | 1 |
-| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the ring/bars picture block broken down by kind of ordinary expense; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
-| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
->>>>>>> 764bfc0c4eed0a3cd6457dbcd7f36ce168b78702
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind with held-back tables and applied corrections, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), what is missing, what was corrected | 1 |
 | **Glossary** | `/glossar/` (`/en/glossary/`) | Trail *Start › Begriffe* (*Home › Terms*) and every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*) | 1, grows |

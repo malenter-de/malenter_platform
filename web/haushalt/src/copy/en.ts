@@ -234,6 +234,7 @@ export const en: Copy = {
 			switchLabel: "By task",
 			explainer:
 				"Ordered by the state product framework (product area, product group, product) – comparable across years and municipalities.",
+			rootRingHeading: "What for? Tasks {year}",
 			rootHeading: {
 				actual: "How much did municipal tasks cost {municipality} in {year}?",
 				planned: "How much do municipal tasks cost {municipality} in {year}?",
@@ -244,9 +245,10 @@ export const en: Copy = {
 			rootTrail: "By department ({year})",
 			switchLabel: "By department",
 			explainer: "Ordered by the municipality's own budgets and responsibilities as printed in the budget plan.",
+			rootRingHeading: "Departments {year}",
 			rootHeading: {
-				actual: "How much did each department account for in {year}?",
-				planned: "How much does each department account for in {year}?",
+				actual: "Which department was responsible for how much in {year}?",
+				planned: "Which department is responsible for how much in {year}?",
 			},
 		},
 	},
@@ -264,6 +266,8 @@ export const en: Copy = {
 			actual: "Actual expenses {year}",
 			planned: "Planned expenses {year}",
 		},
+		ringSplitPrimaryLabel: "planned",
+		ringSplitSecondaryLabel: "actual",
 		ringBasisSummary: "What is counted here?",
 		subComparePlanned: "planned {amount}",
 		subCompareActual: "actual {amount}",
@@ -298,7 +302,7 @@ export const en: Copy = {
 		tableColPart: "Part",
 		tableColActual: "{year} actual",
 		tableColPlanned: "{year} planned",
-		tableCaption: "Comparison of this level's parts by expenses (amounts in euros, not adjusted for inflation).",
+		tableCaption: "Comparison of the parts by expenses (amounts in euros, not adjusted for inflation).",
 		tableRegionLabel: "Comparison table of parts",
 		csvLabel: "Download this comparison table as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, exact amounts in whole euros)",
@@ -319,9 +323,9 @@ export const en: Copy = {
 		unavailableUnits:
 			"Individual budget units cannot yet be compared with the plan or the previous year because the budget plans name them differently.",
 		unavailableNoData:
-			"This release holds neither a plan for the same year nor figures for the previous year to compare the parts of this level.",
-		unavailableNotMatched: "The parts of this level do not match by id in the comparison plan and cannot be compared.",
-		unavailableNotReported: "No figures are reported for the parts of this level — so no comparison is possible here.",
+			"This release holds neither a plan for the same year nor figures for the previous year to compare these parts.",
+		unavailableNotMatched: "These parts do not match by id in the comparison plan and cannot be compared.",
+		unavailableNotReported: "No figures are reported for these parts — so no comparison is possible here.",
 		unavailableUnassigned:
 			"Unassigned entries without a product-framework code cannot be matched across plans — so no comparison is possible here.",
 		departmentUnlinkedNote:
@@ -338,12 +342,12 @@ export const en: Copy = {
 		middleLabel: "Operating expenses {year}",
 		sideFrom: "Where from",
 		sideTo: "Where to",
-		shortfallLabel: "Not covered",
+		shortfallLabel: "Not covered before interest",
 		surplusLabel: "Surplus",
 		legendIncome: "Operating income",
 		legendExpenses: "Operating expenses",
 		legendExpensesTasks: "Expenses in the colours of the tasks",
-		legendShortfall: "Not covered (hatched)",
+		legendShortfall: "Not covered before interest (hatched)",
 		legendSurplus: "Surplus (hatched)",
 		svgTitle: "Money flow in the {year} budget: operating income and expenses",
 		svgDesc:
@@ -354,14 +358,17 @@ export const en: Copy = {
 			"The {year} annual accounts break expenses down by kind only, not by task area — the right side therefore shows expense kinds.",
 		roundingNote:
 			"Note: Individual rows are rounded to whole euros; their sum differs slightly from the printed total ({printed}) due to rounding.",
-		footnoteWithResult:
-			"This picture covers operating income and expenses; the year's result ({result}) also holds interest and internal charges.",
+		footnoteSurplus: "With interest and internal charges: surplus of {result}.",
+		footnoteDeficit: "With interest and internal charges: deficit of {result}.",
+		footnoteBalanced: "With interest and internal charges: balanced ({result}).",
 		footnoteWithoutResult:
 			"This picture covers operating income and expenses; the year's result also holds interest and internal charges (result not reported).",
-		footnoteAccountsWithResult:
-			"This picture covers operating income and expenses from the annual accounts; the annual result ({result}) also holds interest.",
+		footnoteAccountsSurplus: "With interest: surplus of {result}.",
+		footnoteAccountsDeficit: "With interest: deficit of {result}.",
+		footnoteAccountsBalanced: "With interest: balanced ({result}).",
 		footnoteAccountsWithoutResult:
 			"This picture covers operating income and expenses from the annual accounts; the annual result also holds interest (result not reported).",
+		bridgeLinkLabel: "From income to result",
 		tableFromCaption: "Where from: operating income in {year} by kind and any shortfall (amounts in euros).",
 		tableToCaption: "Where to: operating expenses in {year} by task area and any surplus (amounts in euros).",
 		tableToCaptionAccounts:
@@ -526,14 +533,15 @@ export const en: Copy = {
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",
 		planCardHeading: "The {year} budget · planned",
-		planCardExpensesLabel: "Expenses, planned",
-		planCardIncomeLabel: "Income, planned",
+		planCardExpensesLabel: "Expenses (ordinary expenses), planned",
+		planCardIncomeLabel: "Income (ordinary income), planned",
 		planCardResultLabel: "Result, planned",
 		planCardSurplus: "planned surplus (including interest and internal charges)",
 		planCardDeficit: "planned deficit (including interest and internal charges)",
 		planCardBalanced: "balanced plan",
 		actualCardHeading: "Latest result: {year} · actual",
 		actualCardExpensesLabel: "Expenses, actual",
+		actualCardExpensesLabelWithTechnical: "Expenses (ordinary expenses), actual",
 		actualCardPlannedLabel: "Planned ({year})",
 		actualCardDiffLabel: "Difference from plan",
 		actualCardDiffLess: "{amount} less",
@@ -589,61 +597,52 @@ export const en: Copy = {
 		sourceLineDataLink: "All sources and data",
 		sourceLineCsvLink: "Download table as CSV",
 	},
+	totalsStrip: {
+		incomeLabel: "Income (ordinary income)",
+		expensesLabel: "Expenses (ordinary expenses)",
+		resultLabel: "Result",
+		resultSurplus: "Surplus",
+		resultDeficit: "Deficit",
+		resultBalanced: "Balanced",
+	},
 	lensView: {
 		lensControlLabel: "Group by",
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
 		notReported: "not reported",
 		unitDetailLink: "View this unit's partial plan ({unitName})",
-		internalChargesHeading: "Internal charges (not part of expenses)",
-		internalChargedLabel: "Charged internally (by other areas)",
-		internalChargedToOthersLabel: "Charged to other areas",
-		internalChargesSentence: "These amounts are part of the result and not of ordinary expenses.",
-		internalChargesGlossaryLink: "Internal charges in the glossary",
 		ringOrdinaryExpensesNote:
 			"Display and shares show operating expenses without internal charges — only these add up to the plan total without counting amounts twice.",
-		accountsShareRootPrefix: "In {year}, {municipality} actually spent ",
-		accountsShareRootMiddle: " (ordinary expenses, ",
-		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
-			"The {year} annual accounts break the year down by kind only, not by task or department; the breakdown below therefore shows budget plan {sourcePlanYear} (planned).",
+			"The {year} annual accounts break the year down by kind only, not by task or department; the breakdown above therefore shows budget plan {sourcePlanYear} (planned).",
 		accountsPlanDiffNote: {
 			task: "The breakdown by task rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
 			department:
 				"The breakdown by department rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
 		},
+		childrenHeadingNode: "What makes up “{nodeName}”?",
 		modes: {
 			planned: {
 				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
-				keyFiguresHeading: "Key figures {year} (planned)",
-				incomeLabel: "Income (ordinary income) {year}, planned",
-				expensesLabel: "Expenses {year}, planned",
-				resultLabel: "Result {year}, planned",
-				shareRootSentence: "For {year}, {municipality} plans {amount} in expenses (ordinary expenses).",
-				shareTopSentence:
-					"For {nodeName}, {amount} in expenses (ordinary expenses) are planned in {year} ({shareOfWhole} of the whole budget).",
-				shareNestedSentence:
-					"For {nodeName}, {amount} in expenses (ordinary expenses) are planned in {year} ({shareOfParent} of {parentName}, {shareOfWhole} of the whole budget).",
-				childrenHeading: "Breakdown of this level ({year}, planned)",
 			},
 			actual: {
 				nodeHeading: "Where did the {year} budget for “{nodeName}” go?",
-				keyFiguresHeading: "Key figures {year} (actual)",
-				incomeLabel: "Income (ordinary income) {year}, actual",
-				expensesLabel: "Expenses {year}, actual",
-				resultLabel: "Result {year}, actual",
-				shareRootSentence: "In {year}, {municipality} actually spent {amount} (ordinary expenses, provisional).",
-				shareTopSentence:
-					"For {nodeName}, {amount} in actual expenses (ordinary expenses) occurred in {year} ({shareOfWhole} of the whole budget).",
-				shareNestedSentence:
-					"For {nodeName}, {amount} in actual expenses (ordinary expenses) occurred in {year} ({shareOfParent} of {parentName}, {shareOfWhole} of the whole budget).",
-				childrenHeading: "Breakdown of this level ({year}, actual)",
 			},
 		},
 	},
 	unitView: {
 		eyebrowKey: "Key {key}",
 		eyebrowCode: "Framework code {code}",
+		eyebrowInArea: "{kind} in {area}",
+		levelPlainNames: {
+			Produktbudget: "Product",
+			Produkt: "Product",
+			Produktgruppe: "Product group",
+			Produktbereich: "Product area",
+			Budgetgruppe: "Department",
+			Teilhaushalt: "Partial budget",
+			Sachbereich: "Department",
+		} as Record<string, string>,
 		trailTaskPrefix: "By task:",
 		trailDepartmentPrefix: "By department:",
 		noResultPlanNote: "No partial result plan is included for this unit in the released dataset.",
@@ -678,9 +677,6 @@ export const en: Copy = {
 		modes: {
 			planned: {
 				heading: "How much does {municipality} plan for “{unitName}” in {year}?",
-				incomeLabel: "Income {year}, planned",
-				expensesLabel: "Expenses {year}, planned",
-				resultLabel: "Result {year}, planned",
 				shareNestedSentence:
 					"{unitName} accounts for {shareOfParent} of {parentName} and {shareOfWhole} of planned expenses across the whole {year} budget.",
 				shareTopSentence: "{unitName} accounts for {shareOfWhole} of planned expenses across the whole {year} budget.",
@@ -689,9 +685,6 @@ export const en: Copy = {
 			},
 			actual: {
 				heading: "How much did {municipality} spend on “{unitName}” in {year}?",
-				incomeLabel: "Income {year}, actual",
-				expensesLabel: "Expenses {year}, actual",
-				resultLabel: "Result {year}, actual",
 				shareNestedSentence:
 					"{unitName} accounted for {shareOfParent} of {parentName} and {shareOfWhole} of actual expenses across the whole {year} budget.",
 				shareTopSentence: "{unitName} accounted for {shareOfWhole} of actual expenses across the whole {year} budget.",

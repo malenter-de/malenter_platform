@@ -17,12 +17,13 @@ import type {
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { routes, type YearViewMode } from "../i18n/routes.ts";
+import { glossaryAnchor, routes, type YearViewMode } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_FINANCIAL, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, LensId, Node, ResultFigures } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
 import {
 	explainNode,
+	extractInternalCharges,
 	FEEDS_FINANCIAL,
 	FEEDS_ORDINARY_EXPENSES,
 	FEEDS_ORDINARY_INCOME,
@@ -482,6 +483,8 @@ export function prepareExplainProps(
 		};
 	});
 
+	const hasInternalCharges = extractInternalCharges(node, col) !== null;
+
 	return {
 		headingId,
 		heading: t.heading,
@@ -509,6 +512,7 @@ export function prepareExplainProps(
 				},
 		change: changeSection,
 		bridge: {
+			sectionId: t.bridge.sectionId,
 			heading: fill(bridgeMode.heading, { year: fiscalYear }),
 			regionLabel: fill(t.bridge.regionLabel, { year: fiscalYear }),
 			caption: fill(bridgeMode.caption, { year: fiscalYear }),
@@ -516,6 +520,9 @@ export function prepareExplainProps(
 			colAmount: fill(bridgeMode.colAmount, { year: fiscalYear }),
 			totalSrPrefix: t.bridge.totalSrPrefix,
 			rows: bridgeRows,
+			internalNote: hasInternalCharges ? t.bridge.internalNote : undefined,
+			internalGlossaryHref: hasInternalCharges ? glossaryAnchor(locale, "interne-leistungsbeziehungen") : undefined,
+			internalGlossaryLabel: hasInternalCharges ? t.bridge.internalGlossaryLink : undefined,
 		},
 		footnoteText: t.footnoteText,
 		footnoteLink: t.footnoteLink,

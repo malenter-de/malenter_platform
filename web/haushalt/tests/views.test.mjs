@@ -1010,11 +1010,16 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					const html = htmlByFile.get(routeToDistFile(route));
 					const label = `${locale}:${route}`;
 
-					// Unit name, level, key/code, both trails, chart.
+					// Unit name, plain-language eyebrow (hh-web-totals Req 5), key/code in SourceNotice, both trails, chart.
 					assert.ok(html.includes(unitDetail.unit.name), `${label}: unit name`);
-					assert.ok(html.includes(unitDetail.unit.level), `${label}: unit level`);
-					if (unitDetail.unit.key) assert.ok(html.includes(unitDetail.unit.key), `${label}: unit key`);
-					if (unitDetail.unit.code) assert.ok(html.includes(unitDetail.unit.code), `${label}: unit code`);
+					assert.match(html, /data-unit-eyebrow/, `${label}: plain-language unit eyebrow`);
+					const sourceNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
+					if (unitDetail.unit.key) {
+						assert.ok(sourceNotice.includes(unitDetail.unit.key), `${label}: unit key in SourceNotice`);
+					}
+					if (unitDetail.unit.code) {
+						assert.ok(sourceNotice.includes(unitDetail.unit.code), `${label}: unit code in SourceNotice`);
+					}
 					assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 2, `${label}: both lens trails`);
 					assert.match(html, /data-unit-chart/, `${label}: unit columns chart`);
 

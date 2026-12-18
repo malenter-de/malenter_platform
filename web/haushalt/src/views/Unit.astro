@@ -7,12 +7,12 @@ import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../compon
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
-import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TotalsStrip from "../components/TotalsStrip.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -54,20 +54,15 @@ import {
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
-import {
-	formatEuroExact,
-	formatEuroPlain,
-	formatEuroShort,
-	formatShare,
-	formatSignedChange,
-	formatSignedChangeExact,
-} from "../lib/format.ts";
+import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
 	buildTermNotes,
+	buildTotalsStripItems,
+	buildUnitEyebrow,
 	buildUnitTrail,
 	collectRoleGlossaryIds,
 	displayNodeLabel,
@@ -185,6 +180,17 @@ const activeExpenses = activeFig?.expenses ?? null;
 const activeResult = activeFig?.result ?? null;
 const hasColFigures =
 	activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null);
+const totalsStripItems = buildTotalsStripItems({
+	income: activeIncome,
+	expenses: activeExpenses,
+	result: activeResult,
+	locale,
+});
+const unitEyebrow = buildUnitEyebrow(detail.unit.level, detail.trails.task, locale);
+const unitSourceMetaParts: string[] = [];
+if (detail.unit.key) unitSourceMetaParts.push(fill(t.unitView.eyebrowKey, { key: detail.unit.key }));
+if (detail.unit.code) unitSourceMetaParts.push(fill(t.unitView.eyebrowCode, { code: detail.unit.code }));
+const unitSourceMeta = unitSourceMetaParts.length > 0 ? unitSourceMetaParts.join(" · ") : undefined;
 
 const rootExpenses = primaryIndex ? getColumnExpenses(primaryIndex.root, ctx.column) : 0;
 const parentNode = unitNode?.parent && primaryIndex ? primaryIndex.byId.get(unitNode.parent) : null;
@@ -284,7 +290,6 @@ const unitOfficialUrl =
 		: detail.document.official_url;
 
 const rawInternalCharges = extractInternalCharges(unitNode, ctx.column);
-const internalCharges = activeExpenses !== null ? rawInternalCharges : null;
 const hasInternalTableLine = detail.tables.some((tbl) =>
 	tbl.lines.some((line) => /interne[n]?\s+leistungsbeziehungen/i.test(line.label)),
 );
@@ -390,18 +395,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				/>
 			)}
 
-			<p class="eyebrow mono">
-				<span lang={dataLang}>{detail.unit.level}</span>
-				{detail.unit.key && (
+			<p class="eyebrow" data-unit-eyebrow>
+				{unitEyebrow.kindLang ? <span lang={unitEyebrow.kindLang}>{unitEyebrow.kind}</span> : unitEyebrow.kind}
+				{unitEyebrow.area && (
 					<>
-						{" · "}
-						<span>{fill(t.unitView.eyebrowKey, { key: detail.unit.key })}</span>
-					</>
-				)}
-				{detail.unit.code && (
-					<>
-						{" · "}
-						<span>{fill(t.unitView.eyebrowCode, { code: detail.unit.code })}</span>
+						{unitEyebrow.inAreaBefore}
+						{unitEyebrow.areaLang ? <span lang={unitEyebrow.areaLang}>{unitEyebrow.area}</span> : unitEyebrow.area}
+						{unitEyebrow.inAreaAfter}
 					</>
 				)}
 			</p>
@@ -428,124 +428,52 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				)}
 			</h1>
 
-			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
-
 			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
 			{orphanHeroCorrections.length > 0 && <CorrectionNotice items={orphanHeroCorrections} scope="unit-hero" />}
 
 			{hasColFigures ? (
-				<>
-					<dl class="fig-strip tnum">
-						<div class="fig-card arbo-surface">
-							<dt>{fill(unitCopy.incomeLabel, { year: fiscalYear })}</dt>
-							{activeIncome !== null ? (
-								<>
-									<dd title={formatEuroExact(activeIncome, locale)}>
-										<span aria-hidden="true">{formatEuroShort(activeIncome, locale)}</span>
-										<span class="sr-only">{formatEuroExact(activeIncome, locale)}</span>
-									</dd>
-									<dd class="fig-exact mono" aria-hidden="true">
-										{formatEuroExact(activeIncome, locale)}
-									</dd>
-								</>
-							) : (
-								<dd class="fig-missing">{t.lensView.notReported}</dd>
-							)}
-						</div>
-						<div class="fig-card arbo-surface">
-							<dt>{fill(unitCopy.expensesLabel, { year: fiscalYear })}</dt>
-							{activeExpenses !== null ? (
-								<>
-									<dd title={formatEuroExact(activeExpenses, locale)} data-headline-figure>
-										<span aria-hidden="true">{formatEuroShort(activeExpenses, locale)}</span>
-										<span class="sr-only">{formatEuroExact(activeExpenses, locale)}</span>
-									</dd>
-									<dd class="fig-exact mono" aria-hidden="true">
-										{formatEuroExact(activeExpenses, locale)}
-									</dd>
-								</>
-							) : (
-								<dd class="fig-missing">{t.lensView.notReported}</dd>
-							)}
-						</div>
-						<div class="fig-card arbo-surface">
-							<dt>{fill(unitCopy.resultLabel, { year: fiscalYear })}</dt>
-							{activeResult !== null ? (
-								<>
-									<dd title={formatSignedChangeExact(activeResult, locale)}>
-										<span aria-hidden="true">{formatSignedChange(activeResult, locale)}</span>
-										<span class="sr-only">{formatSignedChangeExact(activeResult, locale)}</span>
-									</dd>
-									<dd class="fig-exact mono" aria-hidden="true">
-										{formatSignedChangeExact(activeResult, locale)}
-									</dd>
-								</>
-							) : (
-								<dd class="fig-missing">{t.lensView.notReported}</dd>
-							)}
-						</div>
-					</dl>
-
-					{internalCharges && (
-						<InternalChargesNote
-							heading={t.lensView.internalChargesHeading}
-							chargedLabel={t.lensView.internalChargedLabel}
-							chargedAmount={
-								internalCharges.chargedInternally === null
-									? t.lensView.notReported
-									: formatEuroExact(internalCharges.chargedInternally, locale)
-							}
-							chargedOthersLabel={t.lensView.internalChargedToOthersLabel}
-							chargedOthersAmount={
-								internalCharges.chargedToOthers === null
-									? t.lensView.notReported
-									: formatEuroExact(internalCharges.chargedToOthers, locale)
-							}
-							sentence={t.lensView.internalChargesSentence}
-							glossaryHref={glossaryAnchor(locale, "interne-leistungsbeziehungen")}
-							glossaryLinkLabel={t.lensView.internalChargesGlossaryLink}
-						/>
-					)}
-
-					{rootExpenses > 0 && activeExpenses !== null && (
-						<p class="share-sentence tnum">
-							{parentNode && parentNode.kind !== "root"
-								? tokenize(unitCopy.shareNestedSentence).map((part) =>
-										part.kind === "text" ? (
-											part.value
-										) : part.key === "unitName" ? (
-											<strong lang={dataLang}>{detail.unit.name}</strong>
-										) : part.key === "parentName" ? (
-											<span lang={displayNodeLabel(parentNode, locale).labelLang}>
-												{displayNodeLabel(parentNode, locale).label}
-											</span>
-										) : part.key === "shareOfParent" ? (
-											<strong>{formatShare(shareOfParent, locale)}</strong>
-										) : part.key === "shareOfWhole" ? (
-											<strong>{formatShare(shareOfWhole, locale)}</strong>
-										) : part.key === "year" ? (
-											fiscalYear
-										) : null,
-									)
-								: tokenize(unitCopy.shareTopSentence).map((part) =>
-										part.kind === "text" ? (
-											part.value
-										) : part.key === "unitName" ? (
-											<strong lang={dataLang}>{detail.unit.name}</strong>
-										) : part.key === "shareOfWhole" ? (
-											<strong>{formatShare(shareOfWhole, locale)}</strong>
-										) : part.key === "year" ? (
-											fiscalYear
-										) : null,
-									)}
-						</p>
-					)}
-
-					<LeadCompare entries={leadCompareEntries} />
-				</>
+				<TotalsStrip items={totalsStripItems} />
 			) : (
 				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
 			)}
+
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+
+			{hasColFigures && rootExpenses > 0 && activeExpenses !== null && (
+				<p class="share-sentence tnum">
+					{parentNode && parentNode.kind !== "root"
+						? tokenize(unitCopy.shareNestedSentence).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "unitName" ? (
+									<strong lang={dataLang}>{detail.unit.name}</strong>
+								) : part.key === "parentName" ? (
+									<span lang={displayNodeLabel(parentNode, locale).labelLang}>
+										{displayNodeLabel(parentNode, locale).label}
+									</span>
+								) : part.key === "shareOfParent" ? (
+									<strong>{formatShare(shareOfParent, locale)}</strong>
+								) : part.key === "shareOfWhole" ? (
+									<strong>{formatShare(shareOfWhole, locale)}</strong>
+								) : part.key === "year" ? (
+									fiscalYear
+								) : null,
+							)
+						: tokenize(unitCopy.shareTopSentence).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "unitName" ? (
+									<strong lang={dataLang}>{detail.unit.name}</strong>
+								) : part.key === "shareOfWhole" ? (
+									<strong>{formatShare(shareOfWhole, locale)}</strong>
+								) : part.key === "year" ? (
+									fiscalYear
+								) : null,
+							)}
+				</p>
+			)}
+
+			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 
 			<TermNotes heading={t.ui.termsHeading} items={unitHeroTermNotes} />
 		</div>
@@ -779,6 +707,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					documentTitleLang={dataLang}
 					pagesText={unitPagesText}
 					columnText={sourceColumnText}
+					unitMeta={unitSourceMeta}
 					actualCaveat={unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 					officialUrl={unitOfficialUrl}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
@@ -818,48 +747,9 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 
 .eyebrow {
 	margin: 0;
-	font-size: 0.8rem;
+	font-size: 0.84rem;
 	font-weight: 600;
-	letter-spacing: 0.04em;
 	color: var(--area-text);
-}
-
-.fig-strip {
-	margin: 0;
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-	gap: 0.9rem;
-}
-
-.fig-card {
-	padding: 1rem 1.2rem;
-	display: grid;
-	gap: 0.25rem;
-}
-
-.fig-card dt {
-	font-size: 0.88rem;
-	color: var(--muted);
-}
-
-.fig-card dd {
-	margin: 0;
-	font-size: clamp(1.35rem, 2.6vw, 1.8rem);
-	font-weight: 650;
-	letter-spacing: -0.025em;
-	color: var(--ink);
-}
-
-.fig-card .fig-exact {
-	font-size: 0.82rem;
-	font-weight: 450;
-	color: var(--muted);
-}
-
-.fig-card .fig-missing {
-	font-size: 1rem;
-	font-weight: 500;
-	color: var(--muted);
 }
 
 .share-sentence,
@@ -1007,34 +897,5 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
-}
-
-/* A phone: each figure is one short row, label left and amount right,
-   so the three of them and the picture below share a screen. */
-@media (max-width: 39.99rem) {
-	.fig-strip {
-		gap: 0.5rem;
-	}
-
-	.fig-card {
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: baseline;
-		gap: 0 0.75rem;
-		padding: 0.6rem 0.9rem;
-	}
-
-	.fig-card dt {
-		grid-row: 1 / span 2;
-		align-self: center;
-	}
-
-	.fig-card dd {
-		text-align: right;
-		font-size: 1.2rem;
-	}
-
-	.fig-card .fig-exact {
-		font-size: 0.75rem;
-	}
 }
 </style>

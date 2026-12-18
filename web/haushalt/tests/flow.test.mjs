@@ -184,11 +184,19 @@ test("Fixture sums to the euro: left side adds up to root income (+ shortfall), 
 		assert.equal(d.leftItems.length > 0, true);
 		assert.equal(d.rightAreaItems.length > 0, true);
 
-		// Left side is ordered strictly by row number ascending.
-		for (let i = 1; i < d.leftItems.length; i++) {
+		// Left side is ordered largest first with "sonstige Erträge" last (hh-web-totals Req 6).
+		const nonOtherLeft = d.leftItems.filter((item) => !/sonstige/i.test(item.label));
+		for (let i = 1; i < nonOtherLeft.length; i++) {
 			assert.ok(
-				d.leftItems[i].row > d.leftItems[i - 1].row,
-				`${fiscalYear}/${view}: left rows must be in ascending row order`,
+				nonOtherLeft[i].amount <= nonOtherLeft[i - 1].amount,
+				`${fiscalYear}/${view}: non-other left bands must be ordered largest first`,
+			);
+		}
+		if (d.leftItems.some((item) => /sonstige/i.test(item.label))) {
+			assert.match(
+				d.leftItems[d.leftItems.length - 1].label,
+				/sonstige/i,
+				`${fiscalYear}/${view}: "sonstige Erträge" must stand last`,
 			);
 		}
 		// Right side is ordered strictly by expenses descending.
@@ -237,7 +245,7 @@ test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanc
 	assert.deepEqual(
 		sf.data.leftItems.map((i) => i.row),
 		[1, 4, 5, 6, 7],
-		"zero and null rows omitted from bands, remaining sorted by row number ascending",
+		"zero and null rows omitted from bands, remaining sorted by amount descending with sonstige Erträge last",
 	);
 	assert.deepEqual(
 		sf.data.zeroIncomeItems.map((i) => i.label),
@@ -507,9 +515,14 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		);
 	}
 
-	// Footnote places result inside parentheses (verifies slot tokenization).
-	assert.ok(modelDe.footnote.beforeResult.endsWith("("), "Footnote beforeResult must end with '('");
-	assert.ok(modelDe.footnote.afterResult.startsWith(")"), "Footnote afterResult must start with ')'");
+	// Footnote names result with its word (Überschuss/Fehlbetrag/ausgeglichen) and links to the bridge (hh-web-totals Req 6).
+	assert.match(
+		modelDe.footnote.beforeResult,
+		/(?:Überschuss|Fehlbetrag|ausgeglichen)/,
+		"Footnote beforeResult must name result word",
+	);
+	assert.equal(modelDe.footnote.bridgeHref, "#ueberleitung", "Footnote must link to #ueberleitung");
+	assert.ok(modelDe.footnote.bridgeLinkLabel.length > 0, "Footnote must carry bridge link label");
 
 	// Rule 5 + hh-web-order Req 3: below the picture sits exactly one closed <details> holding
 	// one full statement-by-kind table (caption, scoped headers, exact sr-only amounts, CSV link).
@@ -1076,29 +1089,36 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			assert.match(html, /data-flow-section/, `${route}: missing flow section`);
 			assert.ok(html.includes(expectedHeading), `${route}: missing flow heading`);
 
-			// hh-web-order Req 1: picture block -> key figures (incl. LeadCompare) -> flow -> Explain.
+			// hh-web-totals Req 1 & 2: totals strip -> control bar -> picture -> LeadCompare -> flow -> Explain.
+			const idxStrip = html.indexOf("data-totals-strip");
 			const idxPicture = html.indexOf("data-picture-section");
-			const idxKeyFigures = html.indexOf("data-key-figures-section");
 			const idxCompare = html.indexOf("data-lead-compare");
 			const idxFlow = html.indexOf("data-flow-section");
 			const idxExplain = html.indexOf("data-explain-section");
 			assert.ok(
-				idxPicture > 0 && idxKeyFigures > idxPicture && idxFlow > idxKeyFigures && idxExplain > idxFlow,
-				`${route}: flow must stand after picture & key figures and before Explain`,
+				idxStrip > 0 && idxPicture > idxStrip && idxFlow > idxPicture && idxExplain > idxFlow,
+				`${route}: flow must stand after totals strip & picture and before Explain`,
 			);
 			if (idxCompare > 0) {
-				assert.ok(idxFlow > idxCompare, `${route}: flow must stand after LeadCompare`);
+				assert.ok(
+					idxCompare > idxPicture && idxFlow > idxCompare,
+					`${route}: LeadCompare must sit between list and flow`,
+				);
 			}
 
-			// Rule 9: footnote under picture names ordinary income/expenses, interest & internal charges, and result amount.
+			// Rule 9 + hh-web-totals Req 6: footnote under picture names result with its word and links to the bridge.
 			const footnote = html.match(/<p\b[^>]*data-flow-footnote[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(footnote.length > 0, `${route}: missing footnote sentence`);
 			if (locale === "de") {
 				assert.match(footnote, /Zinsen/);
-				assert.match(footnote, /interne Verrechnungen/i);
+				assert.match(footnote, /interne[n]? Verrechnungen/i);
+				assert.match(footnote, /Überschuss|Fehlbetrag|ausgeglichen/);
+				assert.match(footnote, /href="#ueberleitung"/);
 			} else {
 				assert.match(footnote, /interest/i);
 				assert.match(footnote, /internal charges/i);
+				assert.match(footnote, /surplus|deficit|balanced/i);
+				assert.match(footnote, /href="#bridge"/);
 			}
 			assert.match(footnote, /€/, `${route}: footnote must name result amount`);
 

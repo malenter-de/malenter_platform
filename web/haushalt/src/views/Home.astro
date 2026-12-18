@@ -409,7 +409,9 @@ const onwardLinks = [
 						<h2 class="card-heading">{fill(ov.actualCardHeading, { year: newestActual.fiscal_year })}</h2>
 						<dl class="card-figures tnum">
 							<div class="card-fig card-fig-primary">
-								<dt>{ov.actualCardExpensesLabel}</dt>
+								<dt>
+									{newestPlan && planTotals ? ov.actualCardExpensesLabel : ov.actualCardExpensesLabelWithTechnical}
+								</dt>
 								{actualExpenses !== null ? (
 									<dd
 										title={formatEuroExact(actualExpenses, locale)}

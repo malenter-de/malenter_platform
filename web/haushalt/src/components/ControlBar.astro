@@ -298,28 +298,40 @@ a.control-option:hover {
 
 @media (max-width: 47.99rem) {
 	.control-bar {
-		gap: 0.3rem 0.25rem;
+		gap: 0.25rem 0.16rem;
 	}
 
 	.control-group {
-		padding: 0.15rem 0.2rem 0.18rem;
-		gap: 0.1rem;
+		padding: 0.1rem 0.12rem 0.12rem;
+		gap: 0.08rem;
 	}
 
 	.control-group-label {
+		padding: 0 0.08rem;
 		font-size: 0.72rem;
 		line-height: 1.1;
 	}
 
 	.control-options {
-		padding: 0.06rem;
-		gap: 0.1rem;
+		padding: 0.04rem;
+		gap: 0.05rem;
 	}
 
 	.control-option {
 		min-width: var(--arbo-target);
-		padding: 0.1rem 0.34rem;
-		font-size: 0.79rem;
+		padding: 0.08rem 0.16rem;
+		font-size: 0.75rem;
+		letter-spacing: -0.015em;
+	}
+
+	.control-option.is-current::before,
+	.control-radio-option:has(input:checked) span::before,
+	:global(html[data-picture="bars"])
+		[data-control-group="form"]
+		.control-radio-option:has(input[value="bars"])
+		span::before {
+		content: "✓";
+		margin-right: 0.12rem;
 	}
 }
 </style>

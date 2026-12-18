@@ -294,16 +294,21 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				`${rootRoute}: Req 1 — must include 1 sentence explaining breakdown below root is planned because accounts are by kind only`,
 			);
 			const childrenHeading = rootHtml.match(/<h2\b[^>]*id="children-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "";
-			assert.match(
-				childrenHeading,
-				locale === "de" ? /geplant/i : /planned/i,
-				`${rootRoute}: Req 1 — breakdown below root must be labelled as plan`,
+			assert.equal(
+				childrenHeading.replace(/<[^>]+>/g, "").trim(),
+				locale === "de" ? "Wofür? Die Aufgaben 2025" : "What for? Tasks 2025",
+				`${rootRoute}: Req 4 — root ring heading uses plain tasks heading`,
 			);
 			const ringCentre = rootHtml.match(/<div\b[^>]*class="ring-centre[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 			assert.match(
 				ringCentre,
 				locale === "de" ? /geplant/i : /planned/i,
-				`${rootRoute}: Req 1 — ring below root must be labelled as plan`,
+				`${rootRoute}: Req 1 & M9 — ring centre must label planned sum`,
+			);
+			assert.match(
+				ringCentre,
+				locale === "de" ? /tatsächlich/i : /actual/i,
+				`${rootRoute}: M9 — ring centre must also carry actual sum`,
 			);
 			assert.doesNotMatch(rootHtml, /kein geprüfter Jahresabschluss|no audited annual account/i);
 

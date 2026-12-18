@@ -1,0 +1,151 @@
+---
+// Shared totals strip for level pages (LensNode) and unit pages (Unit):
+// Einnahmen, Ausgaben, Ergebnis (with "Überschuss" / "Fehlbetrag" / "ausgeglichen"),
+// each carrying its short amount, the exact amount in title + sr-only, and an
+// optional per-resident line on level pages. Imports no catalogue or formatter.
+import type { TotalsStripItem } from "../lib/view-helpers.ts";
+
+interface Props {
+	items: readonly TotalsStripItem[];
+}
+
+const { items } = Astro.props;
+---
+
+<dl class="fig-strip tnum" data-totals-strip>
+	{items.map((item) => (
+		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
+			<dt>{item.label}</dt>
+			{item.amountShort !== null && item.amountExact !== null ? (
+				<>
+					<dd class="fig-amount" title={item.amountExact} data-headline-figure={item.isHeadline ? "" : undefined}>
+						<span aria-hidden="true">{item.amountShort}</span>
+						<span class="sr-only">{item.amountExact}</span>
+						{item.resultWord && (
+							<span class="fig-result-word" data-result-word>
+								{" "}
+								{item.resultWord}
+							</span>
+						)}
+					</dd>
+					{item.perCapita && (
+						<dd class="fig-per-capita" title={item.perCapita.exactLabel} data-per-capita>
+							{item.perCapita.roundedLabel}
+						</dd>
+					)}
+				</>
+			) : (
+				<dd class="fig-missing">{item.missingLabel}</dd>
+			)}
+		</div>
+	))}
+</dl>
+
+<style>
+.fig-strip {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.7rem;
+}
+
+.fig-card {
+	padding: 0.65rem 0.9rem;
+	display: grid;
+	gap: 0.15rem;
+	min-width: 0;
+}
+
+.fig-card dt {
+	font-size: 0.82rem;
+	line-height: 1.25;
+	color: var(--muted);
+	overflow-wrap: break-word;
+}
+
+.fig-card dd {
+	margin: 0;
+	min-width: 0;
+}
+
+.fig-card .fig-amount {
+	font-size: clamp(1.18rem, 2vw, 1.48rem);
+	font-weight: 650;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	color: var(--ink);
+	overflow-wrap: break-word;
+}
+
+.fig-result-word {
+	font-size: 0.84rem;
+	font-weight: 560;
+	letter-spacing: 0;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.fig-card .fig-per-capita {
+	font-size: 0.8rem;
+	font-weight: 500;
+	line-height: 1.25;
+	letter-spacing: 0;
+	color: var(--muted);
+	padding-top: 0.2rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.fig-card .fig-missing {
+	font-size: 0.96rem;
+	font-weight: 500;
+	color: var(--muted);
+}
+
+/* On a phone, each total is one compact row (label left, amount right) with any
+   per-resident figure directly beneath, keeping all three totals above the fold. */
+@media (max-width: 47.99rem) {
+	.fig-strip {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.35rem;
+	}
+
+	.fig-card {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 0.1rem 0.65rem;
+		padding: 0.45rem 0.75rem;
+	}
+
+	.fig-card dt {
+		grid-column: 1;
+		grid-row: 1;
+		font-size: 0.8rem;
+		line-height: 1.2;
+	}
+
+	.fig-card .fig-amount,
+	.fig-card .fig-missing {
+		grid-column: 2;
+		grid-row: 1;
+		text-align: right;
+		font-size: 1.05rem;
+		white-space: nowrap;
+	}
+
+	.fig-card .fig-missing {
+		font-size: 0.9rem;
+	}
+
+	.fig-result-word {
+		font-size: 0.78rem;
+	}
+
+	.fig-card .fig-per-capita {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		padding-top: 0.15rem;
+		font-size: 0.76rem;
+		line-height: 1.2;
+	}
+}
+</style>

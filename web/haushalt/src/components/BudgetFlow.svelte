@@ -61,6 +61,8 @@ export interface FlowFootnoteModel {
 	resultShort: string | null;
 	resultExact: string | null;
 	afterResult: string;
+	bridgeHref: string | null;
+	bridgeLinkLabel: string;
 }
 
 export type FlowModel =
@@ -986,7 +988,11 @@ const mobIds = $derived(
 					><span aria-hidden="true">{model.footnote.resultShort}</span
 					><span class="sr-only">{model.footnote.resultExact}</span></span
 				>
-			{/if}{model.footnote.afterResult}
+			{/if}{model.footnote.afterResult}{#if model.footnote.bridgeHref}
+				{" "}<a class="flow-bridge-link" href={model.footnote.bridgeHref} data-flow-bridge-link
+					>{model.footnote.bridgeLinkLabel}<span aria-hidden="true"> →</span></a
+				>
+			{/if}
 		</p>
 
 		{#if model.statementTable && model.tableSummary}
@@ -1335,6 +1341,20 @@ const mobIds = $derived(
 .flow-result-amt {
 	font-weight: 620;
 	color: var(--ink);
+}
+
+.flow-bridge-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.flow-bridge-link:hover {
+	color: var(--blue-hover);
 }
 
 .flow-table-details {

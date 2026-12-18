@@ -77,10 +77,10 @@ export const de = {
 		basisNoteLevelMissingInActual:
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteAccountsRootOnly:
-			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Amt; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
+			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
-		breadcrumbDepartment: "Pfad nach Amt",
+		breadcrumbDepartment: "Pfad nach Zuständigkeit",
 		trailSummary: "Pfad",
 		trailsSummary: "Pfade",
 		parentLinkAria: "Zur übergeordneten Ebene: {label}",
@@ -264,19 +264,21 @@ export const de = {
 			switchLabel: "Nach Aufgabe",
 			explainer:
 				"Geordnet nach dem Produktrahmen des Landes (Produktbereich, Produktgruppe, Produkt) – vergleichbar über Jahre und Gemeinden.",
+			rootRingHeading: "Wofür? Die Aufgaben {year}",
 			rootHeading: {
 				actual: "Welche Aufgaben kosteten {municipality} {year} wie viel?",
 				planned: "Welche Aufgaben kosten {municipality} {year} wie viel?",
 			} satisfies Record<FigureMode, string>,
 		},
 		department: {
-			name: "Nach Amt",
-			rootTrail: "Nach Amt ({year})",
-			switchLabel: "Nach Amt",
+			name: "Nach Zuständigkeit",
+			rootTrail: "Nach Zuständigkeit ({year})",
+			switchLabel: "Nach Zuständigkeit",
 			explainer: "Geordnet nach den eigenen Budgets und Zuständigkeiten, wie der Haushaltsplan sie abdruckt.",
+			rootRingHeading: "Die Zuständigkeiten {year}",
 			rootHeading: {
-				actual: "Welche Bereiche verantworteten {year} wie viel Geld?",
-				planned: "Welche Bereiche verantworten {year} wie viel Geld?",
+				actual: "Welcher Sachbereich verantwortete {year} wie viel?",
+				planned: "Welcher Sachbereich verantwortet {year} wie viel?",
 			} satisfies Record<FigureMode, string>,
 		},
 	} satisfies Record<
@@ -286,6 +288,7 @@ export const de = {
 			rootTrail: string;
 			switchLabel: string;
 			explainer: string;
+			rootRingHeading: string;
 			rootHeading: Record<FigureMode, string>;
 		}
 	>,
@@ -303,6 +306,8 @@ export const de = {
 			actual: "Tatsächliche Ausgaben {year}",
 			planned: "Geplante Ausgaben {year}",
 		} satisfies Record<FigureMode, string>,
+		ringSplitPrimaryLabel: "geplant",
+		ringSplitSecondaryLabel: "tatsächlich",
 		ringBasisSummary: "Was zählt hier mit?",
 		subComparePlanned: "geplant {amount}",
 		subCompareActual: "tatsächlich {amount}",
@@ -337,7 +342,7 @@ export const de = {
 		tableColPart: "Teil",
 		tableColActual: "{year} tatsächlich",
 		tableColPlanned: "{year} geplant",
-		tableCaption: "Vergleich der Teile dieser Ebene nach Ausgaben (Beträge in Euro, nicht preisbereinigt).",
+		tableCaption: "Vergleich der Teile nach Ausgaben (Beträge in Euro, nicht preisbereinigt).",
 		tableRegionLabel: "Vergleichstabelle der Teile",
 		csvLabel: "Diese Vergleichstabelle als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, genaue Beträge in ganzen Euro)",
@@ -358,15 +363,15 @@ export const de = {
 		unavailableUnits:
 			"Die einzelnen Einheiten lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil die Pläne sie unterschiedlich benennen.",
 		unavailableNoData:
-			"Für die Teile dieser Ebene liegen in dieser Veröffentlichung weder ein Plan desselben Jahres noch Zahlen des Vorjahres zum Vergleich vor.",
+			"Für diese Teile liegen in dieser Veröffentlichung weder ein Plan desselben Jahres noch Zahlen des Vorjahres zum Vergleich vor.",
 		unavailableNotMatched:
-			"Die Teile dieser Ebene stimmen nach ihrer Kennung im Vergleichsplan nicht überein und lassen sich daher nicht vergleichen.",
+			"Diese Teile stimmen nach ihrer Kennung im Vergleichsplan nicht überein und lassen sich daher nicht vergleichen.",
 		unavailableNotReported:
-			"Für die Teile dieser Ebene sind im Vergleich keine Zahlen ausgewiesen — deshalb ist hier kein Vergleich möglich.",
+			"Für diese Teile sind im Vergleich keine Zahlen ausgewiesen — deshalb ist hier kein Vergleich möglich.",
 		unavailableUnassigned:
 			"Einheiten ohne Zuordnung im Produktrahmen lassen sich zwischen Plänen nicht nach Kennung zuordnen — deshalb ist hier kein Vergleich möglich.",
 		departmentUnlinkedNote:
-			"Ämter sind über die Jahre noch nicht verknüpft – den Vergleich über die Jahre finden Sie nach Aufgabe:",
+			"Sachbereiche sind über die Jahre noch nicht verknüpft – den Vergleich über die Jahre finden Sie nach Aufgabe:",
 		unitUnlinkedNote:
 			"Für einzelne Einheiten sind frühere Haushaltspläne noch nicht verknüpft, weil die Pläne Einheiten unterschiedlich schlüsseln und benennen. Dasselbe Jahr nach Aufgabe:",
 		sameYearByTaskLink: "Jahr {year} nach Aufgabe ansehen",
@@ -379,12 +384,12 @@ export const de = {
 		middleLabel: "Laufende Ausgaben {year}",
 		sideFrom: "Woher",
 		sideTo: "Wohin",
-		shortfallLabel: "Nicht gedeckt",
+		shortfallLabel: "Nicht gedeckt vor Zinsen",
 		surplusLabel: "Überschuss",
 		legendIncome: "Laufende Einnahmen",
 		legendExpenses: "Laufende Ausgaben",
 		legendExpensesTasks: "Ausgaben in den Farben der Aufgaben",
-		legendShortfall: "Nicht gedeckt (schraffiert)",
+		legendShortfall: "Nicht gedeckt vor Zinsen (schraffiert)",
 		legendSurplus: "Überschuss (schraffiert)",
 		svgTitle: "Geldfluss im Haushalt {year}: laufende Einnahmen und Ausgaben",
 		svgDesc:
@@ -395,14 +400,17 @@ export const de = {
 			"Der Jahresabschluss {year} schlüsselt die Ausgaben nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Ausgabenarten.",
 		roundingNote:
 			"Hinweis: Die Einzelzeilen sind auf ganze Euro gerundet; ihre Summe weicht rundungsbedingt leicht von der abgedruckten Gesamtsumme ({printed}) ab.",
-		footnoteWithResult:
-			"Das Bild zeigt die laufenden Einnahmen und Ausgaben; das Ergebnis des Jahres ({result}) umfasst zusätzlich Zinsen und interne Verrechnungen.",
+		footnoteSurplus: "Mit Zinsen und internen Verrechnungen: Überschuss {result}.",
+		footnoteDeficit: "Mit Zinsen und internen Verrechnungen: Fehlbetrag {result}.",
+		footnoteBalanced: "Mit Zinsen und internen Verrechnungen: ausgeglichen ({result}).",
 		footnoteWithoutResult:
 			"Das Bild zeigt die laufenden Einnahmen und Ausgaben; das Ergebnis des Jahres umfasst zusätzlich Zinsen und interne Verrechnungen (Ergebnis nicht ausgewiesen).",
-		footnoteAccountsWithResult:
-			"Das Bild zeigt die laufenden Einnahmen und Ausgaben laut Jahresabschluss; das Jahresergebnis ({result}) umfasst zusätzlich Zinsen.",
+		footnoteAccountsSurplus: "Mit Zinsen: Überschuss {result}.",
+		footnoteAccountsDeficit: "Mit Zinsen: Fehlbetrag {result}.",
+		footnoteAccountsBalanced: "Mit Zinsen: ausgeglichen ({result}).",
 		footnoteAccountsWithoutResult:
 			"Das Bild zeigt die laufenden Einnahmen und Ausgaben laut Jahresabschluss; das Jahresergebnis umfasst zusätzlich Zinsen (Ergebnis nicht ausgewiesen).",
+		bridgeLinkLabel: "Von den Einnahmen zum Ergebnis",
 		tableFromCaption: "Woher: laufende Einnahmen {year} nach Art und etwaiger Fehlbetrag (Beträge in Euro).",
 		tableToCaption: "Wohin: laufende Ausgaben {year} nach Aufgabenbereich und etwaiger Überschuss (Beträge in Euro).",
 		tableToCaptionAccounts:
@@ -569,14 +577,15 @@ export const de = {
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
 		planCardHeading: "Der Haushalt {year} · geplant",
-		planCardExpensesLabel: "Aufwendungen, geplant",
-		planCardIncomeLabel: "Erträge, geplant",
+		planCardExpensesLabel: "Ausgaben (ordentliche Aufwendungen), geplant",
+		planCardIncomeLabel: "Einnahmen (ordentliche Erträge), geplant",
 		planCardResultLabel: "Ergebnis, geplant",
 		planCardSurplus: "geplanter Überschuss (mit Zinsen und internen Verrechnungen)",
 		planCardDeficit: "geplanter Fehlbetrag (mit Zinsen und internen Verrechnungen)",
 		planCardBalanced: "geplant ausgeglichen",
 		actualCardHeading: "Das neueste Ergebnis: {year} · tatsächlich",
-		actualCardExpensesLabel: "Aufwendungen, tatsächlich",
+		actualCardExpensesLabel: "Ausgaben, tatsächlich",
+		actualCardExpensesLabelWithTechnical: "Ausgaben (ordentliche Aufwendungen), tatsächlich",
 		actualCardPlannedLabel: "Geplant waren ({year})",
 		actualCardDiffLabel: "Abweichung vom Plan",
 		actualCardDiffLess: "{amount} weniger",
@@ -632,76 +641,59 @@ export const de = {
 		sourceLineDataLink: "Alle Quellen und Daten",
 		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
+	totalsStrip: {
+		incomeLabel: "Einnahmen (ordentliche Erträge)",
+		expensesLabel: "Ausgaben (ordentliche Aufwendungen)",
+		resultLabel: "Ergebnis",
+		resultSurplus: "Überschuss",
+		resultDeficit: "Fehlbetrag",
+		resultBalanced: "ausgeglichen",
+	},
 	lensView: {
 		lensControlLabel: "Gliederung wählen",
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
 		notReported: "nicht ausgewiesen",
 		unitDetailLink: "Zum Teilplan dieser Einheit ({unitName})",
-		internalChargesHeading: "Interne Leistungsbeziehungen (nicht in den Aufwendungen)",
-		internalChargedLabel: "Intern belastet (von anderen Bereichen)",
-		internalChargedToOthersLabel: "Anderen Bereichen berechnet",
-		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
-		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		ringOrdinaryExpensesNote:
 			"Darstellung und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
-		accountsShareRootPrefix: "{year} gab {municipality} tatsächlich ",
-		accountsShareRootMiddle: " aus (ordentliche Aufwendungen, ",
-		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
-			"Der Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Amt; die Aufteilung unten zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
+			"Der Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; die Aufteilung oben zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
 		accountsPlanDiffNote: {
 			task: "Die Aufteilung nach Aufgaben beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
 			department:
-				"Die Aufteilung nach Ämtern beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
+				"Die Aufteilung nach Zuständigkeiten beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
 		} satisfies Record<LensId, string>,
+		childrenHeadingNode: "Woraus besteht „{nodeName}“?",
 		modes: {
 			planned: {
 				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",
-				keyFiguresHeading: "Kennzahlen {year} (geplant)",
-				incomeLabel: "Einnahmen (ordentliche Erträge) {year}, geplant",
-				expensesLabel: "Ausgaben {year}, geplant",
-				resultLabel: "Ergebnis {year}, geplant",
-				shareRootSentence: "Für {year} plant {municipality} {amount} Ausgaben (ordentliche Aufwendungen).",
-				shareTopSentence:
-					"Für {nodeName} sind {year} {amount} Ausgaben (ordentliche Aufwendungen) geplant ({shareOfWhole} des gesamten Haushalts).",
-				shareNestedSentence:
-					"Für {nodeName} sind {year} {amount} Ausgaben (ordentliche Aufwendungen) geplant ({shareOfParent} von {parentName}, {shareOfWhole} des gesamten Haushalts).",
-				childrenHeading: "Aufschlüsselung dieser Ebene ({year}, geplant)",
 			},
 			actual: {
 				nodeHeading: "Wohin floss {year} das Geld für „{nodeName}“?",
-				keyFiguresHeading: "Kennzahlen {year} (tatsächlich)",
-				incomeLabel: "Einnahmen (ordentliche Erträge) {year}, tatsächlich",
-				expensesLabel: "Ausgaben {year}, tatsächlich",
-				resultLabel: "Ergebnis {year}, tatsächlich",
-				shareRootSentence: "{year} gab {municipality} tatsächlich {amount} aus (ordentliche Aufwendungen, vorläufig).",
-				shareTopSentence:
-					"Für {nodeName} wurden {year} tatsächlich {amount} ausgegeben (ordentliche Aufwendungen; {shareOfWhole} des gesamten Haushalts).",
-				shareNestedSentence:
-					"Für {nodeName} wurden {year} tatsächlich {amount} ausgegeben (ordentliche Aufwendungen; {shareOfParent} von {parentName}, {shareOfWhole} des gesamten Haushalts).",
-				childrenHeading: "Aufschlüsselung dieser Ebene ({year}, tatsächlich)",
 			},
 		} satisfies Record<
 			FigureMode,
 			{
 				nodeHeading: string;
-				keyFiguresHeading: string;
-				incomeLabel: string;
-				expensesLabel: string;
-				resultLabel: string;
-				shareRootSentence: string;
-				shareTopSentence: string;
-				shareNestedSentence: string;
-				childrenHeading: string;
 			}
 		>,
 	},
 	unitView: {
 		eyebrowKey: "Schlüssel {key}",
 		eyebrowCode: "Produktrahmen {code}",
+		eyebrowInArea: "{kind} im Bereich {area}",
+		levelPlainNames: {
+			Produktbudget: "Produkt",
+			Produkt: "Produkt",
+			Produktgruppe: "Produktgruppe",
+			Produktbereich: "Produktbereich",
+			Budgetgruppe: "Bereich",
+			Teilhaushalt: "Teilhaushalt",
+			Sachbereich: "Sachbereich",
+		} as Record<string, string>,
 		trailTaskPrefix: "Nach Aufgabe:",
-		trailDepartmentPrefix: "Nach Amt:",
+		trailDepartmentPrefix: "Nach Zuständigkeit:",
 		noResultPlanNote: "Für diese Einheit liegt im freigegebenen Datensatz kein Teilergebnisplan vor.",
 		chartSectionHeading: "Erträge und Aufwendungen nach Jahren",
 		chartCaptionHeading: "Erträge und Aufwendungen nach Spalte",
@@ -734,35 +726,25 @@ export const de = {
 		modes: {
 			planned: {
 				heading: "Wie viel plant {municipality} {year} für „{unitName}“?",
-				incomeLabel: "Erträge {year}, geplant",
-				expensesLabel: "Aufwendungen {year}, geplant",
-				resultLabel: "Ergebnis {year}, geplant",
 				shareNestedSentence:
-					"{unitName} macht {shareOfParent} von {parentName} und {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {year} aus.",
-				shareTopSentence:
-					"{unitName} macht {shareOfWhole} der geplanten Aufwendungen des gesamten Haushalts {year} aus.",
+					"{unitName} macht {shareOfParent} von {parentName} und {shareOfWhole} der geplanten Ausgaben des gesamten Haushalts {year} aus.",
+				shareTopSentence: "{unitName} macht {shareOfWhole} der geplanten Ausgaben des gesamten Haushalts {year} aus.",
 				chartAltSentence:
-					"Säulendiagramm der Erträge und Aufwendungen von {unitName} über die Spalten {years}; für {year} sind {income} Erträge und {expenses} Aufwendungen geplant.",
+					"Säulendiagramm der Einnahmen und Ausgaben von {unitName} über die Spalten {years}; für {year} sind {income} Einnahmen und {expenses} Ausgaben geplant.",
 			},
 			actual: {
 				heading: "Wie viel hat {municipality} {year} für „{unitName}“ ausgegeben?",
-				incomeLabel: "Erträge {year}, tatsächlich",
-				expensesLabel: "Aufwendungen {year}, tatsächlich",
-				resultLabel: "Ergebnis {year}, tatsächlich",
 				shareNestedSentence:
-					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der tatsächlichen Aufwendungen des gesamten Haushalts {year} aus.",
+					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der tatsächlichen Ausgaben des gesamten Haushalts {year} aus.",
 				shareTopSentence:
-					"{unitName} machte {shareOfWhole} der tatsächlichen Aufwendungen des gesamten Haushalts {year} aus.",
+					"{unitName} machte {shareOfWhole} der tatsächlichen Ausgaben des gesamten Haushalts {year} aus.",
 				chartAltSentence:
-					"Säulendiagramm der Erträge und Aufwendungen von {unitName} über die Spalten {years}; für {year} fielen {income} Erträge und {expenses} Aufwendungen an.",
+					"Säulendiagramm der Einnahmen und Ausgaben von {unitName} über die Spalten {years}; für {year} fielen {income} Einnahmen und {expenses} Ausgaben an.",
 			},
 		} satisfies Record<
 			FigureMode,
 			{
 				heading: string;
-				incomeLabel: string;
-				expensesLabel: string;
-				resultLabel: string;
 				shareNestedSentence: string;
 				shareTopSentence: string;
 				chartAltSentence: string;
