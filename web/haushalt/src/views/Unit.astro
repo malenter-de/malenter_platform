@@ -4,6 +4,8 @@
 // and their English counterparts under /en/.
 import BasisControl from "../components/BasisControl.astro";
 import BudgetTable from "../components/BudgetTable.svelte";
+import CorrectionNotice from "../components/CorrectionNotice.astro";
+import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
 import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
@@ -39,6 +41,14 @@ import {
 	serializeTableCsv,
 } from "../lib/budget.ts";
 import { loadPlanSnapshots, prepareLeadCompare } from "../lib/compare.ts";
+import {
+	collectCorrectionGlossaryIds,
+	formatCorrectionLine,
+	formatMovedRefileLine,
+	unitMovedAwayRefiles,
+	unitResultCorrectionsForColumn,
+	unitTableCorrections,
+} from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import {
@@ -185,6 +195,8 @@ const chartAltSentence = fill(unitCopy.chartAltSentence, {
 	expenses: activeExpenses !== null ? formatEuroShort(activeExpenses, locale) : t.lensView.notReported,
 });
 
+const planUnitNodes = [...(deptIndex?.unitNodeBySlug.values() ?? []), ...(taskIndex?.unitNodeBySlug.values() ?? [])];
+
 // Build table view models, marking the view's column.
 const preparedTables = detail.tables.map((table) => {
 	const partText = table.detailed
@@ -200,6 +212,11 @@ const preparedTables = detail.tables.map((table) => {
 
 	return {
 		id: `table-${table.statement}-${table.part}`,
+		statement: table.statement,
+		part: table.part,
+		corrections: unitTableCorrections(detail.document, slug, table.statement, table.part).map((entry) =>
+			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
+		),
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
 		captionMeta,
@@ -231,6 +248,16 @@ const preparedTables = detail.tables.map((table) => {
 });
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages);
+const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
+const unitMovedRefiles = unitMovedAwayRefiles(detail.document, detail.unit, existingStatements).map((entry) =>
+	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
+);
+// If a unit has result corrections for this column but no result table to attach them to, show them above the figure block.
+const orphanHeroCorrections = !existingStatements.has("result")
+	? unitResultCorrectionsForColumn(detail.document, slug, ctx.column).map((entry) =>
+			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
+		)
+	: [];
 const unitPagesText = formatPages(allPages, locale);
 const firstUnitPage = allPages.length > 0 ? Math.min(...allPages) : null;
 const unitOfficialUrl =
@@ -258,7 +285,13 @@ if (!detail.tables.some((tbl) => tbl.statement === "result")) {
 if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine) {
 	unitHeroTermIds.push("interne-leistungsbeziehungen");
 }
-const unitHeroTermNotes = buildTermNotes(unitHeroTermIds, locale);
+const unitShownCorrections = detail.tables.flatMap((tbl) =>
+	unitTableCorrections(detail.document, slug, tbl.statement, tbl.part),
+);
+const unitHeroTermNotes = buildTermNotes(
+	[...unitHeroTermIds, ...collectCorrectionGlossaryIds(unitShownCorrections)],
+	locale,
+);
 const hasTableActualColumn = detail.tables.some((tbl) => tbl.columns.some((col) => col.role === "actual"));
 const unitColumnTermNotes = buildTermNotes(
 	collectRoleGlossaryIds([
@@ -349,6 +382,9 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			</h1>
 
 			<BasisControl {...basisControl} />
+
+			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
+			{orphanHeroCorrections.length > 0 && <CorrectionNotice items={orphanHeroCorrections} scope="unit-hero" />}
 
 			{hasColFigures ? (
 				<>
@@ -582,30 +618,35 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					</nav>
 				)}
 				{preparedTables.map((tbl) => (
-					<BudgetTable
-						id={tbl.id}
-						captionTitle={tbl.captionTitle}
-						captionExplainer={tbl.captionExplainer}
-						captionMeta={tbl.captionMeta}
-						glossaryHref={tbl.glossaryHref}
-						glossaryLinkLabel={tbl.glossaryLinkLabel}
-						rowHeader={t.unitView.tableRowHeader}
-						itemHeader={t.unitView.tableItemHeader}
-						groupsHeader={t.unitView.tableGroupsHeader}
-						labelHeader={t.unitView.tableLabelHeader}
-						pageHeader={t.unitView.tablePageHeader}
-						showPageColumn={tbl.showPageColumn}
-						notSummedLabel={t.unitView.tableNotSummedTag}
-						columns={tbl.columns}
-						rows={tbl.rows}
-						totalSrPrefix={t.unitView.tableTotalSrPrefix}
-						checkVerdict={tbl.checkVerdict}
-						checkKind={tbl.checkKind}
-						csvHref={tbl.csvHref}
-						csvFileName={tbl.csvFileName}
-						csvLabel={tbl.csvLabel}
-						csvMeta={t.unitView.csvMeta}
-					/>
+					<div class="unit-table-group">
+						{tbl.corrections.length > 0 && (
+							<CorrectionNotice items={tbl.corrections} scope={`${tbl.statement}-${tbl.part}`} />
+						)}
+						<BudgetTable
+							id={tbl.id}
+							captionTitle={tbl.captionTitle}
+							captionExplainer={tbl.captionExplainer}
+							captionMeta={tbl.captionMeta}
+							glossaryHref={tbl.glossaryHref}
+							glossaryLinkLabel={tbl.glossaryLinkLabel}
+							rowHeader={t.unitView.tableRowHeader}
+							itemHeader={t.unitView.tableItemHeader}
+							groupsHeader={t.unitView.tableGroupsHeader}
+							labelHeader={t.unitView.tableLabelHeader}
+							pageHeader={t.unitView.tablePageHeader}
+							showPageColumn={tbl.showPageColumn}
+							notSummedLabel={t.unitView.tableNotSummedTag}
+							columns={tbl.columns}
+							rows={tbl.rows}
+							totalSrPrefix={t.unitView.tableTotalSrPrefix}
+							checkVerdict={tbl.checkVerdict}
+							checkKind={tbl.checkKind}
+							csvHref={tbl.csvHref}
+							csvFileName={tbl.csvFileName}
+							csvLabel={tbl.csvLabel}
+							csvMeta={t.unitView.csvMeta}
+						/>
+					</div>
 				))}
 			</div>
 
@@ -810,6 +851,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 .tables-col {
 	display: grid;
 	gap: 2.5rem;
+	min-width: 0;
+}
+
+.unit-table-group {
+	display: grid;
+	gap: 0.75rem;
 	min-width: 0;
 }
 

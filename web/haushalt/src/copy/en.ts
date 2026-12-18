@@ -440,6 +440,35 @@ export const en: Copy = {
 		heldBackLinkLabel: "View document details on the data page",
 		apiLabel: "Frozen API answer:",
 	},
+	corrections: {
+		amendBeforePage: "Corrected: On ",
+		amendAfterPage: ", {docLabel} prints {printed} {rowSpec}",
+		amendRowPlain: "in row {row}",
+		amendRowItem: "in row {row}, item {item}",
+		amendOpenQuote: " “",
+		amendCloseQuote: "”",
+		amendAfterLabel: " {colSpec}. We show {corrected}.",
+		colYear: "for {year}",
+		colCommitment: "in the commitment authorisations column",
+		colNumber: "in column {column}",
+		emptyPrinted: "no amount",
+		refileBeforePage: "In {docLabel}, these figures stand on ",
+		refileAfterPageBeforeHeading: " under the heading “",
+		refileAfterHeading: "”.",
+		refileMovedBeforePage: "In {docLabel}, figures on ",
+		refileMovedBetweenPageAndUnit: " carry this heading but belong to ",
+		refileMovedAfterUnit: "; they are shown there.",
+		pageLinkText: "page {page} ({host})",
+		pageLinkAria: "Open page {page} of {docLabel} at {host}",
+		ancestorPrefix: "Contains corrected figures from the original document:",
+		markAlt: "contains corrected figures",
+		chartLegend: "corrected figures (printing error)",
+		detailOne: "{docLabel}: 1 correction",
+		detailMany: "{docLabel}: {count} corrections",
+		docCorrectionsCount: "Corrections",
+		docHeldBackListHeading: "Tables held back:",
+		docCorrectionsListHeading: "Corrections to the original document:",
+	},
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",
 		planCardHeading: "The {year} budget · planned",
@@ -755,14 +784,14 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
+					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, and every such figure is marked. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts:
-					"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"Not included yet are figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				missingWithoutAccountsAndPerCapita:
-					"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"Not included yet are an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 			},
 			missingWithoutPerCapita:
-				"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), the annual accounts, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+				"Not included yet are the annual accounts, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Figures per resident",
@@ -777,12 +806,17 @@ export const en: Copy = {
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, and every such figure is marked. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
 					heading: "Every total is recomputed",
 					body: "A budget plan holds many totals. We recompute every one of them. We only show a table when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell. Where we notice a contradiction in a document, we do not show the table concerned.",
+				},
+				{
+					id: "corrections",
+					heading: "Corrections for printing errors in original documents",
+					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Every corrected figure is marked where it is shown and listed in full on the data page. Figures whose right value we cannot prove stay out.",
 				},
 				{
 					id: "overall-totals",
@@ -792,13 +826,13 @@ export const en: Copy = {
 				{
 					id: "original-names",
 					heading: "Names as printed",
-					body: "Names are shown exactly as the budget plan prints them. We change no amounts and invent no categories of our own.",
+					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where a printing error is proven.",
 				},
 				explainMethodEn,
 				{
 					id: "missing",
 					heading: "What is still missing",
-					body: "Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), the annual accounts, figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					body: "Not included yet are the annual accounts, figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				},
 				{
 					id: "independent",

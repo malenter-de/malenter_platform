@@ -5,8 +5,8 @@
 > [`web/haushalt/`](../../web/haushalt/) (budget plans, annual accounts,
 > and figures per resident from the standalone `bevoelkerung` release;
 > German and English; dataset downloads, frozen API answers,
-> `/openapi.yaml` and `/llms.txt`). Still the plan: the plan 2020,
-> overall plans, and a running API and MCP server. Its order of
+> `/openapi.yaml` and `/llms.txt`). Still the plan: overall
+> plans, and a running API and MCP server. Its order of
 > work is in
 > [ROADMAP.md](../../ROADMAP.md), "The open budget"; its place in the
 > platform in [ARCHITECTURE.md](../../ARCHITECTURE.md), "Components and
@@ -136,7 +136,17 @@ first screen is simple, and nothing is hidden behind it.
 9. **Every number shows where it comes from:** the document, the page,
    the date of the release, and a link to the publisher's own file with
    the notice that it leaves malenter.de. What a check found is said
-   beside the table, and what is missing is said on the page.
+   beside the table, and what is missing is said on the page. Where the
+   release corrected a proven printing error in the original document
+   (`Document.corrections`, `amend` or `refile`), a calm inline notice
+   stands directly above the affected table or figure block naming the
+   linked PDF page, the printed figure, the shown figure and why; levels
+   above it carry one quiet linking line, the start page and trend pages
+   (which cover whole budget, product areas and product groups above
+   units) mark the affected years with a text alternative — trend pages
+   also list one quiet linking line per affected year above the table —
+   and `/daten/` lists every correction of a document beside its
+   held-back tables.
 10. **The download is next to the figure,** the same data as CSV, and
     the page names the address of the API that answers the same
     question.
@@ -228,7 +238,7 @@ finance.
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with per-resident figures beside the level's totals, trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
-| **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind, the API, the licence, how to cite | 1 |
+| **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind with held-back tables and applied corrections, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), what is missing, what was corrected | 1 |
 | **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*) | 1, grows |
 

@@ -10,6 +10,7 @@ export type MethodSectionId =
 	| "actual-before-plan"
 	| "original-documents"
 	| "recomputed-totals"
+	| "corrections"
 	| "overall-totals"
 	| "original-names"
 	| "explain"
@@ -484,6 +485,35 @@ export const de = {
 		heldBackLinkLabel: "Dokumentdetails auf der Datenseite ansehen",
 		apiLabel: "Eingefrorene Antwort:",
 	},
+	corrections: {
+		amendBeforePage: "Korrigiert: Der {docLabel} druckt auf ",
+		amendAfterPage: " {rowSpec}",
+		amendRowPlain: "in Zeile {row}",
+		amendRowItem: "in Zeile {row}, Position {item}",
+		amendOpenQuote: " „",
+		amendCloseQuote: "“",
+		amendAfterLabel: " {colSpec} {printed}. Wir zeigen {corrected}.",
+		colYear: "für {year}",
+		colCommitment: "in der Spalte der Verpflichtungsermächtigungen",
+		colNumber: "in Spalte {column}",
+		emptyPrinted: "keinen Betrag",
+		refileBeforePage: "Im {docLabel} stehen diese Zahlen auf ",
+		refileAfterPageBeforeHeading: " unter der Überschrift „",
+		refileAfterHeading: "“.",
+		refileMovedBeforePage: "Im {docLabel} stehen unter dieser Überschrift auf ",
+		refileMovedBetweenPageAndUnit: " Zahlen, die zur Einheit ",
+		refileMovedAfterUnit: " gehören; sie werden dort gezeigt.",
+		pageLinkText: "Seite {page} ({host})",
+		pageLinkAria: "Seite {page} in {docLabel} bei {host} öffnen",
+		ancestorPrefix: "Enthält korrigierte Zahlen aus dem Originaldokument:",
+		markAlt: "enthält korrigierte Zahlen",
+		chartLegend: "korrigierte Zahlen (Originalfehler)",
+		detailOne: "{docLabel}: 1 Korrektur",
+		detailMany: "{docLabel}: {count} Korrekturen",
+		docCorrectionsCount: "Korrekturen",
+		docHeldBackListHeading: "Zurückgehaltene Tabellen:",
+		docCorrectionsListHeading: "Korrekturen am Originaldokument:",
+	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
 		planCardHeading: "Der Haushalt {year} · geplant",
@@ -828,14 +858,14 @@ export const de = {
 				firstNoComparisons:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und kennzeichnen jede solche Stelle. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts:
-					"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				missingWithoutAccountsAndPerCapita:
-					"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Noch nicht enthalten sind eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			},
 			missingWithoutPerCapita:
-				"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), die Jahresabschlüsse, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+				"Noch nicht enthalten sind die Jahresabschlüsse, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Beträge je Einwohnerin und Einwohner",
@@ -850,12 +880,17 @@ export const de = {
 				{
 					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
-					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und kennzeichnen jede solche Stelle. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
 					id: "recomputed-totals",
 					heading: "Jede Summe wird nachgerechnet",
 					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, zeigen wir eine Tabelle. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen. Fällt uns ein Widerspruch im Dokument auf, zeigen wir die betroffene Tabelle nicht.",
+				},
+				{
+					id: "corrections",
+					heading: "Korrekturen bei Druckfehlern im Originaldokument",
+					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Jede korrigierte Zahl ist dort gekennzeichnet, wo sie steht, und vollständig auf der Datenseite aufgelistet. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
 				},
 				{
 					id: "overall-totals",
@@ -865,13 +900,13 @@ export const de = {
 				{
 					id: "original-names",
 					heading: "Namen wie im Original",
-					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir ändern keine Beträge und erfinden keine eigenen Kategorien.",
+					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur bei nachweisbaren Druckfehlern.",
 				},
 				explainMethodDe,
 				{
 					id: "missing",
 					heading: "Was noch fehlt",
-					body: "Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					body: "Noch nicht enthalten sind die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				},
 				{
 					id: "independent",

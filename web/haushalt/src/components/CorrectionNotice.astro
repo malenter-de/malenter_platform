@@ -1,0 +1,139 @@
+---
+// Calm inline notice shown directly above a corrected table, figure block, or
+// inside a document card on the Data page (Requirements 1, 2, 3 & 5).
+// Renders one box with a list when multiple corrections apply, never several boxes.
+// Imports no catalogue or formatter.
+
+import type { CorrectionNoticeLine } from "../lib/corrections.ts";
+
+interface Props {
+	items: readonly CorrectionNoticeLine[];
+	heading?: string;
+	scope?: string;
+}
+
+const { items, heading, scope } = Astro.props;
+---
+
+{items.length > 0 && (
+	<div class="correction-notice" role="note" data-correction-notice data-correction-scope={scope}>
+		{heading && <p class="correction-heading">{heading}</p>}
+		{items.length === 1 ? (
+			<p class="correction-line" data-correction-kind={items[0].kind}>
+				{items[0].contextUnitName && (
+					<>
+						<strong class="correction-unit" lang={items[0].contextUnitLang}>
+							{items[0].contextUnitName}
+						</strong>
+						{items[0].contextStatement && <span> ({items[0].contextStatement})</span>}
+						{": "}
+					</>
+				)}
+				{items[0].beforePage}
+				<a
+					class="correction-page-link"
+					href={items[0].pageHref}
+					rel="noopener noreferrer external"
+					aria-label={items[0].pageAriaLabel}
+				>
+					{items[0].pageLabel}
+				</a>
+				{items[0].afterPageBeforeQuote}
+				{items[0].quotedText && <span lang={items[0].quotedLang}>{items[0].quotedText}</span>}
+				{items[0].afterQuote}{" "}
+				<span class="correction-note" lang={items[0].noteLang}>
+					{items[0].note}
+				</span>
+			</p>
+		) : (
+			<ul class="correction-list">
+				{items.map((item) => (
+					<li class="correction-line" data-correction-kind={item.kind}>
+						{item.contextUnitName && (
+							<>
+								<strong class="correction-unit" lang={item.contextUnitLang}>
+									{item.contextUnitName}
+								</strong>
+								{item.contextStatement && <span> ({item.contextStatement})</span>}
+								{": "}
+							</>
+						)}
+						{item.beforePage}
+						<a
+							class="correction-page-link"
+							href={item.pageHref}
+							rel="noopener noreferrer external"
+							aria-label={item.pageAriaLabel}
+						>
+							{item.pageLabel}
+						</a>
+						{item.afterPageBeforeQuote}
+						{item.quotedText && <span lang={item.quotedLang}>{item.quotedText}</span>}
+						{item.afterQuote}{" "}
+						<span class="correction-note" lang={item.noteLang}>
+							{item.note}
+						</span>
+					</li>
+				))}
+			</ul>
+		)}
+	</div>
+)}
+
+<style>
+.correction-notice {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 0.75rem 1rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.45rem;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.88rem;
+	line-height: 1.5;
+	color: var(--muted);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.correction-heading {
+	margin: 0;
+	font-size: 0.86rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.correction-line {
+	margin: 0;
+	min-width: 0;
+	max-width: 78ch;
+}
+
+.correction-list {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.45rem;
+}
+
+.correction-unit {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.correction-page-link {
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.correction-page-link:hover {
+	color: var(--blue-hover);
+}
+</style>

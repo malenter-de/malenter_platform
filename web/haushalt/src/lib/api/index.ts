@@ -9,6 +9,7 @@ export type {
 	BudgetList,
 	Check,
 	Column,
+	Correction,
 	Document,
 	DocumentList,
 	FinancialFigures,

@@ -8,6 +8,7 @@
 // naming every plan read with a link to the data page and CSV download.
 import BudgetRingList from "../components/BudgetRingList.svelte";
 import OverviewUnitScript from "../components/OverviewUnitScript.astro";
+import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import OverviewYearRows from "../components/OverviewYearRows.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -29,6 +30,13 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { hasAccountsResult, hasPlanActualColumn, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
+import { loadPlanSnapshots } from "../lib/compare.ts";
+import {
+	buildAncestorSummaryLinks,
+	descendantCorrectedUnits,
+	formatCorrectionDetail,
+	nodeResultCorrections,
+} from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import {
 	formatEuroExact,
@@ -59,12 +67,15 @@ const [budget, population] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 ]);
+const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
+const taskIndicesByPlanYear = new Map([...snapshots.entries()].map(([planYear, snap]) => [planYear, snap.taskIndex]));
 const highlights = selectOverviewHighlights(budget);
-const overviewYears = prepareOverviewYears(budget, locale, population);
+const overviewYears = prepareOverviewYears(budget, locale, population, taskIndicesByPlanYear);
 const unitQuery = overviewPerCapitaQuery[locale];
 const pcTableRegion = t.perCapita.overviewTableRegionLabel;
 
 const { newestPlan, newestActual, featuredYear } = highlights;
+const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
 
 // Prepare the newest plan year card figures (status === "plan").
 const planTotals = newestPlan?.best.totals ?? null;
@@ -72,6 +83,17 @@ const planHeldBackCount = newestPlan ? (overviewYears.heldBackByPlanYear.get(new
 const planHeldBack = planHeldBackCount > 0;
 const planHeldBackDetail =
 	newestPlan && planHeldBack ? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale) : null;
+const planDoc = newestPlan ? planDocByYear.get(newestPlan.best.plan_year) : undefined;
+const planCorrectedCount =
+	newestPlan && planDoc
+		? nodeResultCorrections(planDoc, taskIndicesByPlanYear.get(newestPlan.best.plan_year) ?? null, "root", {
+				fiscalYear: newestPlan.fiscal_year,
+				role: newestPlan.best.role,
+			}).length
+		: 0;
+const planCorrected = planCorrectedCount > 0;
+const planCorrectedDetail =
+	planDoc && planCorrected ? formatCorrectionDetail(planDoc, planCorrectedCount, locale) : null;
 const planResultSentence =
 	planTotals?.result === null || planTotals === null
 		? null
@@ -125,6 +147,40 @@ if (
 }
 const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
 const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
+const actualBestDoc = !actualFromAccounts && newestActual ? planDocByYear.get(newestActual.best.plan_year) : undefined;
+const actualBestCorrectedCount =
+	newestActual && actualBestDoc
+		? nodeResultCorrections(actualBestDoc, taskIndicesByPlanYear.get(newestActual.best.plan_year) ?? null, "root", {
+				fiscalYear: newestActual.fiscal_year,
+				role: newestActual.best.role,
+			}).length
+		: 0;
+const actualBestCorrected = actualBestCorrectedCount > 0;
+const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
+const actualPlannedCorrectedCount =
+	newestActual?.planned && actualPlannedDoc
+		? nodeResultCorrections(
+				actualPlannedDoc,
+				taskIndicesByPlanYear.get(newestActual.planned.plan_year) ?? null,
+				"root",
+				{ fiscalYear: newestActual.fiscal_year, role: newestActual.planned.role },
+			).length
+		: 0;
+const actualPlannedCorrected = actualPlannedCorrectedCount > 0;
+const actualDiffCorrected = actualDiff !== null && (actualBestCorrected || actualPlannedCorrected);
+const actualCorrectedParts: string[] = [];
+if (actualBestDoc && actualBestCorrected) {
+	actualCorrectedParts.push(formatCorrectionDetail(actualBestDoc, actualBestCorrectedCount, locale));
+}
+if (
+	actualPlannedDoc &&
+	actualPlannedCorrected &&
+	newestActual?.planned &&
+	(actualFromAccounts || newestActual.planned.plan_year !== newestActual.best.plan_year)
+) {
+	actualCorrectedParts.push(formatCorrectionDetail(actualPlannedDoc, actualPlannedCorrectedCount, locale));
+}
+const actualCorrectedDetail = actualCorrectedParts.length > 0 ? actualCorrectedParts.join("; ") : null;
 const actualDiffPct =
 	actualDiff !== null && !actualDiffHeldBack && actualPlannedExpenses !== null && actualPlannedExpenses > 0
 		? formatSignedShareRounded(actualDiff / actualPlannedExpenses, locale)
@@ -150,6 +206,18 @@ const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
 const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource.role };
 const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");
 const featuredTaskIndex = indexLensTree(featuredTaskLens);
+const featuredDoc = planDocByYear.get(featuredSource.plan_year);
+const featuredCorrectedUnits = featuredDoc
+	? descendantCorrectedUnits(featuredDoc, featuredTaskIndex, "root", featuredCol)
+	: [];
+const featuredCorrectionLinks = buildAncestorSummaryLinks(
+	featuredCorrectedUnits,
+	featuredTaskIndex,
+	locale,
+	featuredYear.fiscal_year,
+	"task",
+	"default",
+);
 const featuredExplorer = prepareLevelExplorer(
 	featuredTaskIndex,
 	featuredTaskIndex.root,
@@ -244,6 +312,13 @@ const onwardLinks = [
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
 										)}
+										{planCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
+											</span>
+										)}
 									</dd>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
@@ -260,6 +335,13 @@ const onwardLinks = [
 												{" "}
 												<span aria-hidden="true">⚠</span>
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
+										{planCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
 											</span>
 										)}
 									</dd>
@@ -280,6 +362,13 @@ const onwardLinks = [
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
 										)}
+										{planCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
+											</span>
+										)}
 										{planResultSentence && <span class="card-sub"> · {planResultSentence}</span>}
 									</dd>
 								) : (
@@ -292,6 +381,14 @@ const onwardLinks = [
 								<span class="held-back-detail" data-held-back-mark>
 									<span aria-hidden="true">⚠</span>
 									<span class="sr-only"> {ov.heldBackShortAlt}:</span> {planHeldBackDetail}
+								</span>
+							</p>
+						)}
+						{planCorrectedDetail && (
+							<p class="card-corrected">
+								<span class="corrected-detail" data-corrected-mark>
+									<span aria-hidden="true">*</span>
+									<span class="sr-only"> {t.corrections.markAlt}:</span> {planCorrectedDetail}
 								</span>
 							</p>
 						)}
@@ -327,6 +424,13 @@ const onwardLinks = [
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
 										)}
+										{actualBestCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
+											</span>
+										)}
 									</dd>
 								) : (
 									<dd class="card-missing">{t.lensView.notReported}</dd>
@@ -343,6 +447,13 @@ const onwardLinks = [
 												{" "}
 												<span aria-hidden="true">⚠</span>
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
+										{actualPlannedCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
 											</span>
 										)}
 									</dd>
@@ -362,6 +473,13 @@ const onwardLinks = [
 												<span class="sr-only"> {ov.heldBackDiffAlt}</span>
 											</span>
 										)}
+										{actualDiffCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
+											</span>
+										)}
 									</dd>
 								</div>
 							)}
@@ -371,6 +489,14 @@ const onwardLinks = [
 								<span class="held-back-detail" data-held-back-mark>
 									<span aria-hidden="true">⚠</span>
 									<span class="sr-only"> {ov.heldBackShortAlt}:</span> {actualHeldBackDetail}
+								</span>
+							</p>
+						)}
+						{actualCorrectedDetail && (
+							<p class="card-corrected">
+								<span class="corrected-detail" data-corrected-mark>
+									<span aria-hidden="true">*</span>
+									<span class="sr-only"> {t.corrections.markAlt}:</span> {actualCorrectedDetail}
 								</span>
 							</p>
 						)}
@@ -452,6 +578,8 @@ const onwardLinks = [
 								legendPlanned={ov.chartLegendPlanned}
 								legendHeldBack={ov.chartLegendHeldBack}
 								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+								legendCorrected={t.corrections.chartLegend}
+								hasAnyCorrected={overviewYears.hasAnyCorrected}
 								slots={overviewYears.slots}
 							/>
 						)}
@@ -480,6 +608,7 @@ const onwardLinks = [
 										rows={overviewYears.openRows}
 										heldBackShortAlt={ov.heldBackShortAlt}
 										heldBackDiffAlt={ov.heldBackDiffAlt}
+										correctedShortAlt={t.corrections.markAlt}
 									/>
 								</tbody>
 							</table>
@@ -513,6 +642,7 @@ const onwardLinks = [
 														rows={group.rows}
 														heldBackShortAlt={ov.heldBackShortAlt}
 														heldBackDiffAlt={ov.heldBackDiffAlt}
+														correctedShortAlt={t.corrections.markAlt}
 													/>
 												</tbody>
 											</table>
@@ -561,6 +691,7 @@ const onwardLinks = [
 										rows={overviewYears.perCapita.openRows}
 										heldBackShortAlt={ov.heldBackShortAlt}
 										heldBackDiffAlt={ov.heldBackDiffAlt}
+										correctedShortAlt={t.corrections.markAlt}
 									/>
 								</tbody>
 							</table>
@@ -594,6 +725,7 @@ const onwardLinks = [
 														rows={group.rows}
 														heldBackShortAlt={ov.heldBackShortAlt}
 														heldBackDiffAlt={ov.heldBackDiffAlt}
+														correctedShortAlt={t.corrections.markAlt}
 													/>
 												</tbody>
 											</table>
@@ -629,6 +761,8 @@ const onwardLinks = [
 						legendPlanned={ov.chartLegendPlanned}
 						legendHeldBack={ov.chartLegendHeldBack}
 						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+						legendCorrected={t.corrections.chartLegend}
+						hasAnyCorrected={overviewYears.hasAnyCorrected}
 						slots={overviewYears.slots}
 					/>
 				)}
@@ -657,6 +791,7 @@ const onwardLinks = [
 								rows={overviewYears.openRows}
 								heldBackShortAlt={ov.heldBackShortAlt}
 								heldBackDiffAlt={ov.heldBackDiffAlt}
+								correctedShortAlt={t.corrections.markAlt}
 							/>
 						</tbody>
 					</table>
@@ -690,6 +825,7 @@ const onwardLinks = [
 												rows={group.rows}
 												heldBackShortAlt={ov.heldBackShortAlt}
 												heldBackDiffAlt={ov.heldBackDiffAlt}
+												correctedShortAlt={t.corrections.markAlt}
 											/>
 										</tbody>
 									</table>
@@ -719,6 +855,10 @@ const onwardLinks = [
 					{fill(ov.areasYearLink, { year: featuredYear.fiscal_year })}
 				</a>
 			</div>
+
+			{featuredCorrectionLinks.length > 0 && (
+				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={featuredCorrectionLinks} />
+			)}
 
 			<BudgetRingList
 				centreAmountShort={featuredExplorer.centreAmountShort}
@@ -845,7 +985,8 @@ const onwardLinks = [
 }
 
 .card-caveat,
-.card-held-back {
+.card-held-back,
+.card-corrected {
 	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);
@@ -1100,6 +1241,14 @@ const onwardLinks = [
 .years-table :global(.held-back-mark),
 .years-table :global(.held-back-detail) {
 	color: var(--arbo-warning-text);
+	font-weight: 600;
+}
+
+.corrected-mark,
+.corrected-detail,
+.years-table :global(.corrected-mark),
+.years-table :global(.corrected-detail) {
+	color: var(--arbo-info-text);
 	font-weight: 600;
 }
 

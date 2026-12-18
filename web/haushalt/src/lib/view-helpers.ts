@@ -60,6 +60,7 @@ import {
 	type OverviewYearCsvRow,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
+import { formatCorrectionDetail, nodeResultCorrections } from "./corrections.ts";
 import {
 	formatDate,
 	formatEuroExact,
@@ -446,6 +447,8 @@ export interface OverviewChartSlot {
 	plannedShort: string | null;
 	hasHeldBack: boolean;
 	heldBackText: string | null;
+	hasCorrected?: boolean;
+	correctedText?: string | null;
 	markAlt: string;
 }
 
@@ -455,6 +458,8 @@ export interface OverviewSourceEntry {
 	href?: string;
 	heldBackCount: number;
 	heldBackDetail: string | null;
+	correctedCount?: number;
+	correctedDetail?: string | null;
 }
 
 export interface OverviewYearTableRow {
@@ -465,16 +470,20 @@ export interface OverviewYearTableRow {
 	actualExact: string | null;
 	actualAbsentLabel: string;
 	actualHeldBack: boolean;
+	actualCorrected?: boolean;
 	plannedShort: string | null;
 	plannedExact: string | null;
 	plannedAbsentLabel: string;
 	plannedHeldBack: boolean;
+	plannedCorrected?: boolean;
 	diffShort: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
 	diffAbsentLabel: string;
 	diffHeldBack: boolean;
+	diffCorrected?: boolean;
 	hasHeldBack: boolean;
+	hasCorrected?: boolean;
 	sources: OverviewSourceEntry[];
 	fallbackDateNote?: string | null;
 }
@@ -498,6 +507,7 @@ export interface PreparedOverviewPerCapita {
 export interface PreparedOverviewYears {
 	showChart: boolean;
 	hasAnyHeldBack: boolean;
+	hasAnyCorrected: boolean;
 	slots: OverviewChartSlot[];
 	chartAltSentence: string;
 	allRows: OverviewYearTableRow[];
@@ -535,16 +545,24 @@ export function prepareOverviewYears(
 	budget: Budget,
 	locale: Locale,
 	population: Population | null = null,
+	taskIndicesByPlanYear?: ReadonlyMap<number, LensIndex | null>,
 ): PreparedOverviewYears {
 	const t = copy[locale];
 	const ov = t.overview;
 	const pc = t.perCapita;
 	const navigable = getNavigableYears(budget);
+	const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
 	const heldBackByPlanYear = new Map<number, number>(
 		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
 	);
 
 	const heldBackCountFor = (planYear: number): number => heldBackByPlanYear.get(planYear) ?? 0;
+	const correctedCountFor = (planYear: number, col: ColumnRef): number => {
+		const doc = planDocByYear.get(planYear);
+		if (!doc) return 0;
+		const index = taskIndicesByPlanYear?.get(planYear) ?? null;
+		return nodeResultCorrections(doc, index, "root", col).length;
+	};
 
 	const usedDenominators: ResolvedDenominator[] = [];
 
@@ -567,8 +585,21 @@ export function prepareOverviewYears(
 		const plannedHeldBack = plannedHeldBackCount > 0;
 		const hasHeldBack = actualHeldBack || plannedHeldBack;
 
+		const actualCorrectedCount =
+			actualPlanYear !== null
+				? correctedCountFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
+				: 0;
+		const plannedCorrectedCount =
+			plannedPlanYear !== null && fy.planned
+				? correctedCountFor(plannedPlanYear, { fiscalYear: fy.fiscal_year, role: fy.planned.role })
+				: 0;
+		const actualCorrected = actualCorrectedCount > 0;
+		const plannedCorrected = plannedCorrectedCount > 0;
+		const hasCorrected = actualCorrected || plannedCorrected;
+
 		const diffVal = actualVal !== null && plannedVal !== null ? actualVal - plannedVal : null;
 		const diffHeldBack = diffVal !== null && hasHeldBack;
+		const diffCorrected = diffVal !== null && hasCorrected;
 		// Req 5: a difference with a held-back side carries the mark and NO per cent.
 		const diffPct =
 			diffVal !== null && !diffHeldBack && plannedVal !== null && plannedVal > 0
@@ -587,27 +618,41 @@ export function prepareOverviewYears(
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlanYears.add(actualPlanYear);
+			const actualDoc = planDocByYear.get(actualPlanYear);
 			sources.push({
 				planYear: actualPlanYear,
 				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
 				heldBackCount: actualHeldBackCount,
 				heldBackDetail:
 					actualHeldBackCount > 0 ? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale) : null,
+				correctedCount: actualCorrectedCount,
+				correctedDetail:
+					actualCorrectedCount > 0 && actualDoc
+						? formatCorrectionDetail(actualDoc, actualCorrectedCount, locale)
+						: null,
 			});
 		}
 		if (plannedPlanYear !== null && !seenPlanYears.has(plannedPlanYear)) {
 			seenPlanYears.add(plannedPlanYear);
+			const plannedDoc = planDocByYear.get(plannedPlanYear);
 			sources.push({
 				planYear: plannedPlanYear,
 				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
 					plannedHeldBackCount > 0 ? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale) : null,
+				correctedCount: plannedCorrectedCount,
+				correctedDetail:
+					plannedCorrectedCount > 0 && plannedDoc
+						? formatCorrectionDetail(plannedDoc, plannedCorrectedCount, locale)
+						: null,
 			});
 		}
 
 		const heldBackDetails = sources.map((s) => s.heldBackDetail).filter((d): d is string => d !== null);
 		const heldBackText = heldBackDetails.length > 0 ? heldBackDetails.join("; ") : null;
+		const correctedDetails = sources.map((s) => s.correctedDetail ?? null).filter((d): d is string => d !== null);
+		const correctedText = correctedDetails.length > 0 ? correctedDetails.join("; ") : null;
 
 		const row: OverviewYearTableRow = {
 			year: fy.fiscal_year,
@@ -617,16 +662,20 @@ export function prepareOverviewYears(
 			actualExact: actualVal !== null ? formatEuroExact(actualVal, locale) : null,
 			actualAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoResultYet,
 			actualHeldBack,
+			actualCorrected,
 			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
 			plannedExact: plannedVal !== null ? formatEuroExact(plannedVal, locale) : null,
 			plannedAbsentLabel: t.lensView.notReported,
 			plannedHeldBack,
+			plannedCorrected,
 			diffShort: diffVal !== null ? (diffVal === 0 ? t.compare.diffSame : formatSignedChange(diffVal, locale)) : null,
 			diffExact: diffVal !== null ? formatSignedChangeExact(diffVal, locale) : null,
 			diffPct,
 			diffAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoDiffYet,
 			diffHeldBack,
+			diffCorrected,
 			hasHeldBack,
+			hasCorrected,
 			sources,
 		};
 
@@ -672,7 +721,12 @@ export function prepareOverviewYears(
 			planned: plannedVal,
 			diffEur: diffVal,
 			diffPct: diffPctCsv,
-			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
+			sources: sources
+				.map((s) => {
+					const notes = [s.heldBackDetail, s.correctedDetail].filter((d): d is string => Boolean(d));
+					return notes.length > 0 ? `${s.label} (${notes.join("; ")})` : s.label;
+				})
+				.join(" · "),
 			extraValues: population
 				? [
 						pcActual ? pcActual.roundedEur : null,
@@ -693,6 +747,9 @@ export function prepareOverviewYears(
 		if (heldBackText) {
 			markParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
 		}
+		if (correctedText) {
+			markParts.push(`${t.corrections.markAlt} (${correctedText})`);
+		}
 
 		const slot: OverviewChartSlot = {
 			year: fy.fiscal_year,
@@ -703,6 +760,8 @@ export function prepareOverviewYears(
 			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
 			hasHeldBack,
 			heldBackText,
+			hasCorrected,
+			correctedText,
 			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
 		};
 
@@ -850,6 +909,7 @@ export function prepareOverviewYears(
 	return {
 		showChart,
 		hasAnyHeldBack: allRows.some((r) => r.hasHeldBack),
+		hasAnyCorrected: allRows.some((r) => Boolean(r.hasCorrected)),
 		slots,
 		chartAltSentence,
 		allRows,
