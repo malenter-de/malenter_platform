@@ -166,7 +166,7 @@ OLDER_PLANS = {
         1,
         2022,
         124,
-        {"exact": 72, "rounding": 48, "incomplete": 4},
+        {"exact": 72, "rounding": 49, "incomplete": 3},
         9_417,
     ),
 }
@@ -195,9 +195,6 @@ OLDER_KNOWN = {
     # 2022 p. 230 (misprinted as Produktgruppe 537): duplicate of p. 227 (precedes 546
     # financial plan on pp. 231-232); flagged incomplete.
     ("Haushaltsplan_2022", "result", "no", "537", "230", "incomplete"),
-    # 2022 p. 233 (Produktgruppe 553): Excel printed `####` instead of `13` in col 1 for
-    # row 13, leaving row 13 unread (`missing: rows [13] for row 18`).
-    ("Haushaltsplan_2022", "result", "no", "553", "233", "incomplete"),
     # 2022 p. 236 (misprinted as Produktgruppe 537): duplicate of p. 227 (precedes 573
     # financial plan on pp. 237-238); flagged incomplete.
     ("Haushaltsplan_2022", "result", "no", "537", "236", "incomplete"),

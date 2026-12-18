@@ -41,12 +41,14 @@ items (`yes`) or the items merely follow a total row (`no`, the loans and
 repayments of the general finance product).
 
 A row number the page misprints is placed only where the page leaves no
-other reading: a row printed with the number of the row right above it,
-with the next number missing and the one after it the next row below on
-the same page, is that missing row. `notes` says so (`page 305: row 39
-printed as 38`, the general finance product in the plans 2021 and 2023),
-and the table's totals are checked as usual, so a wrong placement would
-fail them. Total rows printed without a row number (`= Erträge`,
+other reading: a row printed with the number of the row right above it, or
+with an Excel overflow marker (`####`) in the row-number column, with the
+next number missing and the one after it the next row below on the same
+page, is that missing row. `notes` says so (`page 305: row 39 printed as 38`,
+the general finance product in the plans 2021 and 2023; `page 233: row 13
+printed as ####`, product group 553 in 2022), and the table's totals are
+checked as usual, so a wrong placement would fail them. Total rows printed
+without a row number (`= Erträge`,
 `= Aufwendungen`, etc. in pivot-table layouts) are placed by matching their
 label and position between the surrounding numbered rows, noted as
 `page <p>: row <n> placed by label`, and checked by the same totals. Any

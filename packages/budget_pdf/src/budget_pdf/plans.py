@@ -316,6 +316,15 @@ class Grid:
             return word.centre <= mid
         return word.centre > mid and word.x1 <= self.row_edge
 
+    def is_overflow_row(self, word: Word) -> bool:
+        """Whether a word is an Excel-style `####` overflow placeholder in the row-number column."""
+        if len(word.text) < 3 or set(word.text) != {"#"}:
+            return False
+        mid = (self.groups + self.rows) / 2
+        if self.swapped:
+            return word.centre <= mid
+        return word.centre > mid and word.x1 <= self.row_edge
+
     def is_subrow(self, word: Word) -> bool:
         """Whether a word is an alphabetic sub-row number (such as `35a`) in column 2."""
         return (
@@ -832,6 +841,7 @@ class Parsed:
     """One line split into its parts."""
 
     row: int | None = None
+    overflow_row: str | None = None
     subrow: str | None = None
     item: str | None = None
     operator: str | None = None
@@ -850,9 +860,17 @@ class Parsed:
 
 def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
     """Classify a word left of the amount columns as row, subrow, item, group or label word."""
-    if parsed.row is None and parsed.subrow is None and parsed.item is None and not parsed.words:
+    if (
+        parsed.row is None
+        and parsed.overflow_row is None
+        and parsed.subrow is None
+        and parsed.item is None
+        and not parsed.words
+    ):
         if layout.is_row(word):
             parsed.row = int(word.text)
+        elif layout.is_overflow_row(word):
+            parsed.overflow_row = word.text
         elif layout.is_subrow(word):
             parsed.subrow = word.text
         elif ITEM.match(word.text):
@@ -866,11 +884,20 @@ def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
     elif word.text in OPERATORS:
         if (
             parsed.operator is None
-            and (parsed.row is not None or parsed.subrow is not None)
+            and (
+                parsed.row is not None
+                or parsed.overflow_row is not None
+                or parsed.subrow is not None
+            )
             and not parsed.words
         ):
             parsed.operator = word.text
-    elif layout.swapped and parsed.row is not None and not parsed.words and layout.is_group(word):
+    elif (
+        layout.swapped
+        and (parsed.row is not None or parsed.overflow_row is not None)
+        and not parsed.words
+        and layout.is_group(word)
+    ):
         parsed.groups.append(word.text.rstrip(","))
     elif (
         layout.cents
@@ -1018,7 +1045,9 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
         required = [c for c in layout.amounts if c.part in ("previous", "new")]
     body_lines: list[Line] = []
     for line in lines:
-        if (table.bare_plan or table.overall) and line.text.lower().startswith("nachrichtlich"):
+        if (
+            table.bare_plan or (table.overall and table.supplement is None)
+        ) and line.text.lower().startswith("nachrichtlich"):
             break
         body_lines.append(line)
     parsed_lines = [parse(line, layout) for line in body_lines]
@@ -1056,6 +1085,17 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             if placed is not None:
                 parsed.row = placed
                 table.notes.append(f"page {page.number}: row {placed} placed by label")
+        if parsed.overflow_row is not None:
+            following = next((p.row for p in parsed_lines[index + 1 :] if p.row is not None), None)
+            if previous > 0 and previous + 1 not in table.rows and following == previous + 2:
+                table.notes.append(
+                    f"page {page.number}: row {previous + 1} printed as {parsed.overflow_row}"
+                )
+                parsed.row = previous + 1
+            else:
+                table.problems.append(
+                    f"page {page.number}: unplaceable row marker {parsed.overflow_row!r}"
+                )
         if (
             parsed.row is not None
             and has_amounts
