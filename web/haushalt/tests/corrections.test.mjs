@@ -277,6 +277,90 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 	assert.equal(unitMovedAwayRefiles(plan2026.document, unit11101, new Set(["result", "financial"])).length, 0);
 	assert.equal(unitMovedAwayRefiles(plan2026.document, unit11101, new Set(["financial"])).length, 1);
 
+	// Department lens (L2): root sums only leaf units, and a parent unit displays its own printed figures.
+	const deptTree = {
+		release: plan2026.release,
+		area: plan2026.area,
+		plan_year: 2026,
+		lens: "department",
+		nodes: [
+			{ id: "root", parent: null, kind: "root", label: "Musterstadt", code: null, unit: null, figures: [] },
+			{
+				id: "sachbereich-3",
+				parent: "root",
+				kind: "unit",
+				label: "Sachbereich 3",
+				code: null,
+				unit: { slug: "sachbereich-3", level: "Sachbereich", key: "3", name: "Sachbereich 3" },
+				figures: [],
+			},
+			{
+				id: "produkt-311",
+				parent: "sachbereich-3",
+				kind: "unit",
+				label: "Produkt 311",
+				code: "3.1.1",
+				unit: { slug: "produkt-311", level: "Produkt", key: "311", name: "Produkt 311" },
+				figures: [],
+			},
+		],
+	};
+	const deptIndex = indexLensTree(deptTree);
+	const deptDoc = {
+		...plan2026.document,
+		corrections: [
+			{
+				kind: "amend",
+				unit: { slug: "sachbereich-3", level: "Sachbereich", key: "3", name: "Sachbereich 3" },
+				statement: "result",
+				part: 1,
+				page: 120,
+				printed_unit: null,
+				row: 11,
+				item: null,
+				label: "Personalaufwendungen",
+				column: 2,
+				column_kind: "plan",
+				fiscal_year: 2026,
+				printed_eur: 1000,
+				corrected_eur: 2000,
+				note: "Druckfehler in der Summe des Sachbereichs.",
+			},
+			{
+				kind: "amend",
+				unit: { slug: "produkt-311", level: "Produkt", key: "311", name: "Produkt 311" },
+				statement: "result",
+				part: 1,
+				page: 125,
+				printed_unit: null,
+				row: 11,
+				item: null,
+				label: "Personalaufwendungen",
+				column: 2,
+				column_kind: "plan",
+				fiscal_year: 2026,
+				printed_eur: 500,
+				corrected_eur: 600,
+				note: "Druckfehler im Einzelprodukt.",
+			},
+		],
+	};
+	assert.deepEqual(
+		descendantCorrectedUnits(deptDoc, deptIndex, "root", col2026).map((n) => n.unit?.slug),
+		["produkt-311"],
+		"department root sums leaves only and must exclude non-leaf parent unit sachbereich-3",
+	);
+	assert.deepEqual(
+		nodeResultCorrections(deptDoc, deptIndex, "root", col2026).map((c) => c.unit.slug),
+		["produkt-311"],
+		"department root correction rollup must include leaf units only",
+	);
+	assert.deepEqual(
+		descendantCorrectedUnits(deptDoc, deptIndex, "sachbereich-3", col2026),
+		[],
+		"parent unit node shows its own printed figures, not the sum of its children",
+	);
+
 	// Older frozen answers lacking Document.corrections return empty lists cleanly.
 	const legacyDoc = { ...plan2026.document, corrections: undefined };
 	assert.deepEqual(getDocumentCorrections(legacyDoc), []);
