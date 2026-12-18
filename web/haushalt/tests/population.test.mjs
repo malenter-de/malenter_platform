@@ -130,6 +130,28 @@ test("computePerCapitaAmount rounds to whole euros and preserves exact cents quo
 	assert.equal(computePerCapitaAmount(1000, null, "de"), null);
 });
 
+test("computePerCapitaAmount rounds exact halves symmetrically away from zero (L1)", () => {
+	const pop = makePopulation([{ date: "2025-12-31", residents: 10_000 }]);
+	const denom = resolvePopulationDenominator(pop, 2026, "plan");
+	assert.ok(denom);
+
+	const posHalf = computePerCapitaAmount(485_000, denom, "de", true);
+	const negHalf = computePerCapitaAmount(-485_000, denom, "de", true);
+	assert.ok(posHalf && negHalf);
+	assert.equal(posHalf.roundedEur, 49);
+	assert.equal(negHalf.roundedEur, -49);
+	assert.equal(negHalf.roundedFormatted, `-49${NBSP}€`);
+	assert.equal(negHalf.exactFormatted, `-48,50${NBSP}€`);
+
+	// Exact negative half below zero (-0.5 -> -1) and small negative below half (-0.4999 -> 0, not -0).
+	const negUnitHalf = computePerCapitaAmount(-5_000, denom, "de", true);
+	const negBelowHalf = computePerCapitaAmount(-4_999, denom, "de", true);
+	assert.ok(negUnitHalf && negBelowHalf);
+	assert.equal(negUnitHalf.roundedEur, -1);
+	assert.equal(negBelowHalf.roundedEur, 0);
+	assert.equal(Object.is(negBelowHalf.roundedEur, -0), false);
+});
+
 test("hasCensusBreak detects transition across distinct census bases", () => {
 	const withBreak = makePopulation([
 		{ date: "2021-12-31", residents: 9850, basis: "Zensus 2011" },
