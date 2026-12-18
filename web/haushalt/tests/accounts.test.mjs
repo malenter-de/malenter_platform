@@ -324,6 +324,37 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				`${rootRoute}: L1 — Explain block on accounts root must not claim figures come from the plan`,
 			);
 
+			// Review 1 L2: LeadCompare on /2025/ (prev-year 2024 from accounts) carries "laut Jahresabschluss 2024" + doc link.
+			const rootLeadCompare = rootHtml.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			const rootPrevEntry =
+				rootLeadCompare.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const accPhrase2024 = locale === "de" ? "laut Jahresabschluss 2024" : "according to the annual accounts 2024";
+			assert.ok(
+				rootPrevEntry.includes(accPhrase2024),
+				`${rootRoute}: L2 — LeadCompare 2024 entry must say "${accPhrase2024}"`,
+			);
+			assert.match(
+				rootPrevEntry,
+				/<a\b[^>]*href="[^"]*#doc-[^"]+"/,
+				`${rootRoute}: L2 — LeadCompare 2024 accounts entry must link to data page document`,
+			);
+
+			// Review 1 L2: LeadCompare on /2025/amt/ (other-basis 2025 actual from accounts) carries "laut Jahresabschluss 2025" + doc link.
+			const dept2025Html = await readFile(routeToDistFile(distDir, deptRoute), "utf8");
+			const dept2025LeadCompare = dept2025Html.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			const dept2025OtherEntry =
+				dept2025LeadCompare.match(/<div\b[^>]*data-compare-entry="other-basis"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const accPhrase2025 = locale === "de" ? "laut Jahresabschluss 2025" : "according to the annual accounts 2025";
+			assert.ok(
+				dept2025OtherEntry.includes(accPhrase2025),
+				`${deptRoute}: L2 — LeadCompare 2025 actual entry must say "${accPhrase2025}"`,
+			);
+			assert.match(
+				dept2025OtherEntry,
+				/<a\b[^>]*href="[^"]*#doc-[^"]+"/,
+				`${deptRoute}: L2 — LeadCompare 2025 accounts entry must link to data page document`,
+			);
+
 			// Below root on 2025 (area, department, unit): NEVER call plan figures actual!
 			for (const subRoute of [areaRoute, deptRoute, unitRoutePath]) {
 				const subHtml = await readFile(routeToDistFile(distDir, subRoute), "utf8");
@@ -388,6 +419,17 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				`${route2024}: Req 2 — diff sentence must name both figures, 45 difference, and provisional ("${plainDiff}")`,
 			);
 			assert.doesNotMatch(html, /kein geprüfter Jahresabschluss|no audited annual account/i);
+
+			// Review 1 L2: LeadCompare on /2024/ (prev-year 2023 from plan 2025) carries provisional source wording.
+			const leadCompare2024 = html.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			const prevEntry2024 =
+				leadCompare2024.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const provPhrase2023 =
+				locale === "de" ? "laut Haushaltsplan 2025, vorläufig" : "according to budget plan 2025, provisional";
+			assert.ok(
+				prevEntry2024.includes(provPhrase2023),
+				`${route2024}: L2 — LeadCompare 2023 plan-actual entry must say "${provPhrase2023}"`,
+			);
 
 			// Review 1 M1: department-lens root for 2024 must also show whole-budget accounts figures,
 			// link "laut Jahresabschluss 2024", name the 45 EUR difference, and not carry a provisional source caveat.
