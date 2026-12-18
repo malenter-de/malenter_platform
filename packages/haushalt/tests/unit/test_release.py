@@ -4421,3 +4421,235 @@ def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3p
     assert lens_2026["group-1-2-6"]["label"] == "Brandschutz"
     assert lens_2024["sonderbudget-8"]["label"] == "Feuerwehr"
     assert lens_2026["produktbudget-810101"]["label"] == "Brandschutz und Katastrophenschutz"
+
+
+def test_release_assign_follows_task_lens_leaf_rule_with_financial_only_child(
+    musterstadt_dir: Path,
+) -> None:
+    """Task-lens leaf rule: result unit with financial-only child is assignable; financial-only child is not."""
+    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
+    from haushalt.instance import Assign, CorrectionsError, load_instance
+    from haushalt.release import _evaluate_plans, _LoadedPlan, resolve_unit_code
+    from malenter.freeze import ReleaseRow
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    plans = [
+        _LoadedPlan(
+            load_id=1,
+            document_id=1,
+            area_id=1,
+            plan_year=2024,
+            kind="budget_plan",
+            title="Plan 2024",
+            official_url="https://example.invalid/24.pdf",
+            sha256="c" * 64,
+            pages=60,
+            fetched_at=fetched,
+        )
+    ]
+
+    class _FinChildCursor:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FinChildCursor:
+            sql = " ".join(query.split())
+            if "FROM haushalt.unit" in sql:
+                self._rows = [
+                    (1, "sonderbudget-9", "Sonderbudget", "9", None, "Sonderbereich", None),
+                    (2, "budgetgruppe-9101", "Budgetgruppe", "9101", None, "Investitionen", 1),
+                ]
+            elif "FROM haushalt.plan_table" in sql:
+                self._rows = [
+                    (101, 1, "result", 1, "exact", None, [40]),
+                    (102, 2, "financial", 1, "exact", None, [41]),
+                ]
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+                tids = set(params[0])
+                self._rows = (
+                    [
+                        (101, 10, "plan", 2024, 1_000),
+                        (101, 18, "plan", 2024, 5_000),
+                        (101, 26, "plan", 2024, -4_000),
+                    ]
+                    if 101 in tids
+                    else []
+                )
+            else:
+                msg = f"Unexpected query: {sql}"
+                raise AssertionError(msg)
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._rows[0] if self._rows else None
+
+    # Half 1: parent with released result table and only a financial-only child IS a task-lens leaf.
+    parent_assign = Assign(
+        plan_year=2024,
+        slug="sonderbudget-9",
+        code="1.2.6.00",
+        reason="Parent holds the result plan; child only prints a financial plan.",
+    )
+    evaluated = _evaluate_plans(
+        _FinChildCursor(),  # type: ignore[arg-type]
+        plans,
+        instance,
+        (),
+        assigns=(parent_assign,),
+    )
+    assert len(evaluated) == 1
+    ev = evaluated[0]
+    assert ev.summary.released is True
+    assert ev.assigned_codes_by_slug == {"sonderbudget-9": "1.2.6.00"}
+
+    units = tuple(
+        UnitRow(
+            plan_year=2024,
+            slug=u.slug,
+            level=u.level,
+            key=u.key,
+            code=resolve_unit_code(u, instance, ev.assigned_codes_by_slug),
+            name=u.name,
+            parent_slug=ev.tree.parent[u.slug],
+        )
+        for u in ev.tree.units.values()
+        if u.slug in ev.published_unit_slugs
+    )
+    amounts = (
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-9",
+            1,
+            1,
+            10,
+            None,
+            None,
+            True,
+            (),
+            "Ertraege",
+            1,
+            "plan",
+            2024,
+            1_000,
+            "exact",
+            "c" * 64,
+            40,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-9",
+            1,
+            2,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            1,
+            "plan",
+            2024,
+            5_000,
+            "exact",
+            "c" * 64,
+            40,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-9",
+            1,
+            3,
+            26,
+            None,
+            None,
+            True,
+            (),
+            "Ergebnis",
+            1,
+            "plan",
+            2024,
+            -4_000,
+            "exact",
+            "c" * 64,
+            40,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "financial",
+            "budgetgruppe-9101",
+            1,
+            1,
+            34,
+            None,
+            None,
+            True,
+            (),
+            "Investitionen",
+            1,
+            "plan",
+            2024,
+            2_000,
+            "exact",
+            "c" * 64,
+            41,
+        ),
+    )
+    published = PublishedRelease(
+        release=ReleaseRow(
+            1,
+            "haushalt",
+            "2026-12-18.1",
+            fetched,
+            "CC-BY-4.0",
+            instance.area.ars,
+            "Musterstadt",
+            None,
+        ),
+        documents=(
+            DocumentRow(
+                2024,
+                "budget_plan",
+                "Plan 2024",
+                "https://example.invalid/24.pdf",
+                "c" * 64,
+                60,
+                fetched,
+                2,
+                0,
+            ),
+        ),
+        units=units,
+        amounts=amounts,
+    )
+    lens = {n["id"]: n for n in get_lens(published, instance.area.ars, 2024, "task")["nodes"]}
+    assert "unassigned" not in lens
+    assert lens["sonderbudget-9"]["parent"] == "group-1-2-6"
+
+    # Half 2: financial-only child has no released result table and is NOT a task-lens leaf.
+    child_assign = Assign(
+        plan_year=2024,
+        slug="budgetgruppe-9101",
+        code="1.2.6.00",
+        reason="Should fail because child has no released result table.",
+    )
+    with pytest.raises(CorrectionsError) as exc_child:
+        _evaluate_plans(
+            _FinChildCursor(),  # type: ignore[arg-type]
+            plans,
+            instance,
+            (),
+            assigns=(child_assign,),
+        )
+    assert child_assign.describe() in str(exc_child.value)
+    assert "result table" in str(exc_child.value)
