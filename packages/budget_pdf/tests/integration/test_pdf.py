@@ -152,3 +152,44 @@ def test_a_three_line_supplementary_plan_is_read_from_its_pdf(
         "change",
         "plan",
     )
+
+
+def test_invisible_clipped_and_covered_text_is_skipped(tmp_path) -> None:
+    """White/near-white text, clipped text, and text painted behind an opaque box are ignored."""
+    stream = (
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 750 Tm (Visible) Tj ET\n"
+        b"1 g BT /F1 8 Tf 1 0 0 1 110 735 Tm (WhiteHidden) Tj ET\n"
+        b"0.95 g BT /F1 8 Tf 1 0 0 1 110 720 Tm (GrayHidden) Tj ET\n"
+        b"q 100 680 200 40 re W* n "
+        b"0 g BT /F1 8 Tf 1 0 0 1 50 700 Tm (ClippedLeft) Tj ET "
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 700 Tm (InsideClip) Tj ET Q\n"
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 660 Tm (UnderBox) Tj ET\n"
+        b"0.95 g 105 655 80 15 re f\n"
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 660 Tm (OverBox) Tj ET\n"
+    )
+    objects = [
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+        b"<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R"
+        b" /Resources << /Font << /F1 1 0 R >> >> >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Catalog /Pages 4 0 R >>",
+    ]
+    out = b"%PDF-1.7\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 5 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    path = tmp_path / "hidden.pdf"
+    path.write_bytes(out)
+
+    [page] = list(read_pages(path))
+
+    assert [line.text for line in page.lines] == ["Visible", "InsideClip", "OverBox"]
