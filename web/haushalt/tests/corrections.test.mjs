@@ -195,14 +195,14 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	assert.ok(renderLinePlain(enItem).includes("in row 4, item 4311000 “Verwaltungsgebühren Meldewesen”"));
 	assert.equal(enItem.quotedLang, "de");
 
-	// 5. Refile.
+	// 5. Refile (using the release's real key shape: key "111" for printed code "1.1.1", per Review 2 L1).
 	const refile = {
 		kind: "refile",
 		unit: { slug: "1-12-produktgruppe-122", level: "Produktgruppe", key: "122", name: "Ordnungsangelegenheiten" },
 		statement: "result",
 		part: 1,
 		page: 105,
-		printed_unit: { level: "Produktgruppe", key: "1.1.1", name: "Verwaltungssteuerung und -service" },
+		printed_unit: { level: "Produktgruppe", key: "111", name: "Verwaltungssteuerung und -service" },
 		row: null,
 		item: null,
 		label: null,
@@ -227,6 +227,32 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	);
 	assert.equal(enRefile.quotedLang, "de");
 	assert.equal(enRefile.noteLang, "de");
+
+	// Additional real-release framework key shapes: Produktbereich ("11" -> "1.1", "11-12" -> "1.1-1.2") and Produkt ("11120" -> "1.1.1.20").
+	assert.equal(
+		formatCorrectionLine(
+			{ ...refile, printed_unit: { level: "Produktbereich", key: "11", name: "Innere Verwaltung" } },
+			sampleDoc2022,
+			"de",
+		).quotedText,
+		"1.1 Innere Verwaltung",
+	);
+	assert.equal(
+		formatCorrectionLine(
+			{ ...refile, printed_unit: { level: "Produktbereich", key: "11-12", name: "Innere Verwaltung" } },
+			sampleDoc2022,
+			"de",
+		).quotedText,
+		"1.1-1.2 Innere Verwaltung",
+	);
+	assert.equal(
+		formatCorrectionLine(
+			{ ...refile, printed_unit: { level: "Produkt", key: "11120", name: "Zentrale Dienste" } },
+			sampleDoc2022,
+			"de",
+		).quotedText,
+		"1.1.1.20 Zentrale Dienste",
+	);
 });
 
 test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without corrections", async () => {
