@@ -12,14 +12,17 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { extractAccountsFlowData } from "../src/lib/flow.ts";
+import { formatEuroExact } from "../src/lib/format.ts";
 import {
 	nodeResultHeldBackCount,
 	unitFinancialHeldBackCount,
 	unitResultHeldBackCount,
 	wholeResultHeldBackCount,
 } from "../src/lib/held-back.ts";
+import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -128,24 +131,25 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 		]) {
 			const checksSection = html.match(/<section\b[^>]*data-accounts-checks[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
 			assert.ok(checksSection.length > 0, `${locale} data page missing data-accounts-checks section`);
-			assert.match(checksSection, /<table\b/i, `${locale} checks section must contain a table`);
-			// 2024 plan comparison diffs: -1,200 EUR income, -45 EUR expenses, -2,355 EUR result.
-			const plain = stripTags(checksSection);
-			assert.ok(plain.includes("2024") && plain.includes("2025"), `${locale} checks table must cover 2024 and 2025`);
-			assert.ok(
-				plain.includes(locale === "de" ? "1.200" : "1,200"),
-				`${locale} checks table must show income diff 1,200`,
+			const checksTable =
+				checksSection.match(/<table\b[^>]*data-accounts-checks-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.ok(checksTable.length > 0, `${locale} checks section must contain data-accounts-checks-table`);
+			// Parse exact cells of row 2024: [plan, income_diff, expenses_diff, result_diff, prev_year].
+			const checkRow2024 = checksTable.match(/<tr\b[^>]*data-check-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const cells2024 = [...checkRow2024.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => stripTags(m[1]));
+			assert.equal(cells2024.length, 5, `${locale} checks row 2024 must have 5 <td> cells`);
+			assert.deepEqual(
+				[parseExactEuro(cells2024[1]), parseExactEuro(cells2024[2]), parseExactEuro(cells2024[3])],
+				[-1200, -45, -2355],
+				`${locale} checks row 2024 must report exact [income, expenses, result] diffs [-1200, -45, -2355]`,
 			);
-			assert.ok(plain.includes("45"), `${locale} checks table must show expenses diff 45`);
-			assert.ok(
-				plain.includes(locale === "de" ? "2.355" : "2,355"),
-				`${locale} checks table must show result diff 2,355`,
-			);
-			// Previous-year chain: 2025 matches 2024 to the cent.
-			assert.match(
-				plain,
-				locale === "de" ? /Cent/i : /cent/i,
-				`${locale} checks table must state previous-year chain cent check`,
+			const checkRow2025 = checksTable.match(/<tr\b[^>]*data-check-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const cells2025 = [...checkRow2025.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => stripTags(m[1]));
+			assert.equal(cells2025.length, 5, `${locale} checks row 2025 must have 5 <td> cells`);
+			assert.equal(
+				cells2025[4],
+				fill(copy[locale].pages.data.checksPrevYearMatches, { priorYear: 2024 }),
+				`${locale} checks row 2025 must state exact previous-year cent match against 2024`,
 			);
 		}
 
@@ -407,17 +411,17 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			);
 			assert.match(html, /data-accounts-kinds/, `${route2024}: Req 4 — must show accounts income & expenses by kind`);
 			assert.match(html, /data-flow-accounts-note/, `${route2024}: Req 4 — flow drawn from accounts with note`);
-			// Difference sentence between accounts (18,400,045) and plan result column sum (18,400,000), diff 45, provisional!
+			// Exact difference sentence between accounts (18,400,045) and plan result column sum (18,400,000), diff 45, provisional!
 			const diffNote = html.match(/<p\b[^>]*data-accounts-plan-diff-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(diffNote.length > 0, `${route2024}: Req 2 — missing accounts-vs-plan diff sentence`);
-			const plainDiff = stripTags(diffNote);
-			assert.ok(
-				(plainDiff.includes("18.400.045") || plainDiff.includes("18,400,045")) &&
-					(plainDiff.includes("18.400.000") || plainDiff.includes("18,400,000")) &&
-					plainDiff.includes("45") &&
-					(locale === "de" ? /vorläufig/i : /provisional/i).test(plainDiff),
-				`${route2024}: Req 2 — diff sentence must name both figures, 45 difference, and provisional ("${plainDiff}")`,
-			);
+			const expectedTaskDiff = fill(copy[locale].lensView.accountsPlanDiffNote.task, {
+				year: 2024,
+				sourcePlanYear: 2026,
+				planExact: formatEuroExact(18_400_000, locale),
+				accountsExact: formatEuroExact(18_400_045, locale),
+				diffExact: formatEuroExact(45, locale),
+			}).replace(/\s+/g, " ");
+			assert.equal(stripTags(diffNote), expectedTaskDiff, `${route2024}: Req 2 — exact accounts-vs-plan diff sentence`);
 			assert.doesNotMatch(html, /kein geprüfter Jahresabschluss|no audited annual account/i);
 
 			// Review 1 L2: LeadCompare on /2024/ (prev-year 2023 from plan 2025) carries provisional source wording.
@@ -432,7 +436,7 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			);
 
 			// Review 1 M1: department-lens root for 2024 must also show whole-budget accounts figures,
-			// link "laut Jahresabschluss 2024", name the 45 EUR difference, and not carry a provisional source caveat.
+			// link "laut Jahresabschluss 2024", name the exact 45 EUR difference, and not carry a provisional source caveat.
 			const deptHtml = await readFile(routeToDistFile(distDir, dept2024), "utf8");
 			assert.equal(
 				extractHeadlineFigure(deptHtml, dept2024),
@@ -445,12 +449,17 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			);
 			const deptDiffNote = deptHtml.match(/<p\b[^>]*data-accounts-plan-diff-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(deptDiffNote.length > 0, `${dept2024}: M1 — department root missing accounts-vs-plan diff sentence`);
-			const deptPlainDiff = stripTags(deptDiffNote);
-			assert.ok(
-				(deptPlainDiff.includes("18.400.045") || deptPlainDiff.includes("18,400,045")) &&
-					(deptPlainDiff.includes("18.400.000") || deptPlainDiff.includes("18,400,000")) &&
-					(deptPlainDiff.includes("Differenz: 45") || deptPlainDiff.includes("difference: €45")),
-				`${dept2024}: M1 — department root diff sentence must name both figures and 45 EUR diff ("${deptPlainDiff}")`,
+			const expectedDeptDiff = fill(copy[locale].lensView.accountsPlanDiffNote.department, {
+				year: 2024,
+				sourcePlanYear: 2026,
+				planExact: formatEuroExact(18_400_000, locale),
+				accountsExact: formatEuroExact(18_400_045, locale),
+				diffExact: formatEuroExact(45, locale),
+			}).replace(/\s+/g, " ");
+			assert.equal(
+				stripTags(deptDiffNote),
+				expectedDeptDiff,
+				`${dept2024}: M1 — department root exact accounts-vs-plan diff sentence`,
 			);
 			assert.doesNotMatch(
 				deptHtml,

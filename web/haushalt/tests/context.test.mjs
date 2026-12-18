@@ -679,18 +679,28 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			}
 
 			// Requirement 8 (incl. L1) / hh-web-accounts Req 3: every actual page AND every page whose budget table
-			// prints an actual-result column notes provisional figures in SourceNotice (never "audited").
+			// prints an actual-result column carries the exact provisional catalogue phrase in SourceNotice.
 			const hasActualTableCol = new RegExp(
 				`<span\\b[^>]*class="th-role[^"]*"[^>]*>\\s*${t.rolesHead.actual.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*<\\/span>`,
 			).test(html);
 			if (isActual || hasActualTableCol) {
 				const sourceNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i);
 				assert.ok(sourceNotice, `${label}: missing SourceNotice`);
-				const provisionalWord = locale === "de" ? "vorläufig" : "provisional";
-				assert.ok(
-					sourceNotice[1].includes(provisionalWord),
-					`${label}: Req 8 / accounts Req 3 — SourceNotice must contain "${provisionalWord}" whenever page or table prints a provisional actual result`,
-				);
+				const noticeText = stripTags(sourceNotice[1]);
+				if (isActual) {
+					const escaped = t.source.actualCaveat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+					const pattern = new RegExp(escaped.replace("\\{sourcePlanYear\\}", "\\d{4}"));
+					assert.match(
+						noticeText,
+						pattern,
+						`${label}: Req 8 / accounts Req 3 — SourceNotice must match actualCaveat template`,
+					);
+				} else {
+					assert.ok(
+						noticeText.includes(t.source.tableActualColumnCaveat),
+						`${label}: Req 8 / accounts Req 3 — SourceNotice must contain exact tableActualColumnCaveat`,
+					);
+				}
 			}
 		}
 

@@ -530,13 +530,21 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		// Requirement 8 / hh-web-accounts Req 3: Method page explains the fiscal-year rule in both languages (provisional, never audited).
 		const deMethod = await readFile(routeToDistFile(distDir, routes.method.de), "utf8");
 		assert.ok(deMethod.includes("Ist-Ergebnis vor Plan"), "German method page must explain actual-before-plan rule");
-		assert.ok(deMethod.includes("vorläufig"), "German method page must note provisional plan actuals");
+		assert.ok(
+			deMethod.includes("Es ist deshalb vorläufig."),
+			"German method page must carry the exact provisional sentence",
+		);
+		assert.doesNotMatch(deMethod, /kein geprüfter Jahresabschluss/i);
 		const enMethod = await readFile(routeToDistFile(distDir, routes.method.en), "utf8");
 		assert.ok(
 			enMethod.includes("actual result before plan"),
 			"English method page must explain actual-before-plan rule",
 		);
-		assert.ok(enMethod.includes("provisional"), "English method page must note provisional plan actuals");
+		assert.ok(
+			enMethod.includes("It is therefore provisional."),
+			"English method page must carry the exact provisional sentence",
+		);
+		assert.doesNotMatch(enMethod, /no audited annual account/i);
 
 		// Requirement 11: Data page renders fiscal-years table with year, best figure, and source plan.
 		for (const [locale, route] of [
