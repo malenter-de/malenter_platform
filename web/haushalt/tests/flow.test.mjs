@@ -1169,10 +1169,14 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			}
 			for (const child of fixtureChildren) {
 				const exact = formatEuroExact(child.figures[colIdx].expenses, locale);
+				const unassignedSub =
+					child.kind === "unassigned" ? fixtureTask2026.nodes.filter((n) => n.parent === child.id) : [];
 				const label =
-					child.kind === "unassigned"
-						? `Allgemeine Finanzwirtschaft (${locale === "en" ? en.lensView.unassignedSingleNote : de.lensView.unassignedSingleNote})`
-						: child.label;
+					child.kind === "unassigned" && unassignedSub.length === 1
+						? `${unassignedSub[0].label} (${locale === "en" ? en.lensView.unassignedSingleNote : de.lensView.unassignedSingleNote})`
+						: child.kind === "unassigned" && locale === "en"
+							? en.nodeKinds.unassigned
+							: child.label;
 				assert.ok(deskSvg.includes(label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${label}`);
 
 				// Review 3 L3: each area's own income and general-funds share must stand in static SVG <title>.

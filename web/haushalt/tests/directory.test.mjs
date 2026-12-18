@@ -1406,15 +1406,26 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 			"absent year 2026 must not appear as a 0 € row in group-gone table",
 		);
 
-		// ---- C. Live headless Chromium CDP check ----
-		const chromeBin = findHeadlessChrome();
-		if (!chromeBin) {
-			t.diagnostic("No headless Chromium binary found; skipping live browser checks");
-		} else {
+		// ---- C. Live headless Chromium CDP check (fails in CI, explicitly skips locally if no Chrome) ----
+		await t.test("Chromium 1280 px and 375 px layout, 44 px touch targets, and theme swatch parity", async (st) => {
+			const chromeBin = findHeadlessChrome();
+			if (!chromeBin) {
+				if (process.env.CI) {
+					assert.fail("No headless Chromium binary found in CI for directory layout verification");
+				}
+				st.skip("No headless Chromium binary found; skipping live directory browser verification");
+				return;
+			}
 			const server = await startDistServer(distFixture);
 			const browser = await launchCdpBrowser(chromeBin);
 			try {
-				const routesToCheck = ["/2026/verzeichnis/", "/en/2026/index/", "/2026/aufgabe/unassigned/", "/404.html"];
+				const routesToCheck = [
+					"/2026/verzeichnis/",
+					"/en/2026/index/",
+					"/2026/aufgabe/unassigned/",
+					"/2026/einheit/produktbudget-90001/",
+					"/404.html",
+				];
 
 				for (const [width, height] of [
 					[1280, 800],
@@ -1429,6 +1440,13 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 							const swatchCount = document.querySelectorAll("[data-directory-row] .dir-swatch").length;
 							const dirLinkInNav = !!document.querySelector('nav.nav-links a[href*="/verzeichnis/"], nav.nav-links a[href*="/index/"]');
 							const dirLinkInPhone = !!document.querySelector('details.phone-menu a[href*="/verzeichnis/"], details.phone-menu a[href*="/index/"]');
+							const alphaLinks = [...document.querySelectorAll("a.alpha-link")];
+							const minAlphaW = alphaLinks.length > 0 ? Math.min(...alphaLinks.map((el) => Math.round(el.getBoundingClientRect().width))) : null;
+							const minAlphaH = alphaLinks.length > 0 ? Math.min(...alphaLinks.map((el) => Math.round(el.getBoundingClientRect().height))) : null;
+							const dirLinks = [...document.querySelectorAll("a.dir-link")];
+							const minDirRowH = dirLinks.length > 0 ? Math.min(...dirLinks.map((el) => Math.round(el.getBoundingClientRect().height))) : null;
+							const promptLink = document.querySelector("a.directory-link");
+							const promptLinkH = promptLink ? Math.round(promptLink.getBoundingClientRect().height) : null;
 							return {
 								sw: document.documentElement.scrollWidth,
 								vw: document.documentElement.clientWidth,
@@ -1436,10 +1454,14 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 								swatchCount,
 								dirLinkInNav,
 								dirLinkInPhone,
+								minAlphaW,
+								minAlphaH,
+								minDirRowH,
+								promptLinkH,
 							};
 						})()`);
-						t.diagnostic(
-							`${width}px ${route}: sw=${m.sw}/${m.vw} swatches=${m.swatchCount} letterScrollMargin=${m.letterScrollMargin ?? "-"}px`,
+						st.diagnostic(
+							`${width}px ${route}: sw=${m.sw}/${m.vw} swatches=${m.swatchCount} letterScrollMargin=${m.letterScrollMargin ?? "-"}px alpha=${m.minAlphaW ?? "-"}x${m.minAlphaH ?? "-"}px dirLinkH=${m.minDirRowH ?? "-"}px promptH=${m.promptLinkH ?? "-"}px`,
 						);
 						assert.ok(m.sw <= m.vw, `${width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
 						assert.equal(m.dirLinkInNav, false, `${width}px ${route}: directory link must not stand in desktop nav`);
@@ -1449,6 +1471,20 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 							assert.ok(
 								m.letterScrollMargin !== null && m.letterScrollMargin >= 48,
 								`${width}px ${route}: letter heading scroll-margin-top (${m.letterScrollMargin}px) must clear sticky bar`,
+							);
+							assert.ok(
+								m.minAlphaW !== null && m.minAlphaW >= 44 && m.minAlphaH !== null && m.minAlphaH >= 44,
+								`${width}px ${route}: .alpha-link touch target (${m.minAlphaW}x${m.minAlphaH}px) must be >= 44x44px`,
+							);
+							assert.ok(
+								m.minDirRowH !== null && m.minDirRowH >= 44,
+								`${width}px ${route}: .dir-link touch target height (${m.minDirRowH}px) must be >= 44px`,
+							);
+						}
+						if (m.promptLinkH !== null) {
+							assert.ok(
+								m.promptLinkH >= 44,
+								`${width}px ${route}: .directory-link touch target height (${m.promptLinkH}px) must be >= 44px`,
 							);
 						}
 					}
@@ -1477,7 +1513,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 						}
 						return out;
 					})()`);
-					t.diagnostic(
+					st.diagnostic(
 						`swatch colours (${theme}): root=${JSON.stringify(rootColours)} dir=${JSON.stringify(dirColours)}`,
 					);
 					for (const slot of ["1", "2", "other"]) {
@@ -1493,21 +1529,18 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 				await browser.close();
 				await server.close();
 			}
-		}
+		});
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
 
 // ---------------------------------------------------------------------------
-// 6. Concept doc invariant
+// 6. Concept doc route table invariant (machine-decidable addresses only; L2)
 // ---------------------------------------------------------------------------
 
-test("Concept doc docs/ideas/haushalt-portal.md documents directory, unassigned defusal, assigned code, and trend 0 €/absent rules", async () => {
+test("Concept doc docs/ideas/haushalt-portal.md views table lists the DE and EN directory routes", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-	assert.match(doc, /\/\{year\}\/verzeichnis\//, "concept doc must name /{year}/verzeichnis/");
-	assert.match(doc, /\/en\/\{year\}\/index\//, "concept doc must name /en/{year}/index/");
-	assert.match(doc, /im Plan ohne Zuordnung/i, "concept doc must document single-child unassigned defusal");
-	assert.match(doc, /assigned/i, "concept doc must document assigned-code quiet notice");
-	assert.match(doc, /0\s*€/, "concept doc must document trend 0 €/absent rule");
+	assert.match(doc, /`\/\{year\}\/verzeichnis\/`/, "concept doc views table must name /{year}/verzeichnis/");
+	assert.match(doc, /`\/en\/\{year\}\/index\/`/, "concept doc views table must name /en/{year}/index/");
 });

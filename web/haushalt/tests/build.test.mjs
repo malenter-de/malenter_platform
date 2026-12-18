@@ -330,6 +330,13 @@ test("build from fixture renders all four pages in both languages with full shel
 		}
 	}
 
+	// Derive single-child unassigned display name from the fixture's task lens (never hard-coded).
+	const task2026 = JSON.parse(
+		await readFile(path.join(fixtureRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const unassignedChildren = task2026.nodes.filter((n) => n.parent === "unassigned");
+	const soleUnassignedChildLabel = unassignedChildren.length === 1 ? unassignedChildren[0].label : null;
+
 	// Start page content checks (German).
 	const deIndex = await readFile(routeToDistFile("/"), "utf8");
 	assert.match(deIndex, /<h1\b[^>]*>[^<]*Musterstadt[^<]*\?\s*<\/h1>/);
@@ -337,15 +344,18 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.ok(deIndex.includes(`20,5${NBSP}Mio.${NBSP}€`), "German start page must show planned income");
 	assert.ok(deIndex.includes(`+500${NBSP}Tsd.${NBSP}€`), "German start page must show planned result");
 	assert.equal([...deIndex.matchAll(/data-bar-row\b/g)].length, 3, "German start page must render 3 bar rows");
+	const thirdRowLabelDe = soleUnassignedChildLabel ?? "Ohne Zuordnung";
 	assert.ok(
 		deIndex.indexOf("Schule und Kultur") < deIndex.indexOf("Innere Verwaltung") &&
-			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf("Allgemeine Finanzwirtschaft"),
-		"German start page bar rows must be ranked descending (single-child unassigned shows its child name)",
+			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf(thirdRowLabelDe),
+		"German start page bar rows must be ranked descending",
 	);
-	assert.ok(
-		deIndex.includes(de.lensView.unassignedSingleNote),
-		"German start page must show single-child unassigned note",
-	);
+	if (soleUnassignedChildLabel) {
+		assert.ok(
+			deIndex.includes(de.lensView.unassignedSingleNote),
+			"German start page must show single-child unassigned note",
+		);
+	}
 
 	// Start page content checks (English).
 	const enIndex = await readFile(routeToDistFile("/en/"), "utf8");
@@ -354,17 +364,30 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.ok(enIndex.includes(`€20.5${NBSP}million`), "English start page must show planned income in en-GB");
 	assert.ok(enIndex.includes(`+€500${NBSP}thousand`), "English start page must show planned result in en-GB");
 	assert.equal([...enIndex.matchAll(/data-bar-row\b/g)].length, 3, "English start page must render 3 bar rows");
-	for (const label of ["Schule und Kultur", "Innere Verwaltung", "Allgemeine Finanzwirtschaft"]) {
+	const germanPrintedLabels = [
+		"Schule und Kultur",
+		"Innere Verwaltung",
+		...(soleUnassignedChildLabel ? [soleUnassignedChildLabel] : []),
+	];
+	for (const label of germanPrintedLabels) {
 		assert.match(
 			enIndex,
 			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${label}<\\/a>`),
 			`English start page must mark "${label}" with lang="de"`,
 		);
 	}
-	assert.ok(
-		enIndex.includes(en.lensView.unassignedSingleNote),
-		'English start page must note single-child unassigned as "(unassigned in plan)"',
-	);
+	if (soleUnassignedChildLabel) {
+		assert.ok(
+			enIndex.includes(en.lensView.unassignedSingleNote),
+			'English start page must note single-child unassigned as "(unassigned in plan)"',
+		);
+	} else {
+		assert.match(
+			enIndex,
+			/<a\b[^>]*class="bar-link[^"]*"[^>]*>Not assigned<\/a>/,
+			'English start page must translate unassigned node to "Not assigned" without lang="de"',
+		);
+	}
 	assert.equal(enIndex.includes("Ohne Zuordnung"), false, 'English start page must not leak "Ohne Zuordnung"');
 	assert.match(
 		enIndex,
