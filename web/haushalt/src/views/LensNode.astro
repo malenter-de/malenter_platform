@@ -56,6 +56,7 @@ import {
 import {
 	buildAncestorSummaryLinks,
 	collectCorrectionGlossaryIds,
+	correctionTouchesColumn,
 	descendantCorrectedUnits,
 	formatCorrectionLine,
 	formatMovedRefileLine,
@@ -301,10 +302,17 @@ const internalCharges = !useAccountsAtHero && nodeExpenses !== null ? rawInterna
 const partsInternalCharges =
 	getColumnFigure(currentNode.figures, ctx.column)?.expenses !== null ? rawInternalCharges : null;
 const nodeHeldBackCount = useAccountsAtHero ? 0 : nodeResultHeldBackCount(plan.document, index, currentNode.id);
-// Full notice for a unit's own lens node; quiet one-line summary for nodes above corrected units (Req 2).
+// Full notice for a unit's own lens node (or whole-budget accounts corrections with no unit node);
+// quiet one-line summary for nodes above corrected units, including accounts root (Req 2 / L3).
+const accountsHeroCol = { fiscalYear, role: "actual" as const };
 const directRawHeroCorrections =
 	useAccountsAtHero && accounts
-		? getDocumentCorrections(accounts.document).filter((entry) => entry.statement === "result")
+		? getDocumentCorrections(accounts.document).filter(
+				(entry) =>
+					entry.statement === "result" &&
+					correctionTouchesColumn(entry, accountsHeroCol) &&
+					!index.unitNodeBySlug.has(entry.unit.slug),
+			)
 		: currentNode.kind === "unit" && currentNode.unit
 			? unitResultCorrectionsForColumn(plan.document, currentNode.unit.slug, ctx.column)
 			: [];
@@ -320,7 +328,19 @@ const movedRefilesHero =
 		: [];
 const planDescendantUnits = descendantCorrectedUnits(plan.document, index, currentNode.id, ctx.column);
 const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view);
-const heroAncestorSummaryLinks = useAccountsAtHero ? [] : ancestorSummaryLinks;
+const accountsDescendantUnits =
+	useAccountsAtHero && accounts
+		? descendantCorrectedUnits(accounts.document, index, currentNode.id, accountsHeroCol)
+		: [];
+const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
+	accountsDescendantUnits,
+	index,
+	locale,
+	fiscalYear,
+	lens,
+	ctx.view,
+);
+const heroAncestorSummaryLinks = useAccountsAtHero ? accountsAncestorSummaryLinks : ancestorSummaryLinks;
 const breakdownAncestorSummaryLinks = useAccountsAtHero ? ancestorSummaryLinks : [];
 const accountsPlanDiffNote =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
