@@ -4156,8 +4156,7 @@ def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3p
     """A 3-part [[assign]] cannot overwrite a printed group label; 4-part codes keep the group name."""
     from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
     from haushalt.instance import Assign, CorrectionsError, load_instance
-    from haushalt.release import _evaluate_plans, _LoadedPlan
-    from haushalt.structure import derive_framework_code
+    from haushalt.release import _evaluate_plans, _LoadedPlan, resolve_unit_code
     from malenter.freeze import ReleaseRow
 
     instance = load_instance(musterstadt_dir)
@@ -4301,16 +4300,7 @@ def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3p
         for u in ev.tree.units.values():
             if u.slug not in ev.published_unit_slugs:
                 continue
-            code = (
-                ev.assigned_codes_by_slug[u.slug]
-                if u.slug in ev.assigned_codes_by_slug
-                else derive_framework_code(
-                    level=u.level,
-                    key=u.key,
-                    printed_code=u.code,
-                    key_levels=instance.framework.key_levels,
-                )
-            )
+            code = resolve_unit_code(u, instance, ev.assigned_codes_by_slug)
             units.append(
                 UnitRow(
                     plan_year=ev.loaded.plan_year,

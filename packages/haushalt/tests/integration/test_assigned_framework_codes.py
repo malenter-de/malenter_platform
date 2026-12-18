@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -41,27 +42,19 @@ from haushalt.instance import (
     load_corrections,
     load_instance,
 )
-from haushalt.load import MappedReading, MappedTable, MappedUnit, map_reading, read_pdf
-from haushalt.release import _evaluate_plans, _LoadedPlan, write_release_files
-from haushalt.structure import derive_framework_code
+from haushalt.load import MappedReading, map_reading, read_pdf
+from haushalt.release import (
+    _evaluate_plans,
+    _LoadedPlan,
+    resolve_unit_code,
+    write_release_files,
+)
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 _BUDGET_PLAN_PDF_PATTERN = re.compile(r"^haushaltsplan_(\d{4})\.pdf$", re.IGNORECASE)
-
-
-def _find_instance_with_corrections() -> Path:
-    """Return the single instance directory under ``instances/`` carrying ``corrections.toml``."""
-    instances_root = REPO_ROOT / "instances"
-    matches = [
-        inst_dir
-        for inst_dir in sorted(instances_root.iterdir())
-        if (inst_dir / "instance.toml").is_file() and (inst_dir / "corrections.toml").is_file()
-    ]
-    assert len(matches) == 1, f"Expected 1 instance with corrections.toml, got {matches}"
-    return matches[0]
 
 
 def _discover_archived_plan_pdfs(archive: Path) -> dict[int, Path]:
@@ -80,155 +73,16 @@ def _discover_archived_plan_pdfs(archive: Path) -> dict[int, Path]:
     return found
 
 
-class _MappedLoadCursor:
-    """In-memory cursor serving ``_evaluate_plans`` directly from mapped PDF readings."""
-
-    def __init__(self, loads: dict[int, MappedReading]) -> None:
-        self._units_rows: dict[int, list[tuple[Any, ...]]] = {}
-        self._table_rows: dict[int, list[tuple[Any, ...]]] = {}
-        self._has_cents: set[int] = set()
-        self._figure_rows: dict[int, list[tuple[Any, ...]]] = {}
-        self._table_line_join_rows: dict[int, list[tuple[Any, ...]]] = {}
-        self.mapped_table_by_id: dict[int, tuple[MappedTable, MappedUnit]] = {}
-        self._rows: list[tuple[Any, ...]] = []
-
-        next_unit_id = 1
-        next_table_id = 1
-        next_line_id = 1
-        for load_id, mapped in loads.items():
-            unit_ids_by_index: dict[int, int] = {}
-            unit_rows: list[tuple[Any, ...]] = []
-            for idx, unit in enumerate(mapped.units):
-                uid = next_unit_id
-                next_unit_id += 1
-                unit_ids_by_index[idx] = uid
-                parent_id = (
-                    None if unit.parent_index is None else unit_ids_by_index[unit.parent_index]
-                )
-                unit_rows.append(
-                    (uid, unit.slug, unit.level, unit.key, unit.code, unit.name, parent_id)
-                )
-            self._units_rows[load_id] = unit_rows
-
-            table_rows: list[tuple[Any, ...]] = []
-            for table in mapped.tables:
-                tid = next_table_id
-                next_table_id += 1
-                uid = unit_ids_by_index[table.unit_index]
-                self.mapped_table_by_id[tid] = (table, mapped.units[table.unit_index])
-                table_rows.append(
-                    (
-                        tid,
-                        uid,
-                        table.statement,
-                        table.part,
-                        table.check_status,
-                        table.check_notes,
-                        list(table.pages),
-                    )
-                )
-                figs: list[tuple[Any, ...]] = []
-                join_rows: list[tuple[Any, ...]] = []
-                for line in table.lines:
-                    lid = next_line_id
-                    next_line_id += 1
-                    if not line.amounts:
-                        join_rows.append(
-                            (
-                                tid,
-                                lid,
-                                line.position,
-                                line.row_no,
-                                line.item_no,
-                                line.breakdown,
-                                line.is_total,
-                                list(line.account_groups),
-                                line.label,
-                                line.page,
-                                None,
-                                None,
-                                None,
-                                None,
-                            )
-                        )
-                    for amount in line.amounts:
-                        if amount.amount_cents is not None:
-                            self._has_cents.add(tid)
-                        join_rows.append(
-                            (
-                                tid,
-                                lid,
-                                line.position,
-                                line.row_no,
-                                line.item_no,
-                                line.breakdown,
-                                line.is_total,
-                                list(line.account_groups),
-                                line.label,
-                                line.page,
-                                amount.column_no,
-                                amount.kind,
-                                amount.fiscal_year,
-                                amount.amount_eur,
-                            )
-                        )
-                        if line.item_no is None and line.row_no in (10, 17, 18, 22, 26):
-                            figs.append(
-                                (
-                                    tid,
-                                    line.row_no,
-                                    amount.kind,
-                                    amount.fiscal_year,
-                                    amount.amount_eur,
-                                )
-                            )
-                self._figure_rows[tid] = figs
-                self._table_line_join_rows[tid] = join_rows
-            table_rows.sort(key=lambda row: (row[1], row[2], row[3], row[0]))
-            self._table_rows[load_id] = table_rows
-
-    def execute(self, query: str, params: tuple[Any, ...] = ()) -> _MappedLoadCursor:
-        sql = " ".join(query.split())
-        if "FROM haushalt.unit" in sql:
-            self._rows = list(self._units_rows[int(params[0])])
-        elif "FROM haushalt.plan_table" in sql:
-            self._rows = list(self._table_rows[int(params[0])])
-        elif "a.amount_cents IS NOT NULL" in sql:
-            tid = int(params[0])
-            self._rows = [(1,)] if tid in self._has_cents else []
-        elif "LEFT JOIN haushalt.amount" in sql:
-            tids = [int(tid) for tid in params[0]]
-            out: list[tuple[Any, ...]] = []
-            for tid in tids:
-                out.extend(self._table_line_join_rows.get(tid, ()))
-            self._rows = out
-        elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
-            tids = [int(tid) for tid in params[0]]
-            out = []
-            for tid in tids:
-                out.extend(self._figure_rows.get(tid, ()))
-            self._rows = out
-        else:
-            msg = f"Unexpected query in _MappedLoadCursor: {sql}"
-            raise AssertionError(msg)
-        return self
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        return list(self._rows)
-
-    def fetchone(self) -> tuple[Any, ...] | None:
-        return self._rows[0] if self._rows else None
-
-
 @pytest.mark.timeout(480)
 def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     archive: Path,
     tmp_path: Path,
+    instance_with_corrections: Path,
+    mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
 ) -> None:
     """Every released plan 2020-2026 has no unassigned leaves and a complete 1.2.6 series 2019-2026."""
-    instance_dir = _find_instance_with_corrections()
-    instance = load_instance(instance_dir)
-    corrections = load_corrections(instance_dir)
+    instance = load_instance(instance_with_corrections)
+    corrections = load_corrections(instance_with_corrections)
 
     pdfs_by_year = _discover_archived_plan_pdfs(archive)
     expected_plan_years = list(range(2020, 2027))
@@ -262,7 +116,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
             )
         )
 
-    cursor = _MappedLoadCursor(loads)
+    cursor = mapped_load_cursor(loads)
     evaluated = _evaluate_plans(
         cursor,  # type: ignore[arg-type]
         plans,
@@ -277,7 +131,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     applied_assigns = [asgn for ev in evaluated for asgn in ev.summary.assigned_codes]
     assert len(applied_assigns) == len(assigns)
 
-    # Build PublishedRelease using the exact same code-resolution logic as _insert_published_plan.
+    # Build PublishedRelease using release.resolve_unit_code (same helper as _insert_published_plan).
     docs: list[DocumentRow] = []
     units: list[UnitRow] = []
     amounts: list[AmountRow] = []
@@ -315,16 +169,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         for u in ev.tree.units.values():
             if u.slug not in ev.published_unit_slugs:
                 continue
-            code = (
-                ev.assigned_codes_by_slug[u.slug]
-                if u.slug in ev.assigned_codes_by_slug
-                else derive_framework_code(
-                    level=u.level,
-                    key=u.key,
-                    printed_code=u.code,
-                    key_levels=instance.framework.key_levels,
-                )
-            )
+            code = resolve_unit_code(u, instance, ev.assigned_codes_by_slug)
             parent_slug = ev.tree.parent[u.slug]
             units.append(
                 UnitRow(
@@ -340,7 +185,8 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
             unit_export_rows.append((y, u.slug, u.level, u.key, code, u.name, parent_slug))
 
         for tid in ev.candidate_table_ids:
-            orig_table, orig_unit = cursor.mapped_table_by_id[tid]
+            orig_table = cursor.mapped_table_by_id[tid]
+            orig_unit = cursor.mapped_unit_by_table_id[tid]
             ov = ev.table_overrides.get(tid)
             u_slug = ov.unit_slug if ov is not None else orig_unit.slug
             part = ov.part if ov is not None else orig_table.part
@@ -488,3 +334,44 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         assert matched_fig["expenses"] is not None and matched_fig["expenses"] > 0, (
             f"group-1-2-6 has non-positive expenses for fy {fy}: {matched_fig}"
         )
+
+    # 6. Cross-plan equality on assigned years: plan N's own-year plan column for group-1-2-6
+    # equals plan N+1's previous_plan column to the euro (catches double counting).
+    assigned_years = sorted({asgn.plan_year for asgn in assigns})
+    checked_pairs = 0
+    for year in assigned_years:
+        next_year = year + 1
+        if next_year not in task_nodes_by_plan:
+            continue
+        plan_fig = next(
+            (
+                fig
+                for fig in task_nodes_by_plan[year]["group-1-2-6"]["figures"]
+                if fig["fiscal_year"] == year and fig["role"] == "plan"
+            ),
+            None,
+        )
+        prev_plan_fig = next(
+            (
+                fig
+                for fig in task_nodes_by_plan[next_year]["group-1-2-6"]["figures"]
+                if fig["fiscal_year"] == year and fig["role"] == "previous_plan"
+            ),
+            None,
+        )
+        assert plan_fig is not None, f"Plan {year} group-1-2-6 missing plan column"
+        assert prev_plan_fig is not None, (
+            f"Plan {next_year} group-1-2-6 missing previous_plan column for {year}"
+        )
+        assert (plan_fig["income"], plan_fig["expenses"], plan_fig["result"]) == (
+            prev_plan_fig["income"],
+            prev_plan_fig["expenses"],
+            prev_plan_fig["result"],
+        ), (
+            f"group-1-2-6 mismatch between plan {year} ({plan_fig}) and "
+            f"plan {next_year} previous_plan ({prev_plan_fig})"
+        )
+        checked_pairs += 1
+    assert checked_pairs >= 2, (
+        f"Expected at least 2 consecutive assigned plan pairs, checked {checked_pairs}"
+    )

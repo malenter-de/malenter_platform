@@ -1696,6 +1696,28 @@ def _evaluate_plans(
     return evaluated
 
 
+def resolve_unit_code(
+    unit: PlanUnit,
+    instance: InstanceConfig,
+    assigned_codes_by_slug: Mapping[str, str],
+) -> str | None:
+    """Return the published framework code for ``unit``.
+
+    Uses a reviewed ``[[assign]]`` entry when present for ``unit.slug``,
+    falling back to :func:`derive_framework_code` for printed or key-derived
+    codes.
+    """
+    assigned = assigned_codes_by_slug.get(unit.slug)
+    if assigned is not None:
+        return assigned
+    return derive_framework_code(
+        level=unit.level,
+        key=unit.key,
+        printed_code=unit.code,
+        key_levels=instance.framework.key_levels,
+    )
+
+
 def _insert_published_plan(
     cur: psycopg.Cursor[Any],
     *,
@@ -1867,14 +1889,7 @@ def _insert_published_plan(
             unit.slug,
             unit.level,
             unit.key,
-            evaluated.assigned_codes_by_slug[unit.slug]
-            if unit.slug in evaluated.assigned_codes_by_slug
-            else derive_framework_code(
-                level=unit.level,
-                key=unit.key,
-                printed_code=unit.code,
-                key_levels=instance.framework.key_levels,
-            ),
+            resolve_unit_code(unit, instance, evaluated.assigned_codes_by_slug),
             unit.name,
             evaluated.tree.parent[unit.slug],
         )
