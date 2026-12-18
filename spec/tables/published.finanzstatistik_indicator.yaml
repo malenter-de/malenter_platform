@@ -1,0 +1,48 @@
+table: published.finanzstatistik_indicator
+description: >-
+  The released figures of the official finance statistics: the rows of
+  `finanzstatistik.indicator` of one release of the dataset
+  `finanzstatistik`, with what a reader needs to cite them. Joined with
+  the budget and the population by the regional key and the year.
+primary_key: [release_id, ars, fiscal_year, indicator, source_key]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The regional key of the area.
+  - name: area_name
+    type: text
+    description: "That area's official name."
+  - name: fiscal_year
+    type: integer
+    description: The year the figure is about.
+  - name: indicator
+    type: text
+    description: The indicator's code.
+  - name: value
+    type: numeric(18,2)
+    description: The figure, in `unit`.
+  - name: unit
+    type: text
+    description: "`EUR`, `EUR_per_resident` or `percent`."
+  - name: source_key
+    type: text
+    description: "The source's id as the instance declares it, `sh_core_budget_debt`."
+  - name: source_title
+    type: text
+    description: The publication's title, for citing.
+  - name: publisher
+    type: text
+    description: Who publishes it.
+  - name: licence
+    type: text
+    description: Its licence, as an SPDX id.
+  - name: official_url
+    type: text
+    description: "The publisher's own address of the file the figure was read from."
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of that file.
