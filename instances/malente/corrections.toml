@@ -1,9 +1,16 @@
-# What the documents themselves get wrong, applied visibly: a table named
-# under [[hold_back]] is held back from a release, and a table named under
-# [[refile]] is filed under another unit before the structure check; the
-# release manifest records every applied entry with its reason. An entry is to
-# be reviewed by a person. The 2025 entries below were found and entered by an
-# agent session on 2026-12-17 and are waiting for Kyell's review.
+# What the documents themselves get wrong, applied visibly:
+# - [[hold_back]] omits a table whose printed figures are wrong and cannot be
+#   proven from the document or another published document;
+# - [[refile]] files a table whose printed unit heading is wrong under the unit
+#   its figures belong to, before the structure check;
+# - [[amend]] replaces one proven misprinted amount (or supplies one omitted
+#   cell) before the table's own totals and the structure check are evaluated.
+#
+# The release manifest and published.haushalt_correction record every applied
+# entry. Every entry is to be reviewed by a person.
+# The `note` field on [[refile]] and [[amend]] is German because the portal
+# shows it directly to readers. The 2025 entries below were found and entered
+# by an agent session on 2026-12-17 and are waiting for Kyell's review.
 
 # The plan 2025 prints, under the two budget groups for fire protection and
 # disaster control, tables that hold the totals of the whole budget (income
@@ -46,6 +53,7 @@ level = "Produktgruppe"
 key = "122"
 slug = "1-12-produktgruppe-122"
 reason = "PDF page 105 repeats the heading of 1.1.1 Verwaltungssteuerung und -service; its figures belong to 1.2.2 Ordnungsangelegenheiten (financial plan pp. 106-107)"
+note = "Auf Seite 105 wiederholt der Plan versehentlich die Überschrift 1.1.1 Verwaltungssteuerung und -service; die Zahlen gehören zur Produktgruppe 1.2.2 Ordnungsangelegenheiten (Finanzplan S. 106–107 und Vorbericht S. 80)."
 
 # The plan 2022 prints the heading of Sachbereich 3 / 5.3 / 5.3.7
 # Abfallwirtschaft (already printed on PDF page 227) on the result plan of PDF
@@ -65,6 +73,7 @@ statement = "result"
 level = "Produktgruppe"
 key = "546"
 reason = "PDF page 230 repeats the heading of 5.3.7 Abfallwirtschaft; its figures belong to 5.4.6 Parkeinrichtungen (financial plan pp. 231-232)"
+note = "Auf Seite 230 wiederholt der Plan versehentlich die Überschrift 5.3.7 Abfallwirtschaft; die Zahlen gehören zur Produktgruppe 5.4.6 Parkeinrichtungen (Finanzplan S. 231–232 und Vorbericht S. 82)."
 
 # The plan 2022 repeats the heading of Sachbereich 3 / 5.3 / 5.3.7
 # Abfallwirtschaft a second time on the result plan of PDF page 236 (2022
@@ -86,51 +95,448 @@ level = "Produktgruppe"
 key = "573"
 slug = "3-57-produktgruppe-573"
 reason = "PDF page 236 repeats the heading of 5.3.7 Abfallwirtschaft; its figures belong to 5.7.3 Allgemeine Einrichtungen und Unternehmen under Sachbereich 3 (financial plan pp. 237-238)"
+note = "Auf Seite 236 wiederholt der Plan ein zweites Mal versehentlich die Überschrift 5.3.7 Abfallwirtschaft; die Zahlen gehören zur Produktgruppe 5.7.3 Allgemeine Einrichtungen und Unternehmen im Sachbereich 3 (Finanzplan S. 237–238 und Vorbericht S. 82)."
 
 # The plan 2022 prints row 25 (internal service expenses) of Sachbereich 3
 # Buergerservice (PDF page 155, result plan) 4,000 EUR too low in every plan
-# column from 2021 to 2025: for 2022 it prints 215,700 EUR and result
-# -6,997,200 EUR, whereas its 27 leaf result plans (with pages 230 and 236
-# refiled) match income (4,120,600 EUR) and expenses (10,902,100 EUR) to the
-# euro and sum to 219,700 EUR in row 25 and -7,001,200 EUR in row 26. All 56
-# leaves of the municipality balance internal allocations to 0 EUR (row 24
-# 1,440,700 EUR = row 25 1,440,700 EUR) and match the overall result plan on
-# PDF page 91 (22,001,300 / 25,426,700 / -3,637,700 EUR) to the euro, proving
-# that the 27 leaves are right and page 155 omits 4,000 EUR of internal
-# allocations. Only the department summary result table is held back; all 27
-# leaves and the department financial plan stay in the release. Verified
-# against the rendered pages on 2026-12-18; waiting for Kyell's review.
-[[hold_back]]
+# column from 2021 to 2025 (columns 5 to 9): it prints 215,700 EUR in row 25
+# and -6,663,950 / -6,997,200 / -6,715,400 / -6,727,300 / -6,340,700 EUR in
+# row 26, whereas its 27 leaf result plans (with pages 230 and 236 refiled)
+# match income (row 10), expenses (row 18) and pre-internal result (row 23) to
+# the euro in every column 5 to 9 and sum to 219,700 EUR in row 25 and
+# -6,667,950 / -7,001,200 / -6,719,400 / -6,731,300 / -6,344,700 EUR in row 26.
+# Across all 56 leaves of the municipality, internal allocations balance to
+# 0 EUR in every plan column 5 to 9 (row 24 = row 25: 1,490,700 EUR in 2021,
+# 1,440,700 EUR in 2022-2025) and match the overall result plan on PDF page 91
+# to the euro. Column 4 (vorl. Ergebnis 2020) prints 0 in row 25 and agrees
+# with the leaves, so only columns 5 to 9 are amended. Verified against the
+# rendered page 155 and leaf sums on 2026-12-18; waiting for Kyell's review.
+[[amend]]
 plan_year = 2022
+statement = "result"
 level = "Sachbereich"
 key = "3"
-statement = "result"
-reason = "PDF page 155 omits 4,000 EUR in row 25 across 2021-2025 (-6,997,200 vs leaves -7,001,200 EUR, while all 56 leaves match overall page 91 and balance internal allocations to 0 EUR)"
+page = 155
+row = 25
+column = 5
+printed = 215700
+corrected = 219700
+note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2021 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
 
-# Plan 2020 (haushaltsplan_2020.pdf) has no correction entries and stays
-# intentionally blocked in the release structure check on gesamthaushalt and
-# sachbereich-3. All five non-passing tables were verified against the rendered
-# PDF pages on 2026-12-18 as genuine document defects rather than reader faults:
-# - pp. 93-95 Gesamthaushalt financial (incomplete): p. 95 leaves row 45 col 6
-#   blank and p. 94 col 7 (VE) prints outflows and balance row 35 both positive.
-# - p. 235 Produktgruppe 546 Parkeinrichtungen result (failed): col 6 prints
-#   row 23 = 14,600.00, row 24 = -300.00 and row 25 = -300.00 with row 26 =
-#   14,300.00 instead of 14,000.00 (2020 printed: 36,000 / 21,400 / +14,300).
-# - pp. 296-297 Produktgruppe 611 result (failed): p. 297 prints row 21 = 0.00
-#   while item 5592000 and row 22 print -5,000.00 (2020: 14,064,100 / 4,243,800
-#   / +9,815,300).
-# - p. 300 Produktgruppe 612 result (failed): row 7 prints 0.00 while item
-#   4562000 prints 2,500 / 1,000 / 2,500 / 2,500 / 2,500 (2020: 1,000 / 0 /
-#   -249,000).
-# - pp. 301-303 Produktgruppe 612 financial (failed): p. 303 prints row 44
-#   col 7 (VE) = 19,785,000.00 (municipality total) while row 36 is blank and
-#   row 43 is 0.00.
-# Because the three failed leaf result tables (546, 611, 612) carry 14,101,100
-# EUR of 18,160,540 EUR total income (77.6%), holding back gesamthaushalt or
-# sachbereich-3 would hide most of the budget:
-# - gesamthaushalt (2020): printed 18,160,540 / 20,751,880 / -2,795,540 vs 52
-#   passing leaves 4,059,440 / 16,486,680 / -12,376,140 (exact gap = 546+611+612).
-# - sachbereich-3 (2020): printed 2,190,250 / 7,676,500 / -5,513,550 vs 26
-#   passing leaves 2,154,250 / 7,655,100 / -5,527,850 (exact gap = 546).
-# Awaiting Kyell's decision on whether 2020 stays unreleased or gets a future
-# correction mechanism for verified printed arithmetic defects.
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 26
+column = 5
+printed = -6663950
+corrected = -6667950
+note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2021 beträgt -6.667.950 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 25
+column = 6
+printed = 215700
+corrected = 219700
+note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2022 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 26
+column = 6
+printed = -6997200
+corrected = -7001200
+note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2022 beträgt -7.001.200 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 25
+column = 7
+printed = 215700
+corrected = 219700
+note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2023 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 26
+column = 7
+printed = -6715400
+corrected = -6719400
+note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2023 beträgt -6.719.400 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 25
+column = 8
+printed = 215700
+corrected = 219700
+note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2024 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 26
+column = 8
+printed = -6727300
+corrected = -6731300
+note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2024 beträgt -6.731.300 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 25
+column = 9
+printed = 215700
+corrected = 219700
+note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2025 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
+
+[[amend]]
+plan_year = 2022
+statement = "result"
+level = "Sachbereich"
+key = "3"
+page = 155
+row = 26
+column = 9
+printed = -6340700
+corrected = -6344700
+note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2025 beträgt -6.344.700 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
+
+# Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 546 Parkeinrichtungen,
+# result plan (PDF page 235, footer 140 / 208). Column 6 (Ansatz 2020) prints
+# row 23 = 14,600.00 EUR, row 24 (+ internal income) = -300.00 EUR, row 25
+# (- internal expenses) = -300.00 EUR (normalised to 300 EUR), and row 26 =
+# 14,300.00 EUR. Row 26 = row 23 + row 24 - row 25 = 14,300 EUR holds only
+# with row 24 = 0 EUR. Haushaltsplan 2021 (PDF page 162, footer 161 / 621,
+# column 5 = Ansatz 2020) confirms row 23 = 14,600, row 24 = 0, row 25 = 300,
+# row 26 = 14,300 EUR. Verified against both rendered pages on 2026-12-18;
+# waiting for Kyell's review.
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "546"
+page = 235
+row = 24
+column = 6
+printed = -300
+corrected = 0
+note = "In Zeile 24 (interne Erträge) stehen versehentlich -300 EUR wie in Zeile 25; das gedruckte Ergebnis von 14.300 EUR und der Vorjahresansatz im Haushaltsplan 2021 (S. 162) bestätigen 0 EUR."
+
+# Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 611 Steuern, allgemeine
+# Zuweisungen, allgemeine Umlagen, result plan (PDF pages 296-297, footer
+# 202 / 208). Page 297 prints row 21 (Zinsen und sonstige Finanzaufwendungen)
+# as 0.00 EUR in all five columns (columns 5-9: 2019-2023), while its sole
+# item 5592000 Verzinsung von Steuernachzahlungen prints -5,000.00 EUR
+# (normalised to 5,000 EUR) and row 22 (Finanzergebnis = row 20 - row 21)
+# prints -5,000.00 EUR in every column. Haushaltsplan 2021 (PDF page 298,
+# footer 297 / 621, column 5 = Ansatz 2020) confirms row 21 = 5,000 EUR and
+# row 22 = -5,000 EUR. Verified against both rendered pages on 2026-12-18;
+# waiting for Kyell's review.
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "611"
+page = 297
+row = 21
+column = 5
+printed = 0
+corrected = 5000
+note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "611"
+page = 297
+row = 21
+column = 6
+printed = 0
+corrected = 5000
+note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält, Zeile 22 -5.000 EUR ausweist und der Haushaltsplan 2021 (S. 298) 5.000 EUR für 2020 bestätigt."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "611"
+page = 297
+row = 21
+column = 7
+printed = 0
+corrected = 5000
+note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "611"
+page = 297
+row = 21
+column = 8
+printed = 0
+corrected = 5000
+note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "611"
+page = 297
+row = 21
+column = 9
+printed = 0
+corrected = 5000
+note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
+
+# Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 612 Sonstige allgemeine
+# Finanzwirtschaft, result plan (PDF page 300, footer 205 / 208). Columns 5-9
+# (2019-2023) print 2,500.00 / 1,000.00 / 2,500.00 / 2,500.00 / 2,500.00 EUR
+# in row 1 (Steuern und aehnliche Abgaben) and 0.00 EUR in row 7 (Sonstige
+# ordentliche Ertraege), while item 4562000 Mahngebuehren, Saeumniszuschlaege
+# stands below row 7 with exactly those amounts. The matching financial plan on
+# PDF page 301 (footer 206 / 208) prints 0.00 EUR in row 1 and the exact same
+# amounts in row 7 (item 6562000), and Haushaltsplan 2021 (PDF page 299, footer
+# 298 / 621, column 5 = Ansatz 2020) confirms row 1 = 0 EUR and row 7 = 1,000
+# EUR for 2020. Verified against all three rendered pages on 2026-12-18;
+# waiting for Kyell's review.
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 1
+column = 5
+printed = 2500
+corrected = 0
+note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 7
+column = 5
+printed = 0
+corrected = 2500
+note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 1
+column = 6
+printed = 1000
+corrected = 0
+note = "Die 1.000 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) und der Haushaltsplan 2021 (S. 299) bestätigen 0 EUR in Zeile 1."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 7
+column = 6
+printed = 0
+corrected = 1000
+note = "Zeile 7 druckt 0 EUR, obwohl Konto 4562000 (Mahngebühren) 1.000 EUR enthält; der Teilfinanzplan (S. 301) und der Haushaltsplan 2021 (S. 299) bestätigen 1.000 EUR in Zeile 7."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 1
+column = 7
+printed = 2500
+corrected = 0
+note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 7
+column = 7
+printed = 0
+corrected = 2500
+note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 1
+column = 8
+printed = 2500
+corrected = 0
+note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 7
+column = 8
+printed = 0
+corrected = 2500
+note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 1
+column = 9
+printed = 2500
+corrected = 0
+note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "612"
+page = 300
+row = 7
+column = 9
+printed = 0
+corrected = 2500
+note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
+
+# Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 612 Sonstige allgemeine
+# Finanzwirtschaft, financial plan (PDF pages 301-303, footer 208 / 208). Page
+# 303 prints 19,785,000.00 EUR in row 44, column 7 (Verpflichtungsermaechtigung),
+# which is the whole municipality's commitment total from the overall financial
+# plan (PDF page 94, row 34). In Produktgruppe 612, row 36 column 7 is blank
+# and row 43 column 7 prints 0.00 EUR, so row 44 (= row 36 + row 43) is 0 EUR.
+# Verified against rendered pages 94 and 303 on 2026-12-18; waiting for Kyell's
+# review.
+[[amend]]
+plan_year = 2020
+statement = "financial"
+level = "Produktgruppe"
+key = "612"
+page = 303
+row = 44
+column = 7
+printed = 19785000
+corrected = 0
+note = "In Zeile 44 (Verpflichtungsermächtigung) steht versehentlich die Gesamtsumme aller Verpflichtungsermächtigungen der Gemeinde (19.785.000 EUR, S. 94); in Produktgruppe 612 ergeben die Zeilen 36 und 43 zusammen 0 EUR."
+
+# Plan 2020 (haushaltsplan_2020.pdf): Gesamthaushalt financial plan (PDF pages
+# 93-95). Two verified printing defects:
+# 1. Page 95 leaves row 45 (Finanzmittelbestand am Anfang des Haushaltsjahres),
+#    column 6 (Ansatz 2020) blank. Row 48 column 5 (end of 2019) prints
+#    -1,759,217.86 EUR (-1,759,218 EUR rounded), and row 48 column 6 prints
+#    -4,788,997.86 EUR (-4,788,998 EUR), which equals row 44 (-3,029,780.00 EUR)
+#    plus row 45 (-1,759,217.86 EUR) to the exact cent (and whole euro).
+# 2. Pages 94-95 print column 7 (Verpflichtungsermaechtigung) as positive
+#    19,785,000.00 EUR in row 35 (Saldo aus Investitionstaetigkeit = row 26
+#    blank minus row 34 = 19,785,000.00 EUR), and carry that missing minus sign
+#    forward into rows 36, 44 and 48 (row 43 = 0.00 EUR). All four balances
+#    must be -19,785,000 EUR.
+# Verified against rendered pages 93-95 on 2026-12-18; waiting for Kyell's
+# review.
+[[amend]]
+plan_year = 2020
+statement = "financial"
+level = "Gesamthaushalt"
+page = 95
+row = 45
+column = 6
+corrected = -1759218
+note = "Der Finanzmittelbestand zu Jahresbeginn 2020 fehlt im Druck; er entspricht dem gedruckten Endbestand 2019 (-1.759.218 EUR, Zeile 48 Spalte 5) und ergibt mit dem Finanzmittelsaldo 2020 (-3.029.780 EUR) exakt den gedruckten Endbestand 2020 (-4.788.998 EUR)."
+
+[[amend]]
+plan_year = 2020
+statement = "financial"
+level = "Gesamthaushalt"
+page = 94
+row = 35
+column = 7
+printed = 19785000
+corrected = -19785000
+note = "In Spalte 7 (Verpflichtungsermächtigung) fehlt beim Investitionssaldo das Minuszeichen: 0 EUR Einzahlungen minus 19.785.000 EUR Auszahlungen (Zeile 34) ergeben -19.785.000 EUR."
+
+[[amend]]
+plan_year = 2020
+statement = "financial"
+level = "Gesamthaushalt"
+page = 95
+row = 36
+column = 7
+printed = 19785000
+corrected = -19785000
+note = "Folgekorrektur aus Zeile 35 (Spalte 7): Mit dem negativen Investitionssaldo beträgt der Finanzmittelfehlbetrag -19.785.000 EUR."
+
+[[amend]]
+plan_year = 2020
+statement = "financial"
+level = "Gesamthaushalt"
+page = 95
+row = 44
+column = 7
+printed = 19785000
+corrected = -19785000
+note = "Folgekorrektur aus Zeile 36 (Spalte 7, Zeile 43 ist 0 EUR): Der Finanzmittelsaldo beträgt -19.785.000 EUR."
+
+[[amend]]
+plan_year = 2020
+statement = "financial"
+level = "Gesamthaushalt"
+page = 95
+row = 48
+column = 7
+printed = 19785000
+corrected = -19785000
+note = "Folgekorrektur aus Zeile 44 (Spalte 7): Der ausgewiesene Endbestand in der Verpflichtungsermächtigungsspalte übernimmt den Saldo von -19.785.000 EUR."

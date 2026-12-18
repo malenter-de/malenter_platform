@@ -38,8 +38,16 @@ document requires:
 
 ### `corrections.toml` (optional)
 
-Lists reviewed `[[hold_back]]` entries for tables that the official PDF itself
-prints wrongly and that must stay out of a release:
+Lists reviewed corrections for defects printed in the official PDFs themselves.
+Three kinds exist; pick the narrowest one the evidence supports:
+
+| Kind | When to use | Effect |
+|---|---|---|
+| `[[hold_back]]` | A table is wrong and the right figures cannot be proven from the document or another published document. | Omits the table from the release and records it under `held_back` and `published.haushalt_held_back`. |
+| `[[refile]]` | Only the printed unit heading is wrong; the table's figures belong to another unit of the same budget plan. | Files the table under the target unit before arithmetic and structure checks, and records it under `refiled` and `published.haushalt_correction`. |
+| `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
+
+#### `[[hold_back]]`
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -53,9 +61,11 @@ prints wrongly and that must stay out of a release:
 Every `[[hold_back]]` entry must match at least one loaded table; an unmatched
 entry aborts the release so stale corrections are caught.
 
-`[[refile]]` entries move one table of a budget plan whose printed unit heading
-is wrong to the unit it belongs to. The release applies them before its checks
-and lists each in `manifest.json` under `refiled`:
+#### `[[refile]]`
+
+Moves one table of a budget plan whose printed unit heading is wrong to the
+unit it belongs to. The release applies them before its checks and lists each
+in `manifest.json` under `refiled` and in `published.haushalt_correction`:
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -65,9 +75,38 @@ and lists each in `manifest.json` under `refiled`:
 | `level`, `key` | yes | Level and key of the unit the table belongs to. |
 | `slug` | no | That unit's slug, when two units share level and key. |
 | `reason` | yes | The evidence, shown in the release summary and `manifest.json`. |
+| `note` | yes | Plain German sentence for the portal's readers naming the printed heading and where the figures belong. |
 
 An entry that matches no table of a budget plan, or whose unit is not in that
 plan's load, aborts the release. Annual accounts are never refiled.
+
+#### `[[amend]]`
+
+Corrects one proven misprinted amount (one entry per cell, no ranges or
+formulas) before re-checking the table with `budget_pdf.checks.check` and
+running the structure check. Every applied amend is recorded in `manifest.json`
+under `amended` and in `published.haushalt_correction`:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `plan_year` | yes | Budget year of the plan. |
+| `statement` | yes | `"result"` or `"financial"`. |
+| `level` | yes | Unit level word (e.g. `"Produktgruppe"`, `"Gesamthaushalt"`). |
+| `key` | no | Unit key; omit when the unit prints no key (e.g. `Gesamthaushalt`). |
+| `slug` | no | Unit slug to disambiguate when two units share `level` and `key`. |
+| `page` | yes | PDF page the amount is printed on. |
+| `row` | yes | Model form row number of the line. |
+| `item` | no | Printed item number (e.g. `"4562000"`) when amending an item below a row. |
+| `column` | yes | Printed column number. |
+| `printed` | unless cell is blank | Printed amount in whole euros as read by the reader; omit when the document prints nothing in that cell. Checked strictly so stale entries abort instead of silently overwriting re-read values. |
+| `corrected` | yes | Proven amount in whole euros shown in the release (must differ from `printed`). |
+| `note` | yes | One or two sentences in plain German for the portal's readers explaining why the corrected amount is right. |
+
+An amend whose table, line or column does not exist, whose `printed` value does
+not match the current load, that duplicates another entry for the same cell, or
+that leaves the table failing or incomplete under `budget_pdf.checks.check`
+aborts the release naming the offending entries. Annual accounts are never
+amended.
 
 ## Step by step
 
@@ -173,9 +212,11 @@ uv run --locked python -m haushalt.release \
     rights, personal data — [ARCHITECTURE.md](../../ARCHITECTURE.md),
     "Release") before putting your name in `--released-by`.
   - Review every held-back table and any blocking mismatch. If the official PDF
-    itself prints a wrong table, review the page, add a `[[hold_back]]` entry
-    with its reason to `corrections.toml` (or a `[[refile]]` entry when only
-    its unit heading is wrong), and re-run.
+    itself prints a wrong table, review the rendered page and add the narrowest
+    supported entry to `corrections.toml` (`[[refile]]` when only the heading
+    is wrong, `[[amend]]` when a specific printed amount is wrong and the right
+    figure can be proven, or `[[hold_back]]` when it cannot be proven), then
+    re-run.
   - Check other-year structure differences to distinguish expected departmental
     reorganisations from real reader problems.
 
