@@ -20,8 +20,11 @@ import {
 	getColumnFigure,
 	getNavigableYears,
 	hasBothYearViews,
+	hasDistinctPlanRoot,
+	hasDistinctPlanSubpages,
 	hasPlanView,
 	indexLensTree,
+	targetPageIsActualForHref,
 } from "../src/lib/budget.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -184,27 +187,34 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			await access(routeToDistFile(distDir, expectedPlanRoute));
 		}
 
-		// Enumerate every fiscal-year & view page and verify headline figure + wording + view switch + source.
+		// Enumerate every fiscal-year & view content page and verify headline figure + wording + view switch + source.
+		// Duplicate /plan/ routes (plan-only years 2025, 2026) are verified as RedirectPages below.
 		const viewsToCheck = [];
 		for (const fy of navigable) {
 			viewsToCheck.push({
 				fiscalYear: fy.fiscal_year,
+				fy,
 				view: "default",
 				source: fy.best,
 				otherSource: hasBothYearViews(fy) ? fy.planned : null,
 				isActual: fy.status === "actual",
 				hasBoth: hasBothYearViews(fy),
 				isRootAlias: false,
+				distinctRoot: true,
+				distinctSubpages: true,
 			});
-			if (hasPlanView(fy) && fy.planned) {
+			if (hasPlanView(fy) && fy.planned && (hasDistinctPlanRoot(fy) || hasDistinctPlanSubpages(fy))) {
 				viewsToCheck.push({
 					fiscalYear: fy.fiscal_year,
+					fy,
 					view: "plan",
 					source: fy.planned,
 					otherSource: hasBothYearViews(fy) ? fy.best : null,
 					isActual: false,
 					hasBoth: hasBothYearViews(fy),
 					isRootAlias: false,
+					distinctRoot: hasDistinctPlanRoot(fy),
+					distinctSubpages: hasDistinctPlanSubpages(fy),
 				});
 			}
 		}
@@ -221,6 +231,8 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				for (const lens of plan.lenses) {
 					const idx = indices[lens];
 					for (const node of getBranchNodes(idx)) {
+						const isTaskRoot = lens === "task" && node.kind === "root";
+						if (isTaskRoot ? !v.distinctRoot : !v.distinctSubpages) continue;
 						const fig = getColumnFigure(node.figures, col);
 						pageSpecs.push({
 							locale,
@@ -232,17 +244,19 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						});
 					}
 				}
-				const slugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
-				for (const slug of slugs) {
-					const unitNode = indices.task.unitNodeBySlug.get(slug) ?? indices.department.unitNodeBySlug.get(slug);
-					const fig = unitNode ? getColumnFigure(unitNode.figures, col) : undefined;
-					pageSpecs.push({
-						locale,
-						route: unitRoute(locale, v.fiscalYear, slug, v.view),
-						kind: "unit",
-						slug,
-						expectedExpenses: fig?.expenses ?? null,
-					});
+				if (v.distinctSubpages) {
+					const slugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
+					for (const slug of slugs) {
+						const unitNode = indices.task.unitNodeBySlug.get(slug) ?? indices.department.unitNodeBySlug.get(slug);
+						const fig = unitNode ? getColumnFigure(unitNode.figures, col) : undefined;
+						pageSpecs.push({
+							locale,
+							route: unitRoute(locale, v.fiscalYear, slug, v.view),
+							kind: "unit",
+							slug,
+							expectedExpenses: fig?.expenses ?? null,
+						});
+					}
 				}
 			}
 
@@ -309,27 +323,50 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						`${label}: no basis control may live inside <header>`,
 					);
 
-					// Year nav inside header: closed <details> lists fiscal years newest first with markers & sr-only labels.
+					// Year nav inside header: closed <details> lists fiscal years newest first with markers & one visible status word matching each linked page's basis (no aria-hidden twin).
 					const yearNav = headerHtml.match(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/i);
 					assert.ok(yearNav, `${label}: missing year nav`);
 					const detailsMatch = yearNav[1].match(/<details\b([^>]*)>([\s\S]*?)<\/details>/i);
 					assert.ok(detailsMatch, `${label}: year nav missing <details>`);
 					assert.doesNotMatch(detailsMatch[1], /\bopen\b/i, `${label}: year <details> must be closed`);
-					for (const fy of navigable) {
+					const menuAnchors = [...detailsMatch[2].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
+					assert.equal(menuAnchors.length, navigable.length, `${label}: menu anchor count`);
+					for (let idx = 0; idx < navigable.length; idx++) {
+						const fy = navigable[idx];
+						const [attrs, inner] = [menuAnchors[idx][1], menuAnchors[idx][2]];
+						const href = attrs.match(/\bhref="([^"]+)"/i)?.[1];
+						assert.ok(href, `${label}: menu entry ${fy.fiscal_year} missing href`);
+						const expectedActual = targetPageIsActualForHref(fy, href, spec.locale);
+						const expectedStatus = expectedActual ? "actual" : "plan";
 						const statusWord =
 							spec.locale === "de"
-								? fy.status === "actual"
+								? expectedActual
 									? "tatsächlich"
 									: "geplant"
-								: fy.status === "actual"
+								: expectedActual
 									? "actual"
 									: "planned";
 						assert.match(
-							detailsMatch[2],
+							attrs,
+							new RegExp(`data-year-status="${expectedStatus}"`),
+							`${label}: year list entry ${fy.fiscal_year} (${href}) must have data-year-status="${expectedStatus}"`,
+						);
+						assert.match(
+							inner,
 							new RegExp(
-								`data-year-status="${fy.status}"[^>]*>[\\s\\S]*?class="year-mark is-${fy.status}[^"]*"[\\s\\S]*?${fy.fiscal_year}[\\s\\S]*?<span\\b[^>]*class="sr-only"[^>]*>\\s*\\(${statusWord}\\)\\s*<\\/span>`,
+								`class="year-mark is-${expectedStatus}[^"]*"[\\s\\S]*?${fy.fiscal_year}[\\s\\S]*?<span\\b[^>]*class="year-status-word[^"]*"[^>]*>\\s*${statusWord}\\s*<\\/span>`,
 							),
-							`${label}: year list entry ${fy.fiscal_year} must have visual mark and sr-only status "${statusWord}"`,
+							`${label}: year list entry ${fy.fiscal_year} must have visual mark and visible status "${statusWord}"`,
+						);
+						assert.doesNotMatch(
+							inner,
+							/class="year-status-word[^"]*"[^>]*aria-hidden|aria-hidden[^>]*class="year-status-word/,
+							`${label}: year list entry ${fy.fiscal_year} status word must not be aria-hidden (N6)`,
+						);
+						assert.doesNotMatch(
+							inner,
+							/class="sr-only"/,
+							`${label}: year list entry ${fy.fiscal_year} must not carry a hidden sr-only twin (N6)`,
 						);
 					}
 
@@ -451,15 +488,21 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			}
 		}
 
-		// Confirm we walked every fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary x2 = 8,
-		// minus retired task-root redirect stubs = viewsToCheck.length * 2, and minus /verlauf/aufgabe/ & /en/trend/task/ pages).
-		const redirectCount = viewsToCheck.length * locales.length;
+		// Confirm we walked every non-redirect fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary x2 = 8,
+		// minus redirect stubs [retired task-root + duplicate /plan/ routes], and minus /verlauf/aufgabe/ & /en/trend/task/ pages).
+		let redirectCount = 0;
+		for (const rel of allHtml) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) {
+				redirectCount += 1;
+			}
+		}
 		const trendCount = allHtml.filter((rel) => /^(?:verlauf\/aufgabe|en\/trend\/task)\//.test(rel)).length;
 		assert.ok(trendCount >= 2, "Expected trend pages under /verlauf/aufgabe/ and /en/trend/task/");
 		assert.equal(
 			checkedPages,
 			allHtml.length - 8 - redirectCount - trendCount,
-			"Must have walked every fiscal-year/view HTML page",
+			"Must have walked every non-redirect fiscal-year/view HTML page",
 		);
 
 		// Requirement 5 & hh-web-context req 7: in-place basis switch vs fallback note on 2024.

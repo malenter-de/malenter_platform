@@ -1056,20 +1056,11 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 	try {
 		runAstroBuild(fixtureApiRoot, distFixture);
 
-		// Rule 9 & 10: present on /{year}/, /{year}/plan/ and /en/ equivalents.
+		// Rule 9 & 10: present on /{year}/ (plan 2026 roots) and /en/ equivalents; /2026/plan/ redirects to /2026/.
 		for (const [route, locale, expectedHeading, expectedAreaHref, expectedHeldBack, colIdx] of [
 			["/2026/", "de", de.flow.heading, "/2026/aufgabe/area-2/", "Haushaltsplan 2026: 1 Tabelle zurückgehalten", 2],
-			[
-				"/2026/plan/",
-				"de",
-				de.flow.heading,
-				"/2026/plan/aufgabe/area-2/",
-				"Haushaltsplan 2026: 1 Tabelle zurückgehalten",
-				2,
-			],
 			["/2024/", "de", de.flow.heading, "/2024/aufgabe/area-2/", "Haushaltsplan 2026: 1 Tabelle zurückgehalten", 0],
 			["/en/2026/", "en", en.flow.heading, "/en/2026/task/area-2/", "Budget plan 2026: 1 table held back", 2],
-			["/en/2026/plan/", "en", en.flow.heading, "/en/2026/plan/task/area-2/", "Budget plan 2026: 1 table held back", 2],
 			["/en/2024/", "en", en.flow.heading, "/en/2024/task/area-2/", "Budget plan 2026: 1 table held back", 0],
 		]) {
 			const html = await readFile(routeToDistFile(distFixture, route), "utf8");

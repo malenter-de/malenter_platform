@@ -355,8 +355,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const locale = route === "/en/" || route.startsWith("/en/") ? "en" : "de";
 			const label = `${locale}:${route}`;
 
-			// Retired task-root addresses are minimal meta-refresh redirect stubs without header/footer shell (hh-web-overview req 8).
-			if (/^\/(?:en\/)?\d{4}(?:\/plan)?\/(?:aufgabe|task)\/$/.test(route)) {
+			// Redirect stubs (retired task-root addresses and duplicate /plan/ routes) have no header/footer shell.
+			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) {
 				continue;
 			}
 

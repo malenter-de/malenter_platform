@@ -24,12 +24,15 @@ import {
 	yearRoute,
 } from "../src/i18n/routes.ts";
 import {
+	canonicalYearView,
 	getBranchNodes,
 	getColumnExpenses,
 	getColumnFigure,
 	getNavigableYears,
 	getTrail,
 	hasBothYearViews,
+	hasDistinctPlanRoot,
+	hasDistinctPlanSubpages,
 	hasPlanView,
 	indexLensTree,
 	selectStartYear,
@@ -191,25 +194,32 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			lensIndicesByYear.set(py, { task: indexLensTree(taskTree), department: indexLensTree(deptTree) });
 		}
 
-		// Build the list of (fiscalYear, view, source, isActual) views that get pages (hh-web-overview req 10).
+		// Build the list of (fiscalYear, view, source, isActual) views that get routes.
+		// Duplicate /plan/ routes where default already shows the same plan become RedirectPages (H3).
 		const activeViews = [];
 		for (const fy of navigableYears) {
 			activeViews.push({
 				fiscalYear: fy.fiscal_year,
+				fy,
 				view: "default",
 				source: fy.best,
 				column: { fiscalYear: fy.fiscal_year, role: fy.best.role },
 				isActual: fy.status === "actual",
 				hasBoth: hasBothYearViews(fy),
+				distinctRoot: true,
+				distinctSubpages: true,
 			});
 			if (hasPlanView(fy) && fy.planned) {
 				activeViews.push({
 					fiscalYear: fy.fiscal_year,
+					fy,
 					view: "plan",
 					source: fy.planned,
 					column: { fiscalYear: fy.fiscal_year, role: fy.planned.role },
 					isActual: false,
 					hasBoth: hasBothYearViews(fy),
+					distinctRoot: hasDistinctPlanRoot(fy),
+					distinctSubpages: hasDistinctPlanSubpages(fy),
 				});
 			}
 		}
@@ -259,15 +269,25 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				if (plan.lenses.includes("task")) {
 					redirectRoutes.push({
 						route: `${redirectPrefix}/${taskSeg}/`,
-						target: yearRoute(locale, v.fiscalYear, v.view),
+						target: yearRoute(locale, v.fiscalYear, v.distinctRoot ? v.view : "default"),
 						locale,
 					});
 				}
 				for (const lens of plan.lenses) {
 					const idx = indices[lens];
 					for (const node of getBranchNodes(idx)) {
+						const isTaskRoot = lens === "task" && node.kind === "root";
+						const route = lensRoute(locale, v.fiscalYear, lens, node.kind === "root" ? undefined : node.id, v.view);
+						if (isTaskRoot ? !v.distinctRoot : !v.distinctSubpages) {
+							redirectRoutes.push({
+								route,
+								target: lensRoute(locale, v.fiscalYear, lens, node.kind === "root" ? undefined : node.id, "default"),
+								locale,
+							});
+							continue;
+						}
 						expectedHtmlRoutes.push({
-							route: lensRoute(locale, v.fiscalYear, lens, node.kind === "root" ? undefined : node.id, v.view),
+							route,
 							locale,
 							kind: "lens",
 							fiscalYear: v.fiscalYear,
@@ -282,8 +302,17 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				}
 				const unitSlugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
 				for (const slug of unitSlugs) {
+					const route = unitRoute(locale, v.fiscalYear, slug, v.view);
+					if (!v.distinctSubpages) {
+						redirectRoutes.push({
+							route,
+							target: unitRoute(locale, v.fiscalYear, slug, "default"),
+							locale,
+						});
+						continue;
+					}
 					expectedHtmlRoutes.push({
-						route: unitRoute(locale, v.fiscalYear, slug, v.view),
+						route,
 						locale,
 						kind: "unit",
 						fiscalYear: v.fiscalYear,
@@ -540,29 +569,31 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					}
 
 					const targetFy = navigableYears.find((y) => y.fiscal_year === targetYear);
-					// Independent rule-3 oracle (no call into selectTargetYearView / resolveLensTarget / resolveUnitTarget):
-					// same basis when the target year carries it, otherwise default; same place -> nearest task ancestor -> year root.
-					const targetView = !entry.isActual && targetFy.status === "actual" && targetFy.planned ? "plan" : "default";
-					const targetSource = targetView === "plan" ? targetFy.planned : targetFy.best;
+					// Independent rule-3 oracle: same basis when the target year carries it, otherwise default,
+					// canonicalized so no link targets a /plan/ redirect; same place -> nearest task ancestor -> year root.
+					const wantedView = !entry.isActual && targetFy.status === "actual" && targetFy.planned ? "plan" : "default";
+					const targetRootView = canonicalYearView(targetFy, wantedView, "root");
+					const targetSubpageView = canonicalYearView(targetFy, wantedView, "subpage");
+					const targetSource = wantedView === "plan" ? targetFy.planned : targetFy.best;
 					const resolveIndependentTaskAncestor = (trail, targetTaskIndex) => {
 						for (let i = trail.length - 2; i >= 1; i--) {
 							const anc = trail[i];
 							const match = targetTaskIndex.byId.get(anc.id);
 							if (!match || match.kind === "root") continue;
 							if ((targetTaskIndex.childrenByParent.get(match.id)?.length ?? 0) > 0) {
-								return lensRoute(entry.locale, targetYear, "task", match.id, targetView);
+								return lensRoute(entry.locale, targetYear, "task", match.id, targetSubpageView);
 							}
 							if (match.kind === "unit" && match.unit) {
-								return unitRoute(entry.locale, targetYear, match.unit.slug, targetView);
+								return unitRoute(entry.locale, targetYear, match.unit.slug, targetSubpageView);
 							}
 						}
-						return yearRoute(entry.locale, targetYear, targetView);
+						return yearRoute(entry.locale, targetYear, targetRootView);
 					};
 					let expectedHref;
 					let expectedFallback = false;
 					if (entry.kind === "yearHome") {
 						expectedHref =
-							targetYear === entry.fiscalYear ? entry.route : yearRoute(entry.locale, targetYear, targetView);
+							targetYear === entry.fiscalYear ? entry.route : yearRoute(entry.locale, targetYear, targetRootView);
 					} else if (entry.kind === "lens") {
 						if (targetYear === entry.fiscalYear) {
 							expectedHref = entry.route;
@@ -581,15 +612,16 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 										otherIndices.department.unitNodeBySlug.has(entry.node.unit.slug)),
 							);
 							if (existsAsBranch) {
+								const isTargetTaskRoot = entry.lens === "task" && entry.node.kind === "root";
 								expectedHref = lensRoute(
 									entry.locale,
 									targetYear,
 									entry.lens,
 									entry.node.kind === "root" ? undefined : entry.node.id,
-									targetView,
+									isTargetTaskRoot ? targetRootView : targetSubpageView,
 								);
 							} else if (existsAsUnit) {
-								expectedHref = unitRoute(entry.locale, targetYear, entry.node.unit.slug, targetView);
+								expectedHref = unitRoute(entry.locale, targetYear, entry.node.unit.slug, targetSubpageView);
 							} else {
 								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
 								const curTaskTrail =
@@ -615,7 +647,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 								otherIndices.task.unitNodeBySlug.has(entry.slug) ||
 								otherIndices.department.unitNodeBySlug.has(entry.slug);
 							if (hasUnit) {
-								expectedHref = unitRoute(entry.locale, targetYear, entry.slug, targetView);
+								expectedHref = unitRoute(entry.locale, targetYear, entry.slug, targetSubpageView);
 							} else {
 								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
 								const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
@@ -912,8 +944,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const enTaskArea1 = htmlByFile.get(routeToDistFile("/en/2026/task/area-1/"));
 		assert.doesNotMatch(enTaskArea1, /data-lens-switch/);
 
-		// 4. Every unit page across all active views shows every line & amount of every fixture table, and the built CSV matches identically.
+		// 4. Every non-redirect unit page across all active views shows every line & amount of every fixture table, and the built CSV matches identically.
 		for (const v of activeViews) {
+			if (!v.distinctSubpages) continue;
 			const py = v.source.plan_year;
 			const pyTaskIndex = lensIndicesByYear.get(py).task;
 			for (const slug of pyTaskIndex.unitNodeBySlug.keys()) {

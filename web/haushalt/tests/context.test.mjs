@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
+import { targetPageIsActualForHref } from "../src/lib/budget.ts";
 import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -462,9 +463,8 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			const t = locale === "de" ? de : en;
 			const label = `${locale}:${route}`;
 
-			// Retired task-root addresses are minimal meta-refresh redirect stubs with no header shell (hh-web-overview req 8).
-			if (/^\/(?:en\/)?\d{4}(?:\/plan)?\/(?:aufgabe|task)\/$/.test(route)) {
-				assert.match(html, /<meta\b[^>]*http-equiv="refresh"/i, `${label}: redirect stub must hold meta refresh`);
+			// Redirect stubs (retired task-root addresses and duplicate /plan/ routes) have no header shell.
+			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) {
 				continue;
 			}
 
@@ -583,12 +583,23 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			for (let idx = 0; idx < menuLinks.length; idx++) {
 				const link = menuLinks[idx];
 				const fy = navigableYears[idx];
-				const statusWord = fy.status === "actual" ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+				const targetIsActual = targetPageIsActualForHref(fy, link.href, locale);
+				const statusWord = targetIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
 				await access(routeToDistFile(distDir, link.href));
-				assert.ok(
-					link.rawInner.includes(`<span class="sr-only"> (${statusWord})</span>`) ||
-						link.rawInner.match(new RegExp(`<span\\b[^>]*class="sr-only"[^>]*>\\s*\\(${statusWord}\\)\\s*<\\/span>`)),
-					`${label}: Req 2 — year ${fy.fiscal_year} link must have sr-only status "${statusWord}"`,
+				assert.match(
+					link.rawInner,
+					new RegExp(`<span\\b[^>]*class="year-status-word[^"]*"[^>]*>\\s*${statusWord}\\s*<\\/span>`),
+					`${label}: Req 2/H3 — year ${fy.fiscal_year} link (${link.href}) must show visible status "${statusWord}"`,
+				);
+				assert.doesNotMatch(
+					link.rawInner,
+					/class="year-status-word[^"]*"[^>]*aria-hidden|aria-hidden[^>]*class="year-status-word/,
+					`${label}: N6 — year ${fy.fiscal_year} status word must not carry aria-hidden`,
+				);
+				assert.doesNotMatch(
+					link.rawInner,
+					/class="sr-only"/,
+					`${label}: N6 — year ${fy.fiscal_year} link must not carry a hidden sr-only twin`,
 				);
 				if (fy.fiscal_year === fiscalYear) {
 					assert.equal(link.ariaCurrent, "true", `${label}: Req 2 — current year carries aria-current`);
@@ -712,17 +723,17 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 		assert.ok(yearPageCount >= 100, `Expected year pages built, got ${yearPageCount}`);
 
 		// Requirement 3 & 7 spot-checks on concrete fixture pages:
-		// 1) Planned basis preserved across years: /2026/ -> 2024 goes to /2024/plan/; /2025/ -> 2023 (no plan) goes to /2023/.
+		// 1) Planned basis preserved across years: /2026/ -> 2024 goes to /2024/plan/ (status "plan"); /2026/ -> 2023 (no plan) goes to /2023/ (status "actual").
 		const de2026 = await readFile(routeToDistFile(distDir, "/2026/"), "utf8");
 		assert.match(
 			de2026,
-			/href="\/2024\/plan\/"[^>]*data-year-status="actual"/,
-			"Req 3: /2026/ keeps planned basis on 2024",
+			/href="\/2024\/plan\/"[^>]*data-year-status="plan"/,
+			"Req 3/H3: /2026/ links 2024 to /2024/plan/ and labels it with the linked page's basis (plan)",
 		);
 		assert.match(
 			de2026,
 			/href="\/2023\/"[^>]*data-year-status="actual"/,
-			"Req 3: /2026/ falls back to default on 2023",
+			"Req 3: /2026/ falls back to default on 2023 (actual)",
 		);
 
 		// 1b) In-place basis switch vs fallback note spot-checks on 2024 (both languages).

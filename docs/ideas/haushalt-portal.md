@@ -54,11 +54,14 @@ first screen is simple, and nothing is hidden behind it.
    deeper, as the federal portal's does; its weakness there, 26 slices
    without labels, does not arise with six product areas and a list that
    names every part.
-4. **Every view has an address.** Year, lens and unit are in the path,
-   so a view can be linked, shared and cited. An address without `/plan/`
-   shows the best figure known (actual result where a released plan
-   prints one, otherwise the plan in force); `/plan/` keeps the planned
-   figures for every year that has a plan.
+4. **Every view has an address — one address per content.** Year, lens
+   and unit are in the path, so a view can be linked, shared and cited.
+   An address without `/plan/` shows the best figure known (actual result
+   where released annual accounts or a plan's result column hold one,
+   otherwise the plan in force); `/plan/` carries a page of its own only
+   where its content differs from the standard address, and otherwise
+   redirects to the standard address (`noindex`, omitted from the sitemap
+   and `/llms.txt`) with no internal link pointing at the redirect.
 5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
    in every heading and legend, never by colour alone.
 6. **The year is the portal's fixed point, and time is a view of its
@@ -165,7 +168,10 @@ first screen is simple, and nothing is hidden behind it.
     the figures as data, and what they rest on — plus, on year pages,
     the way to another year. On every page of a year the header holds
     one year with its neighbours and the list of all years (closed until
-    opened); whether the figures are planned or actual is said as text
+    opened); each entry in that list carries one visible status word
+    saying what its linked page shows (planned or actual), not what the
+    year's root shows, and the open list closes on Escape and on a click
+    outside. Whether the figures are planned or actual is said as text
     in the header from 48 rem (hidden below 48 rem) and chosen on the
     page, never as a control in the header. Pages outside a year hold no
     year control in the header.
@@ -218,9 +224,9 @@ finance.
 | View | Address (German; English under `/en/`) | Shows | Milestone |
 |---|---|---|---|
 | **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight) with a `"gesamt \| je Einwohnerin und Einwohner"` / `"total \| per resident"` choice (`?je=einwohner` / `?per=resident`) when population answers are present, the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
-| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/`), with the anatomy of a level page (including per-resident figures beside income, expenses and result when population answers are present) and lens switch to by department where the plan names more than one lens | 1 |
-| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…`; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with per-resident figures beside the level's totals, trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
-| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
+| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), with the anatomy of a level page (including per-resident figures beside income, expenses and result when population answers are present) and lens switch to by department where the plan names more than one lens | 1 |
+| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with per-resident figures beside the level's totals, trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), what is missing, what was corrected | 1 |

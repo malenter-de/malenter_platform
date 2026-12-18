@@ -1,6 +1,9 @@
 ---
-// "/en/{year}/plan/unit/{slug}/": budget unit detail page in English (planned view).
+// "/en/{year}/plan/unit/{slug}/": budget unit detail page in English (planned view),
+// or a redirect to "/en/{year}/unit/{slug}/" when the standard address already shows the same plan.
+import { unitRoute } from "../../../../../../i18n/routes.ts";
 import { getUnitPaths } from "../../../../../../lib/static-paths.ts";
+import RedirectPage from "../../../../../../views/RedirectPage.astro";
 import Unit from "../../../../../../views/Unit.astro";
 
 export const getStaticPaths = () => getUnitPaths("plan");
@@ -8,9 +11,14 @@ export const getStaticPaths = () => getUnitPaths("plan");
 interface Props {
 	fiscalYear: number;
 	slug: string;
+	isDistinct: boolean;
 }
 
-const { fiscalYear, slug } = Astro.props;
+const { fiscalYear, slug, isDistinct } = Astro.props;
 ---
 
-<Unit locale="en" fiscalYear={fiscalYear} slug={slug} view="plan" />
+{isDistinct ? (
+	<Unit locale="en" fiscalYear={fiscalYear} slug={slug} view="plan" />
+) : (
+	<RedirectPage locale="en" fiscalYear={fiscalYear} target={unitRoute("en", fiscalYear, slug, "default")} />
+)}

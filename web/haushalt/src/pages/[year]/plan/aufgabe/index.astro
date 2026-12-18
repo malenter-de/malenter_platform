@@ -1,5 +1,5 @@
 ---
-// "/{year}/plan/aufgabe/": redirect stub to the canonical planned year address "/{year}/plan/".
+// "/{year}/plan/aufgabe/": redirect stub to "/{year}/plan/" (or directly to "/{year}/" when both show the same plan).
 import { getLensRootPaths } from "../../../../lib/static-paths.ts";
 import RedirectPage from "../../../../views/RedirectPage.astro";
 
@@ -7,9 +7,10 @@ export const getStaticPaths = () => getLensRootPaths("task", "plan");
 
 interface Props {
 	fiscalYear: number;
+	isDistinct: boolean;
 }
 
-const { fiscalYear } = Astro.props;
+const { fiscalYear, isDistinct } = Astro.props;
 ---
 
-<RedirectPage locale="de" fiscalYear={fiscalYear} view="plan" />
+<RedirectPage locale="de" fiscalYear={fiscalYear} view={isDistinct ? "plan" : "default"} />

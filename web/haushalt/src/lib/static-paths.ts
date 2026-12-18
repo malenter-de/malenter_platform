@@ -3,12 +3,20 @@
 // answers solely through src/lib/api/ and Budget.years.
 
 import type { YearViewMode } from "../i18n/routes.ts";
-import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
-import { getBranchNodes, getNavigableYears, hasPlanView, indexLensTree } from "./budget.ts";
+import { type FiscalYear, getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
+import {
+	getBranchNodes,
+	getNavigableYears,
+	hasDistinctPlanRoot,
+	hasDistinctPlanSubpages,
+	hasPlanView,
+	indexLensTree,
+} from "./budget.ts";
 import { collectTrendNodes, loadPlanSnapshots } from "./compare.ts";
 
 interface ViewEntry {
 	fiscalYear: number;
+	fy: FiscalYear;
 	sourcePlanYear: number;
 	view: YearViewMode;
 }
@@ -19,9 +27,9 @@ function collectViewEntries(budget: Awaited<ReturnType<typeof getBudget>>, view:
 	for (const fy of navigable) {
 		if (view === "plan") {
 			if (!hasPlanView(fy) || !fy.planned) continue;
-			entries.push({ fiscalYear: fy.fiscal_year, sourcePlanYear: fy.planned.plan_year, view });
+			entries.push({ fiscalYear: fy.fiscal_year, fy, sourcePlanYear: fy.planned.plan_year, view });
 		} else {
-			entries.push({ fiscalYear: fy.fiscal_year, sourcePlanYear: fy.best.plan_year, view });
+			entries.push({ fiscalYear: fy.fiscal_year, fy, sourcePlanYear: fy.best.plan_year, view });
 		}
 	}
 	return entries;
@@ -33,7 +41,11 @@ export async function getYearPaths(view: YearViewMode = "default") {
 	const budget = await getBudget(selected.area.ars);
 	return collectViewEntries(budget, view).map((entry) => ({
 		params: { year: String(entry.fiscalYear) },
-		props: { fiscalYear: entry.fiscalYear, view: entry.view },
+		props: {
+			fiscalYear: entry.fiscalYear,
+			view: entry.view,
+			isDistinct: view === "plan" ? hasDistinctPlanRoot(entry.fy) : true,
+		},
 	}));
 }
 
@@ -41,14 +53,19 @@ export async function getYearPaths(view: YearViewMode = "default") {
 export async function getLensRootPaths(lens: LensId, view: YearViewMode = "default") {
 	const selected = await resolveMunicipality();
 	const budget = await getBudget(selected.area.ars);
-	const paths: { params: { year: string }; props: { fiscalYear: number; view: YearViewMode } }[] = [];
+	const paths: {
+		params: { year: string };
+		props: { fiscalYear: number; view: YearViewMode; isDistinct: boolean };
+	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
 		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
 		if (plan.lenses.includes(lens)) {
+			const isDistinct =
+				view === "plan" ? (lens === "task" ? hasDistinctPlanRoot(entry.fy) : hasDistinctPlanSubpages(entry.fy)) : true;
 			paths.push({
 				params: { year: String(entry.fiscalYear) },
-				props: { fiscalYear: entry.fiscalYear, view: entry.view },
+				props: { fiscalYear: entry.fiscalYear, view: entry.view, isDistinct },
 			});
 		}
 	}
@@ -61,19 +78,20 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 	const budget = await getBudget(selected.area.ars);
 	const paths: {
 		params: { year: string; node: string };
-		props: { fiscalYear: number; nodeId: string; view: YearViewMode };
+		props: { fiscalYear: number; nodeId: string; view: YearViewMode; isDistinct: boolean };
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
 		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
 		if (!plan.lenses.includes(lens)) continue;
+		const isDistinct = view === "plan" ? hasDistinctPlanSubpages(entry.fy) : true;
 		const tree = await getLens(budget.area.ars, entry.sourcePlanYear, lens);
 		const index = indexLensTree(tree);
 		for (const node of getBranchNodes(index)) {
 			if (node.kind === "root") continue;
 			paths.push({
 				params: { year: String(entry.fiscalYear), node: node.id },
-				props: { fiscalYear: entry.fiscalYear, nodeId: node.id, view: entry.view },
+				props: { fiscalYear: entry.fiscalYear, nodeId: node.id, view: entry.view, isDistinct },
 			});
 		}
 	}
@@ -100,16 +118,17 @@ export async function getUnitPaths(view: YearViewMode = "default") {
 	const budget = await getBudget(selected.area.ars);
 	const paths: {
 		params: { year: string; slug: string };
-		props: { fiscalYear: number; slug: string; view: YearViewMode };
+		props: { fiscalYear: number; slug: string; view: YearViewMode; isDistinct: boolean };
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
 		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
+		const isDistinct = view === "plan" ? hasDistinctPlanSubpages(entry.fy) : true;
 		const slugs = await collectUnitSlugs(budget.area.ars, entry.sourcePlanYear, plan.lenses);
 		for (const slug of slugs) {
 			paths.push({
 				params: { year: String(entry.fiscalYear), slug },
-				props: { fiscalYear: entry.fiscalYear, slug, view: entry.view },
+				props: { fiscalYear: entry.fiscalYear, slug, view: entry.view, isDistinct },
 			});
 		}
 	}

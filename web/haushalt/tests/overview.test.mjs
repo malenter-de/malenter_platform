@@ -601,39 +601,53 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 		}
 
-		// --- Check ALL built HTML files for Requirements 8, 9, 10, 11, 12 ---
-		const redirectRoutes = new Set([
-			"/2026/aufgabe/",
-			"/2025/aufgabe/",
-			"/2024/aufgabe/",
-			"/2023/aufgabe/",
-			"/2026/plan/aufgabe/",
-			"/2025/plan/aufgabe/",
-			"/2024/plan/aufgabe/",
-			"/en/2026/task/",
-			"/en/2025/task/",
-			"/en/2024/task/",
-			"/en/2023/task/",
-			"/en/2026/plan/task/",
-			"/en/2025/plan/task/",
-			"/en/2024/plan/task/",
-		]);
+		// --- Check ALL built HTML files for Requirements 8, 9, 10, 11, 12 and deduplicated /plan/ redirects ---
+		const redirectRoutes = new Map();
+		for (const rel of htmlFiles) {
+			const route = routeFromHtmlRel(rel);
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const refresh = html.match(/<meta\b[^>]*http-equiv="refresh"[^>]*content="0;\s*url=([^"]+)"/i);
+			if (refresh) {
+				redirectRoutes.set(route, { html, target: refresh[1] });
+			}
+		}
 
-		for (const redir of redirectRoutes) {
-			const html = await readFile(routeToDistFile(distDir, redir), "utf8");
-			const expectedTarget = redir.replace(/(?:aufgabe|task)\/$/, "");
-			// Req 8: holds meta refresh and one link to target and nothing else.
-			assert.match(
-				html,
-				new RegExp(
-					`<meta\\b[^>]*http-equiv="refresh"[^>]*content="0;\\s*url=${expectedTarget.replaceAll("/", "\\/")}"`,
-					"i",
-				),
-				`${redir}: Req 8 — must hold meta refresh to ${expectedTarget}`,
+		// Retired task-root addresses and duplicate /plan/ routes (2025 & 2026 are plan-only in fixture) must be RedirectPages.
+		for (const [redir, expectedTarget] of [
+			["/2026/aufgabe/", "/2026/"],
+			["/2025/aufgabe/", "/2025/"],
+			["/2024/aufgabe/", "/2024/"],
+			["/2023/aufgabe/", "/2023/"],
+			["/2026/plan/", "/2026/"],
+			["/2026/plan/aufgabe/", "/2026/"],
+			["/2025/plan/", "/2025/"],
+			["/2025/plan/aufgabe/", "/2025/"],
+			["/2024/plan/aufgabe/", "/2024/plan/"],
+			["/en/2026/task/", "/en/2026/"],
+			["/en/2025/task/", "/en/2025/"],
+			["/en/2024/task/", "/en/2024/"],
+			["/en/2023/task/", "/en/2023/"],
+			["/en/2026/plan/", "/en/2026/"],
+			["/en/2026/plan/task/", "/en/2026/"],
+			["/en/2025/plan/", "/en/2025/"],
+			["/en/2025/plan/task/", "/en/2025/"],
+			["/en/2024/plan/task/", "/en/2024/plan/"],
+		]) {
+			const entry = redirectRoutes.get(redir);
+			assert.ok(entry, `${redir}: expected RedirectPage`);
+			assert.equal(entry.target, expectedTarget, `${redir}: must redirect to ${expectedTarget}`);
+		}
+
+		for (const [redir, { html, target }] of redirectRoutes) {
+			// Req 8 / H3: holds meta refresh, noindex, one link to target (which is not itself a redirect), and nothing else.
+			assert.equal(
+				redirectRoutes.has(target),
+				false,
+				`${redir}: redirect target ${target} must not itself be a redirect`,
 			);
 			const anchors = parseAnchors(html);
 			assert.equal(anchors.length, 1, `${redir}: Req 8 — redirect page must hold strictly one link`);
-			assert.equal(anchors[0].href, expectedTarget, `${redir}: Req 8 — redirect link must target ${expectedTarget}`);
+			assert.equal(anchors[0].href, target, `${redir}: Req 8 — redirect link must target ${target}`);
 			assert.doesNotMatch(
 				html,
 				/<(?:header|footer|nav|main|script|h1)\b/i,
@@ -652,15 +666,11 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const locale = route === "/en/" || route.startsWith("/en/") ? "en" : "de";
 			const expectedHome = routes.home[locale];
 
-			// Req 8: no built page links to any retired task-root redirect page.
+			// Req 8 & hh-web-addresses Req 2: no built page links to any redirect page.
 			for (const a of parseAnchors(html)) {
 				if (a.href) {
 					const pathname = a.href.split("#")[0];
-					assert.equal(
-						redirectRoutes.has(pathname),
-						false,
-						`${route}: Req 8 — must not link to redirect page ${pathname}`,
-					);
+					assert.equal(redirectRoutes.has(pathname), false, `${route}: must not link to redirect page ${pathname}`);
 				}
 			}
 
@@ -736,19 +746,16 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 		}
 
-		// Req 10 & 12: confirm plan-only /plan/ routes and unit pages were built and checked.
+		// Req 10, 12 & H3: distinct /plan/ routes (2024) are built content pages; plan-only /plan/ routes (2025, 2026) redirect.
 		assert.ok(checkedUnitPages >= 4, "Req 12 — expected unit pages in fixture build");
-		for (const requiredPlanRoute of [
-			"/2026/plan/",
-			"/2025/plan/",
-			"/2024/plan/",
-			"/en/2026/plan/",
-			"/en/2025/plan/",
-			"/en/2024/plan/",
-		]) {
-			assert.ok(checkedRoutes.has(requiredPlanRoute), `Req 10 — expected ${requiredPlanRoute} to be built`);
+		for (const requiredPlanRoute of ["/2024/plan/", "/en/2024/plan/"]) {
+			assert.ok(checkedRoutes.has(requiredPlanRoute), `Req 10 — expected ${requiredPlanRoute} to be built as content`);
+		}
+		for (const duplicatePlanRoute of ["/2026/plan/", "/2025/plan/", "/en/2026/plan/", "/en/2025/plan/"]) {
+			assert.ok(redirectRoutes.has(duplicatePlanRoute), `H3 — expected ${duplicatePlanRoute} to redirect`);
 		}
 		assert.equal(checkedRoutes.has("/2023/plan/"), false, "Req 10 — 2023 has planned=null so no /2023/plan/");
+		assert.equal(redirectRoutes.has("/2023/plan/"), false, "Req 10 — 2023 has planned=null so no /2023/plan/ redirect");
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
 	}
@@ -784,12 +791,26 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 				`${route}: Req 4 — table still present with 2 years`,
 			);
 		}
-		for (const rootRoute of ["/2026/", "/2026/plan/", "/en/2026/", "/en/2026/plan/"]) {
+		for (const rootRoute of ["/2026/", "/en/2026/"]) {
 			const html = await readFile(routeToDistFile(out2, rootRoute), "utf8");
 			assert.doesNotMatch(
 				html,
 				/data-lens-switch/,
 				`${rootRoute}: Req 9 — single-lens plan must render no lens switch`,
+			);
+		}
+		for (const [planRoot, targetRoot] of [
+			["/2026/plan/", "/2026/"],
+			["/en/2026/plan/", "/en/2026/"],
+		]) {
+			const html = await readFile(routeToDistFile(out2, planRoot), "utf8");
+			assert.match(
+				html,
+				new RegExp(
+					`<meta\\b[^>]*http-equiv="refresh"[^>]*content="0;\\s*url=${targetRoot.replaceAll("/", "\\/")}"`,
+					"i",
+				),
+				`${planRoot}: plan-only /plan/ root redirects to ${targetRoot}`,
 			);
 		}
 

@@ -517,7 +517,7 @@ export function prepareFlowModel(
 			title: `${disp.label}: ${amountExact} (${shareLabel}) – ${fundingNote}`,
 			detailText: formatAreaDetail(disp.label, item.amount, item.ownIncome, item.generalFunds, shareLabel, locale),
 			fundingNote,
-			href: getChildTargetHref(item.node, index, locale, year, "task", ctx.view),
+			href: getChildTargetHref(item.node, index, locale, year, "task", ctx.subpageView ?? ctx.view),
 		};
 	});
 

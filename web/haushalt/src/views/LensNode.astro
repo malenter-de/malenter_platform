@@ -46,6 +46,7 @@ import {
 } from "../lib/api/index.ts";
 import { prepareAccountsKindsModel } from "../lib/accounts-kinds.ts";
 import {
+	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
 	getTrail,
@@ -192,7 +193,7 @@ const explorer = prepareLevelExplorer(
 	fiscalYear,
 	lens,
 	ctx.column,
-	ctx.view,
+	ctx.subpageView,
 	partsIsActual,
 );
 const flowModel =
@@ -226,9 +227,10 @@ const leadCompareEntries = prepareLeadCompare(
 );
 const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
-const sameYearTaskHref = yearRoute(locale, fiscalYear, ctx.view);
+const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
+const sameYearTaskHref = yearRoute(locale, fiscalYear, sameYearTaskView);
 const sameYearTaskLabel = fill(
-	ctx.view === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
+	sameYearTaskView === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
 	{ year: fiscalYear },
 );
 const explainProps =
@@ -242,7 +244,7 @@ const explainProps =
 				lens,
 				"explain-heading",
 				ctx.column,
-				ctx.view,
+				ctx.subpageView,
 				heroIsActual,
 			);
 
@@ -283,11 +285,12 @@ const description = fill(t.meta.lensDescription[heroMode], {
 
 const lensSwitchItems = plan.lenses.map((candidate) => {
 	const isCurrent = candidate === lens;
+	const targetView = candidate === "task" && isRoot ? ctx.view : ctx.subpageView;
 	const href = isCurrent
 		? alternates[locale]
 		: otherIndex
-			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, fiscalYear, ctx.view)
-			: lensAlternates(fiscalYear, candidate, undefined, ctx.view)[locale];
+			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, fiscalYear, targetView)
+			: lensAlternates(fiscalYear, candidate, undefined, targetView)[locale];
 	return {
 		id: candidate,
 		label: t.lenses[candidate].switchLabel,
@@ -302,7 +305,7 @@ const eyebrowText = currentNode.code
 
 const unitDetailHref =
 	currentNode.kind === "unit" && currentNode.unit
-		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.view)
+		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.subpageView)
 		: null;
 
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);

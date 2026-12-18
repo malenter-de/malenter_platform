@@ -94,7 +94,7 @@ const {
 										data-year-fallback={item.isFallback ? "" : undefined}
 									>
 										<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
-										<span class="year-num">{item.year}</span>
+										<span class="year-num">{item.year}</span>{" "}
 										{item.isCurrent && (
 											<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
 												✓
@@ -105,10 +105,7 @@ const {
 												↑
 											</span>
 										)}
-										<span class="year-status-word" aria-hidden="true">
-											{item.statusLabel}
-										</span>
-										<span class="sr-only"> ({item.statusLabel})</span>
+										<span class="year-status-word">{item.statusLabel}</span>
 									</a>
 								</li>
 							))}
@@ -128,7 +125,7 @@ const {
 								data-year-fallback={item.isFallback ? "" : undefined}
 							>
 								<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
-								<span class="year-num">{item.year}</span>
+								<span class="year-num">{item.year}</span>{" "}
 								{item.isCurrent && (
 									<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
 										✓
@@ -139,10 +136,7 @@ const {
 										↑
 									</span>
 								)}
-								<span class="year-status-word" aria-hidden="true">
-									{item.statusLabel}
-								</span>
-								<span class="sr-only"> ({item.statusLabel})</span>
+								<span class="year-status-word">{item.statusLabel}</span>
 							</a>
 						</li>
 					))}
