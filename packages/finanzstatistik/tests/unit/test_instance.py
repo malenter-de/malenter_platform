@@ -105,3 +105,32 @@ def test_package_source_code_names_no_municipality_or_real_ars() -> None:
         text = py_file.read_text(encoding="utf-8")
         assert municipality.search(text) is None, f"{py_file.name} must not name a municipality"
         assert real_ars.search(text) is None, f"{py_file.name} must not hardcode a real-state ARS"
+
+
+@pytest.mark.unit
+def test_declared_instance_finance_statistics_sources_validate() -> None:
+    """Every checked-in instance's core_budget_debt and wegweiser_finances sources load cleanly."""
+    instances_root = Path(__file__).resolve().parents[4] / "instances"
+    debt_sources = sorted(instances_root.glob("*/sources/core_budget_debt.toml"))
+    ww_sources = sorted(instances_root.glob("*/sources/wegweiser_finances.toml"))
+    assert debt_sources, f"No sources/core_budget_debt.toml found under {instances_root}"
+    assert ww_sources, f"No sources/wegweiser_finances.toml found under {instances_root}"
+
+    for toml_path in debt_sources:
+        inst_dir = toml_path.parents[1]
+        inst = load_instance(inst_dir)
+        src = load_source(inst_dir, "core_budget_debt")
+        assert inst.area.ars
+        assert src.format == "debt_xlsx"
+        assert src.licence == "DL-DE-BY-2.0"
+        assert {2022, 2023, 2024}.issubset(src.year_urls)
+
+    for toml_path in ww_sources:
+        inst_dir = toml_path.parents[1]
+        inst = load_instance(inst_dir)
+        src = load_source(inst_dir, "wegweiser_finances")
+        assert inst.area.ars
+        assert src.format == "wegweiser_csv"
+        assert src.licence == "CC0-1.0"
+        assert src.area_name
+        assert src.url_for_export().startswith("https://")

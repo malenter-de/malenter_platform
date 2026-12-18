@@ -1,0 +1,24 @@
+# Official annual municipal core-budget debt tables (Gemeindetabelle) published
+# via Open Data Schleswig-Holstein.
+# The originals are archived in the dataset catalogue as
+# OPENDATA_SH/SCHULDEN_KERNHAUSHALTE (~/code/infra/datasets).
+#
+# Note on 2021: the 2021 XLSX reports only debt "beim nicht-öffentlichen Bereich"
+# (excluding public-sector debt) and lacks an overall "Insgesamt" block. Because
+# its total is not the same measure as 2022 onward, 2021 is intentionally omitted
+# here; 2009 to 2020 are PDF tables and out of scope for the XLSX loader.
+id = "sh_core_budget_debt"
+format = "debt_xlsx"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself and the statistical publication.
+title = "Schulden der kommunalen Kernhaushalte in Schleswig-Holstein (Gemeindetabelle)"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+address = "https://opendata.schleswig-holstein.de"
+licence = "DL-DE-BY-2.0"
+
+# Per fiscal year (YYYY), the publisher's own address of the workbook recorded
+# in core.document.official_url.
+[files]
+"2022" = "https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH_2022.xlsx"
+"2023" = "https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/2023_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH.xlsx"
+"2024" = "https://www.statistik-nord.de/fileadmin/Dokumente/2024_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH_-volle_Euro-.xlsx"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -73,3 +74,17 @@ def test_require_indicator_and_wegweiser_lookup_refuse_unknown_entries() -> None
     )
     with pytest.raises(UnknownIndicatorError, match=r"Unbekannter Finanzindikator"):
         lookup_wegweiser_indicator("Unbekannter Finanzindikator (Euro je Einwohner:in)")
+
+
+@pytest.mark.unit
+def test_every_indicator_code_is_documented_in_pipeline_guide() -> None:
+    """The finance-statistics pipeline guide documents every indicator code in the catalogue."""
+    guide_path = (
+        Path(__file__).resolve().parents[4] / "docs" / "development" / "finance-stats-pipeline.md"
+    )
+    assert guide_path.is_file(), f"Missing pipeline guide: {guide_path}"
+    guide_text = guide_path.read_text(encoding="utf-8")
+    for ind in INDICATORS:
+        assert f"`{ind.code}`" in guide_text, (
+            f"Indicator {ind.code!r} is missing from {guide_path.name}"
+        )
