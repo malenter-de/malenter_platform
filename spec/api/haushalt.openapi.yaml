@@ -738,9 +738,9 @@ components:
         prior_year: {type: integer, description: The preceding fiscal year.}
         prior_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         matches: {type: boolean, description: True when all differences are zero to the cent.}
-        income_diff_cents: {type: integer, description: Difference in ordinary income (row 10), in cents.}
-        expenses_diff_cents: {type: integer, description: Difference in ordinary expenses (row 17), in cents.}
-        result_diff_cents: {type: integer, description: Difference in annual result (row 22), in cents.}
+        income_diff_cents: {type: integer, description: "Difference in ordinary income (row 10), in cents."}
+        expenses_diff_cents: {type: integer, description: "Difference in ordinary expenses (row 17), in cents."}
+        result_diff_cents: {type: integer, description: "Difference in annual result (row 22), in cents."}
     PlanComparisonCheck:
       type: object
       description: >-
@@ -752,9 +752,9 @@ components:
       properties:
         plan_year: {type: integer, description: The budget year of the plan printing the previous-year result.}
         plan_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
-        income_diff_eur: {type: integer, description: Difference in ordinary income, in whole euros.}
-        expenses_diff_eur: {type: integer, description: Difference in ordinary expenses, in whole euros.}
-        result_diff_eur: {type: integer, description: Difference in annual result, in whole euros.}
+        income_diff_eur: {type: integer, description: "Difference in ordinary income, in whole euros."}
+        expenses_diff_eur: {type: integer, description: "Difference in ordinary expenses, in whole euros."}
+        result_diff_eur: {type: integer, description: "Difference in annual result, in whole euros."}
     YearSource:
       type: object
       description: >-
@@ -1133,7 +1133,7 @@ components:
             - unknown_area
             - unknown_lens
             - invalid_parameter
-        detail: {type: string, description: What to do instead, in a sentence.}
+        detail: {type: string, description: "What to do instead, in a sentence."}
         allowed:
           type: array
           description: The values that exist or are taken in place of the wrong one.

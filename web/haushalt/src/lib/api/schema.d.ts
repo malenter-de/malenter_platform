@@ -379,11 +379,11 @@ export interface components {
 			prior_sha256: string;
 			/** @description True when all differences are zero to the cent. */
 			matches: boolean;
-			/** @description Difference in ordinary income (row 10) */
+			/** @description Difference in ordinary income (row 10), in cents. */
 			income_diff_cents: number;
-			/** @description Difference in ordinary expenses (row 17) */
+			/** @description Difference in ordinary expenses (row 17), in cents. */
 			expenses_diff_cents: number;
-			/** @description Difference in annual result (row 22) */
+			/** @description Difference in annual result (row 22), in cents. */
 			result_diff_cents: number;
 		};
 		/** @description Difference between a released budget plan's previous-year result column for this fiscal year and these annual accounts (plan minus accounts, in whole euros). */
@@ -391,11 +391,11 @@ export interface components {
 			/** @description The budget year of the plan printing the previous-year result. */
 			plan_year: number;
 			plan_sha256: string;
-			/** @description Difference in ordinary income */
+			/** @description Difference in ordinary income, in whole euros. */
 			income_diff_eur: number;
-			/** @description Difference in ordinary expenses */
+			/** @description Difference in ordinary expenses, in whole euros. */
 			expenses_diff_eur: number;
-			/** @description Difference in annual result */
+			/** @description Difference in annual result, in whole euros. */
 			result_diff_eur: number;
 		};
 		/** @description Where a fiscal year's figures are read: a released plan and the column of it, with that column's totals of the whole budget. */
@@ -588,7 +588,7 @@ export interface components {
 			 * @example invalid_parameter
 			 */
 			code: string;
-			/** @description What to do instead */
+			/** @description What to do instead, in a sentence. */
 			detail?: string;
 			/** @description The values that exist or are taken in place of the wrong one. */
 			allowed?: string[];

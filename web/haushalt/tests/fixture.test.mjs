@@ -46,21 +46,6 @@ async function collectJsonFiles(dir, baseDir = dir) {
 async function buildValidator() {
 	const specText = await readFile(specPath, "utf8");
 	const spec = YAML.parse(specText);
-	// Work around unquoted commas inside YAML flow-mapping descriptions in
-	// spec/api/haushalt.openapi.yaml (PreviousYearCheck / PlanComparisonCheck),
-	// which parse trailing clauses as null-valued sibling keys.
-	for (const schemaName of ["PreviousYearCheck", "PlanComparisonCheck"]) {
-		const props = spec.components.schemas[schemaName]?.properties ?? {};
-		for (const propSchema of Object.values(props)) {
-			if (propSchema && typeof propSchema === "object") {
-				for (const [key, val] of Object.entries(propSchema)) {
-					if (val === null && (key === "in cents." || key === "in whole euros.")) {
-						delete propSchema[key];
-					}
-				}
-			}
-		}
-	}
 	const ajv = new Ajv2020({ allErrors: true, strict: true });
 	addFormats(ajv);
 	ajv.addKeyword("components");
