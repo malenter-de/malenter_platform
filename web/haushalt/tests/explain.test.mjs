@@ -1555,7 +1555,7 @@ test("Requirement 8, Explain L1-L6 & Actual L1: single bracketed terms, mode wor
 	assert.equal(en.lensView.lensControlLabel, "Group by");
 	assert.equal(de.lensView.lensControlLabel, "Gliederung wählen");
 	assert.equal(en.unitView.chartSectionHeading, "Income and expenses over time");
-	assert.equal(de.unitView.chartSectionHeading, "Erträge und Aufwendungen nach Jahren");
+	assert.equal(de.unitView.chartSectionHeading, "Einnahmen und Ausgaben nach Jahren");
 	assert.equal(en.unitView.tableLabelHeader, "Description");
 	assert.equal(de.source.linkLabel.includes("beim Herausgeber"), false, "F18: no generic masculine beim Herausgeber");
 
