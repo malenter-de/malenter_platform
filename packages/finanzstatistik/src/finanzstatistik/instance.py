@@ -23,6 +23,7 @@ SourceFormat = Literal["debt_xlsx", "wegweiser_csv"]
 AREA_LEVELS = frozenset({"municipality"})
 SOURCE_FORMATS = frozenset({"debt_xlsx", "wegweiser_csv"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
+STATE_CODE_PATTERN = re.compile(r"^\d{2}$")
 YEAR_PATTERN = re.compile(r"^\d{4}$")
 URL_PREFIXES = ("https://", "http://")
 
@@ -66,6 +67,7 @@ class SourceConfig:
     export_url: str | None
     definitions_url: str | None
     toml_path: Path
+    state_code: str | None = None
 
     def url_for_year(self, fiscal_year: int) -> str:
         """Return the publisher's official file URL for ``fiscal_year``."""
@@ -229,6 +231,11 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     licence = _optional_non_empty_str(raw, "licence", toml_path, "licence")
     terms = _optional_non_empty_str(raw, "terms", toml_path, "terms")
     area_name = _optional_non_empty_str(raw, "area_name", toml_path, "area_name")
+    state_code = _optional_non_empty_str(raw, "state_code", toml_path, "state_code")
+    if state_code is not None and (
+        not state_code.isascii() or not STATE_CODE_PATTERN.fullmatch(state_code)
+    ):
+        raise _field_error(toml_path, "state_code", f"must be 2 ASCII digits, got {state_code!r}")
 
     files_raw = raw.get("files")
     if not isinstance(files_raw, Mapping) or not files_raw:
@@ -275,4 +282,5 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         export_url=export_url,
         definitions_url=definitions_url,
         toml_path=toml_path,
+        state_code=state_code,
     )

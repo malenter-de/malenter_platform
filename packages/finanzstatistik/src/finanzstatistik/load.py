@@ -109,13 +109,16 @@ def match_debt_record(
     workbook: DebtWorkbook,
     *,
     ars: str,
+    state_code: str | None = None,
     filename: str = "<workbook>",
 ) -> MunicipalityDebt:
     """Find the unique municipality debt record matching an instance's 12-digit ARS.
 
-    When the workbook carries 8-digit ``AGS`` keys, matches ``record.key == ags``.
-    When it carries 8-digit state-internal ``Schlüssel für Gem./Gv.`` keys
-    (district + municipality + municipal association), matches the 6-digit
+    When ``state_code`` is given, the instance's 2-digit federal state prefix
+    (``ars[:2]``) must match it. When the workbook carries 8-digit ``AGS`` keys,
+    matches ``record.key == ags``. When it carries 8-digit state-internal
+    ``Schlüssel für Gem./Gv.`` keys (which omit the 2-digit federal state code),
+    ``state_code`` is required and the loader matches the 6-digit
     district+municipality prefix ``record.key[:6] == ags[2:]``.
     """
     try:
@@ -123,10 +126,24 @@ def match_debt_record(
     except ValueError as exc:
         raise LoadError(str(exc)) from exc
 
+    if state_code is not None and ars[:2] != state_code:
+        msg = (
+            f"{filename} ({workbook.reference_date.isoformat()}): instance ARS {ars} "
+            f"(state {ars[:2]!r}) does not match source state_code {state_code!r}"
+        )
+        raise LoadError(msg)
+
     if workbook.key_kind == "ags":
         matches = [rec for rec in workbook.records if rec.key == ags]
         key_desc = f"8-digit AGS {ags}"
     else:
+        if state_code is None:
+            msg = (
+                f"{filename} ({workbook.reference_date.isoformat()}): workbook uses "
+                "state-internal 'Schlüssel für Gem./Gv.' keys without a 2-digit state prefix; "
+                "source declaration must set 'state_code'"
+            )
+            raise LoadError(msg)
         prefix6 = ags[2:]
         matches = [rec for rec in workbook.records if rec.key[:6] == prefix6]
         key_desc = f"8-digit AGS {ags} (Gem./Gv. prefix {prefix6})"
@@ -172,7 +189,12 @@ def _prepare_debt_file(
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
     workbook = read_debt_workbook(path)
-    record = match_debt_record(workbook, ars=instance.area.ars, filename=path.name)
+    record = match_debt_record(
+        workbook,
+        ars=instance.area.ars,
+        state_code=source.state_code,
+        filename=path.name,
+    )
     official_url = source.url_for_year(workbook.fiscal_year)
 
     validated: list[tuple[str, str, Decimal]] = []

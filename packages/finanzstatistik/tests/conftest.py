@@ -241,6 +241,7 @@ title = "Schulden der kommunalen Kernhaushalte im Musterland (Gemeindetabelle)"
 publisher = "Statistisches Landesamt Musterland"
 address = "https://opendata.example.invalid"
 licence = "DL-DE-BY-2.0"
+state_code = "99"
 
 [files]
 "2022" = "https://stats.example.invalid/debt_2022.xlsx"

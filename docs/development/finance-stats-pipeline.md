@@ -37,6 +37,7 @@ Two source formats are supported (`format`):
 | `address` | yes | Publisher or portal landing page URL (`base` accepted as fallback). |
 | `licence` | recommended | SPDX licence identifier (e.g. `DL-DE-BY-2.0`, `CC0-1.0`). |
 | `terms` | no | Terms-of-use note. |
+| `state_code` | required for `debt_xlsx` with `Schlüssel für Gem./Gv.` keys | 2-digit federal state code (e.g. `"01"`) verified against `instance.toml`'s `area.ars[:2]` so a state-internal table cannot be loaded against another state's instance. |
 | `area_name` | required for `wegweiser_csv` | Exact municipality header line expected in the Wegweiser CSV (e.g. `"<Name> (im Landkreis <District>)"`). Because the CSV carries no regional key, the loader refuses any file whose header names another area. |
 | `[files]` | yes | For `debt_xlsx`: `"YYYY" = "<url>"` per fiscal year. For `wegweiser_csv`: `export = "<url>"` (and optionally `definitions = "<url>"` for the indicator definitions PDF). Written to `core.document.official_url`. |
 
@@ -74,9 +75,10 @@ This runs `uv run --locked python -m finanzstatistik load ...`:
    For workbooks carrying a state-internal 8-digit `Schlüssel für Gem./Gv.`
    key (3-digit region/district + 3-digit municipality + 2-digit association
    code, excluding district administrations `xxx00100` and association
-   administrations `xxx999xx`), it matches the 6-digit district+municipality
-   prefix `ags[2:]`. For workbooks carrying an `AGS` column, it matches the
-   full 8-digit AGS. Zero or multiple matches fail the load.
+   administrations `xxx999xx`), the source must declare `state_code` matching
+   `ars[:2]`, and the loader matches the 6-digit district+municipality prefix
+   `ags[2:]`. For workbooks carrying an `AGS` column, it matches the full
+   8-digit AGS. Zero or multiple matches fail the load.
 4. **Writes atomically as `malenter_loader`.** Inside one transaction it issues
    `SET LOCAL ROLE malenter_loader`, ensures `core.area` and `core.source`,
    records each file in `core.document` (`kind = 'finance_statistics'`,

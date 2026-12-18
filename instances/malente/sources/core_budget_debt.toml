@@ -17,6 +17,9 @@ title = "Schulden der kommunalen Kernhaushalte in Schleswig-Holstein (Gemeindeta
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://opendata.schleswig-holstein.de"
 licence = "DL-DE-BY-2.0"
+# 2-digit federal state code (Schleswig-Holstein); required because the table's
+# 8-digit "Schlüssel für Gem./Gv." omits the state prefix.
+state_code = "01"
 
 # Per fiscal year (YYYY), the publisher's own address of the workbook recorded
 # in core.document.official_url.

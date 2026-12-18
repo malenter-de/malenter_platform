@@ -78,7 +78,12 @@ def test_archive_files_parse_and_find_expected_2024_debt_figures(
     wb_2021 = read_debt_workbook(debt_2021)
     assert wb_2021.fiscal_year == 2021
     assert len(wb_2021.records) > 1000
-    rec_2021 = match_debt_record(wb_2021, ars=instance.area.ars, filename=debt_2021.name)
+    rec_2021 = match_debt_record(
+        wb_2021,
+        ars=instance.area.ars,
+        state_code=debt_source.state_code,
+        filename=debt_2021.name,
+    )
     assert rec_2021.total_eur is None
     assert rec_2021.per_resident_eur is None
     assert {code for code, _ in rec_2021.to_indicator_values()} == {
@@ -91,7 +96,12 @@ def test_archive_files_parse_and_find_expected_2024_debt_figures(
     for path in debt_files:
         wb = read_debt_workbook(path)
         assert len(wb.records) > 1000
-        rec = match_debt_record(wb, ars=instance.area.ars, filename=path.name)
+        rec = match_debt_record(
+            wb,
+            ars=instance.area.ars,
+            state_code=debt_source.state_code,
+            filename=path.name,
+        )
         if wb.fiscal_year == 2024:
             debt_2024_rec = rec
 
