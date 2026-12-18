@@ -21,7 +21,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { shortenRingLabel } from "../src/lib/view-helpers.ts";
+import { prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -85,14 +85,71 @@ function findHeadlessChrome() {
 	return null;
 }
 
-test("Requirement 6 (unit): shortenRingLabel keeps short labels intact, drops parentheticals, splits clauses, and truncates long names cleanly", () => {
+test("Requirement 6 & Review 1 L1 (unit): ring short labels preserve whole words and stay pairwise distinct", () => {
 	assert.equal(shortenRingLabel("Personal"), "Personal");
-	assert.equal(shortenRingLabel("Schule und Kultur"), "Schule");
-	assert.equal(shortenRingLabel("Soziales und Jugend"), "Soziales");
+	assert.equal(shortenRingLabel("Schule und Kultur"), "Schule und Kultur");
+	assert.equal(shortenRingLabel("Sach- und Dienstleistungen"), "Sach- und Dienstleistungen");
 	assert.equal(shortenRingLabel("Abschreibungen (Wertverlust von Gebäuden und Anlagen)"), "Abschreibungen");
-	assert.equal(shortenRingLabel("Sach- und Dienstleistungen"), "Sach- und Die…");
-	assert.ok(shortenRingLabel("Zentrale Finanzleistungen").length <= 14);
-	assert.ok(shortenRingLabel("Zentrale Finanzleistungen").endsWith("…"));
+
+	// Long labels truncate strictly at a word boundary, never cutting mid-word.
+	const longShort = shortenRingLabel("Allgemeine Finanzwirtschaft, Steuern und Umlagen");
+	assert.doesNotMatch(longShort, /[\p{L}\p{N}]…$/u, `must not cut mid-word: "${longShort}"`);
+	assert.ok(longShort.length <= 28, `expected compact label, got "${longShort}"`);
+
+	// Siblings sharing a prefix must stay pairwise distinct in prepareLevelExplorer.
+	const siblingChildren = [
+		{ id: "c1", kind: "group", code: "1", name: "Kinder und Jugend", expenses: 400_000 },
+		{ id: "c2", kind: "group", code: "2", name: "Kinder und Familie", expenses: 350_000 },
+		{
+			id: "c3",
+			kind: "group",
+			code: "3",
+			name: "Kinder- und Jugendhilfe im Bereich Nord",
+			expenses: 150_000,
+		},
+		{
+			id: "c4",
+			kind: "group",
+			code: "4",
+			name: "Kinder- und Jugendhilfe im Bereich Süd",
+			expenses: 100_000,
+		},
+	];
+	const parentNode = {
+		id: "root",
+		kind: "root",
+		code: null,
+		name: "Musterstadt",
+		parent_id: null,
+		figures: [{ fiscal_year: 2026, role: "plan", expenses: 1_000_000, income: 1_000_000, result: 0 }],
+		children: siblingChildren.map((c) => c.id),
+	};
+	const nodes = [
+		parentNode,
+		...siblingChildren.map((c) => ({
+			id: c.id,
+			kind: c.kind,
+			code: c.code,
+			name: c.name,
+			parent_id: "root",
+			figures: [{ fiscal_year: 2026, role: "plan", expenses: c.expenses, income: 0, result: -c.expenses }],
+			children: [],
+		})),
+	];
+	const index = {
+		byId: new Map(nodes.map((n) => [n.id, n])),
+		root: parentNode,
+	};
+	const prepared = prepareLevelExplorer(index, parentNode, "de", 2026, "task", { fiscal_year: 2026, role: "plan" });
+	const shortNames = prepared.segments.map((s) => s.shortLabel);
+	assert.equal(
+		new Set(shortNames).size,
+		shortNames.length,
+		`sibling ring short labels must be pairwise distinct, got ${JSON.stringify(shortNames)}`,
+	);
+	for (const s of shortNames) {
+		assert.doesNotMatch(s ?? "", /[\p{L}\p{N}]…$/u, `sibling short label must not cut mid-word: "${s}"`);
+	}
 });
 
 test("Requirements 1, 8, 10: BudgetRingList removed, @view-transition gated by prefers-reduced-motion, and Rule 3 rewritten", async () => {
@@ -358,6 +415,32 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					`${rel} seg=${seg}: ring percentage (${ringPct}%) disagrees with list share (${rowPct}%)`,
 				);
 			}
+		}
+
+		// Review 1 L1: on every built page with a ring, full segment short names must be
+		// pairwise distinct on that ring and never cut mid-word (e.g. "Die…").
+		for (const [rel, html] of allHtmlMap) {
+			if (!html.includes("data-level-explorer")) continue;
+			const fullLabels = [...html.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)];
+			const namesOnRing = [];
+			for (const m of fullLabels) {
+				const nameParts = [...m[1].matchAll(/<tspan\b[^>]*class="ring-label-name[^"]*"[^>]*>([^<]+)<\/tspan>/gi)].map(
+					(t) => t[1].trim(),
+				);
+				if (nameParts.length === 0) continue;
+				const combined = nameParts.join(" ");
+				assert.doesNotMatch(
+					combined,
+					/[\p{L}\p{N}]…$/u,
+					`${rel}: ring short label must not end mid-word ("${combined}")`,
+				);
+				namesOnRing.push(combined);
+			}
+			assert.equal(
+				new Set(namesOnRing).size,
+				namesOnRing.length,
+				`${rel}: ring short labels must be pairwise distinct, got ${JSON.stringify(namesOnRing)}`,
+			);
 		}
 
 		// Optional live 375 px Chromium layout check in both ring and bars modes (when Chromium is installed).
