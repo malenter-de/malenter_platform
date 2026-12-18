@@ -652,3 +652,64 @@ def test_2022_overall_financial_split_column_numbers_and_subrows_35a_to_35c(
     assert (ov_table.statement, ov_table.year, ov_table.overall) == ("financial", 2022, True)
     assert set(ov_table.subrows) == {"35a", "35b", "35c"}
     assert check(ov_table).status == "exact"
+
+
+def test_duplicate_bare_result_table_is_flagged_as_problem(pivot_plan_sheet) -> None:
+    """Two bare-title summary result tables for the same unit flag the repeat as incomplete."""
+    units_a = (
+        "1 Sachbereich Hauptamt",
+        "1.1 Innere Verwaltung",
+        "1.1.1 Verwaltungssteuerung und -service",
+    )
+    units_b = (
+        "1 Sachbereich Hauptamt",
+        "1.2 Sicherheit und Ordnung",
+        "1.2.2 Ordnungsangelegenheiten",
+    )
+
+    def _result_page(page_no: int, units_hdr: tuple[str, ...], amount: int) -> Page:
+        sheet = pivot_plan_sheet("result", 2022, units=units_hdr)
+        sheet.row(1, "Steuern", [amount] * 6, group="40")
+        for n in range(2, 10):
+            sheet.row(n, f"Zeile {n}", [None] * 6)
+        sheet.row(None, "= Erträge", [amount] * 6)
+        for n in range(11, 18):
+            sheet.row(n, f"Zeile {n}", [None] * 6)
+        sheet.row(None, "= Aufwendungen", [None] * 6)
+        sheet.row(None, "= Ergebnis der laufenden Verwaltungstätigkeit", [amount] * 6)
+        sheet.row(20, "Finanzerträge", [None] * 6, group="46")
+        sheet.row(21, "Zinsen", [None] * 6, group="55")
+        sheet.row(None, "= Finanzergebnis", [None] * 6)
+        sheet.row(
+            None,
+            "= Ergebnis vor Berücksichtigung der internen Leistungsbeziehungen",
+            [amount] * 6,
+        )
+        sheet.row(24, "Erträge intern", [None] * 6, group="48")
+        sheet.row(25, "Aufwendungen intern", [None] * 6, group="58")
+        sheet.row(None, "= Ergebnis", [amount] * 6)
+        return sheet.page(page_no)
+
+    fin_p1 = pivot_plan_sheet(
+        "financial", 2022, section="laufende Verwaltungstätigkeit", units=units_b
+    )
+    for n in range(1, 9):
+        fin_p1.row(n, f"Zeile {n}", [None] * 7)
+    fin_p1.row(None, "= Einzahlungen aus lfd. Verwaltungstätigkeit", [None] * 7)
+    for n in range(10, 16):
+        fin_p1.row(n, f"Zeile {n}", [None] * 7)
+    fin_p1.row(None, "= Auszahlungen aus lfd. Verwaltungstätigkeit", [None] * 7)
+    fin_p1.row(None, "= Saldo aus laufender Verwaltungstätigkeit", [None] * 7)
+
+    p1 = _result_page(102, units_a, 100)
+    p2 = fin_p1.page(103)
+    p3 = _result_page(105, units_a, 200)
+
+    reading = read_tables([p1, p2, p3])
+    result_tables = [t for t in reading.tables if t.statement == "result"]
+    assert len(result_tables) == 2
+    first, repeat = result_tables
+    assert check(first).status == "exact"
+    assert first.problems == []
+    assert any("duplicate" in problem and "102" in problem for problem in repeat.problems)
+    assert check(repeat).status == "incomplete"
