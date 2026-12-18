@@ -1,9 +1,9 @@
 """Instance, source and corrections configuration reader for budget workflows.
 
 Reads an instance's ``instance.toml`` (its area, optional framework and root
-level declarations), optional ``corrections.toml`` (reviewed hold-back, refile
-and amend entries), and a source's ``sources/<id>.toml`` together with its
-discovery state file ``sources/<id>.state.json``. Every missing or malformed
+level declarations), optional ``corrections.toml`` (reviewed hold-back, refile,
+amend and assign entries), and a source's ``sources/<id>.toml`` together with
+its discovery state file ``sources/<id>.state.json``. Every missing or malformed
 field raises :class:`InstanceConfigError` (or :class:`CorrectionsError`) naming
 both the file and the field.
 """
@@ -28,6 +28,7 @@ from malenter.register import (
 
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
+FRAMEWORK_CODE_PATTERN = re.compile(r"^[1-9](?:\.[0-9]+){0,3}$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
 _HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
@@ -50,7 +51,8 @@ _AMEND_FIELDS = frozenset(
         "note",
     }
 )
-_CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend"})
+_ASSIGN_FIELDS = frozenset({"plan_year", "level", "key", "slug", "code", "reason"})
+_CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend", "assign"})
 
 __all__ = [
     "ALLOWED_CORRECTION_STATEMENTS",
@@ -58,9 +60,11 @@ __all__ = [
     "ARS_PATTERN",
     "DATASET_CADENCES",
     "DEFAULT_ROOT_LEVELS",
+    "FRAMEWORK_CODE_PATTERN",
     "SPDX_LICENCE_PATTERN",
     "Amend",
     "AreaConfig",
+    "Assign",
     "Correction",
     "CorrectionsError",
     "DatasetConfig",
@@ -206,7 +210,31 @@ class Amend:
         return ", ".join(parts)
 
 
-type Correction = HoldBack | Refile | Amend
+@dataclass(frozen=True)
+class Assign:
+    """One reviewed ``[[assign]]`` entry from ``corrections.toml``."""
+
+    plan_year: int
+    code: str
+    reason: str
+    level: str | None = None
+    key: str | None = None
+    slug: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        parts = [f"plan_year={self.plan_year}"]
+        if self.slug is not None:
+            parts.append(f"slug={self.slug!r}")
+        if self.level is not None:
+            parts.append(f"level={self.level!r}")
+        if self.key is not None or self.slug is None:
+            parts.append(f"key={self.key!r}")
+        parts.append(f"code={self.code!r}")
+        return ", ".join(parts)
+
+
+type Correction = HoldBack | Refile | Amend | Assign
 
 
 @dataclass(frozen=True)
@@ -465,15 +493,16 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
     """Validate a parsed ``corrections.toml`` mapping into correction entries.
 
     Supports ``[[hold_back]]`` (:class:`HoldBack`), ``[[refile]]``
-    (:class:`Refile`) and ``[[amend]]`` (:class:`Amend`) entries.
+    (:class:`Refile`), ``[[amend]]`` (:class:`Amend`) and ``[[assign]]``
+    (:class:`Assign`) entries.
 
     Args:
         raw: Top-level TOML mapping parsed from ``corrections.toml``.
         path: File path used in error messages.
 
     Returns:
-        Validated tuple of :class:`HoldBack`, :class:`Refile` and :class:`Amend`
-        entries.
+        Validated tuple of :class:`HoldBack`, :class:`Refile`, :class:`Amend`
+        and :class:`Assign` entries.
 
     Raises:
         CorrectionsError: If any top-level key, entry or field is invalid or unknown.
@@ -828,6 +857,92 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
             seen_amend_cells.add(cell_key)
             entries.append(amend)
 
+    if "assign" in raw:
+        assigns_raw = raw["assign"]
+        if not isinstance(assigns_raw, list):
+            raise _corrections_error(path, "assign", "must be a list of tables ([[assign]])")
+        seen_assign_targets: set[tuple[int, str | None, str | None, str | None]] = set()
+        for index, entry in enumerate(assigns_raw):
+            prefix = f"assign[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
+
+            unknown_fields = sorted(set(entry) - _ASSIGN_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_ASSIGN_FIELDS))})",
+                )
+
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            plan_year = entry["plan_year"]
+            if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {plan_year!r}",
+                )
+
+            slug = None
+            if "slug" in entry:
+                slug_raw = entry["slug"]
+                if not isinstance(slug_raw, str) or not slug_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+                slug = slug_raw.strip()
+
+            level = None
+            if "level" in entry:
+                level_raw = entry["level"]
+                if not isinstance(level_raw, str) or not level_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+                level = level_raw.strip()
+            elif slug is None:
+                raise _corrections_error(path, f"{prefix}.level", "is missing")
+
+            key = None
+            if "key" in entry:
+                key_raw = entry["key"]
+                if not isinstance(key_raw, str) or not key_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+                key = key_raw.strip()
+
+            if "code" not in entry:
+                raise _corrections_error(path, f"{prefix}.code", "is missing")
+            code_raw = entry["code"]
+            if not isinstance(code_raw, str) or not code_raw.strip():
+                raise _corrections_error(path, f"{prefix}.code", "must be a non-empty string")
+            code = code_raw.strip()
+            if not FRAMEWORK_CODE_PATTERN.fullmatch(code):
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.code",
+                    f"must be a dot-separated product framework code (e.g. '1.2.6'), got {code!r}",
+                )
+
+            if "reason" not in entry:
+                raise _corrections_error(path, f"{prefix}.reason", "is missing")
+            reason_raw = entry["reason"]
+            if not isinstance(reason_raw, str) or not reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+            reason = reason_raw.strip()
+
+            assign = Assign(
+                plan_year=plan_year,
+                level=level,
+                key=key,
+                slug=slug,
+                code=code,
+                reason=reason,
+            )
+            target_key = (plan_year, slug, level, key)
+            if target_key in seen_assign_targets:
+                msg = f"{path}: duplicate assign entry for same unit ({assign.describe()})"
+                raise CorrectionsError(msg)
+            seen_assign_targets.add(target_key)
+            entries.append(assign)
+
     return tuple(entries)
 
 
@@ -840,7 +955,8 @@ def load_corrections(instance_dir: Path) -> tuple[Correction, ...]:
         instance_dir: Path to the instance directory.
 
     Returns:
-        Validated tuple of :class:`HoldBack` and :class:`Refile` entries.
+        Validated tuple of :class:`HoldBack`, :class:`Refile`, :class:`Amend`
+        and :class:`Assign` entries.
 
     Raises:
         CorrectionsError: If ``corrections.toml`` exists but cannot be parsed

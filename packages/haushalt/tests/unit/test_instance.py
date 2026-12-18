@@ -10,6 +10,7 @@ import pytest
 from haushalt.instance import (
     DEFAULT_ROOT_LEVELS,
     Amend,
+    Assign,
     CorrectionsError,
     DatasetConfig,
     DocumentNotInStateError,
@@ -940,6 +941,191 @@ def test_load_corrections_rejects_duplicate_amend_for_same_cell(tmp_path: Path) 
     assert "duplicate amend" in message
     assert "row=24" in message
     assert "column=6" in message
+
+
+def test_load_corrections_reads_valid_assign_entries(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[assign]]\n"
+            "plan_year = 2026\n"
+            'slug = "produktbudget-810101"\n'
+            'code = "1.2.6"\n'
+            'reason = "Product group 1.2.6 Brandschutz per Vorbericht p. 26"\n\n'
+            "[[assign]]\n"
+            "plan_year = 2025\n"
+            'level = "Budgetgruppe"\n'
+            'key = "8101"\n'
+            'code = "1.2.6.00"\n'
+            'reason = "Same unit as 2023 1.2.6"\n\n'
+            "[[assign]]\n"
+            "plan_year = 2024\n"
+            'level = "Sonderbudget"\n'
+            'code = "1.2"\n'
+            'reason = "Keyless special budget"\n\n'
+            "[[assign]]\n"
+            "plan_year = 2023\n"
+            'level = "Budgetgruppe"\n'
+            'key = "100"\n'
+            'slug = "1-budgetgruppe-100"\n'
+            'code = "1"\n'
+            'reason = "Area-level assignment"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        Assign(
+            plan_year=2026,
+            slug="produktbudget-810101",
+            code="1.2.6",
+            reason="Product group 1.2.6 Brandschutz per Vorbericht p. 26",
+        ),
+        Assign(
+            plan_year=2025,
+            level="Budgetgruppe",
+            key="8101",
+            code="1.2.6.00",
+            reason="Same unit as 2023 1.2.6",
+        ),
+        Assign(
+            plan_year=2024,
+            level="Sonderbudget",
+            code="1.2",
+            reason="Keyless special budget",
+        ),
+        Assign(
+            plan_year=2023,
+            level="Budgetgruppe",
+            key="100",
+            slug="1-budgetgruppe-100",
+            code="1",
+            reason="Area-level assignment",
+        ),
+    )
+    assert "slug='produktbudget-810101'" in entries[0].describe()
+    assert "code='1.2.6'" in entries[0].describe()
+    assert "level='Budgetgruppe'" in entries[1].describe()
+    assert "key='8101'" in entries[1].describe()
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_fragment"),
+    [
+        ('assign = "not-a-list"\n', "assign"),
+        ("assign = [123]\n", "assign[0]"),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6"\nreason = "r"\nextra = 1\n',
+            "assign[0].extra",
+        ),
+        (
+            '[[assign]]\nslug = "u"\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].plan_year",
+        ),
+        (
+            '[[assign]]\nplan_year = true\nslug = "u"\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].plan_year",
+        ),
+        (
+            '[[assign]]\nplan_year = 0\nslug = "u"\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].plan_year",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].level",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = " "\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].slug",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nlevel = " "\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].level",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nlevel = "Budgetgruppe"\nkey = " "\ncode = "1.2.6"\nreason = "r"\n',
+            "assign[0].key",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = " "\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "126"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "0.2.6"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1..6"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6."\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = ".1.2"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.a"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6.00.1"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6"\n',
+            "assign[0].reason",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6"\nreason = "  "\n',
+            "assign[0].reason",
+        ),
+    ],
+)
+def test_load_corrections_rejects_invalid_assign_entries(
+    tmp_path: Path, toml_text: str, expected_fragment: str
+) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(toml_text, encoding="utf-8")
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_fragment}'" in message
+
+
+def test_load_corrections_rejects_duplicate_assign_for_same_unit(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[assign]]\n"
+            "plan_year = 2026\n"
+            'slug = "unit-a"\n'
+            'code = "1.2.6"\n'
+            'reason = "First"\n\n'
+            "[[assign]]\n"
+            "plan_year = 2026\n"
+            'slug = "unit-a"\n'
+            'code = "1.2.8"\n'
+            'reason = "Second"\n'
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert "duplicate assign" in message
+    assert "slug='unit-a'" in message
 
 
 def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:

@@ -13,7 +13,15 @@ from dataclasses import dataclass
 from budget_pdf.checks import check as check_table
 from budget_pdf.forms import RULES
 from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
-from haushalt.instance import DEFAULT_ROOT_LEVELS, Amend, CorrectionsError, HoldBack, Refile
+from haushalt.instance import (
+    DEFAULT_ROOT_LEVELS,
+    FRAMEWORK_CODE_PATTERN,
+    Amend,
+    Assign,
+    CorrectionsError,
+    HoldBack,
+    Refile,
+)
 
 RESULT_TOTAL_ROWS: tuple[int, int, int] = (10, 18, 26)
 _DIGITS_MIN_THREE = re.compile(r"^[0-9]{3,}$")
@@ -122,7 +130,7 @@ class TableRef:
 
 @dataclass(frozen=True)
 class UnitRef:
-    """Identifies one loaded unit for reviewed ``[[refile]]`` target resolution."""
+    """Identifies one loaded unit for reviewed ``[[refile]]`` and ``[[assign]]`` resolution."""
 
     plan_year: int
     level: str
@@ -130,6 +138,8 @@ class UnitRef:
     slug: str
     load_id: int | None = None
     kind: str = "budget_plan"
+    code: str | None = None
+    name: str = ""
 
 
 def _resolve_root_slug(units: Sequence[PlanUnit], root_levels: Collection[str]) -> str | None:
@@ -552,6 +562,112 @@ def match_refiles(
             )
             raise CorrectionsError(msg)
         matched[table_index] = (entry, target_units[0].slug)
+
+    return matched
+
+
+def match_assigns(
+    units: Sequence[UnitRef],
+    assigns: Sequence[Assign],
+    *,
+    key_levels: Collection[str] = (),
+) -> dict[int, Assign]:
+    """Match reviewed ``[[assign]]`` entries against loaded budget-plan units.
+
+    Each entry matches exactly one non-accounts plan unit by ``plan_year`` and
+    either ``slug`` (optionally constrained by ``level``/``key``) or
+    ``(level, key)``. Fails strictly if no unit matches, multiple units match,
+    the code is malformed, two entries target the same unit, or the unit
+    already carries a printed or key-derived framework code.
+
+    Args:
+        units: Loaded units across all plans considered for release.
+        assigns: Validated :class:`Assign` entries from ``corrections.toml``.
+        key_levels: Levels configured under ``[framework] key_levels`` whose
+            keys already derive a framework code automatically.
+
+    Returns:
+        Mapping from unit index (into ``units``) to its matching :class:`Assign`.
+
+    Raises:
+        CorrectionsError: If any entry is invalid, unknown, ambiguous,
+            duplicated, or targets a unit that already has a framework code.
+    """
+    if not assigns:
+        return {}
+
+    matched: dict[int, Assign] = {}
+    for entry in assigns:
+        if not FRAMEWORK_CODE_PATTERN.fullmatch(entry.code):
+            msg = (
+                "Invalid assign entry in corrections.toml "
+                f"(code {entry.code!r} is not a valid product framework code): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+
+        unit_indices: list[int] = []
+        for index, unit in enumerate(units):
+            if unit.kind == "annual_accounts" or unit.plan_year != entry.plan_year:
+                continue
+            if entry.slug is not None:
+                if unit.slug != entry.slug:
+                    continue
+                if entry.level is not None and unit.level != entry.level:
+                    continue
+                if entry.key is not None and unit.key != entry.key:
+                    continue
+            elif unit.level != entry.level or unit.key != entry.key:
+                continue
+            unit_indices.append(index)
+
+        if not unit_indices:
+            msg = (
+                "Unknown assign entry in corrections.toml (matches no loaded unit): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        if len(unit_indices) > 1:
+            slugs = ", ".join(units[idx].slug for idx in unit_indices)
+            msg = (
+                "Ambiguous assign entry in corrections.toml "
+                f"(matches multiple units: {slugs}; set 'slug' to disambiguate): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+
+        unit_index = unit_indices[0]
+        target = units[unit_index]
+        if unit_index in matched:
+            msg = (
+                "Duplicate assign entry in corrections.toml for same unit "
+                f"{target.slug!r}: {entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+
+        if target.code and target.code.strip():
+            msg = (
+                "Invalid assign entry in corrections.toml "
+                f"(unit {target.slug!r} already prints framework code {target.code!r}): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+
+        derived = derive_framework_code(
+            level=target.level,
+            key=target.key,
+            printed_code=None,
+            key_levels=key_levels,
+        )
+        if derived is not None:
+            msg = (
+                "Invalid assign entry in corrections.toml "
+                f"(unit {target.slug!r} already derives framework code {derived!r} "
+                f"from its key): {entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+
+        matched[unit_index] = entry
 
     return matched
 

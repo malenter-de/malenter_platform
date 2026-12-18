@@ -33,6 +33,7 @@ from haushalt.export import (
 )
 from haushalt.instance import (
     Amend,
+    Assign,
     Correction,
     CorrectionsError,
     HoldBack,
@@ -58,6 +59,7 @@ from haushalt.structure import (
     check_structure,
     derive_framework_code,
     match_amends,
+    match_assigns,
     match_hold_backs,
     match_refiles,
     plan_totals,
@@ -303,6 +305,33 @@ class AmendedCell:
 
 
 @dataclass(frozen=True)
+class AssignedCode:
+    """One unit given a reviewed product-framework code during a release."""
+
+    plan_year: int
+    unit_slug: str
+    unit_level: str
+    unit_key: str | None
+    unit_name: str
+    code: str
+    reason: str
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this applied framework-code assignment for ``manifest.json``."""
+        return {
+            "plan_year": self.plan_year,
+            "unit": {
+                "slug": self.unit_slug,
+                "level": self.unit_level,
+                "key": self.unit_key,
+                "name": self.unit_name,
+            },
+            "code": self.code,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
 class PreviousYearCheck:
     """Exact-cent comparison of an annual accounts' previous-year column against prior accounts."""
 
@@ -361,6 +390,7 @@ class PlanReleaseSummary:
     kind: str = "budget_plan"
     refiled_tables: tuple[RefiledTable, ...] = ()
     amended_cells: tuple[AmendedCell, ...] = ()
+    assigned_codes: tuple[AssignedCode, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -507,6 +537,7 @@ class _EvaluatedPlan:
     summary: PlanReleaseSummary
     accounts_cents_totals: Mapping[ColumnKey, ResultTotals] | None = None
     table_overrides: Mapping[int, _TableOverride] = field(default_factory=dict)
+    assigned_codes_by_slug: Mapping[str, str] = field(default_factory=dict)
 
 
 def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
@@ -596,6 +627,7 @@ def _populate_release_dir(
     held_back: Sequence[HeldBackTable] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
+    assigned: Sequence[AssignedCode] = (),
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
@@ -680,6 +712,12 @@ def _populate_release_dir(
             ),
         )
         manifest_extra["amended"] = [item.to_manifest_dict() for item in ordered_amended]
+    if assigned:
+        ordered_assigned = sorted(
+            assigned,
+            key=lambda item: (item.plan_year, item.unit_slug),
+        )
+        manifest_extra["assigned"] = [item.to_manifest_dict() for item in ordered_assigned]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -710,6 +748,7 @@ def _stage_release_files(
     held_back: Sequence[HeldBackTable] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
+    assigned: Sequence[AssignedCode] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     return stage_release_dir(
@@ -731,6 +770,7 @@ def _stage_release_files(
             held_back=held_back,
             refiled=refiled,
             amended=amended,
+            assigned=assigned,
             spec_tables_dir=spec_tables_dir,
         ),
     )
@@ -752,6 +792,7 @@ def write_release_files(
     held_back: Sequence[HeldBackTable] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
+    assigned: Sequence[AssignedCode] = (),
     spec_tables_dir: Path | None = None,
 ) -> Path:
     """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``.
@@ -780,6 +821,7 @@ def write_release_files(
         held_back=held_back,
         refiled=refiled,
         amended=amended,
+        assigned=assigned,
         spec_tables_dir=spec_tables_dir,
     )
     try:
@@ -1154,11 +1196,13 @@ def _evaluate_plans(
     hold_backs: Sequence[HoldBack],
     refiles: Sequence[Refile] = (),
     amends: Sequence[Amend] = (),
+    assigns: Sequence[Assign] = (),
 ) -> list[_EvaluatedPlan]:
     units_by_load: dict[int, list[_LoadedUnit]] = {}
     tables_by_load: dict[int, list[_LoadedTable]] = {}
     all_raw_refs: list[TableRef] = []
     all_unit_refs: list[UnitRef] = []
+    unit_ref_index_by_load_slug: dict[tuple[int, str], int] = {}
     raw_ref_index_by_table_id: dict[int, int] = {}
 
     for plan in plans:
@@ -1168,6 +1212,7 @@ def _evaluate_plans(
         tables_by_load[plan.load_id] = tables
         unit_by_id = {unit.unit_id: unit for unit in units}
         for unit in units:
+            unit_ref_index_by_load_slug[(plan.load_id, unit.slug)] = len(all_unit_refs)
             all_unit_refs.append(
                 UnitRef(
                     plan_year=plan.plan_year,
@@ -1176,6 +1221,8 @@ def _evaluate_plans(
                     slug=unit.slug,
                     load_id=plan.load_id,
                     kind=plan.kind,
+                    code=unit.code,
+                    name=unit.name,
                 )
             )
         for table in tables:
@@ -1194,8 +1241,14 @@ def _evaluate_plans(
                 )
             )
 
-    # Validates every refile entry against all loaded tables and units; raises CorrectionsError if invalid.
+    # Validates every refile and assign entry against all loaded tables and units;
+    # raises CorrectionsError if invalid.
     matched_refiles = match_refiles(all_raw_refs, all_unit_refs, refiles)
+    matched_assigns = match_assigns(
+        all_unit_refs,
+        assigns,
+        key_levels=instance.framework.key_levels,
+    )
 
     # Apply refiles to tables before amends, hold-back matching and structure checks.
     effective_tables_by_load: dict[int, list[_LoadedTable]] = {}
@@ -1564,6 +1617,34 @@ def _evaluate_plans(
         released_table_unit_slugs = {slug_by_id[table.unit_id] for table in candidate_tables}
         published_slugs = _published_unit_slugs(tree, released_table_unit_slugs)
 
+        assigned_by_slug: dict[str, str] = {}
+        assigned_records: list[AssignedCode] = []
+        for unit in units:
+            ref_idx = unit_ref_index_by_load_slug[(plan.load_id, unit.slug)]
+            assign_entry = matched_assigns.get(ref_idx)
+            if assign_entry is None:
+                continue
+            if unit.slug not in published_slugs:
+                msg = (
+                    "Invalid assign entry in corrections.toml "
+                    f"(unit {unit.slug!r} has no released tables in plan {plan.plan_year}): "
+                    f"{assign_entry.describe()}"
+                )
+                raise CorrectionsError(msg)
+            assigned_by_slug[unit.slug] = assign_entry.code
+            assigned_records.append(
+                AssignedCode(
+                    plan_year=plan.plan_year,
+                    unit_slug=unit.slug,
+                    unit_level=unit.level,
+                    unit_key=unit.key,
+                    unit_name=unit.name,
+                    code=assign_entry.code,
+                    reason=assign_entry.reason,
+                )
+            )
+        assigned_records.sort(key=lambda item: item.unit_slug)
+
         if not candidate_tables:
             plan_released = False
             rejection_reason: str | None = "no releasable tables"
@@ -1589,6 +1670,7 @@ def _evaluate_plans(
             kind=plan.kind,
             refiled_tables=tuple(refiled_records_by_load[plan.load_id]),
             amended_cells=tuple(amended_records_by_load[plan.load_id]),
+            assigned_codes=tuple(assigned_records),
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -1599,6 +1681,7 @@ def _evaluate_plans(
                 summary=summary,
                 accounts_cents_totals=accounts_cents,
                 table_overrides=table_overrides_by_load[plan.load_id],
+                assigned_codes_by_slug=assigned_by_slug,
             )
         )
 
@@ -1776,7 +1859,9 @@ def _insert_published_plan(
             unit.slug,
             unit.level,
             unit.key,
-            derive_framework_code(
+            evaluated.assigned_codes_by_slug[unit.slug]
+            if unit.slug in evaluated.assigned_codes_by_slug
+            else derive_framework_code(
                 level=unit.level,
                 key=unit.key,
                 printed_code=unit.code,
@@ -2131,6 +2216,7 @@ def release(
     hold_backs = tuple(item for item in all_corrections if isinstance(item, HoldBack))
     refiles = tuple(item for item in all_corrections if isinstance(item, Refile))
     amends = tuple(item for item in all_corrections if isinstance(item, Amend))
+    assigns = tuple(item for item in all_corrections if isinstance(item, Assign))
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
@@ -2140,7 +2226,9 @@ def release(
             licence = _fetch_dataset_licence(cur, instance.root)
             area_name = _fetch_area_name(cur, instance)
             loaded_plans = _fetch_current_plans(cur, instance.area.ars)
-            evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs, refiles, amends)
+            evaluated = _evaluate_plans(
+                cur, loaded_plans, instance, hold_backs, refiles, amends, assigns
+            )
             passing = [item for item in evaluated if item.summary.released]
             summaries = tuple(item.summary for item in evaluated)
 
@@ -2212,6 +2300,9 @@ def release(
                 released_amended = [
                     entry for item in passing for entry in item.summary.amended_cells
                 ]
+                released_assigned = [
+                    entry for item in passing for entry in item.summary.assigned_codes
+                ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
                     label=label,
@@ -2227,6 +2318,7 @@ def release(
                     held_back=released_held_back,
                     refiled=released_refiled,
                     amended=released_amended,
+                    assigned=released_assigned,
                     spec_tables_dir=spec_tables_dir,
                 )
     except Exception:
@@ -2337,6 +2429,11 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"    - {am.unit_slug} ({am.statement} p.{am.page} row {am.row}{item_part} "
                     f"col {am.column}): {printed_part} -> {am.corrected}: {am.note}"
                 )
+
+        if plan.assigned_codes:
+            lines.append("  assigned:")
+            for asgn in plan.assigned_codes:
+                lines.append(f"    - {asgn.unit_slug} -> {asgn.code}: {asgn.reason}")
 
         if plan.held_back_tables:
             lines.append("  held back:")
