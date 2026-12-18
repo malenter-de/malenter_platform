@@ -339,9 +339,9 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 		}
 
 		// --- Requirement 2, 3, 4: 2024 (both accounts AND plan actual column, differing by 45 EUR) ---
-		for (const [locale, route2024, area2024] of [
-			["de", "/2024/", "/2024/aufgabe/area-1/"],
-			["en", "/en/2024/", "/en/2024/task/area-1/"],
+		for (const [locale, route2024, dept2024, area2024] of [
+			["de", "/2024/", "/2024/amt/", "/2024/aufgabe/area-1/"],
+			["en", "/en/2024/", "/en/2024/department/", "/en/2024/task/area-1/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route2024), "utf8");
 			assert.equal(
@@ -367,6 +367,33 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				`${route2024}: Req 2 — diff sentence must name both figures, 45 difference, and provisional ("${plainDiff}")`,
 			);
 			assert.doesNotMatch(html, /kein geprüfter Jahresabschluss|no audited annual account/i);
+
+			// Review 1 M1: department-lens root for 2024 must also show whole-budget accounts figures,
+			// link "laut Jahresabschluss 2024", name the 45 EUR difference, and not carry a provisional source caveat.
+			const deptHtml = await readFile(routeToDistFile(distDir, dept2024), "utf8");
+			assert.equal(
+				extractHeadlineFigure(deptHtml, dept2024),
+				18_400_045,
+				`${dept2024}: M1 — department root must show 2024 accounts expenses 18,400,045`,
+			);
+			assert.ok(
+				deptHtml.includes(locale === "de" ? "laut Jahresabschluss 2024" : "according to the annual accounts 2024"),
+				`${dept2024}: M1 — department root must say annual accounts 2024`,
+			);
+			const deptDiffNote = deptHtml.match(/<p\b[^>]*data-accounts-plan-diff-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(deptDiffNote.length > 0, `${dept2024}: M1 — department root missing accounts-vs-plan diff sentence`);
+			const deptPlainDiff = stripTags(deptDiffNote);
+			assert.ok(
+				(deptPlainDiff.includes("18.400.045") || deptPlainDiff.includes("18,400,045")) &&
+					(deptPlainDiff.includes("18.400.000") || deptPlainDiff.includes("18,400,000")) &&
+					(deptPlainDiff.includes("Differenz: 45") || deptPlainDiff.includes("difference: €45")),
+				`${dept2024}: M1 — department root diff sentence must name both figures and 45 EUR diff ("${deptPlainDiff}")`,
+			);
+			assert.doesNotMatch(
+				deptHtml,
+				/data-source-actual-caveat/,
+				`${dept2024}: M1 — department root with annual accounts must not show provisional plan caveat in SourceNotice`,
+			);
 
 			const areaHtml = await readFile(routeToDistFile(distDir, area2024), "utf8");
 			assert.doesNotMatch(areaHtml, /kein geprüfter Jahresabschluss|no audited annual account/i);
