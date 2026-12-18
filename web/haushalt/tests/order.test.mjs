@@ -23,6 +23,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -276,15 +278,87 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 
 		// 1. Req 1: Fixed section order across root accounts, root plan, area, group, department (DE & EN).
 		const levelRoutes = [
-			{ route: "/2024/", locale: "de", isRootTask: true, expectFlow: true, expectCompare: true },
-			{ route: "/en/2024/", locale: "en", isRootTask: true, expectFlow: true, expectCompare: true },
-			{ route: "/2026/", locale: "de", isRootTask: true, expectFlow: true, expectCompare: true },
-			{ route: "/en/2026/", locale: "en", isRootTask: true, expectFlow: true, expectCompare: true },
-			{ route: "/2026/aufgabe/area-2/", locale: "de", isRootTask: false, expectFlow: false, expectCompare: true },
-			{ route: "/en/2026/task/area-2/", locale: "en", isRootTask: false, expectFlow: false, expectCompare: true },
-			{ route: "/2026/aufgabe/group-1-1/", locale: "de", isRootTask: false, expectFlow: false, expectCompare: false },
-			{ route: "/2026/amt/", locale: "de", isRootTask: false, expectFlow: false, expectCompare: false },
-			{ route: "/en/2026/department/", locale: "en", isRootTask: false, expectFlow: false, expectCompare: false },
+			{
+				route: "/2024/",
+				locale: "de",
+				lens: "task",
+				isRoot: true,
+				isRootTask: true,
+				expectFlow: true,
+				expectCompare: true,
+			},
+			{
+				route: "/en/2024/",
+				locale: "en",
+				lens: "task",
+				isRoot: true,
+				isRootTask: true,
+				expectFlow: true,
+				expectCompare: true,
+			},
+			{
+				route: "/2026/",
+				locale: "de",
+				lens: "task",
+				isRoot: true,
+				isRootTask: true,
+				expectFlow: true,
+				expectCompare: true,
+			},
+			{
+				route: "/en/2026/",
+				locale: "en",
+				lens: "task",
+				isRoot: true,
+				isRootTask: true,
+				expectFlow: true,
+				expectCompare: true,
+			},
+			{
+				route: "/2026/aufgabe/area-2/",
+				locale: "de",
+				lens: "task",
+				isRoot: false,
+				isRootTask: false,
+				expectFlow: false,
+				expectCompare: true,
+			},
+			{
+				route: "/en/2026/task/area-2/",
+				locale: "en",
+				lens: "task",
+				isRoot: false,
+				isRootTask: false,
+				expectFlow: false,
+				expectCompare: true,
+			},
+			{
+				route: "/2026/aufgabe/group-1-1/",
+				locale: "de",
+				lens: "task",
+				isRoot: false,
+				isRootTask: false,
+				expectFlow: false,
+				expectCompare: false,
+			},
+			{
+				route: "/2026/amt/",
+				locale: "de",
+				lens: "department",
+				isRoot: true,
+				isRootTask: false,
+				expectFlow: false,
+				expectCompare: false,
+			},
+			{
+				route: "/en/2026/department/",
+				locale: "en",
+				lens: "department",
+				isRoot: true,
+				isRootTask: false,
+				expectFlow: false,
+				expectCompare: false,
+			},
 		];
 
 		for (const spec of levelRoutes) {
@@ -418,6 +492,26 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 					ordErtr.length <= 1,
 					`${spec.route}: Req 6 — (ordentliche Erträge) appears ${ordErtr.length} times (max 1)`,
 				);
+			}
+
+			// Review 2 M1: root pages with multiple lenses preserve the lens plain-language explanation
+			// (and glossary link on task roots) inside the closed fold below the list.
+			if (spec.isRoot) {
+				const cat = spec.locale === "de" ? de : en;
+				const expectedExplainer = cat.lenses[spec.lens].explainer;
+				const basisFold = html.match(/<details\b([^>]*data-ring-basis-details[^>]*)>([\s\S]*?)<\/details>/i);
+				assert.ok(basisFold, `${spec.route}: Review 2 M1 — root page must hold closed info fold below list`);
+				assert.doesNotMatch(basisFold[1], /\bopen\b/i, `${spec.route}: info fold must start closed`);
+				assert.ok(
+					basisFold[2].includes(expectedExplainer),
+					`${spec.route}: Review 2 M1 — missing lens explainer "${expectedExplainer}"`,
+				);
+				if (spec.lens === "task") {
+					assert.ok(
+						basisFold[2].includes("#produktbereich-produktgruppe"),
+						`${spec.route}: Review 2 M1 — task root lens explainer must link #produktbereich-produktgruppe`,
+					);
+				}
 			}
 
 			// Req 7 (structural): at most 20 static 375 px focusable elements before .ring-svg.
