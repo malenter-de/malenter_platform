@@ -48,12 +48,15 @@ output)*:
 | The departments add up to the printed overall plan | not checked: the overall plans are not read yet | not checked | |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
-Plans 2021 and 2023 to 2026 (fiscal years 2019 to 2029) are live on the
+Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
 portal, with a page over the years for the whole budget, each product
 area and each product group (`/verlauf/aufgabe/`). The annual accounts
 2019 to 2025 give each closed year's result and its kinds of income and
-expense; the plans 2020 and 2022, the balance sheets and the overall
-plans are still open.
+expense. The plan 2022 has three result tables filed under the unit they
+belong to by a visible `[[refile]]` correction. The plan 2020 is read but
+held back: three of its tables print sums that do not add up (the taxes
+of product group 611 among them), so its departments cannot be checked.
+The balance sheets and the overall plans are still open.
 
 ### Milestones
 
@@ -88,8 +91,8 @@ files; a lane runs one package at a time, the lanes run side by side.)*
 | Lane | Merged today | Running | Waiting, in order |
 |---|---|---|---|
 | The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual`, `hh-web-context`, `hh-web-overview`, `hh-web-compare`, `hh-web-ux2`, `hh-web-flow`, `hh-docs-state`, `hh-web-accounts`; by hand: the method page in plain language, the prototype note on the start page | — | `hh-web-percapita`, `hh-web-taxes`, the check report's page, `hh-web-planning`, then `hh-web-ux3`, a directory per year, a browser test; the two open low findings of `hh-web-accounts` (the plan-versus-accounts sentence weighs expenses only; on a department page a comparison figure from the page's own plan looks up its held-back mark in the task tree) |
-| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines`; `hh-accounts`; by an agent session: a row printed with the number of the row above it | `hh-reader-older-2` (the plans 2020 and 2022 read since `hh-reader-older`, held back by the release's structure check: three result pages of 2022 print the wrong unit heading, a visible `[[refile]]` correction files them) | `hh-loans-reader` (borrowing and repayment), then the overall plans, the memo rows, and the slow read of outlined annex pages |
-| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api`; by hand: the tables held back, by name | (touched by `hh-accounts`) | the check report's interface: the cross-document checks of `hh-accounts`, the structure differences of every release, the reader's notes and the held-back tables as one answer; then this lane's open low findings |
+| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines`; `hh-accounts`, `hh-reader-older`, `hh-reader-older-2`; by an agent session: a row printed with the number of the row above it | — | `hh-loans-reader` (borrowing and repayment); the plan 2020, once Kyell decides how a plan with wrong printed sums is shown; then the overall plans, the memo rows, and the slow read of outlined annex pages |
+| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api`; by hand: the tables held back, by name | (touched by `hh-accounts`) | the check report's interface: the cross-document checks of `hh-accounts`, the structure differences of every release, the reader's notes, the held-back and the refiled tables as one answer; then this lane's open low findings |
 | Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
 | Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers under `/daten/<label>/api/`; `daten/` only added to; the population release under `/daten/bevoelkerung/<label>/` | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run |
 

@@ -762,7 +762,7 @@ export const de = {
 				secondWithAccounts:
 					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts:
-					"Noch nicht enthalten sind die Haushaltspläne 2020 und 2022 (sie sind anders aufgebaut, wir arbeiten daran), Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			},
 			sections: [
 				{
@@ -794,7 +794,7 @@ export const de = {
 				{
 					id: "missing",
 					heading: "Was noch fehlt",
-					body: "Noch nicht enthalten sind die Haushaltspläne 2020 und 2022 (sie sind anders aufgebaut, wir arbeiten daran), die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					body: "Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				},
 				{
 					id: "independent",

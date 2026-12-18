@@ -692,7 +692,7 @@ export const en: Copy = {
 				secondWithAccounts:
 					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts:
-					"Not included yet are the budget plans 2020 and 2022 (they are laid out differently; we are working on it), figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 			},
 			sections: [
 				{
@@ -724,7 +724,7 @@ export const en: Copy = {
 				{
 					id: "missing",
 					heading: "What is still missing",
-					body: "Not included yet are the budget plans 2020 and 2022 (they are laid out differently; we are working on it), the annual accounts, figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					body: "Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), the annual accounts, figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				},
 				{
 					id: "independent",
