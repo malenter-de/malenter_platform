@@ -45,16 +45,16 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
         per_resident_label="pro Kopf\nin Euro",
         rows=[
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
-                15000,
+                14500,
                 10.0,
-                1500,
-                14000,
+                1450,
+                13500,
                 11.0,
-                1400,
-                13000,
+                1350,
+                12500,
                 1000,
                 1000,
                 "–",
@@ -67,16 +67,16 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
         unit_label="volle Euro",
         rows=[
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
-                16000000,
+                16400000,
                 6.67,
-                1600.00,
-                15000000,
+                1640.00,
+                15400000,
                 7.14,
-                1500.00,
-                14000000,
+                1540.00,
+                14400000,
                 1000000,
                 1000000,
                 "–",
@@ -89,16 +89,16 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
         unit_label="volle Euro",
         rows=[
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
-                16100000,
+                16300000,
                 7.33,
-                1610.00,
-                15100000,
+                1630.00,
+                15300000,
                 7.86,
-                1510.00,
-                14100000,
+                1530.00,
+                14300000,
                 1000000,
                 1000000,
                 "–",
@@ -109,17 +109,17 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
         tmp_path / "ww_v1.csv",
         years=(2023, 2024),
         indicator_rows=[
-            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.550", "1.600")),
-            ("Grundsteuer B (Euro je Einwohner:in)", ("173", "168")),
-            ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "425")),
+            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.550", "1.640")),
+            ("Grundsteuer B (Euro je Einwohner:in)", ("215", "225")),
+            ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "444")),
         ],
     )
     ww_v2 = build_wegweiser_csv(
         tmp_path / "ww_v2.csv",
         years=(2023, 2024),
         indicator_rows=[
-            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.550", "1.610")),
-            ("Grundsteuer B (Euro je Einwohner:in)", ("173", "170")),
+            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.550", "1.630")),
+            ("Grundsteuer B (Euro je Einwohner:in)", ("215", "235")),
             # Turned into k.A. in 2024: replacement must remove the stale 2024 row.
             ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "k.A.")),
         ],
@@ -220,8 +220,8 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
             """
         ).fetchall()
         assert per_res_rows == [
-            ("musterland_core_budget_debt", "debt_core_per_resident", Decimal("1600.00")),
-            ("wegweiser_finances", "wegweiser_debt_core_per_resident", Decimal("1600.00")),
+            ("musterland_core_budget_debt", "debt_core_per_resident", Decimal("1640.00")),
+            ("wegweiser_finances", "wegweiser_debt_core_per_resident", Decimal("1640.00")),
         ]
 
     # 4. Replace debt 2024 with v2 (leaves 2022 and Wegweiser untouched).
@@ -246,7 +246,7 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
               AND indicator = 'debt_core_total'
             """
         ).fetchone()
-        assert debt_2024_val == (Decimal("16100000.00"), res_debt_v2[0].document_id)
+        assert debt_2024_val == (Decimal("16300000.00"), res_debt_v2[0].document_id)
         # 2022 debt row is untouched
         debt_2022_val = conn.execute(
             """
@@ -257,7 +257,7 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
               AND indicator = 'debt_core_total'
             """
         ).fetchone()
-        assert debt_2022_val == (Decimal("15000000.00"), res_debt_1[0].document_id)
+        assert debt_2022_val == (Decimal("14500000.00"), res_debt_1[0].document_id)
 
     # 5. Replace Wegweiser with v2 (removes stale hebesatz_grundsteuer_b 2024 row).
     with psycopg.connect(database_url) as conn:
@@ -280,8 +280,8 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
             """
         ).fetchall()
         assert ww_2024 == [
-            ("grundsteuer_b_per_resident", Decimal("170.00")),
-            ("wegweiser_debt_core_per_resident", Decimal("1610.00")),
+            ("grundsteuer_b_per_resident", Decimal("235.00")),
+            ("wegweiser_debt_core_per_resident", Decimal("1630.00")),
         ]
 
 
@@ -302,16 +302,16 @@ def test_cli_loads_multiple_files_and_rolls_back_on_error(
         year=2024,
         rows=[
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
-                5000000,
+                7700000,
                 5.0,
-                500.0,
-                5000000,
+                770.0,
+                7700000,
                 5.0,
-                500.0,
-                5000000,
+                770.0,
+                7700000,
                 "–",
                 "–",
                 "–",
@@ -323,16 +323,16 @@ def test_cli_loads_multiple_files_and_rolls_back_on_error(
         year=2025,
         rows=[
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
-                5100000,
+                5300000,
                 2.0,
-                510.0,
-                5100000,
+                530.0,
+                5300000,
                 2.0,
-                510.0,
-                5100000,
+                530.0,
+                5300000,
                 "–",
                 "–",
                 "–",

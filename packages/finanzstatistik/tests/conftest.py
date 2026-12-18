@@ -226,7 +226,7 @@ def musterstadt_dir(tmp_path: Path) -> Path:
     (inst / "instance.toml").write_text(
         """
 [area]
-ars = "990550028028"
+ars = "999950028028"
 name = "Musterstadt"
 level = "municipality"
 """.strip()
@@ -244,6 +244,7 @@ licence = "DL-DE-BY-2.0"
 state_code = "99"
 
 [files]
+"2021" = "https://stats.example.invalid/debt_2021.xlsx"
 "2022" = "https://stats.example.invalid/debt_2022.xlsx"
 "2023" = "https://stats.example.invalid/debt_2023.xlsx"
 "2024" = "https://stats.example.invalid/debt_2024.xlsx"

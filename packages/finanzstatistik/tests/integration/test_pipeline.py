@@ -31,31 +31,31 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
         col_offset=1,
         rows=[
             (
-                "05500100",
+                "99500100",
                 "Kreisverwaltung Musterkreis",
-                200000,
+                150000,
                 30000,
                 -5.0,
-                150,
+                200,
                 30000,
                 -5.0,
-                150,
+                200,
                 30000,
                 "–",
                 "–",
                 "–",
             ),
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
-                15000,
+                14500,
                 10.0,
-                1500,
-                14000,
+                1450,
+                13500,
                 11.0,
-                1400,
-                13000,
+                1350,
+                12500,
                 1000,
                 1000,
                 "–",
@@ -68,7 +68,7 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
         unit_label="volle Euro",
         rows=[
             (
-                "05502849",
+                "99502849",
                 "Musterstadt",
                 10000,
                 16500123,
@@ -88,9 +88,9 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
         tmp_path / "wegweiser.csv",
         years=(2022, 2023, 2024),
         indicator_rows=[
-            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.500", "1.450", "1.650")),
-            ("Grundsteuer B (Euro je Einwohner:in)", ("171", "173", "168")),
-            ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "425", "425")),
+            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.450", "1.550", "1.650")),
+            ("Grundsteuer B (Euro je Einwohner:in)", ("210", "215", "225")),
+            ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "333", "444")),
         ],
     )
 
@@ -103,7 +103,7 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
     assert prepared_debt[0].official_url == "https://stats.example.invalid/debt_2022.xlsx"
     debt_2022_map = {c: v for c, _, v in prepared_debt[0].years[0].indicators}
     debt_2024_map = {c: v for c, _, v in prepared_debt[1].years[0].indicators}
-    assert debt_2022_map["debt_core_total"] == Decimal("15000000")
+    assert debt_2022_map["debt_core_total"] == Decimal("14500000")
     assert debt_2024_map["debt_core_total"] == Decimal("16500123")
     assert debt_2024_map["debt_core_per_resident"] == Decimal("1650.01")
 
@@ -124,7 +124,7 @@ def test_cli_reports_missing_database_url_in_fresh_interpreter(
     ww_csv = build_wegweiser_csv(
         tmp_path / "ww.csv",
         years=(2024,),
-        indicator_rows=[("Grundsteuer B (Euro je Einwohner:in)", ("168",))],
+        indicator_rows=[("Grundsteuer B (Euro je Einwohner:in)", ("225",))],
     )
     run = subprocess.run(
         [
@@ -162,7 +162,7 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
         municipality_header="Nachbarstadt (im Landkreis Musterkreis)",
         column_municipality="Nachbarstadt",
         years=(2024,),
-        indicator_rows=[("Grundsteuer B (Euro je Einwohner:in)", ("168",))],
+        indicator_rows=[("Grundsteuer B (Euro je Einwohner:in)", ("225",))],
     )
     env = {"PATH": "", "MALENTER_DATABASE_URL": "postgresql://u:p@127.0.0.1:1/unreachable"}
     r1 = subprocess.run(

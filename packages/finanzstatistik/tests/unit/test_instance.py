@@ -19,10 +19,10 @@ from finanzstatistik.instance import (
 @pytest.mark.unit
 def test_ars_to_ags_drops_association_segment() -> None:
     """ARS positions 6-9 (Amt) are omitted in the 8-digit AGS."""
-    assert ars_to_ags("990550028028") == "99055028"
-    assert ars_to_ags("990010000000") == "99001000"
+    assert ars_to_ags("999950028028") == "99995028"
+    assert ars_to_ags("999910000000") == "99991000"
     with pytest.raises(ValueError, match=r"12 digits"):
-        ars_to_ags("99055028")
+        ars_to_ags("99995028")
 
 
 @pytest.mark.unit
@@ -31,7 +31,7 @@ def test_load_instance_reads_area_and_rejects_malformed(
     tmp_path: Path,
 ) -> None:
     inst = load_instance(musterstadt_dir)
-    assert inst.area == AreaConfig(ars="990550028028", name="Musterstadt", level="municipality")
+    assert inst.area == AreaConfig(ars="999950028028", name="Musterstadt", level="municipality")
 
     with pytest.raises(InstanceConfigError, match=r"instance\.toml"):
         load_instance(tmp_path)
@@ -47,8 +47,8 @@ def test_load_source_reads_debt_and_wegweiser_sources_by_stem_or_id(
     assert debt_by_stem.format == "debt_xlsx"
     assert debt_by_stem.licence == "DL-DE-BY-2.0"
     assert debt_by_stem.url_for_year(2024) == "https://stats.example.invalid/debt_2024.xlsx"
-    with pytest.raises(InstanceConfigError, match=r"2021"):
-        debt_by_stem.url_for_year(2021)
+    with pytest.raises(InstanceConfigError, match=r"2020"):
+        debt_by_stem.url_for_year(2020)
 
     ww = load_source(musterstadt_dir, "wegweiser_finances")
     assert ww.id == "wegweiser_finances"

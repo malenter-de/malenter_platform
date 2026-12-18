@@ -29,11 +29,11 @@ def test_read_wegweiser_csv_parses_header_years_german_numbers_and_ka(
         column_municipality="Musterstadt",
         years=(2022, 2023, 2024),
         indicator_rows=[
-            ("Einzahlungen lfd. Verwaltung (Euro je Einwohner:in)", ("1.069", "2.196", "913")),
-            ("Primärsaldo (Euro je Einwohner:in)", ("-69", "0", "222")),
-            ("Investitionskredite % zum Vorjahr (%)", ("k.A.", "-41,6", "12,4")),
-            ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "400", "425")),
-            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.715", "1.482", "1.803")),
+            ("Einzahlungen lfd. Verwaltung (Euro je Einwohner:in)", ("1.234", "2.345", "789")),
+            ("Primärsaldo (Euro je Einwohner:in)", ("-55", "0", "314")),
+            ("Investitionskredite % zum Vorjahr (%)", ("k.A.", "-25,5", "18,5")),
+            ("Hebesatz Grundsteuer B (v.H.)", ("k.A.", "333", "444")),
+            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("1.250", "1.350", "1.450")),
         ],
     )
 
@@ -47,20 +47,20 @@ def test_read_wegweiser_csv_parses_header_years_german_numbers_and_ka(
         indicator="current_receipts_per_resident",
         unit="EUR_per_resident",
         fiscal_year=2022,
-        value=Decimal("1069"),
+        value=Decimal("1234"),
     )
-    assert by_key[("primary_balance_per_resident", 2022)].value == Decimal("-69")
+    assert by_key[("primary_balance_per_resident", 2022)].value == Decimal("-55")
     assert by_key[("debt_investment_credits_yoy_pct", 2022)].value is None
-    assert by_key[("debt_investment_credits_yoy_pct", 2023)].value == Decimal("-41.6")
-    assert by_key[("debt_investment_credits_yoy_pct", 2024)].value == Decimal("12.4")
+    assert by_key[("debt_investment_credits_yoy_pct", 2023)].value == Decimal("-25.5")
+    assert by_key[("debt_investment_credits_yoy_pct", 2024)].value == Decimal("18.5")
     assert by_key[("hebesatz_grundsteuer_b", 2022)].value is None
     assert by_key[("hebesatz_grundsteuer_b", 2024)] == WegweiserObservation(
         indicator="hebesatz_grundsteuer_b",
         unit="percent",
         fiscal_year=2024,
-        value=Decimal("425"),
+        value=Decimal("444"),
     )
-    assert by_key[("wegweiser_debt_core_per_resident", 2024)].value == Decimal("1803")
+    assert by_key[("wegweiser_debt_core_per_resident", 2024)].value == Decimal("1450")
 
 
 @pytest.mark.unit
@@ -73,7 +73,7 @@ def test_read_wegweiser_csv_refuses_unknown_indicator_row_naming_the_row(
         tmp_path / "unknown_row.csv",
         years=(2023, 2024),
         indicator_rows=[
-            ("Grundsteuer B (Euro je Einwohner:in)", ("173", "168")),
+            ("Grundsteuer B (Euro je Einwohner:in)", ("215", "225")),
             ("Neu eingeführter Indikator (Euro je Einwohner:in)", ("10", "20")),
         ],
     )
@@ -107,7 +107,7 @@ def test_read_wegweiser_csv_refuses_malformed_headers_numbers_and_multi_municipa
             "Musterstadt (im Landkreis Musterkreis)\r\n"
             "\r\n"
             'Indikatoren;"2024\nMusterstadt";"2024\nNachbarstadt"\r\n'
-            "Grundsteuer B (Euro je Einwohner:in);168;170\r\n"
+            "Grundsteuer B (Euro je Einwohner:in);215;225\r\n"
         ).encode("latin-1")
     )
     with pytest.raises(WegweiserError, match=r"multiple municipalities|duplicate year"):
@@ -126,7 +126,7 @@ def test_read_wegweiser_csv_refuses_malformed_headers_numbers_and_multi_municipa
             "Finanzen\r\n"
             "\r\n"
             'Indikatoren;"2024\nMusterstadt"\r\n'
-            "Grundsteuer B (Euro je Einwohner:in);168\r\n"
+            "Grundsteuer B (Euro je Einwohner:in);215\r\n"
         ).encode("latin-1")
     )
     with pytest.raises(WegweiserError, match=r"municipality"):
