@@ -106,3 +106,31 @@ level = "Sachbereich"
 key = "3"
 statement = "result"
 reason = "PDF page 155 omits 4,000 EUR in row 25 across 2021-2025 (-6,997,200 vs leaves -7,001,200 EUR, while all 56 leaves match overall page 91 and balance internal allocations to 0 EUR)"
+
+# Plan 2020 (haushaltsplan_2020.pdf) has no correction entries and stays
+# intentionally blocked in the release structure check on gesamthaushalt and
+# sachbereich-3. All five non-passing tables were verified against the rendered
+# PDF pages on 2026-12-18 as genuine document defects rather than reader faults:
+# - pp. 93-95 Gesamthaushalt financial (incomplete): p. 95 leaves row 45 col 6
+#   blank and p. 94 col 7 (VE) prints outflows and balance row 35 both positive.
+# - p. 235 Produktgruppe 546 Parkeinrichtungen result (failed): col 6 prints
+#   row 23 = 14,600.00, row 24 = -300.00 and row 25 = -300.00 with row 26 =
+#   14,300.00 instead of 14,000.00 (2020 printed: 36,000 / 21,400 / +14,300).
+# - pp. 296-297 Produktgruppe 611 result (failed): p. 297 prints row 21 = 0.00
+#   while item 5592000 and row 22 print -5,000.00 (2020: 14,064,100 / 4,243,800
+#   / +9,815,300).
+# - p. 300 Produktgruppe 612 result (failed): row 7 prints 0.00 while item
+#   4562000 prints 2,500 / 1,000 / 2,500 / 2,500 / 2,500 (2020: 1,000 / 0 /
+#   -249,000).
+# - pp. 301-303 Produktgruppe 612 financial (failed): p. 303 prints row 44
+#   col 7 (VE) = 19,785,000.00 (municipality total) while row 36 is blank and
+#   row 43 is 0.00.
+# Because the three failed leaf result tables (546, 611, 612) carry 14,101,100
+# EUR of 18,160,540 EUR total income (77.6%), holding back gesamthaushalt or
+# sachbereich-3 would hide most of the budget:
+# - gesamthaushalt (2020): printed 18,160,540 / 20,751,880 / -2,795,540 vs 52
+#   passing leaves 4,059,440 / 16,486,680 / -12,376,140 (exact gap = 546+611+612).
+# - sachbereich-3 (2020): printed 2,190,250 / 7,676,500 / -5,513,550 vs 26
+#   passing leaves 2,154,250 / 7,655,100 / -5,527,850 (exact gap = 546).
+# Awaiting Kyell's decision on whether 2020 stays unreleased or gets a future
+# correction mechanism for verified printed arithmetic defects.
