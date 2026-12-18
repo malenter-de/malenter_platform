@@ -581,6 +581,7 @@ export interface components {
 			/**
 			 * @description A stable name of the problem, for programs.
 			 * @example unknown_plan_year
+			 * @example unknown_accounts_year
 			 * @example unknown_unit
 			 * @example unknown_area
 			 * @example unknown_lens

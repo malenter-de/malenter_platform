@@ -54,3 +54,8 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     `35c` balance, which enters row `36`) appear right after row `35` with
     `row_no = 35`, `item_no = 35a` / `35b` / `35c`, `breakdown = false`, and
     `is_total = true` on `35c`.
+  - Where a municipality's opening double-entry annual accounts document prints
+    `0,00` across the entire previous-year column (no prior double-entry year
+    exists), those printed zero amounts are preserved faithfully in
+    `amounts.csv` (`kind = result`, `fiscal_year = plan_year - 1`) and
+    `getAccounts` rather than dropped silently.

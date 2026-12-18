@@ -1126,7 +1126,13 @@ components:
         code:
           type: string
           description: A stable name of the problem, for programs.
-          examples: [unknown_plan_year, unknown_unit, unknown_area, unknown_lens, invalid_parameter]
+          examples:
+            - unknown_plan_year
+            - unknown_accounts_year
+            - unknown_unit
+            - unknown_area
+            - unknown_lens
+            - invalid_parameter
         detail: {type: string, description: What to do instead, in a sentence.}
         allowed:
           type: array
