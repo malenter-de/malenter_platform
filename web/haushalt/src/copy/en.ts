@@ -62,7 +62,7 @@ export const en: Copy = {
 	},
 	prototype: {
 		label: "Prototype",
-		text: "The figures are read automatically from the municipality's budget plans and may contain mistakes. The municipality's original documents are what counts.",
+		text: "The figures are read automatically from the municipality's budget plans and annual accounts and may contain mistakes. The municipality's original documents are what counts.",
 		feedback: "Found a mistake? Tell us on {host}",
 		issue: "Report a mistake on {host}",
 	},

@@ -88,7 +88,7 @@ export const de = {
 	},
 	prototype: {
 		label: "Prototyp",
-		text: "Die Zahlen werden automatisch aus den Haushaltsplänen der Gemeinde gelesen und können Fehler enthalten. Verbindlich sind die Originaldokumente der Gemeinde.",
+		text: "Die Zahlen werden automatisch aus den Haushaltsplänen und Jahresabschlüssen der Gemeinde gelesen und können Fehler enthalten. Verbindlich sind die Originaldokumente der Gemeinde.",
 		feedback: "Fehler gefunden? Rückmeldung auf {host}",
 		issue: "Fehler melden auf {host}",
 	},
