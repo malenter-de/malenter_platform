@@ -269,15 +269,31 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     for ev in evaluated:
         year = ev.loaded.plan_year
         task_lens = get_lens(published, instance.area.ars, year, "task")
-        dept_lens = get_lens(published, instance.area.ars, year, "department")
         by_id = {node["id"]: node for node in task_lens["nodes"]}
         task_nodes_by_plan[year] = by_id
 
         # 1. No unassigned leaves remain in any released plan (2020-2026).
         assert "unassigned" not in by_id, f"Plan {year} still has unassigned node"
 
-        # 2. Task and department roots agree to the euro in every column.
-        assert task_lens["nodes"][0]["figures"] == dept_lens["nodes"][0]["figures"]
+        # 2. The task lens's top-level children (product areas plus any unassigned node) sum to
+        # the root node's figures to the euro in every column.
+        top_children = [node for node in task_lens["nodes"] if node["parent"] == "root"]
+        assert top_children, f"Plan {year} task lens has no top-level children"
+        child_figs_by_col: dict[tuple[int | None, str], list[dict[str, Any]]] = {}
+        for child in top_children:
+            for fig in child["figures"]:
+                col_key = (fig["fiscal_year"], fig["role"])
+                child_figs_by_col.setdefault(col_key, []).append(fig)
+        for root_fig in by_id["root"]["figures"]:
+            col_key = (root_fig["fiscal_year"], root_fig["role"])
+            matching = child_figs_by_col.get(col_key, [])
+            for field in ("income", "expenses", "result"):
+                non_null = [entry[field] for entry in matching if entry[field] is not None]
+                expected = sum(non_null) if non_null else None
+                assert expected == root_fig[field], (
+                    f"Plan {year} {col_key} {field}: "
+                    f"task areas sum {expected} != root {root_fig[field]}"
+                )
 
         # 3. Product group 1.2.6 exists, keeps its framework label "Brandschutz", and has positive
         # plan-year expenses in every plan.
