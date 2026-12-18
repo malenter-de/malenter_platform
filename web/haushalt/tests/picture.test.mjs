@@ -186,6 +186,10 @@ test("Requirements 1, 8, 10: BudgetRingList removed, @view-transition gated by p
 	);
 	assert.match(rule3, /#bild/, "Rule 3 must document #bild landing");
 	assert.match(rule3, /@view-transition/, "Rule 3 must document @view-transition");
+
+	// Review 1 (post-merge) L5: remove dead ringShare property in view-helpers.ts.
+	const viewHelpersSrc = await readFile(path.join(pkgRoot, "src/lib/view-helpers.ts"), "utf8");
+	assert.doesNotMatch(viewHelpersSrc, /\bringShare\b/, "L5: dead ringShare field must be removed from view-helpers.ts");
 });
 
 test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars mode, #bild/#rest/parent/sibling links, labels/numbers, unit kinds block, and clickable year chart", async (t) => {
