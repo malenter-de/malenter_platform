@@ -719,7 +719,7 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
+					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, and every such figure is marked. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts:
 					"Not included yet are figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 			},
@@ -732,7 +732,7 @@ export const en: Copy = {
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, and every such figure is marked. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
