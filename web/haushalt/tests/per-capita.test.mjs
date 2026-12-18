@@ -307,7 +307,7 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			assert.match(html, /data-overview-unit-view="total"/, `${route}: missing total view container`);
 			const perCapView =
 				html.match(
-					/<div\b[^>]*data-overview-unit-view="per-capita"[^>]*>([\s\S]*?)<\/div>\s*(?=<p\b[^>]*class="years-trend-row)/i,
+					/<div\b[^>]*data-overview-unit-view="per-capita"[^>]*>([\s\S]*?)<\/div>\s*(?=<p\b[^>]*class="(?:planning-note|years-trend-row))/i,
 				)?.[1] ?? "";
 			assert.ok(perCapView.length > 0, `${route}: missing per-capita view container`);
 			assert.match(

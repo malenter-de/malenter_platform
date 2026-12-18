@@ -17,6 +17,7 @@ import {
 	getBranchNodes,
 	getNavigableYears,
 	hasAccountsResult,
+	hasDistinctInvestmentsPlan,
 	hasDistinctPlanRoot,
 	hasDistinctPlanSubpages,
 	hasPlanView,
@@ -234,4 +235,18 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		}
 	}
 	return paths;
+}
+
+/** Static paths for per-year investments and loans pages: /{year}/investitionen/, /{year}/plan/investitionen/ (and /en/...). */
+export async function getInvestmentsPaths(view: YearViewMode = "default") {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	return collectViewEntries(budget, view).map((entry) => ({
+		params: { year: String(entry.fiscalYear) },
+		props: {
+			fiscalYear: entry.fiscalYear,
+			view: entry.view,
+			isDistinct: view === "plan" ? hasDistinctInvestmentsPlan(entry.fy) : true,
+		},
+	}));
 }

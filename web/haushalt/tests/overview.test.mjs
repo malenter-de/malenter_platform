@@ -509,9 +509,12 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const slotYears = [...figHtml.matchAll(/data-year-slot="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
 			assert.deepEqual(
 				slotYears,
-				[2023, 2024, 2025, 2026],
-				`${route}: Req 3 — figure must have 2023..2026 and no planning year 2027`,
+				[2023, 2024, 2025, 2026, 2027],
+				`${route}: Req 3 + hh-web-planning — figure must have 2023..2026 plus planning year 2027`,
 			);
+			const slot2027 = figHtml.match(/<g\b[^>]*data-year-slot="2027"[^>]*>([\s\S]*?)<\/g>/i)?.[1] ?? "";
+			assert.match(slot2027, /year-bar is-planning/, `${route}: hh-web-planning — 2027 must have planning mark`);
+			assert.doesNotMatch(slot2027, /<a\b/i, `${route}: hh-web-planning — planning year 2027 must carry no link`);
 			// 2024 has both actual and plan marks; 2023 actual only; 2025 & 2026 plan only.
 			const slot2024 =
 				figHtml.match(
@@ -599,11 +602,19 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const csvText = decodeURIComponent(csvAnchor.href.split(",").slice(1).join(",").replaceAll("&amp;", "&"));
 			assert.equal(csvText.startsWith("\uFEFF"), true, `${route}: Req 12 — overview CSV must start with UTF-8 BOM`);
 			const csvLines = csvText.slice(1).trimEnd().split("\n");
-			assert.equal(csvLines.length, 5, `${route}: Req 7 — CSV has header + 4 navigable years`);
+			assert.equal(
+				csvLines.length,
+				6,
+				`${route}: Req 7 + hh-web-planning — CSV has header + 4 navigable years + 1 planning year`,
+			);
 			assert.ok(csvLines[1].startsWith("2026,,20000000,"), `${route}: Req 7 — CSV 2026 row exact euros`);
 			assert.ok(
 				csvLines[3].startsWith("2024,18400000,15300000,3100000,,"),
 				`${route}: Req 7 & 5 — CSV 2024 row has exact diff and blank % due to held_back`,
+			);
+			assert.ok(
+				csvLines[5].startsWith("2027,,,,,"),
+				`${route}: hh-web-planning — CSV 2027 planning row leaves actual/planned blank`,
 			);
 		}
 

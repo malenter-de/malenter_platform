@@ -3,6 +3,7 @@
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -10,10 +11,11 @@ import TrendPartsList from "../components/TrendPartsList.svelte";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
+import { glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -40,6 +42,7 @@ const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
+const trendInvestments = isRoot ? prepareTrendInvestments(budget, snapshots, locale) : null;
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
@@ -64,6 +67,12 @@ const trendTermIds: GlossaryTermId[] = [
 	"produktbereich-produktgruppe",
 	"produkt",
 ];
+if (trend.hasAnyPlanning) {
+	trendTermIds.push("finanzplanung");
+}
+if (isRoot) {
+	trendTermIds.push("ergebnisplan", "finanzplan");
+}
 if (trend.hasPerCapita) {
 	trendTermIds.push("einwohner-amtlich");
 }
@@ -204,6 +213,8 @@ const distributionLink = {
 					altSentence={trend.chartAltSentence}
 					legendActual={t.chartTextures.actual}
 					legendPlanned={t.chartTextures.plan}
+					legendPlanning={t.chartTextures.planning}
+					hasAnyPlanning={trend.hasAnyPlanning}
 					legendHeldBack={ov.chartLegendHeldBack}
 					hasAnyHeldBack={trend.hasAnyHeldBack}
 					legendCorrected={t.corrections.chartLegend}
@@ -211,6 +222,15 @@ const distributionLink = {
 					colorSlot={meta.colorSlot}
 					slots={trend.slots}
 				/>
+			)}
+
+			{trend.hasAnyPlanning && (
+				<p class="planning-note" data-planning-note>
+					{ov.planningNote}{" "}
+					<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
+						{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
+					</a>
+				</p>
 			)}
 
 			{trend.correctionRows.length > 0 && <CorrectionSummaryLine trendRows={trend.correctionRows} />}
@@ -241,6 +261,11 @@ const distributionLink = {
 								<th scope="col" class="num">
 									{ov.tableColPlanned}
 								</th>
+								{trend.hasAnyPlanning && (
+									<th scope="col" class="num">
+										{tr.tableColPlanning}
+									</th>
+								)}
 								<th scope="col" class="num">
 									{ov.tableColDiff}
 								</th>
@@ -257,13 +282,21 @@ const distributionLink = {
 								<tr
 									id={`jahr-${row.year}`}
 									data-trend-year={row.year}
+									data-trend-planning={row.isPlanning ? "true" : undefined}
 									data-held-back={row.hasHeldBack ? "true" : undefined}
 									data-corrected={row.hasCorrected ? "true" : undefined}
 								>
 									<th scope="row">
-										<a class="year-link" href={row.href}>
-											{row.year}
-										</a>
+										{row.href ? (
+											<a class="year-link" href={row.href}>
+												{row.year}
+											</a>
+										) : (
+											<span class="year-plain" data-trend-planning-year={row.year}>
+												{row.year}
+												{row.planningTag && <span class="planning-row-tag"> ({row.planningTag})</span>}
+											</span>
+										)}
 									</th>
 									<td class="num">
 										{row.actualShort && row.actualExact ? (
@@ -323,6 +356,37 @@ const distributionLink = {
 											</span>
 										)}
 									</td>
+									{trend.hasAnyPlanning && (
+										<td class="num" data-trend-planning-cell>
+											{row.planningShort && row.planningExact ? (
+												<span title={row.planningExact}>
+													<span aria-hidden="true">{row.planningShort}</span>
+													<span class="sr-only">{row.planningExact}</span>
+												</span>
+											) : (
+												<>
+													<span class="dash" aria-hidden="true">
+														–
+													</span>
+													<span class="sr-only">{t.lensView.notReported}</span>
+												</>
+											)}
+											{row.planningHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												</span>
+											)}
+											{row.planningCorrected && (
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {t.corrections.markAlt}</span>
+												</span>
+											)}
+										</td>
+									)}
 									<td class="num" data-trend-diff>
 										{row.diffShort ? (
 											<>
@@ -369,6 +433,12 @@ const distributionLink = {
 													</span>
 													{row.perCapitaIsPlanned && (
 														<span class="per-capita-tag"> ({t.perCapita.trendCellPlannedTag})</span>
+													)}
+													{row.perCapitaIsPlanning && row.perCapitaPlanningAlt && (
+														<span class="planning-pop-mark" data-planning-pop-mark>
+															<span aria-hidden="true">*</span>
+															<span class="sr-only"> {row.perCapitaPlanningAlt}</span>
+														</span>
 													)}
 													{row.perCapitaHeldBack && (
 														<span class="held-back-mark" data-held-back-mark>
@@ -435,9 +505,153 @@ const distributionLink = {
 				</p>
 			)}
 
+			{trend.planningPopLegend && (
+				<p class="planning-pop-legend" data-planning-pop-legend>
+					{trend.planningPopLegend}
+				</p>
+			)}
+
 			{trend.perCapitaNote && <PerCapitaNote {...trend.perCapitaNote} />}
 		</div>
 	</section>
+
+	{trendInvestments && (
+		<section
+			id={trendInvestments.sectionId}
+			class="section rule-top"
+			aria-labelledby="trend-investments-heading"
+			data-trend-investments-section
+		>
+			<div class="wrap section-stack">
+				<h2 id="trend-investments-heading" class="display-md">
+					{trendInvestments.heading}
+				</h2>
+
+				<p class="planning-note" data-trend-investments-note>
+					{trendInvestments.explanationText}{" "}
+					<a class="planning-glossary-link" href={trendInvestments.glossaryHref}>
+						{trendInvestments.glossaryLabel}
+					</a>
+				</p>
+
+				{trendInvestments.hasAnyData ? (
+					<>
+						<InvestmentsYearsChart
+							idPrefix={`trend-investments-${locale}`}
+							captionTitle={trendInvestments.chartCaption}
+							altSentence={trendInvestments.chartAlt}
+							investmentsPanelLabel={trendInvestments.chartInvestmentsPanel}
+							loansPanelLabel={trendInvestments.chartLoansPanel}
+							legendIn={trendInvestments.chartLegendIn}
+							legendOut={trendInvestments.chartLegendOut}
+							legendActual={trendInvestments.legendActual}
+							legendPlanned={trendInvestments.legendPlanned}
+							legendPlanning={trendInvestments.legendPlanning}
+							hasAnyPlanning={trendInvestments.hasAnyPlanning}
+							slots={trendInvestments.slots}
+						/>
+
+						<details class="inv-details arbo-surface" data-trend-investments-details>
+							<summary class="inv-details-summary">{trendInvestments.tableSummary}</summary>
+							<div class="inv-details-body">
+								{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+								<section class="years-table-wrap" tabindex="0" aria-label={trendInvestments.tableRegionLabel}>
+									<table class="years-table tnum" data-trend-investments-table>
+										<caption>{trendInvestments.tableCaption}</caption>
+										<thead>
+											<tr>
+												<th scope="col">{trendInvestments.colYear}</th>
+												<th scope="col" class="num">
+													{trendInvestments.colInvestingIn}
+												</th>
+												<th scope="col" class="num">
+													{trendInvestments.colInvestingOut}
+												</th>
+												<th scope="col" class="num">
+													{trendInvestments.colInvestingBalance}
+												</th>
+												<th scope="col" class="num">
+													{trendInvestments.colBorrowing}
+												</th>
+												<th scope="col" class="num">
+													{trendInvestments.colRepayment}
+												</th>
+												<th scope="col">{trendInvestments.colSource}</th>
+											</tr>
+										</thead>
+										<tbody>
+											{trendInvestments.rows.map((row) => (
+												<tr
+													data-trend-inv-year={row.year}
+													data-trend-inv-planning={row.isPlanning ? "true" : undefined}
+												>
+													<th scope="row">
+														{row.href ? (
+															<a
+																class="year-link"
+																href={row.href}
+																aria-label={fill(t.investments.sectionPageLink, { year: row.year })}
+															>
+																{row.year}
+															</a>
+														) : (
+															<span class="year-plain">
+																{row.year}
+																{row.statusLabel && <span class="planning-row-tag"> ({row.statusLabel})</span>}
+															</span>
+														)}
+													</th>
+													<td class="num">
+														{row.investingInExact ?? <span class="dash">{trendInvestments.missingLabel}</span>}
+													</td>
+													<td class="num">
+														{row.investingOutExact ?? <span class="dash">{trendInvestments.missingLabel}</span>}
+													</td>
+													<td class="num">
+														{row.investingBalanceExact ?? <span class="dash">{trendInvestments.missingLabel}</span>}
+													</td>
+													<td class="num">
+														{row.borrowingExact ?? <span class="dash">{trendInvestments.missingLabel}</span>}
+													</td>
+													<td class="num">
+														{row.repaymentExact ?? <span class="dash">{trendInvestments.missingLabel}</span>}
+													</td>
+													<td class="sources-cell">
+														{row.sourceHref ? (
+															<a class="source-doc-link" href={row.sourceHref}>
+																{row.sourceLabel}
+															</a>
+														) : (
+															row.sourceLabel
+														)}
+													</td>
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</section>
+								<p class="inv-csv-row">
+									<a
+										class="inv-csv-link"
+										href={trendInvestments.csvHref}
+										download={trendInvestments.csvFileName}
+										data-trend-investments-csv
+									>
+										{trendInvestments.csvLabel}
+									</a>
+									<span class="inv-csv-meta"> ({trendInvestments.csvMeta})</span>
+								</p>
+							</div>
+						</details>
+					</>
+				) : (
+					<p class="trend-missing-note" data-trend-investments-empty>
+						{trendInvestments.noDataNote}
+					</p>
+				)}
+			</div>
+		</section>
+	)}
 
 	<section
 		class="section rule-top"
@@ -653,5 +867,95 @@ const distributionLink = {
 
 .trend-source a:hover {
 	color: var(--blue-hover);
+}
+
+.planning-note,
+.planning-pop-legend {
+	margin: 0;
+	font-size: 0.9rem;
+	line-height: 1.5;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.planning-glossary-link {
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.planning-glossary-link:hover {
+	color: var(--blue-hover);
+}
+
+.year-plain {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.planning-row-tag {
+	font-size: 0.8rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
+.planning-pop-mark {
+	font-weight: 620;
+	color: var(--muted);
+}
+
+.inv-details {
+	max-width: 100%;
+	overflow: hidden;
+}
+
+.inv-details-summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.45rem 1rem;
+	font-size: 0.94rem;
+	font-weight: 600;
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.inv-details-summary:hover {
+	background: var(--surface-2);
+}
+
+.inv-details-body {
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.inv-csv-row {
+	margin: 0;
+	padding: 0.65rem 1rem;
+	border-top: 1px solid var(--arbo-hairline);
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.inv-csv-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.inv-csv-link:hover {
+	color: var(--blue-hover);
+}
+
+.inv-csv-meta {
+	color: var(--muted);
 }
 </style>

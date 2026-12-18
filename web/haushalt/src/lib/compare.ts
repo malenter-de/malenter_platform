@@ -40,6 +40,7 @@ import {
 	getColumnExpenses,
 	getColumnFigure,
 	getNavigableYears,
+	getPlanningYears,
 	getTrail,
 	hasAccountsResult,
 	hasChildren,
@@ -64,6 +65,7 @@ import {
 	formatDate,
 	formatEuroExact,
 	formatEuroShort,
+	formatInteger,
 	formatSignedChange,
 	formatSignedChangeExact,
 	formatSignedShareRounded,
@@ -187,7 +189,9 @@ export interface TrendNodeMeta {
 
 export interface TrendYearRow {
 	year: number;
-	href: string;
+	isPlanning: boolean;
+	href?: string;
+	planningTag: string | null;
 	actualExpenses: number | null;
 	actualShort: string | null;
 	actualExact: string | null;
@@ -198,6 +202,11 @@ export interface TrendYearRow {
 	plannedExact: string | null;
 	plannedHeldBack: boolean;
 	plannedCorrected: boolean;
+	planningExpenses: number | null;
+	planningShort: string | null;
+	planningExact: string | null;
+	planningHeldBack: boolean;
+	planningCorrected: boolean;
 	diffShort: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
@@ -208,6 +217,8 @@ export interface TrendYearRow {
 	perCapitaExact: string | null;
 	perCapitaTitle: string | null;
 	perCapitaIsPlanned: boolean;
+	perCapitaIsPlanning: boolean;
+	perCapitaPlanningAlt: string | null;
 	perCapitaHeldBack: boolean;
 	perCapitaFallbackDate: string | null;
 	perCapitaAbsentLabel: string | null;
@@ -233,9 +244,11 @@ export interface PreparedTrendPage {
 	newestLevelYear: number;
 	newestLevelHref: string;
 	showChart: boolean;
+	hasAnyPlanning: boolean;
 	hasAnyHeldBack: boolean;
 	hasPerCapita: boolean;
 	perCapitaNote: PerCapitaNoteProps | null;
+	planningPopLegend: string | null;
 	hasAnyCorrected: boolean;
 	correctionRows: TrendCorrectionNoticeRow[];
 	slots: OverviewChartSlotInput[];
@@ -1026,8 +1039,25 @@ export function prepareTrendPage(
 	}
 
 	const navigable = getNavigableYears(budget);
+	const planningYears = getPlanningYears(budget);
 	const heldBackFor = (planYear: number, targetNodeId: string): number =>
 		snapshotNodeHeldBack(plansByYear.get(planYear), targetNodeId);
+
+	// Pre-check whether any planning year carries an expense figure for this node so CSV columns align.
+	const planningEntries = planningYears
+		.map((fy) => {
+			const val = readTaskNodeExpenses(
+				plansByYear,
+				fy.best.plan_year,
+				meta.id,
+				meta.kind,
+				fy.fiscal_year,
+				fy.best.role,
+			);
+			return val !== null ? { fy, planningExpenses: val } : null;
+		})
+		.filter((e): e is { fy: FiscalYear; planningExpenses: number } => e !== null);
+	const hasAnyPlanning = planningEntries.length > 0;
 
 	const rows: TrendYearRow[] = [];
 	const correctionRows: TrendCorrectionNoticeRow[] = [];
@@ -1193,7 +1223,9 @@ export function prepareTrendPage(
 		const yearHref = resolveTrendYearLevelHref(plansByYear, fy, meta.id, locale);
 		rows.push({
 			year: fy.fiscal_year,
+			isPlanning: false,
 			href: yearHref,
+			planningTag: null,
 			actualExpenses,
 			actualShort: actualExpenses !== null ? formatEuroShort(actualExpenses, locale) : null,
 			actualExact: actualExpenses !== null ? formatEuroExact(actualExpenses, locale) : null,
@@ -1204,6 +1236,11 @@ export function prepareTrendPage(
 			plannedExact: plannedExpenses !== null ? formatEuroExact(plannedExpenses, locale) : null,
 			plannedHeldBack,
 			plannedCorrected,
+			planningExpenses: null,
+			planningShort: null,
+			planningExact: null,
+			planningHeldBack: false,
+			planningCorrected: false,
 			diffShort: diffVal === null ? null : diffIsZero ? t.compare.diffSame : formatSignedChange(diffVal, locale),
 			diffExact: diffVal === null || diffIsZero ? null : formatSignedChangeExact(diffVal, locale),
 			diffPct,
@@ -1221,6 +1258,8 @@ export function prepareTrendPage(
 						})
 					: null,
 			perCapitaIsPlanned: pcAmount !== null && bestPerCapitaIsPlanned,
+			perCapitaIsPlanning: false,
+			perCapitaPlanningAlt: null,
 			perCapitaHeldBack: pcAmount !== null && bestPerCapitaHeldBack,
 			perCapitaFallbackDate:
 				pcAmount && denom?.isFallbackDate && pcDateFormatted
@@ -1243,9 +1282,12 @@ export function prepareTrendPage(
 			diffEur: diffVal,
 			diffPct: diffPctCsv,
 			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
-			extraValues: population
-				? [pcAmount ? pcAmount.roundedEur : null, denom ? denom.residents : null, denom ? denom.referenceDate : null]
-				: undefined,
+			extraValues: [
+				...(hasAnyPlanning ? [null] : []),
+				...(population
+					? [pcAmount ? pcAmount.roundedEur : null, denom ? denom.residents : null, denom ? denom.referenceDate : null]
+					: []),
+			],
 		});
 
 		const markParts: string[] = [];
@@ -1278,7 +1320,122 @@ export function prepareTrendPage(
 		});
 	}
 
-	const showChart = rows.length >= OVERVIEW_CHART_MIN_YEARS;
+	let newestPlanningPopDenom: ResolvedDenominator | null = null;
+	for (const { fy, planningExpenses } of planningEntries) {
+		const planYear = fy.best.plan_year;
+		const heldBackCount = heldBackFor(planYear, meta.id);
+		const planningHeldBack = heldBackCount > 0;
+		const snap = plansByYear.get(planYear);
+		const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+		const corr = snap?.document ? nodeResultCorrections(snap.document, snap.taskIndex, meta.id, col) : [];
+		const planningCorrected = corr.length > 0;
+		const heldBackDetail = heldBackCount > 0 ? formatHeldBackDetail(planYear, heldBackCount, locale) : null;
+		const correctedDetail =
+			planningCorrected && snap?.document ? formatCorrectionDetail(snap.document, corr.length, locale) : null;
+		const sources: OverviewSourceEntry[] = [
+			{
+				planYear,
+				label: fill(ov.sourcePlanPlanning, { planYear }),
+				heldBackCount,
+				heldBackDetail,
+				correctedCount: corr.length,
+				correctedDetail,
+			},
+		];
+
+		const denom = resolvePopulationDenominator(population, fy.fiscal_year, "planning");
+		if (denom) {
+			usedDenominators.push(denom);
+			newestPlanningPopDenom = denom;
+		}
+		const pcAmount = computePerCapitaAmount(planningExpenses, denom, locale, false);
+		const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
+
+		rows.push({
+			year: fy.fiscal_year,
+			isPlanning: true,
+			href: undefined,
+			planningTag: tr.planningRowTag,
+			actualExpenses: null,
+			actualShort: null,
+			actualExact: null,
+			actualHeldBack: false,
+			actualCorrected: false,
+			plannedExpenses: null,
+			plannedShort: null,
+			plannedExact: null,
+			plannedHeldBack: false,
+			plannedCorrected: false,
+			planningExpenses,
+			planningShort: formatEuroShort(planningExpenses, locale),
+			planningExact: formatEuroExact(planningExpenses, locale),
+			planningHeldBack,
+			planningCorrected,
+			diffShort: null,
+			diffExact: null,
+			diffPct: null,
+			diffHeldBack: false,
+			diffCorrected: false,
+			hasHeldBack: planningHeldBack,
+			perCapitaShort: pcAmount ? pcAmount.roundedFormatted : null,
+			perCapitaExact: pcAmount ? pcAmount.exactLabel : null,
+			perCapitaTitle:
+				pcAmount && pcDateFormatted
+					? fill(pc.trendCellTitle, {
+							exact: pcAmount.exactLabel,
+							basis: tr.planningRowTag,
+							date: pcDateFormatted,
+						})
+					: null,
+			perCapitaIsPlanned: false,
+			perCapitaIsPlanning: pcAmount !== null,
+			perCapitaPlanningAlt: pcAmount && pcDateFormatted ? fill(pc.planningMarkAlt, { date: pcDateFormatted }) : null,
+			perCapitaHeldBack: pcAmount !== null && planningHeldBack,
+			perCapitaFallbackDate: null,
+			perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+			hasCorrected: planningCorrected,
+			sources,
+		});
+
+		csvRows.push({
+			year: fy.fiscal_year,
+			actual: null,
+			planned: null,
+			diffEur: null,
+			diffPct: null,
+			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
+			extraValues: [
+				planningExpenses,
+				...(population
+					? [pcAmount ? pcAmount.roundedEur : null, denom ? denom.residents : null, denom ? denom.referenceDate : null]
+					: []),
+			],
+		});
+
+		const markParts = [fill(ov.chartPointPlanning, { amount: formatEuroShort(planningExpenses, locale) })];
+		if (heldBackDetail) markParts.push(`${ov.heldBackShortAlt} (${heldBackDetail})`);
+		if (correctedDetail) markParts.push(`${t.corrections.markAlt} (${correctedDetail})`);
+
+		slotByYear.set(fy.fiscal_year, {
+			year: fy.fiscal_year,
+			present: true,
+			href: undefined,
+			actualExpenses: null,
+			actualShort: null,
+			plannedExpenses: null,
+			plannedShort: null,
+			planningExpenses,
+			planningShort: formatEuroShort(planningExpenses, locale),
+			hasHeldBack: planningHeldBack,
+			heldBackText: heldBackDetail,
+			hasCorrected: planningCorrected,
+			correctedText: correctedDetail,
+			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
+		});
+	}
+
+	const navigableRowCount = rows.filter((r) => !r.isPlanning).length;
+	const showChart = navigableRowCount >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlotInput[] = [];
 	if (rows.length > 0) {
 		const minYear = Math.min(...rows.map((r) => r.year));
@@ -1295,6 +1452,8 @@ export function prepareTrendPage(
 					actualShort: null,
 					plannedExpenses: null,
 					plannedShort: null,
+					planningExpenses: null,
+					planningShort: null,
 					hasHeldBack: false,
 					heldBackText: null,
 					markAlt: String(year),
@@ -1335,8 +1494,9 @@ export function prepareTrendPage(
 				}
 			: null;
 
-	const newestLevelYear = rows[0]?.year ?? navigable[0].fiscal_year;
-	const newestLevelHref = rows[0]?.href ?? yearRoute(locale, newestLevelYear, "default");
+	const firstNavigableRow = rows.find((r) => !r.isPlanning && r.href);
+	const newestLevelYear = firstNavigableRow?.year ?? navigable[0].fiscal_year;
+	const newestLevelHref = firstNavigableRow?.href ?? yearRoute(locale, newestLevelYear, "default");
 
 	// Collect child parts of kind area or group across released plans (newest plan first for labels and ordering).
 	const planYearsDesc = [...budget.plans].map((p) => p.plan_year).sort((a, b) => b - a);
@@ -1503,6 +1663,10 @@ export function prepareTrendPage(
 		});
 	}
 
+	const extraCsvColumns: string[] = [
+		...(hasAnyPlanning ? [tr.csvColPlanning] : []),
+		...(population ? [pc.csvColBestPerCapita, pc.csvColResidents, pc.csvColReferenceDate] : []),
+	];
 	const csvText = serializeOverviewYearsCsv(csvRows, {
 		year: ov.csvColYear,
 		actual: ov.csvColActual,
@@ -1510,11 +1674,18 @@ export function prepareTrendPage(
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
 		sources: ov.csvColSources,
-		extraColumns: population ? [pc.csvColBestPerCapita, pc.csvColResidents, pc.csvColReferenceDate] : undefined,
+		extraColumns: extraCsvColumns.length > 0 ? extraCsvColumns : undefined,
 	});
 
 	const perCapitaNote = population ? buildPerCapitaMultiYearNote(population, usedDenominators, locale) : null;
 	const hasPerCapita = population !== null && perCapitaNote !== null;
+	const planningPopLegend =
+		hasPerCapita && newestPlanningPopDenom
+			? fill(pc.planningMarkLegend, {
+					date: formatDate(newestPlanningPopDenom.referenceDate, locale),
+					residents: formatInteger(newestPlanningPopDenom.residents, locale),
+				})
+			: null;
 
 	const sourceAccountsNames =
 		meta.kind === "root"
@@ -1538,9 +1709,11 @@ export function prepareTrendPage(
 		newestLevelYear,
 		newestLevelHref,
 		showChart,
+		hasAnyPlanning,
 		hasAnyHeldBack: rows.some((r) => r.hasHeldBack),
 		hasPerCapita,
 		perCapitaNote,
+		planningPopLegend,
 		hasAnyCorrected: rows.some((r) => r.hasCorrected),
 		correctionRows,
 		slots,

@@ -17,6 +17,7 @@ import {
 	glossaryAnchor,
 	glossaryTermIds,
 	incomeRoute,
+	investmentsRoute,
 	lensRoute,
 	routes,
 	tableCsvFileName,
@@ -25,6 +26,7 @@ import {
 	yearRoute,
 } from "../src/i18n/routes.ts";
 import {
+	canonicalInvestmentsView,
 	canonicalYearView,
 	countIndividualSegments,
 	getBranchNodes,
@@ -33,6 +35,7 @@ import {
 	getNavigableYears,
 	getTrail,
 	hasBothYearViews,
+	hasDistinctInvestmentsPlan,
 	hasDistinctPlanRoot,
 	hasDistinctPlanSubpages,
 	hasPlanView,
@@ -342,6 +345,29 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							route: incRoute,
 							locale,
 							kind: "income",
+							fiscalYear: v.fiscalYear,
+							view: v.view,
+							sourcePlanYear: v.source.plan_year,
+							column: v.column,
+							isActual: v.isActual,
+							hasBoth: v.hasBoth,
+						});
+					}
+				}
+				{
+					const invRoute = investmentsRoute(locale, v.fiscalYear, v.view);
+					const invDistinct = v.view === "default" || hasDistinctInvestmentsPlan(v.fy);
+					if (!invDistinct) {
+						redirectRoutes.push({
+							route: invRoute,
+							target: investmentsRoute(locale, v.fiscalYear, "default"),
+							locale,
+						});
+					} else {
+						expectedHtmlRoutes.push({
+							route: invRoute,
+							locale,
+							kind: "investments",
 							fiscalYear: v.fiscalYear,
 							view: v.view,
 							sourcePlanYear: v.source.plan_year,
@@ -742,6 +768,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 								expectedFallback = true;
 							}
 						}
+					} else if (entry.kind === "investments") {
+						expectedHref =
+							targetYear === entry.fiscalYear
+								? entry.route
+								: investmentsRoute(entry.locale, targetYear, canonicalInvestmentsView(targetFy, wantedView));
 					}
 					assert.equal(targetHref, expectedHref, `${label}: year switch to ${targetYear} target`);
 					assert.equal(

@@ -1,0 +1,23 @@
+---
+// "/{year}/plan/investitionen/": investments and loans page in German (planned view),
+// or a redirect to "/{year}/investitionen/" when the standard address already shows the same plan.
+import { investmentsRoute } from "../../../../i18n/routes.ts";
+import { getInvestmentsPaths } from "../../../../lib/static-paths.ts";
+import Investments from "../../../../views/Investments.astro";
+import RedirectPage from "../../../../views/RedirectPage.astro";
+
+export const getStaticPaths = () => getInvestmentsPaths("plan");
+
+interface Props {
+	fiscalYear: number;
+	isDistinct: boolean;
+}
+
+const { fiscalYear, isDistinct } = Astro.props;
+---
+
+{isDistinct ? (
+	<Investments locale="de" fiscalYear={fiscalYear} view="plan" />
+) : (
+	<RedirectPage locale="de" fiscalYear={fiscalYear} target={investmentsRoute("de", fiscalYear, "default")} />
+)}

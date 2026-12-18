@@ -15,6 +15,7 @@ export type MethodSectionId =
 	| "original-names"
 	| "explain"
 	| "income-accounts"
+	| "investments-loans"
 	| "per-capita"
 	| "missing"
 	| "independent";
@@ -52,6 +53,8 @@ export const de = {
 		yearStatusActualProvisional: "Ergebnis (vorläufig)",
 		yearStatusActualPlanSplit: "Ergebnis; Aufteilung laut Plan",
 		yearStatusPlanned: "Plan",
+		yearStatusPlanning: "Finanzplanung",
+		planningMenuSeparator: "Finanzplanung, nicht beschlossen",
 		yearNeighborAria: "{year}, {status}",
 		yearFallbackNamed: "nur {target} gesamt",
 		yearFallbackRoot: "nur Gesamthaushalt",
@@ -91,6 +94,7 @@ export const de = {
 		redirectMessage: "Diese Adresse wurde verschoben. Weiter zu:",
 		redirectLinkLabel: "Haushalt {year}",
 		redirectLinkLabelPlanned: "Haushalt {year} (geplant)",
+		redirectInvestmentsLabel: "Investitionen und Kredite {year}",
 		redirectTrendLabel: "Über die Jahre",
 		themeToggle: "Zwischen heller und dunkler Ansicht wechseln",
 		themeToggleToDark: "Zur dunklen Ansicht wechseln",
@@ -590,6 +594,100 @@ export const de = {
 		sparkPointPlanned: "{year} geplant {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Verlauf der letzten Jahre (nicht preisbereinigt): {points}.",
+		planningRowTag: "Finanzplanung, nicht beschlossen",
+		tableColPlanning: "Finanzplanung",
+		csvColPlanning: "Finanzplanung (EUR)",
+	},
+	investments: {
+		sectionId: "investitionen",
+		breadcrumb: "Investitionen und Kredite",
+		eyebrow: "Finanzplan",
+		metaTitle: {
+			actual: "Investitionen und Kredite {year} (tatsächlich)",
+			planned: "Investitionen und Kredite {year} (geplant)",
+		} satisfies Record<FigureMode, string>,
+		metaDescription: {
+			actual:
+				"Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Finanzrechnung (tatsächlich).",
+			planned: "Geplante Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Finanzplan.",
+		} satisfies Record<FigureMode, string>,
+		pageHeading: {
+			actual: "Wie viel investierte {municipality} {year} – und welche Kredite kamen dazu?",
+			planned: "Was plant {municipality} {year} an Investitionen und Krediten?",
+		} satisfies Record<FigureMode, string>,
+		sectionHeading: "Investitionen und Kredite {year}",
+		trendHeading: "Investitionen und Kredite über die Jahre",
+		resultVsFinancialNote:
+			"Der Ergebnisplan enthält keine Investitionen – Einzahlungen, Auszahlungen und Kredite für Investitionen stehen im Finanzplan.",
+		financialPlanGlossaryTerm: "Finanzplan",
+		bridgeNote: "Investitionen und Kredite stehen nicht im Ergebnisplan, sondern im Finanzplan:",
+		bridgeLinkLabel: "Investitionen und Kredite {year}",
+		sectionPageLink: "Alle Details zu Investitionen und Krediten {year}",
+		backToYearLink: "Zurück zum Haushalt {year}",
+		trendLinkLabel: "Investitionen und Kredite über die Jahre",
+		lowerLevelPrefix: "Investitionen und Kredite ({year}, {basis}):",
+		lowerLevelSummary:
+			"Einzahlungen {investingIn}, Auszahlungen {investingOut}, Saldo {investing}, Kredite {borrowing}, Tilgung {repayment}.",
+		lowerLevelAllMissing: "Für diese Ebene sind im Finanzplan keine Investitionen oder Kredite ausgewiesen.",
+		lowerLevelLinkLabel: "Gesamthaushalt: Investitionen und Kredite {year}",
+		accountsHeldBackNote:
+			"Der Jahresabschluss {year} enthält in dieser Veröffentlichung keine freigegebene Finanzrechnung – daher sind die tatsächlichen Investitionen und Kredite hier nicht ausgewiesen.",
+		accountsHeldBackPlanLink: "Geplante Investitionen und Kredite {year} ansehen",
+		groupInvestments: "Investitionen",
+		groupLoans: "Kredite",
+		labelInvestingIn: "Einzahlungen für Investitionen",
+		labelInvestingOut: "Auszahlungen für Investitionen",
+		labelInvestingBalance: "Saldo aus Investitionstätigkeit",
+		labelBorrowing: "Kreditaufnahme",
+		labelRepayment: "Kredittilgung",
+		shortInvestingIn: "Einzahlungen",
+		shortInvestingOut: "Auszahlungen",
+		shortBorrowing: "Aufnahme",
+		shortRepayment: "Tilgung",
+		chartCaption: "Investitionen und Kredite {year} ({basis})",
+		chartLegendIn: "Einzahlungen / Kreditaufnahme",
+		chartLegendOut: "Auszahlungen / Tilgung",
+		chartAltPrefix: "Balkendiagramm Investitionen und Kredite {year}:",
+		tableSummary: "Als Tabelle anzeigen: genaue Beträge",
+		tableRegionLabel: "Tabelle Investitionen und Kredite {year}",
+		tableCaption: "Investitionen und Kredite {year} laut Finanzplan oder Finanzrechnung (genaue Beträge in Euro).",
+		tableColItem: "Position",
+		tableColAmount: "Betrag",
+		csvLabel: "Investitionen und Kredite {year} als CSV herunterladen",
+		trendCsvLabel: "Investitionen und Kredite über die Jahre als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, genaue Beträge in ganzen Euro)",
+		csvColItem: "Position",
+		csvColAmountEur: "Betrag (EUR)",
+		kindsSummary: "Einzelne Zahlungsarten aus dem Finanzplan anzeigen",
+		kindsHeading: "Zahlungsarten für Investitionen und Kredite",
+		kindsRegionLabel: "Tabelle der Zahlungsarten für Investitionen und Kredite {year}",
+		kindsCaption: "Aufschlüsselung der Investitions- und Kreditzahlungen {year} nach Zeilen (Beträge in Euro).",
+		kindsGroupInvestingIn: "Einzahlungen aus Investitionstätigkeit",
+		kindsGroupInvestingOut: "Auszahlungen aus Investitionstätigkeit",
+		kindsGroupLoans: "Kredite für Investitionen",
+		kindsColRow: "Zeile",
+		kindsColLabel: "Bezeichnung",
+		kindsColAmount: "Betrag",
+		trendChartCaption: "Investitionen und Kredite nach Haushaltsjahr (nicht preisbereinigt)",
+		trendChartInvestmentsPanel: "Investitionen: Einzahlungen und Auszahlungen",
+		trendChartLoansPanel: "Kredite: Aufnahme und Tilgung",
+		trendChartAltPrefix: "Säulendiagramm Investitionen und Kredite nach Haushaltsjahr (nicht preisbereinigt):",
+		trendTableSummary: "Als Tabelle anzeigen: Investitionen und Kredite je Jahr",
+		trendTableRegionLabel: "Tabelle Investitionen und Kredite über die Jahre",
+		trendTableCaption:
+			"Investitionen (Einzahlungen, Auszahlungen, Saldo) und Kredite (Aufnahme, Tilgung) des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
+		trendColInvestingIn: "Einzahlungen Inv.",
+		trendColInvestingOut: "Auszahlungen Inv.",
+		trendColInvestingBalance: "Saldo Investitionen",
+		trendColBorrowing: "Kreditaufnahme",
+		trendColRepayment: "Tilgung",
+		trendCsvColInvestingIn: "Einzahlungen Investitionen (EUR)",
+		trendCsvColInvestingOut: "Auszahlungen Investitionen (EUR)",
+		trendCsvColInvestingBalance: "Saldo Investitionen (EUR)",
+		trendCsvColBorrowing: "Kreditaufnahme (EUR)",
+		trendCsvColRepayment: "Tilgung (EUR)",
+		trendNoDataNote: "Für diese Veröffentlichung sind keine Finanzplan-Summen über die Jahre ausgewiesen.",
+		accountsFinancialSourceLine: "Jahresabschluss {year}, Gesamtfinanzrechnung",
 	},
 	source: {
 		heading: "Quelle",
@@ -688,6 +786,11 @@ export const de = {
 		chartAltPrefix: "Säulendiagramm der Aufwendungen nach Haushaltsjahr, nicht preisbereinigt:",
 		chartPointActual: "tatsächlich {amount}",
 		chartPointPlanned: "geplant {amount}",
+		chartPointPlanning: "Finanzplanung, nicht beschlossen {amount}",
+		planningNote:
+			"Die gestrichelten Jahre zeigen die Finanzplanung (nicht beschlossen) – eine unverbindliche Vorschau auf die kommenden Jahre, kein beschlossener Haushaltsplan.",
+		planningGlossaryTerm: "Finanzplanung",
+		sourcePlanPlanning: "Haushaltsplan {planYear} (Finanzplanung, nicht beschlossen)",
 		tableRegionLabel: "Tabelle der Haushaltsjahre",
 		tableCaption:
 			"Aufwendungen je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
@@ -975,20 +1078,20 @@ export const de = {
 			heldBackDocMany: "{docLabel}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
 			accountsSections: {
 				firstWithMaxDiff:
-					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung wichen sie bis zu {maxDiff} vom Jahresabschluss ab. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung wichen sie bis zu {maxDiff} vom Jahresabschluss ab. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				firstZeroDiff:
-					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung stimmten sie auf den Euro mit den Jahresabschlüssen überein. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung stimmten sie auf den Euro mit den Jahresabschlüssen überein. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				firstNoComparisons:
-					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				secondWithAccounts:
 					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und kennzeichnen jede solche Stelle. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts:
-					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				missingWithoutAccountsAndPerCapita:
-					"Noch nicht enthalten sind eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Noch nicht enthalten sind Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			},
 			missingWithoutPerCapita:
-				"Noch nicht enthalten sind die Jahresabschlüsse, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+				"Noch nicht enthalten sind die Jahresabschlüsse sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Beträge je Einwohnerin und Einwohner",
@@ -998,7 +1101,7 @@ export const de = {
 				{
 					id: "actual-before-plan",
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
-					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig. Die endgültigen Zahlen weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig. Die endgültigen Zahlen weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				},
 				{
 					id: "original-documents",
@@ -1032,9 +1135,14 @@ export const de = {
 					body: "Auf der Einnahmenseite schlüsseln wir Steuern, Gelder von Land und Bund, Abgaben an Kreis und Land sowie Zinsen einzeln auf. Diese Beträge stehen im Haushaltsplan bei den allgemeinen Finanzen der Gemeinde, soweit der Plan sie dort einzeln abdruckt. Auch andere Bereiche der Gemeinde können Steuern oder Fördergelder einnehmen. Deshalb kann die Gesamtsumme im ganzen Haushalt größer sein als die einzeln aufgeführten Posten. Ein Jahresabschluss nennt nur die Summen je Einnahmenart und keine einzelnen Posten.",
 				},
 				{
+					id: "investments-loans",
+					heading: "Investitionen und Kredite",
+					body: "Was der laufende Betrieb kostet, steht im Ergebnisplan. Investitionen – zum Beispiel Gebäude, Straßen oder Fahrzeuge – und Kredite stehen dort nicht, sondern im Finanzplan. Deshalb zeigen wir Investitionen, Kreditaufnahmen und Tilgungen getrennt von den laufenden Ausgaben, für jedes Jahr und über alle Jahre. Wo ein Jahresabschluss vorliegt, kommen diese Beträge aus dem Jahresabschluss, sonst aus dem Haushaltsplan.",
+				},
+				{
 					id: "missing",
 					heading: "Was noch fehlt",
-					body: "Noch nicht enthalten sind die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					body: "Noch nicht enthalten sind die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				},
 				{
 					id: "independent",

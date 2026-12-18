@@ -77,6 +77,7 @@ import {
 	getChildTargetHref,
 	getColumnExpenses,
 	getNavigableYears,
+	getPlanningYears,
 	groupLevelChildren,
 	hasAccountsResult,
 	hasChildren,
@@ -1077,6 +1078,8 @@ export interface OverviewChartSlot {
 	actualShort: string | null;
 	plannedExpenses: number | null;
 	plannedShort: string | null;
+	planningExpenses?: number | null;
+	planningShort?: string | null;
 	hasHeldBack: boolean;
 	heldBackText: string | null;
 	hasCorrected?: boolean;
@@ -1138,6 +1141,7 @@ export interface PreparedOverviewPerCapita {
 
 export interface PreparedOverviewYears {
 	showChart: boolean;
+	hasAnyPlanning: boolean;
 	hasAnyHeldBack: boolean;
 	hasAnyCorrected: boolean;
 	slots: OverviewChartSlot[];
@@ -1183,6 +1187,8 @@ export function prepareOverviewYears(
 	const ov = t.overview;
 	const pc = t.perCapita;
 	const navigable = getNavigableYears(budget);
+	const planningYears = getPlanningYears(budget);
+	const hasAnyPlanning = planningYears.length > 0;
 	const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
 	const heldBackByPlanYear = new Map<number, number>(
 		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
@@ -1359,14 +1365,17 @@ export function prepareOverviewYears(
 					return notes.length > 0 ? `${s.label} (${notes.join("; ")})` : s.label;
 				})
 				.join(" · "),
-			extraValues: population
-				? [
-						pcActual ? pcActual.roundedEur : null,
-						pcPlanned ? pcPlanned.roundedEur : null,
-						denom ? denom.residents : null,
-						denom ? denom.referenceDate : null,
-					]
-				: undefined,
+			extraValues: [
+				...(hasAnyPlanning ? [null] : []),
+				...(population
+					? [
+							pcActual ? pcActual.roundedEur : null,
+							pcPlanned ? pcPlanned.roundedEur : null,
+							denom ? denom.residents : null,
+							denom ? denom.referenceDate : null,
+						]
+					: []),
+			],
 		};
 
 		const markParts: string[] = [];
@@ -1439,12 +1448,104 @@ export function prepareOverviewYears(
 	const slotByYear = new Map(built.map((b) => [b.slot.year, b.slot]));
 	const pcSlotByYear = new Map(built.map((b) => [b.pcSlot.year, b.pcSlot]));
 
+	let planningHasAnyHeldBack = false;
+	let planningHasAnyCorrected = false;
+	for (const fy of planningYears) {
+		const planningVal = fy.best.totals.expenses;
+		const planYear = fy.best.plan_year;
+		const heldBackCount = heldBackCountFor(planYear);
+		const hasHeldBack = heldBackCount > 0;
+		const doc = planDocByYear.get(planYear);
+		const correctedCount = correctedCountFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+		const hasCorrected = correctedCount > 0;
+		if (hasHeldBack) planningHasAnyHeldBack = true;
+		if (hasCorrected) planningHasAnyCorrected = true;
+
+		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale) : null;
+		const correctedText = hasCorrected && doc ? formatCorrectionDetail(doc, correctedCount, locale) : null;
+		const sourceLabel = fill(ov.sourcePlanPlanning, { planYear });
+
+		const markParts: string[] = [];
+		if (planningVal !== null) {
+			markParts.push(fill(ov.chartPointPlanning, { amount: formatEuroShort(planningVal, locale) }));
+		} else {
+			markParts.push(t.lensView.notReported);
+		}
+		if (heldBackText) markParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
+		if (correctedText) markParts.push(`${t.corrections.markAlt} (${correctedText})`);
+
+		slotByYear.set(fy.fiscal_year, {
+			year: fy.fiscal_year,
+			present: planningVal !== null,
+			href: undefined,
+			actualExpenses: null,
+			actualShort: null,
+			plannedExpenses: null,
+			plannedShort: null,
+			planningExpenses: planningVal,
+			planningShort: planningVal !== null ? formatEuroShort(planningVal, locale) : null,
+			hasHeldBack: planningVal !== null && hasHeldBack,
+			heldBackText: planningVal !== null ? heldBackText : null,
+			hasCorrected: planningVal !== null && hasCorrected,
+			correctedText: planningVal !== null ? correctedText : null,
+			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
+		});
+
+		const denom = resolvePopulationDenominator(population, fy.fiscal_year, "planning");
+		if (denom && planningVal !== null) usedDenominators.push(denom);
+		const pcPlanning = computePerCapitaAmount(planningVal, denom, locale, false);
+		const pcMarkParts: string[] = [];
+		if (pcPlanning) {
+			pcMarkParts.push(fill(ov.chartPointPlanning, { amount: pcPlanning.roundedFormatted }));
+			if (denom) {
+				pcMarkParts.push(fill(pc.planningMarkAlt, { date: formatDate(denom.referenceDate, locale) }));
+			}
+		}
+		if (heldBackText && pcPlanning) pcMarkParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
+		if (correctedText && pcPlanning) pcMarkParts.push(`${t.corrections.markAlt} (${correctedText})`);
+
+		pcSlotByYear.set(fy.fiscal_year, {
+			year: fy.fiscal_year,
+			present: pcPlanning !== null,
+			href: undefined,
+			actualExpenses: null,
+			actualShort: null,
+			plannedExpenses: null,
+			plannedShort: null,
+			planningExpenses: pcPlanning ? pcPlanning.quotient : null,
+			planningShort: pcPlanning ? pcPlanning.roundedFormatted : null,
+			hasHeldBack: pcPlanning !== null && hasHeldBack,
+			heldBackText: pcPlanning !== null ? heldBackText : null,
+			hasCorrected: pcPlanning !== null && hasCorrected,
+			correctedText: pcPlanning !== null ? correctedText : null,
+			markAlt:
+				pcMarkParts.length > 0
+					? `${fy.fiscal_year}: ${pcMarkParts.join(", ")}`
+					: `${fy.fiscal_year}: ${pc.noPopulationForYear}`,
+		});
+
+		const sourceNotes = [heldBackText, correctedText].filter((d): d is string => Boolean(d));
+		csvRows.push({
+			year: fy.fiscal_year,
+			actual: null,
+			planned: null,
+			diffEur: null,
+			diffPct: null,
+			sources: sourceNotes.length > 0 ? `${sourceLabel} (${sourceNotes.join("; ")})` : sourceLabel,
+			extraValues: [
+				planningVal,
+				...(population ? [null, null, denom ? denom.residents : null, denom ? denom.referenceDate : null] : []),
+			],
+		});
+	}
+
 	const showChart = navigable.length >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlot[] = [];
 	const pcSlots: OverviewChartSlot[] = [];
-	if (navigable.length > 0) {
-		const minYear = Math.min(...navigable.map((y) => y.fiscal_year));
-		const maxYear = Math.max(...navigable.map((y) => y.fiscal_year));
+	const allChartYears = [...navigable.map((y) => y.fiscal_year), ...planningYears.map((y) => y.fiscal_year)];
+	if (allChartYears.length > 0) {
+		const minYear = Math.min(...allChartYears);
+		const maxYear = Math.max(...allChartYears);
 		for (let year = minYear; year <= maxYear; year++) {
 			const existing = slotByYear.get(year);
 			slots.push(
@@ -1455,6 +1556,8 @@ export function prepareOverviewYears(
 					actualShort: null,
 					plannedExpenses: null,
 					plannedShort: null,
+					planningExpenses: null,
+					planningShort: null,
 					hasHeldBack: false,
 					heldBackText: null,
 					markAlt: String(year),
@@ -1469,6 +1572,8 @@ export function prepareOverviewYears(
 					actualShort: null,
 					plannedExpenses: null,
 					plannedShort: null,
+					planningExpenses: null,
+					planningShort: null,
 					hasHeldBack: false,
 					heldBackText: null,
 					markAlt: String(year),
@@ -1522,6 +1627,12 @@ export function prepareOverviewYears(
 				}
 			: null;
 
+	const extraCsvColumns: string[] = [
+		...(hasAnyPlanning ? [t.trend.csvColPlanning] : []),
+		...(population
+			? [pc.csvColActualPerCapita, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
+			: []),
+	];
 	const csvText = serializeOverviewYearsCsv(csvRows, {
 		year: ov.csvColYear,
 		actual: ov.csvColActual,
@@ -1529,9 +1640,7 @@ export function prepareOverviewYears(
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
 		sources: ov.csvColSources,
-		extraColumns: population
-			? [pc.csvColActualPerCapita, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
-			: undefined,
+		extraColumns: extraCsvColumns.length > 0 ? extraCsvColumns : undefined,
 	});
 
 	const sourceAccountsNames = navigable
@@ -1547,8 +1656,9 @@ export function prepareOverviewYears(
 
 	return {
 		showChart,
-		hasAnyHeldBack: allRows.some((r) => r.hasHeldBack),
-		hasAnyCorrected: allRows.some((r) => Boolean(r.hasCorrected)),
+		hasAnyPlanning,
+		hasAnyHeldBack: allRows.some((r) => r.hasHeldBack) || planningHasAnyHeldBack,
+		hasAnyCorrected: allRows.some((r) => Boolean(r.hasCorrected)) || planningHasAnyCorrected,
 		slots,
 		chartAltSentence,
 		allRows,

@@ -6,7 +6,7 @@
 // neighbour links and a "Jahr wählen" / "Choose a year" summary.
 // Works without JavaScript; all texts and URLs come from the caller (no
 // catalogue or formatter imports).
-import type { FallbackParts } from "../lib/plan-header.ts";
+import type { FallbackParts, YearPlanningMenuItem } from "../lib/plan-header.ts";
 
 interface NeighborLink {
 	year: number;
@@ -44,10 +44,22 @@ interface Props {
 	nextNeighbor: NeighborLink | null;
 	items: readonly MenuItem[];
 	decadeGroups: readonly DecadeGroup[];
+	planningSeparatorLabel?: string;
+	planningItems?: readonly YearPlanningMenuItem[];
 }
 
-const { label, currentYear, chooseYearLabel, allYearsHeading, prevNeighbor, nextNeighbor, items, decadeGroups } =
-	Astro.props;
+const {
+	label,
+	currentYear,
+	chooseYearLabel,
+	allYearsHeading,
+	prevNeighbor,
+	nextNeighbor,
+	items,
+	decadeGroups,
+	planningSeparatorLabel,
+	planningItems = [],
+} = Astro.props;
 ---
 
 <nav class="plan-years" aria-label={label}>
@@ -158,6 +170,26 @@ const { label, currentYear, chooseYearLabel, allYearsHeading, prevNeighbor, next
 						</li>
 					))}
 				</ul>
+			)}
+			{planningItems.length > 0 && planningSeparatorLabel && (
+				<div class="year-planning-group" data-year-planning-group>
+					<p id="year-planning-heading" class="year-planning-heading">
+						{planningSeparatorLabel}
+					</p>
+					<ul class="year-menu-list year-planning-list" aria-labelledby="year-planning-heading">
+						{planningItems.map((item) => (
+							<li>
+								<span class="year-menu-planning tnum" data-year-status="planning">
+									<span class="year-menu-main">
+										<span class="year-mark is-planning" aria-hidden="true"></span>
+										<span class="year-num">{item.year}</span>
+										<span class="year-status-word">{item.statusLabel}</span>
+									</span>
+								</span>
+							</li>
+						))}
+					</ul>
+				</div>
 			)}
 		</div>
 	</details>
@@ -367,6 +399,36 @@ const { label, currentYear, chooseYearLabel, allYearsHeading, prevNeighbor, next
 .year-mark.is-plan {
 	border: 1.5px solid currentColor;
 	background: transparent;
+}
+
+.year-mark.is-planning {
+	border: 1.5px dashed currentColor;
+	background: transparent;
+}
+
+.year-planning-group {
+	display: grid;
+	gap: 0.2rem;
+	padding-top: 0.45rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.year-planning-heading {
+	margin: 0;
+	padding: 0.1rem 0.35rem;
+	font-size: 0.78rem;
+	font-weight: 620;
+	color: var(--muted);
+}
+
+.year-menu-planning {
+	display: grid;
+	align-content: center;
+	min-height: 2.1rem;
+	padding: 0.2rem 0.65rem;
+	color: var(--muted);
+	font-size: 0.88rem;
+	font-weight: 500;
 }
 
 .year-status-word {
