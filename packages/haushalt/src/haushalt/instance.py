@@ -31,6 +31,8 @@ ARS_PATTERN = re.compile(r"^\d{12}$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
 _HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
+_REFILE_FIELDS = frozenset({"plan_year", "page", "statement", "level", "key", "slug", "reason"})
+_CORRECTION_SECTIONS = frozenset({"hold_back", "refile"})
 
 __all__ = [
     "ALLOWED_CORRECTION_STATEMENTS",
@@ -40,6 +42,7 @@ __all__ = [
     "DEFAULT_ROOT_LEVELS",
     "SPDX_LICENCE_PATTERN",
     "AreaConfig",
+    "Correction",
     "CorrectionsError",
     "DatasetConfig",
     "DocumentNotInStateError",
@@ -47,6 +50,7 @@ __all__ = [
     "HoldBack",
     "InstanceConfig",
     "InstanceConfigError",
+    "Refile",
     "SourceConfig",
     "StateDocument",
     "load_corrections",
@@ -119,6 +123,35 @@ class HoldBack:
         if self.statement is not None:
             parts.append(f"statement={self.statement!r}")
         return ", ".join(parts)
+
+
+@dataclass(frozen=True)
+class Refile:
+    """One reviewed ``[[refile]]`` entry from ``corrections.toml``."""
+
+    plan_year: int
+    page: int
+    statement: str
+    level: str
+    key: str
+    reason: str
+    slug: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        parts = [
+            f"plan_year={self.plan_year}",
+            f"page={self.page}",
+            f"statement={self.statement!r}",
+            f"level={self.level!r}",
+            f"key={self.key!r}",
+        ]
+        if self.slug is not None:
+            parts.append(f"slug={self.slug!r}")
+        return ", ".join(parts)
+
+
+type Correction = HoldBack | Refile
 
 
 @dataclass(frozen=True)
@@ -373,90 +406,151 @@ def _corrections_error(path: Path, field: str, reason: str) -> CorrectionsError:
     return CorrectionsError(f"{path}: field {field!r} {reason}")
 
 
-def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...]:
-    """Validate a parsed ``corrections.toml`` mapping into :class:`HoldBack` entries.
+def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, ...]:
+    """Validate a parsed ``corrections.toml`` mapping into correction entries.
+
+    Supports ``[[hold_back]]`` (:class:`HoldBack`) and ``[[refile]]``
+    (:class:`Refile`) entries.
 
     Args:
         raw: Top-level TOML mapping parsed from ``corrections.toml``.
         path: File path used in error messages.
 
     Returns:
-        Validated tuple of :class:`HoldBack` entries.
+        Validated tuple of :class:`HoldBack` and :class:`Refile` entries.
 
     Raises:
         CorrectionsError: If any top-level key, entry or field is invalid or unknown.
     """
-    unknown_top = sorted(set(raw) - {"hold_back"})
+    unknown_top = sorted(set(raw) - _CORRECTION_SECTIONS)
     if unknown_top:
+        allowed_top = ", ".join(f"{name!r}" for name in sorted(_CORRECTION_SECTIONS))
         raise _corrections_error(
             path,
             unknown_top[0],
-            f"is unknown (only 'hold_back' is allowed; found {', '.join(unknown_top)})",
+            f"is unknown (only {allowed_top} are allowed; found {', '.join(unknown_top)})",
         )
 
-    if "hold_back" not in raw:
-        return ()
+    entries: list[Correction] = []
+    if "hold_back" in raw:
+        entries_raw = raw["hold_back"]
+        if not isinstance(entries_raw, list):
+            raise _corrections_error(path, "hold_back", "must be a list of tables ([[hold_back]])")
+        for index, entry in enumerate(entries_raw):
+            prefix = f"hold_back[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
 
-    entries_raw = raw["hold_back"]
-    if not isinstance(entries_raw, list):
-        raise _corrections_error(path, "hold_back", "must be a list of tables ([[hold_back]])")
+            unknown_fields = sorted(set(entry) - _HOLD_BACK_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_HOLD_BACK_FIELDS))})",
+                )
 
-    entries: list[HoldBack] = []
-    for index, entry in enumerate(entries_raw):
-        prefix = f"hold_back[{index}]"
-        if not isinstance(entry, Mapping):
-            raise _corrections_error(path, prefix, "must be a table")
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            plan_year = entry["plan_year"]
+            if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {plan_year!r}",
+                )
 
-        unknown_fields = sorted(set(entry) - _HOLD_BACK_FIELDS)
-        if unknown_fields:
-            raise _corrections_error(
-                path,
-                f"{prefix}.{unknown_fields[0]}",
-                f"is unknown (allowed: {', '.join(sorted(_HOLD_BACK_FIELDS))})",
+            slug: str | None = None
+            if "slug" in entry:
+                slug_raw = entry["slug"]
+                if not isinstance(slug_raw, str) or not slug_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+                slug = slug_raw.strip()
+
+            level: str | None = None
+            if "level" in entry:
+                level_raw = entry["level"]
+                if not isinstance(level_raw, str) or not level_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+                level = level_raw.strip()
+            elif slug is None:
+                raise _corrections_error(path, f"{prefix}.level", "is missing")
+
+            key: str | None = None
+            if "key" in entry:
+                key_raw = entry["key"]
+                if not isinstance(key_raw, str) or not key_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+                key = key_raw.strip()
+
+            if "reason" not in entry:
+                raise _corrections_error(path, f"{prefix}.reason", "is missing")
+            reason_raw = entry["reason"]
+            if not isinstance(reason_raw, str) or not reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+            reason = reason_raw.strip()
+
+            statement: str | None = None
+            if "statement" in entry:
+                stmt_raw = entry["statement"]
+                if not isinstance(stmt_raw, str) or stmt_raw not in ALLOWED_CORRECTION_STATEMENTS:
+                    allowed = ", ".join(sorted(ALLOWED_CORRECTION_STATEMENTS))
+                    raise _corrections_error(
+                        path,
+                        f"{prefix}.statement",
+                        f"must be one of ({allowed}), got {stmt_raw!r}",
+                    )
+                statement = stmt_raw
+
+            entries.append(
+                HoldBack(
+                    plan_year=plan_year,
+                    level=level,
+                    key=key,
+                    slug=slug,
+                    reason=reason,
+                    statement=statement,
+                )
             )
 
-        if "plan_year" not in entry:
-            raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
-        plan_year = entry["plan_year"]
-        if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
-            raise _corrections_error(
-                path,
-                f"{prefix}.plan_year",
-                f"must be a positive integer, got {plan_year!r}",
-            )
+    if "refile" in raw:
+        refiles_raw = raw["refile"]
+        if not isinstance(refiles_raw, list):
+            raise _corrections_error(path, "refile", "must be a list of tables ([[refile]])")
+        for index, entry in enumerate(refiles_raw):
+            prefix = f"refile[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
 
-        slug: str | None = None
-        if "slug" in entry:
-            slug_raw = entry["slug"]
-            if not isinstance(slug_raw, str) or not slug_raw.strip():
-                raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
-            slug = slug_raw.strip()
+            unknown_fields = sorted(set(entry) - _REFILE_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_REFILE_FIELDS))})",
+                )
 
-        level: str | None = None
-        if "level" in entry:
-            level_raw = entry["level"]
-            if not isinstance(level_raw, str) or not level_raw.strip():
-                raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
-            level = level_raw.strip()
-        elif slug is None:
-            raise _corrections_error(path, f"{prefix}.level", "is missing")
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            plan_year = entry["plan_year"]
+            if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {plan_year!r}",
+                )
 
-        key: str | None = None
-        if "key" in entry:
-            key_raw = entry["key"]
-            if not isinstance(key_raw, str) or not key_raw.strip():
-                raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
-            key = key_raw.strip()
+            if "page" not in entry:
+                raise _corrections_error(path, f"{prefix}.page", "is missing")
+            page = entry["page"]
+            if isinstance(page, bool) or not isinstance(page, int) or page <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.page",
+                    f"must be a positive integer, got {page!r}",
+                )
 
-        if "reason" not in entry:
-            raise _corrections_error(path, f"{prefix}.reason", "is missing")
-        reason_raw = entry["reason"]
-        if not isinstance(reason_raw, str) or not reason_raw.strip():
-            raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
-        reason = reason_raw.strip()
-
-        statement: str | None = None
-        if "statement" in entry:
+            if "statement" not in entry:
+                raise _corrections_error(path, f"{prefix}.statement", "is missing")
             stmt_raw = entry["statement"]
             if not isinstance(stmt_raw, str) or stmt_raw not in ALLOWED_CORRECTION_STATEMENTS:
                 allowed = ", ".join(sorted(ALLOWED_CORRECTION_STATEMENTS))
@@ -465,23 +559,51 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[HoldBack, ...
                     f"{prefix}.statement",
                     f"must be one of ({allowed}), got {stmt_raw!r}",
                 )
-            statement = stmt_raw
 
-        entries.append(
-            HoldBack(
-                plan_year=plan_year,
-                level=level,
-                key=key,
-                slug=slug,
-                reason=reason,
-                statement=statement,
+            if "level" not in entry:
+                raise _corrections_error(path, f"{prefix}.level", "is missing")
+            level_raw = entry["level"]
+            if not isinstance(level_raw, str) or not level_raw.strip():
+                raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+            level_str = level_raw.strip()
+
+            if "key" not in entry:
+                raise _corrections_error(path, f"{prefix}.key", "is missing")
+            key_raw = entry["key"]
+            if not isinstance(key_raw, str) or not key_raw.strip():
+                raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+            key_str = key_raw.strip()
+
+            slug = None
+            if "slug" in entry:
+                slug_raw = entry["slug"]
+                if not isinstance(slug_raw, str) or not slug_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+                slug = slug_raw.strip()
+
+            if "reason" not in entry:
+                raise _corrections_error(path, f"{prefix}.reason", "is missing")
+            reason_raw = entry["reason"]
+            if not isinstance(reason_raw, str) or not reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+            reason = reason_raw.strip()
+
+            entries.append(
+                Refile(
+                    plan_year=plan_year,
+                    page=page,
+                    statement=stmt_raw,
+                    level=level_str,
+                    key=key_str,
+                    slug=slug,
+                    reason=reason,
+                )
             )
-        )
 
     return tuple(entries)
 
 
-def load_corrections(instance_dir: Path) -> tuple[HoldBack, ...]:
+def load_corrections(instance_dir: Path) -> tuple[Correction, ...]:
     """Read and validate ``<instance_dir>/corrections.toml`` if it exists.
 
     When ``corrections.toml`` is absent, returns an empty tuple.
@@ -490,7 +612,7 @@ def load_corrections(instance_dir: Path) -> tuple[HoldBack, ...]:
         instance_dir: Path to the instance directory.
 
     Returns:
-        Validated tuple of :class:`HoldBack` entries.
+        Validated tuple of :class:`HoldBack` and :class:`Refile` entries.
 
     Raises:
         CorrectionsError: If ``corrections.toml`` exists but cannot be parsed

@@ -32,6 +32,7 @@ from haushalt.export import (
     write_datapackage,
 )
 from haushalt.instance import (
+    Correction,
     CorrectionsError,
     HoldBack,
     InstanceConfig,
@@ -1268,7 +1269,7 @@ def release(
     out_dir: Path | None = None,
     note: str | None = None,
     released_at: datetime | None = None,
-    corrections: Sequence[HoldBack] | None = None,
+    corrections: Sequence[Correction] | None = None,
     spec_tables_dir: Path | None = None,
 ) -> ReleaseResult:
     """Release checked budget plans into ``published.*`` and optionally write dataset files.
@@ -1308,7 +1309,8 @@ def release(
     local_timestamp = datetime.now().astimezone() if released_at is None else released_at
     label_date = local_timestamp.date().isoformat()
     timestamp = ensure_utc(local_timestamp)
-    hold_backs = load_corrections(instance.root) if corrections is None else tuple(corrections)
+    all_corrections = load_corrections(instance.root) if corrections is None else tuple(corrections)
+    hold_backs = tuple(item for item in all_corrections if isinstance(item, HoldBack))
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
