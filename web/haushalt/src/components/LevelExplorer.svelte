@@ -125,15 +125,15 @@ const {
 	lensGlossaryLabel,
 }: Props = $props();
 
-const RING_SIZE = 480;
-const RING_CX = RING_SIZE / 2;
-const RING_CY = RING_SIZE / 2;
+const RING_WIDTH = 500;
+const RING_HEIGHT = 310;
+const RING_CX = RING_WIDTH / 2;
 // 5.6 % share (~0.3519 rad): segments at or above this carry short name + percentage; smaller ones carry a number.
 const MIN_LABEL_SHARE = 0.056;
 const MIN_LABEL_ANGLE = MIN_LABEL_SHARE * Math.PI * 2;
 
 /** Split a short ring label into at most two balanced word-boundary lines when wider than `maxLineChars`. */
-function wrapRingLabel(text: string, maxLineChars = 15): string[] {
+function wrapRingLabel(text: string, maxLineChars = 14): string[] {
 	const trimmed = text.trim();
 	if (trimmed.length <= maxLineChars || !trimmed.includes(" ")) return [trimmed];
 	const words = trimmed.split(/\s+/);
@@ -151,8 +151,8 @@ function wrapRingLabel(text: string, maxLineChars = 15): string[] {
 	return [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
 }
 
-const innerRadius = $derived(outerRing ? 78 : 86);
-const outerRadius = $derived(outerRing ? 98 : 108);
+const innerRadius = $derived(outerRing ? 84 : 92);
+const outerRadius = $derived(outerRing ? 106 : 116);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
@@ -164,92 +164,166 @@ const ringData = $derived.by(() => {
 		.outerRadius(outerRadius)
 		.padAngle(0.014);
 
-	const edgeR = outerRing ? 110 : 108;
+	const edgeR = outerRing ? 118 : 116;
+	const ringClearR = edgeR + 7;
+	const padY = 8;
+	const gapY = 6;
 	let nextSmallNum = 1;
 	const smallNumberBySegKey = new Map<string, number>();
 
-	const arcs = pieLayout([...segments]).map((datum) => {
+	interface ArcLabelItem {
+		segment: ExplorerSegment;
+		path: string;
+		midAngle: number;
+		sin: number;
+		cos: number;
+		side: "right" | "left";
+		showFullLabel: boolean;
+		smallNumber: number | undefined;
+		nameLines: string[];
+		boxH: number;
+		textAnchor: "start" | "end";
+		labelX: number;
+		labelY: number;
+		leaderPoints: string;
+	}
+
+	const arcs: ArcLabelItem[] = pieLayout([...segments]).map((datum) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
 		const showFullLabel = datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9;
 		const sin = Math.sin(midAngle);
 		const cos = Math.cos(midAngle);
+		const side: "right" | "left" = sin >= -1e-6 ? "right" : "left";
 
-		let textAnchor: "start" | "middle" | "end" = "middle";
-		let labelX: number;
-		let labelY: number;
 		let smallNumber: number | undefined;
-
+		let nameLines: string[] = [];
+		let boxH: number;
 		if (showFullLabel) {
-			if (sin > 0.5) {
-				textAnchor = "start";
-				labelX = RING_CX + sin * (edgeR + 6);
-				labelY = RING_CY - cos * (edgeR + 14);
-			} else if (sin < -0.5) {
-				textAnchor = "end";
-				labelX = RING_CX + sin * (edgeR + 6);
-				labelY = RING_CY - cos * (edgeR + 14);
-			} else {
-				textAnchor = "middle";
-				labelX = RING_CX + sin * (edgeR + 12);
-				labelY = RING_CY - cos * (edgeR + 24);
-			}
-			const lines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel) : [datum.data.shareDirectLabel];
-			const longestChars = Math.max(...lines.map((l) => l.length), datum.data.shareDirectLabel.length);
-			const estW = longestChars * 8.4;
-			const padX = 4;
-			if (textAnchor === "start") {
-				labelX = Math.max(padX, Math.min(labelX, RING_SIZE - padX - estW));
-			} else if (textAnchor === "end") {
-				labelX = Math.min(RING_SIZE - padX, Math.max(labelX, padX + estW));
-			} else {
-				labelX = Math.min(RING_SIZE - padX - estW / 2, Math.max(padX + estW / 2, labelX));
-			}
-			labelY = Math.min(RING_SIZE - 30, Math.max(30, labelY));
+			nameLines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel) : [];
+			boxH = nameLines.length > 1 ? 64 : nameLines.length === 1 ? 44 : 22;
 		} else {
 			smallNumber = nextSmallNum;
 			nextSmallNum += 1;
 			smallNumberBySegKey.set(datum.data.key, smallNumber);
-			labelX = RING_CX + sin * (edgeR + 16);
-			labelY = RING_CY - cos * (edgeR + 16);
+			boxH = 22;
 		}
 
 		return {
 			segment: datum.data,
 			path: arcGen(datum) ?? "",
 			midAngle,
+			sin,
+			cos,
+			side,
 			showFullLabel,
 			smallNumber,
-			textAnchor,
-			labelX: Math.round(labelX * 10) / 10,
-			labelY: Math.round(labelY * 10) / 10,
+			nameLines,
+			boxH,
+			textAnchor: side === "right" ? "start" : "end",
+			labelX: RING_CX,
+			labelY: RING_HEIGHT / 2 - cos * (edgeR + 16),
+			leaderPoints: "",
 		};
 	});
 
-	// Separate adjacent small-segment numbers slightly if very thin slices place them closer than 17 px.
-	const smallArcs = arcs.filter((a) => !a.showFullLabel);
-	for (let i = 1; i < smallArcs.length; i++) {
-		const prev = smallArcs[i - 1];
-		const curr = smallArcs[i];
-		const dx = curr.labelX - prev.labelX;
-		const dy = curr.labelY - prev.labelY;
-		const dist = Math.hypot(dx, dy);
-		if (dist < 17) {
-			const tx = Math.cos(curr.midAngle);
-			const ty = Math.sin(curr.midAngle);
-			const push = 17 - dist;
-			curr.labelX = Math.round((curr.labelX + tx * push) * 10) / 10;
-			curr.labelY = Math.round((curr.labelY + ty * push) * 10) / 10;
+	// Determine whether either side needs extra vertical height so stacked labels never crowd or clip.
+	const sideTotalHeight = (side: "right" | "left") => {
+		const list = arcs.filter((a) => a.side === side);
+		if (list.length === 0) return 0;
+		return list.reduce((sum, a) => sum + a.boxH, 0) + (list.length - 1) * gapY + 2 * padY;
+	};
+	const svgHeight = Math.max(RING_HEIGHT, Math.ceil(Math.max(sideTotalHeight("right"), sideTotalHeight("left"))));
+	const ringCy = svgHeight / 2;
+
+	// Relax label Y coordinates per side (two-pass top-down + bottom-up) to guarantee zero pairwise overlap.
+	for (const side of ["right", "left"] as const) {
+		const list = arcs.filter((a) => a.side === side);
+		for (const item of list) {
+			item.labelY = ringCy - item.cos * (edgeR + 16);
+		}
+		list.sort((a, b) => a.labelY - b.labelY);
+		for (let i = 0; i < list.length; i++) {
+			const curr = list[i];
+			const minTop = padY + curr.boxH / 2;
+			if (i === 0) {
+				if (curr.labelY < minTop) curr.labelY = minTop;
+			} else {
+				const prev = list[i - 1];
+				const minY = prev.labelY + prev.boxH / 2 + curr.boxH / 2 + gapY;
+				if (curr.labelY < minY) curr.labelY = minY;
+			}
+		}
+		for (let i = list.length - 1; i >= 0; i--) {
+			const curr = list[i];
+			const maxBottom = svgHeight - padY - curr.boxH / 2;
+			if (i === list.length - 1) {
+				if (curr.labelY > maxBottom) curr.labelY = maxBottom;
+			} else {
+				const next = list[i + 1];
+				const maxY = next.labelY - next.boxH / 2 - curr.boxH / 2 - gapY;
+				if (curr.labelY > maxY) curr.labelY = maxY;
+			}
 		}
 	}
 
-	return { arcs, smallNumberBySegKey };
+	// Place X outside the ring's horizontal contour across each label's full vertical span,
+	// keeping right labels >= RING_CX + 8 and left labels <= RING_CX - 8 so sides never cross.
+	let padLeft = 0;
+	let padRight = 0;
+	for (const item of arcs) {
+		const top = item.labelY - item.boxH / 2;
+		const bottom = item.labelY + item.boxH / 2;
+		const closestDy =
+			ringCy >= top && ringCy <= bottom ? 0 : Math.min(Math.abs(top - ringCy), Math.abs(bottom - ringCy));
+		const ringX = closestDy < ringClearR ? Math.sqrt(ringClearR * ringClearR - closestDy * closestDy) : 0;
+		const offset = Math.max(8, ringX + 8);
+		item.labelX = item.side === "right" ? RING_CX + offset : RING_CX - offset;
+
+		const longestChars = item.showFullLabel
+			? Math.max(...item.nameLines.map((l) => l.length), item.segment.shareDirectLabel.length)
+			: String(item.smallNumber ?? "").length;
+		const estW = longestChars * 9.6;
+		if (item.side === "right") {
+			padRight = Math.max(padRight, item.labelX + estW + 4 - RING_WIDTH);
+		} else {
+			padLeft = Math.max(padLeft, 4 - (item.labelX - estW));
+		}
+	}
+
+	const extraLeft = Math.ceil(Math.max(0, padLeft));
+	const extraRight = Math.ceil(Math.max(0, padRight));
+	const svgWidth = RING_WIDTH + extraLeft + extraRight;
+	const ringCx = RING_CX + extraLeft;
+
+	for (const item of arcs) {
+		item.labelX = Math.round((item.labelX + extraLeft) * 10) / 10;
+		item.labelY = Math.round(item.labelY * 10) / 10;
+		const p0x = Math.round((ringCx + item.sin * (edgeR + 1.5)) * 10) / 10;
+		const p0y = Math.round((ringCy - item.cos * (edgeR + 1.5)) * 10) / 10;
+		const p1x = Math.round((ringCx + item.sin * (edgeR + 7)) * 10) / 10;
+		const p1y = Math.round((ringCy - item.cos * (edgeR + 7)) * 10) / 10;
+		const endX = Math.round((item.side === "right" ? item.labelX - 4 : item.labelX + 4) * 10) / 10;
+		const useElbow = item.side === "right" ? p1x <= endX : p1x >= endX;
+		item.leaderPoints = useElbow
+			? `${p0x},${p0y} ${p1x},${p1y} ${endX},${item.labelY}`
+			: `${p0x},${p0y} ${endX},${item.labelY}`;
+	}
+
+	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
+	const centreHalf = outerRing ? 55.8 : 62;
+	const centreStyle =
+		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
+			? `top:${(((ringCy - centreHalf) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalf) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalf) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalf) / svgWidth) * 100).toFixed(2)}%`
+			: undefined;
+
+	return { arcs, smallNumberBySegKey, svgWidth, svgHeight, ringCx, ringCy, centreStyle };
 });
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(103).outerRadius(107).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(102).outerRadius(110);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(111).outerRadius(115).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(110).outerRadius(118);
 	return {
 		muted: outerRing.slices.map((s) => ({
 			path: mutedGen(s) ?? "",
@@ -287,8 +361,13 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 		<div class="pics">
 			<div class="pic-ring">
 				<div class={`ring-box${outerRing ? " ring-box-outer" : ""}`}>
-					<svg class="ring-svg" viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
-						<g transform={`translate(${RING_CX}, ${RING_CY})`}>
+					<svg
+						class="ring-svg"
+						viewBox={`0 0 ${ringData.svgWidth} ${ringData.svgHeight}`}
+						aria-hidden="true"
+						focusable="false"
+					>
+						<g transform={`translate(${ringData.ringCx}, ${ringData.ringCy})`}>
 							{#if outerPaths}
 								{#each outerPaths.muted as slice, idx (idx)}
 									{#if slice.href}
@@ -344,6 +423,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						</g>
 
 						{#each ringData.arcs as item (item.segment.key)}
+							<polyline class="ring-leader" points={item.leaderPoints} />
 							{#if item.showFullLabel}
 								<text
 									class="ring-label ring-label-full tnum"
@@ -353,13 +433,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									dominant-baseline="middle"
 									data-ring-label="full"
 								>
-									{#if item.segment.shortLabel}
-										{@const nameLines = wrapRingLabel(item.segment.shortLabel)}
-										{#each nameLines as line, lineIdx (lineIdx)}
+									{#if item.nameLines.length > 0}
+										{#each item.nameLines as line, lineIdx (lineIdx)}
 											<tspan
 												class="ring-label-name"
 												x={item.labelX}
-												dy={lineIdx === 0 ? (nameLines.length > 1 ? "-1.05em" : "-0.55em") : "1.15em"}
+												dy={lineIdx === 0 ? (item.nameLines.length > 1 ? "-1.05em" : "-0.55em") : "1.15em"}
 												lang={item.segment.labelLang}
 											>
 												{line}
@@ -377,7 +456,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									class="ring-label ring-label-num tnum"
 									x={item.labelX}
 									y={item.labelY}
-									text-anchor="middle"
+									text-anchor={item.textAnchor}
 									dominant-baseline="middle"
 									data-ring-label="number"
 								>
@@ -387,7 +466,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						{/each}
 					</svg>
 
-					<div class="ring-centre">
+					<div class="ring-centre" style={ringData.centreStyle}>
 						<span class="rc-amt tnum" title={centreAmountExact}>
 							<span aria-hidden="true">{centreAmountShort}</span>
 							<span class="sr-only">{centreAmountExact}</span>
@@ -633,7 +712,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 .ring-box {
 	position: relative;
 	container-type: inline-size;
-	width: min(100%, 480px);
+	width: min(100%, 500px);
 	margin-inline: auto;
 }
 
@@ -667,9 +746,17 @@ a.ring-rest-slice:hover .ring-rest {
 	stroke-width: 1.5;
 }
 
+.ring-leader {
+	fill: none;
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.25;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
 .ring-label {
 	fill: var(--ink);
-	font-size: 15.5px;
+	font-size: 17.5px;
 	font-weight: 600;
 	font-family: var(--body);
 	paint-order: stroke;
@@ -679,23 +766,23 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-label-name {
-	font-size: 15px;
+	font-size: 17px;
 	font-weight: 560;
 }
 
 .ring-label-pct {
-	font-size: 15.5px;
+	font-size: 17.5px;
 	font-weight: 650;
 }
 
 .ring-label-num {
-	font-size: 15.5px;
+	font-size: 17.5px;
 	font-weight: 700;
 }
 
 .ring-centre {
 	position: absolute;
-	inset: 37.5% 37.5%;
+	inset: 30% 37.5%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -706,7 +793,7 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-box-outer .ring-centre {
-	inset: 38.6% 38.6%;
+	inset: 32% 38.8%;
 }
 
 .rc-amt {

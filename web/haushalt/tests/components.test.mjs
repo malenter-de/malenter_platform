@@ -865,7 +865,7 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 		);
 
 		// Hole & container query geometry: container-type: inline-size, cqi fluid sizes.
-		assert.match(rendered.body, /viewBox="0 0 480 480"/, `${name}: viewBox must be 480x480`);
+		assert.match(rendered.body, /viewBox="0 0 \d+ \d+"/, `${name}: viewBox must declare numeric width and height`);
 		const css = rendered.head;
 		assert.match(
 			css,
@@ -899,24 +899,28 @@ test("Review 1 L1: ring centre box corners stay geometrically inscribed inside t
 	}
 
 	const expSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
-	const expSize = Number(expSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
+	const expWidth = Number(expSrc.match(/const RING_WIDTH\s*=\s*(\d+)/)?.[1]);
+	const expHeight = Number(expSrc.match(/const RING_HEIGHT\s*=\s*(\d+)/)?.[1]);
 	const expRMatch = expSrc.match(/innerRadius\s*=\s*\$derived\(\s*outerRing\s*\?\s*(\d+)\s*:\s*(\d+)\s*\)/);
-	assert.ok(expSize > 0 && expRMatch, "LevelExplorer must declare RING_SIZE and single/outer innerRadius");
+	assert.ok(
+		expWidth > 0 && expHeight > 0 && expRMatch,
+		"LevelExplorer must declare RING_WIDTH, RING_HEIGHT, and single/outer innerRadius",
+	);
 	const outerModeR = Number(expRMatch[1]);
 	const singleModeR = Number(expRMatch[2]);
 
 	const singleBox = parseInsetHalfAxes(expSrc, /(?:^|\n)\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const singleCornerR = Math.hypot(singleBox.halfW, singleBox.halfH);
+	const singleCornerR = Math.hypot(singleBox.halfW * expWidth, singleBox.halfH * expHeight);
 	assert.ok(
-		singleCornerR <= singleModeR / expSize,
-		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(4)}) exceeds inner hole radius (${(singleModeR / expSize).toFixed(4)})`,
+		singleCornerR <= singleModeR,
+		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(2)}) exceeds inner hole radius (${singleModeR})`,
 	);
 
 	const outerBox = parseInsetHalfAxes(expSrc, /\.ring-box-outer\s+\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const outerCornerR = Math.hypot(outerBox.halfW, outerBox.halfH);
+	const outerCornerR = Math.hypot(outerBox.halfW * expWidth, outerBox.halfH * expHeight);
 	assert.ok(
-		outerCornerR <= outerModeR / expSize,
-		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(4)}) exceeds inner hole radius (${(outerModeR / expSize).toFixed(4)})`,
+		outerCornerR <= outerModeR,
+		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(2)}) exceeds inner hole radius (${outerModeR})`,
 	);
 });
 

@@ -534,10 +534,11 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 		const sr = svg.getBoundingClientRect();
 		const vb = svg.viewBox.baseVal;
 		const scaleX = vb && vb.width ? sr.width / vb.width : 1;
-		const cx = sr.left + sr.width / 2;
-		const cy = sr.top + sr.height / 2;
 		const ringGroup = svg.querySelector("g");
-		const ringR = ringGroup ? Math.max(ringGroup.getBoundingClientRect().width, ringGroup.getBoundingClientRect().height) / 2 : 0;
+		const gr = ringGroup ? ringGroup.getBoundingClientRect() : sr;
+		const cx = gr.left + gr.width / 2;
+		const cy = gr.top + gr.height / 2;
+		const ringR = ringGroup ? Math.max(gr.width, gr.height) / 2 : 0;
 		const texts = [...svg.querySelectorAll("text[data-ring-label]")];
 		const boxes = texts.map((el) => ({
 			text: (el.textContent || "").replace(/\\s+/g, " ").trim(),
