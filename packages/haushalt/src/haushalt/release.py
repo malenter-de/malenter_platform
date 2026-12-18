@@ -1631,6 +1631,14 @@ def _evaluate_plans(
                     f"{assign_entry.describe()}"
                 )
                 raise CorrectionsError(msg)
+            if any(child in published_slugs for child in tree.children[unit.slug]):
+                msg = (
+                    "Invalid assign entry in corrections.toml "
+                    f"(unit {unit.slug!r} is not a leaf in plan {plan.plan_year}; "
+                    "assign its leaf unit(s) instead): "
+                    f"{assign_entry.describe()}"
+                )
+                raise CorrectionsError(msg)
             assigned_by_slug[unit.slug] = assign_entry.code
             assigned_records.append(
                 AssignedCode(

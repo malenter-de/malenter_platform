@@ -129,10 +129,11 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 
 An `[[assign]]` entry whose unit does not exist in that plan's load, matches
 multiple units ambiguously, duplicates another assignment for the same unit,
-has no released tables, already prints a framework code, already derives a code
-from `key_levels`, or names an invalid code aborts the release naming the
-entry. Annual accounts are never assigned. Leave units whose framework code
-cannot be proven with confidence unassigned rather than guessing.
+has no released tables, is not a leaf (has published child units), already
+prints a framework code, already derives a code from `key_levels`, or names an
+invalid code or unknown product area aborts the release naming the entry.
+Annual accounts are never assigned. Leave units whose framework code cannot be
+proven with confidence unassigned rather than guessing.
 
 ## Step by step
 
