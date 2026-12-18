@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -836,9 +836,9 @@ def _table_has_cents(cur: psycopg.Cursor[Any], table_id: int) -> bool:
     return row is not None
 
 
-def _pack_result_totals(by_row: Mapping[int, int]) -> ResultTotals:
-    """Pack result summary rows for either partial (10, 18, 26) or overall Muster 1 (10, 17, 22)."""
-    if 26 not in by_row and 22 in by_row:
+def _pack_result_totals(by_row: Mapping[int, int], *, overall: bool = False) -> ResultTotals:
+    """Pack result summary rows for overall Muster 1 (10, 17, 22) or partial (10, 18, 26)."""
+    if overall:
         return ResultTotals(
             income=by_row.get(10, 0),
             expenses=by_row.get(17, 0),
@@ -854,6 +854,8 @@ def _pack_result_totals(by_row: Mapping[int, int]) -> ResultTotals:
 def _fetch_result_figures(
     cur: psycopg.Cursor[Any],
     table_ids: Sequence[int],
+    *,
+    overall_table_ids: Collection[int] = (),
 ) -> dict[int, dict[ColumnKey, ResultTotals]]:
     if not table_ids:
         return {}
@@ -880,8 +882,12 @@ def _fetch_result_figures(
         )
         raw_by_table[int(table_id)].setdefault(col, {})[int(row_no)] = int(amount_eur)
 
+    overall_ids = frozenset(overall_table_ids)
     return {
-        table_id: {col: _pack_result_totals(by_row) for col, by_row in cols.items()}
+        table_id: {
+            col: _pack_result_totals(by_row, overall=table_id in overall_ids)
+            for col, by_row in cols.items()
+        }
         for table_id, cols in raw_by_table.items()
     }
 
@@ -1178,8 +1184,15 @@ def _evaluate_plans(
                 cents_by_table.get(primary_tid, {}) if primary_tid is not None else None
             )
         else:
+            overall_result_table_ids = frozenset(
+                table_id
+                for unit_id, table_id in primary_result_table_by_unit.items()
+                if unit_by_id[unit_id].level == OVERALL_PLAN_UNIT.level
+            )
             figures_by_table = _fetch_result_figures(
-                cur, list(primary_result_table_by_unit.values())
+                cur,
+                list(primary_result_table_by_unit.values()),
+                overall_table_ids=overall_result_table_ids,
             )
             accounts_cents = None
 
