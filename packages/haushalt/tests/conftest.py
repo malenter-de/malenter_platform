@@ -55,6 +55,7 @@ sheet_pdf = _budget_pdf_conftest.sheet_pdf
 sheet = _budget_pdf_conftest.sheet
 table_rows = _budget_pdf_conftest.table_rows
 plan_pdf = _budget_pdf_conftest.plan_pdf
+archive = _budget_pdf_conftest.archive
 
 
 @pytest.fixture
