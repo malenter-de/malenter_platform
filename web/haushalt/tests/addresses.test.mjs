@@ -379,8 +379,8 @@ test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /202
 	const plan2025Html = htmlByRoute.get("/2025/plan/");
 	assert.ok(plan2025Html.includes('href="/2025/amt/"'), "/2025/plan/ lens switch must target /2025/amt/");
 	assert.ok(
-		plan2025Html.includes('href="/2025/aufgabe/area-2/"'),
-		"/2025/plan/ children must target /2025/aufgabe/area-2/",
+		plan2025Html.includes('href="/2025/aufgabe/area-2/#bild"'),
+		"/2025/plan/ children must target /2025/aufgabe/area-2/#bild",
 	);
 	assert.equal(
 		plan2025Html.includes('href="/2025/plan/aufgabe/'),

@@ -1190,9 +1190,10 @@ export function prepareTrendPage(
 		const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
 		const pcBasisWord = bestPerCapitaIsPlanned ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
 
+		const yearHref = resolveTrendYearLevelHref(plansByYear, fy, meta.id, locale);
 		rows.push({
 			year: fy.fiscal_year,
-			href: resolveTrendYearLevelHref(plansByYear, fy, meta.id, locale),
+			href: yearHref,
 			actualExpenses,
 			actualShort: actualExpenses !== null ? formatEuroShort(actualExpenses, locale) : null,
 			actualExact: actualExpenses !== null ? formatEuroExact(actualExpenses, locale) : null,
@@ -1264,6 +1265,7 @@ export function prepareTrendPage(
 		slotByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
 			present: true,
+			href: yearHref,
 			actualExpenses,
 			actualShort: actualExpenses !== null ? formatEuroShort(actualExpenses, locale) : null,
 			plannedExpenses,

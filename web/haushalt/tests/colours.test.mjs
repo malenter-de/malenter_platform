@@ -188,7 +188,8 @@ function extractRingAndBarClasses(html) {
 		const body = m[2];
 		const rowClass = body.match(/<div\b[^>]*\bclass="([^"]*bar-row[^"]*)"/i)?.[1] ?? "";
 		const markClass = body.match(/<span\b[^>]*\bclass="([^"]*bar-mark[^"]*)"/i)?.[1] ?? "";
-		const fillClass = body.match(/<rect\b[^>]*\bclass="([^"]*bar-fill[^"]*)"/i)?.[1] ?? "";
+		const fillClass = body.match(/<rect\b[^>]*\bclass="([^"]*bar-fill-share[^"]*)"/i)?.[1] ?? "";
+		const scaledFillClass = body.match(/<rect\b[^>]*\bclass="([^"]*bar-fill-scaled[^"]*)"/i)?.[1] ?? "";
 		const labelRaw =
 			body.match(/<(?:a|span)\b[^>]*\bclass="(?:bar-link|bar-name)[^"]*"[^>]*>([\s\S]*?)<\/(?:a|span)>/i)?.[1] ?? "";
 		const label = labelRaw
@@ -201,6 +202,7 @@ function extractRingAndBarClasses(html) {
 			row: extractSlotAndShade(rowClass),
 			mark: markClass ? extractSlotAndShade(markClass) : null,
 			fill: fillClass ? extractSlotAndShade(fillClass) : null,
+			scaledFill: scaledFillClass ? extractSlotAndShade(scaledFillClass) : null,
 		});
 	}
 
@@ -660,7 +662,12 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 				assert.ok(ring, `${route}: missing ring segment for segKey=${row.segKey}`);
 				assert.equal(row.row.slot, ring.slot, `${route}: bar-row slot mismatch for ${row.label}`);
 				assert.equal(row.mark?.slot, ring.slot, `${route}: bar-mark slot mismatch for ${row.label}`);
-				assert.equal(row.fill?.slot, ring.slot, `${route}: bar-fill slot mismatch for ${row.label}`);
+				assert.equal(row.fill?.slot, ring.slot, `${route}: bar-fill-share slot mismatch for ${row.label}`);
+				assert.equal(
+					row.scaledFill?.slot,
+					ring.slot,
+					`${route}: bar-fill-scaled (bar view) slot mismatch for ${row.label}`,
+				);
 				assert.equal(ring.shade, null, `${route}: top-level area ${row.label} must not carry a shade class`);
 
 				const key = normalizeAreaLabel(row.label);
@@ -696,7 +703,8 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		for (const row of g21Rows) {
 			const seg = g21Ring.get(row.segKey);
 			assert.equal(row.row.slot, seg.slot, `group-2-1 bar slot must match ring for ${row.label}`);
-			assert.equal(row.fill?.slot, seg.slot, `group-2-1 bar-fill slot must match ring for ${row.label}`);
+			assert.equal(row.fill?.slot, seg.slot, `group-2-1 bar-fill-share slot must match ring for ${row.label}`);
+			assert.equal(row.scaledFill?.slot, seg.slot, `group-2-1 bar-fill-scaled slot must match ring for ${row.label}`);
 			assert.equal(row.row.shade, seg.shade, `group-2-1 bar shade must match ring for ${row.label}`);
 		}
 		// Outer ring highlight uses area-2's base colour (slot-2, no shade).
@@ -711,7 +719,9 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 			for (const row of rows) {
 				const seg = ringBySeg.get(row.segKey);
 				const hrefMatch = html.match(
-					new RegExp(`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(area-\\d+|unassigned)/"`),
+					new RegExp(
+						`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(area-\\d+|unassigned)/(?:#bild)?"`,
+					),
 				);
 				if (hrefMatch) slotById.set(hrefMatch[1], seg.slot);
 			}

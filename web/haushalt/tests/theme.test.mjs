@@ -415,6 +415,125 @@ test("ThemeScript closes open .year-picker on Escape (restoring focus to summary
 	assert.equal(summaryFocusCount, 0, "Escape must not steal focus when focus was outside the picker");
 });
 
+test("ThemeScript persists picture choice (ring/bars) in localStorage across page loads and tolerates blocked storage", async () => {
+	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
+	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
+	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
+	const scriptCode = scriptMatch[1];
+
+	function createPictureEnv({ stored = null, storageThrows = false } = {}) {
+		const storage = new Map(stored === null ? [] : [["picture", stored]]);
+		const docListeners = new Map();
+		const winListeners = new Map();
+		const root = { dataset: {} };
+		const ringRadio = {
+			value: "ring",
+			checked: true,
+			matches(sel) {
+				return sel === 'input[type="radio"][data-picture-choice]';
+			},
+		};
+		const barsRadio = {
+			value: "bars",
+			checked: false,
+			matches(sel) {
+				return sel === 'input[type="radio"][data-picture-choice]';
+			},
+		};
+		const localStorage = {
+			getItem(key) {
+				if (storageThrows) throw new Error("storage blocked");
+				return storage.has(key) ? storage.get(key) : null;
+			},
+			setItem(key, value) {
+				if (storageThrows) throw new Error("storage blocked");
+				storage.set(key, value);
+			},
+			removeItem(key) {
+				if (storageThrows) throw new Error("storage blocked");
+				storage.delete(key);
+			},
+		};
+		let bodyParsed = false;
+		const document = {
+			documentElement: root,
+			querySelectorAll(selector) {
+				if (bodyParsed && selector === 'input[type="radio"][data-picture-choice]') return [ringRadio, barsRadio];
+				return [];
+			},
+			addEventListener(type, fn) {
+				const list = docListeners.get(type) ?? [];
+				list.push(fn);
+				docListeners.set(type, list);
+			},
+		};
+		const windowObj = {
+			document,
+			localStorage,
+			addEventListener(type, fn) {
+				const list = winListeners.get(type) ?? [];
+				list.push(fn);
+				winListeners.set(type, list);
+			},
+		};
+		// Run in <head> before body/radios exist so we observe the pre-paint dataset state (L2).
+		vm.runInNewContext(scriptCode, { window: windowObj, document, localStorage });
+		const prePaintPicture = root.dataset.picture;
+		bodyParsed = true;
+		for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
+		return {
+			root,
+			prePaintPicture,
+			ringRadio,
+			barsRadio,
+			storage,
+			select(radio) {
+				ringRadio.checked = radio === ringRadio;
+				barsRadio.checked = radio === barsRadio;
+				for (const fn of docListeners.get("change") ?? []) fn({ target: radio });
+			},
+			pageshow() {
+				for (const fn of winListeners.get("pageshow") ?? []) fn();
+			},
+		};
+	}
+
+	// Default is ring with nothing stored (no data-picture attribute on <html>).
+	const fresh = createPictureEnv();
+	assert.equal(fresh.prePaintPicture, undefined);
+	assert.equal(fresh.root.dataset.picture, undefined);
+	assert.equal(fresh.ringRadio.checked, true);
+	assert.equal(fresh.barsRadio.checked, false);
+	assert.equal(fresh.storage.has("picture"), false);
+
+	// Switching to bars stores "bars" and sets html[data-picture="bars"]; switching back clears both.
+	fresh.select(fresh.barsRadio);
+	assert.equal(fresh.storage.get("picture"), "bars");
+	assert.equal(fresh.root.dataset.picture, "bars");
+	fresh.select(fresh.ringRadio);
+	assert.equal(fresh.storage.has("picture"), false);
+	assert.equal(fresh.root.dataset.picture, undefined);
+
+	// Next page with stored "bars" sets html[data-picture="bars"] in <head> BEFORE DOMContentLoaded (L2),
+	// and syncs radios on DOMContentLoaded and pageshow.
+	const next = createPictureEnv({ stored: "bars" });
+	assert.equal(next.prePaintPicture, "bars", "stored bars choice must apply to <html> in <head> before paint");
+	assert.equal(next.root.dataset.picture, "bars");
+	assert.equal(next.ringRadio.checked, false);
+	assert.equal(next.barsRadio.checked, true);
+	next.ringRadio.checked = true;
+	next.barsRadio.checked = false;
+	next.pageshow();
+	assert.equal(next.barsRadio.checked, true);
+	assert.equal(next.root.dataset.picture, "bars");
+
+	// Blocked storage does not throw.
+	const blocked = createPictureEnv({ storageThrows: true });
+	assert.equal(blocked.ringRadio.checked, true);
+	blocked.select(blocked.barsRadio);
+	assert.equal(blocked.barsRadio.checked, true);
+});
+
 test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {
 	const themeCss = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
 	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");

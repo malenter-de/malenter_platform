@@ -25,6 +25,7 @@ export { CHART_SLOTS, type ChartSlot, type ShadeStep } from "./colours.ts";
 
 export const MAX_INDIVIDUAL_SEGMENTS = 7;
 export const MIN_SEGMENT_SHARE = 0.02;
+export const PICTURE_ANCHOR = "bild";
 
 /** Identifies one column inside a plan's figures or tables. */
 export interface ColumnRef {
@@ -328,7 +329,7 @@ export function getTrail(index: LensIndex, nodeId: string): Node[] {
 	return chain;
 }
 
-/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page). */
+/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page), landing at `#bild`. */
 export function getChildTargetHref(
 	child: Node,
 	index: LensIndex,
@@ -338,10 +339,10 @@ export function getChildTargetHref(
 	view: YearViewMode = "default",
 ): string | undefined {
 	if (hasChildren(index, child.id)) {
-		return lensRoute(locale, fiscalYear, lens, child.id, view);
+		return `${lensRoute(locale, fiscalYear, lens, child.id, view)}#${PICTURE_ANCHOR}`;
 	}
 	if (child.kind === "unit" && child.unit) {
-		return unitRoute(locale, fiscalYear, child.unit.slug, view);
+		return `${unitRoute(locale, fiscalYear, child.unit.slug, view)}#${PICTURE_ANCHOR}`;
 	}
 	return undefined;
 }
@@ -609,19 +610,19 @@ function sumNodeFigures(nodes: readonly Node[]): ResultFigures[] {
 }
 
 /**
- * Determine how many leading reported entries receive their own ring segment:
- * an entry qualifies if it is among the first 7 AND at least 2 % of the level;
+ * Determine how many leading non-negative amounts receive their own ring segment:
+ * an entry qualifies if it is among the first 7 AND at least 2 % of `totalExpenses`;
  * the remaining entries form "Übrige (n)" with n >= 2 (never a rest of one).
  */
-export function countIndividualSegments(reportedNodes: readonly Node[], col: ColumnRef, totalExpenses: number): number {
-	const n = reportedNodes.length;
+export function countIndividualByAmounts(amounts: readonly number[], totalExpenses: number): number {
+	const n = amounts.length;
 	if (n <= 1) return n;
 
 	const cap = Math.min(n, MAX_INDIVIDUAL_SEGMENTS);
 	let qualifying = 0;
 	if (totalExpenses > 0) {
 		for (let i = 0; i < cap; i++) {
-			const share = Math.max(0, getColumnExpenses(reportedNodes[i], col)) / totalExpenses;
+			const share = Math.max(0, amounts[i]) / totalExpenses;
 			if (share >= MIN_SEGMENT_SHARE) {
 				qualifying += 1;
 			} else {
@@ -638,6 +639,18 @@ export function countIndividualSegments(reportedNodes: readonly Node[], col: Col
 		return n <= MAX_INDIVIDUAL_SEGMENTS ? n : MAX_INDIVIDUAL_SEGMENTS - 1;
 	}
 	return qualifying;
+}
+
+/**
+ * Determine how many leading reported entries receive their own ring segment:
+ * an entry qualifies if it is among the first 7 AND at least 2 % of the level;
+ * the remaining entries form "Übrige (n)" with n >= 2 (never a rest of one).
+ */
+export function countIndividualSegments(reportedNodes: readonly Node[], col: ColumnRef, totalExpenses: number): number {
+	return countIndividualByAmounts(
+		reportedNodes.map((node) => Math.max(0, getColumnExpenses(node, col))),
+		totalExpenses,
+	);
 }
 
 /**
@@ -734,7 +747,7 @@ export function groupLevelChildren(
 			share: totalExpenses > 0 ? tailExpenses / totalExpenses : 0,
 			colorSlot: "other",
 			colorShade: undefined,
-			href: undefined,
+			href: "#rest",
 			figures: sumNodeFigures(tailNodes),
 		});
 	}

@@ -272,9 +272,14 @@ export const de = {
 		}
 	>,
 	explorer: {
+		pictureSwitchLegend: "Darstellung",
+		pictureRing: "Kreis",
+		pictureBars: "Balken",
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
+		negativeKindRingNote:
+			"Der Ring zeigt die positiven Ausgabenarten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe und den Prozentanteilen enthalten.",
 		otherRowTag: "in der Grafik unter „Übrige“",
 		ringRootLabel: {
 			actual: "Tatsächliche Ausgaben {year}",
@@ -619,7 +624,7 @@ export const de = {
 		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
 		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		ringOrdinaryExpensesNote:
-			"Ring und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
+			"Darstellung und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
 		accountsShareRootPrefix: "{year} gab {municipality} tatsächlich ",
 		accountsShareRootMiddle: " aus (ordentliche Aufwendungen, ",
 		accountsShareRootSuffix: ").",

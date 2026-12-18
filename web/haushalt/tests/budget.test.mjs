@@ -96,7 +96,7 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 		rootGrouped.segments.some((s) => s.isOther),
 		false,
 	);
-	assert.equal(rootGrouped.rows[0].href, "/2026/aufgabe/area-2/");
+	assert.equal(rootGrouped.rows[0].href, "/2026/aufgabe/area-2/#bild");
 
 	// group-2-1 has 9 children -> 9 rows, 7 individual segments + 1 "Übrige" segment.
 	const groupChildren = index.childrenByParent.get("group-2-1") ?? [];
@@ -119,7 +119,8 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 	assert.equal(grouped.rows[8].colorSlot, "other");
 	assert.equal(grouped.rows[8].colorShade, undefined);
 	assert.equal(grouped.otherCount, 2);
-	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/");
+	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/#bild");
+	assert.equal(grouped.segments[7].href, "#rest");
 
 	const totalShare = grouped.segments.reduce((sum, seg) => sum + seg.share, 0);
 	assert.ok(Math.abs(totalShare - 1) < 1e-9);

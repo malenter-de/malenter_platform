@@ -1,9 +1,10 @@
 <script lang="ts">
 // Build-time overview chart across all fiscal years of status actual or plan
-// (requirements 3 & 5). Places every integer year from min..max on the x-axis
-// so missing years leave an empty slot; maps result marks to fill and plan
-// marks to outline; draws both where a year has both; never links a mark.
-// Imports no catalogue or formatter.
+// (requirements 3 & 5, M3). Places every integer year from min..max on the
+// x-axis so missing years leave an empty slot; maps result marks to fill and
+// plan marks to outline; draws both where a year has both; links every present
+// year's column to the year's page or the level in that year when `href` is
+// given, with a visible focus indicator. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
@@ -11,6 +12,7 @@ type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neut
 export interface OverviewChartSlotInput {
 	year: number;
 	present: boolean;
+	href?: string;
 	actualExpenses: number | null;
 	actualShort: string | null;
 	plannedExpenses: number | null;
@@ -123,10 +125,14 @@ const layout = $derived.by(() => {
 		const topY = Math.min(actualBar?.y ?? zeroY, plannedBar?.y ?? zeroY);
 		const warnY = Math.round(Math.max(14, topY - 7) * 10) / 10;
 		const showTick = !sparseTicks || idx === 0 || idx === slots.length - 1 || slot.year % 5 === 0;
+		const hitX = Math.round(Math.max(2, gx - 2) * 10) / 10;
+		const hitWidth = Math.round(Math.min(width - hitX - 2, bandW + 4) * 10) / 10;
 
 		return {
 			slot,
 			centerX,
+			hitX,
+			hitWidth,
 			actualBar,
 			plannedBar,
 			warnY,
@@ -137,10 +143,67 @@ const layout = $derived.by(() => {
 	return { width, height: HEIGHT, zeroY, items };
 });
 
+const hasLinks = $derived(slots.some((s) => s.present && Boolean(s.href)));
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
 </script>
+
+{#snippet slotMarks(item: (typeof layout.items)[number])}
+	{#if item.actualBar}
+		<rect
+			class="year-bar is-actual"
+			data-bar-kind="actual"
+			x={item.actualBar.x}
+			y={item.actualBar.y}
+			width={item.actualBar.width}
+			height={item.actualBar.height}
+			rx="2"
+		/>
+	{/if}
+	{#if item.plannedBar}
+		<rect
+			class="year-bar is-plan"
+			data-bar-kind="plan"
+			x={item.plannedBar.x}
+			y={item.plannedBar.y}
+			width={item.plannedBar.width}
+			height={item.plannedBar.height}
+			rx="2"
+		/>
+	{/if}
+	{#if item.slot.hasHeldBack && item.slot.heldBackText}
+		<g data-held-back-mark>
+			<title>{item.slot.heldBackText}</title>
+			<text
+				class="year-warn"
+				x={item.slot.hasCorrected && item.slot.correctedText ? item.centerX - 7 : item.centerX}
+				y={item.warnY}
+				text-anchor="middle"
+			>
+				⚠
+			</text>
+		</g>
+	{/if}
+	{#if item.slot.hasCorrected && item.slot.correctedText}
+		<g data-corrected-mark>
+			<title>{item.slot.correctedText}</title>
+			<text
+				class="year-corrected"
+				x={item.slot.hasHeldBack && item.slot.heldBackText ? item.centerX + 8 : item.centerX}
+				y={item.warnY}
+				text-anchor="middle"
+			>
+				*
+			</text>
+		</g>
+	{/if}
+	{#if item.showTick}
+		<text class="year-tick tnum" x={item.centerX} y={layout.height - 16} text-anchor="middle">
+			{item.slot.year}
+		</text>
+	{/if}
+{/snippet}
 
 <figure class={`years-chart slot-${colorSlot}`} data-years-chart data-slot={colorSlot}>
 	<figcaption id={capId}>
@@ -160,7 +223,12 @@ const descId = $derived(`${idPrefix}-desc`);
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll container for wide year series (WCAG 2.1.1) -->
 	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
-		<svg viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-labelledby={`${titleId} ${descId}`}>
+		<svg
+			viewBox={`0 0 ${layout.width} ${layout.height}`}
+			role={hasLinks ? undefined : "img"}
+			data-years-svg={hasLinks ? idPrefix : undefined}
+			aria-labelledby={`${titleId} ${descId}`}
+		>
 			<title id={titleId}>{captionTitle}</title>
 			<desc id={descId}>{altSentence}</desc>
 
@@ -174,61 +242,22 @@ const descId = $derived(`${idPrefix}-desc`);
 					data-held-back={item.slot.hasHeldBack ? "true" : undefined}
 					data-corrected={item.slot.hasCorrected ? "true" : undefined}
 				>
-					{#if item.slot.present}
-						<title>{item.slot.markAlt}</title>
-					{/if}
-					{#if item.actualBar}
-						<rect
-							class="year-bar is-actual"
-							data-bar-kind="actual"
-							x={item.actualBar.x}
-							y={item.actualBar.y}
-							width={item.actualBar.width}
-							height={item.actualBar.height}
-							rx="2"
-						/>
-					{/if}
-					{#if item.plannedBar}
-						<rect
-							class="year-bar is-plan"
-							data-bar-kind="plan"
-							x={item.plannedBar.x}
-							y={item.plannedBar.y}
-							width={item.plannedBar.width}
-							height={item.plannedBar.height}
-							rx="2"
-						/>
-					{/if}
-					{#if item.slot.hasHeldBack && item.slot.heldBackText}
-						<g data-held-back-mark>
-							<title>{item.slot.heldBackText}</title>
-							<text
-								class="year-warn"
-								x={item.slot.hasCorrected && item.slot.correctedText ? item.centerX - 7 : item.centerX}
-								y={item.warnY}
-								text-anchor="middle"
-							>
-								⚠
-							</text>
-						</g>
-					{/if}
-					{#if item.slot.hasCorrected && item.slot.correctedText}
-						<g data-corrected-mark>
-							<title>{item.slot.correctedText}</title>
-							<text
-								class="year-corrected"
-								x={item.slot.hasHeldBack && item.slot.heldBackText ? item.centerX + 8 : item.centerX}
-								y={item.warnY}
-								text-anchor="middle"
-							>
-								*
-							</text>
-						</g>
-					{/if}
-					{#if item.showTick}
-						<text class="year-tick tnum" x={item.centerX} y={layout.height - 16} text-anchor="middle">
-							{item.slot.year}
-						</text>
+					{#if item.slot.present && item.slot.href}
+						<a
+							class="year-col-link"
+							href={item.slot.href}
+							aria-label={item.slot.markAlt}
+							data-year-link={item.slot.year}
+						>
+							<title>{item.slot.markAlt}</title>
+							<rect class="year-hit" x={item.hitX} y="4" width={item.hitWidth} height={layout.height - 8} rx="4" />
+							{@render slotMarks(item)}
+						</a>
+					{:else}
+						{#if item.slot.present}
+							<title>{item.slot.markAlt}</title>
+						{/if}
+						{@render slotMarks(item)}
 					{/if}
 				</g>
 			{/each}
@@ -308,6 +337,36 @@ const descId = $derived(`${idPrefix}-desc`);
 	stroke-width: 1.5;
 }
 
+.year-col-link {
+	cursor: pointer;
+}
+
+.year-hit {
+	fill: transparent;
+	stroke: transparent;
+	stroke-width: 2;
+}
+
+.year-col-link:hover .year-hit {
+	fill: var(--area-soft);
+}
+
+.year-col-link:focus-visible {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.year-col-link:focus-visible .year-hit {
+	fill: var(--area-soft);
+	stroke: var(--focus);
+	stroke-width: 2.5;
+}
+
+.year-col-link:hover .year-tick,
+.year-col-link:focus-visible .year-tick {
+	fill: var(--blue);
+	text-decoration: underline;
+}
 .year-warn {
 	fill: var(--hh-held-back);
 	font-size: 13px;

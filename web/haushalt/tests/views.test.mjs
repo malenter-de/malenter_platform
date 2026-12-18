@@ -754,13 +754,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Every <figure> has a <figcaption> and accessible text alternative; every <svg> is accessible or aria-hidden.
-			// Non-flow SVGs must keep role="img"; interactive flow SVGs (data-flow-svg) use native SVG graphics-document semantics.
+			// Static SVGs keep role="img"; interactive SVGs (data-flow-svg, data-years-svg) use native SVG graphics-document semantics.
 			for (const figMatch of html.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)) {
 				const figBody = figMatch[1];
 				assert.match(figBody, /<figcaption\b[^>]*>[\s\S]+?<\/figcaption>/i, `${label}: <figure> missing <figcaption>`);
 				const hasSvgAlt =
 					/<svg\b[^>]*role="img"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(figBody) ||
-					/<svg\b[^>]*data-flow-svg="[^"]+"[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(
+					/<svg\b[^>]*data-(?:flow|years)-svg="[^"]+"[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(
 						figBody,
 					) ||
 					/<img\b[^>]*\balt="[^"]+"/i.test(figBody);
@@ -770,10 +770,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				const attrs = svgMatch[1];
 				const isHidden = /\baria-hidden="true"/i.test(attrs);
 				const hasRoleImg = /\brole="img"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
-				const isAccessibleFlowSvg = /\bdata-flow-svg="[^"]+"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
+				const isAccessibleInteractiveSvg =
+					/\bdata-(?:flow|years)-svg="[^"]+"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
 				const hasTitle = /<title\b[^>]*>[\s\S]+?<\/title>/i.test(svgMatch[2]);
 				assert.ok(
-					isHidden || ((hasRoleImg || isAccessibleFlowSvg) && hasTitle),
+					isHidden || ((hasRoleImg || isAccessibleInteractiveSvg) && hasTitle),
 					`${label}: <svg> lacks aria-hidden or accessible role/title`,
 				);
 			}
@@ -835,8 +836,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const html = htmlByFile.get(routeToDistFile(page.route));
 			const label = `${page.locale}:${page.route}`;
 
-			// Picture radios and period selects are removed (hh-web-compare req 11); ring and list stand directly on the page.
-			assert.doesNotMatch(html, /<input\b[^>]*type="radio"/i, `${label}: no radio switch`);
+			// Picture switch offers ring/bars radios via CSS :has() (hh-web-picture req 2); no period selects.
+			assert.match(html, /<input\b[^>]*type="radio"[^>]*value="ring"/i, `${label}: ring radio present`);
+			assert.match(html, /<input\b[^>]*type="radio"[^>]*value="bars"/i, `${label}: bars radio present`);
 			assert.doesNotMatch(html, /<select\b/i, `${label}: no period select`);
 
 			// Row count === children.length; segment count === children.length or 7 + Other.
