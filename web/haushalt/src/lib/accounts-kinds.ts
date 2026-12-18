@@ -4,8 +4,10 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { accountsKindsCsvFileName, dataDocumentRoute, tableCsvDataHref } from "../i18n/routes.ts";
-import type { AccountsSummary, AnnualAccounts, KindFigures } from "./api/index.ts";
+import { accountsKindsCsvFileName, dataDocumentRoute, planKindsCsvFileName, tableCsvDataHref } from "../i18n/routes.ts";
+import type { AccountsSummary, AnnualAccounts, KindFigures, Node } from "./api/index.ts";
+import { type ColumnRef, getColumnFigureIndex } from "./budget.ts";
+import { FEEDS_FINANCIAL, FEEDS_INTERNAL, FEEDS_ORDINARY_EXPENSES, FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { formatEuroExact, formatEuroPlain, formatSignedChangeExact } from "./format.ts";
 import { fill } from "./text.ts";
 
@@ -38,9 +40,9 @@ export interface PreparedAccountsKinds {
 	sectionId: string;
 	heading: string;
 	intro: string;
-	sourcePrefix: string;
-	sourceLinkLabel: string;
-	sourceLinkHref: string;
+	sourcePrefix?: string;
+	sourceLinkLabel?: string;
+	sourceLinkHref?: string;
 	regionLabel: string;
 	caption: string;
 	colRow: string;
@@ -225,6 +227,155 @@ export function prepareAccountsKindsModel(
 		notReportedLabel: notReported,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: accountsKindsCsvFileName(locale, year),
+		csvLabel: ak.csvLabel,
+		csvMeta: ak.csvMeta,
+	};
+}
+
+/**
+ * Prepare the pre-formatted full statement-by-kind view model for a budget plan
+ * root node (`root.kinds` + `root.figures`) shown inside the flow picture's
+ * single closed `<details>` disclosure. Returns null when the node holds no
+ * kinds or lacks the view's column.
+ */
+export function preparePlanKindsModel(
+	root: Node,
+	col: ColumnRef,
+	fiscalYear: number,
+	locale: Locale,
+): PreparedAccountsKinds | null {
+	const kinds = root.kinds;
+	if (!kinds || kinds.length === 0) return null;
+	const colIdx = getColumnFigureIndex(root.figures, col);
+	if (colIdx === -1) return null;
+	const rootFig = root.figures[colIdx];
+	if (!rootFig) return null;
+
+	const t = copy[locale];
+	const ak = t.accountsKinds;
+	const dataLang = locale === "de" ? undefined : "de";
+	const notReported = t.lensView.notReported;
+
+	const incomeRaw = kinds.filter((r) => r.feeds === FEEDS_ORDINARY_INCOME);
+	const expenseRaw = kinds.filter((r) => r.feeds === FEEDS_ORDINARY_EXPENSES);
+	const financialRaw = kinds.filter((r) => r.feeds === FEEDS_FINANCIAL);
+	const internalRaw = kinds.filter((r) => r.feeds === FEEDS_INTERNAL);
+
+	const computeSignedBalance = (rawRows: readonly KindFigures[]): number | null => {
+		let sum = 0;
+		for (const row of rawRows) {
+			const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
+			if (val === null) return null;
+			sum += row.sign * val;
+		}
+		return sum;
+	};
+
+	const groups: AccountsKindGroupView[] = [];
+	if (incomeRaw.length > 0) {
+		groups.push({
+			id: "income",
+			heading: ak.groupIncome,
+			rows: mapKindRows(incomeRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.totalIncome,
+			totalPlain: rootFig.income !== null ? formatEuroPlain(rootFig.income, locale) : null,
+			totalExact: rootFig.income !== null ? formatEuroExact(rootFig.income, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+	if (expenseRaw.length > 0) {
+		groups.push({
+			id: "expenses",
+			heading: ak.groupExpenses,
+			rows: mapKindRows(expenseRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.totalExpenses,
+			totalPlain: rootFig.expenses !== null ? formatEuroPlain(rootFig.expenses, locale) : null,
+			totalExact: rootFig.expenses !== null ? formatEuroExact(rootFig.expenses, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+	if (financialRaw.length > 0) {
+		const finBalance = computeSignedBalance(financialRaw);
+		groups.push({
+			id: "financial",
+			heading: ak.groupFinancial,
+			rows: mapKindRows(financialRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.groupFinancial,
+			totalPlain: finBalance !== null ? formatEuroPlain(finBalance, locale) : null,
+			totalExact: finBalance !== null ? formatSignedChangeExact(finBalance, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+	if (internalRaw.length > 0) {
+		const intBalance = computeSignedBalance(internalRaw);
+		groups.push({
+			id: "internal",
+			heading: ak.groupInternal,
+			rows: mapKindRows(internalRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.totalInternal,
+			totalPlain: intBalance !== null ? formatEuroPlain(intBalance, locale) : null,
+			totalExact: intBalance !== null ? formatSignedChangeExact(intBalance, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+
+	if (groups.length === 0) return null;
+
+	const csvHeader = [ak.csvColGroup, ak.csvColRow, ak.csvColLabel, ak.csvColAmount].map(escapeCsvCell).join(",");
+	const csvLines: string[] = [csvHeader];
+	const appendCsvGroup = (groupHeading: string, rawRows: readonly KindFigures[]) => {
+		for (const kind of [...rawRows].sort((a, b) => a.row - b.row)) {
+			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			csvLines.push(
+				[groupHeading, String(kind.row), kind.label, amt === null ? "" : String(amt)].map(escapeCsvCell).join(","),
+			);
+		}
+	};
+	if (incomeRaw.length > 0) {
+		appendCsvGroup(ak.groupIncome, incomeRaw);
+		csvLines.push(
+			[ak.groupIncome, "10", ak.totalIncome, rootFig.income === null ? "" : String(rootFig.income)]
+				.map(escapeCsvCell)
+				.join(","),
+		);
+	}
+	if (expenseRaw.length > 0) {
+		appendCsvGroup(ak.groupExpenses, expenseRaw);
+		csvLines.push(
+			[ak.groupExpenses, "18", ak.totalExpenses, rootFig.expenses === null ? "" : String(rootFig.expenses)]
+				.map(escapeCsvCell)
+				.join(","),
+		);
+	}
+	if (financialRaw.length > 0) {
+		appendCsvGroup(ak.groupFinancial, financialRaw);
+	}
+	if (internalRaw.length > 0) {
+		appendCsvGroup(ak.groupInternal, internalRaw);
+	}
+	csvLines.push(
+		[ak.planTotalResult, "27", ak.planTotalResult, rootFig.result === null ? "" : String(rootFig.result)]
+			.map(escapeCsvCell)
+			.join(","),
+	);
+	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
+
+	return {
+		sectionId: ak.sectionId,
+		heading: fill(ak.heading, { year: fiscalYear }),
+		intro: fill(ak.planIntro, { year: fiscalYear }),
+		regionLabel: fill(ak.planRegionLabel, { year: fiscalYear }),
+		caption: fill(ak.planCaption, { year: fiscalYear }),
+		colRow: ak.colRow,
+		colLabel: ak.colLabel,
+		colAmount: fill(ak.planColAmount, { year: fiscalYear }),
+		groups,
+		resultLabel: ak.planTotalResult,
+		resultPlain: rootFig.result !== null ? formatEuroPlain(rootFig.result, locale) : null,
+		resultExact: rootFig.result !== null ? formatSignedChangeExact(rootFig.result, locale) : null,
+		notReportedLabel: notReported,
+		csvHref: tableCsvDataHref(csvText),
+		csvFileName: planKindsCsvFileName(locale, fiscalYear),
 		csvLabel: ak.csvLabel,
 		csvMeta: ak.csvMeta,
 	};

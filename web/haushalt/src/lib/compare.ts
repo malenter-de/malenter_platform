@@ -11,6 +11,7 @@ import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.sv
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	comparePartsCsvFileName,
 	dataDocumentRoute,
 	lensRoute,
 	routes,
@@ -158,8 +159,6 @@ export interface PreparedPartsCompare {
 	heading: string;
 	caption: string;
 	regionLabel: string;
-	jumpHref: string;
-	jumpLabel: string;
 	colPart: string;
 	colCurrent: string;
 	colOtherBasis: string | null;
@@ -169,6 +168,10 @@ export interface PreparedPartsCompare {
 	heldBackNotes: string[];
 	rows: CompareRow[];
 	unavailableSentence: string;
+	csvHref: string;
+	csvFileName: string;
+	csvLabel: string;
+	csvMeta: string;
 }
 
 export interface TrendNodeMeta {
@@ -715,6 +718,28 @@ export function preparePartsCompare(
 
 	const heldBackTracker: { planYear: number; count: number }[] = [];
 
+	const escapeCsvCell = (value: string): string => {
+		if (/[",\r\n]/.test(value)) {
+			return `"${value.replaceAll('"', '""')}"`;
+		}
+		return value;
+	};
+
+	const csvHeader: string[] = [cmp.tableColPart, fill(cmp.csvColAmountEur, { col: colCurrent })];
+	if (colOtherBasis !== null) {
+		csvHeader.push(
+			fill(cmp.csvColAmountEur, { col: colOtherBasis }),
+			fill(cmp.csvColDiffEur, { col: colOtherBasis }),
+			fill(cmp.csvColDiffPct, { col: colOtherBasis }),
+		);
+	}
+	csvHeader.push(
+		fill(cmp.csvColAmountEur, { col: colPrevYear }),
+		fill(cmp.csvColDiffEur, { col: colPrevYear }),
+		fill(cmp.csvColDiffPct, { col: colPrevYear }),
+	);
+	const csvLines: string[] = [csvHeader.map(escapeCsvCell).join(",")];
+
 	const reasonsSeen = new Set<IncomparableReason>();
 	const rows: CompareRow[] = children.map((child) => {
 		const currentFig = getColumnFigure(child.figures, ctx.column);
@@ -727,15 +752,19 @@ export function preparePartsCompare(
 		const currentHeldBack = childHeldBackCount > 0;
 
 		let otherBasisCell: CompareCell | null = null;
+		let otherMatchForCsv: FigureMatchResult | null = null;
 		if (showOtherBasisCol && pagePlan) {
 			const otherMatch = resolveNodeFigure(child, pagePlan, ctx.fiscalYear, otherBasis, budget, plansByYear);
+			otherMatchForCsv = otherMatch;
 			if (!otherMatch.comparable) reasonsSeen.add(otherMatch.reason);
 			otherBasisCell = buildCompareCell(partExpenses, childHeldBackCount, otherMatch, true, locale, heldBackTracker);
 		}
 
+		let prevMatchForCsv: YearBeforeResult | null = null;
 		const prevYearCell: CompareCell = pagePlan
 			? (() => {
 					const prevMatch = resolveYearBefore(child, pagePlan, ctx.fiscalYear, currentBasis, budget, plansByYear);
+					prevMatchForCsv = prevMatch;
 					if (!prevMatch.comparable) reasonsSeen.add(prevMatch.reason);
 					return buildCompareCell(
 						partExpenses,
@@ -753,6 +782,33 @@ export function preparePartsCompare(
 				};
 
 		const childDisp = displayNodeLabel(child, locale);
+
+		const formatCsvComparisonCols = (
+			match: FigureMatchResult | null,
+			sameBasis: boolean,
+			cell: CompareCell | null,
+		): [string, string, string] => {
+			if (!match?.comparable || !cell?.comparable) return ["", "", ""];
+			const amtStr = String(match.amount);
+			const allowDiff = partExpenses !== null && sameBasis;
+			const diff = allowDiff ? partExpenses - match.amount : null;
+			const diffStr = diff !== null ? String(diff) : "";
+			const pctStr =
+				diff !== null && !cell.diffHeldBack && match.amount > 0
+					? String(Math.round((diff / match.amount) * 1000) / 10)
+					: "";
+			return [amtStr, diffStr, pctStr];
+		};
+
+		const csvRowValues: string[] = [childDisp.label, partExpenses !== null ? String(partExpenses) : ""];
+		if (colOtherBasis !== null) {
+			csvRowValues.push(...formatCsvComparisonCols(otherMatchForCsv, true, otherBasisCell));
+		}
+		csvRowValues.push(
+			...formatCsvComparisonCols(prevMatchForCsv, prevMatchForCsv ? prevMatchForCsv.sameBasis : false, prevYearCell),
+		);
+		csvLines.push(csvRowValues.map(escapeCsvCell).join(","));
+
 		return {
 			id: child.id,
 			label: childDisp.label,
@@ -791,14 +847,14 @@ export function preparePartsCompare(
 						? cmp.unavailableNotReported
 						: cmp.unavailableNoData;
 
+	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
+
 	return {
 		hasComparable,
 		sectionId: cmp.sectionId,
 		heading: cmp.sectionHeading,
 		caption: cmp.tableCaption,
 		regionLabel: cmp.tableRegionLabel,
-		jumpHref: `#${cmp.sectionId}`,
-		jumpLabel: cmp.jumpLink,
 		colPart: cmp.tableColPart,
 		colCurrent,
 		colOtherBasis,
@@ -808,6 +864,10 @@ export function preparePartsCompare(
 		heldBackNotes,
 		rows,
 		unavailableSentence,
+		csvHref: tableCsvDataHref(csvText),
+		csvFileName: comparePartsCsvFileName(locale, ctx.fiscalYear, currentNode.id),
+		csvLabel: cmp.csvLabel,
+		csvMeta: cmp.csvMeta,
 	};
 }
 

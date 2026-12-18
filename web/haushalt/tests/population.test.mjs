@@ -7,7 +7,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { formatDate, formatEuroCents, formatInteger, formatSignedEuroCents } from "../src/lib/format.ts";
-import { computePerCapitaAmount, resolvePopulationDenominator } from "../src/lib/population.ts";
+import {
+	buildPerCapitaMultiYearNote,
+	computePerCapitaAmount,
+	resolvePopulationDenominator,
+} from "../src/lib/population.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -166,6 +170,71 @@ test("format helpers format resident counts, euro cents, and ISO calendar dates"
 	assert.equal(formatSignedEuroCents(-48.5436, "en"), "-€48.54");
 	assert.equal(formatDate("2025-12-31", "de"), "31. Dezember 2025");
 	assert.equal(formatDate("2025-12-31", "en"), "31 December 2025");
+});
+
+test("buildPerCapitaMultiYearNote detects census break (Req 9) and excludes planning denominators from fallback wording (Req 10)", () => {
+	const pop = makePopulation([
+		{ date: "2021-12-31", residents: 9850, basis: "Zensus 2011" },
+		{ date: "2022-12-31", residents: 9900, basis: "Zensus 2022" },
+		{ date: "2023-12-31", residents: 10000, basis: "Zensus 2022" },
+		{ date: "2024-12-31", residents: 10200, basis: "Zensus 2022" },
+		{ date: "2025-12-31", residents: 10300, basis: "Zensus 2022" },
+	]);
+
+	// 1. Multi-year series spanning 2022 (uses 2021-12-31, Zensus 2011) .. 2026 (uses 2025-12-31, Zensus 2022)
+	// plus planning year 2027 (isFallbackDate: true, isPlanning: true).
+	const crossing = [
+		resolvePopulationDenominator(pop, 2022, "actual"),
+		resolvePopulationDenominator(pop, 2023, "actual"),
+		resolvePopulationDenominator(pop, 2026, "plan"),
+		resolvePopulationDenominator(pop, 2027, "planning"),
+	].filter(Boolean);
+
+	const noteDe = buildPerCapitaMultiYearNote(pop, crossing, "de");
+	assert.ok(noteDe?.censusBreak, "DE: series crossing Zensus 2011 -> Zensus 2022 must carry censusBreak note");
+	assert.equal(noteDe.censusBreak.bases, "Zensus 2011 → Zensus 2022");
+	assert.equal(noteDe.censusBreak.basesLang, undefined);
+	assert.equal(
+		noteDe.beforePublisher.includes("fehlt dieser Tag"),
+		false,
+		"Req 10 (DE): planning-only fallback must not say 'fehlt dieser Tag'",
+	);
+
+	const noteEn = buildPerCapitaMultiYearNote(pop, crossing, "en");
+	assert.ok(noteEn?.censusBreak, "EN: series crossing Zensus 2011 -> Zensus 2022 must carry censusBreak note");
+	assert.equal(noteEn.censusBreak.bases, "Zensus 2011 → Zensus 2022");
+	assert.equal(noteEn.censusBreak.basesLang, "de");
+	assert.equal(
+		noteEn.beforePublisher.includes("where that day is absent"),
+		false,
+		"Req 10 (EN): planning-only fallback must not say 'where that day is absent'",
+	);
+
+	// 2. Series using only Zensus 2022 denominators -> no censusBreak note.
+	const singleBasis = [
+		resolvePopulationDenominator(pop, 2023, "actual"),
+		resolvePopulationDenominator(pop, 2026, "plan"),
+		resolvePopulationDenominator(pop, 2027, "planning"),
+	].filter(Boolean);
+	assert.equal(buildPerCapitaMultiYearNote(pop, singleBasis, "de")?.censusBreak, undefined);
+	assert.equal(buildPerCapitaMultiYearNote(pop, singleBasis, "en")?.censusBreak, undefined);
+
+	// 3. When a non-planning year genuinely lacks its 31 Dec prior-year count, fallback wording DOES appear.
+	const missingPop = makePopulation([{ date: "2024-12-31", residents: 10200, basis: "Zensus 2022" }]);
+	const withRealFallback = [
+		resolvePopulationDenominator(missingPop, 2025, "plan"),
+		resolvePopulationDenominator(missingPop, 2026, "plan"),
+	].filter(Boolean);
+	assert.ok(
+		buildPerCapitaMultiYearNote(missingPop, withRealFallback, "de")?.beforePublisher.includes("fehlt dieser Tag"),
+		"Req 10 (DE): real non-planning fallback must still say 'fehlt dieser Tag'",
+	);
+	assert.ok(
+		buildPerCapitaMultiYearNote(missingPop, withRealFallback, "en")?.beforePublisher.includes(
+			"where that day is absent",
+		),
+		"Req 10 (EN): real non-planning fallback must still say 'where that day is absent'",
+	);
 });
 
 test("every exported function in src/lib/population.ts is used in src/ (L4)", async () => {

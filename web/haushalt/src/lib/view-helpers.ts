@@ -2,6 +2,7 @@
 // for LevelExplorer, format page ranges, build column headers and breadcrumb
 // trails. Pure transformation only; touches no filesystem or network.
 
+import type { CompareCell, CompareRow } from "../components/CompareTable.svelte";
 import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components/LevelExplorer.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -284,6 +285,51 @@ export interface PreparedLevelExplorer {
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
+	expensesBasisSummary: string;
+}
+
+function formatCompareCellDeltaSuffix(
+	cell: Extract<CompareCell, { comparable: true }>,
+	diffSame: string,
+	heldBackShortAlt: string,
+): string {
+	if (cell.diffPct) return ` (${cell.diffPct})`;
+	if (cell.diffShort === diffSame) return ` (${diffSame})`;
+	if (cell.diffHeldBack) return ` (${heldBackShortAlt})`;
+	if (cell.diffShort) return ` (${cell.diffShort})`;
+	return "";
+}
+
+function formatRowCompareSubParts(cmpRow: CompareRow, fiscalYear: number, isActual: boolean, locale: Locale): string[] {
+	const t = copy[locale];
+	const parts: string[] = [];
+	if (cmpRow.otherBasis?.comparable) {
+		const base = fill(isActual ? t.explorer.subComparePlanned : t.explorer.subCompareActual, {
+			amount: cmpRow.otherBasis.amountShort,
+		});
+		const suffix = formatCompareCellDeltaSuffix(cmpRow.otherBasis, t.compare.diffSame, t.overview.heldBackShortAlt);
+		parts.push(`${base}${suffix}`);
+	}
+	if (cmpRow.prevYear.comparable) {
+		const prevYear = fiscalYear - 1;
+		if (cmpRow.prevYear.basisWord) {
+			parts.push(
+				fill(t.explorer.subCompareYearWithBasis, {
+					year: prevYear,
+					basis: cmpRow.prevYear.basisWord,
+					amount: cmpRow.prevYear.amountShort,
+				}),
+			);
+		} else {
+			const base = fill(t.explorer.subCompareYear, {
+				year: prevYear,
+				amount: cmpRow.prevYear.amountShort,
+			});
+			const suffix = formatCompareCellDeltaSuffix(cmpRow.prevYear, t.compare.diffSame, t.overview.heldBackShortAlt);
+			parts.push(`${base}${suffix}`);
+		}
+	}
+	return parts;
 }
 
 /** Build all pre-formatted props for LevelExplorer from a lens node, its children, and the active view column. */
@@ -296,6 +342,7 @@ export function prepareLevelExplorer(
 	col: ColumnRef,
 	view: YearViewMode = "default",
 	isActual = false,
+	compareRows?: readonly CompareRow[] | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -304,6 +351,7 @@ export function prepareLevelExplorer(
 	const rootExpenses = getColumnExpenses(index.root, col);
 	const nodeExpenses = getColumnExpenses(node, col);
 	const isRoot = node.kind === "root";
+	const compareById = compareRows ? new Map(compareRows.map((row) => [row.id, row])) : null;
 
 	// Normalize row and segment shares to the sum of listed children so the
 	// printed percentages always add up to 100% and match the ring arcs.
@@ -320,6 +368,10 @@ export function prepareLevelExplorer(
 			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
 			if (wholeShare !== null) {
 				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+			}
+			const cmpRow = compareById?.get(item.node.id);
+			if (cmpRow) {
+				subParts.push(...formatRowCompareSubParts(cmpRow, fiscalYear, isActual, locale));
 			}
 			if (item.colorSlot === "other") {
 				subParts.push(t.explorer.otherRowTag);
@@ -429,6 +481,7 @@ export function prepareLevelExplorer(
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
+		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }
 

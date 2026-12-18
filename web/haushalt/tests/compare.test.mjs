@@ -830,22 +830,25 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			assert.ok(dlMatch[1].includes("⚠"), `${route}: Req 6 — held_back=1 diffs must carry warning mark`);
 			assert.equal(dlMatch[1].includes("%"), false, `${route}: Req 6 — held_back=1 diffs must carry no %`);
 
-			// Req 4: comparison section with id="vergleich"/"comparison", jump link above ranked list, table with caption & scoped headers, other-basis col present, unassigned says "nicht vergleichbar" + reason (never "0").
-			const idxJump = html.indexOf(`href="#${sectionId}"`);
-			const idxRanked = html.indexOf('class="ranked-list');
-			assert.ok(
-				idxJump >= 0 && idxJump < idxRanked,
-				`${route}: Req 4 — jump link to #${sectionId} must stand above ranked list`,
+			// Req 4 + hh-web-order Req 4: comparison table sits inside a closed <details> directly below the
+			// list (no jump link above the ranked list), with caption, scoped headers, CSV link with exact values,
+			// other-basis col present, and unassigned saying "nicht vergleichbar" + reason (never "0").
+			assert.doesNotMatch(html, /data-compare-jump/, `${route}: hh-web-order Req 4 — no compare jump link`);
+			const detailsMatch = html.match(/<details\b([^>]*data-compare-details[^>]*)>([\s\S]*?)<\/details>/i);
+			assert.ok(detailsMatch, `${route}: hh-web-order Req 4 — comparison table must sit in <details>`);
+			assert.doesNotMatch(
+				detailsMatch[1],
+				/\bopen\b/i,
+				`${route}: hh-web-order Req 4 — comparison <details> must start closed`,
 			);
-			const sectionMatch = html.match(
-				new RegExp(
-					`<section\\b[^>]*id="${sectionId}"[^>]*data-compare-section[^>]*>([\\s\\S]*?)<\\/section>\\s*<\\/section>`,
-					"i",
-				),
-			);
-			const tableMatch = html.match(/<table\b[^>]*data-compare-table[^>]*>([\s\S]*?)<\/table>/i);
-			assert.ok(sectionMatch || html.includes(`id="${sectionId}"`), `${route}: Req 4 — missing section#${sectionId}`);
+			const tableMatch = detailsMatch[2].match(/<table\b[^>]*data-compare-table[^>]*>([\s\S]*?)<\/table>/i);
+			assert.ok(html.includes(`id="${sectionId}"`), `${route}: Req 4 — missing container #${sectionId}`);
 			assert.ok(tableMatch, `${route}: Req 4 — missing comparison table`);
+			assert.match(
+				detailsMatch[2],
+				/data-compare-csv/,
+				`${route}: hh-web-order Req 4 — CSV link inside comparison fold`,
+			);
 			assert.match(tableMatch[1], /<caption\b[^>]*>[\s\S]+?<\/caption>/i, `${route}: Req 4 — table needs caption`);
 			const colHeaders = [...tableMatch[1].matchAll(/<th\b[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/gi)].map((m) =>
 				stripTags(m[1]),
@@ -875,12 +878,14 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				);
 			}
 
-			// Req 9: directly before picture (data-level-explorer), two links: current aria-current="page" + "Über die Jahre"/"Over the years" -> #jahr-2024.
-			// Allow only whitespace and Svelte SSR comment markers between </nav> and <div data-level-explorer>.
-			const vsMatch = html.match(
-				/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>(?:\s|<!--[\s\S]*?-->)*<div\b[^>]*data-level-explorer/i,
+			// Req 9 + hh-web-order Req 1: view switch stands in the head controls before the picture section,
+			// with two links: current aria-current="page" + "Über die Jahre"/"Over the years" -> #jahr-2024.
+			const vsMatch = html.match(/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>/i);
+			assert.ok(vsMatch, `${route}: Req 9 — missing view switch`);
+			assert.ok(
+				html.indexOf("data-view-switch") < html.indexOf("data-level-explorer"),
+				`${route}: Req 9 — view switch must stand before picture`,
 			);
-			assert.ok(vsMatch, `${route}: Req 9 — view switch must stand directly before picture`);
 			const vsLinks = parseAnchors(vsMatch[1]);
 			assert.equal(vsLinks.length, 2, `${route}: Req 9 — view switch has 2 links`);
 			assert.equal(vsLinks[0].ariaCurrent, "page", `${route}: Req 9 — current view has aria-current="page"`);

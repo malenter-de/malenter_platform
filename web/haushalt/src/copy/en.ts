@@ -87,6 +87,8 @@ export const en: Copy = {
 			"Each year is divided by the official count of residents on 31 December of the year before, most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
 		sourceSentenceMultiYearFallback:
 			"Each year is divided by the official count of residents on 31 December of the year before – or the latest earlier count where that day is absent; most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		censusBreakNote:
+			"Note: The resident counts cross a census break ({bases}) and do not form one continuous series across it.",
 		fallbackDateTag: "as of {date}",
 		noPopulationForYear: "no official resident count before the start of this year",
 		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
@@ -239,6 +241,11 @@ export const en: Copy = {
 			actual: "Actual expenses {year}",
 			planned: "Planned expenses {year}",
 		},
+		ringBasisSummary: "What is counted here?",
+		subComparePlanned: "planned {amount}",
+		subCompareActual: "actual {amount}",
+		subCompareYear: "{year}: {amount}",
+		subCompareYearWithBasis: "{year} ({basis}): {amount}",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
@@ -268,6 +275,11 @@ export const en: Copy = {
 		tableColPlanned: "{year} planned",
 		tableCaption: "Comparison of this level's parts by expenses (amounts in euros, not adjusted for inflation).",
 		tableRegionLabel: "Comparison table of parts",
+		csvLabel: "Download this comparison table as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, exact amounts in whole euros)",
+		csvColAmountEur: "{col} (EUR)",
+		csvColDiffEur: "Difference {col} (EUR)",
+		csvColDiffPct: "Difference {col} (%)",
 		notComparable: "not comparable",
 		reasons: {
 			no_year_in_release: "year not in this release",
@@ -286,7 +298,7 @@ export const en: Copy = {
 		unavailableUnassigned:
 			"Unassigned entries without a product-framework code cannot be matched across plans — so no comparison is possible here.",
 		departmentUnlinkedNote:
-			"Under “By department”, years are not yet linked across budget plans because plans name departments and budgets differently. For the view across years, switch to the same year by task:",
+			"Departments are not yet linked across years — for comparisons across years, switch to by task:",
 		unitUnlinkedNote:
 			"Earlier budget plans are not yet linked for individual units because plans key and name units differently. Same year by task:",
 		sameYearByTaskLink: "View {year} by task",
@@ -295,36 +307,37 @@ export const en: Copy = {
 	flow: {
 		sectionId: "money-flow",
 		heading: "Where does the money come from, and where does it go?",
-		middleLabel: "Ordinary expenses {year}",
+		tableSummary: "Show as table",
+		middleLabel: "Operating expenses {year}",
 		sideFrom: "Where from",
 		sideTo: "Where to",
 		shortfallLabel: "Not covered",
 		surplusLabel: "Surplus",
-		legendIncome: "Ordinary income",
-		legendExpenses: "Ordinary expenses",
+		legendIncome: "Operating income",
+		legendExpenses: "Operating expenses",
 		legendShortfall: "Not covered (hatched)",
 		legendSurplus: "Surplus (hatched)",
-		svgTitle: "Money flow in the {year} budget: ordinary income and expenses",
+		svgTitle: "Money flow in the {year} budget: operating income and expenses",
 		svgDesc:
-			"Flow diagram of the {year} budget: ordinary income by kind ({income}) on the left, ordinary expenses ({expenses}) in the middle, and task areas on the right.",
+			"Flow diagram of the {year} budget: operating income by kind ({income}) on the left, operating expenses ({expenses}) in the middle, and task areas on the right.",
 		svgDescAccounts:
-			"Flow diagram of the {year} annual accounts: ordinary income by kind ({income}) on the left, ordinary expenses ({expenses}) in the middle, and ordinary expenses by kind on the right.",
+			"Flow diagram of the {year} annual accounts: operating income by kind ({income}) on the left, operating expenses ({expenses}) in the middle, and operating expenses by kind on the right.",
 		accountsRightNote:
 			"The {year} annual accounts break expenses down by kind only, not by task area — the right side therefore shows expense kinds.",
 		roundingNote:
 			"Note: Individual rows are rounded to whole euros; their sum differs slightly from the printed total ({printed}) due to rounding.",
 		footnoteWithResult:
-			"This picture covers ordinary income and expenses; the year's result ({result}) also holds interest and internal charges.",
+			"This picture covers operating income and expenses; the year's result ({result}) also holds interest and internal charges.",
 		footnoteWithoutResult:
-			"This picture covers ordinary income and expenses; the year's result also holds interest and internal charges (result not reported).",
+			"This picture covers operating income and expenses; the year's result also holds interest and internal charges (result not reported).",
 		footnoteAccountsWithResult:
-			"This picture covers ordinary income and expenses from the annual accounts; the annual result ({result}) also holds interest.",
+			"This picture covers operating income and expenses from the annual accounts; the annual result ({result}) also holds interest.",
 		footnoteAccountsWithoutResult:
-			"This picture covers ordinary income and expenses from the annual accounts; the annual result also holds interest (result not reported).",
-		tableFromCaption: "Where from: ordinary income in {year} by kind and any shortfall (amounts in euros).",
-		tableToCaption: "Where to: ordinary expenses in {year} by task area and any surplus (amounts in euros).",
+			"This picture covers operating income and expenses from the annual accounts; the annual result also holds interest (result not reported).",
+		tableFromCaption: "Where from: operating income in {year} by kind and any shortfall (amounts in euros).",
+		tableToCaption: "Where to: operating expenses in {year} by task area and any surplus (amounts in euros).",
 		tableToCaptionAccounts:
-			"Where to: ordinary expenses in {year} by kind according to the annual accounts and any surplus (amounts in euros).",
+			"Where to: operating expenses in {year} by kind according to the annual accounts and any surplus (amounts in euros).",
 		tableColItem: "Income kind",
 		tableColArea: "Task area",
 		tableColExpenseKind: "Expense kind",
@@ -335,8 +348,9 @@ export const en: Copy = {
 		detailIncome: "{label}: {amountShort} ({share}, exact {amountExact}).",
 		detailExpenseKind: "{label}: {amountShort} ({share}, exact {amountExact}).",
 		detailShortfall:
-			"{label}: {amountShort} ({share}, exact {amountExact}) – ordinary expenses exceed ordinary income.",
-		detailSurplus: "{label}: {amountShort} ({share}, exact {amountExact}) – ordinary income exceeds ordinary expenses.",
+			"{label}: {amountShort} ({share}, exact {amountExact}) – operating expenses exceed operating income.",
+		detailSurplus:
+			"{label}: {amountShort} ({share}, exact {amountExact}) – operating income exceeds operating expenses.",
 		detailMiddle: "{label}: {amountShort} (exact {amountExact}).",
 		detailAreaPartial:
 			"{label}: {expensesShort} expenses ({share}), of which {ownIncomeShort} covered by own income and {generalFundsShort} from general funds.",
@@ -352,7 +366,7 @@ export const en: Copy = {
 		unavailableNoKinds:
 			"This release holds no breakdown of income by kind for this year — so no flow picture is shown here.",
 		unavailableNoFigures:
-			"This release holds no complete totals of ordinary income and expenses for this year — so no flow picture is shown here.",
+			"This release holds no complete totals of operating income and expenses for this year — so no flow picture is shown here.",
 		unavailableMismatch:
 			"The single income kinds or task areas in this release do not add up exactly to the year's totals — so no flow picture is shown here.",
 	},
@@ -360,25 +374,33 @@ export const en: Copy = {
 		sectionId: "annual-accounts-kinds",
 		heading: "Income and expenses by kind (annual accounts {year})",
 		intro:
-			"The {year} annual accounts report ordinary income, ordinary expenses and the financial result for the whole budget by kind.",
+			"The {year} annual accounts report operating income, operating expenses and the financial result for the whole budget by kind.",
+		planIntro:
+			"The {year} budget plan reports operating income, operating expenses, the financial result and internal charges for the whole budget by kind.",
 		sourcePrefix: "Source:",
 		regionLabel: "Table of income and expenses by kind from the {year} annual accounts",
+		planRegionLabel: "Table of income and expenses by kind from the {year} budget plan",
 		caption: "Overall result statement {year} by kind (amounts in euros, rounded to whole euros).",
+		planCaption: "Result plan {year} by kind (amounts in euros, whole euros).",
 		colRow: "Row",
 		colLabel: "Description",
 		colAmount: "Result {year}",
-		groupIncome: "Ordinary income",
-		groupExpenses: "Ordinary expenses",
+		planColAmount: "Amount {year}",
+		groupIncome: "Operating income",
+		groupExpenses: "Operating expenses",
 		groupFinancial: "Financial result (interest)",
-		totalIncome: "Total ordinary income",
-		totalExpenses: "Total ordinary expenses",
+		groupInternal: "Internal charges",
+		totalIncome: "Total operating income",
+		totalExpenses: "Total operating expenses",
+		totalInternal: "Net internal charges",
 		totalResult: "Annual result",
+		planTotalResult: "Overall result",
 		csvLabel: "Download this table as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 		csvColGroup: "Section",
 		csvColRow: "Row",
 		csvColLabel: "Description",
-		csvColAmount: "Result (EUR)",
+		csvColAmount: "Amount (EUR)",
 	},
 	trend: {
 		metaTitleRoot: "Over the years",
@@ -549,8 +571,9 @@ export const en: Copy = {
 		internalChargesSentence: "These amounts are part of the result and not of ordinary expenses.",
 		internalChargesGlossaryLink: "Internal charges in the glossary",
 		ringOrdinaryExpensesNote:
-			"Ring and shares show ordinary expenses without internal charges — only these add up to the plan total without counting amounts twice.",
-		accountsShareRootPrefix: "This level shows the whole actual result for {year} (",
+			"Ring and shares show operating expenses without internal charges — only these add up to the plan total without counting amounts twice.",
+		accountsShareRootPrefix: "In {year}, {municipality} actually spent ",
+		accountsShareRootMiddle: " (ordinary expenses, ",
 		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
 			"The {year} annual accounts break the year down by kind only, not by task or department; the breakdown below therefore shows budget plan {sourcePlanYear} (planned).",
@@ -562,24 +585,28 @@ export const en: Copy = {
 		modes: {
 			planned: {
 				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
-				incomeLabel: "Income {year}, planned",
+				keyFiguresHeading: "Key figures {year} (planned)",
+				incomeLabel: "Income (ordinary income) {year}, planned",
 				expensesLabel: "Expenses {year}, planned",
 				resultLabel: "Result {year}, planned",
-				shareRootSentence: "This level shows the whole released {year} result plan (100.0% of planned expenses).",
-				shareTopSentence: "{nodeName} accounts for {shareOfWhole} of planned expenses in the {year} budget.",
+				shareRootSentence: "For {year}, {municipality} plans {amount} in expenses (ordinary expenses).",
+				shareTopSentence:
+					"For {nodeName}, {amount} in expenses (ordinary expenses) are planned in {year} ({shareOfWhole} of the whole budget).",
 				shareNestedSentence:
-					"{nodeName} accounts for {shareOfParent} of planned expenses in {parentName} and {shareOfWhole} of the whole {year} budget.",
+					"For {nodeName}, {amount} in expenses (ordinary expenses) are planned in {year} ({shareOfParent} of {parentName}, {shareOfWhole} of the whole budget).",
 				childrenHeading: "Breakdown of this level ({year}, planned)",
 			},
 			actual: {
 				nodeHeading: "Where did the {year} budget for “{nodeName}” go?",
-				incomeLabel: "Income {year}, actual",
+				keyFiguresHeading: "Key figures {year} (actual)",
+				incomeLabel: "Income (ordinary income) {year}, actual",
 				expensesLabel: "Expenses {year}, actual",
 				resultLabel: "Result {year}, actual",
-				shareRootSentence: "This level shows the whole released {year} actual result (100.0% of actual expenses).",
-				shareTopSentence: "{nodeName} accounted for {shareOfWhole} of actual expenses in the {year} budget.",
+				shareRootSentence: "In {year}, {municipality} actually spent {amount} (ordinary expenses, provisional).",
+				shareTopSentence:
+					"For {nodeName}, {amount} in actual expenses (ordinary expenses) occurred in {year} ({shareOfWhole} of the whole budget).",
 				shareNestedSentence:
-					"{nodeName} accounted for {shareOfParent} of actual expenses in {parentName} and {shareOfWhole} of the whole {year} budget.",
+					"For {nodeName}, {amount} in actual expenses (ordinary expenses) occurred in {year} ({shareOfParent} of {parentName}, {shareOfWhole} of the whole budget).",
 				childrenHeading: "Breakdown of this level ({year}, actual)",
 			},
 		},

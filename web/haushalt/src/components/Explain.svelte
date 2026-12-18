@@ -83,12 +83,12 @@ export interface ExplainProps {
 		emptyNote: string | null;
 		items: ExplainCompositionItem[];
 		zeroOmittedNote: string | null;
-	};
+	} | null;
 	coverage: {
 		heading: string;
 		summarySegments: InlineSegment[];
 		items: ExplainCoverageItem[];
-	};
+	} | null;
 	change: ExplainChange | null;
 	bridge: {
 		heading: string;
@@ -137,60 +137,64 @@ const {
 	<h2 id={headingId} class="display-md">{heading}</h2>
 
 	<div class="explain-parts">
-		<div class="explain-part arbo-surface" data-explain-part="composition">
-			<h3 class="explain-part-heading">{composition.heading}</h3>
-			{#if composition.introSegments}
-				<p class="explain-sentence">{@render inlineSegments(composition.introSegments)}</p>
-			{/if}
-			{#if composition.emptyNote}
-				<p class="explain-sentence">{composition.emptyNote}</p>
-			{/if}
-			{#if composition.items.length > 0}
-				<ol class="explain-list" data-explain-composition>
-					{#each composition.items as item, idx (idx)}
-						<li class="explain-row">
-							<span class="explain-row-label">
-								<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
-								{#if item.printedLabel}
-									{" "}
-									<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
-								{/if}
-							</span>
-							<span class="explain-row-val tnum">
-								{@render amountSpan(item.amount)}
-								{#if item.shareLabel}
-									<span class="explain-share">{item.shareLabel}</span>
-								{/if}
-							</span>
-						</li>
-					{/each}
-				</ol>
-			{/if}
-			{#if composition.zeroOmittedNote}
-				<p class="explain-note" data-explain-zero-note>{composition.zeroOmittedNote}</p>
-			{/if}
-		</div>
+		{#if composition}
+			<div class="explain-part arbo-surface" data-explain-part="composition">
+				<h3 class="explain-part-heading">{composition.heading}</h3>
+				{#if composition.introSegments}
+					<p class="explain-sentence">{@render inlineSegments(composition.introSegments)}</p>
+				{/if}
+				{#if composition.emptyNote}
+					<p class="explain-sentence">{composition.emptyNote}</p>
+				{/if}
+				{#if composition.items.length > 0}
+					<ol class="explain-list" data-explain-composition>
+						{#each composition.items as item, idx (idx)}
+							<li class="explain-row">
+								<span class="explain-row-label">
+									<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
+									{#if item.printedLabel}
+										{" "}
+										<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
+									{/if}
+								</span>
+								<span class="explain-row-val tnum">
+									{@render amountSpan(item.amount)}
+									{#if item.shareLabel}
+										<span class="explain-share">{item.shareLabel}</span>
+									{/if}
+								</span>
+							</li>
+						{/each}
+					</ol>
+				{/if}
+				{#if composition.zeroOmittedNote}
+					<p class="explain-note" data-explain-zero-note>{composition.zeroOmittedNote}</p>
+				{/if}
+			</div>
+		{/if}
 
-		<div class="explain-part arbo-surface" data-explain-part="coverage">
-			<h3 class="explain-part-heading">{coverage.heading}</h3>
-			<p class="explain-sentence" data-explain-coverage-summary>{@render inlineSegments(coverage.summarySegments)}</p>
-			{#if coverage.items.length > 0}
-				<ul class="explain-list" data-explain-coverage>
-					{#each coverage.items as item, idx (idx)}
-						<li class="explain-row" class:is-general-funds={item.isGeneralFunds}>
-							<span class="explain-row-label">
-								<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
-								{#if item.printedLabel}
-									{" "}
-									<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
-								{/if}
-							</span>
-							<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
+		{#if coverage}
+			<div class="explain-part arbo-surface" data-explain-part="coverage">
+				<h3 class="explain-part-heading">{coverage.heading}</h3>
+				<p class="explain-sentence" data-explain-coverage-summary>{@render inlineSegments(coverage.summarySegments)}</p>
+				{#if coverage.items.length > 0}
+					<ul class="explain-list" data-explain-coverage>
+						{#each coverage.items as item, idx (idx)}
+							<li class="explain-row" class:is-general-funds={item.isGeneralFunds}>
+								<span class="explain-row-label">
+									<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
+									{#if item.printedLabel}
+										{" "}
+										<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
+									{/if}
+								</span>
+								<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
 
 		{#if change}
 			<div class="explain-part arbo-surface" data-explain-part="change">

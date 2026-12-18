@@ -152,20 +152,23 @@ export function prepareExplainProps(
 	const covMode = t.coverage.modes[mode];
 	const chgMode = t.change.modes[mode];
 	const bridgeMode = t.bridge.modes[mode];
+	const isRoot = node.kind === "root";
 	const isUnit = node.kind === "unit";
 	const childById = new Map(children.map((child) => [child.id, child]));
 
-	// Part 1: Composition of ordinary expenses (using largest-remainder rounded shares).
+	// Part 1: Composition of ordinary expenses (omitted on a year's root, where the flow picture shows kinds).
 	const shownExpenseRows = new Set<number>();
-	const compositionItems: ExplainCompositionItem[] = data.composition.items.map((item) => {
-		shownExpenseRows.add(item.row);
-		const names = resolveKindDisplay(item.row, item.printedLabel, locale, true);
-		return {
-			...names,
-			amount: unsignedAmount(item.amount, locale),
-			shareLabel: item.shareRounded !== null ? formatPercent(item.shareRounded, locale) : undefined,
-		};
-	});
+	const compositionItems: ExplainCompositionItem[] = isRoot
+		? []
+		: data.composition.items.map((item) => {
+				shownExpenseRows.add(item.row);
+				const names = resolveKindDisplay(item.row, item.printedLabel, locale, true);
+				return {
+					...names,
+					amount: unsignedAmount(item.amount, locale),
+					shareLabel: item.shareRounded !== null ? formatPercent(item.shareRounded, locale) : undefined,
+				};
+			});
 
 	const hasShownItems = compositionItems.length > 0;
 	const zeroOmittedNote =
@@ -481,24 +484,28 @@ export function prepareExplainProps(
 	return {
 		headingId,
 		heading: t.heading,
-		composition: {
-			heading: fill(compMode.heading, { year: fiscalYear }),
-			introSegments:
-				compositionItems.length > 0
-					? renderSegments(compMode.intro, {
-							year: fiscalYear,
-							total: unsignedAmount(data.composition.totalExpenses, locale),
-						})
-					: null,
-			emptyNote: compositionItems.length === 0 ? fill(compMode.empty, { year: fiscalYear }) : null,
-			items: compositionItems,
-			zeroOmittedNote,
-		},
-		coverage: {
-			heading: covMode.heading,
-			summarySegments: coverageSummarySegments,
-			items: coverageItems,
-		},
+		composition: isRoot
+			? null
+			: {
+					heading: fill(compMode.heading, { year: fiscalYear }),
+					introSegments:
+						compositionItems.length > 0
+							? renderSegments(compMode.intro, {
+									year: fiscalYear,
+									total: unsignedAmount(data.composition.totalExpenses, locale),
+								})
+							: null,
+					emptyNote: compositionItems.length === 0 ? fill(compMode.empty, { year: fiscalYear }) : null,
+					items: compositionItems,
+					zeroOmittedNote,
+				},
+		coverage: isRoot
+			? null
+			: {
+					heading: covMode.heading,
+					summarySegments: coverageSummarySegments,
+					items: coverageItems,
+				},
 		change: changeSection,
 		bridge: {
 			heading: fill(bridgeMode.heading, { year: fiscalYear }),

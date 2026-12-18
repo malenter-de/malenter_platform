@@ -163,6 +163,17 @@ export function accountsKindsCsvFileName(locale: Locale, fiscalYear: number): st
 	return locale === "de" ? `jahresabschluss-${fiscalYear}-arten.csv` : `annual-accounts-${fiscalYear}-kinds.csv`;
 }
 
+/** The file name a budget plan's by-kind result statement table is saved under when downloaded as CSV. */
+export function planKindsCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de" ? `ergebnisplan-${fiscalYear}-arten.csv` : `result-plan-${fiscalYear}-kinds.csv`;
+}
+
+/** The file name a level page's parts comparison table is saved under when downloaded as CSV. */
+export function comparePartsCsvFileName(locale: Locale, fiscalYear: number, nodeId: string): string {
+	const prefix = locale === "de" ? `vergleich-${fiscalYear}` : `comparison-${fiscalYear}`;
+	return nodeId === "root" ? `${prefix}.csv` : `${prefix}-${nodeId}.csv`;
+}
+
 /**
  * A table's CSV as the address of a download link. The text travels inside
  * the page, so a table needs no file of its own on the server and the link
