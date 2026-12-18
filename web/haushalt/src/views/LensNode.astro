@@ -50,6 +50,7 @@ import {
 	getColumnFigure,
 	getTrail,
 	indexLensTree,
+	PICTURE_ANCHOR,
 	resolveLensSwitchHref,
 	resolveYearContext,
 } from "../lib/budget.ts";
@@ -313,7 +314,7 @@ const eyebrowText = currentNode.code
 
 const unitDetailHref =
 	currentNode.kind === "unit" && currentNode.unit
-		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.subpageView)
+		? `${unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`
 		: null;
 
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
