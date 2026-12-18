@@ -1,11 +1,13 @@
 # Architecture
 
 > **Status: AS-IS / TO-BE (2026-12-18).** Built and live: the core
-> database, migrations (0001 to 0006), `discover` and shared release code
+> database, migrations (0001 to 0009), `discover` and shared release code
 > ([`packages/malenter/`](packages/malenter/)), the PDF reader
-> ([`packages/budget_pdf/`](packages/budget_pdf/README.md)), the budget
-> and population pipelines ([`packages/haushalt/`](packages/haushalt/),
-> [`packages/bevoelkerung/`](packages/bevoelkerung/)), the static budget
+> ([`packages/budget_pdf/`](packages/budget_pdf/README.md)), the budget,
+> population and official finance-statistics loaders
+> ([`packages/haushalt/`](packages/haushalt/),
+> [`packages/bevoelkerung/`](packages/bevoelkerung/),
+> [`packages/finanzstatistik/`](packages/finanzstatistik/)), the static budget
 > portal ([`web/haushalt/`](web/haushalt/), live at
 > `haushalt.malenter.de`), and its deploy workflow
 > ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)).
@@ -201,7 +203,7 @@ platform connects to it:
 | Schema | Holds |
 |---|---|
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
-| `haushalt`, `bevoelkerung`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
+| `haushalt`, `bevoelkerung`, `finanzstatistik`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
 | `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
 
@@ -334,17 +336,19 @@ gate).
 
 **Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
 migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
-`intake`, `published`) default privileges;
+`finanzstatistik`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
-the domain schemas (`haushalt`, `bevoelkerung`, `intake`) as well as
+the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`) as well as
 `core.source` and `core.document`, and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`, no `UPDATE` or `DELETE`) to seed an instance's area on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
-domain schemas (`haushalt`, `bevoelkerung`, plus `public` for PostGIS) and writes
-`core.release` and `published` (including `published.source` and `published.bevoelkerung_population`);
+domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, plus `public` for PostGIS) and writes
+`core.release` and `published` (including `published.source`,
+`published.bevoelkerung_population` and `published.finanzstatistik_indicator`);
 and `malenter_api`, which has `USAGE` on `published` and `SELECT` on its tables
-(including `published.source` and `published.bevoelkerung_population`) and nothing elsewhere. There is no
+(including `published.source`, `published.bevoelkerung_population` and
+`published.finanzstatistik_indicator`) and nothing elsewhere. There is no
 public role: no reader outside the platform reaches the database, agents
 included (Kyell, 2026-12-16). **Why a schema, not a second database:**
 the separation the release needs is who may read what, which roles give;

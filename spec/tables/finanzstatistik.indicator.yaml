@@ -1,0 +1,45 @@
+table: finanzstatistik.indicator
+description: >-
+  One figure of the official finance statistics about an area and a fiscal
+  year, as a statistical publication states it: debt of the core budget,
+  revenue and spending per resident, tax rates. One row per area, year,
+  indicator and source; a later edition of the same source for the same
+  year replaces the row and names its own document. These figures are
+  derived by others from the municipality's accounts; they are a second
+  view beside the budget, never mixed into it. Loaded by the package
+  `finanzstatistik` from a file of a source the instance declares.
+primary_key: [id]
+unique: [[area_id, fiscal_year, indicator, source_id]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: area_id
+    type: integer
+    description: The area the figure is about.
+    references: core.area.id
+  - name: fiscal_year
+    type: integer
+    description: "The year the figure is about, `2024`; for a stock such as debt, its state on 31 December of that year."
+  - name: indicator
+    type: text
+    description: >-
+      The indicator's code from the platform's list of finance indicators
+      (`packages/finanzstatistik`, documented in its guide), `debt_core_total`.
+  - name: value
+    type: numeric(18,2)
+    description: The figure as the source states it, in `unit`.
+  - name: unit
+    type: text
+    description: "`EUR`, `EUR_per_resident` or `percent`."
+  - name: source_id
+    type: text
+    description: The statistical publication the figure comes from.
+    references: core.source.id
+  - name: document_id
+    type: integer
+    description: The file the row was read from.
+    references: core.document.id
+  - name: loaded_at
+    type: timestamptz
+    description: When the row was written.

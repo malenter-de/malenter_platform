@@ -87,6 +87,14 @@ population-release *args:
 population-freeze *args:
     uv run --locked python -m bevoelkerung freeze "$@"
 
+# === Official Finance Statistics ===
+
+# Read official finance-statistics files (debt XLSX or Wegweiser CSV) and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+finance-stats-load *args:
+    uv run --locked python -m finanzstatistik load "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)
@@ -145,4 +153,4 @@ test-db:
         podman logs "$cid" >&2 || true
         exit 1
     fi
-    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt packages/bevoelkerung
+    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik

@@ -352,7 +352,7 @@ def test_owner_role_carries_default_privileges_and_schema_ownership(
     assert "unique_violation" in upgrade_sql
     assert "GRANT USAGE ON SCHEMA public TO malenter_owner" in upgrade_sql
 
-    for schema in ("core", "haushalt", "bevoelkerung", "intake", "published"):
+    for schema in ("core", "haushalt", "bevoelkerung", "finanzstatistik", "intake", "published"):
         assert f"ALTER SCHEMA {schema} OWNER TO malenter_owner;" in upgrade_sql
         assert f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in upgrade_sql
         assert (
@@ -824,7 +824,7 @@ def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
     """Verify every revision after 0003 wraps platform relation DDL in SET LOCAL ROLE + RESET ROLE."""
     platform_create_re = re.compile(
         r"^CREATE\s+(?:TABLE|VIEW|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
-        r"(core|haushalt|bevoelkerung|intake|published)\.",
+        r"(core|haushalt|bevoelkerung|finanzstatistik|intake|published)\.",
         re.IGNORECASE,
     )
     set_owner_re = re.compile(
@@ -1162,3 +1162,93 @@ def test_owner_switch_probe_migration_chains_cleanly_from_current_head(tmp_path:
     with contextlib.redirect_stdout(down_buf):
         command.downgrade(cfg, f"{next_rev}:{real_head}", sql=True)
     assert f"DROP TABLE IF EXISTS published.{probe_table}" in down_buf.getvalue()
+
+
+@pytest.mark.unit
+def test_foreign_key_column_types_match_referenced_columns(spec_tables_dir: Path) -> None:
+    """Every foreign key column's declared type must be compatible with its target column."""
+    specs = _load_specs(spec_tables_dir)
+    col_types: dict[tuple[str, str], str] = {
+        (spec["table"], col["name"]): col["type"] for _, spec in specs for col in spec["columns"]
+    }
+
+    def _canonical_fk_type(declared: str) -> str:
+        return "integer" if declared == "serial" else declared
+
+    for path, spec in specs:
+        for col in spec["columns"]:
+            ref = col.get("references")
+            if ref is None:
+                continue
+            ref_schema, ref_table, ref_col = ref.split(".")
+            target_type = col_types[(f"{ref_schema}.{ref_table}", ref_col)]
+            assert _canonical_fk_type(col["type"]) == _canonical_fk_type(target_type), (
+                f"{path.name}.{col['name']}: type {col['type']!r} is incompatible with "
+                f"referenced column {ref} ({target_type!r})"
+            )
+
+
+@pytest.mark.unit
+def test_finanzstatistik_migration_adds_schema_tables_and_expected_privileges(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0009 declares finanzstatistik.indicator and published.finanzstatistik_indicator."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "finanzstatistik.indicator" in specs_by_table
+    assert "published.finanzstatistik_indicator" in specs_by_table
+
+    ind_cols = {c["name"]: c for c in specs_by_table["finanzstatistik.indicator"]["columns"]}
+    assert ind_cols["value"]["type"] == "numeric(18,2)"
+    assert ind_cols["source_id"]["type"] == "text"
+    assert ind_cols["source_id"]["references"] == "core.source.id"
+
+    pub_cols = {
+        c["name"]: c for c in specs_by_table["published.finanzstatistik_indicator"]["columns"]
+    }
+    assert pub_cols["value"]["type"] == "numeric(18,2)"
+    assert pub_cols["ars"]["type"] == "char(12)"
+    assert pub_cols["sha256"]["type"] == "char(64)"
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, sequences, schemas, default_tables, default_sequences, owners = (
+        _evaluate_migration_privileges(
+            upgrade_buf.getvalue(),
+            role_privilege_contract.roles,
+        )
+    )
+    assert schemas["finanzstatistik"] == {
+        "malenter_loader": frozenset({"USAGE"}),
+        "malenter_release": frozenset({"USAGE"}),
+        "malenter_api": frozenset(),
+    }
+    assert relations["finanzstatistik.indicator"] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert sequences["finanzstatistik.indicator_id_seq"] == {
+        "malenter_loader": frozenset({"USAGE", "SELECT"}),
+        "malenter_release": frozenset(),
+        "malenter_api": frozenset(),
+    }
+    assert relations["published.finanzstatistik_indicator"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    assert default_tables[("malenter_owner", "finanzstatistik")] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert default_sequences[("malenter_owner", "finanzstatistik")] == {
+        "malenter_loader": frozenset({"USAGE", "SELECT"}),
+        "malenter_release": frozenset(),
+        "malenter_api": frozenset(),
+    }
+    assert owners["finanzstatistik.indicator"] == "malenter_owner"
+    assert owners["published.finanzstatistik_indicator"] == "malenter_owner"
