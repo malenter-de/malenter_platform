@@ -97,6 +97,42 @@ export const de = {
 		million: "Mio.",
 		thousand: "Tsd.",
 	},
+	perCapita: {
+		amountLine: "{amount} je Einwohnerin und Einwohner",
+		unitSwitchLabel: "Beträge gesamt oder je Einwohnerin und Einwohner",
+		choiceTotal: "gesamt",
+		choicePerCapita: "je Einwohnerin und Einwohner",
+		tableColPerCapita: "je Einwohnerin und Einwohner",
+		tableColResidents: "Einwohnerinnen und Einwohner (Stichtag)",
+		sourceSentenceExact:
+			"Beträge je Einwohnerin und Einwohner bezogen auf {residents} amtlich gemeldete Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
+		sourceSentenceFallback:
+			"Beträge je Einwohnerin und Einwohner bezogen auf die neueste frühere amtliche Zahl vom {date} mit {residents} Einwohnerinnen und Einwohnern (Quelle: {publisher}, Lizenz: {licence}).",
+		sourceSentenceMultiYear:
+			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt, zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
+		sourceSentenceMultiYearFallback:
+			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt – fehlt dieser Tag, durch die neueste frühere Zahl; zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
+		fallbackDateTag: "Stand {date}",
+		noPopulationForYear: "für dieses Jahr liegt keine amtliche Einwohnerzahl vor Jahresbeginn vor",
+		planningMarkAlt: "Vorausgeplantes Jahr: beruht auf der neuesten amtlichen Einwohnerzahl vom {date}",
+		planningMarkLegend:
+			"* Vorausgeplante Jahre (Finanzplanung) beruhen auf der neuesten amtlichen Einwohnerzahl vom {date} ({residents} Einwohnerinnen und Einwohner).",
+		residentsWithDate: "{residents} ({date})",
+		overviewChartCaptionTitle: "Aufwendungen je Einwohnerin und Einwohner nach Haushaltsjahr (nicht preisbereinigt)",
+		overviewChartAltPrefix:
+			"Säulendiagramm der Aufwendungen je Einwohnerin und Einwohner nach Haushaltsjahr, nicht preisbereinigt:",
+		overviewTableRegionLabel: "Tabelle der Haushaltsjahre je Einwohnerin und Einwohner",
+		overviewTableCaption:
+			"Aufwendungen je Einwohnerin und Einwohner je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		overviewTableDecadeCaption: "Haushaltsjahre der {decade}er je Einwohnerin und Einwohner",
+		trendCellTitle: "{exact} ({basis}, Stand {date})",
+		trendCellPlannedTag: "geplant",
+		csvColActualPerCapita: "Tatsächlich je Einwohnerin und Einwohner (EUR)",
+		csvColPlannedPerCapita: "Geplant je Einwohnerin und Einwohner (EUR)",
+		csvColBestPerCapita: "Je Einwohnerin und Einwohner (EUR)",
+		csvColResidents: "Einwohnerinnen und Einwohner",
+		csvColReferenceDate: "Stichtag Einwohnerzahl",
+	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		yearHomeTitle: {

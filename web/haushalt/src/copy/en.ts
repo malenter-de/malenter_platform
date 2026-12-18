@@ -71,6 +71,41 @@ export const en: Copy = {
 		million: "million",
 		thousand: "thousand",
 	},
+	perCapita: {
+		amountLine: "{amount} per resident",
+		unitSwitchLabel: "Show amounts total or per resident",
+		choiceTotal: "total",
+		choicePerCapita: "per resident",
+		tableColPerCapita: "per resident",
+		tableColResidents: "Residents (reference date)",
+		sourceSentenceExact:
+			"Per-resident figures are based on {residents} officially registered residents on {date} (source: {publisher}, licence: {licence}).",
+		sourceSentenceFallback:
+			"Per-resident figures are based on the latest earlier official count of {date} with {residents} residents (source: {publisher}, licence: {licence}).",
+		sourceSentenceMultiYear:
+			"Each year is divided by the official count of residents on 31 December of the year before, most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		sourceSentenceMultiYearFallback:
+			"Each year is divided by the official count of residents on 31 December of the year before – or the latest earlier count where that day is absent; most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		fallbackDateTag: "as of {date}",
+		noPopulationForYear: "no official resident count before the start of this year",
+		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
+		planningMarkLegend:
+			"* Years in financial planning use the newest official resident count of {date} ({residents} residents).",
+		residentsWithDate: "{residents} ({date})",
+		overviewChartCaptionTitle: "Expenses per resident by fiscal year (not adjusted for inflation)",
+		overviewChartAltPrefix: "Column chart of expenses per resident by fiscal year, not adjusted for inflation:",
+		overviewTableRegionLabel: "Fiscal years table per resident",
+		overviewTableCaption:
+			"Expenses per resident by fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
+		overviewTableDecadeCaption: "Fiscal years of the {decade}s per resident",
+		trendCellTitle: "{exact} ({basis}, as of {date})",
+		trendCellPlannedTag: "planned",
+		csvColActualPerCapita: "Actual per resident (EUR)",
+		csvColPlannedPerCapita: "Planned per resident (EUR)",
+		csvColBestPerCapita: "Per resident (EUR)",
+		csvColResidents: "Residents",
+		csvColReferenceDate: "Population reference date",
+	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		yearHomeTitle: {

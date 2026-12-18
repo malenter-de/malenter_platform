@@ -53,3 +53,18 @@ export {
 	resolveApiDir,
 	resolveMunicipality,
 } from "./client.ts";
+export type {
+	Population,
+	PopulationArea,
+	PopulationAreaList,
+	PopulationFigure,
+	PopulationRelease,
+	PopulationSource,
+} from "./population.ts";
+export {
+	getPopulation,
+	getPopulationReleaseFileList,
+	listPopulationAreas,
+	readPopulationReleaseManifest,
+	resolvePopulationApiDir,
+} from "./population.ts";

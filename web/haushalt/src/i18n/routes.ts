@@ -194,6 +194,40 @@ export function frozenApiUrl(site: URL | undefined, releaseLabel: string, apiPat
 	return site ? new URL(route, site).toString() : route;
 }
 
+/** Address of a released population dataset file deployed beside the portal. */
+export function populationDatasetFileRoute(releaseLabel: string, fileName: string): string {
+	return `/daten/bevoelkerung/${releaseLabel}/${fileName}`;
+}
+
+/** Root-relative address of a frozen population read-API JSON file deployed beside the portal. */
+export function populationFrozenApiRoute(releaseLabel: string, apiPath: string): string {
+	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
+	return `/daten/bevoelkerung/${releaseLabel}/api${withJson}`;
+}
+
+/** Full absolute address of a frozen population read-API JSON file when site origin is known. */
+export function populationFrozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
+	const route = populationFrozenApiRoute(releaseLabel, apiPath);
+	return site ? new URL(route, site).toString() : route;
+}
+
+/** Query parameter and CSS :target anchor for the overview per-resident choice. */
+export const overviewPerCapitaQuery = {
+	de: { param: "je", value: "einwohner", hash: "je-einwohner" },
+	en: { param: "per", value: "resident", hash: "per-resident" },
+} as const satisfies Record<Locale, { param: string; value: string; hash: string }>;
+
+/** Address for the overview years view choice ("total" or "per-capita"), working without JavaScript via :target. */
+export function overviewUnitHref(locale: Locale, mode: "total" | "per-capita"): string {
+	const base = routes.home[locale];
+	if (mode === "total") {
+		return `${base}#years-overview-heading`;
+	}
+	const q = overviewPerCapitaQuery[locale];
+	return `${base}?${q.param}=${q.value}#${q.hash}`;
+}
+
 /** Address of the data page's official source documents section. */
 export function dataDocumentsRoute(locale: Locale): string {
 	return `${routes.data[locale]}#documents`;

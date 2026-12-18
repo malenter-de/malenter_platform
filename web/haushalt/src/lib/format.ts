@@ -15,6 +15,7 @@ export interface ShortUnits {
 interface LocaleFormatters {
 	currencyInPrefix: boolean;
 	exactEuro: Intl.NumberFormat;
+	euroCents: Intl.NumberFormat;
 	plainEuro: Intl.NumberFormat;
 	signedExactEuro: Intl.NumberFormat;
 	signedEuroCents: Intl.NumberFormat;
@@ -46,6 +47,12 @@ function createFormatters(intlLocale: string): LocaleFormatters {
 	return {
 		currencyInPrefix,
 		exactEuro,
+		euroCents: new Intl.NumberFormat(intlLocale, {
+			style: "currency",
+			currency: "EUR",
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		}),
 		plainEuro: new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 0, useGrouping: "always" }),
 		signedExactEuro: new Intl.NumberFormat(intlLocale, {
 			style: "currency",
@@ -150,6 +157,21 @@ export function formatEuroPlain(amount: number, locale: Locale): string {
 /** Exact whole-euro form, e.g. "31.156.300 €" (de) or "€31,156,300" (en). */
 export function formatEuroExact(amount: number, locale: Locale): string {
 	return formatters[locale].exactEuro.format(normalizeZero(amount));
+}
+
+/** Exact euro amount with two decimal places, e.g. "1.941,75 €" (de) or "€1,941.75" (en). */
+export function formatEuroCents(amount: number, locale: Locale): string {
+	return formatters[locale].euroCents.format(normalizeZero(amount));
+}
+
+/** Signed exact euro amount with two decimal places, e.g. "+48,54 €" (de) or "+€48.54" (en). */
+export function formatSignedEuroCents(amount: number, locale: Locale): string {
+	return formatters[locale].signedEuroCents.format(normalizeZero(amount));
+}
+
+/** Whole integer with locale grouping, e.g. "10.300" (de) or "10,300" (en), for counts such as residents. */
+export function formatInteger(value: number, locale: Locale): string {
+	return formatters[locale].plainEuro.format(normalizeZero(Math.round(value)));
 }
 
 /** Short euro form for headlines and lists, exact below 10,000. */
