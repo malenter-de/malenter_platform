@@ -8,6 +8,7 @@ import json
 import re
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -543,6 +544,79 @@ def test_license_title_and_url_recognises_dl_de_by_2_0() -> None:
     title, url = license_title_and_url("DL-DE-BY-2.0")
     assert "Datenlizenz Deutschland" in title
     assert url == "https://www.govdata.de/dl-de/by-2-0"
+
+
+def test_export_supports_numeric_columns_in_csv_parquet_and_datapackage(tmp_path: Path) -> None:
+    """PostgreSQL ``numeric(p,s)`` columns map to fixed-point CSV, ``pl.Decimal(p, s)`` and Frictionless ``number``."""
+    spec_path = tmp_path / "published.metrics.yaml"
+    spec_path.write_text(
+        yaml.safe_dump(
+            {
+                "table": "published.metrics",
+                "description": "Numeric metrics.",
+                "primary_key": ["release_id", "code"],
+                "columns": [
+                    {"name": "release_id", "type": "integer", "description": "Release id."},
+                    {"name": "code", "type": "text", "description": "Metric code."},
+                    {"name": "value", "type": "numeric(18,2)", "description": "Metric value."},
+                    {
+                        "name": "optional_value",
+                        "type": "numeric(18,2)",
+                        "nullable": True,
+                        "description": "Optional value.",
+                    },
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    table_spec = load_table_spec(spec_path)
+    assert polars_dtype_for_pg_type("numeric(18,2)") == pl.Decimal(precision=18, scale=2)
+    assert frictionless_field_from_column(table_spec.columns[1]) == {
+        "name": "value",
+        "type": "number",
+        "title": "Value",
+        "description": "Metric value.",
+        "constraints": {"required": True},
+    }
+
+    rows = [
+        ("m1", Decimal("16400000.00"), None),
+        ("m2", Decimal("-25.30"), Decimal("0E-2")),
+        ("m3", Decimal("10.5"), Decimal("0")),
+    ]
+    csv_path = tmp_path / "metrics.csv"
+    pq_path = tmp_path / "metrics.parquet"
+    write_csv(csv_path, ("code", "value", "optional_value"), rows)
+    write_parquet(pq_path, table_spec, ("code", "value", "optional_value"), rows)
+
+    with csv_path.open("r", encoding="utf-8", newline="") as fh:
+        assert list(csv.reader(fh)) == [
+            ["code", "value", "optional_value"],
+            ["m1", "16400000.00", ""],
+            ["m2", "-25.30", "0.00"],
+            ["m3", "10.5", "0"],
+        ]
+
+    df = pl.read_parquet(pq_path)
+    assert dict(df.schema) == {
+        "code": pl.String,
+        "value": pl.Decimal(18, 2),
+        "optional_value": pl.Decimal(18, 2),
+    }
+    assert df["value"].to_list() == [Decimal("16400000.00"), Decimal("-25.30"), Decimal("10.50")]
+    assert df["optional_value"].to_list() == [None, Decimal("0.00"), Decimal("0.00")]
+
+    # Rejects floats, booleans, and values exceeding declared scale or precision.
+    for bad_val in (12.34, True, Decimal("1.234"), Decimal("NaN"), Decimal("10000000000000000.00")):
+        with pytest.raises(ValueError, match=r"numeric|Decimal|scale|finite|overflows"):
+            write_parquet(
+                tmp_path / "bad.parquet",
+                table_spec,
+                ("code", "value", "optional_value"),
+                [("m1", bad_val, None)],
+            )
 
 
 def test_contract_validator_checks_iso_date_format(tmp_path: Path) -> None:

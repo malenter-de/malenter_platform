@@ -1,0 +1,105 @@
+"""Unit tests for the finance indicator catalogue."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from finanzstatistik.indicators import (
+    ALLOWED_UNITS,
+    DEBT_INDICATOR_CODES,
+    INDICATOR_BY_CODE,
+    INDICATORS,
+    WEGWEISER_LABEL_TO_INDICATOR,
+    UnknownIndicatorError,
+    lookup_wegweiser_indicator,
+    require_indicator,
+)
+
+
+@pytest.mark.unit
+def test_indicator_catalogue_is_unique_complete_and_well_formed() -> None:
+    """Every indicator has a unique snake_case English code, allowed unit, labels and source wording."""
+    assert len(INDICATORS) >= 34
+    assert len(INDICATOR_BY_CODE) == len(INDICATORS)
+
+    code_re = re.compile(r"^[a-z][a-z0-9_]*$")
+    for ind in INDICATORS:
+        assert code_re.fullmatch(ind.code), f"Invalid indicator code: {ind.code!r}"
+        assert ind.unit in ALLOWED_UNITS, f"{ind.code}: unexpected unit {ind.unit!r}"
+        assert ind.label_de.strip(), f"{ind.code}: missing German label"
+        assert ind.label_en.strip(), f"{ind.code}: missing English label"
+        assert ind.source_wording.strip(), f"{ind.code}: missing source wording"
+
+
+@pytest.mark.unit
+def test_indicator_catalogue_contains_required_core_and_wegweiser_codes() -> None:
+    """Core debt indicators and representative Wegweiser indicators exist with expected units."""
+    expected_units = {
+        "debt_core_total": "EUR",
+        "debt_core_per_resident": "EUR_per_resident",
+        "debt_core_yoy_pct": "percent",
+        "debt_non_public_total": "EUR",
+        "debt_investment_credits": "EUR",
+        "debt_cash_credits": "EUR",
+        "debt_public_sector_total": "EUR",
+        "grundsteuer_b_per_resident": "EUR_per_resident",
+        "hebesatz_grundsteuer_b": "percent",
+        "gewerbesteuer_net_per_resident": "EUR_per_resident",
+        "hebesatz_gewerbesteuer": "percent",
+    }
+    for code, unit in expected_units.items():
+        ind = require_indicator(code)
+        assert ind.unit == unit
+
+    assert set(DEBT_INDICATOR_CODES).issubset(INDICATOR_BY_CODE)
+    assert len(WEGWEISER_LABEL_TO_INDICATOR) == 30
+
+
+@pytest.mark.unit
+def test_require_indicator_and_wegweiser_lookup_refuse_unknown_entries() -> None:
+    """Unknown indicator codes and unknown Wegweiser row names fail with clear messages."""
+    with pytest.raises(UnknownIndicatorError, match=r"not_a_real_indicator"):
+        require_indicator("not_a_real_indicator")
+
+    assert (
+        lookup_wegweiser_indicator("Grundsteuer B (Euro je Einwohner:in)").code
+        == "grundsteuer_b_per_resident"
+    )
+    assert (
+        lookup_wegweiser_indicator("  Hebesatz   Grundsteuer B (v.H.)  ").code
+        == "hebesatz_grundsteuer_b"
+    )
+    with pytest.raises(UnknownIndicatorError, match=r"Unbekannter Finanzindikator"):
+        lookup_wegweiser_indicator("Unbekannter Finanzindikator (Euro je Einwohner:in)")
+
+
+@pytest.mark.unit
+def test_every_indicator_code_is_documented_in_pipeline_guide() -> None:
+    """The finance-statistics pipeline guide documents every indicator code in the catalogue."""
+    guide_path = (
+        Path(__file__).resolve().parents[4] / "docs" / "development" / "finance-stats-pipeline.md"
+    )
+    assert guide_path.is_file(), f"Missing pipeline guide: {guide_path}"
+    guide_text = guide_path.read_text(encoding="utf-8")
+    for ind in INDICATORS:
+        assert f"`{ind.code}`" in guide_text, (
+            f"Indicator {ind.code!r} is missing from {guide_path.name}"
+        )
+
+
+@pytest.mark.unit
+def test_debt_table_and_wegweiser_indicator_codes_are_disjoint() -> None:
+    """Debt-table indicators and Wegweiser indicators must not share a code (L2)."""
+    debt_codes = set(DEBT_INDICATOR_CODES)
+    wegweiser_codes = {ind.code for ind in WEGWEISER_LABEL_TO_INDICATOR.values()}
+    assert debt_codes.isdisjoint(wegweiser_codes), (
+        f"Debt and Wegweiser indicators must not share codes: "
+        f"{sorted(debt_codes & wegweiser_codes)}"
+    )
+    assert (
+        lookup_wegweiser_indicator("Verschuldung im Kernhaushalt (Euro je Einwohner:in)").code
+        == "wegweiser_debt_core_per_resident"
+    )

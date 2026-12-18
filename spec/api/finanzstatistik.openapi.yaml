@@ -1,0 +1,235 @@
+openapi: 3.1.0
+info:
+  title: Official finance statistics, read API
+  version: 0.1.0
+  summary: The released official finance-statistics figures of a municipality, for portals, programs and agents.
+  description: |
+    Every answer comes from a released version of the dataset
+    `finanzstatistik` and names that release. Released data never changes,
+    so an answer can be cached for good under its release.
+
+    These are the official statistics' figures, derived and published by
+    external statistical bodies (such as state statistical offices and
+    Wegweiser Kommune) from municipal accounts — not the municipality's
+    own budget plans or annual accounts. Because statistical definitions,
+    coverage and rounding differ from local accounting documents, these
+    figures can differ from the plans and accounts shown elsewhere.
+
+    This dataset stands alone. It knows nothing of the municipality's own
+    budget or population datasets; cross-dataset views are joined by
+    whoever reads them, by regional key and fiscal year.
+
+    Every source used is listed in `sources` with its own SPDX licence
+    and publisher page. The release data files (`indicators.csv` and
+    `indicators.parquet`) additionally carry the publisher's own file
+    address and SHA-256 per row. The platform does not hand out the
+    original files themselves.
+
+    Operations marked `x-frozen: true` take no query parameters. A
+    release writes every answer of theirs as a file, under the path of
+    its address with `.json` appended, and a client may read those files
+    instead of asking a running server: the bytes are the same.
+
+    Licence of the dataset: see `release.licence` (the stricter SPDX
+    licence across the combined sources) and `sources[].licence` (each
+    source's own SPDX id).
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+    description: Wherever this document is served from.
+tags:
+  - name: finance-stats
+    description: >-
+      Official municipal finance-statistics indicators per area and fiscal
+      year, published by external statistical bodies (not the municipality's
+      own budget plans or annual accounts).
+paths:
+  /v1/finance-stats:
+    get:
+      operationId: listFinanceStatsAreas
+      tags: [finance-stats]
+      summary: The areas the release holds official finance-statistics figures for.
+      description: >-
+        Lists every area with released figures from official finance
+        statistics (derived by external statistical bodies from municipal
+        accounts, not the municipality's own budget plans or annual
+        accounts), together with the release metadata, the sources used and
+        the fiscal years covered per area.
+      x-frozen: true
+      responses:
+        "200":
+          description: The areas, by regional key.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FinanceStatsAreaList"}
+  /v1/finance-stats/{ars}:
+    get:
+      operationId: getFinanceStats
+      tags: [finance-stats]
+      summary: Official finance-statistics indicators of one area, by fiscal year.
+      description: >-
+        Returns the released official finance-statistics indicators for one
+        area, together with the release and sources. These figures are
+        compiled by external statistical bodies from municipal accounts and
+        are not the municipality's own budget plans or annual accounts.
+      x-frozen: true
+      parameters:
+        - name: ars
+          in: path
+          required: true
+          description: The official 12-digit regional key of the area.
+          schema: {type: string, pattern: "^[0-9]{12}$"}
+      responses:
+        "200":
+          description: The area's official finance-statistics indicators, with fiscal years ascending.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FinanceStats"}
+        "404":
+          description: The release holds no figure for this area.
+components:
+  schemas:
+    Release:
+      type: object
+      additionalProperties: false
+      required: [label, released_at, licence]
+      properties:
+        label:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+$"
+          description: The release's name, the date and a counter.
+        released_at: {type: string, format: date-time}
+        licence:
+          type: string
+          description: >-
+            SPDX id of the dataset's licence (the stricter licence across
+            the sources combined in this release; see `sources[].licence`
+            for each source's own licence).
+          examples: [DL-DE-BY-2.0]
+    Area:
+      type: object
+      additionalProperties: false
+      required: [ars, name]
+      properties:
+        ars: {type: string, pattern: "^[0-9]{12}$"}
+        name: {type: string, description: The official name.}
+    Source:
+      type: object
+      description: Where the official statistics' figures come from and how they are to be cited.
+      additionalProperties: false
+      required: [key, title, publisher, address, licence]
+      properties:
+        key:
+          type: string
+          description: Stable source identifier referenced by `indicators[].source_key`.
+        title: {type: string}
+        publisher: {type: string}
+        address: {type: string, format: uri, description: "The publisher's page for the source."}
+        licence:
+          type: string
+          description: SPDX id of this source's licence (for example `DL-DE-BY-2.0` or `CC0-1.0`).
+    FinanceStatsAreaList:
+      type: object
+      description: >-
+        Areas with released official finance-statistics figures (external
+        statistics, not the municipality's own budget plans or annual
+        accounts).
+      additionalProperties: false
+      required: [release, sources, areas]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        sources:
+          type: array
+          description: Sources used in this release, ordered by `key` ascending.
+          items: {$ref: "#/components/schemas/Source"}
+        areas:
+          type: array
+          description: By regional key, ascending.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ars, name, first_year, last_year, years]
+            properties:
+              ars: {type: string, pattern: "^[0-9]{12}$"}
+              name: {type: string, description: The official name.}
+              first_year:
+                type: integer
+                description: Earliest fiscal year covered for this area.
+              last_year:
+                type: integer
+                description: Latest fiscal year covered for this area.
+              years:
+                type: array
+                minItems: 1
+                description: Distinct fiscal years covered for this area, ascending.
+                items: {type: integer}
+    FinanceStats:
+      type: object
+      description: >-
+        Official finance-statistics indicators of one area, compiled by
+        external statistical bodies from municipal accounts — not the
+        municipality's own budget plans or annual accounts.
+      additionalProperties: false
+      required: [release, sources, area, indicators]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        sources:
+          type: array
+          description: Sources cited by this area's indicators, ordered by `key` ascending.
+          items: {$ref: "#/components/schemas/Source"}
+        area: {$ref: "#/components/schemas/Area"}
+        indicators:
+          type: array
+          description: >-
+            One entry per indicator and source present for this area, in
+            catalogue order (then `source_key` ascending). Each entry holds
+            the official statistical figures by fiscal year, ascending,
+            omitting years without a value.
+          items: {$ref: "#/components/schemas/FinanceIndicatorSeries"}
+    FinanceIndicatorSeries:
+      type: object
+      additionalProperties: false
+      required: [code, label_de, label_en, unit, source_key, source_wording, values]
+      properties:
+        code:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: Stable indicator code from the platform's finance-statistics catalogue.
+        label_de:
+          type: string
+          description: German display label of the indicator.
+        label_en:
+          type: string
+          description: English display label of the indicator.
+        unit:
+          type: string
+          enum: [EUR, EUR_per_resident, percent]
+          description: Unit of each entry's `value`.
+        source_key:
+          type: string
+          description: Source identifier matching one entry's `key` in `sources`.
+        source_wording:
+          type: string
+          description: The statistical publisher's own wording or heading for this indicator.
+        values:
+          type: array
+          minItems: 1
+          description: >-
+            Released official statistical figures by fiscal year, ascending;
+            years without a value are omitted.
+          items: {$ref: "#/components/schemas/FiscalYearValue"}
+    FiscalYearValue:
+      type: object
+      additionalProperties: false
+      required: [fiscal_year, value]
+      properties:
+        fiscal_year:
+          type: integer
+          description: >-
+            Fiscal year the figure refers to (for stock figures such as debt,
+            as of 31 December of that year).
+        value:
+          type: number
+          description: Official statistical figure in the indicator's `unit`.

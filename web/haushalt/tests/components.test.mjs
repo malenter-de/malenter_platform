@@ -61,7 +61,7 @@ test("no Svelte component imports a catalogue, locale module, or formatter", asy
 	}
 });
 
-test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio switch, parent/sibling/rest links, compare jump link, and full BarRow list", async () => {
+test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio switch, parent/sibling/rest links, closed basis fold below list, and full BarRow list", async () => {
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
 	const rows = Array.from({ length: 9 }, (_, i) => ({
 		id: `child-${i}`,
@@ -125,8 +125,8 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio s
 			sumSummaryDetail: "(genau 4.500.000 €)",
 			rows,
 			segments,
-			compareJumpHref: "#vergleich",
-			compareJumpLabel: "Zu den Teilen im Vergleich",
+			expensesBasisSummary: "Was zählt hier mit?",
+			expensesBasisNote: "Gezeigt werden ordentliche Ausgaben ohne interne Verrechnungen.",
 			outerRing: {
 				slices: [
 					{ startAngle: 0, endAngle: Math.PI, href: "/2026/aufgabe/area-1/#bild" },
@@ -147,6 +147,7 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio s
 	assert.match(body, /<input\b[^>]*type="radio"[^>]*value="ring"[^>]*checked/i, "Ring radio checked by default");
 	assert.match(body, /<input\b[^>]*type="radio"[^>]*value="bars"/i, "Bars radio present");
 	assert.doesNotMatch(body, /<select\b/i, "LevelExplorer must hold no period select controls");
+	assert.doesNotMatch(body, /data-compare-jump/, "LevelExplorer must not render compare jump link");
 	assert.match(
 		body,
 		/<a\b[^>]*href="\/2026\/aufgabe\/area-2\/#bild"[^>]*data-ring-parent[^>]*>[\s\S]*↑[\s\S]*Schule und Kultur[\s\S]*<\/a>/,
@@ -159,10 +160,14 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio s
 	);
 	assert.match(body, /<a\b[^>]*href="#rest"[^>]*data-ring-segment="other"/, "Other segment must jump to #rest");
 	assert.match(body, /<li\b[^>]*id="rest"[^>]*data-seg="other"/, 'First Other row must carry id="rest"');
-	assert.match(body, /<a\b[^>]*href="#vergleich"[^>]*>Zu den Teilen im Vergleich<\/a>/, "compare jump link present");
+	assert.match(
+		body,
+		/<details\b[^>]*data-ring-basis-details[^>]*>[\s\S]*<summary\b[^>]*>Was zählt hier mit\?<\/summary>[\s\S]*data-ring-basis-note/,
+		"ring basis note sits inside closed fold below the list",
+	);
 	assert.ok(
-		body.indexOf('href="#vergleich"') < body.indexOf('class="ranked-list'),
-		"compare jump link must stand directly above the ranked list",
+		body.indexOf("data-ring-basis-details") > body.indexOf('class="rank-sum'),
+		"ring basis fold stands below the ranked list total",
 	);
 	assert.equal([...body.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
 	assert.equal([...body.matchAll(/data-bar-row\b/g)].length, 9, "ranked list keeps all 9 rows");
@@ -281,6 +286,10 @@ test("CompareTable and TrendPartsList SSR render accessible tables, exact sr-onl
 			heldBackShortAlt: "unvollständig",
 			heldBackDiffAlt: "Abweichung unvollständig",
 			heldBackNotes: ["Haushaltsplan 2026: 1 Tabelle zurückgehalten"],
+			csvHref: "data:text/csv;charset=utf-8,test",
+			csvFileName: "vergleich-2024.csv",
+			csvLabel: "Tabelle als CSV herunterladen",
+			csvMeta: "Alle Beträge in ganzen Euro.",
 			rows: [
 				{
 					id: "area-1",
@@ -312,11 +321,15 @@ test("CompareTable and TrendPartsList SSR render accessible tables, exact sr-onl
 		},
 	});
 
-	assert.match(cmpBody, /<section\b[^>]*id="vergleich"/);
+	assert.match(cmpBody, /<div\b[^>]*id="vergleich"[^>]*data-compare-section/);
+	assert.match(cmpBody, /<details\b(?![^>]*\bopen\b)[^>]*data-compare-details/);
+	assert.match(cmpBody, /<summary\b[^>]*>Die Teile im Vergleich<\/summary>/);
 	assert.match(cmpBody, /<caption\b[^>]*>[\s\S]*Vergleich der Teile[\s\S]*<\/caption>/);
 	assert.match(cmpBody, /<th scope="col"[^>]*>2024 geplant<\/th>/);
 	assert.match(cmpBody, /title="6\.400\.000 €"[\s\S]*<span class="sr-only">6\.400\.000 €<\/span>/);
-	assert.match(cmpBody, /title="\+400\.000 €"[\s\S]*<span class="sr-only">\+400\.000 €<\/span>/);
+	assert.match(cmpBody, /title="6\.000\.000 €"[\s\S]*<span class="sr-only">6\.000\.000 €<\/span>/);
+	assert.match(cmpBody, /download="vergleich-2024\.csv"[^>]*data-compare-csv/);
+	assert.ok(cmpBody.includes("Abweichung unvollständig"));
 	assert.ok(cmpBody.includes("nicht vergleichbar"));
 	assert.ok(cmpBody.includes("in diesem Plan nicht vorhanden"));
 

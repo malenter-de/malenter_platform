@@ -26,7 +26,7 @@ from sqlalchemy.engine import make_url
 
 from malenter import config, db
 
-PLATFORM_SCHEMAS = ("core", "haushalt", "bevoelkerung", "intake", "published")
+PLATFORM_SCHEMAS = ("core", "haushalt", "bevoelkerung", "finanzstatistik", "intake", "published")
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
 OWNER_ROLE = "malenter_owner"
 ALL_CLUSTER_ROLES = (OWNER_ROLE, *PLATFORM_ROLES)
@@ -645,6 +645,9 @@ def test_malenter_api_role_privileges(
             conn.execute("SELECT count(*) FROM bevoelkerung.population")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM finanzstatistik.indicator")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM core.document")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
@@ -673,6 +676,22 @@ def test_malenter_api_role_privileges(
                 VALUES (
                     1, '999990000001', 'Test', '2025-12-31', 1000,
                     'https://example.org/pop.xlsx', repeat('a', 64)
+                )
+                """
+            )
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO published.finanzstatistik_indicator
+                    (
+                        release_id, ars, area_name, fiscal_year, indicator, value, unit,
+                        source_key, source_title, publisher, licence, official_url, sha256
+                    )
+                VALUES (
+                    1, '999990000001', 'Test', 2024, 'debt_core_total', 1000.00, 'EUR',
+                    'src', 'Source', 'Publisher', 'DL-DE-BY-2.0',
+                    'https://example.org/debt.xlsx', repeat('a', 64)
                 )
                 """
             )
@@ -711,6 +730,8 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             conn.execute("SELECT count(*) FROM published.source")
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM published.bevoelkerung_population")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM published.finanzstatistik_indicator")
 
         conn.execute(
             "INSERT INTO core.source (id, title, publisher, address) "
@@ -744,12 +765,22 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             (area_id, doc_row[0]),
         )
         assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (1,)
+        conn.execute(
+            """
+            INSERT INTO finanzstatistik.indicator
+                (area_id, fiscal_year, indicator, value, unit, source_id, document_id, loaded_at)
+            VALUES (%s, 2024, 'debt_core_total', 1000.00, 'EUR', 'src', %s, now())
+            """,
+            (area_id, doc_row[0]),
+        )
+        assert conn.execute("SELECT count(*) FROM finanzstatistik.indicator").fetchone() == (1,)
 
         conn.execute("RESET ROLE")
         conn.execute("SET ROLE malenter_release")
 
         assert conn.execute("SELECT count(*) FROM haushalt.current_load").fetchone() == (1,)
         assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM finanzstatistik.indicator").fetchone() == (1,)
         rel_row = conn.execute(
             """
             INSERT INTO core.release (dataset_id, label, released_at, released_by)
@@ -794,6 +825,20 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
             """,
             (rel_id, "c" * 64),
         )
+        conn.execute(
+            """
+            INSERT INTO published.finanzstatistik_indicator
+                (
+                    release_id, ars, area_name, fiscal_year, indicator, value, unit,
+                    source_key, source_title, publisher, licence, official_url, sha256
+                )
+            VALUES (
+                %s, '999990000001', 'Test Area', 2024, 'debt_core_total', 1000.00, 'EUR',
+                'src', 'Source', 'Publisher', 'DL-DE-BY-2.0', 'https://example.org/d.xlsx', %s
+            )
+            """,
+            (rel_id, "c" * 64),
+        )
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(
                 """
@@ -811,6 +856,15 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
                 """,
                 (area_id, doc_row[0]),
             )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO finanzstatistik.indicator
+                    (area_id, fiscal_year, indicator, value, unit, source_id, document_id, loaded_at)
+                VALUES (%s, 2023, 'debt_core_total', 900.00, 'EUR', 'src', %s, now())
+                """,
+                (area_id, doc_row[0]),
+            )
 
 
 @pytest.mark.system
@@ -825,13 +879,17 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
     def expected_future_table_privs(role: str, schema: str) -> set[str]:
         write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if role == "malenter_loader":
-            if schema in {"haushalt", "bevoelkerung", "intake"}:
+            if schema in {"haushalt", "bevoelkerung", "finanzstatistik", "intake"}:
                 return write
             return {"SELECT"} if schema == "core" else set()
         if role == "malenter_release":
             if schema == "published":
                 return write
-            return {"SELECT"} if schema in {"core", "haushalt", "bevoelkerung"} else set()
+            return (
+                {"SELECT"}
+                if schema in {"core", "haushalt", "bevoelkerung", "finanzstatistik"}
+                else set()
+            )
         if role == "malenter_api":
             return {"SELECT"} if schema == "published" else set()
         return set()
@@ -974,6 +1032,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             conn.execute("CREATE TABLE core._future_probe (id integer PRIMARY KEY)")
             conn.execute("CREATE TABLE haushalt._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE bevoelkerung._future_probe (id serial PRIMARY KEY)")
+            conn.execute("CREATE TABLE finanzstatistik._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
             conn.execute("CREATE TABLE published._future_probe (id serial PRIMARY KEY)")
             conn.execute("RESET ROLE")
@@ -982,6 +1041,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 ("core", "_future_probe"),
                 ("haushalt", "_future_probe"),
                 ("bevoelkerung", "_future_probe"),
+                ("finanzstatistik", "_future_probe"),
                 ("intake", "_future_probe"),
                 ("published", "_future_probe"),
             )
@@ -1002,12 +1062,14 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             expected_seq_privs: dict[tuple[str, str], set[str]] = {
                 ("malenter_loader", "haushalt._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "bevoelkerung._future_probe_id_seq"): {"USAGE", "SELECT"},
+                ("malenter_loader", "finanzstatistik._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "intake._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_release", "published._future_probe_id_seq"): {"USAGE", "SELECT"},
             }
             for seq in (
                 "haushalt._future_probe_id_seq",
                 "bevoelkerung._future_probe_id_seq",
+                "finanzstatistik._future_probe_id_seq",
                 "intake._future_probe_id_seq",
                 "published._future_probe_id_seq",
             ):
@@ -1221,6 +1283,7 @@ def upgrade() -> None:
     op.execute("SET LOCAL ROLE malenter_owner")
     op.execute("CREATE TABLE published.{probe_table} (id serial PRIMARY KEY)")
     op.execute("CREATE TABLE bevoelkerung.{probe_table} (id serial PRIMARY KEY)")
+    op.execute("CREATE TABLE finanzstatistik.{probe_table} (id serial PRIMARY KEY)")
     op.execute("CREATE TABLE intake.{probe_table} (id serial PRIMARY KEY)")
     op.execute("RESET ROLE")
 
@@ -1228,6 +1291,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("SET LOCAL ROLE malenter_owner")
     op.execute("DROP TABLE IF EXISTS intake.{probe_table}")
+    op.execute("DROP TABLE IF EXISTS finanzstatistik.{probe_table}")
     op.execute("DROP TABLE IF EXISTS bevoelkerung.{probe_table}")
     op.execute("DROP TABLE IF EXISTS published.{probe_table}")
     op.execute("RESET ROLE")
@@ -1290,6 +1354,7 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
             assert owners == {
                 f"published.{probe_table}": OWNER_ROLE,
                 f"bevoelkerung.{probe_table}": OWNER_ROLE,
+                f"finanzstatistik.{probe_table}": OWNER_ROLE,
                 f"intake.{probe_table}": OWNER_ROLE,
             }
 
@@ -1304,6 +1369,10 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
             assert conn.execute(
                 "SELECT has_table_privilege('malenter_api', %s, 'SELECT')",
                 (f"bevoelkerung.{probe_table}",),
+            ).fetchone() == (False,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_api', %s, 'SELECT')",
+                (f"finanzstatistik.{probe_table}",),
             ).fetchone() == (False,)
             assert conn.execute(
                 "SELECT has_table_privilege('malenter_api', %s, 'SELECT')",
@@ -1332,6 +1401,22 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
             assert conn.execute(
                 "SELECT has_sequence_privilege('malenter_loader', %s, 'USAGE')",
                 (f"bevoelkerung.{probe_table}_id_seq",),
+            ).fetchone() == (True,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_release', %s, 'SELECT')",
+                (f"finanzstatistik.{probe_table}",),
+            ).fetchone() == (True,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_release', %s, 'INSERT')",
+                (f"finanzstatistik.{probe_table}",),
+            ).fetchone() == (False,)
+            assert conn.execute(
+                "SELECT has_table_privilege('malenter_loader', %s, 'INSERT')",
+                (f"finanzstatistik.{probe_table}",),
+            ).fetchone() == (True,)
+            assert conn.execute(
+                "SELECT has_sequence_privilege('malenter_loader', %s, 'USAGE')",
+                (f"finanzstatistik.{probe_table}_id_seq",),
             ).fetchone() == (True,)
             assert conn.execute(
                 "SELECT has_table_privilege('malenter_loader', %s, 'INSERT')",

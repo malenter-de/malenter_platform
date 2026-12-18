@@ -2,7 +2,6 @@
 // Shared view for every node that has children under either lens, in both the
 // default (`best`) and explicit `/plan/` views:
 // /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
-import AccountsKinds from "../components/AccountsKinds.svelte";
 import BasisControl from "../components/BasisControl.astro";
 import BudgetFlow from "../components/BudgetFlow.svelte";
 import BudgetFlowScript from "../components/BudgetFlowScript.astro";
@@ -10,7 +9,6 @@ import CompareTable from "../components/CompareTable.svelte";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
-import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -26,8 +24,8 @@ import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
 	frozenApiUrl,
-	type GlossaryTermId,
 	glossaryAnchor,
+	type GlossaryTermId,
 	lensAlternates,
 	routes,
 	trendRoute,
@@ -46,7 +44,6 @@ import {
 	type LensId,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { prepareAccountsKindsModel } from "../lib/accounts-kinds.ts";
 import {
 	canonicalYearView,
 	getColumnExpenses,
@@ -199,27 +196,6 @@ const perCapitaNote =
 const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
-const explorer = prepareLevelExplorer(
-	index,
-	currentNode,
-	locale,
-	fiscalYear,
-	lens,
-	ctx.column,
-	ctx.subpageView,
-	partsIsActual,
-	ctx.view,
-);
-const flowModel =
-	isRoot && lens === "task"
-		? useAccountsAtHero && accounts && accountsSummary
-			? prepareAccountsFlowModel(accounts, accountsSummary, locale)
-			: prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale)
-		: null;
-const accountsKindsModel =
-	isRoot && lens === "task" && useAccountsAtHero && accounts && accountsSummary
-		? prepareAccountsKindsModel(accounts, accountsSummary, locale)
-		: null;
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
 const leadCompareEntries = prepareLeadCompare(
 	currentNode,
@@ -240,6 +216,24 @@ const leadCompareEntries = prepareLeadCompare(
 			},
 );
 const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
+const explorer = prepareLevelExplorer(
+	index,
+	currentNode,
+	locale,
+	fiscalYear,
+	lens,
+	ctx.column,
+	ctx.subpageView,
+	partsIsActual,
+	partsCompare.hasComparable ? partsCompare.rows : null,
+	ctx.view,
+);
+const flowModel =
+	isRoot && lens === "task"
+		? useAccountsAtHero && accounts && accountsSummary
+			? prepareAccountsFlowModel(accounts, accountsSummary, locale)
+			: prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale)
+		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
 const sameYearTaskHref = yearRoute(locale, fiscalYear, sameYearTaskView);
@@ -323,7 +317,6 @@ const unitDetailHref =
 		: null;
 
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
-const internalCharges = !useAccountsAtHero && nodeExpenses !== null ? rawInternalCharges : null;
 const partsInternalCharges =
 	getColumnFigure(currentNode.figures, ctx.column)?.expenses !== null ? rawInternalCharges : null;
 const nodeHeldBackCount = useAccountsAtHero ? 0 : nodeResultHeldBackCount(plan.document, index, currentNode.id);
@@ -372,14 +365,22 @@ const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 );
 const heroAncestorSummaryLinks = useAccountsAtHero ? accountsAncestorSummaryLinks : ancestorSummaryLinks;
 const breakdownAncestorSummaryLinks = useAccountsAtHero ? ancestorSummaryLinks : [];
-const accountsPlanDiffNote =
+const accountsPlanDiffAbs =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
+		? Math.abs(nodeExpenses - rootExpenses)
+		: 0;
+const accountsPlanDiffAboveThreshold =
+	accountsPlanDiffAbs > 0 && nodeExpenses !== null && nodeExpenses > 0
+		? accountsPlanDiffAbs / nodeExpenses > 0.001
+		: accountsPlanDiffAbs > 0;
+const accountsPlanDiffNote =
+	accountsPlanDiffAbs > 0 && nodeExpenses !== null
 		? fill(t.lensView.accountsPlanDiffNote[lens], {
 				year: fiscalYear,
 				sourcePlanYear,
 				planExact: formatEuroExact(rootExpenses, locale),
 				accountsExact: formatEuroExact(nodeExpenses, locale),
-				diffExact: formatEuroExact(Math.abs(nodeExpenses - rootExpenses), locale),
+				diffExact: formatEuroExact(accountsPlanDiffAbs, locale),
 			})
 		: null;
 const accountsPlanOnlyNote =
@@ -400,17 +401,20 @@ if (rawInternalCharges !== null || explainProps !== null) {
 if (perCapitaNote !== null) {
 	heroTermIds.push("einwohner-amtlich");
 }
-const heroTermNotes = buildTermNotes(
-	[...heroTermIds, ...collectCorrectionGlossaryIds(directRawHeroCorrections)],
-	locale,
-);
 
 const explorerFigures =
 	currentNode.figures.length > 0
 		? currentNode.figures
 		: (index.childrenByParent.get(currentNode.id)?.[0]?.figures ?? []);
-const columnTermNotes = buildTermNotes(
-	["ist-ergebnis", "ansatz", "finanzplanung", ...collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role))],
+const allTermNotes = buildTermNotes(
+	[
+		...heroTermIds,
+		...collectCorrectionGlossaryIds(directRawHeroCorrections),
+		"ist-ergebnis",
+		"ansatz",
+		"finanzplanung",
+		...collectRoleGlossaryIds(explorerFigures.map((fig) => fig.role)),
+	],
 	locale,
 );
 
@@ -437,7 +441,7 @@ const primaryApiPath =
 	bleed={true}
 	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
 >
-	<section class="section hero">
+	<section class="section hero" data-level-head>
 		<div class="wrap hero-stack">
 			<PageTrails
 				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
@@ -478,200 +482,109 @@ const primaryApiPath =
 						)}
 			</h1>
 
-			<BasisControl {...basisControl} />
-
-			{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
-
-			{hasColFigures ? (
-				<>
-					{directHeroCorrections.length > 0 && <CorrectionNotice items={directHeroCorrections} scope="lens-unit" />}
-					{heroAncestorSummaryLinks.length > 0 && (
-						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
-					)}
-					<dl class="fig-strip tnum">
-						<div class="fig-card arbo-surface">
-							<dt>{fill(lensCopy.incomeLabel, { year: fiscalYear })}</dt>
-							{nodeIncome !== null ? (
-								<>
-									<dd title={formatEuroExact(nodeIncome, locale)}>
-										<span aria-hidden="true">{formatEuroShort(nodeIncome, locale)}</span>
-										<span class="sr-only">{formatEuroExact(nodeIncome, locale)}</span>
-									</dd>
-									<dd class="fig-exact mono" aria-hidden="true">
-										{formatEuroExact(nodeIncome, locale)}
-									</dd>
-									{incomePerCapita && (
-										<dd class="fig-per-capita" title={incomePerCapita.exactLabel} data-per-capita>
-											{incomePerCapita.roundedLabel}
-										</dd>
-									)}
-								</>
-							) : (
-								<dd class="fig-missing">{t.lensView.notReported}</dd>
+			{hasColFigures && nodeExpenses !== null ? (
+				<p class="share-sentence tnum" data-lead-sentence>
+					{useAccountsAtHero && accountsSummary ? (
+						<>
+							{tokenize(t.lensView.accountsShareRootPrefix).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "year" ? (
+									fiscalYear
+								) : part.key === "municipality" ? (
+									dataLang ? (
+										<span lang={dataLang}>{plan.area.name}</span>
+									) : (
+										plan.area.name
+									)
+								) : null,
 							)}
-						</div>
-						<div class="fig-card arbo-surface">
-							<dt>{fill(lensCopy.expensesLabel, { year: fiscalYear })}</dt>
-							{nodeExpenses !== null ? (
-								<>
-									<dd title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
-										<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
-										<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
-									</dd>
-									<dd class="fig-exact mono" aria-hidden="true">
-										{formatEuroExact(nodeExpenses, locale)}
-									</dd>
-									{expensesPerCapita && (
-										<dd class="fig-per-capita" title={expensesPerCapita.exactLabel} data-per-capita>
-											{expensesPerCapita.roundedLabel}
-										</dd>
-									)}
-								</>
-							) : (
-								<dd class="fig-missing">{t.lensView.notReported}</dd>
-							)}
-						</div>
-						<div class="fig-card arbo-surface">
-							<dt>{fill(lensCopy.resultLabel, { year: fiscalYear })}</dt>
-							{nodeResult !== null ? (
-								<>
-									<dd title={formatSignedChangeExact(nodeResult, locale)}>
-										<span aria-hidden="true">{formatSignedChange(nodeResult, locale)}</span>
-										<span class="sr-only">{formatSignedChangeExact(nodeResult, locale)}</span>
-									</dd>
-									<dd class="fig-exact mono" aria-hidden="true">
-										{formatSignedChangeExact(nodeResult, locale)}
-									</dd>
-									{resultPerCapita && (
-										<dd class="fig-per-capita" title={resultPerCapita.exactLabel} data-per-capita>
-											{resultPerCapita.roundedLabel}
-										</dd>
-									)}
-								</>
-							) : (
-								<dd class="fig-missing">{t.lensView.notReported}</dd>
-							)}
-						</div>
-					</dl>
-
-					{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
-
-					{internalCharges && (
-						<InternalChargesNote
-							heading={t.lensView.internalChargesHeading}
-							chargedLabel={t.lensView.internalChargedLabel}
-							chargedAmount={
-								internalCharges.chargedInternally === null
-									? t.lensView.notReported
-									: formatEuroExact(internalCharges.chargedInternally, locale)
-							}
-							chargedOthersLabel={t.lensView.internalChargedToOthersLabel}
-							chargedOthersAmount={
-								internalCharges.chargedToOthers === null
-									? t.lensView.notReported
-									: formatEuroExact(internalCharges.chargedToOthers, locale)
-							}
-							sentence={t.lensView.internalChargesSentence}
-							glossaryHref={glossaryAnchor(locale, "interne-leistungsbeziehungen")}
-							glossaryLinkLabel={t.lensView.internalChargesGlossaryLink}
-						/>
-					)}
-
-					{(isRoot || nodeExpenses !== null) && (
-						<p class="share-sentence tnum">
-							{useAccountsAtHero && accountsSummary ? (
-								<>
-									{fill(t.lensView.accountsShareRootPrefix, { year: fiscalYear })}
-									<a class="share-source-link" href={dataDocumentRoute(locale, accountsSummary.sha256)}>
-										{fill(t.source.fromAccounts, { year: fiscalYear })}
-									</a>
-									{t.lensView.accountsShareRootSuffix}
-								</>
-							) : isRoot ? (
-								fill(lensCopy.shareRootSentence, { year: fiscalYear })
-							) : parentNode && parentDisp && parentNode.kind !== "root" ? (
-								tokenize(lensCopy.shareNestedSentence).map((part) =>
-									part.kind === "text" ? (
-										part.value
-									) : part.key === "nodeName" ? (
-										<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
-									) : part.key === "parentName" ? (
-										<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
-									) : part.key === "shareOfParent" ? (
-										<strong>{formatShare(shareOfParent, locale)}</strong>
-									) : part.key === "shareOfWhole" ? (
-										<strong>{formatShare(shareOfWhole, locale)}</strong>
-									) : part.key === "year" ? (
-										fiscalYear
-									) : null,
-								)
-							) : (
-								tokenize(lensCopy.shareTopSentence).map((part) =>
-									part.kind === "text" ? (
-										part.value
-									) : part.key === "nodeName" ? (
-										<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
-									) : part.key === "shareOfWhole" ? (
-										<strong>{formatShare(shareOfWhole, locale)}</strong>
-									) : part.key === "year" ? (
-										fiscalYear
-									) : null,
-								)
-							)}
-						</p>
-					)}
-
-					<LeadCompare entries={leadCompareEntries} />
-				</>
-			) : (
-				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
-			)}
-
-			{unitDetailHref && (
-				<p class="unit-link-row">
-					<a class="unit-detail-link" href={unitDetailHref}>
-						{tokenize(t.lensView.unitDetailLink).map((part) =>
+							<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
+								<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+								<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+							</strong>
+							{[
+								t.lensView.accountsShareRootMiddle,
+								// biome-ignore format: single-line <a> prevents Astro from emitting a space before ")."
+								<a class="share-source-link" href={dataDocumentRoute(locale, accountsSummary.sha256)}>{fill(t.source.fromAccounts, { year: fiscalYear })}</a>,
+								t.lensView.accountsShareRootSuffix,
+							]}
+						</>
+					) : isRoot ? (
+						tokenize(lensCopy.shareRootSentence).map((part) =>
 							part.kind === "text" ? (
 								part.value
-							) : part.key === "unitName" ? (
-								<span lang={dataLang}>{currentNode.label}</span>
+							) : part.key === "year" ? (
+								fiscalYear
+							) : part.key === "municipality" ? (
+								dataLang ? (
+									<span lang={dataLang}>{plan.area.name}</span>
+								) : (
+									plan.area.name
+								)
+							) : part.key === "amount" ? (
+								<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
+									<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+									<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+								</strong>
 							) : null,
-						)}
-					</a>
+						)
+					) : parentNode && parentDisp && parentNode.kind !== "root" ? (
+						tokenize(lensCopy.shareNestedSentence).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "nodeName" ? (
+								<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
+							) : part.key === "parentName" ? (
+								<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
+							) : part.key === "amount" ? (
+								<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
+									<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+									<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+								</strong>
+							) : part.key === "shareOfParent" ? (
+								<strong>{formatShare(shareOfParent, locale)}</strong>
+							) : part.key === "shareOfWhole" ? (
+								<strong>{formatShare(shareOfWhole, locale)}</strong>
+							) : part.key === "year" ? (
+								fiscalYear
+							) : null,
+						)
+					) : (
+						tokenize(lensCopy.shareTopSentence).map((part) =>
+							part.kind === "text" ? (
+								part.value
+							) : part.key === "nodeName" ? (
+								<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
+							) : part.key === "amount" ? (
+								<strong title={formatEuroExact(nodeExpenses, locale)} data-headline-figure>
+									<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+									<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+								</strong>
+							) : part.key === "shareOfWhole" ? (
+								<strong>{formatShare(shareOfWhole, locale)}</strong>
+							) : part.key === "year" ? (
+								fiscalYear
+							) : null,
+						)
+					)}
 				</p>
-			)}
+			) : !hasColFigures ? (
+				<>
+					{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
+					<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
+				</>
+			) : null}
+
+			<div class="level-controls">
+				<BasisControl {...basisControl} />
+				{isRoot && plan.lenses.length > 1 && <LensSwitch label={t.lensView.lensControlLabel} items={lensSwitchItems} />}
+				{viewSwitchItems && <ViewSwitch ariaLabel={t.compare.viewSwitchLabel} items={viewSwitchItems} />}
+			</div>
 		</div>
 	</section>
 
-	{flowModel && (
-		<section id={flowModel.sectionId} class="section rule-top" aria-labelledby="flow-heading" data-flow-section>
-			<div class="wrap section-stack">
-				<h2 id="flow-heading" class="display-md">
-					{flowModel.heading}
-				</h2>
-				<BudgetFlow model={flowModel} />
-			</div>
-			{flowModel.available && <BudgetFlowScript />}
-		</section>
-	)}
-
-	{accountsKindsModel && (
-		<section
-			id={accountsKindsModel.sectionId}
-			class="section rule-top"
-			aria-labelledby="accounts-kinds-heading"
-			data-accounts-kinds-section
-		>
-			<div class="wrap section-stack">
-				<h2 id="accounts-kinds-heading" class="display-md">
-					{accountsKindsModel.heading}
-				</h2>
-				<AccountsKinds model={accountsKindsModel} />
-			</div>
-		</section>
-	)}
-
-	<section class="section rule-top" aria-labelledby="children-heading">
+	<section class="section picture-section" aria-labelledby="children-heading" data-picture-section>
 		<div class="wrap section-stack">
 			<h2 id="children-heading" class="display-md">{fill(partsCopy.childrenHeading, { year: fiscalYear })}</h2>
 
@@ -680,32 +593,11 @@ const primaryApiPath =
 					{accountsPlanOnlyNote}
 				</p>
 			)}
-			{accountsPlanDiffNote && (
+			{accountsPlanDiffAboveThreshold && accountsPlanDiffNote && (
 				<p class="accounts-breakdown-note" data-accounts-plan-diff-note>
 					{accountsPlanDiffNote}
 				</p>
 			)}
-
-			{isRoot && plan.lenses.length > 1 && (
-				<LensSwitch
-					label={t.lensView.lensControlLabel}
-					items={lensSwitchItems}
-					explainer={t.lenses[lens].explainer}
-					glossaryHref={lens === "task" ? glossaryAnchor(locale, "produktbereich-produktgruppe") : undefined}
-					glossaryLinkLabel={lens === "task" ? t.ui.glossaryLink : undefined}
-				/>
-			)}
-
-			{lens === "department" && (
-				<p class="years-unlinked-note" data-years-unlinked-note>
-					{t.compare.departmentUnlinkedNote}{" "}
-					<a class="years-unlinked-link" href={sameYearTaskHref}>
-						{sameYearTaskLabel}
-					</a>
-				</p>
-			)}
-
-			{viewSwitchItems && <ViewSwitch ariaLabel={t.compare.viewSwitchLabel} items={viewSwitchItems} />}
 
 			{breakdownAncestorSummaryLinks.length > 0 && (
 				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={breakdownAncestorSummaryLinks} />
@@ -730,10 +622,23 @@ const primaryApiPath =
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
+				expensesBasisSummary={explorer.expensesBasisSummary}
 				expensesBasisNote={partsInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
-				compareJumpHref={partsCompare.hasComparable ? partsCompare.jumpHref : undefined}
-				compareJumpLabel={partsCompare.hasComparable ? partsCompare.jumpLabel : undefined}
+				lensExplainer={isRoot && plan.lenses.length > 1 ? t.lenses[lens].explainer : undefined}
+				lensGlossaryHref={isRoot && plan.lenses.length > 1 && lens === "task"
+					? glossaryAnchor(locale, "produktbereich-produktgruppe")
+					: undefined}
+				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
+
+			{lens === "department" && (
+				<p class="years-unlinked-note" data-years-unlinked-note>
+					{t.compare.departmentUnlinkedNote}{" "}
+					<a class="years-unlinked-link" href={sameYearTaskHref}>
+						{sameYearTaskLabel}
+					</a>
+				</p>
+			)}
 
 			{partsCompare.hasComparable ? (
 				<CompareTable
@@ -749,17 +654,143 @@ const primaryApiPath =
 					heldBackDiffAlt={partsCompare.heldBackDiffAlt}
 					heldBackNotes={partsCompare.heldBackNotes}
 					rows={partsCompare.rows}
+					csvHref={partsCompare.csvHref}
+					csvFileName={partsCompare.csvFileName}
+					csvLabel={partsCompare.csvLabel}
+					csvMeta={partsCompare.csvMeta}
 				/>
 			) : (
 				<p class="compare-unavailable" data-compare-unavailable>
 					{partsCompare.unavailableSentence}
 				</p>
 			)}
+		</div>
+	</section>
 
-			{explainProps && <Explain {...explainProps} />}
-			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
-			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
+	{(hasColFigures || unitDetailHref) && (
+		<section class="section rule-top" aria-labelledby="key-figures-heading" data-key-figures-section>
+			<div class="wrap section-stack">
+				<h2 id="key-figures-heading" class="display-md">
+					{fill(lensCopy.keyFiguresHeading, { year: fiscalYear })}
+				</h2>
 
+				{hasColFigures && (
+					<>
+						{directHeroCorrections.length > 0 && <CorrectionNotice items={directHeroCorrections} scope="lens-unit" />}
+						{heroAncestorSummaryLinks.length > 0 && (
+							<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
+						)}
+						<dl class="fig-strip tnum">
+							<div class="fig-card arbo-surface">
+								<dt>{fill(lensCopy.incomeLabel, { year: fiscalYear })}</dt>
+								{nodeIncome !== null ? (
+									<>
+										<dd title={formatEuroExact(nodeIncome, locale)}>
+											<span aria-hidden="true">{formatEuroShort(nodeIncome, locale)}</span>
+											<span class="sr-only">{formatEuroExact(nodeIncome, locale)}</span>
+										</dd>
+										<dd class="fig-exact mono" aria-hidden="true">
+											{formatEuroExact(nodeIncome, locale)}
+										</dd>
+										{incomePerCapita && (
+											<dd class="fig-per-capita" title={incomePerCapita.exactLabel} data-per-capita>
+												{incomePerCapita.roundedLabel}
+											</dd>
+										)}
+									</>
+								) : (
+									<dd class="fig-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							<div class="fig-card arbo-surface">
+								<dt>{fill(lensCopy.expensesLabel, { year: fiscalYear })}</dt>
+								{nodeExpenses !== null ? (
+									<>
+										<dd title={formatEuroExact(nodeExpenses, locale)}>
+											<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
+											<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
+										</dd>
+										<dd class="fig-exact mono" aria-hidden="true">
+											{formatEuroExact(nodeExpenses, locale)}
+										</dd>
+										{expensesPerCapita && (
+											<dd class="fig-per-capita" title={expensesPerCapita.exactLabel} data-per-capita>
+												{expensesPerCapita.roundedLabel}
+											</dd>
+										)}
+									</>
+								) : (
+									<dd class="fig-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+							<div class="fig-card arbo-surface">
+								<dt>{fill(lensCopy.resultLabel, { year: fiscalYear })}</dt>
+								{nodeResult !== null ? (
+									<>
+										<dd title={formatSignedChangeExact(nodeResult, locale)}>
+											<span aria-hidden="true">{formatSignedChange(nodeResult, locale)}</span>
+											<span class="sr-only">{formatSignedChangeExact(nodeResult, locale)}</span>
+										</dd>
+										<dd class="fig-exact mono" aria-hidden="true">
+											{formatSignedChangeExact(nodeResult, locale)}
+										</dd>
+										{resultPerCapita && (
+											<dd class="fig-per-capita" title={resultPerCapita.exactLabel} data-per-capita>
+												{resultPerCapita.roundedLabel}
+											</dd>
+										)}
+									</>
+								) : (
+									<dd class="fig-missing">{t.lensView.notReported}</dd>
+								)}
+							</div>
+						</dl>
+
+						{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+
+						<LeadCompare entries={leadCompareEntries} />
+					</>
+				)}
+
+				{unitDetailHref && (
+					<p class="unit-link-row">
+						<a class="unit-detail-link" href={unitDetailHref}>
+							{tokenize(t.lensView.unitDetailLink).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "unitName" ? (
+									<span lang={dataLang}>{currentNode.label}</span>
+								) : null,
+							)}
+						</a>
+					</p>
+				)}
+			</div>
+		</section>
+	)}
+
+	{flowModel && (
+		<section id={flowModel.sectionId} class="section rule-top" aria-labelledby="flow-heading" data-flow-section>
+			<div class="wrap section-stack">
+				<h2 id="flow-heading" class="display-md">
+					{flowModel.heading}
+				</h2>
+				<BudgetFlow model={flowModel} />
+			</div>
+			{flowModel.available && <BudgetFlowScript />}
+		</section>
+	)}
+
+	{explainProps && (
+		<section class="section rule-top" data-explain-section>
+			<div class="wrap section-stack">
+				<Explain {...explainProps} />
+			</div>
+		</section>
+	)}
+
+	<section class="section rule-top" data-source-section>
+		<div class="wrap section-stack">
 			{useAccountsAtHero && accounts && accountsSummary ? (
 				<SourceNotice
 					heading={t.source.heading}
@@ -774,6 +805,7 @@ const primaryApiPath =
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
+					planDiffNote={accountsPlanDiffNote && !accountsPlanDiffAboveThreshold ? accountsPlanDiffNote : undefined}
 					apiLabel={t.source.apiLabel}
 					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
 					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
@@ -806,14 +838,30 @@ const primaryApiPath =
 					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
 				/>
 			)}
+			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
 		</div>
 	</section>
 </Layout>
 
 <style>
+.hero {
+	padding-block: clamp(1.25rem, 3vw, 2.25rem) clamp(0.75rem, 2vw, 1.25rem);
+}
+
+.picture-section {
+	padding-top: clamp(0.5rem, 1.5vw, 1rem);
+}
+
 .hero-stack {
 	display: grid;
-	gap: 1.15rem;
+	gap: 0.85rem;
+}
+
+.level-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
 }
 
 .eyebrow {
@@ -952,8 +1000,30 @@ const primaryApiPath =
 	color: var(--blue-hover);
 }
 
-/* A phone: each figure is one short row, label left and amount right,
-   so the three of them and the picture below share a screen. */
+/* A phone: compact head so the ring starts above 700 px, and each key figure
+   is one short row with label left and amount right. */
+@media (max-width: 47.99rem) {
+	.hero {
+		padding-block: 0.85rem 0.5rem;
+	}
+
+	.hero-stack {
+		gap: 0.5rem;
+	}
+
+	.level-controls {
+		gap: 0.45rem 0.65rem;
+	}
+
+	.picture-section {
+		padding-top: 0.4rem;
+	}
+
+	.picture-section .section-stack {
+		gap: 0.85rem;
+	}
+}
+
 @media (max-width: 39.99rem) {
 	.fig-strip {
 		gap: 0.5rem;
@@ -967,7 +1037,7 @@ const primaryApiPath =
 	}
 
 	.fig-card dt {
-		grid-row: 1 / span 2;
+		grid-row: 1 / span 3;
 		align-self: center;
 	}
 

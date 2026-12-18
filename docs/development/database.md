@@ -56,7 +56,8 @@ contracts live in [spec/tables/](../../spec/tables/).
   `malenter_owner`. Revision `0003` transfers ownership of `core`, `haushalt`,
   `intake` and `published` (and all tables, views and sequences in them) to
   `malenter_owner` and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner`
-  to that role; revision `0004` adds `bevoelkerung` the same way. Any later
+  to that role; revision `0004` adds `bevoelkerung` and revision `0009` adds
+  `finanzstatistik` the same way. Any later
   revision that creates a table, view or sequence in
   those schemas wraps that DDL in `SET LOCAL ROLE malenter_owner;` and
   `RESET ROLE;` inside its `upgrade()`: new objects are owned by
@@ -72,16 +73,16 @@ their rights are pinned table by table in the database test suite:
 
 | Role | Schemas (`USAGE`) | Table and sequence rights |
 |---|---|---|
-| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `intake`, `published` | Owns every object in the five platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
-| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `intake` | `SELECT` on all of `core`; `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`, no `UPDATE`/`DELETE`); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence) and `intake` (with their sequences). Read-only on `core.dataset` and `core.release`; no access to `published`. |
-| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `published` | `SELECT` on `core`, `haushalt` and `bevoelkerung`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, with their sequences). No access to `intake`. |
-| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`), nothing elsewhere, and no `TEMPORARY` table creation. |
+| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`, `published` | Owns every object in the six platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` | `SELECT` on all of `core`; `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`, no `UPDATE`/`DELETE`); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence) and `intake` (with their sequences). Read-only on `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung` and `finanzstatistik`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`, with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
 
 The database is meant for the platform alone; do not run `just db-migrate`
-against a database shared with another application. Beyond the five schemas
-`core`, `haushalt`, `bevoelkerung`, `intake` and `published`, a migration makes these changes:
+against a database shared with another application. Beyond the six schemas
+`core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` and `published`, a migration makes these changes:
 
 - Installs the `postgis` extension in `public` and creates the four
   cluster-wide `NOLOGIN` roles (`malenter_owner`, `malenter_loader`,
@@ -167,17 +168,18 @@ released and `1` otherwise.
 
 `just test-db` starts a throwaway container on a free loopback port, waits
 until it accepts connections, runs
-`just test-system packages/malenter packages/haushalt packages/bevoelkerung`
+`just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik`
 against it and removes the container afterwards whether the tests pass or fail.
 Loading population workbooks is documented in
-[population-pipeline.md](population-pipeline.md).
+[population-pipeline.md](population-pipeline.md), and loading official finance
+statistics in [finance-stats-pipeline.md](finance-stats-pipeline.md).
 
 To run the same tests against an existing server, pass a superuser connection
 URL in `MALENTER_TEST_DATABASE_URL`:
 
 ```sh
 MALENTER_TEST_DATABASE_URL="postgresql://malenter:<password>@127.0.0.1:5433/postgres" \
-  just test-system packages/malenter packages/haushalt packages/bevoelkerung
+  just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik
 ```
 
 Each test creates a fresh database with a random name and drops it on

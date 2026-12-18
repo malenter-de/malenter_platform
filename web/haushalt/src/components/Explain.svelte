@@ -88,7 +88,7 @@ export interface ExplainProps {
 		heading: string;
 		summarySegments: InlineSegment[];
 		items: ExplainCoverageItem[];
-	};
+	} | null;
 	change: ExplainChange | null;
 	bridge: {
 		heading: string;
@@ -173,26 +173,28 @@ const {
 			</div>
 		{/if}
 
-		<div class="explain-part arbo-surface" data-explain-part="coverage">
-			<h3 class="explain-part-heading">{coverage.heading}</h3>
-			<p class="explain-sentence" data-explain-coverage-summary>{@render inlineSegments(coverage.summarySegments)}</p>
-			{#if coverage.items.length > 0}
-				<ul class="explain-list" data-explain-coverage>
-					{#each coverage.items as item, idx (idx)}
-						<li class="explain-row" class:is-general-funds={item.isGeneralFunds}>
-							<span class="explain-row-label">
-								<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
-								{#if item.printedLabel}
-									{" "}
-									<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
-								{/if}
-							</span>
-							<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
+		{#if coverage}
+			<div class="explain-part arbo-surface" data-explain-part="coverage">
+				<h3 class="explain-part-heading">{coverage.heading}</h3>
+				<p class="explain-sentence" data-explain-coverage-summary>{@render inlineSegments(coverage.summarySegments)}</p>
+				{#if coverage.items.length > 0}
+					<ul class="explain-list" data-explain-coverage>
+						{#each coverage.items as item, idx (idx)}
+							<li class="explain-row" class:is-general-funds={item.isGeneralFunds}>
+								<span class="explain-row-label">
+									<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
+									{#if item.printedLabel}
+										{" "}
+										<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
+									{/if}
+								</span>
+								<span class="explain-row-val tnum">{@render amountSpan(item.amount)}</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
 
 		{#if change}
 			<div class="explain-part arbo-surface" data-explain-part="change">

@@ -13,6 +13,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ DEFAULT_SPEC_TABLES_DIR = Path("spec/tables")
 DEFAULT_SPEC_SENTINEL = "published.release.yaml"
 PARQUET_COMPRESSION_LEVEL = 3
 _CHAR_TYPE_RE = re.compile(r"^char\((\d+)\)$")
+_NUMERIC_TYPE_RE = re.compile(r"^numeric\((\d+)\s*,\s*(\d+)\)$")
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,11 @@ def format_csv_cell(value: Any) -> str:
         return "true" if value else "false"
     if isinstance(value, (list, tuple)):
         return " ".join(str(item) for item in value)
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            msg = f"Cannot format non-finite Decimal for CSV: {value!r}"
+            raise ValueError(msg)
+        return format(value, "f")
     if isinstance(value, datetime):
         return _ensure_utc(value).isoformat()
     if isinstance(value, date):
@@ -243,6 +250,18 @@ def file_digest_and_size(path: Path) -> tuple[int, str]:
     return size, digest.hexdigest()
 
 
+def _parse_numeric_type(pg_type: str) -> tuple[int, int] | None:
+    match = _NUMERIC_TYPE_RE.fullmatch(pg_type.strip().lower())
+    if match is None:
+        return None
+    precision = int(match.group(1))
+    scale = int(match.group(2))
+    if precision < 1 or scale > precision:
+        msg = f"Invalid numeric precision/scale in PostgreSQL type: {pg_type!r}"
+        raise ValueError(msg)
+    return precision, scale
+
+
 def polars_dtype_for_pg_type(pg_type: str) -> pl.DataType:
     """Map a PostgreSQL type string from ``spec/tables/`` to its Polars data type."""
     normalized = pg_type.strip().lower()
@@ -262,6 +281,10 @@ def polars_dtype_for_pg_type(pg_type: str) -> pl.DataType:
         return pl.Date()
     if normalized == "timestamptz":
         return pl.Datetime("us", "UTC")
+    numeric_spec = _parse_numeric_type(normalized)
+    if numeric_spec is not None:
+        precision, scale = numeric_spec
+        return pl.Decimal(precision=precision, scale=scale)
     msg = f"Unsupported PostgreSQL column type for Parquet export: {pg_type!r}"
     raise ValueError(msg)
 
@@ -314,6 +337,41 @@ def _coerce_parquet_column(col: ColumnSpec, values: Sequence[Any]) -> list[Any]:
             else:
                 out_date.append(value)
         return out_date
+    numeric_spec = _parse_numeric_type(normalized)
+    if numeric_spec is not None:
+        precision, scale = numeric_spec
+        quant = Decimal(1).scaleb(-scale)
+        limit = Decimal(10) ** (precision - scale)
+        out_dec: list[Decimal | None] = []
+        for value in values:
+            if value is None:
+                out_dec.append(None)
+                continue
+            if isinstance(value, bool) or not isinstance(value, (Decimal, int)):
+                msg = (
+                    f"Column {col.name!r} expects a Decimal or int for {col.pg_type}, got {value!r}"
+                )
+                raise ValueError(msg)
+            dec_val = Decimal(value) if isinstance(value, int) else value
+            if not dec_val.is_finite():
+                msg = f"Column {col.name!r} requires a finite Decimal, got {value!r}"
+                raise ValueError(msg)
+            try:
+                quantized = dec_val.quantize(quant)
+            except InvalidOperation as exc:
+                msg = f"Column {col.name!r} cannot quantize {value!r} to {col.pg_type}"
+                raise ValueError(msg) from exc
+            if quantized != dec_val:
+                msg = (
+                    f"Column {col.name!r} value {value!r} exceeds declared scale {scale} "
+                    f"of {col.pg_type}"
+                )
+                raise ValueError(msg)
+            if abs(quantized) >= limit:
+                msg = f"Column {col.name!r} value {value!r} overflows {col.pg_type}"
+                raise ValueError(msg)
+            out_dec.append(quantized)
+        return out_dec
     if normalized == "text" or _CHAR_TYPE_RE.fullmatch(normalized):
         return [None if value is None else str(value) for value in values]
     return list(values)
@@ -398,6 +456,8 @@ def frictionless_field_from_column(col: ColumnSpec) -> dict[str, Any]:
     elif normalized == "timestamptz":
         field["type"] = "datetime"
         field["format"] = "any"
+    elif _parse_numeric_type(normalized) is not None:
+        field["type"] = "number"
     elif normalized in {"text", "text[]"} or char_match is not None:
         field["type"] = "string"
     else:

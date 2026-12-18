@@ -1,0 +1,20 @@
+# Official municipal finance indicators exported from Wegweiser Kommune
+# (Bertelsmann Stiftung, CC0 1.0).
+# The originals are archived in the dataset catalogue as
+# WEGWEISER_KOMMUNE/FINANZEN_MALENTE (~/code/infra/datasets).
+id = "wegweiser_finances"
+format = "wegweiser_csv"
+# What the loader records about the source in core.source. German, as the
+# publisher names the portal and topic.
+title = "Wegweiser Kommune – Finanzen"
+publisher = "Bertelsmann Stiftung"
+address = "https://www.wegweiser-kommune.de"
+licence = "CC0-1.0"
+# Expected municipality header line in the CSV export (which carries no regional key).
+area_name = "Malente (im Landkreis Ostholstein)"
+
+# Publisher's own addresses of the CSV export (recorded in core.document.official_url)
+# and the accompanying indicator definitions PDF.
+[files]
+export = "https://www.wegweiser-kommune.de/data-api/rest/export/finanzen+malente+2006-2024+tabelle.csv"
+definitions = "https://www.wegweiser-kommune.de/data-api/rest/indicator/export/finanzen.pdf"

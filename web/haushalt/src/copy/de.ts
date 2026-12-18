@@ -115,6 +115,8 @@ export const de = {
 			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt, zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
 		sourceSentenceMultiYearFallback:
 			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt – fehlt dieser Tag, durch die neueste frühere Zahl; zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
+		censusBreakNote:
+			"Hinweis: Die Einwohnerzahlen wechseln die Zensus-Grundlage ({bases}) und bilden über diesen Bruch hinweg keine durchgängige Reihe.",
 		fallbackDateTag: "Stand {date}",
 		noPopulationForYear: "für dieses Jahr liegt keine amtliche Einwohnerzahl vor Jahresbeginn vor",
 		planningMarkAlt: "Vorausgeplantes Jahr: beruht auf der neuesten amtlichen Einwohnerzahl vom {date}",
@@ -146,8 +148,8 @@ export const de = {
 		homeDescription:
 			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste Ist-Ergebnis.",
 		lensDescription: {
-			actual: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): tatsächliche Aufwendungen {amount}.",
-			planned: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): geplante Aufwendungen {amount}.",
+			actual: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): tatsächliche Ausgaben {amount}.",
+			planned: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): geplante Ausgaben {amount}.",
 		} satisfies Record<FigureMode, string>,
 		unitDescription:
 			"{unitName} im Haushalt {year} von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
@@ -280,9 +282,14 @@ export const de = {
 			"Der Ring zeigt die positiven Ausgabenarten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe und den Prozentanteilen enthalten.",
 		otherRowTag: "in der Grafik unter „Übrige“",
 		ringRootLabel: {
-			actual: "Tatsächliche Aufwendungen {year}",
-			planned: "Geplante Aufwendungen {year}",
+			actual: "Tatsächliche Ausgaben {year}",
+			planned: "Geplante Ausgaben {year}",
 		} satisfies Record<FigureMode, string>,
+		ringBasisSummary: "Was zählt hier mit?",
+		subComparePlanned: "geplant {amount}",
+		subCompareActual: "tatsächlich {amount}",
+		subCompareYear: "{year}: {amount}",
+		subCompareYearWithBasis: "{year} ({basis}): {amount}",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
@@ -310,8 +317,15 @@ export const de = {
 		tableColPart: "Teil",
 		tableColActual: "{year} tatsächlich",
 		tableColPlanned: "{year} geplant",
-		tableCaption: "Vergleich der Teile dieser Ebene nach Aufwendungen (Beträge in Euro, nicht preisbereinigt).",
+		tableCaption: "Vergleich der Teile dieser Ebene nach Ausgaben (Beträge in Euro, nicht preisbereinigt).",
 		tableRegionLabel: "Vergleichstabelle der Teile",
+		csvLabel: "Diese Vergleichstabelle als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, genaue Beträge in ganzen Euro)",
+		csvColAmountEur: "{col} (EUR)",
+		csvColDiffEur: "Abweichung {col} (EUR)",
+		csvColDiffPct: "Abweichung {col} (%)",
+		csvColNote: "Hinweis",
+		csvHeldBackNote: "unvollständig ({cols})",
 		notComparable: "nicht vergleichbar",
 		reasons: {
 			no_year_in_release: "Jahr nicht in dieser Veröffentlichung",
@@ -332,7 +346,7 @@ export const de = {
 		unavailableUnassigned:
 			"Einheiten ohne Zuordnung im Produktrahmen lassen sich zwischen Plänen nicht nach Kennung zuordnen — deshalb ist hier kein Vergleich möglich.",
 		departmentUnlinkedNote:
-			"Unter „Nach Amt“ sind die Jahre über verschiedene Haushaltspläne hinweg noch nicht verknüpft, weil die Pläne Budgets und Bereiche unterschiedlich benennen. Den Vergleich über die Jahre finden Sie nach Aufgabe:",
+			"Ämter sind über die Jahre noch nicht verknüpft – den Vergleich über die Jahre finden Sie nach Aufgabe:",
 		unitUnlinkedNote:
 			"Für einzelne Einheiten sind frühere Haushaltspläne noch nicht verknüpft, weil die Pläne Einheiten unterschiedlich schlüsseln und benennen. Dasselbe Jahr nach Aufgabe:",
 		sameYearByTaskLink: "Jahr {year} nach Aufgabe ansehen",
@@ -341,40 +355,40 @@ export const de = {
 	flow: {
 		sectionId: "geldfluss",
 		heading: "Woher kommt das Geld, wohin geht es?",
-		middleLabel: "Laufende Aufwendungen {year}",
+		tableSummary: "Als Tabelle anzeigen",
+		middleLabel: "Laufende Ausgaben {year}",
 		sideFrom: "Woher",
 		sideTo: "Wohin",
 		shortfallLabel: "Nicht gedeckt",
 		surplusLabel: "Überschuss",
-		legendIncome: "Ordentliche Erträge",
-		legendExpenses: "Ordentliche Aufwendungen",
+		legendIncome: "Laufende Einnahmen",
+		legendExpenses: "Laufende Ausgaben",
 		legendShortfall: "Nicht gedeckt (schraffiert)",
 		legendSurplus: "Überschuss (schraffiert)",
-		svgTitle: "Geldfluss im Haushalt {year}: ordentliche Erträge und Aufwendungen",
+		svgTitle: "Geldfluss im Haushalt {year}: laufende Einnahmen und Ausgaben",
 		svgDesc:
-			"Flussbild des Haushalts {year}: links die ordentlichen Erträge nach Art ({income}), in der Mitte die laufenden Aufwendungen ({expenses}) und rechts die Aufgabenbereiche.",
+			"Flussbild des Haushalts {year}: links die laufenden Einnahmen nach Art ({income}), in der Mitte die laufenden Ausgaben ({expenses}) und rechts die Aufgabenbereiche.",
 		svgDescAccounts:
-			"Flussbild des Jahresabschlusses {year}: links die ordentlichen Erträge nach Art ({income}), in der Mitte die laufenden Aufwendungen ({expenses}) und rechts die ordentlichen Aufwendungen nach Art.",
+			"Flussbild des Jahresabschlusses {year}: links die laufenden Einnahmen nach Art ({income}), in der Mitte die laufenden Ausgaben ({expenses}) und rechts die laufenden Ausgaben nach Art.",
 		accountsRightNote:
-			"Der Jahresabschluss {year} schlüsselt die Aufwendungen nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Aufwendungsarten.",
+			"Der Jahresabschluss {year} schlüsselt die Ausgaben nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Ausgabenarten.",
 		roundingNote:
 			"Hinweis: Die Einzelzeilen sind auf ganze Euro gerundet; ihre Summe weicht rundungsbedingt leicht von der abgedruckten Gesamtsumme ({printed}) ab.",
 		footnoteWithResult:
-			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen; das Ergebnis des Jahres ({result}) umfasst zusätzlich Zinsen und interne Leistungsbeziehungen.",
+			"Das Bild zeigt die laufenden Einnahmen und Ausgaben; das Ergebnis des Jahres ({result}) umfasst zusätzlich Zinsen und interne Verrechnungen.",
 		footnoteWithoutResult:
-			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen; das Ergebnis des Jahres umfasst zusätzlich Zinsen und interne Leistungsbeziehungen (Ergebnis nicht ausgewiesen).",
+			"Das Bild zeigt die laufenden Einnahmen und Ausgaben; das Ergebnis des Jahres umfasst zusätzlich Zinsen und interne Verrechnungen (Ergebnis nicht ausgewiesen).",
 		footnoteAccountsWithResult:
-			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen laut Jahresabschluss; das Jahresergebnis ({result}) umfasst zusätzlich Zinsen.",
+			"Das Bild zeigt die laufenden Einnahmen und Ausgaben laut Jahresabschluss; das Jahresergebnis ({result}) umfasst zusätzlich Zinsen.",
 		footnoteAccountsWithoutResult:
-			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen laut Jahresabschluss; das Jahresergebnis umfasst zusätzlich Zinsen (Ergebnis nicht ausgewiesen).",
-		tableFromCaption: "Woher: ordentliche Erträge {year} nach Art und etwaiger Fehlbetrag (Beträge in Euro).",
-		tableToCaption:
-			"Wohin: ordentliche Aufwendungen {year} nach Aufgabenbereich und etwaiger Überschuss (Beträge in Euro).",
+			"Das Bild zeigt die laufenden Einnahmen und Ausgaben laut Jahresabschluss; das Jahresergebnis umfasst zusätzlich Zinsen (Ergebnis nicht ausgewiesen).",
+		tableFromCaption: "Woher: laufende Einnahmen {year} nach Art und etwaiger Fehlbetrag (Beträge in Euro).",
+		tableToCaption: "Wohin: laufende Ausgaben {year} nach Aufgabenbereich und etwaiger Überschuss (Beträge in Euro).",
 		tableToCaptionAccounts:
-			"Wohin: ordentliche Aufwendungen {year} nach Art laut Jahresabschluss und etwaiger Überschuss (Beträge in Euro).",
-		tableColItem: "Ertragsart",
+			"Wohin: laufende Ausgaben {year} nach Art laut Jahresabschluss und etwaiger Überschuss (Beträge in Euro).",
+		tableColItem: "Einnahmenart",
 		tableColArea: "Aufgabenbereich",
-		tableColExpenseKind: "Aufwendungsart",
+		tableColExpenseKind: "Ausgabenart",
 		tableColAmount: "Betrag",
 		tableColShare: "Anteil",
 		tableTotalLabel: "Zusammen",
@@ -382,52 +396,59 @@ export const de = {
 		detailIncome: "{label}: {amountShort} ({share}, genau {amountExact}).",
 		detailExpenseKind: "{label}: {amountShort} ({share}, genau {amountExact}).",
 		detailShortfall:
-			"{label}: {amountShort} ({share}, genau {amountExact}) – ordentliche Aufwendungen übersteigen die ordentlichen Erträge.",
+			"{label}: {amountShort} ({share}, genau {amountExact}) – laufende Ausgaben übersteigen die laufenden Einnahmen.",
 		detailSurplus:
-			"{label}: {amountShort} ({share}, genau {amountExact}) – ordentliche Erträge übersteigen die ordentlichen Aufwendungen.",
+			"{label}: {amountShort} ({share}, genau {amountExact}) – laufende Einnahmen übersteigen die laufenden Ausgaben.",
 		detailMiddle: "{label}: {amountShort} (genau {amountExact}).",
 		detailAreaPartial:
-			"{label}: {expensesShort} Aufwendungen ({share}), davon {ownIncomeShort} durch eigene Erträge gedeckt, {generalFundsShort} aus allgemeinen Mitteln.",
+			"{label}: {expensesShort} Ausgaben ({share}), davon {ownIncomeShort} durch eigene Einnahmen gedeckt, {generalFundsShort} aus allgemeinen Mitteln.",
 		detailAreaCovered:
-			"{label}: {expensesShort} Aufwendungen ({share}), vollständig durch eigene Erträge ({ownIncomeShort}) gedeckt, {generalFundsShort} aus allgemeinen Mitteln.",
+			"{label}: {expensesShort} Ausgaben ({share}), vollständig durch eigene Einnahmen ({ownIncomeShort}) gedeckt, {generalFundsShort} aus allgemeinen Mitteln.",
 		detailAreaNone:
-			"{label}: {expensesShort} Aufwendungen ({share}), keine eigenen Erträge ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln.",
-		detailAreaUnreportedIncome: "{label}: {expensesShort} Aufwendungen ({share}); eigene Erträge nicht ausgewiesen.",
-		fundingPartial: "davon {ownIncomeShort} eigene Erträge, {generalFundsShort} aus allgemeinen Mitteln",
+			"{label}: {expensesShort} Ausgaben ({share}), keine eigenen Einnahmen ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln.",
+		detailAreaUnreportedIncome: "{label}: {expensesShort} Ausgaben ({share}); eigene Einnahmen nicht ausgewiesen.",
+		fundingPartial: "davon {ownIncomeShort} eigene Einnahmen, {generalFundsShort} aus allgemeinen Mitteln",
 		fundingCovered:
-			"vollständig durch eigene Erträge ({ownIncomeShort}) gedeckt, {generalFundsShort} aus allgemeinen Mitteln",
-		fundingNone: "keine eigenen Erträge ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln",
-		fundingUnreported: "eigene Erträge nicht ausgewiesen",
+			"vollständig durch eigene Einnahmen ({ownIncomeShort}) gedeckt, {generalFundsShort} aus allgemeinen Mitteln",
+		fundingNone: "keine eigenen Einnahmen ({ownIncomeShort}), {generalFundsShort} aus allgemeinen Mitteln",
+		fundingUnreported: "eigene Einnahmen nicht ausgewiesen",
 		unavailableNoKinds:
-			"Für dieses Jahr enthält diese Veröffentlichung keine Aufschlüsselung der Erträge nach Arten — daher wird hier kein Flussbild gezeigt.",
+			"Für dieses Jahr enthält diese Veröffentlichung keine Aufschlüsselung der Einnahmen nach Arten — daher wird hier kein Flussbild gezeigt.",
 		unavailableNoFigures:
-			"Für dieses Jahr sind in dieser Veröffentlichung keine vollständigen Summen der ordentlichen Erträge und Aufwendungen ausgewiesen — daher wird hier kein Flussbild gezeigt.",
+			"Für dieses Jahr sind in dieser Veröffentlichung keine vollständigen Summen der laufenden Einnahmen und Ausgaben ausgewiesen — daher wird hier kein Flussbild gezeigt.",
 		unavailableMismatch:
-			"Die einzelnen Ertragsarten oder Aufgabenbereiche ergeben in dieser Veröffentlichung nicht genau die Gesamtsummen des Jahres — daher wird hier kein Flussbild gezeigt.",
+			"Die einzelnen Einnahmenarten oder Aufgabenbereiche ergeben in dieser Veröffentlichung nicht genau die Gesamtsummen des Jahres — daher wird hier kein Flussbild gezeigt.",
 	},
 	accountsKinds: {
 		sectionId: "jahresabschluss-arten",
-		heading: "Erträge und Aufwendungen nach Art (Jahresabschluss {year})",
+		heading: "Einnahmen und Ausgaben nach Art (Jahresabschluss {year})",
 		intro:
-			"Der Jahresabschluss {year} weist die ordentlichen Erträge, die ordentlichen Aufwendungen und das Finanzergebnis des gesamten Haushalts nach Arten aus.",
+			"Der Jahresabschluss {year} weist die laufenden Einnahmen, die laufenden Ausgaben und das Finanzergebnis des gesamten Haushalts nach Arten aus.",
+		planIntro:
+			"Der Haushaltsplan {year} weist die laufenden Einnahmen, die laufenden Ausgaben und das Finanzergebnis des gesamten Haushalts nach Arten aus; interne Verrechnungen stehen in der Überleitung unten.",
 		sourcePrefix: "Quelle:",
-		regionLabel: "Tabelle der Erträge und Aufwendungen nach Art aus dem Jahresabschluss {year}",
+		regionLabel: "Tabelle der Einnahmen und Ausgaben nach Art aus dem Jahresabschluss {year}",
+		planRegionLabel: "Tabelle der Einnahmen und Ausgaben nach Art aus dem Haushaltsplan {year}",
 		caption: "Ergebnisrechnung {year} nach Art (Beträge in Euro, auf ganze Euro gerundet).",
+		planCaption: "Ergebnisplan {year} nach Art (Beträge in Euro, ganze Euro).",
 		colRow: "Zeile",
 		colLabel: "Bezeichnung",
 		colAmount: "Ergebnis {year}",
-		groupIncome: "Ordentliche Erträge",
-		groupExpenses: "Ordentliche Aufwendungen",
+		planColAmount: "Betrag {year}",
+		groupIncome: "Laufende Einnahmen",
+		groupExpenses: "Laufende Ausgaben",
 		groupFinancial: "Finanzergebnis (Zinsen)",
-		totalIncome: "Summe ordentliche Erträge",
-		totalExpenses: "Summe ordentliche Aufwendungen",
+		totalIncome: "Summe laufende Einnahmen",
+		totalExpenses: "Summe laufende Ausgaben",
 		totalResult: "Jahresergebnis",
+		planTotalResult: "Gesamtergebnis",
+		planTotalBeforeInternal: "Ergebnis vor internen Verrechnungen",
 		csvLabel: "Diese Tabelle als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 		csvColGroup: "Block",
 		csvColRow: "Zeile",
 		csvColLabel: "Bezeichnung",
-		csvColAmount: "Ergebnis (EUR)",
+		csvColAmount: "Betrag (EUR)",
 	},
 	trend: {
 		metaTitleRoot: "Über die Jahre",
@@ -599,8 +620,9 @@ export const de = {
 		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
 		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		ringOrdinaryExpensesNote:
-			"Darstellung und Anteile zeigen die ordentlichen Aufwendungen ohne interne Leistungsbeziehungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
-		accountsShareRootPrefix: "Diese Ebene zeigt das gesamte tatsächliche Ergebnis {year} (",
+			"Darstellung und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
+		accountsShareRootPrefix: "{year} gab {municipality} tatsächlich ",
+		accountsShareRootMiddle: " aus (ordentliche Aufwendungen, ",
 		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
 			"Der Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Amt; die Aufteilung unten zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
@@ -612,32 +634,35 @@ export const de = {
 		modes: {
 			planned: {
 				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",
-				incomeLabel: "Erträge {year}, geplant",
-				expensesLabel: "Aufwendungen {year}, geplant",
+				keyFiguresHeading: "Kennzahlen {year} (geplant)",
+				incomeLabel: "Einnahmen (ordentliche Erträge) {year}, geplant",
+				expensesLabel: "Ausgaben {year}, geplant",
 				resultLabel: "Ergebnis {year}, geplant",
-				shareRootSentence:
-					"Diese Ebene zeigt den gesamten freigegebenen Ergebnisplan {year} (100,0 % der geplanten Aufwendungen).",
-				shareTopSentence: "{nodeName} macht {shareOfWhole} der geplanten Aufwendungen im Haushalt {year} aus.",
+				shareRootSentence: "Für {year} plant {municipality} {amount} Ausgaben (ordentliche Aufwendungen).",
+				shareTopSentence:
+					"Für {nodeName} sind {year} {amount} Ausgaben (ordentliche Aufwendungen) geplant ({shareOfWhole} des gesamten Haushalts).",
 				shareNestedSentence:
-					"{nodeName} macht {shareOfParent} der geplanten Aufwendungen von {parentName} und {shareOfWhole} des gesamten Haushalts {year} aus.",
+					"Für {nodeName} sind {year} {amount} Ausgaben (ordentliche Aufwendungen) geplant ({shareOfParent} von {parentName}, {shareOfWhole} des gesamten Haushalts).",
 				childrenHeading: "Aufschlüsselung dieser Ebene ({year}, geplant)",
 			},
 			actual: {
 				nodeHeading: "Wohin floss {year} das Geld für „{nodeName}“?",
-				incomeLabel: "Erträge {year}, tatsächlich",
-				expensesLabel: "Aufwendungen {year}, tatsächlich",
+				keyFiguresHeading: "Kennzahlen {year} (tatsächlich)",
+				incomeLabel: "Einnahmen (ordentliche Erträge) {year}, tatsächlich",
+				expensesLabel: "Ausgaben {year}, tatsächlich",
 				resultLabel: "Ergebnis {year}, tatsächlich",
-				shareRootSentence:
-					"Diese Ebene zeigt das gesamte freigegebene Ist-Ergebnis {year} (100,0 % der tatsächlichen Aufwendungen).",
-				shareTopSentence: "{nodeName} machte {shareOfWhole} der tatsächlichen Aufwendungen im Haushalt {year} aus.",
+				shareRootSentence: "{year} gab {municipality} tatsächlich {amount} aus (ordentliche Aufwendungen, vorläufig).",
+				shareTopSentence:
+					"Für {nodeName} wurden {year} tatsächlich {amount} ausgegeben (ordentliche Aufwendungen; {shareOfWhole} des gesamten Haushalts).",
 				shareNestedSentence:
-					"{nodeName} machte {shareOfParent} der tatsächlichen Aufwendungen von {parentName} und {shareOfWhole} des gesamten Haushalts {year} aus.",
+					"Für {nodeName} wurden {year} tatsächlich {amount} ausgegeben (ordentliche Aufwendungen; {shareOfParent} von {parentName}, {shareOfWhole} des gesamten Haushalts).",
 				childrenHeading: "Aufschlüsselung dieser Ebene ({year}, tatsächlich)",
 			},
 		} satisfies Record<
 			FigureMode,
 			{
 				nodeHeading: string;
+				keyFiguresHeading: string;
 				incomeLabel: string;
 				expensesLabel: string;
 				resultLabel: string;

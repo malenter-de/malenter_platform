@@ -48,6 +48,15 @@ async function compileSvelteToDataUrl(filePath, cache = new Map()) {
 		css: "injected",
 	});
 	let code = compiled.js.code;
+	// Recursively compile relative .svelte imports (e.g. AccountsKinds.svelte inside BudgetFlow.svelte).
+	for (const match of [...code.matchAll(/from\s+["'](\.[^"']+\.svelte)["']/g)]) {
+		const relSpec = match[1];
+		const targetPath = path.resolve(path.dirname(filePath), relSpec);
+		const targetUrl = await compileSvelteToDataUrl(targetPath, cache);
+		code = code
+			.replaceAll(`'${relSpec}'`, JSON.stringify(targetUrl))
+			.replaceAll(`"${relSpec}"`, JSON.stringify(targetUrl));
+	}
 	for (const specifier of ["svelte/internal/server", "d3-scale", "d3-shape"]) {
 		const resolved = import.meta.resolve(specifier);
 		code = code
@@ -502,30 +511,26 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	assert.ok(modelDe.footnote.beforeResult.endsWith("("), "Footnote beforeResult must end with '('");
 	assert.ok(modelDe.footnote.afterResult.startsWith(")"), "Footnote afterResult must start with ')'");
 
-	// Rule 4: every band id (excluding middle) has a matching row in the table.
-	for (const b of allBands) {
-		assert.match(
-			body,
-			new RegExp(`<tr\\b[^>]*data-flow-id="${b.id}"`),
-			`Rule 4: table row must share data-flow-id="${b.id}"`,
-		);
-	}
-
-	// Rule 5: table below picture with Woher and Wohin, caption, scoped headers, exact sr-only amounts.
+	// Rule 5 + hh-web-order Req 3: below the picture sits exactly one closed <details> holding
+	// one full statement-by-kind table (caption, scoped headers, exact sr-only amounts, CSV link).
 	const taxExactDe = formatEuroExact(tree2026.nodes[0].kinds[0].amounts[2], "de");
+	const detailsMatches = [...body.matchAll(/<details\b([^>]*data-flow-table-details[^>]*)>([\s\S]*?)<\/details>/gi)];
+	assert.equal(detailsMatches.length, 1, "hh-web-order Req 3: exactly one <details> below flow picture");
+	assert.doesNotMatch(detailsMatches[0][1], /\bopen\b/i, "hh-web-order Req 3: flow table <details> must start closed");
 	assert.ok(
-		body.indexOf("data-flow-tables") > body.indexOf('data-flow-svg="desktop"'),
-		"Table must stand below picture",
+		body.indexOf("data-flow-table-details") > body.indexOf('data-flow-svg="desktop"'),
+		"Statement table fold must stand below picture",
 	);
-	assert.match(body, /<table\b[^>]*data-flow-table="from"/);
-	assert.match(body, /<table\b[^>]*data-flow-table="to"/);
-	assert.match(body, /<caption\b[^>]*>[\s\S]*Woher[\s\S]*<\/caption>/);
-	assert.match(body, /<caption\b[^>]*>[\s\S]*Wohin[\s\S]*<\/caption>/);
-	assert.match(body, /<th\b[^>]*scope="col"/);
-	assert.match(body, /<th\b[^>]*scope="row"/);
+	const tablesInFold = [...detailsMatches[0][2].matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)];
+	assert.equal(tablesInFold.length, 1, "hh-web-order Req 3: exactly one <table> inside flow fold");
+	assert.match(detailsMatches[0][2], /<caption\b[^>]*>[\s\S]+?<\/caption>/);
+	assert.match(detailsMatches[0][2], /<th\b[^>]*scope="col"/);
+	assert.match(detailsMatches[0][2], /<th\b[^>]*scope="row"/);
+	assert.match(detailsMatches[0][2], /class="ak-csv-link[^"]*"[^>]*download="/, "CSV download link inside fold");
 	assert.ok(
-		body.includes(`title="${taxExactDe}"`) && body.includes(`<span class="sr-only">${taxExactDe}</span>`),
-		"Rule 5: rounded amount carries exact euro amount in title and sr-only",
+		detailsMatches[0][2].includes(`title="${taxExactDe}"`) &&
+			detailsMatches[0][2].includes(`<span class="sr-only">${taxExactDe}</span>`),
+		"Rule 5: rounded/plain amount carries exact euro amount in title and sr-only",
 	);
 
 	// Rule 7 & Review 1 L2: desktop/mobile SVG switch rules MUST live strictly inside @media (max-width: 47.99rem),
@@ -663,7 +668,6 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	for (const sel of [
 		/\.flow-band[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
 		/\.flow-node[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
-		/\.flow-row[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
 	]) {
 		const fm = head.match(sel);
 		assert.ok(fm, `Rule 3 / L3: missing :focus-visible rule matching ${sel}`);
@@ -684,7 +688,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		}
 	}
 
-	// L6: SSR with a null-amount kind names it in the Woher table as "nicht ausgewiesen" / "not reported" (never 0 €).
+	// L6: SSR with a null-amount kind names it in the statement table as "nicht ausgewiesen" / "not reported" (never 0 €).
 	const nullKindTree = structuredClone(tree2026);
 	nullKindTree.nodes
 		.find((n) => n.kind === "root")
@@ -693,16 +697,16 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	const { body: nullBody } = render(BudgetFlow, { props: { model: modelWithNullDe } });
 	assert.match(
 		nullBody,
-		/<tr\b[^>]*data-flow-unreported="true"[^>]*>[\s\S]*Aktivierte Eigenleistungen[\s\S]*nicht ausgewiesen/,
+		/<tr\b[^>]*>[\s\S]*Aktivierte Eigenleistungen[\s\S]*nicht ausgewiesen/,
 		"L6: null-amount kind must be named in table as nicht ausgewiesen",
 	);
 
 	// English render uses English headings/labels and marks German API labels lang="de".
 	const { body: enBody } = render(BudgetFlow, { props: { model: modelEn } });
-	assert.match(enBody, /<caption\b[^>]*>[\s\S]*Where from[\s\S]*<\/caption>/);
-	assert.match(enBody, /<caption\b[^>]*>[\s\S]*Where to[\s\S]*<\/caption>/);
-	assert.match(enBody, /Ordinary expenses 2026/);
-	assert.match(enBody, /lang="de">Steuern und ähnliche Abgaben</);
+	assert.match(enBody, new RegExp(`<summary\\b[^>]*>${en.flow.tableSummary}<\\/summary>`));
+	assert.match(enBody, /<caption\b[^>]*>[\s\S]*2026[\s\S]*<\/caption>/);
+	assert.match(enBody, /Operating expenses 2026/);
+	assert.match(enBody, /lang="de"[^>]*>Steuern und ähnliche Abgaben</);
 });
 
 test("Review 3 M1: phone layout labels every >= 5% band beside its bar on a realistic 7+7 multi-band budget", async () => {
@@ -1067,11 +1071,16 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			assert.match(html, /data-flow-section/, `${route}: missing flow section`);
 			assert.ok(html.includes(expectedHeading), `${route}: missing flow heading`);
 
-			// Rule 9: after LeadCompare and before breakdown (children-heading).
+			// hh-web-order Req 1: picture block -> key figures (incl. LeadCompare) -> flow -> Explain.
+			const idxPicture = html.indexOf("data-picture-section");
+			const idxKeyFigures = html.indexOf("data-key-figures-section");
 			const idxCompare = html.indexOf("data-lead-compare");
 			const idxFlow = html.indexOf("data-flow-section");
-			const idxBreakdown = html.indexOf('id="children-heading"');
-			assert.ok(idxFlow > 0 && idxBreakdown > idxFlow, `${route}: flow must stand before breakdown`);
+			const idxExplain = html.indexOf("data-explain-section");
+			assert.ok(
+				idxPicture > 0 && idxKeyFigures > idxPicture && idxFlow > idxKeyFigures && idxExplain > idxFlow,
+				`${route}: flow must stand after picture & key figures and before Explain`,
+			);
 			if (idxCompare > 0) {
 				assert.ok(idxFlow > idxCompare, `${route}: flow must stand after LeadCompare`);
 			}
@@ -1081,7 +1090,7 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			assert.ok(footnote.length > 0, `${route}: missing footnote sentence`);
 			if (locale === "de") {
 				assert.match(footnote, /Zinsen/);
-				assert.match(footnote, /interne Leistungsbeziehungen/i);
+				assert.match(footnote, /interne Verrechnungen/i);
 			} else {
 				assert.match(footnote, /interest/i);
 				assert.match(footnote, /internal charges/i);
@@ -1095,50 +1104,51 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 				`${route}: area band must link to ${expectedAreaHref}#bild`,
 			);
 
-			// Rule 10: held-back mark and plan/table count in the flow section.
+			// Rule 10 + hh-web-order Req 3: held-back mark, single closed statement table fold with CSV,
+			// and static HTML without script holding every income kind and area.
 			const staticHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
-			const flowSection = staticHtml.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const flowStart = staticHtml.indexOf("data-flow-section");
+			const explainStart = staticHtml.indexOf("data-explain-section");
+			const flowSection = staticHtml.slice(flowStart, explainStart);
 			assert.match(flowSection, /data-held-back-mark/, `${route}: missing held-back mark`);
 			assert.ok(flowSection.includes(expectedHeldBack), `${route}: missing held-back plan detail`);
 
 			// Rule 6 / M2 (non-vacuous): static HTML WITHOUT any <script> contains every income kind, every area,
-			// their exact whole-euro amounts in both SVG and tables, and an empty hidden tip box.
+			// exact whole-euro amounts in SVG and the closed statement table, and an empty hidden tip box.
 			const tipMatch = flowSection.match(/<div\b([^>]*data-flow-tip[^>]*)>([\s\S]*?)<\/div>/i);
 			assert.ok(tipMatch, `${route}: missing tip container`);
 			assert.match(tipMatch[1], /\bhidden\b/, `${route}: M2 — tip must start hidden without script`);
 			assert.equal(tipMatch[2].trim(), "", `${route}: M2 — tip must start empty without script`);
 
-			const fromTable = flowSection.match(/<table\b[^>]*data-flow-table="from"[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
-			const toTable = flowSection.match(/<table\b[^>]*data-flow-table="to"[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const foldMatches = [
+				...flowSection.matchAll(/<details\b([^>]*data-flow-table-details[^>]*)>([\s\S]*?)<\/details>/gi),
+			];
+			assert.equal(foldMatches.length, 1, `${route}: Req 3 — exactly one closed <details> below flow picture`);
+			assert.doesNotMatch(foldMatches[0][1], /\bopen\b/i, `${route}: Req 3 — flow table fold must start closed`);
+			const statementTables = [...foldMatches[0][2].matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)];
+			assert.equal(statementTables.length, 1, `${route}: Req 3 — exactly one <table> inside flow fold`);
+			const statementTableHtml = statementTables[0][1];
+			assert.match(foldMatches[0][2], /class="ak-csv-link[^"]*"[^>]*download="/, `${route}: Req 3 — CSV link in fold`);
+
 			const deskSvg = flowSection.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 			for (const kind of fixtureRootNode.kinds.filter((k) => k.feeds === 10 && k.sign === 1)) {
 				const exact = formatEuroExact(kind.amounts[colIdx], locale);
 				assert.ok(deskSvg.includes(kind.label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${kind.label}`);
 				assert.ok(
-					fromTable.includes(kind.label) && fromTable.includes(exact),
-					`${route}: M2 — from-table missing ${kind.label}`,
+					statementTableHtml.includes(kind.label) && statementTableHtml.includes(exact),
+					`${route}: M2 — statement table missing ${kind.label}`,
 				);
 			}
 			for (const child of fixtureChildren) {
 				const exact = formatEuroExact(child.figures[colIdx].expenses, locale);
 				const label = child.kind === "unassigned" && locale === "en" ? en.nodeKinds.unassigned : child.label;
 				assert.ok(deskSvg.includes(label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${label}`);
-				assert.ok(toTable.includes(label) && toTable.includes(exact), `${route}: M2 — to-table missing ${label}`);
 
-				// Review 3 L3: each area's own income and general-funds share must stand in static text (table row and SVG <title>)
-				// so the page reads the same without script.
+				// Review 3 L3: each area's own income and general-funds share must stand in static SVG <title>.
 				const ownIncome = child.figures[colIdx].income;
 				const generalFunds = Math.max(0, child.figures[colIdx].expenses - ownIncome);
 				const ownShort = formatEuroShort(ownIncome, locale);
 				const genShort = formatEuroShort(generalFunds, locale);
-				const rowMatch = toTable.match(
-					new RegExp(`<tr\\b[^>]*data-flow-id="${child.id}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"),
-				);
-				assert.ok(rowMatch, `${route}: L3 — missing table row for ${child.id}`);
-				assert.ok(
-					rowMatch[1].includes(ownShort) && rowMatch[1].includes(genShort),
-					`${route}: L3 — static table row for ${child.id} must name own income (${ownShort}) and general funds (${genShort})`,
-				);
 				const bandTitleMatch = deskSvg.match(
 					new RegExp(`data-flow-id="${child.id}"[^>]*>[\\s\\S]*?<title\\b[^>]*>([\\s\\S]*?)<\\/title>`, "i"),
 				);
@@ -1203,20 +1213,19 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 		runAstroBuild(apiShortfall, distShortfall);
 		const deSf = await readFile(routeToDistFile(distShortfall, "/2026/"), "utf8");
 		const enSf = await readFile(routeToDistFile(distShortfall, "/en/2026/"), "utf8");
-		const deSfSec = deSf.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-		const enSfSec = enSf.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+		const deSfSec = deSf.slice(deSf.indexOf("data-flow-section"), deSf.indexOf("data-explain-section"));
+		const enSfSec = enSf.slice(enSf.indexOf("data-flow-section"), enSf.indexOf("data-explain-section"));
 
 		assert.match(deSfSec, /data-flow-id="shortfall"/, "Shortfall band rendered in DE");
 		assert.ok(deSfSec.includes("Nicht gedeckt"), "Shortfall labelled Nicht gedeckt");
 		assert.ok(enSfSec.includes("Not covered"), "Shortfall labelled Not covered");
 		assert.doesNotMatch(deSfSec, /data-held-back-mark/, "No held-back mark when held_back === 0");
-		// Zero row is omitted from SVG bands and named in the table.
+		// Zero row is omitted from SVG bands and named in the closed statement table.
 		const deSfSvg = deSfSec.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 		assert.equal(deSfSvg.includes(zeroedKind.label), false, "Zero income row omitted from SVG");
-		assert.match(
-			deSfSec,
-			new RegExp(`<tr\\b[^>]*data-flow-zero="true"[^>]*>[\\s\\S]*${zeroedKind.label}`),
-			"Zero row named in table",
+		assert.ok(
+			deSfSec.includes(zeroedKind.label) && deSfSec.includes(`title="${formatEuroExact(0, "de")}"`),
+			"Zero row named in closed statement table",
 		);
 
 		// Synthetic build 2: sum mismatch (off by 1 €) -> no SVG drawn, catalogue mismatch sentence shown.

@@ -480,17 +480,45 @@ test("prepareExplainProps falls back to printed label for unknown row numbers an
 			{ row: 25, label: "Interne Aufwendungen", sign: -1, feeds: 26, amounts: [0, 35_000] },
 		],
 	});
+	const area = makeNode({
+		id: "area-1",
+		parent: "root",
+		kind: "area",
+		label: "Schule und Kultur",
+		code: "2",
+		unit: null,
+		figures: root.figures,
+		kinds: root.kinds,
+	});
 	const tree = {
 		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
 		area: { ars: "999990000000", name: "Musterstadt" },
 		plan_year: 2026,
 		lens: "task",
-		nodes: [root],
+		nodes: [root, area],
 	};
 	const index = indexLensTree(tree);
 
 	for (const locale of ["de", "en"]) {
-		const props = prepareExplainProps(root, index, locale, 2026, "task");
+		// On the task lens root (where the flow picture and statement table stand above Explain),
+		// Explain omits composition and coverage (hh-web-order Req 3): h2 + change + bridge.
+		const rootProps = prepareExplainProps(root, index, locale, 2026, "task");
+		assert.ok(rootProps);
+		assert.equal(rootProps.composition, null, `${locale}: task root Explain omits composition`);
+		assert.equal(rootProps.coverage, null, `${locale}: task root Explain omits coverage`);
+		const { body: rootBody } = render(Explain, { props: rootProps });
+		const rootHeadings = [...rootBody.matchAll(/<(h[1-6])\b[^>]*>/gi)].map((m) => m[1].toLowerCase());
+		assert.deepEqual(rootHeadings, ["h2", "h3", "h3"], `${locale}: task root expected h2 then two h3 headings`);
+
+		// Review 1 L1: on the department lens root (which has no flow picture or statement table),
+		// Explain keeps composition and coverage so the by-kind breakdown is not lost.
+		const deptRootProps = prepareExplainProps(root, index, locale, 2026, "department");
+		assert.ok(deptRootProps);
+		assert.ok(deptRootProps.composition !== null, `${locale}: department root Explain must keep composition`);
+		assert.ok(deptRootProps.coverage !== null, `${locale}: department root Explain must keep coverage`);
+
+		// On a non-root node, Explain renders all four parts: h2 followed by four h3s.
+		const props = prepareExplainProps(area, index, locale, 2026, "task");
 		assert.ok(props);
 		const { body } = render(Explain, { props });
 
@@ -706,10 +734,16 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				// Language-specific section heading, part headings & footnote.
 				const t = locale === "de" ? de.explain : en.explain;
 				assert.ok(html.includes(t.heading), `${label}: missing localized heading "${t.heading}"`);
-				assert.ok(
-					html.includes(t.coverage.modes.planned.heading),
-					`${label}: missing coverage heading "${t.coverage.modes.planned.heading}"`,
-				);
+				if (node.kind === "root") {
+					// hh-web-order Req 3: on a year's root, Explain omits composition and coverage.
+					assert.doesNotMatch(html, /data-explain-part="composition"/, `${label}: root omits composition`);
+					assert.doesNotMatch(html, /data-explain-part="coverage"/, `${label}: root omits coverage`);
+				} else {
+					assert.ok(
+						html.includes(t.coverage.modes.planned.heading),
+						`${label}: missing coverage heading "${t.coverage.modes.planned.heading}"`,
+					);
+				}
 				assert.ok(
 					html.includes(t.change.modes.planned.heading),
 					`${label}: missing change heading "${t.change.modes.planned.heading}"`,
@@ -717,10 +751,12 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
 
 				// Part 1: Composition amounts sum to node expenses, rounded shares sum to exact 100.0%.
-				// On unit pages (hh-web-picture req 9), composition moves into the unit's picture block
-				// (data-unit-picture-section) and is omitted from Explain so it is never shown twice.
+				// On root pages (hh-web-order), Explain omits composition. On unit pages (hh-web-picture req 9),
+				// composition moves into the unit's picture block (data-unit-picture-section) so it is never duplicated.
 				const isUnitPage = node.kind === "unit" && (route.includes("/einheit/") || route.includes("/unit/"));
-				if (isUnitPage) {
+				if (node.kind === "root") {
+					assert.doesNotMatch(html, /data-explain-composition/, `${label}: root omits composition list`);
+				} else if (isUnitPage) {
 					assert.doesNotMatch(
 						explainMatch[1],
 						/data-explain-part="composition"|data-explain-composition/,
@@ -1116,7 +1152,8 @@ test("coverage status, sentences and list stay truthful when interest or interna
 	);
 	assert.ok(intSurpDe.includes("10,0"), `internal surplus DE must show 10,0 % ordinary coverage: ${intSurpDe}`);
 
-	// Case 3: whole budget with ordinary surplus turned into deficit by interest.
+	// Case 3: area/budget with ordinary surplus turned into deficit by interest (explainNode computes
+	// truthful coverage on root; prepareExplainProps renders coverage on non-root levels).
 	const rootInterestDeficit = makeNode({
 		id: "root",
 		parent: null,
@@ -1135,23 +1172,24 @@ test("coverage status, sentences and list stay truthful when interest or interna
 	assert.ok(rootDefExp);
 	assert.equal(rootDefExp.coverage.ordinaryStatus, "surplus");
 	assert.equal(rootDefExp.coverage.resultStatus, "deficit");
+	const areaInterestDeficit = { ...rootInterestDeficit, id: "area-int-def", parent: "root", kind: "area" };
 	const rootDefDe = joinSegments(
-		prepareExplainProps(rootInterestDeficit, makeTreeIndex(rootInterestDeficit), "de", 2026, "task").coverage
+		prepareExplainProps(areaInterestDeficit, makeTreeIndex(areaInterestDeficit), "de", 2026, "task").coverage
 			.summarySegments,
 	);
 	const rootDefEn = joinSegments(
-		prepareExplainProps(rootInterestDeficit, makeTreeIndex(rootInterestDeficit), "en", 2026, "task").coverage
+		prepareExplainProps(areaInterestDeficit, makeTreeIndex(areaInterestDeficit), "en", 2026, "task").coverage
 			.summarySegments,
 	);
 	assert.equal(
 		rootDefDe.includes("nicht aus"),
 		false,
-		`root with ordinary surplus must not say income falls short of expenses (DE): ${rootDefDe}`,
+		`node with ordinary surplus must not say income falls short of expenses (DE): ${rootDefDe}`,
 	);
 	assert.equal(
 		rootDefEn.includes("falls short"),
 		false,
-		`root with ordinary surplus must not say income falls short of expenses (EN): ${rootDefEn}`,
+		`node with ordinary surplus must not say income falls short of expenses (EN): ${rootDefEn}`,
 	);
 
 	// Case 4a & 4b: deficit units with internal charges paid — list sums to expenses and never says 120 % coverage.
@@ -1344,10 +1382,11 @@ test("children with income in one year and expenses in the other are continuing 
 });
 
 test("zero-omitted note drops 'weitere'/'other' when no expense kinds were listed above it (L4)", () => {
+	const root = makeNode({ id: "root", parent: null, kind: "root", code: null, unit: null });
 	const node = makeNode({
-		id: "root",
-		parent: null,
-		kind: "root",
+		id: "area-zero",
+		parent: "root",
+		kind: "area",
 		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: 0 }],
 		kinds: [
 			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [0] },
@@ -1359,7 +1398,7 @@ test("zero-omitted note drops 'weitere'/'other' when no expense kinds were liste
 		area: { ars: "999990000000", name: "Musterstadt" },
 		plan_year: 2026,
 		lens: "task",
-		nodes: [node],
+		nodes: [root, node],
 	});
 	const deNote = prepareExplainProps(node, idx, "de", 2026, "task")?.composition.zeroOmittedNote ?? "";
 	const enNote = prepareExplainProps(node, idx, "en", 2026, "task")?.composition.zeroOmittedNote ?? "";

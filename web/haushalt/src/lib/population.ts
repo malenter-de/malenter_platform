@@ -36,12 +36,21 @@ export interface PerCapitaAmount {
 	exactLabel: string;
 }
 
+/** Pre-formatted census-break note parts when a per-resident series crosses a census transition. */
+export interface PerCapitaCensusBreakProps {
+	beforeBases: string;
+	bases: string;
+	basesLang: string | undefined;
+	afterBases: string;
+}
+
 /** Pre-formatted one-sentence attribution parts (keeping publisher separable for `lang="de"` on English pages). */
 export interface PerCapitaNoteProps {
 	beforePublisher: string;
 	publisher: string;
 	publisherLang: string | undefined;
 	afterPublisher: string;
+	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
 /**
@@ -155,6 +164,52 @@ export function buildPerCapitaSourceNote(
 	);
 }
 
+/**
+ * Detect whether a multi-year series of resolved denominators crosses a census
+ * break (`PopulationFigure.basis` changes in chronological order). Returns the
+ * ordered sequence of distinct non-empty census bases when at least two exist,
+ * otherwise null.
+ */
+function detectCensusBreak(usedDenominators: readonly ResolvedDenominator[]): string[] | null {
+	const sorted = [...usedDenominators].sort((a, b) => a.referenceDate.localeCompare(b.referenceDate));
+	const bases: string[] = [];
+	for (const denom of sorted) {
+		const basis = denom.figure.basis?.trim();
+		if (!basis) continue;
+		if (bases.length === 0 || bases[bases.length - 1] !== basis) {
+			bases.push(basis);
+		}
+	}
+	return bases.length >= 2 ? bases : null;
+}
+
+/** Build the one-line census-break note when `usedDenominators` spans a change in `basis`. */
+function buildPerCapitaCensusBreakNote(
+	usedDenominators: readonly ResolvedDenominator[],
+	locale: Locale,
+): PerCapitaCensusBreakProps | null {
+	const bases = detectCensusBreak(usedDenominators);
+	if (!bases) return null;
+	const template = copy[locale].perCapita.censusBreakNote;
+	let beforeBases = "";
+	let afterBases = "";
+	let seenBases = false;
+	for (const part of tokenize(template)) {
+		if (part.kind === "text") {
+			if (seenBases) afterBases += part.value;
+			else beforeBases += part.value;
+		} else if (part.key === "bases") {
+			seenBases = true;
+		}
+	}
+	return {
+		beforeBases,
+		bases: bases.join(" → "),
+		basesLang: locale === "de" ? undefined : "de",
+		afterBases,
+	};
+}
+
 /** Build the one-sentence attribution for a multi-year view (names newest used day, count, publisher and licence). */
 export function buildPerCapitaMultiYearNote(
 	population: Population,
@@ -165,10 +220,13 @@ export function buildPerCapitaMultiYearNote(
 	const newest = [...usedDenominators].sort((a, b) => a.referenceDate.localeCompare(b.referenceDate))[
 		usedDenominators.length - 1
 	];
-	const anyFallback = usedDenominators.some((d) => d.isFallbackDate);
+	// Exclude planning-year denominators (already explained by the `*` legend) so
+	// "fehlt dieser Tag" / "where that day is absent" appears only when a non-planning
+	// year genuinely lacked its 31 December prior-year count.
+	const anyFallback = usedDenominators.some((d) => d.isFallbackDate && !d.isPlanning);
 	const pc = copy[locale].perCapita;
 	const template = anyFallback ? pc.sourceSentenceMultiYearFallback : pc.sourceSentenceMultiYear;
-	return splitPublisherSentence(
+	const base = splitPublisherSentence(
 		template,
 		{
 			date: formatDate(newest.referenceDate, locale),
@@ -178,4 +236,6 @@ export function buildPerCapitaMultiYearNote(
 		population.source.publisher,
 		locale,
 	);
+	const censusBreak = buildPerCapitaCensusBreakNote(usedDenominators, locale);
+	return censusBreak ? { ...base, censusBreak } : base;
 }

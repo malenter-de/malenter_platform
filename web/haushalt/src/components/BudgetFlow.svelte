@@ -7,6 +7,9 @@
 // by BudgetFlowScript.astro for hover/focus raising, info box, and touch tap.
 // Imports no catalogue, locale module, or formatter.
 
+import type { PreparedAccountsKinds } from "../lib/accounts-kinds.ts";
+import AccountsKinds from "./AccountsKinds.svelte";
+
 export type FlowBandKind = "income" | "shortfall" | "expense" | "surplus";
 
 export interface FlowBandView {
@@ -66,6 +69,8 @@ export type FlowModel =
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
 			unavailableSentence: string;
+			tableSummary?: string;
+			statementTable?: PreparedAccountsKinds | null;
 	  }
 	| {
 			available: true;
@@ -103,6 +108,8 @@ export type FlowModel =
 			tableColAmount: string;
 			tableColShare: string;
 			tableTotalLabel: string;
+			tableSummary?: string;
+			statementTable?: PreparedAccountsKinds | null;
 			footnote: FlowFootnoteModel;
 	  };
 
@@ -479,6 +486,14 @@ const mobIds = $derived(
 
 {#if !model.available}
 	<p class="flow-unavailable" data-flow-unavailable>{model.unavailableSentence}</p>
+	{#if model.statementTable && model.tableSummary}
+		<details class="flow-table-details" data-flow-table-details>
+			<summary class="flow-table-summary">{model.tableSummary}</summary>
+			<div class="flow-table-panel">
+				<AccountsKinds model={model.statementTable} />
+			</div>
+		</details>
+	{/if}
 {:else if desk && mob && deskIds && mobIds}
 	{#if model.accountsNote}
 		<p class="flow-accounts-note" data-flow-accounts-note>{model.accountsNote}</p>
@@ -962,167 +977,14 @@ const mobIds = $derived(
 			{/if}{model.footnote.afterResult}
 		</p>
 
-		<div class="flow-tables" data-flow-tables>
-			<div class="flow-table-wrap arbo-surface">
-				<table class="flow-table tnum" data-flow-table="from">
-					<caption>
-						{model.tableFromCaption}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">{model.tableColItem}</th>
-							<th scope="col" class="num">{model.tableColAmount}</th>
-							<th scope="col" class="num">{model.tableColShare}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each model.leftBands as row (row.id)}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<tr
-								class={`flow-row flow-row-${row.kind}`}
-								tabindex="0"
-								data-flow-id={row.id}
-								data-flow-detail={row.detailText}
-							>
-								<th scope="row">
-									<span class={`flow-key${row.kind === "shortfall" ? " is-warn" : ""}`} aria-hidden="true"
-										>{row.key}</span
-									>
-									{#if row.kind === "shortfall"}
-										<span class="row-cue-shortfall" aria-hidden="true">⚠</span>
-									{/if}
-									<span lang={row.labelLang}>{row.label}</span>
-								</th>
-								<td class="num">
-									<span class="flow-amt" title={row.amountExact}>
-										<span aria-hidden="true">{row.amountShort}</span>
-										<span class="sr-only">{row.amountExact}</span>
-									</span>
-								</td>
-								<td class="num flow-share">{row.shareLabel}</td>
-							</tr>
-						{/each}
-						{#each model.zeroIncomeRows as zRow, idx (idx)}
-							<tr class="flow-row-zero" data-flow-zero="true">
-								<th scope="row">
-									<span lang={zRow.labelLang}>{zRow.label}</span>
-									<span class="flow-zero-note"> ({model.zeroRowNote})</span>
-								</th>
-								<td class="num">
-									<span class="flow-amt" title={zRow.amountExact}>
-										<span aria-hidden="true">{zRow.amountShort}</span>
-										<span class="sr-only">{zRow.amountExact}</span>
-									</span>
-								</td>
-								<td class="num flow-share">{zRow.shareLabel}</td>
-							</tr>
-						{/each}
-						{#each model.unreportedIncomeRows as uRow, idx (idx)}
-							<tr class="flow-row-zero" data-flow-unreported="true">
-								<th scope="row">
-									<span lang={uRow.labelLang}>{uRow.label}</span>
-								</th>
-								<td class="num flow-zero-note">{uRow.missingLabel}</td>
-								<td class="num flow-share">{uRow.shareLabel}</td>
-							</tr>
-						{/each}
-					</tbody>
-					<tfoot>
-						<tr>
-							<th scope="row">{model.tableTotalLabel}</th>
-							<td class="num">
-								<span class="flow-amt" title={model.sideTotalExact}>
-									<span aria-hidden="true">{model.sideTotalShort}</span>
-									<span class="sr-only">{model.sideTotalExact}</span>
-								</span>
-							</td>
-							<td class="num flow-share">{model.totalShareLabel}</td>
-						</tr>
-					</tfoot>
-				</table>
-			</div>
-
-			<div class="flow-table-wrap arbo-surface">
-				<table class="flow-table tnum" data-flow-table="to">
-					<caption>
-						{model.tableToCaption}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">{model.tableColArea}</th>
-							<th scope="col" class="num">{model.tableColAmount}</th>
-							<th scope="col" class="num">{model.tableColShare}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each model.rightBands as row (row.id)}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<tr
-								class={`flow-row flow-row-${row.kind}`}
-								tabindex={row.href ? undefined : 0}
-								data-flow-id={row.id}
-								data-flow-detail={row.detailText}
-							>
-								<th scope="row">
-									<span class="flow-key" aria-hidden="true">{row.key}</span>
-									{#if row.href}
-										<a class="flow-row-link" href={row.href} lang={row.labelLang}>{row.label}</a>
-									{:else}
-										<span lang={row.labelLang}>{row.label}</span>
-									{/if}
-									{#if row.fundingNote}
-										<span class="flow-funding-note">{row.fundingNote}</span>
-									{/if}
-								</th>
-								<td class="num">
-									<span class="flow-amt" title={row.amountExact}>
-										<span aria-hidden="true">{row.amountShort}</span>
-										<span class="sr-only">{row.amountExact}</span>
-									</span>
-								</td>
-								<td class="num flow-share">{row.shareLabel}</td>
-							</tr>
-						{/each}
-						{#each model.zeroAreaRows as zRow, idx (idx)}
-							<tr class="flow-row-zero" data-flow-zero="true">
-								<th scope="row">
-									<span lang={zRow.labelLang}>{zRow.label}</span>
-									<span class="flow-zero-note"> ({model.zeroRowNote})</span>
-								</th>
-								<td class="num">
-									<span class="flow-amt" title={zRow.amountExact}>
-										<span aria-hidden="true">{zRow.amountShort}</span>
-										<span class="sr-only">{zRow.amountExact}</span>
-									</span>
-								</td>
-								<td class="num flow-share">{zRow.shareLabel}</td>
-							</tr>
-						{/each}
-						{#each model.unreportedAreaRows as uRow, idx (idx)}
-							<tr class="flow-row-zero" data-flow-unreported="true">
-								<th scope="row">
-									<span lang={uRow.labelLang}>{uRow.label}</span>
-								</th>
-								<td class="num flow-zero-note">{uRow.missingLabel}</td>
-								<td class="num flow-share">{uRow.shareLabel}</td>
-							</tr>
-						{/each}
-					</tbody>
-					<tfoot>
-						<tr>
-							<th scope="row">{model.tableTotalLabel}</th>
-							<td class="num">
-								<span class="flow-amt" title={model.sideTotalExact}>
-									<span aria-hidden="true">{model.sideTotalShort}</span>
-									<span class="sr-only">{model.sideTotalExact}</span>
-								</span>
-							</td>
-							<td class="num flow-share">{model.totalShareLabel}</td>
-						</tr>
-					</tfoot>
-				</table>
-			</div>
-		</div>
+		{#if model.statementTable && model.tableSummary}
+			<details class="flow-table-details" data-flow-table-details>
+				<summary class="flow-table-summary">{model.tableSummary}</summary>
+				<div class="flow-table-panel">
+					<AccountsKinds model={model.statementTable} />
+				</div>
+			</details>
+		{/if}
 	</div>
 {/if}
 
@@ -1463,151 +1325,39 @@ const mobIds = $derived(
 	color: var(--ink);
 }
 
-.flow-tables {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 1.15rem;
-	align-items: start;
+.flow-table-details {
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	padding: 0.2rem 1rem;
 	min-width: 0;
 }
 
-.flow-table-wrap {
-	min-width: 0;
-	overflow-x: auto;
+.flow-table-details[open] {
+	padding-bottom: 1rem;
 }
 
-.flow-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 0.9rem;
-}
-
-.flow-table caption {
-	text-align: left;
-	padding: 0.8rem 0.95rem 0.6rem;
-	font-size: 0.86rem;
-	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
-}
-
-.flow-table th,
-.flow-table td {
-	padding: 0.5rem 0.75rem;
-	border-top: 1px solid var(--arbo-hairline);
-	text-align: left;
-	vertical-align: middle;
-}
-
-.flow-table thead th {
-	border-top: 0;
-	font-size: 0.8rem;
-	font-weight: 620;
-	color: var(--muted);
-	background: var(--surface-2);
-}
-
-.flow-table tbody th {
-	font-weight: 540;
-	color: var(--ink);
-	overflow-wrap: anywhere;
-}
-
-.flow-table tfoot th,
-.flow-table tfoot td {
-	font-weight: 660;
-	color: var(--ink);
-	border-top: 2px solid var(--arbo-border-strong);
-	background: var(--surface-2);
-}
-
-.flow-table .num {
-	text-align: right;
-	white-space: nowrap;
-}
-
-.flow-amt {
-	font-weight: 600;
-	color: var(--ink);
-}
-
-.flow-share,
-.flow-zero-note {
-	color: var(--muted);
-}
-
-.flow-funding-note {
-	display: block;
-	margin-top: 0.15rem;
-	font-size: 0.78rem;
-	font-weight: 400;
-	line-height: 1.35;
-	color: var(--muted);
-}
-
-.flow-row-shortfall th,
-.row-cue-shortfall {
-	color: var(--arbo-warning-text);
-	font-weight: 640;
-}
-
-.flow-row-zero th {
-	color: var(--muted);
-}
-
-.flow-row {
-	transition: background-color 120ms ease;
-}
-
-.flow-row:focus-visible {
-	outline: var(--arbo-focus-width) solid var(--focus);
-	outline-offset: -2px;
-}
-
-.flow-row:global(.is-active) {
-	background: var(--arbo-primary-soft);
-}
-
-.flow-row-shortfall:global(.is-active) {
-	background: var(--arbo-warning-soft);
-}
-
-.flow-row-link {
-	display: inline-flex;
+.flow-table-summary {
+	display: flex;
 	align-items: center;
+	gap: 0.45rem;
 	min-height: var(--arbo-target);
-	color: var(--blue);
+	font-size: 0.94rem;
 	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
+	color: var(--blue);
+	cursor: pointer;
 }
 
-.flow-row-link:hover {
+.flow-table-summary:hover {
 	color: var(--blue-hover);
 }
 
-.flow-key {
-	display: none;
-	align-items: center;
-	justify-content: center;
-	min-width: 1.35rem;
-	height: 1.35rem;
-	margin-right: 0.45rem;
-	padding: 0 0.25rem;
-	border-radius: 999px;
-	border: 1px solid var(--arbo-border-strong);
-	background: var(--surface-2);
-	color: var(--ink);
-	font-size: 0.76rem;
-	font-weight: 680;
-	vertical-align: middle;
+.flow-table-panel {
+	margin-top: 0.65rem;
+	min-width: 0;
 }
 
-.flow-key.is-warn {
-	border-color: var(--arbo-warning-text);
-	color: var(--arbo-warning-text);
-}
-
-/* Rule 7: below 48 rem, turn flow picture vertically, show number keys in table, stack tables, zero horizontal overflow. */
+/* Rule 7: below 48 rem, turn flow picture vertically, zero horizontal overflow. */
 @media (max-width: 47.99rem) {
 	.flow-figure {
 		padding: 0.85rem;
@@ -1621,20 +1371,6 @@ const mobIds = $derived(
 		display: block;
 		max-width: 28rem;
 		margin-inline: auto;
-	}
-
-	.flow-key {
-		display: inline-flex;
-	}
-
-	.flow-tables {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.flow-table th,
-	.flow-table td {
-		padding: 0.45rem 0.55rem;
-		font-size: 0.86rem;
 	}
 }
 </style>

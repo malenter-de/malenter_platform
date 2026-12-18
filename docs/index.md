@@ -18,5 +18,6 @@
 - [development/](development/): commits, tests,
   [the local database](development/database.md),
   [the budget pipeline](development/budget-pipeline.md),
-  [the population pipeline](development/population-pipeline.md), and
+  [the population pipeline](development/population-pipeline.md),
+  [the finance-statistics pipeline](development/finance-stats-pipeline.md), and
   [handling a new source document](development/sources.md)

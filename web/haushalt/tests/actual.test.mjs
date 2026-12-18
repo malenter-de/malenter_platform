@@ -370,10 +370,13 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						);
 					}
 
-					// On-page basis control directly after <h1>: two-link <nav> whenever the place exists in both bases
-					// (verified independently from fixture plans/trees), else p[data-basis-note].
-					const afterH1 = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*(<(?:nav|p)\b[^>]*>[\s\S]*?<\/(?:nav|p)>)/i);
-					assert.ok(afterH1, `${label}: missing basis control directly after <h1>`);
+					// On-page basis control in the page head after <h1> (immediately after <h1> on unit pages,
+					// or directly after the one-sentence lead inside .level-controls on level pages):
+					// two-link <nav> whenever the place exists in both bases, else p[data-basis-note].
+					const afterH1 = html.match(
+						/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*(<(?:nav|p)\b[^>]*>[\s\S]*?<\/(?:nav|p)>)/i,
+					);
+					assert.ok(afterH1, `${label}: missing basis control in page head after <h1>`);
 					const switchEl = afterH1[1].match(/^<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>$/i);
 					const noteEl = afterH1[1].match(/^<p\b[^>]*data-basis-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>$/i);
 					let placeExistsInOtherBasis = false;
@@ -553,11 +556,31 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			);
 		}
 
-		// Requirement 9: on 2024 actual (plan 2026 col 0), Explain omits the change part
-		// (no earlier column in plan 2026) while rendering composition, coverage and bridge.
+		// Requirement 9 + hh-web-order Req 3: on 2024 actual (plan 2026 col 0), Explain omits
+		// change (no earlier column in plan 2026); on the year's root it also omits composition
+		// and coverage (rendering bridge only), while on non-root actual levels it renders
+		// composition, coverage and bridge.
 		for (const [locale, route] of [
 			["de", "/2024/"],
 			["en", "/en/2024/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-explain-part="composition"/,
+				`${locale}:${route}: root Explain omits composition`,
+			);
+			assert.doesNotMatch(html, /data-explain-part="coverage"/, `${locale}:${route}: root Explain omits coverage`);
+			assert.match(html, /data-explain-part="bridge"/, `${locale}:${route}: Explain must render bridge`);
+			assert.doesNotMatch(
+				html,
+				/data-explain-part="change"/,
+				`${locale}:${route}: Explain must leave out change when source plan holds no earlier column`,
+			);
+		}
+		for (const [locale, route] of [
+			["de", "/2024/aufgabe/area-1/"],
+			["en", "/en/2024/task/area-1/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.match(html, /data-explain-part="composition"/, `${locale}:${route}: Explain must render composition`);

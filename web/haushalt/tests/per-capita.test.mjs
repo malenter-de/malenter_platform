@@ -399,6 +399,19 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 		assert.ok(row2026.includes("31. Dezember 2024"), "overview per-capita 2026 row must name fallback day");
 		const row2024 = perCapTable.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 		assert.equal(row2024.includes("€"), false, "overview per-capita 2024 row must not invent a figure from 2024-12-31");
+
+		// hh-web-order Req 10 (positive case): because non-planning year 2026 truly lacks 2025-12-31,
+		// /daten/ and /en/data/ MUST keep the fallback wording.
+		const deDataFallback = await readFile(routeToDistFile(distDir, "/daten/"), "utf8");
+		assert.ok(
+			deDataFallback.includes("fehlt dieser Tag"),
+			"/daten/ must say 'fehlt dieser Tag' when a non-planning year truly misses 31 Dec",
+		);
+		const enDataFallback = await readFile(routeToDistFile(distDir, "/en/data/"), "utf8");
+		assert.ok(
+			enDataFallback.includes("where that day is absent"),
+			"/en/data/ must say 'where that day is absent' when a non-planning year truly misses 31 Dec",
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
@@ -596,6 +609,21 @@ test("Req 4, 5, 6: Data page lists population release & planning mark, llms.txt 
 			);
 			assert.match(html, /data-planning-pop-legend/, `${route}: must explain the planning mark below the table`);
 
+			// hh-web-order Req 10 (negative case): on the complete fixture (2023..2026 all have exact
+			// 31 Dec prior-year counts; only planning year 2027 uses newest available), /daten/ and
+			// /en/data/ must NOT say "fehlt dieser Tag" / "where that day is absent".
+			assert.equal(
+				html.includes(locale === "de" ? "fehlt dieser Tag" : "where that day is absent"),
+				false,
+				`${route}: complete fixture must not say fallback wording when only planning year uses newest count`,
+			);
+			// Standard fixture's budget years (2023..2027) all resolve to Zensus 2022 denominators -> no census break note.
+			assert.doesNotMatch(
+				html,
+				/data-census-break-note/,
+				`${route}: single-basis series must not show census-break note`,
+			);
+
 			// Req 6: Population release section with label, licence, manifest files under /daten/bevoelkerung/{label}/, and frozen API answers.
 			const popSection = html.match(/<section\b[^>]*data-population-release[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
 			assert.ok(popSection.length > 0, `${route}: missing data-population-release section`);
@@ -764,4 +792,82 @@ test("docs/ideas/haushalt-portal.md documents per-resident rules in rule 7 and v
 	const views = doc.split("## The views")[1]?.split("## ")[0] ?? "";
 	assert.match(views, /bevoelkerung|population/i, "views table must mention population release on Data");
 	assert.match(views, /\?je=einwohner/, "views table must mention overview per-resident switch");
+});
+
+test("hh-web-order Req 9: multi-year per-resident views state the census break when a series crosses Zensus 2011 -> Zensus 2022", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-percap-census-"));
+
+	try {
+		// Copy the fixture and add a 2022 fiscal year (resolves to 2021-12-31, basis "Zensus 2011")
+		// alongside 2023..2026 (2022-12-31..2025-12-31, basis "Zensus 2022") so multi-year per-resident
+		// series genuinely cross the fixture's Zensus 2011 -> Zensus 2022 transition.
+		const apiDir = path.join(tmpBase, "api");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		const budgetPath = path.join(apiDir, "v1/budget/999990000000.json");
+		const plan2025Path = path.join(apiDir, "v1/budget/999990000000/plans/2025.json");
+		const task2025Path = path.join(apiDir, "v1/budget/999990000000/plans/2025/lenses/task.json");
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const plan2025 = JSON.parse(await readFile(plan2025Path, "utf8"));
+		const task2025 = JSON.parse(await readFile(task2025Path, "utf8"));
+
+		const total2022 = {
+			fiscal_year: 2022,
+			role: "actual",
+			income: 14_800_000,
+			expenses: 14_300_000,
+			result: 500_000,
+		};
+		plan2025.totals.unshift(total2022);
+		budget.plans.find((p) => p.plan_year === 2025).totals.unshift(total2022);
+		budget.years.unshift({
+			fiscal_year: 2022,
+			status: "actual",
+			best: { plan_year: 2025, role: "actual", totals: total2022 },
+			planned: null,
+			accounts: null,
+		});
+		for (const node of task2025.nodes) {
+			const ref = node.figures[0];
+			node.figures.unshift({ ...ref, fiscal_year: 2022, role: "actual" });
+		}
+		await writeFile(budgetPath, JSON.stringify(budget, null, 2));
+		await writeFile(plan2025Path, JSON.stringify(plan2025, null, 2));
+		await writeFile(task2025Path, JSON.stringify(task2025, null, 2));
+
+		const distDir = path.join(tmpBase, "dist");
+		const res = runAstroBuild(apiDir, distDir, popFixtureApiRoot);
+		assert.equal(res.status, 0, `census-break build failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [locale, route] of [
+			["de", "/"],
+			["en", "/en/"],
+			["de", "/verlauf/aufgabe/"],
+			["en", "/en/trend/task/"],
+			["de", "/daten/"],
+			["en", "/en/data/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const breakMatch = html.match(/<p\b[^>]*data-census-break-note[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(
+				breakMatch,
+				`${route}: multi-year per-resident view crossing Zensus 2011 -> 2022 must render census-break note`,
+			);
+			const text = stripTags(breakMatch[1]);
+			assert.ok(
+				text.includes("Zensus 2011 → Zensus 2022"),
+				`${route}: census-break note must name "Zensus 2011 → Zensus 2022" (got "${text}")`,
+			);
+			if (locale === "en") {
+				assert.match(
+					breakMatch[1],
+					/lang="de"/,
+					`${route}: English census-break note must mark German census labels lang="de"`,
+				);
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });

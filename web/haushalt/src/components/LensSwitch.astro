@@ -11,16 +11,13 @@ interface Item {
 interface Props {
 	label: string;
 	items: readonly Item[];
-	explainer?: string;
-	glossaryHref?: string;
-	glossaryLinkLabel?: string;
 }
 
-const { label, items, explainer, glossaryHref, glossaryLinkLabel } = Astro.props;
+const { label, items } = Astro.props;
 ---
 
-<div class="lens-bar arbo-surface" data-lens-switch>
-	<span class="ctl-label">{label}</span>
+<div class="lens-bar" data-lens-switch>
+	<span class="sr-only">{label}</span>
 	<div class="lens-seg">
 		{items.map((item) => (
 			<a href={item.href} aria-current={item.isCurrent ? "true" : undefined}>
@@ -28,33 +25,12 @@ const { label, items, explainer, glossaryHref, glossaryLinkLabel } = Astro.props
 			</a>
 		))}
 	</div>
-	{explainer && (
-		<p class="lens-explainer">
-			{explainer}
-			{glossaryHref && glossaryLinkLabel && (
-				<>
-					{" "}
-					<a href={glossaryHref}>{glossaryLinkLabel}</a>
-				</>
-			)}
-		</p>
-	)}
 </div>
 
 <style>
 .lens-bar {
-	padding: 1rem 1.2rem;
 	display: grid;
-	gap: 0.55rem;
-	max-width: 52rem;
-}
-
-.ctl-label {
-	font-size: 0.78rem;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--muted);
+	gap: 0.45rem;
 }
 
 .lens-seg {
@@ -91,18 +67,5 @@ const { label, items, explainer, glossaryHref, glossaryLinkLabel } = Astro.props
 .lens-seg a[aria-current]::before {
 	content: "✓ ";
 	white-space: pre;
-}
-
-.lens-explainer {
-	margin: 0;
-	font-size: 0.88rem;
-	color: var(--muted);
-	max-width: 64ch;
-}
-
-.lens-explainer a {
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
 }
 </style>
