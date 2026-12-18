@@ -516,17 +516,60 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 				}
 			}
 
-			// Req 6 (German pages): technical bracketed terms appear at most once each across the page.
+			// Req 6 + Review 2 L5 (German pages): lay words (Einnahmen/Ausgaben) are the primary labels
+			// in lead sentence, key-figure <dt>s and section headings; Erträge/Aufwendungen appear only
+			// inside brackets and at most once each across the page.
 			if (spec.locale === "de") {
-				const ordAufw = [...html.matchAll(/\(ordentliche Aufwendungen\)/gi)];
-				const ordErtr = [...html.matchAll(/\(ordentliche Erträge\)/gi)];
+				const stripBrackets = (text) => text.replace(/\([^)]*\)/g, "");
+				const leadText = stripTags(html.match(/<p\b[^>]*data-lead-sentence[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+				assert.match(
+					leadText,
+					/\b(?:Ausgaben|aus|ausgegeben)\b/i,
+					`${spec.route}: Req 6 — lead sentence must use lay word Ausgaben/aus ("${leadText}")`,
+				);
+				assert.doesNotMatch(
+					stripBrackets(leadText),
+					/\b(?:Aufwendungen|Erträge)\b/i,
+					`${spec.route}: Req 6 — technical term outside brackets in lead sentence ("${leadText}")`,
+				);
+				const figStripHtml = keySec.match(/<dl\b[^>]*class="fig-strip[^"]*"[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+				const figDts = [...figStripHtml.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/gi)].map((m) => stripTags(m[1]));
+				assert.equal(figDts.length, 3, `${spec.route}: expected 3 key-figure labels`);
+				assert.match(
+					figDts[0],
+					/^Einnahmen\b/,
+					`${spec.route}: Req 6 — first key-figure label must lead with Einnahmen`,
+				);
+				assert.match(
+					figDts[1],
+					/^Ausgaben\b/,
+					`${spec.route}: Req 6 — second key-figure label must lead with Ausgaben`,
+				);
+				assert.match(figDts[2], /^Ergebnis\b/, `${spec.route}: Req 6 — third key-figure label must lead with Ergebnis`);
+				for (const dt of figDts) {
+					assert.doesNotMatch(
+						stripBrackets(dt),
+						/\b(?:Aufwendungen|Erträge)\b/i,
+						`${spec.route}: Req 6 — technical term outside brackets in key-figure label ("${dt}")`,
+					);
+				}
+				const headings = [...html.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => stripTags(m[1]));
+				for (const h of headings) {
+					assert.doesNotMatch(
+						stripBrackets(h),
+						/\b(?:Aufwendungen|Erträge)\b/i,
+						`${spec.route}: Req 6 — technical term outside brackets in heading ("${h}")`,
+					);
+				}
+				const ordAufw = [...html.matchAll(/\(ordentliche Aufwendungen[^)]*\)/gi)];
+				const ordErtr = [...html.matchAll(/\(ordentliche Erträge[^)]*\)/gi)];
 				assert.ok(
 					ordAufw.length <= 1,
-					`${spec.route}: Req 6 — (ordentliche Aufwendungen) appears ${ordAufw.length} times (max 1)`,
+					`${spec.route}: Req 6 — (ordentliche Aufwendungen…) appears ${ordAufw.length} times (max 1)`,
 				);
 				assert.ok(
 					ordErtr.length <= 1,
-					`${spec.route}: Req 6 — (ordentliche Erträge) appears ${ordErtr.length} times (max 1)`,
+					`${spec.route}: Req 6 — (ordentliche Erträge…) appears ${ordErtr.length} times (max 1)`,
 				);
 			}
 
