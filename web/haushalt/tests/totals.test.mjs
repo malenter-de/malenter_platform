@@ -455,6 +455,21 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				assert.ok(stripHtml.includes("Einnahmen (ordentliche Erträge)"));
 				assert.ok(stripHtml.includes("Ausgaben (ordentliche Aufwendungen)"));
 				assert.ok(stripHtml.includes("Überschuss") || stripHtml.includes("Fehlbetrag"));
+				// Review 1 F3: German unit chart heading and legend use plain Einnahmen/Ausgaben.
+				const chartHeading = domText(html.match(/<h2\b[^>]*id="unit-chart-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "");
+				assert.match(
+					chartHeading,
+					/^Einnahmen und Ausgaben\b/,
+					`${route}: F3 — unit chart heading must use plain Einnahmen/Ausgaben (got "${chartHeading}")`,
+				);
+				const chartSection =
+					html.match(/<section\b[^>]*aria-labelledby="unit-chart-heading"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.ok(chartSection.length > 0, `${route}: F3 — missing unit chart section`);
+				assert.doesNotMatch(
+					stripTags(chartSection).replace(/\([^)]*\)/g, ""),
+					/\b(?:Erträge|Aufwendungen)\b/,
+					`${route}: F3 — unit chart section must not use unbracketed Erträge/Aufwendungen`,
+				);
 			}
 		}
 
