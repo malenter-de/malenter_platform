@@ -150,8 +150,7 @@ several ways handled from the page's own structure:
 
   Framework-numbered units carry the dotless form in `key` (`111`, `11120`, `11` /
   `21-24`) and keep the dotted product-framework code in `code` (`1.1.1`,
-  `1.1.1.20`, `1.1` / `2.1-2.4`). That way the same `Produktgruppe` (or
-  `Produktbereich`) has the same `(level, key)` and base slug
+  `1.1.1.20`, `1.1` / `2.1-2.4`). That way the same `Produktgruppe` has the same `(level, key)` and base slug
   (`produktgruppe-111`) in 2020 and 2022 as in 2021 and 2023–2026, where those
   plans print dotless keys (`Produktgruppe 111`) and the release derives the
   dotted `code`. (In 2023–2026, products are printed under `Produktbudget` with

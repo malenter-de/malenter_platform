@@ -53,6 +53,22 @@ prints wrongly and that must stay out of a release:
 Every `[[hold_back]]` entry must match at least one loaded table; an unmatched
 entry aborts the release so stale corrections are caught.
 
+`[[refile]]` entries move one table of a budget plan whose printed unit heading
+is wrong to the unit it belongs to. The release applies them before its checks
+and lists each in `manifest.json` under `refiled`:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `plan_year` | yes | Budget year of the plan. |
+| `page` | yes | PDF page the table starts on. |
+| `statement` | yes | `"result"` or `"financial"`. |
+| `level`, `key` | yes | Level and key of the unit the table belongs to. |
+| `slug` | no | That unit's slug, when two units share level and key. |
+| `reason` | yes | The evidence, shown in the release summary and `manifest.json`. |
+
+An entry that matches no table of a budget plan, or whose unit is not in that
+plan's load, aborts the release. Annual accounts are never refiled.
+
 ## Step by step
 
 ### 1. Register datasets
@@ -158,7 +174,8 @@ uv run --locked python -m haushalt.release \
     "Release") before putting your name in `--released-by`.
   - Review every held-back table and any blocking mismatch. If the official PDF
     itself prints a wrong table, review the page, add a `[[hold_back]]` entry
-    with its reason to `corrections.toml`, and re-run.
+    with its reason to `corrections.toml` (or a `[[refile]]` entry when only
+    its unit heading is wrong), and re-run.
   - Check other-year structure differences to distinguish expected departmental
     reorganisations from real reader problems.
 
