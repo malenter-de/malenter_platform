@@ -453,10 +453,11 @@ test("ThemeScript persists picture choice (ring/bars) in localStorage across pag
 				storage.delete(key);
 			},
 		};
+		let bodyParsed = false;
 		const document = {
 			documentElement: root,
 			querySelectorAll(selector) {
-				if (selector === 'input[type="radio"][data-picture-choice]') return [ringRadio, barsRadio];
+				if (bodyParsed && selector === 'input[type="radio"][data-picture-choice]') return [ringRadio, barsRadio];
 				return [];
 			},
 			addEventListener(type, fn) {
@@ -474,9 +475,14 @@ test("ThemeScript persists picture choice (ring/bars) in localStorage across pag
 				winListeners.set(type, list);
 			},
 		};
+		// Run in <head> before body/radios exist so we observe the pre-paint dataset state (L2).
 		vm.runInNewContext(scriptCode, { window: windowObj, document, localStorage });
+		const prePaintPicture = root.dataset.picture;
+		bodyParsed = true;
 		for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
 		return {
+			root,
+			prePaintPicture,
 			ringRadio,
 			barsRadio,
 			storage,
@@ -491,26 +497,34 @@ test("ThemeScript persists picture choice (ring/bars) in localStorage across pag
 		};
 	}
 
-	// Default is ring with nothing stored.
+	// Default is ring with nothing stored (no data-picture attribute on <html>).
 	const fresh = createPictureEnv();
+	assert.equal(fresh.prePaintPicture, undefined);
+	assert.equal(fresh.root.dataset.picture, undefined);
 	assert.equal(fresh.ringRadio.checked, true);
 	assert.equal(fresh.barsRadio.checked, false);
 	assert.equal(fresh.storage.has("picture"), false);
 
-	// Switching to bars stores "bars"; switching back to ring clears storage.
+	// Switching to bars stores "bars" and sets html[data-picture="bars"]; switching back clears both.
 	fresh.select(fresh.barsRadio);
 	assert.equal(fresh.storage.get("picture"), "bars");
+	assert.equal(fresh.root.dataset.picture, "bars");
 	fresh.select(fresh.ringRadio);
 	assert.equal(fresh.storage.has("picture"), false);
+	assert.equal(fresh.root.dataset.picture, undefined);
 
-	// Next page with stored "bars" restores bars automatically on DOMContentLoaded and pageshow.
+	// Next page with stored "bars" sets html[data-picture="bars"] in <head> BEFORE DOMContentLoaded (L2),
+	// and syncs radios on DOMContentLoaded and pageshow.
 	const next = createPictureEnv({ stored: "bars" });
+	assert.equal(next.prePaintPicture, "bars", "stored bars choice must apply to <html> in <head> before paint");
+	assert.equal(next.root.dataset.picture, "bars");
 	assert.equal(next.ringRadio.checked, false);
 	assert.equal(next.barsRadio.checked, true);
 	next.ringRadio.checked = true;
 	next.barsRadio.checked = false;
 	next.pageshow();
 	assert.equal(next.barsRadio.checked, true);
+	assert.equal(next.root.dataset.picture, "bars");
 
 	// Blocked storage does not throw.
 	const blocked = createPictureEnv({ storageThrows: true });

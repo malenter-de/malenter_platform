@@ -469,6 +469,21 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					let content = await readFile(filePath);
 					if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
 						content = Buffer.from(content.toString("utf8").replace("</body>", `${PROBE}</body>`), "utf8");
+					} else if (ext === ".html" && urlObj.searchParams.get("probe") === "prepaint") {
+						// Seed localStorage before ThemeScript runs, then measure .pics display inline
+						// before DOMContentLoaded fires to verify zero pre-paint flash of ring mode (L2).
+						const seeded = content
+							.toString("utf8")
+							.replace("<script>", '<script>localStorage.setItem("picture","bars");</script><script>')
+							.replace(
+								'<div class="explorer-list',
+								'<script>window.__prePaintPics=getComputedStyle(document.querySelector(".pics")).display;</script><div class="explorer-list',
+							)
+							.replace(
+								"</body>",
+								'<script>addEventListener("load",()=>{document.title="PREPAINT pics="+window.__prePaintPics+" attr="+document.documentElement.dataset.picture;});</script></body>',
+							);
+						content = Buffer.from(seeded, "utf8");
 					}
 					res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
 					res.end(content);
@@ -517,6 +532,19 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						);
 					}
 				}
+
+				// Review 1 L2 (Chromium): with stored picture=bars, .pics must already be display:none
+				// during parsing BEFORE DOMContentLoaded fires (zero flash of ring mode).
+				const preUrl = `http://127.0.0.1:${port}/2026/?probe=prepaint`;
+				const { stdout: preOut } = await execFileAsync(
+					chromeBin,
+					["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", preUrl],
+					{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
+				);
+				const preMatch = preOut.match(/<title>PREPAINT pics=([^ ]*) attr=([^<]*)<\/title>/);
+				assert.ok(preMatch, "pre-paint Chromium probe did not report metrics");
+				assert.equal(preMatch[1], "none", `L2: .pics must be hidden before DOMContentLoaded, got "${preMatch[1]}"`);
+				assert.equal(preMatch[2], "bars", `L2: html[data-picture] must be "bars" in <head>, got "${preMatch[2]}"`);
 			} finally {
 				await new Promise((resolve) => server.close(resolve));
 			}
