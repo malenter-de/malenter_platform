@@ -6,7 +6,7 @@
 // closed decade details when > 8 years), first level by task of the newest
 // plan year as ring and ranked list, three onward links, and a source line
 // naming every plan read with a link to the data page and CSV download.
-import BudgetRingList from "../components/BudgetRingList.svelte";
+import LevelExplorer from "../components/LevelExplorer.svelte";
 import OverviewUnitScript from "../components/OverviewUnitScript.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import OverviewYearRows from "../components/OverviewYearRows.astro";
@@ -574,12 +574,13 @@ const onwardLinks = [
 								idPrefix={`overview-years-${locale}`}
 								captionTitle={ov.chartCaptionTitle}
 								altSentence={overviewYears.chartAltSentence}
-								legendActual={ov.chartLegendActual}
-								legendPlanned={ov.chartLegendPlanned}
+								legendActual={t.chartTextures.actual}
+								legendPlanned={t.chartTextures.plan}
 								legendHeldBack={ov.chartLegendHeldBack}
 								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 								legendCorrected={t.corrections.chartLegend}
 								hasAnyCorrected={overviewYears.hasAnyCorrected}
+								colorSlot="neutral"
 								slots={overviewYears.slots}
 							/>
 						)}
@@ -659,10 +660,11 @@ const onwardLinks = [
 								idPrefix={`overview-years-per-capita-${locale}`}
 								captionTitle={t.perCapita.overviewChartCaptionTitle}
 								altSentence={overviewYears.perCapita.chartAltSentence}
-								legendActual={ov.chartLegendActual}
-								legendPlanned={ov.chartLegendPlanned}
+								legendActual={t.chartTextures.actual}
+								legendPlanned={t.chartTextures.plan}
 								legendHeldBack={ov.chartLegendHeldBack}
 								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+								colorSlot="neutral"
 								slots={overviewYears.perCapita.slots}
 							/>
 						)}
@@ -757,12 +759,13 @@ const onwardLinks = [
 						idPrefix={`overview-years-${locale}`}
 						captionTitle={ov.chartCaptionTitle}
 						altSentence={overviewYears.chartAltSentence}
-						legendActual={ov.chartLegendActual}
-						legendPlanned={ov.chartLegendPlanned}
+						legendActual={t.chartTextures.actual}
+						legendPlanned={t.chartTextures.plan}
 						legendHeldBack={ov.chartLegendHeldBack}
 						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 						legendCorrected={t.corrections.chartLegend}
 						hasAnyCorrected={overviewYears.hasAnyCorrected}
+						colorSlot="neutral"
 						slots={overviewYears.slots}
 					/>
 				)}
@@ -844,7 +847,7 @@ const onwardLinks = [
 		)}
 	</section>
 
-	<section id="bild" class="section rule-top" aria-labelledby="areas-heading">
+	<section class="section rule-top" aria-labelledby="areas-heading">
 		<div class="wrap section-stack">
 			<div class="areas-head">
 				<div class="areas-head-text">
@@ -860,7 +863,11 @@ const onwardLinks = [
 				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={featuredCorrectionLinks} />
 			)}
 
-			<BudgetRingList
+			<LevelExplorer
+				radioName={`picture-home-${locale}`}
+				pictureSwitchLegend={featuredExplorer.pictureSwitchLegend}
+				pictureRingLabel={featuredExplorer.pictureRingLabel}
+				pictureBarsLabel={featuredExplorer.pictureBarsLabel}
 				centreAmountShort={featuredExplorer.centreAmountShort}
 				centreAmountExact={featuredExplorer.centreAmountExact}
 				centreLabel={featuredExplorer.centreLabel}
@@ -1240,7 +1247,7 @@ const onwardLinks = [
 .held-back-detail,
 .years-table :global(.held-back-mark),
 .years-table :global(.held-back-detail) {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 600;
 }
 
@@ -1248,7 +1255,7 @@ const onwardLinks = [
 .corrected-detail,
 .years-table :global(.corrected-mark),
 .years-table :global(.corrected-detail) {
-	color: var(--arbo-info-text);
+	color: var(--hh-corrected);
 	font-weight: 600;
 }
 

@@ -251,9 +251,14 @@ export const en: Copy = {
 		},
 	},
 	explorer: {
+		pictureSwitchLegend: "Form",
+		pictureRing: "Ring",
+		pictureBars: "Bars",
 		otherSegment: "Other",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",
+		negativeKindRingNote:
+			"The ring shows positive expense kinds; negative amounts (for example reimbursements) appear in the list and are included in the total and percentage shares.",
 		otherRowTag: "grouped under “Other” in the chart",
 		ringRootLabel: {
 			actual: "Actual expenses {year}",
@@ -337,6 +342,7 @@ export const en: Copy = {
 		surplusLabel: "Surplus",
 		legendIncome: "Operating income",
 		legendExpenses: "Operating expenses",
+		legendExpensesTasks: "Expenses in the colours of the tasks",
 		legendShortfall: "Not covered (hatched)",
 		legendSurplus: "Surplus (hatched)",
 		svgTitle: "Money flow in the {year} budget: operating income and expenses",
@@ -512,6 +518,11 @@ export const en: Copy = {
 		docHeldBackListHeading: "Tables held back:",
 		docCorrectionsListHeading: "Corrections to the original document:",
 	},
+	chartTextures: {
+		actual: "actual (filled)",
+		plan: "planned (outline)",
+		planning: "financial planning (dashed)",
+	},
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",
 		planCardHeading: "The {year} budget · planned",
@@ -533,8 +544,6 @@ export const en: Copy = {
 		cardYearLink: "Open {year}",
 		yearsHeading: "The years at a glance",
 		chartCaptionTitle: "Expenses by fiscal year (not adjusted for inflation)",
-		chartLegendActual: "actual (filled)",
-		chartLegendPlanned: "planned (outline)",
 		chartLegendHeldBack: "incomplete (tables held back)",
 		chartAltPrefix: "Column chart of expenses by fiscal year, not adjusted for inflation:",
 		chartPointActual: "actual {amount}",
@@ -592,7 +601,7 @@ export const en: Copy = {
 		internalChargesSentence: "These amounts are part of the result and not of ordinary expenses.",
 		internalChargesGlossaryLink: "Internal charges in the glossary",
 		ringOrdinaryExpensesNote:
-			"Ring and shares show operating expenses without internal charges — only these add up to the plan total without counting amounts twice.",
+			"Display and shares show operating expenses without internal charges — only these add up to the plan total without counting amounts twice.",
 		accountsShareRootPrefix: "In {year}, {municipality} actually spent ",
 		accountsShareRootMiddle: " (ordinary expenses, ",
 		accountsShareRootSuffix: ").",
@@ -641,13 +650,9 @@ export const en: Copy = {
 		chartSectionHeading: "Income and expenses over time",
 		chartCaptionHeading: "Income and expenses by column",
 		chartCaptionLegend:
-			"In each column group, income is on the left and expenses on the right. Actual results are solid, previous plans outlined, current estimates hatched, and planning years dashed.",
+			"In each column group, income is on the left and expenses on the right. Actual results are filled, planned estimates outlined, and financial planning years dashed.",
 		chartIncomeLegend: "Income",
 		chartExpensesLegend: "Expenses",
-		chartActualLegend: "Actual result (solid column)",
-		chartPreviousPlanLegend: "Previous plan, planned (outlined)",
-		chartPlannedLegend: "Estimate, planned (hatched)",
-		chartPlanningLegend: "Financial planning, planned (dashed)",
 		childrenHeading: "Units below this one",
 		childrenIntro: "The budget plan lists the following sub-units below this unit:",
 		tablesHeading: "Tables from the budget plan",

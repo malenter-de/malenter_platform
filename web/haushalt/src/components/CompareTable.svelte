@@ -312,7 +312,7 @@ const {
 }
 
 .cap-held-back {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 600;
 }
 
@@ -375,7 +375,7 @@ const {
 }
 
 .held-back-mark {
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 	font-weight: 600;
 }
 

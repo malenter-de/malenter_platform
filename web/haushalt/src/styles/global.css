@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./arbo/site.css";
+@import "./chart-colours.css";
 
 /* Arbo editorial base layer — strictly token-driven, zero raw colours. */
 
@@ -183,7 +184,28 @@ code,
 	text-underline-offset: 0.2em;
 }
 
+@view-transition {
+	navigation: auto;
+}
+
+#bild {
+	scroll-margin-top: 5.5rem;
+	view-transition-name: budget-picture;
+}
+
+#rest {
+	scroll-margin-top: 5.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
+	@view-transition {
+		navigation: none;
+	}
+
+	#bild {
+		view-transition-name: none;
+	}
+
 	*,
 	*::before,
 	*::after {
@@ -215,6 +237,7 @@ h4 {
 	}
 
 	#bild,
+	#rest,
 	h1,
 	h2,
 	h3,
@@ -281,6 +304,7 @@ h4 {
 	[data-picture-trend-link],
 	[data-picture-distribution-link],
 	[data-view-switch],
+	[data-picture-switch],
 	[data-lens-switch],
 	[data-basis-switch],
 	[data-table-jump-nav],

@@ -96,7 +96,7 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 		rootGrouped.segments.some((s) => s.isOther),
 		false,
 	);
-	assert.equal(rootGrouped.rows[0].href, "/2026/aufgabe/area-2/");
+	assert.equal(rootGrouped.rows[0].href, "/2026/aufgabe/area-2/#bild");
 
 	// group-2-1 has 9 children -> 9 rows, 7 individual segments + 1 "Übrige" segment.
 	const groupChildren = index.childrenByParent.get("group-2-1") ?? [];
@@ -107,14 +107,20 @@ test("groupLevelChildren keeps all rows and combines children past 7 into one Ot
 	assert.equal(grouped.segments[7].label, "Übrige");
 	assert.equal(grouped.segments[7].colorSlot, "other");
 	assert.equal(grouped.segments[7].expenses, 400_000);
-	// Individual segments and rows 0..6 must receive chart colour slots "1".."7" in token order (L2).
+	// group-2-1 sits under area-2 (code "2"): individual segments and rows 0..6 inherit slot "2" with cycling shade steps 1..5.
 	for (let i = 0; i < 7; i++) {
-		assert.equal(grouped.segments[i].colorSlot, String(i + 1), `segment ${i} must use slot "${i + 1}"`);
-		assert.equal(grouped.rows[i].colorSlot, String(i + 1), `row ${i} must use slot "${i + 1}"`);
+		assert.equal(grouped.segments[i].colorSlot, "2", `segment ${i} under area-2 must inherit slot "2"`);
+		assert.equal(grouped.rows[i].colorSlot, "2", `row ${i} under area-2 must inherit slot "2"`);
+		assert.equal(grouped.segments[i].colorShade, (i % 5) + 1, `segment ${i} must use shade ${(i % 5) + 1}`);
+		assert.equal(grouped.rows[i].colorShade, (i % 5) + 1, `row ${i} must use shade ${(i % 5) + 1}`);
 	}
 	assert.equal(grouped.rows[7].colorSlot, "other");
+	assert.equal(grouped.rows[7].colorShade, undefined);
 	assert.equal(grouped.rows[8].colorSlot, "other");
-	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/");
+	assert.equal(grouped.rows[8].colorShade, undefined);
+	assert.equal(grouped.otherCount, 2);
+	assert.equal(grouped.rows[8].href, "/2026/einheit/produktbudget-21109/#bild");
+	assert.equal(grouped.segments[7].href, "#rest");
 
 	const totalShare = grouped.segments.reduce((sum, seg) => sum + seg.share, 0);
 	assert.ok(Math.abs(totalShare - 1) < 1e-9);

@@ -290,9 +290,14 @@ export const de = {
 		}
 	>,
 	explorer: {
+		pictureSwitchLegend: "Form",
+		pictureRing: "Kreis",
+		pictureBars: "Balken",
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
+		negativeKindRingNote:
+			"Der Ring zeigt die positiven Ausgabenarten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe und den Prozentanteilen enthalten.",
 		otherRowTag: "in der Grafik unter „Übrige“",
 		ringRootLabel: {
 			actual: "Tatsächliche Ausgaben {year}",
@@ -378,6 +383,7 @@ export const de = {
 		surplusLabel: "Überschuss",
 		legendIncome: "Laufende Einnahmen",
 		legendExpenses: "Laufende Ausgaben",
+		legendExpensesTasks: "Ausgaben in den Farben der Aufgaben",
 		legendShortfall: "Nicht gedeckt (schraffiert)",
 		legendSurplus: "Überschuss (schraffiert)",
 		svgTitle: "Geldfluss im Haushalt {year}: laufende Einnahmen und Ausgaben",
@@ -555,6 +561,11 @@ export const de = {
 		docHeldBackListHeading: "Zurückgehaltene Tabellen:",
 		docCorrectionsListHeading: "Korrekturen am Originaldokument:",
 	},
+	chartTextures: {
+		actual: "tatsächlich (gefüllt)",
+		plan: "geplant (Umriss)",
+		planning: "Finanzplanung (gestrichelt)",
+	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
 		planCardHeading: "Der Haushalt {year} · geplant",
@@ -576,8 +587,6 @@ export const de = {
 		cardYearLink: "Zum Jahr {year}",
 		yearsHeading: "Die Jahre im Überblick",
 		chartCaptionTitle: "Aufwendungen nach Haushaltsjahr (nicht preisbereinigt)",
-		chartLegendActual: "tatsächlich (gefüllt)",
-		chartLegendPlanned: "geplant (Umriss)",
 		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
 		chartAltPrefix: "Säulendiagramm der Aufwendungen nach Haushaltsjahr, nicht preisbereinigt:",
 		chartPointActual: "tatsächlich {amount}",
@@ -635,7 +644,7 @@ export const de = {
 		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
 		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		ringOrdinaryExpensesNote:
-			"Ring und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
+			"Darstellung und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
 		accountsShareRootPrefix: "{year} gab {municipality} tatsächlich ",
 		accountsShareRootMiddle: " aus (ordentliche Aufwendungen, ",
 		accountsShareRootSuffix: ").",
@@ -697,13 +706,9 @@ export const de = {
 		chartSectionHeading: "Erträge und Aufwendungen nach Jahren",
 		chartCaptionHeading: "Erträge und Aufwendungen nach Spalte",
 		chartCaptionLegend:
-			"Je Spalte stehen Erträge links und Aufwendungen rechts. Tatsächliche Ergebnisse sind voll gefüllt, Vorjahresansätze umrandet, Ansätze schraffiert und Finanzplanungsjahre gestrichelt.",
+			"Je Spalte stehen Erträge links und Aufwendungen rechts. Tatsächliche Ergebnisse sind gefüllt, geplante Ansätze umrandet und Finanzplanungsjahre gestrichelt.",
 		chartIncomeLegend: "Erträge",
 		chartExpensesLegend: "Aufwendungen",
-		chartActualLegend: "Ist-Ergebnis, tatsächlich (volle Säule)",
-		chartPreviousPlanLegend: "Vorjahresansatz, geplant (umrandet)",
-		chartPlannedLegend: "Ansatz, geplant (schraffiert)",
-		chartPlanningLegend: "Finanzplanung, geplant (gestrichelt)",
 		childrenHeading: "Untergeordnete Einheiten",
 		childrenIntro: "Der Haushaltsplan weist unterhalb dieser Einheit die folgenden Teilpläne aus:",
 		tablesHeading: "Tabellen aus dem Haushaltsplan",

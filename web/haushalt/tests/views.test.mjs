@@ -25,6 +25,7 @@ import {
 } from "../src/i18n/routes.ts";
 import {
 	canonicalYearView,
+	countIndividualSegments,
 	getBranchNodes,
 	getColumnExpenses,
 	getColumnFigure,
@@ -36,6 +37,7 @@ import {
 	hasPlanView,
 	indexLensTree,
 	selectStartYear,
+	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
 import { formatEuroPlain } from "../src/lib/format.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
@@ -793,13 +795,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Every <figure> has a <figcaption> and accessible text alternative; every <svg> is accessible or aria-hidden.
-			// Non-flow SVGs must keep role="img"; interactive flow SVGs (data-flow-svg) use native SVG graphics-document semantics.
+			// Static SVGs keep role="img"; interactive SVGs (data-flow-svg, data-years-svg) use native SVG graphics-document semantics.
 			for (const figMatch of html.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)) {
 				const figBody = figMatch[1];
 				assert.match(figBody, /<figcaption\b[^>]*>[\s\S]+?<\/figcaption>/i, `${label}: <figure> missing <figcaption>`);
 				const hasSvgAlt =
 					/<svg\b[^>]*role="img"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(figBody) ||
-					/<svg\b[^>]*data-flow-svg="[^"]+"[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(
+					/<svg\b[^>]*data-(?:flow|years)-svg="[^"]+"[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(
 						figBody,
 					) ||
 					/<img\b[^>]*\balt="[^"]+"/i.test(figBody);
@@ -809,10 +811,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				const attrs = svgMatch[1];
 				const isHidden = /\baria-hidden="true"/i.test(attrs);
 				const hasRoleImg = /\brole="img"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
-				const isAccessibleFlowSvg = /\bdata-flow-svg="[^"]+"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
+				const isAccessibleInteractiveSvg =
+					/\bdata-(?:flow|years)-svg="[^"]+"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
 				const hasTitle = /<title\b[^>]*>[\s\S]+?<\/title>/i.test(svgMatch[2]);
 				assert.ok(
-					isHidden || ((hasRoleImg || isAccessibleFlowSvg) && hasTitle),
+					isHidden || ((hasRoleImg || isAccessibleInteractiveSvg) && hasTitle),
 					`${label}: <svg> lacks aria-hidden or accessible role/title`,
 				);
 			}
@@ -874,8 +877,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const html = htmlByFile.get(routeToDistFile(page.route));
 			const label = `${page.locale}:${page.route}`;
 
-			// Picture radios and period selects are removed (hh-web-compare req 11); ring and list stand directly on the page.
-			assert.doesNotMatch(html, /<input\b[^>]*type="radio"/i, `${label}: no radio switch`);
+			// Picture switch offers ring/bars radios via CSS :has() (hh-web-picture req 2); no period selects.
+			assert.match(html, /<input\b[^>]*type="radio"[^>]*value="ring"/i, `${label}: ring radio present`);
+			assert.match(html, /<input\b[^>]*type="radio"[^>]*value="bars"/i, `${label}: bars radio present`);
 			assert.doesNotMatch(html, /<select\b/i, `${label}: no period select`);
 
 			// Row count === children.length; segment count === children.length or 7 + Other.
@@ -885,24 +889,33 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				assert.match(rowMatch[1], /\bdata-bar-row\b/, `${label}: each list item must render a BarRow`);
 			}
 
-			const reportedChildren = page.children.filter((c) => {
-				const fig = getColumnFigure(c.figures, page.column);
-				return fig !== undefined && fig.expenses !== null;
-			});
+			const reportedChildren = sortChildrenByExpenses(
+				page.children.filter((c) => {
+					const fig = getColumnFigure(c.figures, page.column);
+					return fig !== undefined && fig.expenses !== null;
+				}),
+				page.column,
+			);
+			const reportedTotal = reportedChildren.reduce(
+				(sum, c) => sum + Math.max(0, getColumnExpenses(c, page.column)),
+				0,
+			);
+			const headCount = countIndividualSegments(reportedChildren, page.column, reportedTotal);
+			const hasOther = reportedChildren.length > headCount;
 			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
-			const expectedSegments = reportedChildren.length > 7 ? 8 : reportedChildren.length;
+			const expectedSegments = hasOther ? headCount + 1 : headCount;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
-			if (reportedChildren.length > 7) {
-				assert.equal(ringSegments[7], "other", `${label}: 8th segment must be "other"`);
+			if (hasOther) {
+				assert.equal(ringSegments[headCount], "other", `${label}: last segment must be "other"`);
 				const otherWord = page.locale === "de" ? "Übrige" : "Other";
 				assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
-				// Every reported row past the 7th must also state in words that it belongs to the combined segment (not colour alone).
-				const otherRows = barRows.slice(7, reportedChildren.length);
-				assert.ok(otherRows.length === reportedChildren.length - 7);
+				// Every reported row combined into "other" must state that in words (not colour alone).
+				const otherRows = barRows.slice(headCount, reportedChildren.length);
+				assert.ok(otherRows.length === reportedChildren.length - headCount);
 				for (const rowMatch of otherRows) {
 					assert.ok(
 						rowMatch[0].includes(otherWord),
-						`${label}: row past 7th must name "${otherWord}" in text, not only by colour`,
+						`${label}: row in combined rest must name "${otherWord}" in text, not only by colour`,
 					);
 				}
 			}

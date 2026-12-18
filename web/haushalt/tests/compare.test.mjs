@@ -766,7 +766,7 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			assert.equal(violation, null, `Req 7 & L3: ${violation}`);
 		}
 
-		// --- Requirement 11: source files & all built HTML contain NO period selects, PeriodScript, picture radios, PictureSwitchScript, or <select> ---
+		// --- Requirement 11: source files & all built HTML contain NO period selects, PeriodScript, PictureSwitchScript, or <select> ---
 		const srcFiles = await collectFiles(path.join(pkgRoot, "src"));
 		for (const rel of srcFiles) {
 			assert.doesNotMatch(rel, /PeriodScript|PictureSwitchScript/i, `Req 11: ${rel} must not exist`);
@@ -774,7 +774,7 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			const content = await readFile(path.join(pkgRoot, "src", rel), "utf8");
 			assert.doesNotMatch(
 				content,
-				/PeriodScript|PictureSwitchScript|data-pic-choice|data-period-from|data-period-to|haushalt-picture|<select\b|type="radio"/i,
+				/PeriodScript|PictureSwitchScript|data-pic-choice|data-period-from|data-period-to|haushalt-picture|<select\b/i,
 				`Req 11: src/${rel} must not contain removed switch or period code`,
 			);
 			// Rule check: no component imports a catalogue or a formatter.
@@ -790,7 +790,6 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 		for (const rel of htmlFiles) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
 			assert.doesNotMatch(html, /<select\b/i, `Req 11: ${rel} must hold no <select>`);
-			assert.doesNotMatch(html, /<input\b[^>]*type="radio"/i, `Req 11: ${rel} must hold no picture radios`);
 			assert.doesNotMatch(
 				html,
 				/data-pic-choice|data-period-from|data-period-to|haushalt-picture/i,
@@ -1127,13 +1126,28 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 					`${route}: Req 9 — distribution link text`,
 				);
 
-				// Figure as in hh-web-overview rule 3
+				// Figure as in hh-web-overview rule 3 + hh-web-picture req 11 (clickable year columns linking to level in that year)
 				const figMatch = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i);
 				assert.ok(figMatch, `${route}: Req 8 — missing years chart figure`);
-				assert.equal(parseAnchors(figMatch[1]).length, 0, `${route}: Req 8 — no links inside figure`);
+				const figAnchors = parseAnchors(figMatch[1]);
+				assert.equal(figAnchors.length, 4, `${route}: Req 11 — every present year column in figure must be a link`);
+				for (const yr of [2023, 2024, 2025, 2026]) {
+					const expectedYrHref =
+						spec.id === "root"
+							? locale === "de"
+								? `/${yr}/`
+								: `/en/${yr}/`
+							: locale === "de"
+								? `/${yr}/aufgabe/${spec.id}/`
+								: `/en/${yr}/task/${spec.id}/`;
+					assert.ok(
+						figAnchors.some((a) => a.href === expectedYrHref),
+						`${route}: Req 11 — year column ${yr} must link to ${expectedYrHref}`,
+					);
+				}
 				assert.ok(figMatch[1].includes(inflationPhrase), `${route}: Req 8 — figure caption includes inflation phrase`);
-				assert.match(figMatch[1], /year-bar-actual/, `${route}: Req 8 — figure has actual bar class`);
-				assert.match(figMatch[1], /year-bar-plan/, `${route}: Req 8 — figure has plan bar class`);
+				assert.match(figMatch[1], /year-bar is-actual/, `${route}: Req 8 — figure has actual bar class`);
+				assert.match(figMatch[1], /year-bar is-plan/, `${route}: Req 8 — figure has plan bar class`);
 
 				// Table with one row per fiscal year (2026, 2025, 2024, 2023), id="jahr-{year}", link to level, actual/planned/diff/sources
 				const tableMatch = html.match(/<table\b[^>]*data-trend-years-table[^>]*>([\s\S]*?)<\/table>/i);

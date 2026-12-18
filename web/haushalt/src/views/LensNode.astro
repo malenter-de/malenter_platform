@@ -48,6 +48,7 @@ import {
 	getColumnFigure,
 	getTrail,
 	indexLensTree,
+	PICTURE_ANCHOR,
 	resolveLensSwitchHref,
 	resolveYearContext,
 } from "../lib/budget.ts";
@@ -224,6 +225,7 @@ const explorer = prepareLevelExplorer(
 	ctx.subpageView,
 	partsIsActual,
 	partsCompare.hasComparable ? partsCompare.rows : null,
+	ctx.view,
 );
 const flowModel =
 	isRoot && lens === "task"
@@ -315,6 +317,16 @@ if (basisControl.kind === "switch") {
 		})),
 	});
 }
+controlBarGroups.push({
+	id: "form",
+	label: t.ui.controlGroupForm,
+	kind: "radios",
+	radioName: `picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`,
+	options: [
+		{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
+		{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
+	],
+});
 if (isRoot && plan.lenses.length > 1) {
 	controlBarGroups.push({
 		id: "lens",
@@ -335,7 +347,7 @@ const eyebrowText = currentNode.code
 
 const unitDetailHref =
 	currentNode.kind === "unit" && currentNode.unit
-		? unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.subpageView)
+		? `${unitRoute(locale, fiscalYear, currentNode.unit.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`
 		: null;
 
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
@@ -602,7 +614,7 @@ const primaryApiPath =
 		</div>
 	</section>
 
-	<section id="bild" class="section picture-section" aria-labelledby="children-heading" data-picture-section>
+	<section class="section picture-section" aria-labelledby="children-heading" data-picture-section>
 		<div class="wrap section-stack">
 			<div class="picture-head">
 				<h2 id="children-heading" class="display-md">{fill(partsCopy.childrenHeading, { year: fiscalYear })}</h2>
@@ -635,10 +647,18 @@ const primaryApiPath =
 			)}
 
 			<LevelExplorer
+				showPictureSwitch={false}
+				radioName={`picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`}
+				pictureSwitchLegend={explorer.pictureSwitchLegend}
+				pictureRingLabel={explorer.pictureRingLabel}
+				pictureBarsLabel={explorer.pictureBarsLabel}
 				centreAmountShort={explorer.centreAmountShort}
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
+				parentHref={explorer.parentHref}
+				parentLabel={explorer.parentLabel}
+				parentLabelLang={explorer.parentLabelLang}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}

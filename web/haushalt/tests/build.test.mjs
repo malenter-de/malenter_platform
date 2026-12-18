@@ -480,7 +480,7 @@ test("no raw colour literals exist outside src/styles/arbo/ and src/styles/theme
 	const arboDir = path.join(srcDir, "styles/arbo");
 	const themeCss = path.join(srcDir, "styles/theme.css");
 	const files = await collectFiles(srcDir);
-	const colorPattern = /(?:^|[^&\w-])(?:#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\s*\()/m;
+	const colorPattern = /(?:^|[^&\w-])(?:#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\s*\((?!\s*from\s+var\())/m;
 
 	for (const filePath of files) {
 		if (filePath.startsWith(`${arboDir}${path.sep}`) || filePath === themeCss) {

@@ -61,7 +61,7 @@ test("no Svelte component imports a catalogue, locale module, or formatter", asy
 	}
 });
 
-test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed basis fold below list, full BarRow list, and no radios or selects", async () => {
+test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio switch, parent/sibling/rest links, closed basis fold below list, and full BarRow list", async () => {
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
 	const rows = Array.from({ length: 9 }, (_, i) => ({
 		id: `child-${i}`,
@@ -71,14 +71,16 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed 
 		amountExact: `${9 - i}00.000 €`,
 		shareLabel: "11,1 %",
 		share: (9 - i) / 45,
+		maxShare: 9 / 45,
 		colorSlot: i < 7 ? String(i + 1) : "other",
 		segmentKey: i < 7 ? String(i) : "other",
-		href: `/2026/einheit/p-${i}/`,
+		href: `/2026/einheit/p-${i}/#bild`,
 	}));
 	const segments = [
 		...rows.slice(0, 7).map((r, i) => ({
 			key: String(i),
 			label: r.label,
+			shortLabel: r.label,
 			labelLang: "de",
 			isOther: false,
 			amountShort: r.amountShort,
@@ -92,7 +94,8 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed 
 		})),
 		{
 			key: "other",
-			label: "Übrige",
+			label: "Übrige (2)",
+			shortLabel: "Übrige",
 			isOther: true,
 			amountShort: "300 Tsd. €",
 			amountExact: "300.000 €",
@@ -101,15 +104,22 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed 
 			share: 3 / 45,
 			value: 300_000,
 			colorSlot: "other",
+			href: "#rest",
 		},
 	];
 
 	const { body } = render(LevelExplorer, {
 		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
 			centreAmountShort: "4,5 Mio. €",
 			centreAmountExact: "4.500.000 €",
 			centreLabel: "Schulträgeraufgaben",
 			centreLabelLang: "de",
+			parentHref: "/2026/aufgabe/area-2/#bild",
+			parentLabel: "Schule und Kultur",
+			parentLabelLang: "de",
 			sumSummaryPrefix: "Zusammen:",
 			sumSummaryAmount: "4,5 Mio. €",
 			sumSummaryDetail: "(genau 4.500.000 €)",
@@ -119,7 +129,7 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed 
 			expensesBasisNote: "Gezeigt werden ordentliche Ausgaben ohne interne Verrechnungen.",
 			outerRing: {
 				slices: [
-					{ startAngle: 0, endAngle: Math.PI },
+					{ startAngle: 0, endAngle: Math.PI, href: "/2026/aufgabe/area-1/#bild" },
 					{ startAngle: Math.PI, endAngle: Math.PI * 2 },
 				],
 				highlight: { startAngle: 0, endAngle: Math.PI },
@@ -131,9 +141,25 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed 
 		},
 	});
 
-	assert.doesNotMatch(body, /<input\b/i, "LevelExplorer must hold no radio or input controls (Req 11)");
-	assert.doesNotMatch(body, /<select\b/i, "LevelExplorer must hold no period select controls (Req 11)");
+	assert.match(body, /id="bild"/, 'LevelExplorer must carry id="bild"');
+	assert.match(body, /<fieldset\b[^>]*data-picture-switch/, "LevelExplorer must render picture switch fieldset");
+	assert.match(body, /<legend\b[^>]*>Darstellung<\/legend>/, "LevelExplorer switch legend must say Darstellung");
+	assert.match(body, /<input\b[^>]*type="radio"[^>]*value="ring"[^>]*checked/i, "Ring radio checked by default");
+	assert.match(body, /<input\b[^>]*type="radio"[^>]*value="bars"/i, "Bars radio present");
+	assert.doesNotMatch(body, /<select\b/i, "LevelExplorer must hold no period select controls");
 	assert.doesNotMatch(body, /data-compare-jump/, "LevelExplorer must not render compare jump link");
+	assert.match(
+		body,
+		/<a\b[^>]*href="\/2026\/aufgabe\/area-2\/#bild"[^>]*data-ring-parent[^>]*>[\s\S]*↑[\s\S]*Schule und Kultur[\s\S]*<\/a>/,
+		"Ring centre must link to parent level with visible ↑ label",
+	);
+	assert.match(
+		body,
+		/<a\b[^>]*href="\/2026\/aufgabe\/area-1\/#bild"[^>]*data-outer-slice/,
+		"Outer ring sibling slice must link to sibling #bild",
+	);
+	assert.match(body, /<a\b[^>]*href="#rest"[^>]*data-ring-segment="other"/, "Other segment must jump to #rest");
+	assert.match(body, /<li\b[^>]*id="rest"[^>]*data-seg="other"/, 'First Other row must carry id="rest"');
 	assert.match(
 		body,
 		/<details\b[^>]*data-ring-basis-details[^>]*>[\s\S]*<summary\b[^>]*>Was zählt hier mit\?<\/summary>[\s\S]*data-ring-basis-note/,
@@ -152,9 +178,9 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, closed 
 	assert.ok(body.includes('<span class="sr-only">4.500.000 €</span>'));
 });
 
-test("LevelExplorer hides ring direct labels below the angle threshold and keeps chart slots in order (L2)", async () => {
+test("LevelExplorer labels segments >= 5.6% with short name + %, smaller ones with numbers matching their list rows, and keeps chart slots in order (L2, M7)", async () => {
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
-	// Shares chosen so 0..4 are well above 0.35 rad (~5.6%) and 5..7 are well below (3%, 2%, 1%).
+	// Shares chosen so 0..4 are >= 5.6% (32%, 24%, 18%, 12%, 8%) and 5..7 are < 5.6% (3%, 2%, 1%).
 	const shares = [0.32, 0.24, 0.18, 0.12, 0.08, 0.03, 0.02, 0.01];
 	const total = 10_000_000;
 	const segments = shares.map((share, i) => {
@@ -165,6 +191,7 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 		return {
 			key,
 			label: isOther ? "Übrige" : `Bereich ${i + 1}`,
+			shortLabel: isOther ? "Übrige" : `Bereich ${i + 1}`,
 			isOther,
 			amountShort: `${Math.round(val / 1000)} Tsd. €`,
 			amountExact: `${val} €`,
@@ -173,7 +200,7 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 			share,
 			value: val,
 			colorSlot,
-			href: isOther ? undefined : `/2026/aufgabe/n-${i}/`,
+			href: isOther ? "#rest" : `/2026/aufgabe/n-${i}/#bild`,
 		};
 	});
 	const rows = segments.map((seg, i) => ({
@@ -183,13 +210,17 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 		amountExact: seg.amountExact,
 		shareLabel: seg.shareLabel,
 		share: seg.share,
+		maxShare: 0.32,
 		colorSlot: seg.colorSlot,
 		segmentKey: seg.key,
-		href: seg.href,
+		href: seg.isOther ? `/2026/aufgabe/n-${i}/#bild` : seg.href,
 	}));
 
 	const { body } = render(LevelExplorer, {
 		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
 			centreAmountShort: "10,0 Mio. €",
 			centreAmountExact: "10.000.000 €",
 			centreLabel: "Gesamthaushalt",
@@ -201,11 +232,29 @@ test("LevelExplorer hides ring direct labels below the angle threshold and keeps
 		},
 	});
 
-	// Direct labels appear only for segments >= 0.35 rad (32%, 24%, 18%, 12%, 8%), never for 3%, 2%, 1%.
-	const ringLabels = [...body.matchAll(/<text\b[^>]*class="ring-label[^"]*"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
+	// Segments >= 5.6% carry short name + percentage in <text data-ring-label="full">.
+	const fullLabels = [...body.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
+		m[1]
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+	assert.deepEqual(fullLabels, [
+		"Bereich 1 32 %",
+		"Bereich 2 24 %",
+		"Bereich 3 18 %",
+		"Bereich 4 12 %",
+		"Bereich 5 8 %",
+	]);
+
+	// Segments < 5.6% carry sequential numbers 1..3 on the ring and before their corresponding list rows.
+	const numberLabels = [...body.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
 		(m) => m[1],
 	);
-	assert.deepEqual(ringLabels, ["32 %", "24 %", "18 %", "12 %", "8 %"]);
+	assert.deepEqual(numberLabels, ["1", "2", "3"]);
+
+	const rowNumbers = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*([^<]+?)\s*<\/span>/gi)].map((m) => m[1]);
+	assert.deepEqual(rowNumbers, ["1", "2", "3"]);
 
 	// Every segment i in 0..6 carries slot-(i+1) in order, and "other" carries slot-other.
 	for (let i = 0; i < 7; i++) {
@@ -317,7 +366,7 @@ test("CompareTable and TrendPartsList SSR render accessible tables, exact sr-onl
 	assert.match(partsBody, /<svg\b[^>]*role="img"[^>]*aria-labelledby="tp-test-spark-area-1"/);
 	assert.match(partsBody, /<title id="tp-test-spark-area-1">Verlauf:/);
 	assert.match(partsBody, /class="[^"]*\bspark-pt is-actual\b[^"]*"/);
-	assert.match(partsBody, /class="[^"]*\bspark-pt is-planned\b[^"]*"/);
+	assert.match(partsBody, /class="[^"]*\bspark-pt is-plan\b[^"]*"/);
 });
 
 test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bars, patterns and roles", async () => {
@@ -371,8 +420,10 @@ test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bar
 	assert.match(body, /<title\b[^>]*id="unit-ch-title">Erträge und Aufwendungen/);
 	assert.match(body, /<desc\b[^>]*id="unit-ch-desc">Im Jahr 2026/);
 	assert.match(body, /<line\b[^>]*class="chart-axis[^"]*"/);
-	assert.match(body, /<pattern\b[^>]*id="unit-ch-hatch-inc"/);
-	assert.match(body, /<pattern\b[^>]*id="unit-ch-hatch-exp"/);
+	assert.doesNotMatch(body, /hatch/i, "UnitColumnsChart must not define or reference any hatch pattern");
+	assert.match(body, /class="bar-inc is-actual\b/);
+	assert.match(body, /class="bar-exp is-plan\b/);
+	assert.match(body, /class="bar-exp is-planning\b/);
 	assert.ok(body.includes("Ist-Ergebnis"));
 	assert.ok(body.includes("Ansatz"));
 	assert.ok(body.includes("Finanzplanung"));
@@ -702,14 +753,14 @@ test("UnitColumnsChart marks only the active actual column with col-active-bg an
 	assert.equal(bgMatches.length, 1, "exactly one active column background rect");
 });
 
-test("Requirement 4: every ring segment (clickable and non-clickable) in LevelExplorer and BudgetRingList carries a <title> with label, amount and share, and the hole fits centre text at 320 px", async () => {
+test("Requirement 4: every ring segment (clickable and non-clickable) in LevelExplorer carries a <title> with label, amount and share, and the hole fits centre text at 320 px", async () => {
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
-	const BudgetRingList = await loadSvelteComponent("BudgetRingList.svelte");
 
 	const segments = [
 		{
 			key: "0",
 			label: "Bildung und Kultur",
+			shortLabel: "Bildung",
 			labelLang: "de",
 			isOther: false,
 			amountShort: "12,0 Mio. €",
@@ -719,19 +770,21 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 			share: 0.6,
 			value: 12_000_000,
 			colorSlot: "1",
-			href: "/2026/aufgabe/area-2/",
+			href: "/2026/aufgabe/area-2/#bild",
 		},
 		{
-			key: "other",
-			label: "Übrige",
-			isOther: true,
+			key: "1",
+			label: "Personal",
+			shortLabel: "Personal",
+			labelLang: "de",
+			isOther: false,
 			amountShort: "8,0 Mio. €",
 			amountExact: "8.000.000 €",
 			shareLabel: "40,0 %",
 			shareDirectLabel: "40 %",
 			share: 0.4,
 			value: 8_000_000,
-			colorSlot: "other",
+			colorSlot: "2",
 		},
 	];
 	const rows = segments.map((s) => ({
@@ -742,6 +795,7 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 		amountExact: s.amountExact,
 		shareLabel: s.shareLabel,
 		share: s.share,
+		maxShare: 0.6,
 		colorSlot: s.colorSlot,
 		segmentKey: s.key,
 		href: s.href,
@@ -749,6 +803,9 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 
 	const explorerRender = render(LevelExplorer, {
 		props: {
+			pictureSwitchLegend: "Display",
+			pictureRingLabel: "Ring",
+			pictureBarsLabel: "Bars",
 			centreAmountShort: "€20.0 million",
 			centreAmountExact: "€20,000,000",
 			centreLabel: "Schulträgeraufgaben und Bildung",
@@ -771,8 +828,11 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 			},
 		},
 	});
-	const listRender = render(BudgetRingList, {
+	const startRender = render(LevelExplorer, {
 		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
 			centreAmountShort: "20,0 Mio. €",
 			centreAmountExact: "20.000.000 €",
 			centreLabel: "Aufwendungen",
@@ -785,8 +845,8 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 	});
 
 	for (const [name, rendered] of [
-		["LevelExplorer", explorerRender],
-		["BudgetRingList", listRender],
+		["LevelExplorer (with outerRing)", explorerRender],
+		["LevelExplorer (start/root)", startRender],
 	]) {
 		// Clickable <a> segment AND non-clickable <g> segment both carry <title> with label, exact amount and share.
 		const aTitle = rendered.body.match(
@@ -798,16 +858,16 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 			`${name}: clickable <title> must name label, amount and share (got "${aTitle[1]}")`,
 		);
 		const gTitle = rendered.body.match(
-			/<g\b[^>]*data-ring-segment="other"[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/i,
+			/<g\b[^>]*data-ring-segment="1"[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/i,
 		);
 		assert.ok(gTitle, `${name}: non-clickable segment <g> must contain <title>`);
 		assert.ok(
-			gTitle[1].includes("Übrige") && gTitle[1].includes("8.000.000 €") && gTitle[1].includes("40,0 %"),
+			gTitle[1].includes("Personal") && gTitle[1].includes("8.000.000 €") && gTitle[1].includes("40,0 %"),
 			`${name}: non-clickable <title> must name label, amount and share (got "${gTitle[1]}")`,
 		);
 
-		// Hole & container query geometry: container-type: inline-size, cqi fluid sizes, inner hole >= 48% of viewBox.
-		assert.match(rendered.body, /viewBox="0 0 400 400"/, `${name}: viewBox must be 400x400`);
+		// Hole & container query geometry: container-type: inline-size, cqi fluid sizes.
+		assert.match(rendered.body, /viewBox="0 0 \d+ \d+"/, `${name}: viewBox must declare numeric width and height`);
 		const css = rendered.head;
 		assert.match(
 			css,
@@ -840,36 +900,29 @@ test("Review 1 L1: ring centre box corners stay geometrically inscribed inside t
 		};
 	}
 
-	const listSrc = await readFile(path.join(pkgRoot, "src/components/BudgetRingList.svelte"), "utf8");
-	const listSize = Number(listSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
-	const listInnerR = Number(listSrc.match(/\.innerRadius\((\d+)\)/)?.[1]);
-	assert.ok(listSize > 0 && listInnerR > 0, "BudgetRingList must declare numeric RING_SIZE and innerRadius");
-	const listBox = parseInsetHalfAxes(listSrc, /\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const listCornerR = Math.hypot(listBox.halfW, listBox.halfH);
-	assert.ok(
-		listCornerR <= listInnerR / listSize,
-		`BudgetRingList .ring-centre corner radius (${listCornerR.toFixed(4)}) exceeds inner hole radius (${(listInnerR / listSize).toFixed(4)})`,
-	);
-
 	const expSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
-	const expSize = Number(expSrc.match(/const RING_SIZE\s*=\s*(\d+)/)?.[1]);
+	const expWidth = Number(expSrc.match(/const RING_WIDTH\s*=\s*(\d+)/)?.[1]);
+	const expHeight = Number(expSrc.match(/const RING_HEIGHT\s*=\s*(\d+)/)?.[1]);
 	const expRMatch = expSrc.match(/innerRadius\s*=\s*\$derived\(\s*outerRing\s*\?\s*(\d+)\s*:\s*(\d+)\s*\)/);
-	assert.ok(expSize > 0 && expRMatch, "LevelExplorer must declare RING_SIZE and single/outer innerRadius");
+	assert.ok(
+		expWidth > 0 && expHeight > 0 && expRMatch,
+		"LevelExplorer must declare RING_WIDTH, RING_HEIGHT, and single/outer innerRadius",
+	);
 	const outerModeR = Number(expRMatch[1]);
 	const singleModeR = Number(expRMatch[2]);
 
 	const singleBox = parseInsetHalfAxes(expSrc, /(?:^|\n)\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const singleCornerR = Math.hypot(singleBox.halfW, singleBox.halfH);
+	const singleCornerR = Math.hypot(singleBox.halfW * expWidth, singleBox.halfH * expHeight);
 	assert.ok(
-		singleCornerR <= singleModeR / expSize,
-		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(4)}) exceeds inner hole radius (${(singleModeR / expSize).toFixed(4)})`,
+		singleCornerR <= singleModeR,
+		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(2)}) exceeds inner hole radius (${singleModeR})`,
 	);
 
 	const outerBox = parseInsetHalfAxes(expSrc, /\.ring-box-outer\s+\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const outerCornerR = Math.hypot(outerBox.halfW, outerBox.halfH);
+	const outerCornerR = Math.hypot(outerBox.halfW * expWidth, outerBox.halfH * expHeight);
 	assert.ok(
-		outerCornerR <= outerModeR / expSize,
-		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(4)}) exceeds inner hole radius (${(outerModeR / expSize).toFixed(4)})`,
+		outerCornerR <= outerModeR,
+		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(2)}) exceeds inner hole radius (${outerModeR})`,
 	);
 });
 
@@ -877,6 +930,9 @@ test("Review 2 L2: every outer-ring slice (.ring-rest and .ring-hl) in LevelExpl
 	const LevelExplorer = await loadSvelteComponent("LevelExplorer.svelte");
 	const rendered = render(LevelExplorer, {
 		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
 			centreAmountShort: "5,0 Mio. €",
 			centreAmountExact: "5.000.000 €",
 			centreLabel: "Steuerung",
@@ -1040,7 +1096,7 @@ test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item a
 	assert.deepEqual(nonBreakdownTags, ["(nicht summiert)"], "F8: only breakdown === false row carries not-summed tag");
 });
 
-test("F13: UnitColumnsChart renders distinct legend swatches for actual, previous_plan, plan and planning", async () => {
+test("F13 / hh-web-colours Req 7: UnitColumnsChart uses shared filled/outline/dashed texture classes and no hatch pattern", async () => {
 	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
 	const { body } = render(UnitColumnsChart, {
 		props: {
@@ -1050,10 +1106,10 @@ test("F13: UnitColumnsChart renders distinct legend swatches for actual, previou
 			altSentence: "Alt",
 			incomeLegend: "Income",
 			expensesLegend: "Expenses",
-			actualLegend: "Actual result (solid column)",
-			previousPlanLegend: "Previous plan, planned (outlined)",
-			plannedLegend: "Estimate, planned (hatched)",
-			planningLegend: "Financial planning, planned (dashed)",
+			actualLegend: "actual (filled)",
+			plannedLegend: "planned (outline)",
+			planningLegend: "financial planning (dashed)",
+			expensesColorSlot: "2",
 			columns: [
 				{
 					fiscalYear: 2024,
@@ -1094,9 +1150,8 @@ test("F13: UnitColumnsChart renders distinct legend swatches for actual, previou
 			],
 		},
 	});
-	assert.match(body, /leg-actual/, "F13: actual swatch");
-	assert.match(body, /leg-prev/, "F13: previous_plan swatch");
-	assert.match(body, /leg-planned/, "F13: plan swatch");
-	assert.match(body, /leg-planning/, "F13: planning swatch");
-	assert.ok(body.includes("Previous plan, planned (outlined)"), "F13: previous_plan legend label");
+	assert.match(body, /leg-swatch leg-texture is-actual/, "actual swatch");
+	assert.match(body, /leg-swatch leg-texture is-plan/, "plan swatch");
+	assert.match(body, /leg-swatch leg-texture is-planning/, "planning swatch");
+	assert.doesNotMatch(body, /hatch/i, "no hatch pattern in UnitColumnsChart");
 });

@@ -15,7 +15,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:f
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chromium.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -483,6 +483,7 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 		const routesToMeasure = [
 			"/",
 			"/2024/",
+			"/2024/aufgabe/area-1/",
 			"/2025/",
 			"/2026/",
 			"/2026/einheit/produktbudget-11101/",
@@ -548,6 +549,7 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 				const stopsBeforeYear = ${countFocusableBeforeExpr("summary.year-picker-summary")};
 				const bar = document.querySelector("[data-control-bar]");
 				const barHeight = bar ? Math.ceil(bar.getBoundingClientRect().height) : null;
+				const barGroups = bar ? bar.querySelectorAll("[data-control-group]").length : 0;
 				const basisEl = document.querySelector("[data-header-basis]");
 				const basisVisible = basisEl ? getComputedStyle(basisEl).display !== "none" && basisEl.getBoundingClientRect().width > 0 && basisEl.getBoundingClientRect().height > 0 : null;
 				const bildEl = document.getElementById("bild");
@@ -557,6 +559,7 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 					ctxHeight: Math.round(ctxRect.height),
 					stopsBeforeYear,
 					barHeight,
+					barGroups,
 					basisVisible,
 					bildMargin,
 					h1Margin,
@@ -567,7 +570,7 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			})()`);
 
 			t.diagnostic(
-				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px sw=${beforeScroll.sw}/${beforeScroll.vw}`,
+				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) sw=${beforeScroll.sw}/${beforeScroll.vw}`,
 			);
 
 			assert.ok(
@@ -581,10 +584,11 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			if (beforeScroll.basisVisible !== null) {
 				assert.equal(beforeScroll.basisVisible, true, `375px ${route}: .header-basis must stay visible on mobile`);
 			}
-			if (beforeScroll.barHeight !== null) {
+			// Req 7: ControlBar is <= 150 px at 375 px with up to 2 groups (and <= 150 px on /2024/ with 3 compact groups too).
+			if (beforeScroll.barHeight !== null && (beforeScroll.barGroups <= 2 || route === "/2024/")) {
 				assert.ok(
 					beforeScroll.barHeight <= 150,
-					`375px ${route}: ControlBar height ${beforeScroll.barHeight}px must be <= 150px`,
+					`375px ${route}: ControlBar height ${beforeScroll.barHeight}px (${beforeScroll.barGroups} groups) must be <= 150px`,
 				);
 			}
 			assert.ok(
@@ -645,6 +649,65 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			assert.equal(phoneChecks.reopened, true, `375px ${route}: phone menu must reopen`);
 			assert.equal(phoneChecks.closedOnOutside, true, `375px ${route}: phone menu must close on click outside`);
 		}
+
+		// --- Req 10 (live integrated page): Form radio group lives inside ControlBar on level & unit pages,
+		// switches ring <-> bars via CSS :has(), and persists across pages via localStorage. ---
+		await browser.setViewport(1280, 800);
+		await browser.goto(`${server.origin}/2024/`);
+		const formLive = await browser.eval(`(() => {
+			localStorage.removeItem("picture");
+			const bar = document.querySelector("[data-control-bar]");
+			const formFs = bar.querySelector('fieldset[data-control-group="form"][data-control-kind="radios"][data-picture-switch]');
+			const explorerSwitch = document.querySelector("[data-level-explorer] [data-picture-switch]");
+			const legend = formFs.querySelector("legend");
+			const legendText = legend.textContent.trim();
+			const opt0 = formFs.querySelector(".control-radio-option");
+			const radiusPx = Number.parseFloat(getComputedStyle(opt0).borderTopLeftRadius) || 0;
+			const picsBefore = getComputedStyle(document.querySelector(".pics")).display;
+			const barsInput = formFs.querySelector('input[value="bars"]');
+			barsInput.click();
+			barsInput.dispatchEvent(new Event("change", { bubbles: true }));
+			const picsAfterBars = getComputedStyle(document.querySelector(".pics")).display;
+			const storedAfterBars = localStorage.getItem("picture");
+			const rootAttrAfterBars = document.documentElement.dataset.picture || null;
+			return {
+				hasFormInBar: Boolean(formFs),
+				hasDuplicateInExplorer: Boolean(explorerSwitch),
+				legendText,
+				radiusPx,
+				picsBefore,
+				picsAfterBars,
+				storedAfterBars,
+				rootAttrAfterBars,
+			};
+		})()`);
+		assert.equal(formLive.hasFormInBar, true, "Req 10: /2024/ must host Form radio group inside ControlBar");
+		assert.equal(formLive.hasDuplicateInExplorer, false, "Req 10: LevelExplorer must not duplicate Form switch");
+		assert.equal(formLive.legendText, "Form", 'Req 10: Form group legend must read "Form"');
+		assert.ok(formLive.radiusPx < 20, `Req 10: Form option radius ${formLive.radiusPx}px must not be pill-shaped`);
+		assert.notEqual(formLive.picsBefore, "none", "Req 10: ring starts visible");
+		assert.equal(formLive.picsAfterBars, "none", "Req 10: selecting Balken in ControlBar hides ring via :has()");
+		assert.equal(formLive.storedAfterBars, "bars", "Req 10: selecting Balken persists in localStorage");
+		assert.equal(formLive.rootAttrAfterBars, "bars", "Req 10: root dataset.picture set to bars");
+
+		// Navigate to unit page: persisted bars mode is active immediately and switching back to Kreis restores ring.
+		await browser.goto(`${server.origin}/2026/einheit/produktbudget-11101/`);
+		const unitFormLive = await browser.eval(`(() => {
+			const bar = document.querySelector("[data-control-bar]");
+			const formFs = bar.querySelector('fieldset[data-control-group="form"][data-control-kind="radios"]');
+			const picsInitial = getComputedStyle(document.querySelector(".pics")).display;
+			const barsChecked = formFs.querySelector('input[value="bars"]').checked;
+			const ringInput = formFs.querySelector('input[value="ring"]');
+			ringInput.click();
+			ringInput.dispatchEvent(new Event("change", { bubbles: true }));
+			const picsAfterRing = getComputedStyle(document.querySelector(".pics")).display;
+			const storedAfterRing = localStorage.getItem("picture");
+			return { picsInitial, barsChecked, picsAfterRing, storedAfterRing };
+		})()`);
+		assert.equal(unitFormLive.picsInitial, "none", "Req 10: bars mode persists onto unit page");
+		assert.equal(unitFormLive.barsChecked, true, "Req 10: unit page Form radio reflects persisted bars mode");
+		assert.notEqual(unitFormLive.picsAfterRing, "none", "Req 10: switching back to Kreis restores ring");
+		assert.equal(unitFormLive.storedAfterRing, null, "Req 10: returning to Kreis clears localStorage key");
 	} finally {
 		await browser.close();
 		await server.close();

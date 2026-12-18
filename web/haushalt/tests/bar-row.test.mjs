@@ -96,3 +96,43 @@ test("BarRow renders link, labelLang attribute for English pages, and clamps zer
 	assert.match(plainLang.body, /<span class="bar-name[^"]*"[^>]*lang="de">Ohne Zuordnung<\/span>/);
 	assert.doesNotMatch(plainLang.body, /class="bar-fill/, "zero share draws no fill bar");
 });
+
+test("BarRow scales bar-fill-scaled to maxShare, renders stretched-link CSS with one link per row, optional segmentNumber, and printedLabel", async () => {
+	const BarRow = await loadBarRow();
+	const { body, head } = render(BarRow, {
+		props: {
+			label: "Staff",
+			printedLabel: "Personalaufwendungen",
+			printedLabelLang: "de",
+			amountShort: "€2.5 million",
+			amountExact: "€2,500,000",
+			shareLabel: "25.0%",
+			share: 0.25,
+			maxShare: 0.5,
+			href: "/en/2026/task/area-1/#bild",
+			colorSlot: "2",
+			segmentNumber: 2,
+		},
+	});
+
+	assert.match(body, /class="bar-row\s+slot-2\s+has-link\b/, "linked row carries has-link");
+	assert.match(body, /<span\b[^>]*data-bar-num[^>]*>2<\/span>/, "small segment number rendered");
+	assert.match(
+		body,
+		/<span class="bar-printed[^"]*">\(<span lang="de">Personalaufwendungen<\/span>\)<\/span>/,
+		"printed German label rendered with lang=de",
+	);
+	assert.equal([...body.matchAll(/<a\b/gi)].length, 1, "strictly one focusable link per row");
+	assert.match(body, /<rect[^>]*class="bar-fill bar-fill-share[^"]*"[^>]*width="25"/, "ring bar uses share");
+	assert.match(
+		body,
+		/<rect[^>]*class="bar-fill bar-fill-scaled[^"]*"[^>]*width="50"/,
+		"bars-mode bar scales to maxShare",
+	);
+	assert.match(head, /\.bar-row[^{]*\{[^}]*position\s*:\s*relative/s, "row establishes positioning context");
+	assert.match(
+		head,
+		/\.bar-link[^{]*::after\s*\{[^}]*position\s*:\s*absolute[^}]*inset\s*:\s*0/s,
+		"stretched link covers entire row",
+	);
+});

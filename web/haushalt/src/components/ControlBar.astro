@@ -18,8 +18,14 @@ export interface ControlBarOption {
 export interface ControlBarGroup {
 	id: string;
 	label: string;
-	/** "links" (default): active item is text with aria-current, others are <a>. "buttons": segmented toggle buttons (e.g. Form). */
-	kind?: "links" | "buttons";
+	/**
+	 * - "links" (default): active item is text with aria-current, others are <a>.
+	 * - "radios": CSS :has()-driven segmented radio group (no-JS Form switch with localStorage memory).
+	 * - "buttons": segmented toggle buttons driven by ThemeScript.
+	 */
+	kind?: "links" | "buttons" | "radios";
+	/** Radio group name when kind === "radios". */
+	radioName?: string;
 	options: readonly ControlBarOption[];
 }
 
@@ -58,13 +64,30 @@ const suffix = link?.suffix ?? "";
 				{groups.map((group) => {
 					const groupKind = group.kind ?? "links";
 					return (
-						<fieldset class="control-group" data-control-group={group.id} data-control-kind={groupKind}>
+						<fieldset
+							class="control-group"
+							data-control-group={group.id}
+							data-control-kind={groupKind}
+							data-picture-switch={groupKind === "radios" && group.id === "form" ? "" : undefined}
+						>
 							<legend class="control-group-label" data-control-group-label>
 								{group.label}
 							</legend>
 							<div class="control-options">
 								{group.options.map((opt) =>
-									groupKind === "buttons" ? (
+									groupKind === "radios" ? (
+										<label class="control-option control-radio-option">
+											<input
+												type="radio"
+												name={group.radioName ?? `control-${group.id}`}
+												value={opt.value}
+												checked={opt.isCurrent}
+												data-picture-choice={group.id === "form" ? "" : undefined}
+												data-control-option={opt.value}
+											/>
+											<span>{opt.label}</span>
+										</label>
+									) : groupKind === "buttons" ? (
 										<button
 											type="button"
 											class={`control-option${opt.isCurrent ? " is-current" : ""}`}
@@ -184,9 +207,59 @@ const suffix = link?.suffix ?? "";
 }
 
 a.control-option:hover,
-button.control-option:hover {
+button.control-option:hover,
+.control-radio-option:hover {
 	background: var(--surface);
 	border-color: var(--arbo-hairline);
+}
+
+.control-radio-option {
+	position: relative;
+}
+
+.control-radio-option input {
+	position: absolute;
+	opacity: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+}
+
+.control-radio-option:has(input:focus-visible) {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.control-radio-option:has(input:checked),
+:global(html[data-picture="bars"]) [data-control-group="form"] .control-radio-option:has(input[value="bars"]) {
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 650;
+}
+
+.control-radio-option:has(input:checked) span::before,
+:global(html[data-picture="bars"])
+	[data-control-group="form"]
+	.control-radio-option:has(input[value="bars"])
+	span::before {
+	content: "✓ ";
+	white-space: pre;
+	color: var(--area-text);
+}
+
+:global(html[data-picture="bars"]) [data-control-group="form"] .control-radio-option:has(input[value="ring"]) {
+	background: transparent;
+	border-color: transparent;
+	color: var(--ink);
+	font-weight: 540;
+}
+
+:global(html[data-picture="bars"])
+	[data-control-group="form"]
+	.control-radio-option:has(input[value="ring"])
+	span::before {
+	content: none;
 }
 
 a.control-option {

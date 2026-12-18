@@ -314,16 +314,18 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 		const allCss = `${fileCss}\n${inlineCss}`;
 		const cssRules = extractCssRules(allCss);
 
-		// Req 3 CSS: .year-bar-actual maps to fill and .year-bar-plan maps to outline (fill: none + stroke).
+		// Req 3 / hh-web-colours Req 7 CSS: .is-actual maps to fill and .is-plan maps to outline (fill: none + stroke).
 		const actualFillRule = cssRules.find(
-			(r) => /\.year-bar-actual(?![\w-])/.test(r.selector) && /fill\s*:\s*(?!none\b)[^;]+/i.test(r.body),
+			(r) => /\bsvg\s+\.is-actual(?![\w-])/.test(r.selector) && /fill\s*:\s*(?!none\b)[^;]+/i.test(r.body),
 		);
 		const planOutlineRule = cssRules.find(
 			(r) =>
-				/\.year-bar-plan(?![\w-])/.test(r.selector) && /fill\s*:\s*none\b/i.test(r.body) && /stroke\s*:/i.test(r.body),
+				/\bsvg\s+\.is-plan(?![\w-])/.test(r.selector) &&
+				/fill\s*:\s*none\b/i.test(r.body) &&
+				/stroke\s*:/i.test(r.body),
 		);
-		assert.ok(actualFillRule, "Req 3: CSS must map .year-bar-actual to fill");
-		assert.ok(planOutlineRule, "Req 3: CSS must map .year-bar-plan to outline (fill: none + stroke)");
+		assert.ok(actualFillRule, "Req 3: CSS must map svg .is-actual to fill");
+		assert.ok(planOutlineRule, "Req 3: CSS must map svg .is-plan to outline (fill: none + stroke)");
 
 		// Req 12 CSS: below 48rem .trail-desktop is hidden and .trail-mobile is shown; above 48rem .trail-mobile is hidden.
 		const trailMobileHiddenDefault = cssRules.find(
@@ -361,10 +363,15 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
 			assert.ok(mainHtml.length > 0, `${route}: missing <main>`);
 
-			// Req 2 + hh-web-yearnav Req 1: no <select>, no <input>, no basis/lens/view switch on /;
-			// the header holds the neutral year menu ("Jahr wählen" / "Choose a year") on every page.
+			// Req 2 + hh-web-yearnav Req 1 + hh-web-picture: no <select>, no basis/lens/view switch on /;
+			// the header holds the neutral year menu ("Jahr wählen" / "Choose a year") and LevelExplorer holds its 2 Form radios.
 			assert.doesNotMatch(html, /<select\b/i, `${route}: Req 2 — must hold no <select>`);
-			assert.doesNotMatch(html, /<input\b/i, `${route}: Req 2 — must hold no <input>`);
+			const inputs = [...html.matchAll(/<input\b([^>]*)>/gi)];
+			assert.equal(inputs.length, 2, `${route}: unified LevelExplorer must hold exactly 2 picture-mode radios`);
+			for (const inp of inputs) {
+				assert.match(inp[1], /type="radio"/i, `${route}: input must be a picture-mode radio`);
+				assert.match(inp[1], /data-picture-choice/i, `${route}: input must carry data-picture-choice`);
+			}
 			assert.match(
 				html,
 				new RegExp(`aria-label="${t.ui.planYears}"`),
@@ -456,10 +463,15 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.equal(actualLinks.length, 1, `${route}: Req 1 — actual card must have exactly one link`);
 			assert.equal(actualLinks[0].href, locale === "de" ? "/2024/" : "/en/2024/");
 
-			// Req 3 & 5: <figure> checks.
+			// Req 3 & 5 + hh-web-picture req 11: <figure> checks (present year columns link to year pages).
 			const figHtml = mainHtml.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
 			assert.ok(figHtml.length > 0, `${route}: Req 3 — missing years chart figure`);
-			assert.equal(parseAnchors(figHtml).length, 0, `${route}: Req 3 — no mark in <figure> may be a link`);
+			const figAnchors = parseAnchors(figHtml);
+			assert.deepEqual(
+				figAnchors.map((a) => a.href),
+				[2023, 2024, 2025, 2026].map((yr) => (locale === "de" ? `/${yr}/` : `/en/${yr}/`)),
+				`${route}: hh-web-picture req 11 — every present year column in <figure> must link to its year page`,
+			);
 			const figcaption = figHtml.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1] ?? "";
 			const inflationPhrase = locale === "de" ? "nicht preisbereinigt" : "not adjusted for inflation";
 			assert.ok(figcaption.includes(inflationPhrase), `${route}: Req 3 — figcaption must contain "${inflationPhrase}"`);
@@ -479,8 +491,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				figHtml.match(
 					/<g\b[^>]*data-year-slot="2024"[^>]*>([\s\S]*?)<\/g>\s*(?=<g\b[^>]*data-year-slot="2025")/i,
 				)?.[1] ?? "";
-			assert.match(slot2024, /year-bar-actual/, `${route}: Req 3 — 2024 must have actual mark`);
-			assert.match(slot2024, /year-bar-plan/, `${route}: Req 3 — 2024 must have plan mark`);
+			assert.match(slot2024, /year-bar is-actual/, `${route}: Req 3 — 2024 must have actual mark`);
+			assert.match(slot2024, /year-bar is-plan/, `${route}: Req 3 — 2024 must have plan mark`);
 			assert.match(
 				slot2024,
 				/data-held-back-mark[\s\S]*<title>[^<]+<\/title>[\s\S]*⚠/,

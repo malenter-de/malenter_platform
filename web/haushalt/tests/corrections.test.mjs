@@ -30,7 +30,7 @@ import {
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
 } from "../src/lib/corrections.ts";
-import { findHeadlessChrome } from "./helpers/chromium.mjs";
+import { findHeadlessChrome } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");

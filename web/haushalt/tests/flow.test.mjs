@@ -586,29 +586,34 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	);
 	assert.ok(sfBgTok && sfLineTok && sfLineW > 0, "L4: shortfall hatch CSS tokens/width missing");
 	assert.ok(spBgTok && spLineTok && spLineW > 0, "L4: surplus hatch CSS tokens/width missing");
-	const resolveAlias = (name) => (name === "--surface" ? "--arbo-surface" : name);
+	const resolveAlias = (name) => {
+		if (name === "--surface") return "--arbo-surface";
+		if (name === "--hh-held-back") return "--arbo-warning-text";
+		if (name === "--hh-income") return "--arbo-chart-8";
+		if (name === "--hh-whole") return "--arbo-cat-slate";
+		return name;
+	};
 
-	// Rule 8 / Review 3 L5: middle node takes the expenses hue (--arbo-chart-2), matching the legend swatch.
+	// hh-web-colours Req 5: income uses --hh-income, middle node uses --hh-whole, task bands use their area slots.
+	const legIncTok = head.match(/\.leg-income[^{]*\{[^}]*background\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
 	const legExpTok = head.match(/\.leg-expense[^{]*\{[^}]*background\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
 	const midBarTok = head.match(/\.flow-middle-bar[^{]*\{[^}]*fill\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
 	const midBoxTok = head.match(/\.flow-middle-box[^{]*\{[^}]*stroke\s*:\s*var\((--[a-z0-9-]+)\)/s)?.[1];
-	assert.equal(legExpTok, "--arbo-chart-2", "L5: expenses legend swatch must use --arbo-chart-2");
-	assert.equal(
-		midBarTok,
-		legExpTok,
-		`L5: .flow-middle-bar fill must match expenses hue (${legExpTok}), got ${midBarTok}`,
-	);
-	assert.equal(
-		midBoxTok,
-		legExpTok,
-		`L5: .flow-middle-box stroke must match expenses hue (${legExpTok}), got ${midBoxTok}`,
+	assert.equal(legIncTok, "--hh-income", "income legend swatch must use --hh-income");
+	assert.equal(legExpTok, "--hh-whole", "by-kind expenses legend swatch must use --hh-whole");
+	assert.equal(midBarTok, "--hh-whole", `.flow-middle-bar fill must use --hh-whole, got ${midBarTok}`);
+	assert.equal(midBoxTok, "--hh-whole", `.flow-middle-box stroke must use --hh-whole, got ${midBoxTok}`);
+	assert.match(body, /class="leg-swatch leg-expense-tasks/, "task flow legend must mark task-coloured expenses");
+	assert.ok(
+		body.includes("Ausgaben in den Farben der Aufgaben"),
+		"task flow legend must say Ausgaben in den Farben der Aufgaben",
 	);
 
 	for (const [themeName, tok] of [
 		["light", lightTok],
 		["dark", darkTok],
 	]) {
-		for (const bandToken of ["--arbo-chart-1", "--arbo-chart-2", "--arbo-warning-text"]) {
+		for (const bandToken of ["--arbo-chart-8", "--arbo-cat-slate", "--arbo-warning-text"]) {
 			for (const ground of ["--arbo-bg", "--arbo-surface"]) {
 				const ratio = contrastRatio(tok.get(bandToken), tok.get(ground));
 				assert.ok(ratio >= 3.0, `Rule 8 (${themeName}): ${bandToken} vs ${ground} = ${ratio.toFixed(2)}:1 < 3:1`);
@@ -1097,11 +1102,11 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			}
 			assert.match(footnote, /€/, `${route}: footnote must name result amount`);
 
-			// Area band links to area page of same year & basis.
+			// Area band links to area page of same year & basis (landing at #bild).
 			assert.match(
 				html,
-				new RegExp(`<a\\b[^>]*href="${expectedAreaHref.replaceAll("/", "\\/")}"[^>]*data-flow-band`),
-				`${route}: area band must link to ${expectedAreaHref}`,
+				new RegExp(`<a\\b[^>]*href="${expectedAreaHref.replaceAll("/", "\\/")}#bild"[^>]*data-flow-band`),
+				`${route}: area band must link to ${expectedAreaHref}#bild`,
 			);
 
 			// Rule 10 + hh-web-order Req 3: held-back mark, single closed statement table fold with CSV,
