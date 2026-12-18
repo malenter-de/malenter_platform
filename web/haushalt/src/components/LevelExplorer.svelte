@@ -24,6 +24,7 @@ export interface ExplorerRow {
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	ringSubLabel?: string;
 	subLabelLang?: string;
 	reported?: boolean;
 }
@@ -85,7 +86,9 @@ interface Props {
 	outerRing?: OuterRingProps | null;
 	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
-	/** Optional legend note stating that ring and shares show ordinary expenses without internal charges. */
+	/** Optional ring-only note shown inside .pics (e.g. negative expense kinds omitted from ring), hidden in bars mode. */
+	ringNote?: string;
+	/** Optional legend note stating that shares show ordinary expenses without internal charges. */
 	expensesBasisNote?: string;
 	/** Optional jump link directly above the ranked list leading to the parts comparison section (rule 4). */
 	compareJumpHref?: string;
@@ -112,6 +115,7 @@ const {
 	segments,
 	outerRing = null,
 	otherNote,
+	ringNote,
 	expensesBasisNote,
 	compareJumpHref,
 	compareJumpLabel,
@@ -404,6 +408,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						<span>{otherNote}</span>
 					</p>
 				{/if}
+				{#if ringNote}
+					<p class="ring-only-note" data-ring-only>{ringNote}</p>
+				{/if}
 			</div>
 		</div>
 
@@ -430,6 +437,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							colorSlot={row.colorSlot}
 							segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
 							subLabel={row.subLabel}
+							ringSubLabel={row.ringSubLabel}
 							subLabelLang={row.subLabelLang}
 							reported={row.reported}
 						/>
@@ -596,8 +604,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-mark),
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring),
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring-only),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-num),
-:global(html[data-picture="bars"]) .level-explorer :global(.bar-mark) {
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-mark),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring-only) {
 	display: none;
 }
 
@@ -746,6 +758,15 @@ a.ring-rest-slice:hover .ring-rest {
 	font-size: 0.84rem;
 	color: var(--muted);
 	max-width: 36ch;
+}
+
+.ring-only-note {
+	margin: 0.55rem auto 0;
+	text-align: center;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 38ch;
 }
 
 .other-swatch {

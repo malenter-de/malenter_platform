@@ -35,6 +35,8 @@ interface Props {
 	segmentNumber?: number;
 	/** Optional secondary note below the bar (e.g. share of the whole budget). */
 	subLabel?: string;
+	/** Optional ring-only note below the bar (e.g. "grouped under Other in the chart"), hidden in bars mode. */
+	ringSubLabel?: string;
 	/** Optional language tag for `subLabel`. */
 	subLabelLang?: string;
 	/** Whether the node has a reported result-plan figure; when false, no bar is drawn. */
@@ -55,6 +57,7 @@ const {
 	colorSlot,
 	segmentNumber,
 	subLabel,
+	ringSubLabel,
 	subLabelLang,
 	reported = true,
 }: Props = $props();
@@ -115,8 +118,18 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 			</svg>
 		</div>
 	{/if}
-	{#if subLabel}
-		<p class="bar-sub tnum" lang={subLabelLang}>{subLabel}</p>
+	{#if subLabel || ringSubLabel}
+		<p class={`bar-sub tnum${subLabel ? "" : " bar-sub-ring-only"}`} lang={subLabelLang}>
+			{#if subLabel}
+				{subLabel}
+			{/if}{#if ringSubLabel}
+				<span class="bar-sub-ring" data-ring-only
+					>{#if subLabel}
+						{" · "}
+					{/if}{ringSubLabel}</span
+				>
+			{/if}
+		</p>
 	{/if}
 </div>
 

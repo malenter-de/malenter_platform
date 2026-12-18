@@ -412,6 +412,7 @@ export interface PreparedLevelExplorer {
 	segments: ExplorerSegment[];
 	outerRing: OuterRingProps | null;
 	otherNote: string | undefined;
+	ringNote?: string;
 	expensesBasisNote?: string;
 	centreAmountShort: string;
 	centreAmountExact: string;
@@ -540,13 +541,14 @@ export function prepareLevelExplorer(
 		// "0,0 %", or drawing a bar would put a number where the document prints none.
 		const reported = item.reported;
 		const subParts: string[] = [];
+		let ringSubLabel: string | undefined;
 		if (reported) {
 			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
 			if (wholeShare !== null) {
 				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
 			}
 			if (item.colorSlot === "other") {
-				subParts.push(t.explorer.otherRowTag);
+				ringSubLabel = t.explorer.otherRowTag;
 			}
 		}
 		const disp = displayNodeLabel(item.node, locale);
@@ -563,6 +565,7 @@ export function prepareLevelExplorer(
 			segmentKey: item.segmentKey,
 			href: item.href,
 			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			ringSubLabel,
 			reported,
 		};
 	});
@@ -708,8 +711,7 @@ export function prepareUnitKindExplorer(
 			colorSlot = inOther ? "other" : CHART_SLOTS[idx];
 			segmentKey = inOther ? "other" : String(idx);
 		}
-		const subParts: string[] = [];
-		if (colorSlot === "other") subParts.push(t.explorer.otherRowTag);
+		const ringSubLabel = colorSlot === "other" ? t.explorer.otherRowTag : undefined;
 		return {
 			item,
 			id: `kind-${item.row}`,
@@ -723,7 +725,8 @@ export function prepareUnitKindExplorer(
 			share: barShare,
 			colorSlot,
 			segmentKey,
-			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			subLabel: undefined,
+			ringSubLabel,
 		};
 	});
 
@@ -743,6 +746,7 @@ export function prepareUnitKindExplorer(
 		segmentKey: r.segmentKey,
 		href: undefined,
 		subLabel: r.subLabel,
+		ringSubLabel: r.ringSubLabel,
 		reported: true,
 	}));
 
@@ -818,7 +822,7 @@ export function prepareUnitKindExplorer(
 		segments,
 		outerRing,
 		otherNote,
-		expensesBasisNote: hasNegativeKind ? t.explorer.negativeKindRingNote : undefined,
+		ringNote: hasNegativeKind ? t.explorer.negativeKindRingNote : undefined,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
 		centreLabel: unitName,

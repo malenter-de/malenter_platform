@@ -599,7 +599,7 @@ export const de = {
 		internalChargesSentence: "Diese Beträge sind Teil des Ergebnisses und nicht der ordentlichen Aufwendungen.",
 		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		ringOrdinaryExpensesNote:
-			"Ring und Anteile zeigen die ordentlichen Aufwendungen ohne interne Leistungsbeziehungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
+			"Darstellung und Anteile zeigen die ordentlichen Aufwendungen ohne interne Leistungsbeziehungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
 		accountsShareRootPrefix: "Diese Ebene zeigt das gesamte tatsächliche Ergebnis {year} (",
 		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:

@@ -554,7 +554,7 @@ export const en: Copy = {
 		internalChargesSentence: "These amounts are part of the result and not of ordinary expenses.",
 		internalChargesGlossaryLink: "Internal charges in the glossary",
 		ringOrdinaryExpensesNote:
-			"Ring and shares show ordinary expenses without internal charges — only these add up to the plan total without counting amounts twice.",
+			"Display and shares show ordinary expenses without internal charges — only these add up to the plan total without counting amounts twice.",
 		accountsShareRootPrefix: "This level shows the whole actual result for {year} (",
 		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
