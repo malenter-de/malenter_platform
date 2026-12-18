@@ -56,6 +56,52 @@ function stripTags(html) {
 		.trim();
 }
 
+/** Parse one RFC 4180 CSV line into cells. */
+function parseCsvLine(line) {
+	const cells = [];
+	let cur = "";
+	let inQuotes = false;
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (inQuotes) {
+			if (ch === '"' && line[i + 1] === '"') {
+				cur += '"';
+				i++;
+			} else if (ch === '"') {
+				inQuotes = false;
+			} else {
+				cur += ch;
+			}
+		} else if (ch === '"') {
+			inQuotes = true;
+		} else if (ch === ",") {
+			cells.push(cur);
+			cur = "";
+		} else {
+			cur += ch;
+		}
+	}
+	cells.push(cur);
+	return cells;
+}
+
+/** Extract non-heading data/subtotal/result rows from AccountsKinds `<table class="ak-table">`. */
+function extractAkTableRows(tableHtml) {
+	const tbody = tableHtml.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i)?.[1] ?? "";
+	const rows = [];
+	for (const trMatch of tbody.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi)) {
+		if (/ak-group-row/.test(trMatch[1])) continue;
+		const inner = trMatch[2];
+		const rowNo = stripTags(inner.match(/<td\b[^>]*class="col-row[^"]*"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "");
+		const label = stripTags(inner.match(/<th\b[^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/i)?.[1] ?? "");
+		const numCell = inner.match(/<td\b[^>]*class="num[^"]*"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+		const titleAttr = numCell.match(/\btitle="([^"]+)"/i)?.[1] ?? null;
+		const amount = titleAttr ? titleAttr.replace(/\u2212/g, "-").replace(/[^\d-]/g, "") : "";
+		rows.push({ rowNo, label, amount });
+	}
+	return rows;
+}
+
 /** Locate a headless Chromium binary (env, PATH, or Playwright cache) for live 375 px layout checks. */
 function findHeadlessChrome() {
 	if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
@@ -291,12 +337,35 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 				];
 				assert.equal(flowFolds.length, 1, `${spec.route}: Req 3 — exactly one <details> below flow picture`);
 				assert.doesNotMatch(flowFolds[0][1], /\bopen\b/i, `${spec.route}: Req 3 — flow table fold starts closed`);
-				const flowTables = [...flowFolds[0][2].matchAll(/<table\b[^>]*>/gi)];
+				const flowTables = [...flowFolds[0][2].matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)];
 				assert.equal(flowTables.length, 1, `${spec.route}: Req 3 — exactly one <table> inside flow fold`);
 				assert.match(
 					flowFolds[0][2],
 					/class="ak-csv-link[^"]*"[^>]*download="/,
 					`${spec.route}: Req 3 — CSV link in flow fold`,
+				);
+				// Review 1 L3: statement CSV must export the exact same rows (detail, subtotals, result) as the table.
+				const akCsvMatch = flowFolds[0][2].match(
+					/class="ak-csv-link[^"]*"[^>]*href="(data:text\/csv;charset=utf-8,[^"]+)"/i,
+				);
+				assert.ok(akCsvMatch, `${spec.route}: L3 — missing statement CSV data URI`);
+				const akCsvRaw = decodeURIComponent(akCsvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, "")).replace(
+					/^\uFEFF/,
+					"",
+				);
+				const akCsvRows = akCsvRaw
+					.trimEnd()
+					.split(/\r?\n/)
+					.slice(1)
+					.map((line) => {
+						const [, rowNo, label, amount] = parseCsvLine(line);
+						return { rowNo, label, amount };
+					});
+				const akTableRows = extractAkTableRows(flowTables[0][1]);
+				assert.deepEqual(
+					akCsvRows,
+					akTableRows,
+					`${spec.route}: L3 — statement CSV rows must match rendered table rows 1-to-1`,
 				);
 				assert.doesNotMatch(
 					html,
