@@ -3,9 +3,31 @@
 // trails. Pure transformation only; touches no filesystem or network.
 
 import type { CompareCell, CompareRow } from "../components/CompareTable.svelte";
-import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components/LevelExplorer.svelte";
+import type {
+	ExplorerRow,
+	ExplorerSegment,
+	OuterRingProps,
+	RingCentreSecondary,
+} from "../components/LevelExplorer.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
+
+export interface TotalsStripItem {
+	kind: "income" | "expenses" | "result";
+	label: string;
+	amountShort: string | null;
+	amountExact: string | null;
+	missingLabel: string;
+	/** Word naming the sign of the result ("Überschuss" / "Fehlbetrag" / "ausgeglichen"). */
+	resultWord?: string | null;
+	/** Per-resident figure shown on level pages (omitted on unit pages). */
+	perCapita?: {
+		roundedLabel: string;
+		exactLabel: string;
+	} | null;
+	/** Marks the headline expenses figure for automated checks. */
+	isHeadline?: boolean;
+}
 
 export interface TrailStep {
 	label: string;
@@ -81,11 +103,123 @@ import { wholeResultHeldBackCount } from "./held-back.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
+	type PerCapitaAmount,
 	type PerCapitaNoteProps,
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
 import { fill } from "./text.ts";
+
+export interface TotalsStripModel {
+	ariaLabel: string;
+	items: TotalsStripItem[];
+}
+
+/** Build the three totals-strip items (income, expenses, result with year, basis, word and optional per-resident line). */
+export function buildTotalsStripItems(params: {
+	income: number | null;
+	expenses: number | null;
+	result: number | null;
+	fiscalYear: number;
+	isActual: boolean;
+	locale: Locale;
+	incomePerCapita?: PerCapitaAmount | null;
+	expensesPerCapita?: PerCapitaAmount | null;
+	resultPerCapita?: PerCapitaAmount | null;
+}): TotalsStripModel {
+	const {
+		income,
+		expenses,
+		result,
+		fiscalYear,
+		isActual,
+		locale,
+		incomePerCapita,
+		expensesPerCapita,
+		resultPerCapita,
+	} = params;
+	const t = copy[locale];
+	const ts = t.totalsStrip;
+	const missing = t.lensView.notReported;
+	const basis = isActual ? ts.basisActual : ts.basisPlanned;
+	const slots = { year: fiscalYear, basis };
+	const resultWord =
+		result === null ? null : result > 0 ? ts.resultSurplus : result < 0 ? ts.resultDeficit : ts.resultBalanced;
+
+	return {
+		ariaLabel: fill(ts.ariaLabel, slots),
+		items: [
+			{
+				kind: "income",
+				label: fill(ts.incomeLabel, slots),
+				amountShort: income !== null ? formatEuroShort(income, locale) : null,
+				amountExact: income !== null ? formatEuroExact(income, locale) : null,
+				missingLabel: missing,
+				perCapita: incomePerCapita
+					? { roundedLabel: incomePerCapita.roundedLabel, exactLabel: incomePerCapita.exactLabel }
+					: null,
+			},
+			{
+				kind: "expenses",
+				label: fill(ts.expensesLabel, slots),
+				amountShort: expenses !== null ? formatEuroShort(expenses, locale) : null,
+				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
+				missingLabel: missing,
+				perCapita: expensesPerCapita
+					? { roundedLabel: expensesPerCapita.roundedLabel, exactLabel: expensesPerCapita.exactLabel }
+					: null,
+				isHeadline: expenses !== null,
+			},
+			{
+				kind: "result",
+				label: fill(ts.resultLabel, slots),
+				amountShort: result !== null ? formatSignedChange(result, locale) : null,
+				amountExact: result !== null ? formatSignedChangeExact(result, locale) : null,
+				missingLabel: missing,
+				resultWord,
+				perCapita: resultPerCapita
+					? { roundedLabel: resultPerCapita.roundedLabel, exactLabel: resultPerCapita.exactLabel }
+					: null,
+			},
+		],
+	};
+}
+
+export interface UnitEyebrowParts {
+	kind: string;
+	kindLang?: string;
+	inAreaBefore?: string;
+	area?: string;
+	areaLang?: string;
+	inAreaAfter?: string;
+}
+
+/**
+ * Format a unit's eyebrow in plain words only ("Produkt im Bereich Schule und Kultur"),
+ * without technical key or framework code (those move to SourceNotice).
+ */
+export function buildUnitEyebrow(unitLevel: string, taskTrail: readonly NodeRef[], locale: Locale): UnitEyebrowParts {
+	const t = copy[locale].unitView;
+	const mappedKind = t.levelPlainNames[unitLevel];
+	const kind = mappedKind ?? unitLevel;
+	const kindLang = mappedKind || locale === "de" ? undefined : "de";
+	const areaRef = taskTrail.find((step) => step.kind === "area");
+	if (!areaRef) {
+		return { kind, kindLang };
+	}
+	const areaDisp = displayNodeLabel(areaRef, locale);
+	const [beforeKind, afterKind = ""] = t.eyebrowInArea.split("{kind}");
+	const [inAreaBeforeRaw, inAreaAfter = ""] = afterKind.split("{area}");
+	const inAreaBefore = `${beforeKind}${inAreaBeforeRaw}`;
+	return {
+		kind,
+		kindLang,
+		inAreaBefore,
+		area: areaDisp.label,
+		areaLang: areaDisp.labelLang,
+		inAreaAfter,
+	};
+}
 
 /**
  * Resolve the display label and optional `lang` tag for a node.
@@ -419,6 +553,7 @@ export interface PreparedLevelExplorer {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang: string | undefined;
+	centreSecondary?: RingCentreSecondary | null;
 	parentHref: string | undefined;
 	parentLabel: string | undefined;
 	parentLabelLang: string | undefined;
@@ -567,6 +702,7 @@ export function prepareLevelExplorer(
 	isActual = false,
 	compareRows?: readonly CompareRow[] | null,
 	rootView: YearViewMode = view,
+	splitActualTotal?: number | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -691,6 +827,15 @@ export function prepareLevelExplorer(
 				})
 			: fill(t.explorer.sumDetail, { exactAmount });
 
+	const hasBasisSplit = isRoot && !isActual && splitActualTotal !== null && splitActualTotal !== undefined;
+	const centreSecondary: RingCentreSecondary | null = hasBasisSplit
+		? {
+				label: t.explorer.ringSplitSecondaryLabel,
+				amountShort: formatEuroShort(splitActualTotal, locale),
+				amountExact: formatEuroExact(splitActualTotal, locale),
+			}
+		: null;
+
 	return {
 		rows,
 		segments,
@@ -698,8 +843,13 @@ export function prepareLevelExplorer(
 		otherNote,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : nodeDisp.label,
+		centreLabel: hasBasisSplit
+			? t.explorer.ringSplitPrimaryLabel
+			: isRoot
+				? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear })
+				: nodeDisp.label,
 		centreLabelLang: isRoot ? undefined : nodeDisp.labelLang,
+		centreSecondary,
 		parentHref,
 		parentLabel,
 		parentLabelLang,

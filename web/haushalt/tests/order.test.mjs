@@ -57,14 +57,6 @@ function stripTags(html) {
 		.trim();
 }
 
-/** Browser-like textContent without inserting synthetic spaces around inline tags. */
-function domText(html) {
-	return html
-		.replace(/<[^>]+>/g, "")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
 /** Parse one RFC 4180 CSV line into cells. */
 function parseCsvLine(line) {
 	const cells = [];
@@ -347,15 +339,13 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 		for (const spec of levelRoutes) {
 			const html = await readFile(routeToDistFile(distAccounts, spec.route), "utf8");
 
-			// Fixed section order: trail -> h1 -> lead sentence with one number -> picture -> key figures -> (flow) -> Explain -> source -> single glossary fold.
+			// Fixed section order (hh-web-totals Req 1 & 2):
+			// trail -> h1 -> totals strip -> control bar -> picture -> (LeadCompare) -> (flow) -> Explain -> source -> single glossary fold.
 			const idxTrail = html.indexOf("data-page-trails");
 			const idxH1 = html.indexOf("<h1");
-			const idxLead = html.indexOf("data-lead-sentence");
-			const idxHeadlineFig = html.indexOf("data-headline-figure");
+			const idxStrip = html.indexOf("data-totals-strip");
 			const idxPicture = html.indexOf("data-picture-section");
 			const idxRing = html.indexOf("ring-svg");
-			const idxKeyFigs = html.indexOf("data-key-figures-section");
-			const idxFigStrip = html.indexOf('class="fig-strip');
 			const idxFlow = html.indexOf("data-flow-section");
 			const idxExplain = html.indexOf("data-explain-section");
 			const idxSource = html.indexOf("data-source-section");
@@ -363,18 +353,16 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 			const idxTermNotes = html.indexOf('class="term-notes');
 
 			assert.ok(idxTrail > 0 && idxH1 > idxTrail, `${spec.route}: H1 must follow trail`);
-			assert.ok(
-				idxLead > idxH1 && idxHeadlineFig > idxLead,
-				`${spec.route}: lead sentence with headline figure after H1`,
-			);
-			assert.ok(idxPicture > idxLead && idxRing > idxPicture, `${spec.route}: picture block follows head`);
-			assert.ok(idxKeyFigs > idxRing && idxFigStrip > idxKeyFigs, `${spec.route}: key figures follow picture`);
+			assert.ok(idxStrip > idxH1, `${spec.route}: totals strip follows H1`);
+			assert.equal(html.indexOf("data-lead-sentence"), -1, `${spec.route}: lead sentence removed`);
+			assert.equal(html.indexOf("data-key-figures-section"), -1, `${spec.route}: Kennzahlen section removed`);
+			assert.ok(idxPicture > idxStrip && idxRing > idxPicture, `${spec.route}: picture block follows totals strip`);
 			if (spec.expectFlow) {
-				assert.ok(idxFlow > idxKeyFigs, `${spec.route}: flow follows key figures`);
+				assert.ok(idxFlow > idxRing, `${spec.route}: flow follows picture`);
 				assert.ok(idxExplain > idxFlow, `${spec.route}: Explain follows flow`);
 			} else {
 				assert.equal(idxFlow, -1, `${spec.route}: non-root-task page must not render flow`);
-				assert.ok(idxExplain > idxKeyFigs, `${spec.route}: Explain follows key figures`);
+				assert.ok(idxExplain > idxRing, `${spec.route}: Explain follows picture`);
 			}
 			assert.ok(idxSource > idxExplain && idxSourceNotice > idxSource, `${spec.route}: source follows Explain`);
 			assert.ok(idxTermNotes > idxSourceNotice, `${spec.route}: glossary fold follows source`);
@@ -384,12 +372,12 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 			assert.equal(termFolds.length, 1, `${spec.route}: must have exactly one glossary fold`);
 			assert.doesNotMatch(termFolds[0][1], /\bopen\b/i, `${spec.route}: glossary fold must start closed`);
 
-			// Req 1: per-resident sits as second line inside .fig-strip card, never as its own section.
-			const keySec = html.slice(idxKeyFigs, spec.expectFlow ? idxFlow : idxExplain);
+			// Req 1: per-resident sits as second line inside totals strip, never as its own section.
+			const stripSec = html.slice(idxStrip, idxPicture);
 			assert.match(
-				keySec,
+				stripSec,
 				/<dd\b[^>]*class="fig-per-capita[^"]*"[^>]*data-per-capita/,
-				`${spec.route}: per-capita as second line`,
+				`${spec.route}: per-capita as second line in totals strip`,
 			);
 
 			// Req 2: no standalone InternalChargesNote anywhere on LensNode pages.
@@ -451,7 +439,7 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 			// Req 4: no compare jump link; when comparable, list rows show .bar-sub and CompareTable sits in closed <details> with CSV.
 			assert.doesNotMatch(html, /data-compare-jump/, `${spec.route}: Req 4 — no compare jump link`);
 			if (spec.expectCompare) {
-				const picSlice = html.slice(idxPicture, idxKeyFigs);
+				const picSlice = html.slice(idxPicture, spec.expectFlow ? idxFlow : idxExplain);
 				assert.match(picSlice, /class="bar-sub\b/, `${spec.route}: Req 4 — list rows show comparison second line`);
 				const cmpDetails = picSlice.match(/<details\b([^>]*data-compare-details[^>]*)>([\s\S]*?)<\/details>/i);
 				assert.ok(cmpDetails, `${spec.route}: Req 4 — CompareTable sits inside <details>`);
@@ -499,41 +487,34 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 				}
 			}
 
-			// Req 6 + Review 2 L5 (German pages): lay words (Einnahmen/Ausgaben) are the primary labels
-			// in lead sentence, key-figure <dt>s and section headings; Erträge/Aufwendungen appear only
-			// inside brackets and at most once each across the page.
+			// Req 6 + hh-web-totals Req 4 (German pages): lay words (Einnahmen/Ausgaben) are the primary labels
+			// in totals-strip <dt>s and section headings; Erträge/Aufwendungen appear only inside brackets
+			// and at most once each across the page.
 			if (spec.locale === "de") {
 				const stripBrackets = (text) => text.replace(/\([^)]*\)/g, "");
-				const leadText = stripTags(html.match(/<p\b[^>]*data-lead-sentence[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
-				assert.match(
-					leadText,
-					/\b(?:Ausgaben|aus|ausgegeben)\b/i,
-					`${spec.route}: Req 6 — lead sentence must use lay word Ausgaben/aus ("${leadText}")`,
-				);
-				assert.doesNotMatch(
-					stripBrackets(leadText),
-					/\b(?:Aufwendungen|Erträge)\b/i,
-					`${spec.route}: Req 6 — technical term outside brackets in lead sentence ("${leadText}")`,
-				);
-				const figStripHtml = keySec.match(/<dl\b[^>]*class="fig-strip[^"]*"[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+				const figStripHtml = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
 				const figDts = [...figStripHtml.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/gi)].map((m) => stripTags(m[1]));
-				assert.equal(figDts.length, 3, `${spec.route}: expected 3 key-figure labels`);
+				assert.equal(figDts.length, 3, `${spec.route}: expected 3 totals-strip labels`);
 				assert.match(
 					figDts[0],
 					/^Einnahmen\b/,
-					`${spec.route}: Req 6 — first key-figure label must lead with Einnahmen`,
+					`${spec.route}: Req 6 — first totals-strip label must lead with Einnahmen`,
 				);
 				assert.match(
 					figDts[1],
 					/^Ausgaben\b/,
-					`${spec.route}: Req 6 — second key-figure label must lead with Ausgaben`,
+					`${spec.route}: Req 6 — second totals-strip label must lead with Ausgaben`,
 				);
-				assert.match(figDts[2], /^Ergebnis\b/, `${spec.route}: Req 6 — third key-figure label must lead with Ergebnis`);
+				assert.match(
+					figDts[2],
+					/^Ergebnis\b/,
+					`${spec.route}: Req 6 — third totals-strip label must lead with Ergebnis`,
+				);
 				for (const dt of figDts) {
 					assert.doesNotMatch(
 						stripBrackets(dt),
 						/\b(?:Aufwendungen|Erträge)\b/i,
-						`${spec.route}: Req 6 — technical term outside brackets in key-figure label ("${dt}")`,
+						`${spec.route}: Req 6 — technical term outside brackets in totals-strip label ("${dt}")`,
 					);
 				}
 				const headings = [...html.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => stripTags(m[1]));
@@ -599,22 +580,7 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 		// so data-accounts-plan-diff-note MUST sit inside SourceNotice and NOT inside data-picture-section.
 		for (const route of ["/2024/", "/en/2024/"]) {
 			const html = await readFile(routeToDistFile(distAccounts, route), "utf8");
-			// Review 1 L5: accounts root lead sentence must not render a stray space before ")" or ".".
-			const leadMatch = html.match(/<p\b[^>]*data-lead-sentence[^>]*>([\s\S]*?)<\/p>/i);
-			assert.ok(leadMatch, `${route}: missing lead sentence`);
-			const leadPlain = domText(leadMatch[1]);
-			assert.doesNotMatch(
-				leadPlain,
-				/\s+[).]/,
-				`${route}: L5 — accounts lead sentence must not contain whitespace before ")" or ".": "${leadPlain}"`,
-			);
-			const linkInner = leadMatch[1].match(/<a\b[^>]*class="share-source-link[^"]*"[^>]*>([\s\S]*?)<\/a>/i)?.[1] ?? "";
-			assert.doesNotMatch(
-				linkInner,
-				/^\s|\s$/,
-				`${route}: L5 — share-source-link must not contain leading/trailing whitespace inside <a>`,
-			);
-			const picSec = html.slice(html.indexOf("data-picture-section"), html.indexOf("data-key-figures-section"));
+			const picSec = html.slice(html.indexOf("data-picture-section"), html.indexOf("data-flow-section"));
 			const srcNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			assert.doesNotMatch(
 				picSec,
@@ -641,7 +607,7 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 
 		for (const route of ["/2024/", "/en/2024/"]) {
 			const html = await readFile(routeToDistFile(distLargeDiff, route), "utf8");
-			const picSec = html.slice(html.indexOf("data-picture-section"), html.indexOf("data-key-figures-section"));
+			const picSec = html.slice(html.indexOf("data-picture-section"), html.indexOf("data-flow-section"));
 			const srcNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			assert.match(picSec, /data-accounts-plan-diff-note/, `${route}: Req 5 — diff > 0.1 % must appear above the ring`);
 			assert.ok(
@@ -782,7 +748,7 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 
 test("Requirement 8: docs/ideas/haushalt-portal.md documents the updated level-page anatomy, closed tables, 0.1 % threshold, and census break", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-	assert.match(doc, /trail,\s*H1 and one sentence with the one number/i);
+	assert.match(doc, /trail,\s*H1,\s*totals strip/i);
 	assert.match(doc, /closed\s+`<details>`/i);
 	assert.match(doc, /0\.1\s*%/);
 	assert.match(doc, /census break/i);

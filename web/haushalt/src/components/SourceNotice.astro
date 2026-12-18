@@ -11,6 +11,7 @@ interface Props {
 	documentEntryLabel?: string;
 	pagesText?: string;
 	columnText?: string;
+	unitMeta?: string;
 	actualCaveat?: string;
 	officialUrl: string;
 	linkLabel: string;
@@ -36,6 +37,7 @@ const {
 	documentEntryLabel,
 	pagesText,
 	columnText,
+	unitMeta,
 	actualCaveat,
 	officialUrl,
 	linkLabel,
@@ -70,6 +72,11 @@ const {
 	{columnText && (
 		<p class="source-column" data-source-column>
 			{columnText}
+		</p>
+	)}
+	{unitMeta && (
+		<p class="source-unit-meta mono" data-source-unit-meta>
+			{unitMeta}
 		</p>
 	)}
 	{actualCaveat && (
@@ -140,6 +147,11 @@ const {
 .source-column {
 	font-weight: 540;
 	color: var(--ink);
+}
+
+.source-unit-meta {
+	font-size: 0.84rem;
+	color: var(--muted);
 }
 
 .source-caveat {

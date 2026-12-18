@@ -704,7 +704,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				assert.equal(items[0].text, locale === "de" ? "Nach Aufgabe" : "By task");
 				assert.equal(items[0].ariaCurrent, "true", `${label}: task lens must carry aria-current="true"`);
 				assert.equal(items[1].tag, "a", `${label}: inactive department lens must be a link`);
-				assert.equal(items[1].text, locale === "de" ? "Nach Amt" : "By department");
+				assert.equal(items[1].text, locale === "de" ? "Nach Zuständigkeit" : "By department");
 				assert.equal(items[1].ariaCurrent, null, `${label}: department lens must not carry aria-current`);
 				assert.equal(
 					items[1].href,

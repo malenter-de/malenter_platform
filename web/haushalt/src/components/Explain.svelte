@@ -91,6 +91,7 @@ export interface ExplainProps {
 	} | null;
 	change: ExplainChange | null;
 	bridge: {
+		sectionId: string;
 		heading: string;
 		regionLabel: string;
 		caption: string;
@@ -98,6 +99,9 @@ export interface ExplainProps {
 		colAmount: string;
 		totalSrPrefix: string;
 		rows: ExplainBridgeRow[];
+		internalNote?: string;
+		internalGlossaryHref?: string;
+		internalGlossaryLabel?: string;
 	};
 	footnoteText: string;
 	footnoteLink: string;
@@ -273,7 +277,7 @@ const {
 			</div>
 		{/if}
 
-		<div class="explain-part arbo-surface" data-explain-part="bridge">
+		<div id={bridge.sectionId} class="explain-part arbo-surface explain-bridge-part" data-explain-part="bridge">
 			<h3 class="explain-part-heading">{bridge.heading}</h3>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region so narrow viewports can scroll the table without a pointer -->
@@ -304,6 +308,13 @@ const {
 					</tbody>
 				</table>
 			</section>
+			{#if bridge.internalNote}
+				<p class="explain-note" data-bridge-internal-note>
+					{bridge.internalNote}{#if bridge.internalGlossaryHref && bridge.internalGlossaryLabel}
+						{" "}<a class="explain-inline-link" href={bridge.internalGlossaryHref}>{bridge.internalGlossaryLabel}</a>
+					{/if}
+				</p>
+			{/if}
 		</div>
 	</div>
 
@@ -330,6 +341,10 @@ const {
 	display: grid;
 	gap: 0.75rem;
 	min-width: 0;
+}
+
+.explain-bridge-part {
+	scroll-margin-top: 5.5rem;
 }
 
 .explain-part-heading {

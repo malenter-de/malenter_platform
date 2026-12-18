@@ -1,8 +1,9 @@
 // Pure domain arithmetic and view-model preparation for the year-root money
 // flow picture ("Where does the money come from, and where does it go?"):
-// - Left: root ordinary income kinds (feeds === 10, sign === 1) in row order,
-//   omitting zero rows from the picture (naming them in the table), plus a
-//   shortfall band ("Nicht gedeckt" / "Not covered") when expenses > income.
+// - Left: root ordinary income kinds (feeds === 10, sign === 1) sorted by
+//   amount descending with "sonstige Erträge" last, omitting zero rows from
+//   the picture (naming them in the table), plus a shortfall band ("Nicht
+//   gedeckt vor Zinsen" / "Not covered before interest") when expenses > income.
 // - Middle: ordinary expenses as one node.
 // - Right: root children under the task lens ordered by expenses descending,
 //   each linking to its page of the same year and basis, plus a surplus band
@@ -32,13 +33,7 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
-import {
-	formatEuroExact,
-	formatEuroShort,
-	formatShare,
-	formatSignedChange,
-	formatSignedChangeExact,
-} from "./format.ts";
+import { formatEuroExact, formatEuroShort, formatShare } from "./format.ts";
 import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel, formatHeldBackDetail } from "./view-helpers.ts";
 
@@ -85,6 +80,23 @@ export interface FlowExtractedData {
 }
 
 export type FlowExtractionResult = { ok: true; data: FlowExtractedData } | { ok: false; reason: FlowUnavailableReason };
+
+/** Whether an income kind row is a catch-all other-income line ("sonstige/übrige (ordentliche) Erträge", "other (ordinary) income"). */
+export function isOtherIncomeKind(item: { label: string }): boolean {
+	return /^(?:(?:sonstige|übrige|uebrige)(?:\s+ordentliche)?\s+ertr[äa]ge|other(?:\s+ordinary)?\s+income)\b/i.test(
+		item.label.trim(),
+	);
+}
+
+/** Sort positive income kinds by amount descending, always placing "sonstige Erträge" last. */
+export function sortIncomeKinds(items: readonly FlowIncomeKindItem[]): FlowIncomeKindItem[] {
+	return [...items].sort((a, b) => {
+		const aOther = isOtherIncomeKind(a) ? 1 : 0;
+		const bOther = isOtherIncomeKind(b) ? 1 : 0;
+		if (aOther !== bOther) return aOther - bOther;
+		return b.amount - a.amount || a.row - b.row;
+	});
+}
 
 /**
  * Extract and strictly reconcile the ordinary income-by-kind and
@@ -149,6 +161,8 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 		return { ok: false, reason: "mismatch" };
 	}
 
+	const sortedLeftItems = sortIncomeKinds(leftItems);
+
 	const children = sortChildrenByExpenses(index.childrenByParent.get(root.id) ?? [], col);
 	const rightAreaItems: FlowAreaItem[] = [];
 	const zeroAreaItems: FlowAreaItem[] = [];
@@ -199,7 +213,7 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 			sideTotal,
 			shortfall,
 			surplus,
-			leftItems,
+			leftItems: sortedLeftItems,
 			zeroIncomeItems,
 			unreportedIncomeItems,
 			rightAreaItems,
@@ -259,6 +273,8 @@ export interface FlowFootnoteModel {
 	resultShort: string | null;
 	resultExact: string | null;
 	afterResult: string;
+	bridgeHref: string | null;
+	bridgeLinkLabel: string;
 }
 
 export type PreparedFlowSection =
@@ -377,18 +393,36 @@ function formatAreaDetail(
 	});
 }
 
-function buildFootnote(result: number | null, locale: Locale, forAccounts = false): FlowFootnoteModel {
+function buildFootnote(
+	result: number | null,
+	locale: Locale,
+	forAccounts = false,
+	bridgeHref: string | null = `#${copy[locale].explain.bridge.sectionId}`,
+): FlowFootnoteModel {
 	const fl = copy[locale].flow;
 	const withoutTpl = forAccounts ? fl.footnoteAccountsWithoutResult : fl.footnoteWithoutResult;
-	const withTpl = forAccounts ? fl.footnoteAccountsWithResult : fl.footnoteWithResult;
 	if (result === null) {
 		return {
 			beforeResult: withoutTpl,
 			resultShort: null,
 			resultExact: null,
 			afterResult: "",
+			bridgeHref,
+			bridgeLinkLabel: fl.bridgeLinkLabel,
 		};
 	}
+	const withTpl =
+		result > 0
+			? forAccounts
+				? fl.footnoteAccountsSurplus
+				: fl.footnoteSurplus
+			: result < 0
+				? forAccounts
+					? fl.footnoteAccountsDeficit
+					: fl.footnoteDeficit
+				: forAccounts
+					? fl.footnoteAccountsBalanced
+					: fl.footnoteBalanced;
 	const tokens = tokenize(withTpl);
 	let beforeResult = "";
 	let afterResult = "";
@@ -404,11 +438,14 @@ function buildFootnote(result: number | null, locale: Locale, forAccounts = fals
 			}
 		}
 	}
+	const absAmount = Math.abs(result);
 	return {
 		beforeResult,
-		resultShort: formatSignedChange(result, locale),
-		resultExact: formatSignedChangeExact(result, locale),
+		resultShort: formatEuroShort(absAmount, locale),
+		resultExact: formatEuroExact(absAmount, locale),
 		afterResult,
+		bridgeHref,
+		bridgeLinkLabel: fl.bridgeLinkLabel,
 	};
 }
 
@@ -775,6 +812,7 @@ export function extractAccountsFlowData(
 		return { ok: false, reason: "mismatch" };
 	}
 
+	const sortedLeftItems = sortIncomeKinds(leftItems);
 	rightExpenseItems.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
 	const sideTotal = Math.max(incomeSum, expensesSum);
@@ -796,7 +834,7 @@ export function extractAccountsFlowData(
 			sideTotal,
 			shortfall,
 			surplus,
-			leftItems,
+			leftItems: sortedLeftItems,
 			zeroIncomeItems,
 			unreportedIncomeItems,
 			rightExpenseItems,

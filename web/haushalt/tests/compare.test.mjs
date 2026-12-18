@@ -814,11 +814,14 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 
-			// Req 3: <dl data-lead-compare> stands after lead (fig-strip & share-sentence) with 2 entries: 2024 planned & 2023 actual.
-			const idxLead = html.indexOf("share-sentence");
+			// hh-web-totals Req 2: <dl data-lead-compare> stands after the ranked list and before the flow picture.
+			const idxListEnd = html.indexOf('class="rank-sum');
 			const dlMatch = html.match(/<dl\b[^>]*data-lead-compare[^>]*>([\s\S]*?)<\/dl>/i);
 			assert.ok(dlMatch, `${route}: Req 3 — missing <dl data-lead-compare>`);
-			assert.ok(html.indexOf("data-lead-compare") > idxLead, `${route}: Req 3 — <dl> must stand after lead`);
+			assert.ok(
+				idxListEnd > 0 && html.indexOf("data-lead-compare") > idxListEnd,
+				`${route}: hh-web-totals Req 2 — <dl> must stand after ranked list`,
+			);
 			assert.match(dlMatch[1], /data-compare-entry="other-basis"/, `${route}: Req 3 — missing other-basis entry`);
 			assert.match(dlMatch[1], /data-compare-entry="prev-year"/, `${route}: Req 3 — missing prev-year entry`);
 			assert.ok(dlMatch[1].toLowerCase().includes(plannedWord), `${route}: Req 3 — other-basis names "${plannedWord}"`);

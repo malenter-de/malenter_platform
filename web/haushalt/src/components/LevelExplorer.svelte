@@ -65,6 +65,12 @@ export interface OuterRingProps {
 	shareNoteAfter: string;
 }
 
+export interface RingCentreSecondary {
+	label: string;
+	amountShort: string;
+	amountExact: string;
+}
+
 interface Props {
 	/** Anchor id placed on the picture block so drill-down links land directly here. */
 	blockId?: string;
@@ -79,6 +85,8 @@ interface Props {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang?: string;
+	/** Optional second total shown in the ring centre when split and totals come from different bases (M9). */
+	centreSecondary?: RingCentreSecondary | null;
 	/** Optional link in the ring's centre back up to the parent level ("↑ {parent}"). */
 	parentHref?: string;
 	parentLabel?: string;
@@ -113,6 +121,7 @@ const {
 	centreAmountExact,
 	centreLabel,
 	centreLabelLang,
+	centreSecondary = null,
 	parentHref,
 	parentLabel,
 	parentLabelLang,
@@ -531,6 +540,13 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							<span class="sr-only">{centreAmountExact}</span>
 						</span>
 						<span class="rc-lbl" lang={centreLabelLang}>{centreLabel}</span>
+						{#if centreSecondary}
+							<span class="rc-secondary tnum" title={centreSecondary.amountExact} data-ring-centre-secondary>
+								<span class="rc-secondary-lbl">{centreSecondary.label}</span>{" "}
+								<span aria-hidden="true">{centreSecondary.amountShort}</span>
+								<span class="sr-only">{centreSecondary.amountExact}</span>
+							</span>
+						{/if}
 						{#if parentHref && parentLabel}
 							<a class="rc-parent" href={parentHref} data-ring-parent>
 								↑ <span lang={parentLabelLang}>{parentLabel}</span>
@@ -919,6 +935,22 @@ a.ring-rest-slice:hover .ring-rest {
 	max-width: 100%;
 	overflow-wrap: break-word;
 	hyphens: auto;
+}
+
+.rc-secondary {
+	margin-top: 0.14rem;
+	padding-top: 0.14rem;
+	border-top: 1px solid var(--arbo-hairline);
+	font-size: clamp(0.54rem, 2.7cqi, 0.74rem);
+	font-weight: 600;
+	line-height: 1.2;
+	color: var(--ink);
+	max-width: 100%;
+}
+
+.rc-secondary-lbl {
+	font-weight: 500;
+	color: var(--muted);
 }
 
 .rc-parent {
