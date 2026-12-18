@@ -152,6 +152,23 @@ NOTED = {
     ("Haushaltsplan_2023", "financial", "61200"): "page 373: row 39 printed as 38",
 }
 
+# Pinned financing figures on the general finance product's partial financial plan:
+# - 2021 (p. 305) and 2023 (p. 373) print rows 37 and 40 explicitly.
+# - 2026 (p. 596) omits rows 37..43 and prints the financing accounts directly below
+#   row 36 (`breakdown == "no"`): 6927000 (borrowing 14,084,100) and 7922000 + 7926000
+#   + 7927000 (700 + 118,800 + 1,515,200 = 1,634,700, matching overall Finanzplan 2026
+#   p. 101 row 40).
+YEARLY_FINANCING_ROWS = {
+    ("Haushaltsplan_2021", "612", "2021", "305"): {37: 8_893_750, 40: 1_100_000},
+    ("Haushaltsplan_2023", "61200", "2023", "373"): {37: 3_276_400, 40: 1_113_800},
+}
+YEARLY_2026_FINANCING_ITEMS = {
+    "6927000": 14_084_100,
+    "7922000": 700,
+    "7926000": 118_800,
+    "7927000": 1_515_200,
+}
+
 # Older plans (2020 cent layout and 2022 pivot-table layout):
 # filename -> (exit_code, year, tables, verdicts by status, amounts).
 OLDER_PLANS = {
@@ -277,6 +294,37 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
         with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
             amounts = list(csv.DictReader(handle))
         assert len(amounts) == want_amounts, plan
+        tables_by_id = {t["table"]: t for t in tables}
+        for (p_stem, p_key, p_year, p_page), want_rows in YEARLY_FINANCING_ROWS.items():
+            if p_stem != stem:
+                continue
+            found_rows = {
+                int(a["row"]): int(a["amount"])
+                for a in amounts
+                if tables_by_id[a["table"]]["statement"] == "financial"
+                and tables_by_id[a["table"]]["key"] == p_key
+                and a["item"] == ""
+                and a["kind"] == "plan"
+                and a["year"] == p_year
+                and a["page"] == p_page
+                and int(a["row"]) in want_rows
+            }
+            assert found_rows == want_rows, (stem, p_key, p_page, found_rows)
+        if stem == "Haushaltsplan_2026":
+            found_items = {
+                a["item"]: int(a["amount"])
+                for a in amounts
+                if tables_by_id[a["table"]]["statement"] == "financial"
+                and tables_by_id[a["table"]]["key"] == "900201"
+                and a["row"] == "36"
+                and a["breakdown"] == "no"
+                and a["kind"] == "plan"
+                and a["year"] == "2026"
+                and a["page"] == "596"
+                and a["item"] in YEARLY_2026_FINANCING_ITEMS
+            }
+            assert found_items == YEARLY_2026_FINANCING_ITEMS
+            assert sum(v for k, v in found_items.items() if k.startswith("792")) == 1_634_700
         with (tmp_path / f"{stem}.outlined.csv").open(encoding="utf-8") as handle:
             outlined = [int(row["page"]) for row in csv.DictReader(handle)]
         assert outlined == YEARLY_OUTLINED[stem], plan
