@@ -29,6 +29,7 @@ import {
 	type LensId,
 	type Node,
 	type NodeKind,
+	type Population,
 	resolveApiDir,
 } from "./api/index.ts";
 import {
@@ -49,6 +50,7 @@ import {
 	type YearContext,
 } from "./budget.ts";
 import {
+	formatDate,
 	formatEuroExact,
 	formatEuroShort,
 	formatSignedChange,
@@ -56,6 +58,13 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
+import {
+	buildPerCapitaMultiYearNote,
+	computePerCapitaAmount,
+	type PerCapitaNoteProps,
+	type ResolvedDenominator,
+	resolvePopulationDenominator,
+} from "./population.ts";
 import { fill } from "./text.ts";
 import {
 	displayNodeLabel,
@@ -178,6 +187,13 @@ export interface TrendYearRow {
 	diffPct: string | null;
 	diffHeldBack: boolean;
 	hasHeldBack: boolean;
+	perCapitaShort: string | null;
+	perCapitaExact: string | null;
+	perCapitaTitle: string | null;
+	perCapitaIsPlanned: boolean;
+	perCapitaHeldBack: boolean;
+	perCapitaFallbackDate: string | null;
+	perCapitaAbsentLabel: string | null;
 	sources: OverviewSourceEntry[];
 }
 
@@ -198,6 +214,8 @@ export interface PreparedTrendPage {
 	newestLevelHref: string;
 	showChart: boolean;
 	hasAnyHeldBack: boolean;
+	hasPerCapita: boolean;
+	perCapitaNote: PerCapitaNoteProps | null;
 	slots: OverviewChartSlotInput[];
 	chartAltSentence: string;
 	rows: TrendYearRow[];
@@ -871,10 +889,12 @@ export function prepareTrendPage(
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
 	nodeId: string,
 	locale: Locale,
+	population: Population | null = null,
 ): PreparedTrendPage {
 	const t = copy[locale];
 	const ov = t.overview;
 	const tr = t.trend;
+	const pc = t.perCapita;
 	const dataLang = locale === "de" ? undefined : "de";
 
 	const allMeta = collectTrendNodes(budget, plansByYear);
@@ -890,6 +910,7 @@ export function prepareTrendPage(
 	const rows: TrendYearRow[] = [];
 	const csvRows: OverviewYearCsvRow[] = [];
 	const slotByYear = new Map<number, OverviewChartSlotInput>();
+	const usedDenominators: ResolvedDenominator[] = [];
 
 	for (const fy of navigable) {
 		const rootAccountsActual = meta.kind === "root" && hasAccountsResult(fy);
@@ -958,6 +979,17 @@ export function prepareTrendPage(
 		const heldBackDetails = sources.map((s) => s.heldBackDetail).filter((d): d is string => d !== null);
 		const heldBackText = heldBackDetails.length > 0 ? heldBackDetails.join("; ") : null;
 
+		const bestForPerCapita = actualExpenses !== null ? actualExpenses : plannedExpenses;
+		const bestPerCapitaIsPlanned = actualExpenses === null && plannedExpenses !== null;
+		const bestPerCapitaHeldBack = actualExpenses !== null ? actualHeldBack : plannedHeldBack;
+		const denom = resolvePopulationDenominator(population, fy.fiscal_year, fy.status);
+		if (denom && bestForPerCapita !== null) {
+			usedDenominators.push(denom);
+		}
+		const pcAmount = computePerCapitaAmount(bestForPerCapita, denom, locale, false);
+		const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
+		const pcBasisWord = bestPerCapitaIsPlanned ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+
 		rows.push({
 			year: fy.fiscal_year,
 			href: resolveTrendYearLevelHref(plansByYear, fy, meta.id, locale),
@@ -974,6 +1006,23 @@ export function prepareTrendPage(
 			diffPct,
 			diffHeldBack,
 			hasHeldBack,
+			perCapitaShort: pcAmount ? pcAmount.roundedFormatted : null,
+			perCapitaExact: pcAmount ? pcAmount.exactLabel : null,
+			perCapitaTitle:
+				pcAmount && pcDateFormatted
+					? fill(pc.trendCellTitle, {
+							exact: pcAmount.exactLabel,
+							basis: pcBasisWord,
+							date: pcDateFormatted,
+						})
+					: null,
+			perCapitaIsPlanned: pcAmount !== null && bestPerCapitaIsPlanned,
+			perCapitaHeldBack: pcAmount !== null && bestPerCapitaHeldBack,
+			perCapitaFallbackDate:
+				pcAmount && denom?.isFallbackDate && pcDateFormatted
+					? fill(pc.fallbackDateTag, { date: pcDateFormatted })
+					: null,
+			perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
 			sources,
 		});
 
@@ -989,6 +1038,9 @@ export function prepareTrendPage(
 			diffEur: diffVal,
 			diffPct: diffPctCsv,
 			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
+			extraValues: population
+				? [pcAmount ? pcAmount.roundedEur : null, denom ? denom.residents : null, denom ? denom.referenceDate : null]
+				: undefined,
 		});
 
 		const markParts: string[] = [];
@@ -1238,7 +1290,11 @@ export function prepareTrendPage(
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
 		sources: ov.csvColSources,
+		extraColumns: population ? [pc.csvColBestPerCapita, pc.csvColResidents, pc.csvColReferenceDate] : undefined,
 	});
+
+	const perCapitaNote = population ? buildPerCapitaMultiYearNote(population, usedDenominators, locale) : null;
+	const hasPerCapita = population !== null && perCapitaNote !== null;
 
 	const sourceAccountsNames =
 		meta.kind === "root"
@@ -1263,6 +1319,8 @@ export function prepareTrendPage(
 		newestLevelHref,
 		showChart,
 		hasAnyHeldBack: rows.some((r) => r.hasHeldBack),
+		hasPerCapita,
+		perCapitaNote,
 		slots,
 		chartAltSentence,
 		rows,

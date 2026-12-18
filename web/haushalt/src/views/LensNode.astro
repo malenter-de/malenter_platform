@@ -13,6 +13,7 @@ import LeadCompare from "../components/LeadCompare.astro";
 import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import ViewSwitch from "../components/ViewSwitch.astro";
@@ -34,7 +35,15 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	getPopulation,
+	type LensId,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import { prepareAccountsKindsModel } from "../lib/accounts-kinds.ts";
 import {
 	getColumnExpenses,
@@ -63,6 +72,7 @@ import {
 } from "../lib/format.ts";
 import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "../lib/held-back.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildLensTrail,
@@ -85,7 +95,10 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const budget = await getBudget(selected.area.ars);
+const [budget, population] = await Promise.all([
+	getBudget(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
@@ -160,6 +173,13 @@ const nodeExpenses =
 const nodeIncome = useAccountsAtHero && accountsSummary ? accountsSummary.totals.income : (nodeFigures?.income ?? null);
 const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (nodeFigures?.result ?? null);
 const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
+
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
+const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
+const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
+const perCapitaNote =
+	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
 const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
@@ -405,6 +425,11 @@ const primaryApiPath =
 									<dd class="fig-exact mono" aria-hidden="true">
 										{formatEuroExact(nodeIncome, locale)}
 									</dd>
+									{incomePerCapita && (
+										<dd class="fig-per-capita" title={incomePerCapita.exactLabel} data-per-capita>
+											{incomePerCapita.roundedLabel}
+										</dd>
+									)}
 								</>
 							) : (
 								<dd class="fig-missing">{t.lensView.notReported}</dd>
@@ -421,6 +446,11 @@ const primaryApiPath =
 									<dd class="fig-exact mono" aria-hidden="true">
 										{formatEuroExact(nodeExpenses, locale)}
 									</dd>
+									{expensesPerCapita && (
+										<dd class="fig-per-capita" title={expensesPerCapita.exactLabel} data-per-capita>
+											{expensesPerCapita.roundedLabel}
+										</dd>
+									)}
 								</>
 							) : (
 								<dd class="fig-missing">{t.lensView.notReported}</dd>
@@ -437,12 +467,19 @@ const primaryApiPath =
 									<dd class="fig-exact mono" aria-hidden="true">
 										{formatSignedChangeExact(nodeResult, locale)}
 									</dd>
+									{resultPerCapita && (
+										<dd class="fig-per-capita" title={resultPerCapita.exactLabel} data-per-capita>
+											{resultPerCapita.roundedLabel}
+										</dd>
+									)}
 								</>
 							) : (
 								<dd class="fig-missing">{t.lensView.notReported}</dd>
 							)}
 						</div>
 					</dl>
+
+					{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 
 					{internalCharges && (
 						<InternalChargesNote
@@ -732,6 +769,15 @@ const primaryApiPath =
 	font-size: 0.82rem;
 	font-weight: 450;
 	color: var(--muted);
+}
+
+.fig-card .fig-per-capita {
+	font-size: 0.88rem;
+	font-weight: 520;
+	letter-spacing: 0;
+	color: var(--muted);
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--arbo-hairline);
 }
 
 .fig-card .fig-missing {

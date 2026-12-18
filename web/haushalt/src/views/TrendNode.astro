@@ -3,6 +3,7 @@
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
 import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TrendPartsList from "../components/TrendPartsList.svelte";
 import ViewSwitch from "../components/ViewSwitch.astro";
@@ -11,7 +12,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -29,9 +30,12 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const budget = await getBudget(selected.area.ars);
+const [budget, population] = await Promise.all([
+	getBudget(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+]);
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
-const trend = prepareTrendPage(budget, snapshots, nodeId, locale);
+const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
@@ -219,6 +223,11 @@ const viewSwitchItems = [
 								<th scope="col" class="num">
 									{ov.tableColDiff}
 								</th>
+								{trend.hasPerCapita && (
+									<th scope="col" class="num">
+										{t.perCapita.tableColPerCapita}
+									</th>
+								)}
 								<th scope="col">{ov.tableColSources}</th>
 							</tr>
 						</thead>
@@ -307,6 +316,41 @@ const viewSwitchItems = [
 											</>
 										)}
 									</td>
+									{trend.hasPerCapita && (
+										<td class="num" data-trend-per-capita>
+											{row.perCapitaShort && row.perCapitaTitle ? (
+												<>
+													<span title={row.perCapitaTitle}>
+														<span aria-hidden="true">{row.perCapitaShort}</span>
+														<span class="sr-only">{row.perCapitaTitle}</span>
+													</span>
+													{row.perCapitaIsPlanned && (
+														<span class="per-capita-tag"> ({t.perCapita.trendCellPlannedTag})</span>
+													)}
+													{row.perCapitaHeldBack && (
+														<span class="held-back-mark" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {ov.heldBackShortAlt}</span>
+														</span>
+													)}
+													{row.perCapitaFallbackDate && (
+														<span class="per-capita-tag" data-fallback-date-note>
+															{" "}
+															({row.perCapitaFallbackDate})
+														</span>
+													)}
+												</>
+											) : (
+												<>
+													<span class="dash" aria-hidden="true">
+														–
+													</span>
+													<span class="sr-only">{row.perCapitaAbsentLabel ?? t.lensView.notReported}</span>
+												</>
+											)}
+										</td>
+									)}
 									<td class="sources-cell">
 										{row.sources.map((src, sIdx) => (
 											<>
@@ -340,6 +384,8 @@ const viewSwitchItems = [
 					{t.lensView.notReported}
 				</p>
 			)}
+
+			{trend.perCapitaNote && <PerCapitaNote {...trend.perCapitaNote} />}
 		</div>
 	</section>
 
@@ -456,8 +502,13 @@ const viewSwitchItems = [
 }
 
 .dash,
-.diff-pct {
+.diff-pct,
+.per-capita-tag {
 	color: var(--muted);
+}
+
+.per-capita-tag {
+	font-size: 0.84rem;
 }
 
 .held-back-mark,

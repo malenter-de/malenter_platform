@@ -799,6 +799,7 @@ export interface OverviewYearsCsvHeaders {
 	diffEur: string;
 	diffPct: string;
 	sources: string;
+	extraColumns?: readonly string[];
 }
 
 export interface OverviewYearCsvRow {
@@ -808,6 +809,7 @@ export interface OverviewYearCsvRow {
 	diffEur: number | null;
 	diffPct: string | null;
 	sources: string;
+	extraValues?: readonly (string | number | null)[];
 }
 
 /**
@@ -819,22 +821,36 @@ export function serializeOverviewYearsCsv(
 	rows: readonly OverviewYearCsvRow[],
 	headers: OverviewYearsCsvHeaders,
 ): string {
-	const headerRow = [headers.year, headers.actual, headers.planned, headers.diffEur, headers.diffPct, headers.sources]
+	const extraCols = headers.extraColumns ?? [];
+	const headerRow = [
+		headers.year,
+		headers.actual,
+		headers.planned,
+		headers.diffEur,
+		headers.diffPct,
+		headers.sources,
+		...extraCols,
+	]
 		.map(escapeCsvCell)
 		.join(",");
 
-	const dataRows = rows.map((row) =>
-		[
+	const dataRows = rows.map((row) => {
+		const extraCells = extraCols.map((_, idx) => {
+			const val = row.extraValues?.[idx];
+			return val === null || val === undefined ? "" : String(val);
+		});
+		return [
 			String(row.year),
 			row.actual === null ? "" : String(row.actual),
 			row.planned === null ? "" : String(row.planned),
 			row.diffEur === null ? "" : String(row.diffEur),
 			row.diffPct ?? "",
 			row.sources,
+			...extraCells,
 		]
 			.map(escapeCsvCell)
-			.join(","),
-	);
+			.join(",");
+	});
 
 	return `\uFEFF${[headerRow, ...dataRows].join("\n")}\n`;
 }

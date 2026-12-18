@@ -7,7 +7,9 @@
 // plan year as ring and ranked list, three onward links, and a source line
 // naming every plan read with a link to the data page and CSV download.
 import BudgetRingList from "../components/BudgetRingList.svelte";
+import OverviewUnitScript from "../components/OverviewUnitScript.astro";
 import OverviewYearRows from "../components/OverviewYearRows.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
@@ -17,13 +19,15 @@ import {
 	dataDocumentRoute,
 	externalLinks,
 	type GlossaryTermId,
+	overviewPerCapitaQuery,
+	overviewUnitHref,
 	routes,
 	trendRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { hasAccountsResult, hasPlanActualColumn, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import {
@@ -51,9 +55,14 @@ const ov = t.overview;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const budget = await getBudget(selected.area.ars);
+const [budget, population] = await Promise.all([
+	getBudget(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+]);
 const highlights = selectOverviewHighlights(budget);
-const overviewYears = prepareOverviewYears(budget, locale);
+const overviewYears = prepareOverviewYears(budget, locale, population);
+const unitQuery = overviewPerCapitaQuery[locale];
+const pcTableRegion = t.perCapita.overviewTableRegionLabel;
 
 const { newestPlan, newestActual, featuredYear } = highlights;
 
@@ -383,90 +392,301 @@ const onwardLinks = [
 	</section>
 
 	<section class="section rule-top" aria-labelledby="years-overview-heading">
-		<div class="wrap section-stack">
-			<h2 id="years-overview-heading" class="display-md">{ov.yearsHeading}</h2>
+		{overviewYears.perCapita ? (
+			<>
+				<div
+					class="wrap section-stack years-overview-wrap"
+					data-overview-years-wrap
+					data-per-capita-param={unitQuery.param}
+					data-per-capita-value={unitQuery.value}
+					data-per-capita-hash={unitQuery.hash}
+					data-per-capita-base={routes.home[locale]}
+				>
+					<span id={unitQuery.hash} class="unit-target" aria-hidden="true"></span>
+					<div class="years-head">
+						<h2 id="years-overview-heading" class="display-md">
+							{ov.yearsHeading}
+						</h2>
+						<nav class="unit-switch" aria-label={t.perCapita.unitSwitchLabel} data-per-capita-switch>
+							<ul>
+								<li>
+									<a href={overviewUnitHref(locale, "total")} aria-current="page" data-per-capita-choice="total">
+										{t.perCapita.choiceTotal}
+									</a>
+								</li>
+								<li>
+									<a href={overviewUnitHref(locale, "per-capita")} data-per-capita-choice="per-capita">
+										{t.perCapita.choicePerCapita}
+									</a>
+								</li>
+							</ul>
+						</nav>
+					</div>
 
-			{overviewYears.showChart && (
-				<YearsOverviewChart
-					idPrefix={`overview-years-${locale}`}
-					captionTitle={ov.chartCaptionTitle}
-					altSentence={overviewYears.chartAltSentence}
-					legendActual={ov.chartLegendActual}
-					legendPlanned={ov.chartLegendPlanned}
-					legendHeldBack={ov.chartLegendHeldBack}
-					hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-					slots={overviewYears.slots}
-				/>
-			)}
+					<div class="years-unit-view" data-overview-unit-view="total">
+						{overviewYears.showChart && (
+							<YearsOverviewChart
+								idPrefix={`overview-years-${locale}`}
+								captionTitle={ov.chartCaptionTitle}
+								altSentence={overviewYears.chartAltSentence}
+								legendActual={ov.chartLegendActual}
+								legendPlanned={ov.chartLegendPlanned}
+								legendHeldBack={ov.chartLegendHeldBack}
+								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+								slots={overviewYears.slots}
+							/>
+						)}
 
-			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={ov.tableRegionLabel}>
-				<table class="years-table tnum" data-overview-years-table>
-					<caption>
-						{ov.tableCaption}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">{ov.tableColYear}</th>
-							<th scope="col" class="num">{ov.tableColActual}</th>
-							<th scope="col" class="num">{ov.tableColPlanned}</th>
-							<th scope="col" class="num">{ov.tableColDiff}</th>
-							<th scope="col">{ov.tableColSources}</th>
-						</tr>
-					</thead>
-					<tbody>
-						<OverviewYearRows
-							rows={overviewYears.openRows}
-							heldBackShortAlt={ov.heldBackShortAlt}
-							heldBackDiffAlt={ov.heldBackDiffAlt}
-						/>
-					</tbody>
-				</table>
-			</section>
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={ov.tableRegionLabel}>
+							<table class="years-table tnum" data-overview-years-table>
+								<caption>{ov.tableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{ov.tableColYear}</th>
+										<th scope="col" class="num">
+											{ov.tableColActual}
+										</th>
+										<th scope="col" class="num">
+											{ov.tableColPlanned}
+										</th>
+										<th scope="col" class="num">
+											{ov.tableColDiff}
+										</th>
+										<th scope="col">{ov.tableColSources}</th>
+									</tr>
+								</thead>
+								<tbody>
+									<OverviewYearRows
+										rows={overviewYears.openRows}
+										heldBackShortAlt={ov.heldBackShortAlt}
+										heldBackDiffAlt={ov.heldBackDiffAlt}
+									/>
+								</tbody>
+							</table>
+						</section>
 
-			{overviewYears.decadeGroups.length > 0 && (
-				<div class="decade-folds" data-overview-decade-folds>
-					{overviewYears.decadeGroups.map((group) => (
-						<details class="decade-fold arbo-surface" data-overview-decade={group.decade}>
-							<summary class="decade-fold-summary tnum">{group.summary}</summary>
-							<div class="years-table-wrap">
-								<table class="years-table tnum">
-									<caption class="sr-only">{group.caption}</caption>
-									<thead>
-										<tr>
-											<th scope="col">{ov.tableColYear}</th>
-											<th scope="col" class="num">
-												{ov.tableColActual}
-											</th>
-											<th scope="col" class="num">
-												{ov.tableColPlanned}
-											</th>
-											<th scope="col" class="num">
-												{ov.tableColDiff}
-											</th>
-											<th scope="col">{ov.tableColSources}</th>
-										</tr>
-									</thead>
-									<tbody>
-										<OverviewYearRows
-											rows={group.rows}
-											heldBackShortAlt={ov.heldBackShortAlt}
-											heldBackDiffAlt={ov.heldBackDiffAlt}
-										/>
-									</tbody>
-								</table>
+						{overviewYears.decadeGroups.length > 0 && (
+							<div class="decade-folds" data-overview-decade-folds>
+								{overviewYears.decadeGroups.map((group) => (
+									<details class="decade-fold arbo-surface" data-overview-decade={group.decade}>
+										<summary class="decade-fold-summary tnum">{group.summary}</summary>
+										<div class="years-table-wrap">
+											<table class="years-table tnum">
+												<caption class="sr-only">{group.caption}</caption>
+												<thead>
+													<tr>
+														<th scope="col">{ov.tableColYear}</th>
+														<th scope="col" class="num">
+															{ov.tableColActual}
+														</th>
+														<th scope="col" class="num">
+															{ov.tableColPlanned}
+														</th>
+														<th scope="col" class="num">
+															{ov.tableColDiff}
+														</th>
+														<th scope="col">{ov.tableColSources}</th>
+													</tr>
+												</thead>
+												<tbody>
+													<OverviewYearRows
+														rows={group.rows}
+														heldBackShortAlt={ov.heldBackShortAlt}
+														heldBackDiffAlt={ov.heldBackDiffAlt}
+													/>
+												</tbody>
+											</table>
+										</div>
+									</details>
+								))}
 							</div>
-						</details>
-					))}
-				</div>
-			)}
+						)}
+					</div>
 
-			<p class="years-trend-row" data-overview-trend-link>
-				<a class="years-trend-link" href={trendRoute(locale)}>
-					{ov.trendLink}
-				</a>
-			</p>
-		</div>
+					<div class="years-unit-view" data-overview-unit-view="per-capita">
+						{overviewYears.showChart && (
+							<YearsOverviewChart
+								idPrefix={`overview-years-per-capita-${locale}`}
+								captionTitle={t.perCapita.overviewChartCaptionTitle}
+								altSentence={overviewYears.perCapita.chartAltSentence}
+								legendActual={ov.chartLegendActual}
+								legendPlanned={ov.chartLegendPlanned}
+								legendHeldBack={ov.chartLegendHeldBack}
+								hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+								slots={overviewYears.perCapita.slots}
+							/>
+						)}
+
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={pcTableRegion}>
+							<table class="years-table tnum" data-overview-years-per-capita-table>
+								<caption>{t.perCapita.overviewTableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{ov.tableColYear}</th>
+										<th scope="col" class="num">
+											{ov.tableColActual}
+										</th>
+										<th scope="col" class="num">
+											{ov.tableColPlanned}
+										</th>
+										<th scope="col" class="num">
+											{ov.tableColDiff}
+										</th>
+										<th scope="col">{ov.tableColSources}</th>
+									</tr>
+								</thead>
+								<tbody>
+									<OverviewYearRows
+										rows={overviewYears.perCapita.openRows}
+										heldBackShortAlt={ov.heldBackShortAlt}
+										heldBackDiffAlt={ov.heldBackDiffAlt}
+									/>
+								</tbody>
+							</table>
+						</section>
+
+						{overviewYears.perCapita.decadeGroups.length > 0 && (
+							<div class="decade-folds" data-overview-decade-folds-per-capita>
+								{overviewYears.perCapita.decadeGroups.map((group) => (
+									<details class="decade-fold arbo-surface" data-overview-decade-per-capita={group.decade}>
+										<summary class="decade-fold-summary tnum">{group.summary}</summary>
+										<div class="years-table-wrap">
+											<table class="years-table tnum">
+												<caption class="sr-only">{group.caption}</caption>
+												<thead>
+													<tr>
+														<th scope="col">{ov.tableColYear}</th>
+														<th scope="col" class="num">
+															{ov.tableColActual}
+														</th>
+														<th scope="col" class="num">
+															{ov.tableColPlanned}
+														</th>
+														<th scope="col" class="num">
+															{ov.tableColDiff}
+														</th>
+														<th scope="col">{ov.tableColSources}</th>
+													</tr>
+												</thead>
+												<tbody>
+													<OverviewYearRows
+														rows={group.rows}
+														heldBackShortAlt={ov.heldBackShortAlt}
+														heldBackDiffAlt={ov.heldBackDiffAlt}
+													/>
+												</tbody>
+											</table>
+										</div>
+									</details>
+								))}
+							</div>
+						)}
+
+						<PerCapitaNote {...overviewYears.perCapita.note} />
+					</div>
+
+					<p class="years-trend-row" data-overview-trend-link>
+						<a class="years-trend-link" href={trendRoute(locale)}>
+							{ov.trendLink}
+						</a>
+					</p>
+				</div>
+				<OverviewUnitScript />
+			</>
+		) : (
+			<div class="wrap section-stack">
+				<h2 id="years-overview-heading" class="display-md">
+					{ov.yearsHeading}
+				</h2>
+
+				{overviewYears.showChart && (
+					<YearsOverviewChart
+						idPrefix={`overview-years-${locale}`}
+						captionTitle={ov.chartCaptionTitle}
+						altSentence={overviewYears.chartAltSentence}
+						legendActual={ov.chartLegendActual}
+						legendPlanned={ov.chartLegendPlanned}
+						legendHeldBack={ov.chartLegendHeldBack}
+						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+						slots={overviewYears.slots}
+					/>
+				)}
+
+				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={ov.tableRegionLabel}>
+					<table class="years-table tnum" data-overview-years-table>
+						<caption>{ov.tableCaption}</caption>
+						<thead>
+							<tr>
+								<th scope="col">{ov.tableColYear}</th>
+								<th scope="col" class="num">
+									{ov.tableColActual}
+								</th>
+								<th scope="col" class="num">
+									{ov.tableColPlanned}
+								</th>
+								<th scope="col" class="num">
+									{ov.tableColDiff}
+								</th>
+								<th scope="col">{ov.tableColSources}</th>
+							</tr>
+						</thead>
+						<tbody>
+							<OverviewYearRows
+								rows={overviewYears.openRows}
+								heldBackShortAlt={ov.heldBackShortAlt}
+								heldBackDiffAlt={ov.heldBackDiffAlt}
+							/>
+						</tbody>
+					</table>
+				</section>
+
+				{overviewYears.decadeGroups.length > 0 && (
+					<div class="decade-folds" data-overview-decade-folds>
+						{overviewYears.decadeGroups.map((group) => (
+							<details class="decade-fold arbo-surface" data-overview-decade={group.decade}>
+								<summary class="decade-fold-summary tnum">{group.summary}</summary>
+								<div class="years-table-wrap">
+									<table class="years-table tnum">
+										<caption class="sr-only">{group.caption}</caption>
+										<thead>
+											<tr>
+												<th scope="col">{ov.tableColYear}</th>
+												<th scope="col" class="num">
+													{ov.tableColActual}
+												</th>
+												<th scope="col" class="num">
+													{ov.tableColPlanned}
+												</th>
+												<th scope="col" class="num">
+													{ov.tableColDiff}
+												</th>
+												<th scope="col">{ov.tableColSources}</th>
+											</tr>
+										</thead>
+										<tbody>
+											<OverviewYearRows
+												rows={group.rows}
+												heldBackShortAlt={ov.heldBackShortAlt}
+												heldBackDiffAlt={ov.heldBackDiffAlt}
+											/>
+										</tbody>
+									</table>
+								</div>
+							</details>
+						))}
+					</div>
+				)}
+
+				<p class="years-trend-row" data-overview-trend-link>
+					<a class="years-trend-link" href={trendRoute(locale)}>
+						{ov.trendLink}
+					</a>
+				</p>
+			</div>
+		)}
 	</section>
 
 	<section class="section rule-top" aria-labelledby="areas-heading">
@@ -650,6 +870,172 @@ const onwardLinks = [
 
 .years-trend-row {
 	margin: 0;
+}
+
+.years-overview-wrap {
+	position: relative;
+}
+
+.unit-target {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+	scroll-margin-top: 5.5rem;
+}
+
+.years-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem 1.25rem;
+}
+
+.years-head h2 {
+	scroll-margin-top: 5.5rem;
+}
+
+.unit-switch ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.unit-switch a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0 1rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	text-decoration: none;
+	font-size: 0.92rem;
+	font-weight: 560;
+}
+
+.unit-switch a:hover {
+	background: var(--surface-2);
+}
+
+.unit-switch a[data-per-capita-choice="total"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.unit-switch a[data-per-capita-choice="total"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.years-unit-view {
+	display: grid;
+	gap: 1.4rem;
+}
+
+[data-overview-unit-view="per-capita"] {
+	display: none;
+}
+
+.unit-target:target ~ [data-overview-unit-view="total"] {
+	display: none;
+}
+
+.unit-target:target ~ [data-overview-unit-view="per-capita"] {
+	display: grid;
+}
+
+.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="total"] {
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 560;
+}
+
+.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="total"]::before {
+	content: none;
+}
+
+.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="per-capita"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="per-capita"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.years-overview-wrap[data-unit-active="per-capita"] [data-overview-unit-view="total"] {
+	display: none;
+}
+
+.years-overview-wrap[data-unit-active="per-capita"] [data-overview-unit-view="per-capita"] {
+	display: grid;
+}
+
+.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="total"] {
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 560;
+}
+
+.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="total"]::before {
+	content: none;
+}
+
+.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="per-capita"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="per-capita"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="total"] {
+	display: grid;
+}
+
+.years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="per-capita"] {
+	display: none;
+}
+
+.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="total"] {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="total"]::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="per-capita"] {
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 560;
+}
+
+.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="per-capita"]::before {
+	content: none;
 }
 
 .section-stack {
