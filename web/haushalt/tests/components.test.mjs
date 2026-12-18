@@ -366,7 +366,7 @@ test("CompareTable and TrendPartsList SSR render accessible tables, exact sr-onl
 	assert.match(partsBody, /<svg\b[^>]*role="img"[^>]*aria-labelledby="tp-test-spark-area-1"/);
 	assert.match(partsBody, /<title id="tp-test-spark-area-1">Verlauf:/);
 	assert.match(partsBody, /class="[^"]*\bspark-pt is-actual\b[^"]*"/);
-	assert.match(partsBody, /class="[^"]*\bspark-pt is-planned\b[^"]*"/);
+	assert.match(partsBody, /class="[^"]*\bspark-pt is-plan\b[^"]*"/);
 });
 
 test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bars, patterns and roles", async () => {
@@ -420,8 +420,10 @@ test("UnitColumnsChart SSR renders figure, caption, desc, zero axis, grouped bar
 	assert.match(body, /<title\b[^>]*id="unit-ch-title">Erträge und Aufwendungen/);
 	assert.match(body, /<desc\b[^>]*id="unit-ch-desc">Im Jahr 2026/);
 	assert.match(body, /<line\b[^>]*class="chart-axis[^"]*"/);
-	assert.match(body, /<pattern\b[^>]*id="unit-ch-hatch-inc"/);
-	assert.match(body, /<pattern\b[^>]*id="unit-ch-hatch-exp"/);
+	assert.doesNotMatch(body, /hatch/i, "UnitColumnsChart must not define or reference any hatch pattern");
+	assert.match(body, /class="bar-inc is-actual\b/);
+	assert.match(body, /class="bar-exp is-plan\b/);
+	assert.match(body, /class="bar-exp is-planning\b/);
 	assert.ok(body.includes("Ist-Ergebnis"));
 	assert.ok(body.includes("Ansatz"));
 	assert.ok(body.includes("Finanzplanung"));
@@ -1094,7 +1096,7 @@ test("Requirement 5 & F8: BudgetTable keeps row numbers, renders separate item a
 	assert.deepEqual(nonBreakdownTags, ["(nicht summiert)"], "F8: only breakdown === false row carries not-summed tag");
 });
 
-test("F13: UnitColumnsChart renders distinct legend swatches for actual, previous_plan, plan and planning", async () => {
+test("F13 / hh-web-colours Req 7: UnitColumnsChart uses shared filled/outline/dashed texture classes and no hatch pattern", async () => {
 	const UnitColumnsChart = await loadSvelteComponent("UnitColumnsChart.svelte");
 	const { body } = render(UnitColumnsChart, {
 		props: {
@@ -1104,10 +1106,10 @@ test("F13: UnitColumnsChart renders distinct legend swatches for actual, previou
 			altSentence: "Alt",
 			incomeLegend: "Income",
 			expensesLegend: "Expenses",
-			actualLegend: "Actual result (solid column)",
-			previousPlanLegend: "Previous plan, planned (outlined)",
-			plannedLegend: "Estimate, planned (hatched)",
-			planningLegend: "Financial planning, planned (dashed)",
+			actualLegend: "actual (filled)",
+			plannedLegend: "planned (outline)",
+			planningLegend: "financial planning (dashed)",
+			expensesColorSlot: "2",
 			columns: [
 				{
 					fiscalYear: 2024,
@@ -1148,9 +1150,8 @@ test("F13: UnitColumnsChart renders distinct legend swatches for actual, previou
 			],
 		},
 	});
-	assert.match(body, /leg-actual/, "F13: actual swatch");
-	assert.match(body, /leg-prev/, "F13: previous_plan swatch");
-	assert.match(body, /leg-planned/, "F13: plan swatch");
-	assert.match(body, /leg-planning/, "F13: planning swatch");
-	assert.ok(body.includes("Previous plan, planned (outlined)"), "F13: previous_plan legend label");
+	assert.match(body, /leg-swatch leg-texture is-actual/, "actual swatch");
+	assert.match(body, /leg-swatch leg-texture is-plan/, "plan swatch");
+	assert.match(body, /leg-swatch leg-texture is-planning/, "planning swatch");
+	assert.doesNotMatch(body, /hatch/i, "no hatch pattern in UnitColumnsChart");
 });

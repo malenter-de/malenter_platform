@@ -19,10 +19,12 @@ import type {
 	YearSource,
 } from "./api/index.ts";
 
-export const CHART_SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
-export type ChartSlot = (typeof CHART_SLOTS)[number] | "other";
+import { type ChartSlot, nodeColour, type ShadeStep } from "./colours.ts";
+
+export { CHART_SLOTS, type ChartSlot, type ShadeStep } from "./colours.ts";
 
 export const MAX_INDIVIDUAL_SEGMENTS = 7;
+export const MIN_SEGMENT_SHARE = 0.02;
 export const PICTURE_ANCHOR = "bild";
 
 /** Identifies one column inside a plan's figures or tables. */
@@ -544,6 +546,7 @@ export interface RankedChildItem {
 	expenses: number;
 	share: number;
 	colorSlot: ChartSlot | undefined;
+	colorShade: ShadeStep | undefined;
 	segmentKey: string;
 	href: string | undefined;
 }
@@ -555,6 +558,7 @@ export interface ChartSegmentData {
 	expenses: number;
 	share: number;
 	colorSlot: ChartSlot;
+	colorShade: ShadeStep | undefined;
 	href: string | undefined;
 	figures: ResultFigures[];
 }
@@ -563,6 +567,7 @@ export interface GroupedLevel {
 	rows: RankedChildItem[];
 	segments: ChartSegmentData[];
 	totalExpenses: number;
+	otherCount: number;
 }
 
 function sumNodeFigures(nodes: readonly Node[]): ResultFigures[] {
@@ -605,11 +610,55 @@ function sumNodeFigures(nodes: readonly Node[]): ResultFigures[] {
 }
 
 /**
- * Rank children by the view column's expenses descending, assign chart colour
- * slots (--arbo-chart-1..7, and --arbo-chart-other for reported rows past 7),
- * and combine reported children past the 7th into a single "other" segment
- * while keeping every row. Children without reported expenses stay in `rows`
- * without a ring segment or colour slot.
+ * Determine how many leading non-negative amounts receive their own ring segment:
+ * an entry qualifies if it is among the first 7 AND at least 2 % of `totalExpenses`;
+ * the remaining entries form "Übrige (n)" with n >= 2 (never a rest of one).
+ */
+export function countIndividualByAmounts(amounts: readonly number[], totalExpenses: number): number {
+	const n = amounts.length;
+	if (n <= 1) return n;
+
+	const cap = Math.min(n, MAX_INDIVIDUAL_SEGMENTS);
+	let qualifying = 0;
+	if (totalExpenses > 0) {
+		for (let i = 0; i < cap; i++) {
+			const share = Math.max(0, amounts[i]) / totalExpenses;
+			if (share >= MIN_SEGMENT_SHARE) {
+				qualifying += 1;
+			} else {
+				break;
+			}
+		}
+	} else {
+		qualifying = cap;
+	}
+
+	const restCount = n - qualifying;
+	if (restCount === 0) return n;
+	if (restCount === 1) {
+		return n <= MAX_INDIVIDUAL_SEGMENTS ? n : MAX_INDIVIDUAL_SEGMENTS - 1;
+	}
+	return qualifying;
+}
+
+/**
+ * Determine how many leading reported entries receive their own ring segment:
+ * an entry qualifies if it is among the first 7 AND at least 2 % of the level;
+ * the remaining entries form "Übrige (n)" with n >= 2 (never a rest of one).
+ */
+export function countIndividualSegments(reportedNodes: readonly Node[], col: ColumnRef, totalExpenses: number): number {
+	return countIndividualByAmounts(
+		reportedNodes.map((node) => Math.max(0, getColumnExpenses(node, col))),
+		totalExpenses,
+	);
+}
+
+/**
+ * Rank children by the view column's expenses descending, resolve each entry's
+ * colour slot and shade step through `nodeColour`, and combine entries outside
+ * the leading individual segments into a single "other" segment (always >= 2
+ * entries) while keeping every row. Children without reported expenses stay in
+ * `rows` without a ring segment or colour slot.
  */
 export function groupLevelChildren(
 	children: readonly Node[],
@@ -626,7 +675,9 @@ export function groupLevelChildren(
 	const reportedNodes = sorted.filter((node) => getColumnExpensesOrNull(node, col) !== null);
 	const childrenSum = reportedNodes.reduce((sum, node) => sum + Math.max(0, getColumnExpenses(node, col)), 0);
 	const totalExpenses = levelTotalExpenses ?? childrenSum;
-	const overflow = reportedNodes.length > MAX_INDIVIDUAL_SEGMENTS;
+	const headCount = countIndividualSegments(reportedNodes, col, totalExpenses);
+	const otherCount = reportedNodes.length - headCount;
+	const overflow = otherCount > 0;
 
 	let reportedIndex = 0;
 	const rows: RankedChildItem[] = sorted.map((node) => {
@@ -641,21 +692,28 @@ export function groupLevelChildren(
 				expenses: 0,
 				share: 0,
 				colorSlot: undefined,
+				colorShade: undefined,
 				segmentKey: "unreported",
 				href: getChildTargetHref(node, index, locale, fiscalYear, lens, view),
 			};
 		}
 		const idx = reportedIndex;
 		reportedIndex += 1;
-		const inOther = overflow && idx >= MAX_INDIVIDUAL_SEGMENTS;
-		const colorSlot: ChartSlot = inOther ? "other" : CHART_SLOTS[idx];
+		const inOther = overflow && idx >= headCount;
+		// Top-level task areas keep their fixed framework-code slot on their own list
+		// swatch and bar even when folded into the combined "Übrige" ring segment,
+		// so an area never changes colour across years or diverges from its flow band.
+		const isTopLevelTask = index.lens === "task" && node.parent === index.root.id;
+		const colour =
+			inOther && !isTopLevelTask ? { slot: "other" as ChartSlot, shade: undefined } : nodeColour(index, node.id, idx);
 		const segmentKey = inOther ? "other" : String(idx);
 		return {
 			node,
 			reported: true,
 			expenses,
 			share,
-			colorSlot,
+			colorSlot: colour.slot,
+			colorShade: colour.shade,
 			segmentKey,
 			href: getChildTargetHref(node, index, locale, fiscalYear, lens, view),
 		};
@@ -663,7 +721,6 @@ export function groupLevelChildren(
 
 	const reportedRows = rows.filter((r) => r.reported);
 	const segments: ChartSegmentData[] = [];
-	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : reportedRows.length;
 	for (let i = 0; i < headCount; i++) {
 		const row = reportedRows[i];
 		segments.push({
@@ -673,13 +730,14 @@ export function groupLevelChildren(
 			expenses: row.expenses,
 			share: row.share,
 			colorSlot: row.colorSlot ?? "other",
+			colorShade: row.colorShade,
 			href: row.href,
 			figures: row.node.figures,
 		});
 	}
 
 	if (overflow) {
-		const tailNodes = reportedNodes.slice(MAX_INDIVIDUAL_SEGMENTS);
+		const tailNodes = reportedNodes.slice(headCount);
 		const tailExpenses = tailNodes.reduce((sum, node) => sum + Math.max(0, getColumnExpenses(node, col)), 0);
 		segments.push({
 			key: "other",
@@ -688,12 +746,13 @@ export function groupLevelChildren(
 			expenses: tailExpenses,
 			share: totalExpenses > 0 ? tailExpenses / totalExpenses : 0,
 			colorSlot: "other",
+			colorShade: undefined,
 			href: "#rest",
 			figures: sumNodeFigures(tailNodes),
 		});
 	}
 
-	return { rows, segments, totalExpenses };
+	return { rows, segments, totalExpenses, otherCount };
 }
 
 export interface OuterRingArc {
@@ -734,13 +793,13 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	if (trail.length < 2) return null;
 
 	const topChildren = sortChildrenByExpenses(index.childrenByParent.get(index.root.id) ?? [], col);
-	const overflow = topChildren.length > MAX_INDIVIDUAL_SEGMENTS;
+	const headCount = countIndividualSegments(topChildren, col, rootExpenses);
+	const overflow = topChildren.length > headCount;
 
 	const slices: OuterRingArc[] = [];
-	const sliceBounds = new Map<string, { start: number; end: number; slot: ChartSlot }>();
+	const sliceBounds = new Map<string, { start: number; end: number }>();
 	let cursor = 0;
 
-	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : topChildren.length;
 	for (let i = 0; i < headCount; i++) {
 		const child = topChildren[i];
 		const exp = Math.max(0, getColumnExpenses(child, col));
@@ -749,7 +808,7 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 		const start = cursor;
 		const end = cursor + span;
 		slices.push({ startAngle: start, endAngle: end, node: child, expenses: exp, share });
-		sliceBounds.set(child.id, { start, end, slot: CHART_SLOTS[i] });
+		sliceBounds.set(child.id, { start, end });
 		cursor = end;
 	}
 
@@ -757,19 +816,19 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 		const tailStart = cursor;
 		let tailCursor = tailStart;
 		let tailExpenses = 0;
-		for (let i = MAX_INDIVIDUAL_SEGMENTS; i < topChildren.length; i++) {
+		for (let i = headCount; i < topChildren.length; i++) {
 			const child = topChildren[i];
 			const exp = Math.max(0, getColumnExpenses(child, col));
 			tailExpenses += exp;
 			const span = (exp / rootExpenses) * TAU;
-			sliceBounds.set(child.id, { start: tailCursor, end: tailCursor + span, slot: "other" });
+			sliceBounds.set(child.id, { start: tailCursor, end: tailCursor + span });
 			tailCursor += span;
 		}
 		slices.push({
 			startAngle: tailStart,
 			endAngle: Math.min(TAU, tailCursor),
 			isOther: true,
-			otherCount: topChildren.length - MAX_INDIVIDUAL_SEGMENTS,
+			otherCount: topChildren.length - headCount,
 			expenses: tailExpenses,
 			share: tailExpenses / rootExpenses,
 		});
@@ -816,7 +875,7 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 			expenses: Math.max(0, currentExpenses),
 			share: shareOfWhole,
 		},
-		colorSlot: topInfo.slot,
+		colorSlot: nodeColour(index, nodeId).slot,
 		shareOfWhole,
 	};
 }

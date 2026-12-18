@@ -11,6 +11,7 @@ import type { PreparedAccountsKinds } from "../lib/accounts-kinds.ts";
 import AccountsKinds from "./AccountsKinds.svelte";
 
 export type FlowBandKind = "income" | "shortfall" | "expense" | "surplus";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
 
 export interface FlowBandView {
 	id: string;
@@ -27,6 +28,7 @@ export interface FlowBandView {
 	detailText: string;
 	fundingNote?: string;
 	href?: string;
+	colorSlot?: ChartSlot;
 }
 
 export interface FlowZeroRowView {
@@ -83,6 +85,7 @@ export type FlowModel =
 			sideToLabel: string;
 			legendIncome: string;
 			legendExpenses: string;
+			expensesAreTasks?: boolean;
 			legendShortfall: string | null;
 			legendSurplus: string | null;
 			heldBackShortAlt: string;
@@ -503,7 +506,10 @@ const mobIds = $derived(
 			<figcaption class="flow-legend">
 				<span class="leg-item"><span class="leg-swatch leg-income" aria-hidden="true"></span>{model.legendIncome}</span>
 				<span class="leg-item"
-					><span class="leg-swatch leg-expense" aria-hidden="true"></span>{model.legendExpenses}</span
+					><span
+						class={model.expensesAreTasks ? "leg-swatch leg-expense-tasks" : "leg-swatch leg-expense"}
+						aria-hidden="true"
+					></span>{model.legendExpenses}</span
 				>
 				{#if model.legendShortfall}
 					<span class="leg-item">
@@ -631,7 +637,7 @@ const mobIds = $derived(
 					{#each desk.rightItems as item (item.band.id)}
 						{#if item.band.href}
 							<a
-								class={`flow-band flow-band-${item.band.kind}`}
+								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 								href={item.band.href}
 								tabindex="0"
 								aria-label={item.band.title}
@@ -642,9 +648,12 @@ const mobIds = $derived(
 								data-flow-link="true"
 							>
 								<title lang={item.band.labelLang}>{item.band.title}</title>
-								<path class={`flow-ribbon ribbon-${item.band.kind}`} d={item.path} />
+								<path
+									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
+									d={item.path}
+								/>
 								<rect
-									class={`flow-bar bar-${item.band.kind}`}
+									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									x={DESK_RIGHT_X}
 									y={item.barY}
 									width={DESK_BAR_W}
@@ -676,7 +685,7 @@ const mobIds = $derived(
 						{:else}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<g
-								class={`flow-band flow-band-${item.band.kind}`}
+								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 								tabindex="0"
 								aria-label={item.band.title}
 								data-flow-band
@@ -696,12 +705,12 @@ const mobIds = $derived(
 									/>
 								{/if}
 								<path
-									class={`flow-ribbon ribbon-${item.band.kind}`}
+									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									d={item.path}
 									fill={item.band.kind === "surplus" ? `url(#${deskIds.surplusPat})` : undefined}
 								/>
 								<rect
-									class={`flow-bar bar-${item.band.kind}`}
+									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									x={DESK_RIGHT_X}
 									y={item.barY}
 									width={DESK_BAR_W}
@@ -849,7 +858,7 @@ const mobIds = $derived(
 					{#each mob.botItems as item (item.band.id)}
 						{#if item.band.href}
 							<a
-								class={`flow-band flow-band-${item.band.kind}`}
+								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 								href={item.band.href}
 								tabindex="0"
 								aria-label={item.band.title}
@@ -860,9 +869,12 @@ const mobIds = $derived(
 								data-flow-link="true"
 							>
 								<title lang={item.band.labelLang}>{item.band.title}</title>
-								<path class={`flow-ribbon ribbon-${item.band.kind}`} d={item.path} />
+								<path
+									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
+									d={item.path}
+								/>
 								<rect
-									class={`flow-bar bar-${item.band.kind}`}
+									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									x={MOB_BAR_X}
 									y={item.barY}
 									width={MOB_BAR_W}
@@ -897,7 +909,7 @@ const mobIds = $derived(
 						{:else}
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<g
-								class={`flow-band flow-band-${item.band.kind}`}
+								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 								tabindex="0"
 								aria-label={item.band.title}
 								data-flow-band
@@ -917,12 +929,12 @@ const mobIds = $derived(
 									/>
 								{/if}
 								<path
-									class={`flow-ribbon ribbon-${item.band.kind}`}
+									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									d={item.path}
 									fill={item.band.kind === "surplus" ? `url(#${mobIds.surplusPat})` : undefined}
 								/>
 								<rect
-									class={`flow-bar bar-${item.band.kind}`}
+									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									x={MOB_BAR_X}
 									y={item.barY}
 									width={MOB_BAR_W}
@@ -993,7 +1005,7 @@ const mobIds = $derived(
 	margin: 0;
 	font-size: 0.9rem;
 	font-weight: 600;
-	color: var(--arbo-warning-text);
+	color: var(--hh-held-back);
 }
 
 .flow-accounts-note,
@@ -1052,16 +1064,16 @@ const mobIds = $derived(
 }
 
 .leg-income {
-	background: var(--arbo-chart-1);
+	background: var(--hh-income);
 }
 
 .leg-expense {
-	background: var(--arbo-chart-2);
+	background: var(--hh-whole);
 }
 
 .leg-shortfall {
-	border: 1.5px solid var(--arbo-warning-text);
-	background: repeating-linear-gradient(-45deg, var(--arbo-warning-text) 0 4px, var(--arbo-warning-soft) 4px 5.5px);
+	border: 1.5px solid var(--hh-held-back);
+	background: repeating-linear-gradient(-45deg, var(--hh-held-back) 0 4px, var(--arbo-warning-soft) 4px 5.5px);
 }
 
 .leg-surplus {
@@ -1137,19 +1149,19 @@ const mobIds = $derived(
 }
 
 .flow-middle-bar {
-	fill: var(--arbo-chart-2);
+	fill: var(--hh-whole);
 	stroke: var(--surface);
 	stroke-width: 1;
 }
 
 .flow-middle-box {
 	fill: var(--surface-2);
-	stroke: var(--arbo-chart-2);
+	stroke: var(--hh-whole);
 	stroke-width: 2;
 }
 
 .pat-shortfall-bg {
-	fill: var(--arbo-warning-text);
+	fill: var(--hh-held-back);
 }
 
 .pat-shortfall-line {
@@ -1173,17 +1185,17 @@ const mobIds = $derived(
 
 .ribbon-income,
 .bar-income {
-	fill: var(--arbo-chart-1);
+	fill: var(--hh-income);
 }
 
 .ribbon-expense,
 .bar-expense {
-	fill: var(--arbo-chart-2);
+	fill: var(--hh-color);
 }
 
 .ribbon-shortfall,
 .bar-shortfall {
-	stroke: var(--arbo-warning-text);
+	stroke: var(--hh-held-back);
 	stroke-width: 1.5;
 }
 
@@ -1199,7 +1211,7 @@ const mobIds = $derived(
 }
 
 .bar-shortfall {
-	stroke: var(--arbo-warning-text);
+	stroke: var(--hh-held-back);
 	stroke-width: 1.5;
 }
 
@@ -1221,7 +1233,7 @@ const mobIds = $derived(
 }
 
 .flow-lbl.is-warn {
-	fill: var(--arbo-warning-text);
+	fill: var(--hh-held-back);
 	font-weight: 650;
 }
 
@@ -1244,7 +1256,7 @@ const mobIds = $derived(
 }
 
 .mob-lbl.is-warn {
-	fill: var(--arbo-warning-text);
+	fill: var(--hh-held-back);
 	font-weight: 660;
 }
 
@@ -1267,7 +1279,7 @@ const mobIds = $derived(
 }
 
 .mob-key.is-warn {
-	fill: var(--arbo-warning-text);
+	fill: var(--hh-held-back);
 }
 
 .flow-band,

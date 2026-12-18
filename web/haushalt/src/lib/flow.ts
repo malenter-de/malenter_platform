@@ -30,6 +30,7 @@ import {
 	sortChildrenByExpenses,
 	type YearContext,
 } from "./budget.ts";
+import { type ChartSlot, nodeColour } from "./colours.ts";
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import {
 	formatEuroExact,
@@ -225,6 +226,7 @@ export interface FlowBandView {
 	detailText: string;
 	fundingNote?: string;
 	href?: string;
+	colorSlot?: ChartSlot;
 }
 
 export interface FlowZeroRowView {
@@ -281,6 +283,7 @@ export type PreparedFlowSection =
 			sideToLabel: string;
 			legendIncome: string;
 			legendExpenses: string;
+			expensesAreTasks: boolean;
 			legendShortfall: string | null;
 			legendSurplus: string | null;
 			heldBackShortAlt: string;
@@ -531,6 +534,7 @@ export function prepareFlowModel(
 			detailText: formatAreaDetail(disp.label, item.amount, item.ownIncome, item.generalFunds, shareLabel, locale),
 			fundingNote,
 			href: getChildTargetHref(item.node, index, locale, year, "task", ctx.subpageView ?? ctx.view),
+			colorSlot: nodeColour(index, item.node.id).slot,
 		};
 	});
 
@@ -628,7 +632,8 @@ export function prepareFlowModel(
 		sideFromLabel: fl.sideFrom,
 		sideToLabel: fl.sideTo,
 		legendIncome: fl.legendIncome,
-		legendExpenses: fl.legendExpenses,
+		legendExpenses: fl.legendExpensesTasks,
+		expensesAreTasks: true,
 		legendShortfall: d.shortfall > 0 ? fl.legendShortfall : null,
 		legendSurplus: d.surplus > 0 ? fl.legendSurplus : null,
 		heldBackShortAlt: ov.heldBackShortAlt,
@@ -922,6 +927,7 @@ export function prepareAccountsFlowModel(
 				amountExact,
 				share: shareLabel,
 			}),
+			colorSlot: "neutral",
 		};
 	});
 
@@ -1021,6 +1027,7 @@ export function prepareAccountsFlowModel(
 		sideToLabel: fl.sideTo,
 		legendIncome: fl.legendIncome,
 		legendExpenses: fl.legendExpenses,
+		expensesAreTasks: false,
 		legendShortfall: d.shortfall > 0 ? fl.legendShortfall : null,
 		legendSurplus: d.surplus > 0 ? fl.legendSurplus : null,
 		heldBackShortAlt: ov.heldBackShortAlt,

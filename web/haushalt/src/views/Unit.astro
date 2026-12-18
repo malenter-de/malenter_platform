@@ -42,6 +42,7 @@ import {
 	resolveYearContext,
 	serializeTableCsv,
 } from "../lib/budget.ts";
+import { nodeColour } from "../lib/colours.ts";
 import { loadPlanSnapshots, prepareLeadCompare } from "../lib/compare.ts";
 import {
 	collectCorrectionGlossaryIds,
@@ -141,6 +142,8 @@ const unitParentStep = primaryTrailSteps[primaryTrailSteps.length - 2];
 const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptIndex ?? taskIndex);
 const primaryLens = taskIndex !== null && primaryIndex === taskIndex ? "task" : "department";
 const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
+const taskUnitNode = taskIndex?.unitNodeBySlug.get(slug) ?? null;
+const unitExpensesColorSlot = taskIndex && taskUnitNode ? nodeColour(taskIndex, taskUnitNode.id).slot : "neutral";
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
 const leadCompareEntries = prepareLeadCompare(unitNode, ctx, budget, snapshots, locale, {
 	currentBasisOverride: unitIsActual ? "actual" : "plan",
@@ -601,10 +604,10 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					altSentence={chartAltSentence}
 					incomeLegend={t.unitView.chartIncomeLegend}
 					expensesLegend={t.unitView.chartExpensesLegend}
-					actualLegend={t.unitView.chartActualLegend}
-					previousPlanLegend={t.unitView.chartPreviousPlanLegend}
-					plannedLegend={t.unitView.chartPlannedLegend}
-					planningLegend={t.unitView.chartPlanningLegend}
+					actualLegend={t.chartTextures.actual}
+					plannedLegend={t.chartTextures.plan}
+					planningLegend={t.chartTextures.planning}
+					expensesColorSlot={unitExpensesColorSlot}
 					columns={chartColumns}
 				/>
 				<p class="years-unlinked-note" data-years-unlinked-note>

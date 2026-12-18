@@ -47,11 +47,11 @@ import type {
 	Table,
 } from "./api/index.ts";
 import {
-	CHART_SLOTS,
 	type ChartSlot,
 	type ColumnRef,
 	type CsvHeaders,
 	computeOuterRingContext,
+	countIndividualByAmounts,
 	getChildTargetHref,
 	getColumnExpenses,
 	getNavigableYears,
@@ -60,11 +60,11 @@ import {
 	hasChildren,
 	hasPlanActualColumn,
 	type LensIndex,
-	MAX_INDIVIDUAL_SEGMENTS,
 	type OverviewYearCsvRow,
 	PICTURE_ANCHOR,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
+import { nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import { formatCorrectionDetail, nodeResultCorrections } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -581,7 +581,7 @@ export function prepareLevelExplorer(
 	// printed percentages always add up to 100% and match the ring arcs.
 	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
 	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
-	const otherCount = Math.max(0, reportedRowCount - MAX_INDIVIDUAL_SEGMENTS);
+	const otherCount = grouped.otherCount;
 	const maxShare = grouped.rows.reduce((max, item) => (item.reported ? Math.max(max, item.share) : max), 0);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
@@ -599,7 +599,7 @@ export function prepareLevelExplorer(
 			if (cmpRow) {
 				subParts.push(...formatRowCompareSubParts(cmpRow, fiscalYear, isActual, locale));
 			}
-			if (item.colorSlot === "other") {
+			if (item.segmentKey === "other") {
 				ringSubLabel = t.explorer.otherRowTag;
 			}
 		}
@@ -614,6 +614,7 @@ export function prepareLevelExplorer(
 			share: item.share,
 			maxShare,
 			colorSlot: item.colorSlot,
+			colorShade: item.colorShade,
 			segmentKey: item.segmentKey,
 			href: item.href,
 			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
@@ -648,6 +649,7 @@ export function prepareLevelExplorer(
 			share: seg.share,
 			value: seg.expenses,
 			colorSlot: seg.colorSlot,
+			colorShade: seg.colorShade,
 			href: seg.isOther ? "#rest" : seg.href,
 		};
 	});
@@ -739,8 +741,12 @@ export function prepareUnitKindExplorer(
 	const totalExpenses = explained.composition.totalExpenses;
 	const positiveItems = items.filter((item) => item.amount > 0);
 	const positiveTotal = positiveItems.reduce((sum, item) => sum + item.amount, 0);
-	const overflow = positiveItems.length > MAX_INDIVIDUAL_SEGMENTS;
-	const otherCount = Math.max(0, positiveItems.length - MAX_INDIVIDUAL_SEGMENTS);
+	const headCount = countIndividualByAmounts(
+		positiveItems.map((item) => item.amount),
+		positiveTotal,
+	);
+	const otherCount = positiveItems.length - headCount;
+	const overflow = otherCount > 0;
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
@@ -757,15 +763,26 @@ export function prepareUnitKindExplorer(
 		const barShare = isPositive && positiveTotal > 0 ? item.amount / positiveTotal : 0;
 		const rowBarShare = isPositive ? (item.shareRounded !== null ? Math.max(0, item.shareRounded) : barShare) : 0;
 		let colorSlot: ChartSlot | undefined;
+		let colorShade: ShadeStep | undefined;
 		let segmentKey = "negative";
 		if (isPositive) {
 			const idx = positiveIdx;
 			positiveIdx += 1;
-			const inOther = overflow && idx >= MAX_INDIVIDUAL_SEGMENTS;
-			colorSlot = inOther ? "other" : CHART_SLOTS[idx];
+			const inOther = overflow && idx >= headCount;
+			if (inOther) {
+				colorSlot = "other";
+				colorShade = undefined;
+			} else if (primaryIndex) {
+				const c = nodeColour(primaryIndex, unitNode.id, idx);
+				colorSlot = c.slot;
+				colorShade = c.shade ?? shadeForRank(idx);
+			} else {
+				colorSlot = "neutral";
+				colorShade = shadeForRank(idx);
+			}
 			segmentKey = inOther ? "other" : String(idx);
 		}
-		const ringSubLabel = colorSlot === "other" ? t.explorer.otherRowTag : undefined;
+		const ringSubLabel = segmentKey === "other" ? t.explorer.otherRowTag : undefined;
 		return {
 			item,
 			id: `kind-${item.row}`,
@@ -778,6 +795,7 @@ export function prepareUnitKindExplorer(
 			shareLabel: item.shareRounded !== null ? formatPct(item.shareRounded) : "–",
 			share: rowBarShare,
 			colorSlot,
+			colorShade,
 			segmentKey,
 			subLabel: undefined,
 			ringSubLabel,
@@ -797,6 +815,7 @@ export function prepareUnitKindExplorer(
 		share: r.share,
 		maxShare,
 		colorSlot: r.colorSlot,
+		colorShade: r.colorShade,
 		segmentKey: r.segmentKey,
 		href: undefined,
 		subLabel: r.subLabel,
@@ -806,7 +825,6 @@ export function prepareUnitKindExplorer(
 
 	const positiveRows = rawRows.filter((r) => r.item.amount > 0);
 	const hasNegativeKind = items.some((item) => item.amount < 0);
-	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : positiveRows.length;
 	const unitShortSources = positiveRows.slice(0, headCount).map((r) => r.label);
 	if (overflow) unitShortSources.push(t.explorer.otherSegment);
 	const unitShortLabels = assignRingShortLabels(unitShortSources);
@@ -828,12 +846,13 @@ export function prepareUnitKindExplorer(
 			share: r.share,
 			value: r.item.amount,
 			colorSlot: r.colorSlot ?? "other",
+			colorShade: r.colorShade,
 			href: undefined,
 		});
 	}
 
 	if (overflow) {
-		const tailRows = positiveRows.slice(MAX_INDIVIDUAL_SEGMENTS);
+		const tailRows = positiveRows.slice(headCount);
 		const tailExpenses = tailRows.reduce((sum, r) => sum + r.item.amount, 0);
 		const tailShare = positiveTotal > 0 ? tailExpenses / positiveTotal : 0;
 		const tailDisplayShare = totalExpenses > 0 ? tailExpenses / totalExpenses : tailShare;
