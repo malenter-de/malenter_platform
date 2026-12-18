@@ -72,6 +72,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        "finanzstatistik.indicator": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         "haushalt.amount": {
             "malenter_loader": _READ_WRITE,
             "malenter_release": _READ,
@@ -103,6 +108,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         "published.bevoelkerung_population": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.finanzstatistik_indicator": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
@@ -169,6 +179,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _SEQ_USE,
             "malenter_api": _NONE,
         },
+        "finanzstatistik.indicator_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
         "haushalt.load_id_seq": {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
@@ -197,6 +212,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         "core": {
+            "malenter_loader": _SCHEMA_USE,
+            "malenter_release": _SCHEMA_USE,
+            "malenter_api": _NONE,
+        },
+        "finanzstatistik": {
             "malenter_loader": _SCHEMA_USE,
             "malenter_release": _SCHEMA_USE,
             "malenter_api": _NONE,
@@ -233,6 +253,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        ("malenter_owner", "finanzstatistik"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         ("malenter_owner", "haushalt"): {
             "malenter_loader": _READ_WRITE,
             "malenter_release": _READ,
@@ -251,6 +276,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
     },
     default_sequences={
         ("malenter_owner", "bevoelkerung"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "finanzstatistik"): {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
             "malenter_api": _NONE,
