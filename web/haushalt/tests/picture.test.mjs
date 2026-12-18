@@ -188,7 +188,7 @@ test("Requirements 1, 8, 10: BudgetRingList removed, @view-transition gated by p
 	assert.match(rule3, /@view-transition/, "Rule 3 must document @view-transition");
 });
 
-test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars mode, #bild/#rest/parent/sibling links, labels/numbers, unit kinds block, and clickable year chart", async () => {
+test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars mode, #bild/#rest/parent/sibling links, labels/numbers, unit kinds block, and clickable year chart", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const distDir = await mkdtemp(path.join(astroCache, "test-picture-"));
@@ -276,8 +276,30 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			const homeHtml = await readFile(routeToDistFile(distDir, routesSpec.home), "utf8");
 			assert.match(homeHtml, /id="bild"[^>]*data-level-explorer/);
 			assert.doesNotMatch(homeHtml, /data-budget-ring-list/);
-			assert.ok(homeHtml.includes(`<legend class="pic-switch-legend`) || homeHtml.includes(routesSpec.legend));
-			assert.ok(homeHtml.includes(routesSpec.ring) && homeHtml.includes(routesSpec.bars));
+			const switchFieldset =
+				homeHtml.match(/<fieldset\b[^>]*data-picture-switch[^>]*>([\s\S]*?)<\/fieldset>/i)?.[1] ?? "";
+			assert.ok(switchFieldset.length > 0, `${locale} home must render <fieldset data-picture-switch>`);
+			assert.match(
+				switchFieldset,
+				new RegExp(`<legend\\b[^>]*class="pic-switch-legend[^"]*"[^>]*>\\s*${routesSpec.legend}\\s*<\\/legend>`, "i"),
+				`${locale} picture switch legend must read "${routesSpec.legend}"`,
+			);
+			assert.match(
+				switchFieldset,
+				new RegExp(
+					`<input\\b[^>]*type="radio"[^>]*value="ring"[^>]*checked[^>]*>[\\s\\S]*?<span\\b[^>]*>\\s*${routesSpec.ring}\\s*<\\/span>`,
+					"i",
+				),
+				`${locale} picture switch must render checked ring radio labelled "${routesSpec.ring}"`,
+			);
+			assert.match(
+				switchFieldset,
+				new RegExp(
+					`<input\\b[^>]*type="radio"[^>]*value="bars"[^>]*>[\\s\\S]*?<span\\b[^>]*>\\s*${routesSpec.bars}\\s*<\\/span>`,
+					"i",
+				),
+				`${locale} picture switch must render bars radio labelled "${routesSpec.bars}"`,
+			);
 			assert.doesNotMatch(homeHtml, /data-ring-parent/, `${locale} home has no parent link in ring centre`);
 			const homeRowLinks = [...homeHtml.matchAll(/<a\b[^>]*class="bar-link[^"]*"[^>]*href="([^"]+)"/gi)].map(
 				(m) => m[1],
@@ -445,16 +467,24 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			);
 		}
 
-		// Optional live 375 px Chromium layout check in both ring and bars modes (when Chromium is installed).
-		const chromeBin = findHeadlessChrome();
-		if (chromeBin) {
+		// Live 375 px Chromium layout check in ring & bars modes plus L2 pre-paint persistence check.
+		// Missing Chromium is never silent: fails in CI and emits an explicit skipped subtest locally (L3).
+		await t.test("Chromium 375 px layout and pre-paint bars persistence (Req 3, L2, L3)", async (st) => {
+			const chromeBin = findHeadlessChrome();
+			if (!chromeBin) {
+				if (process.env.CI) {
+					assert.fail("No headless Chromium binary found in CI for 375 px layout verification");
+				}
+				st.skip("No headless Chromium binary found; skipping live 375 px browser verification");
+				return;
+			}
 			const MIME_TYPES = {
 				".html": "text/html; charset=utf-8",
 				".css": "text/css; charset=utf-8",
 				".js": "text/javascript; charset=utf-8",
 				".svg": "image/svg+xml",
 			};
-			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");barH=track?track.getBoundingClientRect().height:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW);});</script>`;
+			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine;});</script>`;
 			const server = http.createServer(async (req, res) => {
 				try {
 					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -511,7 +541,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
 					);
 					const m = stdout.match(
-						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+)<\/title>/,
+						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+) sameLine=(\d)<\/title>/,
 					);
 					assert.ok(m, `${route}: Chromium probe did not report metrics`);
 					const vw = Number(m[1]);
@@ -521,6 +551,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					const barH = Number(m[5]);
 					const listW = Number(m[6]);
 					const wrapW = Number(m[7]);
+					const sameLine = Number(m[8]);
 					assert.ok(swRing <= vw, `${route}: ring mode overflows 375 px (${swRing} > ${vw})`);
 					assert.ok(swBars <= vw, `${route}: bars mode overflows 375 px (${swBars} > ${vw})`);
 					if (!route.startsWith("/verlauf/")) {
@@ -530,6 +561,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 							Math.abs(listW - wrapW) <= 2,
 							`${route}: bars mode list width (${listW}) must fill explorer width (${wrapW})`,
 						);
+						assert.equal(sameLine, 1, `${route}: bars mode amount/share must sit on the bar's line`);
 					}
 				}
 
@@ -548,7 +580,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			} finally {
 				await new Promise((resolve) => server.close(resolve));
 			}
-		}
+		});
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
 	}
