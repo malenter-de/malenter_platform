@@ -265,6 +265,7 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             for d in sample_release.documents
             for h in d.held_back_tables
         ],
+        [],
         [
             (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
             for u in sample_release.units
@@ -382,3 +383,124 @@ def test_freeze_release_keeps_unrelated_files_when_pruning_stale_answers(
     for path, expected_bytes in foreign_files.items():
         assert path.is_file(), f"Foreign file was deleted: {path}"
         assert path.read_bytes() == expected_bytes
+
+
+def test_freeze_validates_document_corrections_for_amend_and_refile(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Frozen answers carry Document.corrections for amends and refiles and validate against OpenAPI."""
+    from haushalt.answers import CorrectionRow
+
+    refile_corr = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key="11100",
+        printed_name="Falscher Titel",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Seite 105 druckt die Ueberschrift 11100; die Zahlen gehoeren zu 11110 Steuerung.",
+    )
+    amend_corr = CorrectionRow(
+        kind="amend",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=106,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=24,
+        item_no=None,
+        label="Ertraege aus internen Leistungsbeziehungen",
+        column_no=6,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=-300,
+        corrected_eur=0,
+        note="Im Plan stehen versehentlich -300 EUR; die Summe stimmt nur mit 0 EUR.",
+    )
+    amend_commitment_blank = CorrectionRow(
+        kind="amend",
+        unit_slug="sonderbudget-900",
+        unit_level="Sonderbudget",
+        unit_key="900",
+        unit_name="Allgemeine Finanzen",
+        statement="financial",
+        part=1,
+        page=210,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=45,
+        item_no=None,
+        label="Finanzmittelbestand am Anfang des Haushaltsjahres",
+        column_no=7,
+        fiscal_year=None,
+        column_kind="commitment",
+        printed_eur=None,
+        corrected_eur=-1000,
+        note="Der Betrag fehlt im Druck und ergibt sich aus der Endsumme.",
+    )
+    docs = (
+        replace(
+            sample_release.documents[0],
+            corrections=(refile_corr, amend_corr, amend_commitment_blank),
+        ),
+        *sample_release.documents[1:],
+    )
+    with_corrs = replace(sample_release, documents=docs)
+
+    out_dir = tmp_path / "api"
+    freeze_release(with_corrs, out_dir, spec_path=haushalt_openapi_spec)
+
+    ars = sample_release.release.ars
+    docs_json = json.loads((out_dir / f"v1/budget/{ars}/documents.json").read_text("utf-8"))
+    plan_json = json.loads((out_dir / f"v1/budget/{ars}/plans/2026.json").read_text("utf-8"))
+    assert docs_json["documents"][0]["corrections"] == plan_json["document"]["corrections"]
+    assert len(docs_json["documents"][0]["corrections"]) == 3
+    assert docs_json["documents"][1]["corrections"] == []
+
+    first, second, third = docs_json["documents"][0]["corrections"]
+    assert first["kind"] == "refile"
+    assert first["printed_unit"] == {
+        "level": "Produktbudget",
+        "key": "11100",
+        "name": "Falscher Titel",
+    }
+    assert first["row"] is None
+    assert first["column_kind"] is None
+    assert first["printed_eur"] is None
+    assert first["corrected_eur"] is None
+
+    assert second["kind"] == "amend"
+    assert second["printed_unit"] is None
+    assert second["row"] == 24
+    assert second["item"] is None
+    assert second["column"] == 6
+    assert second["fiscal_year"] == 2026
+    assert second["column_kind"] == "plan"
+    assert second["printed_eur"] == -300
+    assert second["corrected_eur"] == 0
+
+    assert third["fiscal_year"] is None
+    assert third["column_kind"] == "commitment"
+    assert third["printed_eur"] is None
+    assert third["corrected_eur"] == -1000

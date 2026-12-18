@@ -453,6 +453,15 @@ components:
             plan. Answered from release 2026-12-17.7 on; older frozen answers
             lack it.
           items: {$ref: "#/components/schemas/HeldBackTable"}
+        corrections:
+          type: array
+          description: >-
+            Applied corrections for this document: every proven misprint whose
+            amount was amended (`amend`) and every table whose misprinted unit
+            heading was filed under the unit it belongs to (`refile`), each
+            with the page and a plain-language note explaining why. Answered
+            from release 2026-12-18.4 on; older frozen answers lack it.
+          items: {$ref: "#/components/schemas/Correction"}
     HeldBackTable:
       type: object
       additionalProperties: false
@@ -470,6 +479,97 @@ components:
         statement: {$ref: "#/components/schemas/Statement"}
         part: {type: integer, description: "The table's part, 1 unless the unit prints its statement in parts."}
         reason: {type: string, description: Why the table was not released.}
+    Correction:
+      type: object
+      description: >-
+        One reviewed correction applied to this document during the release:
+        either `amend` (one printed amount replaced by a proven figure) or
+        `refile` (one table filed under the unit its amounts belong to).
+      additionalProperties: false
+      required:
+        - kind
+        - unit
+        - statement
+        - part
+        - page
+        - printed_unit
+        - row
+        - item
+        - label
+        - column
+        - fiscal_year
+        - column_kind
+        - printed_eur
+        - corrected_eur
+        - note
+      properties:
+        kind:
+          type: string
+          enum: [amend, refile]
+          description: "`amend` for one corrected amount; `refile` for a table moved from a misprinted heading."
+        unit:
+          type: object
+          description: The unit the figures are shown under in this release.
+          additionalProperties: false
+          required: [slug, level, key, name]
+          properties:
+            slug: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+            level: {type: string, description: "The level word as printed, `Produktgruppe`."}
+            key: {type: [string, "null"], description: The unit's own key as printed.}
+            name: {type: string, description: Its name as printed.}
+        statement: {$ref: "#/components/schemas/Statement"}
+        part:
+          type: integer
+          minimum: 1
+          description: "The table's part in the release, 1 unless the unit prints its statement in parts."
+        page:
+          type: integer
+          minimum: 1
+          description: The PDF page the corrected figure or misprinted heading stands on, counted from 1.
+        printed_unit:
+          description: "For a `refile`, the heading the page prints; null for an `amend`."
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [level, key, name]
+              properties:
+                level: {type: string, description: The level word the page prints.}
+                key: {type: [string, "null"], description: The unit key the page prints.}
+                name: {type: string, description: The unit name the page prints.}
+            - {type: "null"}
+        row:
+          type: [integer, "null"]
+          minimum: 1
+          description: "For an `amend`, the model form's row number; null for a `refile`."
+        item:
+          type: [string, "null"]
+          description: "For an `amend` on an item below a row, its printed number (`4562000`); null for a row itself or a `refile`."
+        label:
+          type: [string, "null"]
+          description: "For an `amend`, the line's printed label; null for a `refile`."
+        column:
+          type: [integer, "null"]
+          minimum: 1
+          description: "For an `amend`, the column's printed number; null for a `refile`."
+        fiscal_year:
+          type: [integer, "null"]
+          description: "For an `amend`, the year the column is for; null for a commitment column or a `refile`."
+        column_kind:
+          description: "For an `amend`, what the column holds (`result`, `plan` or `commitment`); null for a `refile`."
+          oneOf:
+            - type: string
+              enum: [result, plan, commitment]
+            - {type: "null"}
+        printed_eur:
+          type: [integer, "null"]
+          description: "For an `amend`, the amount as printed in whole euros; null where nothing was printed, and for a `refile`."
+        corrected_eur:
+          type: [integer, "null"]
+          description: "For an `amend`, the corrected amount shown in the release in whole euros; null for a `refile`."
+        note:
+          type: string
+          minLength: 1
+          description: Plain-language note for readers saying why the correction was made.
     Column:
       type: object
       additionalProperties: false

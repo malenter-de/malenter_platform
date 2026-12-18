@@ -31,6 +31,56 @@
 					"part": 1,
 					"reason": "check incomplete (row 43 could not be checked)"
 				}
+			],
+			"corrections": [
+				{
+					"kind": "refile",
+					"unit": {
+						"slug": "produktbudget-11201",
+						"level": "Produktbudget",
+						"key": "11201",
+						"name": "Bürgerbüro und Meldewesen"
+					},
+					"statement": "result",
+					"part": 1,
+					"page": 42,
+					"printed_unit": {
+						"level": "Produktbudget",
+						"key": "11101",
+						"name": "Gremien und Verwaltung"
+					},
+					"row": null,
+					"item": null,
+					"label": null,
+					"column": null,
+					"fiscal_year": null,
+					"column_kind": null,
+					"printed_eur": null,
+					"corrected_eur": null,
+					"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Meldewesen."
+				},
+				{
+					"kind": "amend",
+					"unit": {
+						"slug": "produktbudget-11101",
+						"level": "Produktbudget",
+						"key": "11101",
+						"name": "Gremien und Verwaltung"
+					},
+					"statement": "result",
+					"part": 1,
+					"page": 38,
+					"printed_unit": null,
+					"row": 24,
+					"item": null,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"column": 3,
+					"fiscal_year": 2026,
+					"column_kind": "plan",
+					"printed_eur": -300,
+					"corrected_eur": 0,
+					"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR."
+				}
 			]
 		},
 		{
@@ -43,7 +93,8 @@
 			"fetched_at": "2025-01-12T08:00:00Z",
 			"tables": 6,
 			"held_back": 0,
-			"held_back_tables": []
+			"held_back_tables": [],
+			"corrections": []
 		}
 	]
 }

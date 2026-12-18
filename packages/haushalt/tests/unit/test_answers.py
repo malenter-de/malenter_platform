@@ -620,6 +620,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 for d in sample_release.documents
             ],
             _held_back_tuples(sample_release),
+            [],
             [
                 (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
                 for u in sample_release.units
@@ -652,7 +653,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 5
+    assert len(executed_sql) == 6
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -925,6 +926,8 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
                 self._all = doc_rows
             elif "FROM published.haushalt_held_back" in compact:
                 self._all = _held_back_tuples(sample_release)
+            elif "FROM published.haushalt_correction" in compact:
+                self._all = []
             elif "FROM published.haushalt_unit" in compact:
                 self._all = unit_rows
             elif "FROM published.haushalt_amount" in compact:
@@ -1067,6 +1070,8 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
                 self._all = doc_rows
             elif "FROM published.haushalt_held_back" in compact:
                 self._all = _held_back_tuples(sample_release)
+            elif "FROM published.haushalt_correction" in compact:
+                self._all = []
             elif "FROM published.haushalt_unit" in compact:
                 self._all = unit_rows
             elif "FROM published.haushalt_amount" in compact:
