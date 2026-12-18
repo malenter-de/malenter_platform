@@ -360,8 +360,17 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 			return Number.parseFloat(m[1]);
 		});
 
+	const parseShadeCs = (block) =>
+		SHADE_STEPS.map((step) => {
+			const m = block.match(new RegExp(`--hh-shade-${step}-c\\s*:\\s*([\\d.]+)`));
+			assert.ok(m, `missing --hh-shade-${step}-c`);
+			return Number.parseFloat(m[1]);
+		});
+
 	const lightShadeLs = parseShadeLs(lightChartBlock);
 	const darkShadeLs = parseShadeLs(darkChartBlock);
+	const lightShadeCs = parseShadeCs(lightChartBlock);
+	const darkShadeCs = parseShadeCs(darkChartBlock);
 
 	const baseTokens = [
 		"--arbo-chart-1",
@@ -376,11 +385,11 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 		"--arbo-cat-slate",
 	];
 
-	for (const [themeName, tok, shadeLs] of [
-		["light", lightTok, lightShadeLs],
-		["dark", darkTok, darkShadeLs],
+	for (const [themeName, tok, shadeLs, shadeCs] of [
+		["light", lightTok, lightShadeLs, lightShadeCs],
+		["dark", darkTok, darkShadeLs, darkShadeCs],
 	]) {
-		// Adjacent shades must differ by at least 8 points of OKLCH lightness (including wrap 5->1).
+		// Declared lightness steps must differ by at least 8 points (including wrap 5->1).
 		for (let i = 0; i < shadeLs.length; i++) {
 			const next = shadeLs[(i + 1) % shadeLs.length];
 			const diff = Math.abs(shadeLs[i] - next);
@@ -398,10 +407,14 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 		for (const name of baseTokens) {
 			const base = tok.get(name);
 			assert.ok(base, `${themeName}: missing ${name}`);
+			let prevClippedL = null;
 			for (let s = 0; s < shadeLs.length; s++) {
-				const rgb = gamutMapOklchToLinearRgb(shadeLs[s] / 100, base.C, base.h);
-				const vsGround = contrastRatio(rgb, groundRgb);
-				const vsSurface = contrastRatio(rgb, surfaceRgb);
+				const scaledC = base.C * shadeCs[s];
+				const clippedRgb = oklchToLinearRgbRaw(shadeLs[s] / 100, scaledC, base.h).map((v) =>
+					Math.min(1, Math.max(0, v)),
+				);
+				const vsGround = contrastRatio(clippedRgb, groundRgb);
+				const vsSurface = contrastRatio(clippedRgb, surfaceRgb);
 				assert.ok(
 					vsGround >= 3.0,
 					`${themeName}: ${name} shade-${s + 1} (L=${shadeLs[s]}%) vs --ground contrast ${vsGround.toFixed(2)}:1 < 3:1`,
@@ -410,6 +423,12 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 					vsSurface >= 3.0,
 					`${themeName}: ${name} shade-${s + 1} (L=${shadeLs[s]}%) vs --surface contrast ${vsSurface.toFixed(2)}:1 < 3:1`,
 				);
+				const clippedL = linearRgbToOklch(clippedRgb).L;
+				if (prevClippedL !== null) {
+					const deltaL = Math.abs(clippedL - prevClippedL);
+					assert.ok(deltaL >= 8.0, `${themeName}: ${name} shade-${s}→${s + 1} clipped ΔL = ${deltaL.toFixed(2)} < 8.0`);
+				}
+				prevClippedL = clippedL;
 			}
 		}
 	}

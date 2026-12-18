@@ -10,12 +10,19 @@
 	--hh-corrected: var(--arbo-info-text);
 	--hh-slot: var(--hh-whole);
 	--hh-color: var(--hh-slot);
-	/* Five OKLCH lightness steps (>= 8 points apart, >= 3:1 vs --ground and --surface). */
+	/* Five OKLCH lightness + chroma steps: rendered sRGB keeps >= 8 OKLab L
+	   points between adjacent shades and >= 3:1 contrast vs --ground/--surface
+	   in every slot (lowering chroma at the extremes avoids sRGB clipping L-shift). */
 	--hh-shade-1-l: 26%;
 	--hh-shade-2-l: 35%;
 	--hh-shade-3-l: 44%;
 	--hh-shade-4-l: 53%;
 	--hh-shade-5-l: 62%;
+	--hh-shade-1-c: 0.55;
+	--hh-shade-2-c: 0.8;
+	--hh-shade-3-c: 1;
+	--hh-shade-4-c: 1;
+	--hh-shade-5-c: 0.9;
 }
 
 [data-theme$="dark"] {
@@ -27,6 +34,11 @@
 	--hh-shade-3-l: 72%;
 	--hh-shade-4-l: 63%;
 	--hh-shade-5-l: 54%;
+	--hh-shade-1-c: 0.45;
+	--hh-shade-2-c: 0.75;
+	--hh-shade-3-c: 1;
+	--hh-shade-4-c: 1;
+	--hh-shade-5-c: 0.9;
 }
 
 .slot-1 {
@@ -81,23 +93,23 @@
 
 /* Shade steps by rank inside an area or in the neutral department ramp. */
 .shade-1 {
-	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-1-l) c h);
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-1-l) calc(c * var(--hh-shade-1-c)) h);
 }
 
 .shade-2 {
-	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-2-l) c h);
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-2-l) calc(c * var(--hh-shade-2-c)) h);
 }
 
 .shade-3 {
-	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-3-l) c h);
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-3-l) calc(c * var(--hh-shade-3-c)) h);
 }
 
 .shade-4 {
-	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-4-l) c h);
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-4-l) calc(c * var(--hh-shade-4-c)) h);
 }
 
 .shade-5 {
-	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-5-l) c h);
+	--hh-color: oklch(from var(--hh-slot) var(--hh-shade-5-l) calc(c * var(--hh-shade-5-c)) h);
 }
 
 /* Multi-colour legend swatch for task-coloured flow bands. */
