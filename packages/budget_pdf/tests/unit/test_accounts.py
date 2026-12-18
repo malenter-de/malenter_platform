@@ -271,3 +271,36 @@ def test_accounts_export_and_cli_name_kind_year_and_format_cents(
     assert rc == 0
     assert "annual_accounts" in out
     assert "2024" in out
+
+
+def test_accounts_strips_footnote_digit_between_operator_and_label(
+    accounts_sheet, accounts_rows
+) -> None:
+    """Footnote marks printed after row 22's `=` operator must not pollute the row label."""
+    rows, _ = accounts_rows("result", has_prev=True, variant=24)
+    sheet = accounts_sheet("result", 2020, has_prev=True)
+    for number, values in rows.items():
+        if number == 22:
+            # Mirror real 2019–2023 PDFs: superscript `5` on the row-22 line before wrapped label.
+            sheet.row(22, "5", values, operator="=")
+            sheet.wrap("Jahresergebnis (= Zeilen 18 und 21)")
+        else:
+            op = "-" if number == 20 else ("=" if number in {10, 17, 18, 21, 24} else "+")
+            sheet.row(number, f"Zeile {number}", values, operator=op)
+
+    [table] = read_tables([sheet.page(97)]).tables
+    assert check(table).status == "exact"
+    assert table.rows[22].label == "Jahresergebnis (= Zeilen 18 und 21)"
+
+    # Also strip a footnote digit printed inline between `=` and the label words.
+    sheet_inline = accounts_sheet("result", 2021, has_prev=True)
+    for number, values in rows.items():
+        if number == 22:
+            sheet_inline.row(22, "5 Jahresergebnis (= Zeilen 18 und 21)", values, operator="=")
+        else:
+            op = "-" if number == 20 else ("=" if number in {10, 17, 18, 21, 24} else "+")
+            sheet_inline.row(number, f"Zeile {number}", values, operator=op)
+
+    [table_inline] = read_tables([sheet_inline.page(101)]).tables
+    assert check(table_inline).status == "exact"
+    assert table_inline.rows[22].label == "Jahresergebnis (= Zeilen 18 und 21)"

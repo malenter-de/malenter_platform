@@ -309,6 +309,13 @@ def test_archived_annual_accounts_read_check_and_chain(tmp_path, archive) -> Non
         with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
             amounts = list(csv.DictReader(handle))
         # Summary result table is table 1; detailed result table is table 2.
+        for tbl_idx in ("1", "2"):
+            labels_by_row = {
+                a["row"]: a["label"] for a in amounts if a["table"] == tbl_idx and a["item"] == ""
+            }
+            assert labels_by_row["10"] == "Erträge", (year, tbl_idx)
+            assert labels_by_row["17"] == "Aufwendungen", (year, tbl_idx)
+            assert labels_by_row["22"] == "Jahresergebnis (= Zeilen 18 und 21)", (year, tbl_idx)
         summary_row22 = [
             a
             for a in amounts
