@@ -1,10 +1,10 @@
 ---
 // Unified control bar for level and unit pages (hh-web-yearnav Req 7 & 10):
-// renders labelled fieldset-like control groups ("Zahlen", "Gliederung", and
-// future groups such as "Zeige" or "Form") where the current choice of a link
-// group is plain text with aria-current="true" (never a self-link) and button
-// groups render segmented toggle buttons (never styled like link pills), plus
-// an optional explanatory basis note when only one basis exists.
+// renders labelled fieldset-like control groups ("Zahlen", "Form", "Gliederung",
+// and future groups such as "Zeige") where the current choice of a link group is
+// plain text with aria-current="true" (never a self-link) and radio groups
+// ("Form") render segmented controls (never styled like link pills), plus an
+// optional explanatory basis note when only one basis exists.
 // Imports no catalogue or formatter; all texts and URLs come from the caller.
 
 export interface ControlBarOption {
@@ -21,9 +21,8 @@ export interface ControlBarGroup {
 	/**
 	 * - "links" (default): active item is text with aria-current, others are <a>.
 	 * - "radios": CSS :has()-driven segmented radio group (no-JS Form switch with localStorage memory).
-	 * - "buttons": segmented toggle buttons driven by ThemeScript.
 	 */
-	kind?: "links" | "buttons" | "radios";
+	kind?: "links" | "radios";
 	/** Radio group name when kind === "radios". */
 	radioName?: string;
 	options: readonly ControlBarOption[];
@@ -87,16 +86,6 @@ const suffix = link?.suffix ?? "";
 											/>
 											<span>{opt.label}</span>
 										</label>
-									) : groupKind === "buttons" ? (
-										<button
-											type="button"
-											class={`control-option${opt.isCurrent ? " is-current" : ""}`}
-											aria-pressed={opt.isCurrent ? "true" : "false"}
-											aria-label={opt.ariaLabel}
-											data-control-option={opt.value}
-										>
-											{opt.label}
-										</button>
 									) : opt.isCurrent || !opt.href ? (
 										<span class="control-option is-current" aria-current="true" data-control-option={opt.value}>
 											{opt.label}
@@ -207,7 +196,6 @@ const suffix = link?.suffix ?? "";
 }
 
 a.control-option:hover,
-button.control-option:hover,
 .control-radio-option:hover {
 	background: var(--surface);
 	border-color: var(--arbo-hairline);

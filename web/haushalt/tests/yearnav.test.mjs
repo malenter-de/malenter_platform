@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -360,7 +360,7 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			'"Verteilung {year}" must stand as a link at the picture caption on trend pages',
 		);
 
-		// Req 10 is verified end-to-end by rendering ControlBar with a "Form" buttons group in its own test below.
+		// Req 10 is verified end-to-end on real built pages (/2024/ and /2026/einheit/produktbudget-11101/) in the Chromium test below.
 
 		// --- Req 8: Desktop header links & phone <details> "Menü" ---
 		for (const [route, expectedDesktop, expectedPhone, menuWord] of [
@@ -733,158 +733,6 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 	} finally {
 		await browser.close();
 		await server.close();
-		await rm(tmpBase, { recursive: true, force: true });
-	}
-});
-
-test("Requirement 10 (F1): ControlBar renders a 'Form' buttons group (Kreis | Balken) with visible legend, non-pill buttons, and interactive aria-pressed toggle", async (t) => {
-	const astroCache = path.join(pkgRoot, ".astro");
-	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-controlbar-form-"));
-	const rootDir = path.join(tmpBase, "proj");
-	const pagesDir = path.join(rootDir, "src/pages");
-	const outDir = path.join(tmpBase, "dist");
-
-	await mkdir(pagesDir, { recursive: true });
-	const toPosix = (p) => p.split(path.sep).join("/");
-	const relImport = (target) => toPosix(path.relative(pagesDir, path.join(pkgRoot, target)));
-
-	await writeFile(
-		path.join(rootDir, "astro.config.mjs"),
-		'import { defineConfig } from "astro/config";\nexport default defineConfig({ output: "static", build: { inlineStylesheets: "always" } });\n',
-		"utf8",
-	);
-	await writeFile(
-		path.join(pagesDir, "index.astro"),
-		`---
-import "${relImport("src/styles/arbo/tokens.css")}";
-import "${relImport("src/styles/theme.css")}";
-import "${relImport("src/styles/global.css")}";
-import ControlBar from "${relImport("src/components/ControlBar.astro")}";
-import ThemeScript from "${relImport("src/components/ThemeScript.astro")}";
----
-<html lang="de">
-	<head>
-		<meta charset="utf-8" />
-		<title>ControlBar Form fixture</title>
-		<ThemeScript />
-	</head>
-	<body>
-		<main>
-			<ControlBar
-				ariaLabel="Ansicht wählen"
-				groups={[
-					{
-						id: "form",
-						label: "Form",
-						kind: "buttons",
-						options: [
-							{ value: "ring", label: "Kreis", isCurrent: true },
-							{ value: "bars", label: "Balken", isCurrent: false },
-						],
-					},
-				]}
-			/>
-		</main>
-	</body>
-</html>
-`,
-		"utf8",
-	);
-
-	try {
-		const res = spawnSync(astroBin, ["build", "--root", rootDir, "--outDir", outDir], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
-			encoding: "utf8",
-		});
-		assert.equal(res.status, 0, `ControlBar fixture build failed:\n${res.stdout}\n${res.stderr}`);
-
-		const html = await readFile(path.join(outDir, "index.html"), "utf8");
-		const fieldset = html.match(
-			/<fieldset\b[^>]*data-control-group="form"[^>]*data-control-kind="buttons"[^>]*>([\s\S]*?)<\/fieldset>/i,
-		);
-		assert.ok(
-			fieldset,
-			"Rendered ControlBar must contain fieldset[data-control-group=form][data-control-kind=buttons]",
-		);
-		const legend = stripTags(fieldset[1].match(/<legend\b[^>]*>([\s\S]*?)<\/legend>/i)?.[1] ?? "");
-		assert.equal(legend, "Form", 'Rendered buttons group must carry visible <legend> "Form"');
-		assert.doesNotMatch(fieldset[1], /<a\b/i, "Rendered buttons group must contain no <a> links");
-
-		const buttons = [...fieldset[1].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map((m) => ({
-			type: m[1].match(/\btype="([^"]+)"/i)?.[1] ?? null,
-			pressed: m[1].match(/\baria-pressed="([^"]+)"/i)?.[1] ?? null,
-			option: m[1].match(/\bdata-control-option="([^"]+)"/i)?.[1] ?? null,
-			label: stripTags(m[2]),
-		}));
-		assert.deepEqual(buttons, [
-			{ type: "button", pressed: "true", option: "ring", label: "Kreis" },
-			{ type: "button", pressed: "false", option: "bars", label: "Balken" },
-		]);
-
-		const chromePath = findHeadlessChrome();
-		if (!chromePath) {
-			t.skip("No Chromium binary found on this machine; HTML structure verified, interactive click skipped.");
-			return;
-		}
-		const server = await startDistServer(outDir);
-		const browser = await launchCdpBrowser(chromePath, 1280, 800);
-		try {
-			await browser.setViewport(1280, 800);
-			await browser.goto(`${server.origin}/`);
-			const result = await browser.eval(`(() => {
-				const fs = document.querySelector('fieldset[data-control-group="form"][data-control-kind="buttons"]');
-				const legend = fs.querySelector("legend");
-				const legendRect = legend.getBoundingClientRect();
-				const btns = [...fs.querySelectorAll("button.control-option")];
-				const style0 = getComputedStyle(btns[0]);
-				const radiusPx = Number.parseFloat(style0.borderTopLeftRadius) || 0;
-				const textDeco = style0.textDecorationLine;
-				const events = [];
-				fs.addEventListener("control-bar-change", (e) => events.push(e.detail));
-				btns[1].click();
-				const afterClick1 = btns.map((b) => ({
-					opt: b.dataset.controlOption,
-					pressed: b.getAttribute("aria-pressed"),
-					current: b.classList.contains("is-current"),
-				}));
-				btns[0].click();
-				const afterClick2 = btns.map((b) => ({
-					opt: b.dataset.controlOption,
-					pressed: b.getAttribute("aria-pressed"),
-					current: b.classList.contains("is-current"),
-				}));
-				return {
-					legendVisible: legendRect.width > 0 && legendRect.height > 0,
-					radiusPx,
-					textDeco,
-					afterClick1,
-					afterClick2,
-					events,
-				};
-			})()`);
-
-			assert.equal(result.legendVisible, true, 'Req 10: <legend> "Form" must be visible');
-			assert.ok(result.radiusPx < 20, `Req 10: Form button border-radius ${result.radiusPx}px must not be a link pill`);
-			assert.equal(result.textDeco, "none", "Req 10: Form buttons must not be underlined like links");
-			assert.deepEqual(result.afterClick1, [
-				{ opt: "ring", pressed: "false", current: false },
-				{ opt: "bars", pressed: "true", current: true },
-			]);
-			assert.deepEqual(result.afterClick2, [
-				{ opt: "ring", pressed: "true", current: true },
-				{ opt: "bars", pressed: "false", current: false },
-			]);
-			assert.deepEqual(result.events, [
-				{ group: "form", value: "bars" },
-				{ group: "form", value: "ring" },
-			]);
-		} finally {
-			await browser.close();
-			await server.close();
-		}
-	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
