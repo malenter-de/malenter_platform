@@ -442,20 +442,29 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				await access(routeToDistFile(url.pathname));
 			}
 
-			// No external .js, no astro-island, only ThemeScript inline (hh-web-compare req 11 removed PictureSwitchScript & PeriodScript).
+			// No external .js, no astro-island, only ThemeScript inline (plus BudgetFlowScript on year-root pages with flow SVG).
 			assert.doesNotMatch(html, /<astro-island\b/i, `${label}: no astro-island`);
 			assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["'][^"']+\.m?js(?:[?#][^"']*)?["']/i, `${label}: no .js files`);
 			const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 			const jsonLdScripts = allScripts.filter((s) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
 			const scripts = allScripts.filter((s) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
-			assert.equal(scripts.length, 1, `${label}: executable inline script count (ThemeScript only)`);
+			const hasFlowPicture = html.includes('data-flow-svg="desktop"');
+			const expectedScripts = hasFlowPicture ? 2 : 1;
+			assert.equal(
+				scripts.length,
+				expectedScripts,
+				`${label}: executable inline script count (expected ${expectedScripts})`,
+			);
 			for (const s of allScripts) {
 				assert.doesNotMatch(s[1], /\bsrc\s*=/i, `${label}: script must be inline`);
 			}
 			for (const s of jsonLdScripts) {
 				assert.doesNotThrow(() => JSON.parse(s[2]), `${label}: JSON-LD script must be valid JSON`);
 			}
-			assert.match(scripts[0][2], /theme-toggle/, `${label}: sole executable inline script is ThemeScript`);
+			assert.match(scripts[0][2], /theme-toggle/, `${label}: first executable inline script is ThemeScript`);
+			if (hasFlowPicture) {
+				assert.match(scripts[1][2], /data-flow-wrap/, `${label}: second executable inline script is BudgetFlowScript`);
+			}
 
 			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).
 			assert.doesNotMatch(html, /\bsrc\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external src`);
@@ -711,19 +720,28 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 
 			// Every <figure> has a <figcaption> and accessible text alternative; every <svg> is accessible or aria-hidden.
+			// Non-flow SVGs must keep role="img"; interactive flow SVGs (data-flow-svg) use native SVG graphics-document semantics.
 			for (const figMatch of html.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)) {
 				const figBody = figMatch[1];
 				assert.match(figBody, /<figcaption\b[^>]*>[\s\S]+?<\/figcaption>/i, `${label}: <figure> missing <figcaption>`);
 				const hasSvgAlt =
 					/<svg\b[^>]*role="img"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(figBody) ||
+					/<svg\b[^>]*data-flow-svg="[^"]+"[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<desc\b[^>]*>[\s\S]+?<\/desc>/i.test(
+						figBody,
+					) ||
 					/<img\b[^>]*\balt="[^"]+"/i.test(figBody);
 				assert.ok(hasSvgAlt, `${label}: <figure> lacks a text alternative`);
 			}
 			for (const svgMatch of html.matchAll(/<svg\b([^>]*)>([\s\S]*?)<\/svg>/gi)) {
-				const isHidden = /\baria-hidden="true"/i.test(svgMatch[1]);
-				const hasRoleImg = /\brole="img"/i.test(svgMatch[1]) && /\baria-labelledby="[^"]+"/i.test(svgMatch[1]);
+				const attrs = svgMatch[1];
+				const isHidden = /\baria-hidden="true"/i.test(attrs);
+				const hasRoleImg = /\brole="img"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
+				const isAccessibleFlowSvg = /\bdata-flow-svg="[^"]+"/i.test(attrs) && /\baria-labelledby="[^"]+"/i.test(attrs);
 				const hasTitle = /<title\b[^>]*>[\s\S]+?<\/title>/i.test(svgMatch[2]);
-				assert.ok(isHidden || (hasRoleImg && hasTitle), `${label}: <svg> lacks aria-hidden or accessible role/title`);
+				assert.ok(
+					isHidden || ((hasRoleImg || isAccessibleFlowSvg) && hasTitle),
+					`${label}: <svg> lacks aria-hidden or accessible role/title`,
+				);
 			}
 
 			// Cross-language isolation across ALL 58 pages (checking <body>; <title>/<meta> cannot carry lang="de" on German API names).

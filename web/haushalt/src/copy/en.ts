@@ -240,6 +240,56 @@ export const en: Copy = {
 		sameYearByTaskLink: "View {year} by task",
 		sameYearByTaskLinkPlanned: "View {year} (planned) by task",
 	},
+	flow: {
+		sectionId: "money-flow",
+		heading: "Where does the money come from, and where does it go?",
+		middleLabel: "Ordinary expenses {year}",
+		sideFrom: "Where from",
+		sideTo: "Where to",
+		shortfallLabel: "Not covered",
+		surplusLabel: "Surplus",
+		legendIncome: "Ordinary income",
+		legendExpenses: "Ordinary expenses",
+		legendShortfall: "Not covered (hatched)",
+		legendSurplus: "Surplus (hatched)",
+		svgTitle: "Money flow in the {year} budget: ordinary income and expenses",
+		svgDesc:
+			"Flow diagram of the {year} budget: ordinary income by kind ({income}) on the left, ordinary expenses ({expenses}) in the middle, and task areas on the right.",
+		footnoteWithResult:
+			"This picture covers ordinary income and expenses; the year's result ({result}) also holds interest and internal charges.",
+		footnoteWithoutResult:
+			"This picture covers ordinary income and expenses; the year's result also holds interest and internal charges (result not reported).",
+		tableFromCaption: "Where from: ordinary income in {year} by kind and any shortfall (amounts in euros).",
+		tableToCaption: "Where to: ordinary expenses in {year} by task area and any surplus (amounts in euros).",
+		tableColItem: "Income kind",
+		tableColArea: "Task area",
+		tableColAmount: "Amount",
+		tableColShare: "Share",
+		tableTotalLabel: "Total",
+		zeroRowNote: "€0, not drawn",
+		detailIncome: "{label}: {amountShort} ({share}, exact {amountExact}).",
+		detailShortfall:
+			"{label}: {amountShort} ({share}, exact {amountExact}) – ordinary expenses exceed ordinary income.",
+		detailSurplus: "{label}: {amountShort} ({share}, exact {amountExact}) – ordinary income exceeds ordinary expenses.",
+		detailMiddle: "{label}: {amountShort} (exact {amountExact}).",
+		detailAreaPartial:
+			"{label}: {expensesShort} expenses ({share}), of which {ownIncomeShort} covered by own income and {generalFundsShort} from general funds.",
+		detailAreaCovered:
+			"{label}: {expensesShort} expenses ({share}), fully covered by own income ({ownIncomeShort}), {generalFundsShort} from general funds.",
+		detailAreaNone:
+			"{label}: {expensesShort} expenses ({share}), no own income ({ownIncomeShort}), {generalFundsShort} from general funds.",
+		detailAreaUnreportedIncome: "{label}: {expensesShort} expenses ({share}); own income not reported.",
+		fundingPartial: "{ownIncomeShort} own income, {generalFundsShort} from general funds",
+		fundingCovered: "fully covered by own income ({ownIncomeShort}), {generalFundsShort} from general funds",
+		fundingNone: "no own income ({ownIncomeShort}), {generalFundsShort} from general funds",
+		fundingUnreported: "own income not reported",
+		unavailableNoKinds:
+			"This release holds no breakdown of income by kind for this year — so no flow picture is shown here.",
+		unavailableNoFigures:
+			"This release holds no complete totals of ordinary income and expenses for this year — so no flow picture is shown here.",
+		unavailableMismatch:
+			"The single income kinds or task areas in this release do not add up exactly to the year's totals — so no flow picture is shown here.",
+	},
 	trend: {
 		metaTitleRoot: "Over the years",
 		metaTitleNode: "{nodeName} – Over the years",
