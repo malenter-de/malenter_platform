@@ -484,6 +484,16 @@ test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide 
 	const printCss = printMatch[1];
 	assert.match(printCss, /@page\s*\{[^}]*size\s*:\s*landscape/i, "Req 9: print @page must use landscape");
 	assert.match(printCss, /\.site-nav[\s\S]*display\s*:\s*none/i, "Req 9: print must hide site navigation");
+	assert.match(
+		printCss,
+		/\[data-control-bar\][\s\S]*display\s*:\s*none/i,
+		"F6: print must hide interactive control bar",
+	);
+	assert.doesNotMatch(
+		printCss,
+		/\[data-control-bar-wrap\]|\.basis-note|\[data-basis-note\]/i,
+		"F6: print must not hide .basis-note or [data-control-bar-wrap] so plan-only and fallback notes print",
+	);
 	assert.match(printCss, /\.table-wrap[\s\S]*overflow\s*:\s*visible/i, "Req 9: print must unclip wide tables");
 	assert.match(printCss, /\.print-meta[\s\S]*display\s*:\s*block/i, "Req 9: print must show .print-meta footer");
 });
