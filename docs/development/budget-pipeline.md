@@ -113,7 +113,10 @@ uv run --locked python -m haushalt load \
   on stderr otherwise (leaving the database unchanged).
 - **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
   a PDF after a reader fix or correction creates a new load without overwriting
-  earlier ones; the release picks the latest load per `(plan_year, kind)`.
+  earlier ones; for each fiscal year, the release picks the latest load among
+  annual accounts (`annual_accounts`) and the latest load among all other
+  document kinds (so e.g. `budget_statute` and `budget_plan` share one plan
+  slot per year while plans and annual accounts coexist).
 
 ### 3. Release checked plans
 
