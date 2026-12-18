@@ -638,11 +638,17 @@ def _ensure_document(
     fetched_at: datetime,
 ) -> int:
     existing = cur.execute(
-        "SELECT id FROM core.document WHERE sha256 = %s",
+        "SELECT id, title FROM core.document WHERE sha256 = %s",
         (sha256,),
     ).fetchone()
     if existing is not None:
-        return int(existing[0])
+        doc_id = int(existing[0])
+        if len(existing) < 2 or existing[1] != title:
+            cur.execute(
+                "UPDATE core.document SET title = %s WHERE id = %s",
+                (title, doc_id),
+            )
+        return doc_id
     created = cur.execute(
         """
         INSERT INTO core.document
