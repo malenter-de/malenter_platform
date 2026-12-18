@@ -1,0 +1,595 @@
+// Unit and built-site tests for hh-web-corrections (Requirements 1–7):
+// - Notice formatting for amend (with year, commitment column, empty printed cell,
+//   item with label) and refile in German and English (with lang="de" on German text).
+// - Scoping: full notice on unit page & unit lens node, quiet one-line summary on
+//   nodes above, nothing on unrelated units/nodes, moved-away line only when a unit
+//   page lost its own figures for a statement.
+// - Trend page marks (non-colour mark + sr-only alt) and notice above trend table.
+// - Data page listing corrections beside held-back tables.
+// - Method page explaining corrections and no longer listing plan 2020 as missing.
+// - Older frozen answers without Document.corrections render unchanged.
+// - CSS overflow safety at 375 px width.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import {
+	descendantCorrectedUnits,
+	formatCorrectionLine,
+	getDocumentCorrections,
+	nodeResultCorrections,
+	unitMovedAwayRefiles,
+	unitResultCorrectionsForColumn,
+	unitTableCorrections,
+} from "../src/lib/corrections.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const NBSP = "\u00A0";
+
+function runAstroBuild(apiDir, outDir) {
+	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
+		encoding: "utf8",
+	});
+	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&#39;", "'")
+		.replaceAll("&apos;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&amp;", "&")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function renderLinePlain(line) {
+	return `${line.beforePage}${line.pageLabel}${line.afterPageBeforeQuote}${line.quotedText ?? ""}${line.afterQuote} ${line.note}`;
+}
+
+async function collectFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectFiles(full, baseDir)));
+		} else if (entry.isFile()) {
+			files.push(path.relative(baseDir, full).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
+}
+
+const sampleDoc2020 = {
+	plan_year: 2020,
+	kind: "budget_plan",
+	title: "Haushaltsplan 2020",
+	official_url: "https://example.invalid/haushalt-2020.pdf",
+	sha256: "a".repeat(64),
+	pages: 320,
+	fetched_at: "2026-01-10T08:00:00Z",
+	tables: 50,
+	held_back: 0,
+};
+
+const sampleDoc2022 = {
+	...sampleDoc2020,
+	plan_year: 2022,
+	title: "Haushaltsplan 2022",
+	official_url: "https://example.invalid/haushalt-2022.pdf",
+};
+
+test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitment, empty cell, item) and refile in DE and EN", () => {
+	// 1. Amend with a year and negative printed amount.
+	const amendYear = {
+		kind: "amend",
+		unit: { slug: "produktgruppe-546", level: "Produktgruppe", key: "546", name: "Parkeinrichtungen" },
+		statement: "result",
+		part: 1,
+		page: 235,
+		printed_unit: null,
+		row: 24,
+		item: null,
+		label: "Erträge aus internen Leistungsbeziehungen",
+		column: 6,
+		fiscal_year: 2020,
+		column_kind: "plan",
+		printed_eur: -300,
+		corrected_eur: 0,
+		note: "Das gedruckte Ergebnis bestätigt 0 EUR.",
+	};
+	const deYear = formatCorrectionLine(amendYear, sampleDoc2020, "de");
+	assert.equal(
+		renderLinePlain(deYear),
+		`Korrigiert: Der Haushaltsplan 2020 druckt auf Seite 235 (example.invalid) in Zeile 24 „Erträge aus internen Leistungsbeziehungen“ für 2020 \u2212300${NBSP}€. Wir zeigen 0${NBSP}€. Das gedruckte Ergebnis bestätigt 0 EUR.`,
+	);
+	assert.equal(deYear.pageHref, "https://example.invalid/haushalt-2020.pdf#page=235");
+	assert.equal(deYear.quotedLang, undefined);
+	assert.equal(deYear.noteLang, undefined);
+
+	const enYear = formatCorrectionLine(amendYear, sampleDoc2020, "en");
+	assert.equal(
+		renderLinePlain(enYear),
+		"Corrected: On page 235 (example.invalid), Budget plan 2020 prints \u2212€300 in row 24 “Erträge aus internen Leistungsbeziehungen” for 2020. We show €0. Das gedruckte Ergebnis bestätigt 0 EUR.",
+	);
+	assert.equal(enYear.quotedLang, "de");
+	assert.equal(enYear.noteLang, "de");
+
+	// 2. Amend in a commitment column.
+	const amendCommitment = {
+		...amendYear,
+		statement: "financial",
+		page: 303,
+		row: 44,
+		label: "Änderung des Finanzmittelbestandes",
+		column: 7,
+		fiscal_year: null,
+		column_kind: "commitment",
+		printed_eur: 19785000,
+		corrected_eur: 0,
+		note: "Gesamtsumme statt Teilsumme gedruckt.",
+	};
+	const deCommit = formatCorrectionLine(amendCommitment, sampleDoc2020, "de");
+	assert.ok(renderLinePlain(deCommit).includes("in der Spalte der Verpflichtungsermächtigungen"));
+	assert.ok(renderLinePlain(deCommit).includes(`19.785.000${NBSP}€`));
+	assert.equal(deCommit.pageHref, "https://example.invalid/haushalt-2020.pdf#page=303");
+
+	const enCommit = formatCorrectionLine(amendCommitment, sampleDoc2020, "en");
+	assert.ok(renderLinePlain(enCommit).includes("in the commitment authorisations column"));
+	assert.ok(renderLinePlain(enCommit).includes("€19,785,000"));
+	assert.equal(enCommit.noteLang, "de");
+
+	// 3. Amend whose printed cell was empty (printed_eur: null).
+	const amendEmpty = {
+		...amendYear,
+		statement: "financial",
+		page: 95,
+		row: 45,
+		label: "Finanzmittelbestand am Anfang des Haushaltsjahres",
+		column: 6,
+		fiscal_year: 2020,
+		column_kind: "plan",
+		printed_eur: null,
+		corrected_eur: -1759218,
+		note: "Anfangsbestand fehlt im Druck.",
+	};
+	const deEmpty = formatCorrectionLine(amendEmpty, sampleDoc2020, "de");
+	assert.ok(renderLinePlain(deEmpty).includes("für 2020 keinen Betrag. Wir zeigen \u22121.759.218"));
+	const enEmpty = formatCorrectionLine(amendEmpty, sampleDoc2020, "en");
+	assert.ok(renderLinePlain(enEmpty).includes("prints no amount in row 45"));
+	assert.ok(renderLinePlain(enEmpty).includes("We show \u2212€1,759,218."));
+
+	// 4. Amend on an item below a row (must name its label).
+	const amendItem = {
+		...amendYear,
+		page: 25,
+		row: 4,
+		item: "4311000",
+		label: "Verwaltungsgebühren Meldewesen",
+		printed_eur: null,
+		corrected_eur: 300000,
+		note: "Position 4311000 ergänzt.",
+	};
+	const deItem = formatCorrectionLine(amendItem, sampleDoc2020, "de");
+	assert.ok(renderLinePlain(deItem).includes("in Zeile 4, Position 4311000 „Verwaltungsgebühren Meldewesen“"));
+	const enItem = formatCorrectionLine(amendItem, sampleDoc2020, "en");
+	assert.ok(renderLinePlain(enItem).includes("in row 4, item 4311000 “Verwaltungsgebühren Meldewesen”"));
+	assert.equal(enItem.quotedLang, "de");
+
+	// 5. Refile.
+	const refile = {
+		kind: "refile",
+		unit: { slug: "1-12-produktgruppe-122", level: "Produktgruppe", key: "122", name: "Ordnungsangelegenheiten" },
+		statement: "result",
+		part: 1,
+		page: 105,
+		printed_unit: { level: "Produktgruppe", key: "1.1.1", name: "Verwaltungssteuerung und -service" },
+		row: null,
+		item: null,
+		label: null,
+		column: null,
+		fiscal_year: null,
+		column_kind: null,
+		printed_eur: null,
+		corrected_eur: null,
+		note: "Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
+	};
+	const deRefile = formatCorrectionLine(refile, sampleDoc2022, "de");
+	assert.equal(
+		renderLinePlain(deRefile),
+		"Im Haushaltsplan 2022 stehen diese Zahlen auf Seite 105 (example.invalid) unter der Überschrift „1.1.1 Verwaltungssteuerung und -service“. Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
+	);
+	assert.equal(deRefile.pageHref, "https://example.invalid/haushalt-2022.pdf#page=105");
+
+	const enRefile = formatCorrectionLine(refile, sampleDoc2022, "en");
+	assert.equal(
+		renderLinePlain(enRefile),
+		"In Budget plan 2022, these figures stand on page 105 (example.invalid) under the heading “1.1.1 Verwaltungssteuerung und -service”. Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
+	);
+	assert.equal(enRefile.quotedLang, "de");
+	assert.equal(enRefile.noteLang, "de");
+});
+
+test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without corrections", async () => {
+	const plan2026 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const task2026 = indexLensTree(
+		JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
+	);
+	const col2026 = { fiscalYear: 2026, role: "plan" };
+	const col2024 = { fiscalYear: 2024, role: "actual" };
+
+	// Table-level matching.
+	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11101", "result", 1).length, 1);
+	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11101", "financial", 1).length, 1);
+	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11201", "result", 1).length, 1);
+	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11201", "result", 2).length, 1);
+	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-12101", "result", 1).length, 0);
+
+	// Column scoping: 2026 plan includes amend on 11101 + refile & item amend on 11201 (financial commitment excluded).
+	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11101", col2026).length, 1);
+	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11101", col2024).length, 0);
+	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11201", col2026).length, 2);
+	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11201", col2024).length, 1);
+
+	// Ancestor scoping: root, area-1, group-1-1 see corrected descendants; area-2, group-1-2, unassigned see none.
+	assert.deepEqual(
+		descendantCorrectedUnits(plan2026.document, task2026, "group-1-1", col2026).map((n) => n.unit?.slug),
+		["produktbudget-11201", "produktbudget-11101"],
+	);
+	assert.deepEqual(
+		descendantCorrectedUnits(plan2026.document, task2026, "group-1-1", col2024).map((n) => n.unit?.slug),
+		["produktbudget-11201"],
+	);
+	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "area-1", col2026).length, 2);
+	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "root", col2026).length, 2);
+	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "area-2", col2026).length, 0);
+	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "group-1-2", col2026).length, 0);
+	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "unit-produktbudget-11201", col2026).length, 0);
+
+	// Refile printed_unit rule: unit 11101 kept its own result table -> nothing; if it lost its result table -> 1 entry.
+	const unit11101 = {
+		slug: "produktbudget-11101",
+		level: "Produktbudget",
+		key: "11101",
+		name: "Gremien und Verwaltung",
+	};
+	assert.equal(unitMovedAwayRefiles(plan2026.document, unit11101, new Set(["result", "financial"])).length, 0);
+	assert.equal(unitMovedAwayRefiles(plan2026.document, unit11101, new Set(["financial"])).length, 1);
+
+	// Older frozen answers lacking Document.corrections return empty lists cleanly.
+	const legacyDoc = { ...plan2026.document, corrections: undefined };
+	assert.deepEqual(getDocumentCorrections(legacyDoc), []);
+	assert.deepEqual(unitTableCorrections(legacyDoc, "produktbudget-11101", "result", 1), []);
+	assert.deepEqual(nodeResultCorrections(legacyDoc, task2026, "root", col2026), []);
+	assert.deepEqual(descendantCorrectedUnits(legacyDoc, task2026, "root", col2026), []);
+});
+
+test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, trend marks, data page, method page, and 375px CSS", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-corrections-fixture-"));
+
+	try {
+		runAstroBuild(fixtureApiRoot, distDir);
+
+		// 1. Unit page 11101: result amend above table-result-1, commitment amend above table-financial-1, no refile notice.
+		for (const [locale, route] of [
+			["de", "/2026/einheit/produktbudget-11101/"],
+			["en", "/en/2026/unit/produktbudget-11101/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const resultNotice = html.match(/<div\b[^>]*data-correction-scope="result-1"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const finNotice = html.match(/<div\b[^>]*data-correction-scope="financial-1"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(resultNotice.length > 0, `${route}: missing result-1 correction notice`);
+			assert.ok(finNotice.length > 0, `${route}: missing financial-1 correction notice`);
+			// Directly above each affected BudgetTable.
+			assert.ok(
+				html.indexOf('data-correction-scope="result-1"') < html.indexOf('id="table-result-1"'),
+				`${route}: result-1 notice must stand directly above table-result-1`,
+			);
+			assert.ok(
+				html.indexOf('data-correction-scope="financial-1"') < html.indexOf('id="table-financial-1"'),
+				`${route}: financial-1 notice must stand directly above table-financial-1`,
+			);
+			assert.ok(resultNotice.includes("#page=38"), `${route}: result notice must link to #page=38`);
+			assert.ok(finNotice.includes("#page=13"), `${route}: financial notice must link to #page=13`);
+			assert.ok(
+				finNotice.includes(
+					locale === "de"
+						? "in der Spalte der Verpflichtungsermächtigungen"
+						: "in the commitment authorisations column",
+				),
+				`${route}: financial notice must name commitment column`,
+			);
+			assert.doesNotMatch(
+				html,
+				/data-refile-moved/,
+				`${route}: 11101 kept its own result plan and must not show a moved-away refile line`,
+			);
+			if (locale === "en") {
+				assert.match(
+					resultNotice,
+					/<span\b[^>]*lang="de"[^>]*>[^<]*Erträge/,
+					`${route}: German label must carry lang="de"`,
+				);
+				assert.match(
+					resultNotice,
+					/<span\b[^>]*class="correction-note[^"]*"[^>]*lang="de"/,
+					`${route}: German note must carry lang="de"`,
+				);
+			}
+		}
+
+		// 2. Unit page 11201: refile above table-result-1, item + empty-printed amend above table-result-2.
+		for (const [locale, route] of [
+			["de", "/2026/einheit/produktbudget-11201/"],
+			["en", "/en/2026/unit/produktbudget-11201/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const r1 = html.match(/<div\b[^>]*data-correction-scope="result-1"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const r2 = html.match(/<div\b[^>]*data-correction-scope="result-2"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(r1.includes("#page=42"), `${route}: refile must link #page=42`);
+			assert.ok(r1.includes("11101 Gremien und Verwaltung"), `${route}: refile must name printed heading`);
+			assert.ok(r2.includes("#page=25"), `${route}: item amend must link #page=25`);
+			assert.ok(r2.includes("4311000"), `${route}: item amend must name item number`);
+			assert.ok(r2.includes("Verwaltungsgebühren Meldewesen"), `${route}: item amend must name item label`);
+			assert.ok(
+				r2.includes(locale === "de" ? "keinen Betrag" : "no amount"),
+				`${route}: empty printed cell must say "${locale === "de" ? "keinen Betrag" : "no amount"}"`,
+			);
+		}
+
+		// 3. Unit's own lens node (unit-produktbudget-11201): ONE notice box with <ul> list of 2 corrections above fig-strip.
+		for (const route of ["/2026/aufgabe/unit-produktbudget-11201/", "/en/2026/task/unit-produktbudget-11201/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const notices = [...html.matchAll(/data-correction-notice/g)];
+			assert.equal(notices.length, 1, `${route}: several corrections must render as one notice box, not several`);
+			assert.ok(
+				html.indexOf("data-correction-notice") < html.indexOf('class="fig-strip'),
+				`${route}: notice must stand directly above figure block`,
+			);
+			const noticeBlock = html.match(/<div\b[^>]*data-correction-notice[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.equal(
+				[...noticeBlock.matchAll(/<li\b[^>]*data-correction-kind=/g)].length,
+				2,
+				`${route}: one notice must list both result corrections`,
+			);
+		}
+
+		// 4. Nodes above in lens (group-1-1, area-1, root): quiet one-line summary linking to corrected units, NEVER full list.
+		for (const [locale, route] of [
+			["de", "/2026/aufgabe/group-1-1/"],
+			["de", "/2026/aufgabe/area-1/"],
+			["de", "/2026/"],
+			["en", "/en/2026/task/group-1-1/"],
+			["en", "/en/2026/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /data-correction-notice/, `${route}: ancestor node must never show full notice list`);
+			const summary = html.match(/<p\b[^>]*data-correction-summary[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(summary.length > 0, `${route}: ancestor node must show quiet one-line summary`);
+			assert.ok(
+				summary.includes(locale === "de" ? de.corrections.ancestorPrefix : en.corrections.ancestorPrefix),
+				`${route}: ancestor summary must use catalogue prefix`,
+			);
+			assert.ok(summary.includes("Gremien und Verwaltung"), `${route}: ancestor summary must link 11101`);
+			assert.ok(summary.includes("Bürgerbüro und Wahlen"), `${route}: ancestor summary must link 11201`);
+			assert.ok(
+				html.indexOf("data-correction-summary") < html.indexOf('class="fig-strip'),
+				`${route}: ancestor summary must stand directly above figure block`,
+			);
+		}
+
+		// 5. Unrelated units and nodes: nothing.
+		for (const route of [
+			"/2026/aufgabe/area-2/",
+			"/2026/aufgabe/group-1-2/",
+			"/2026/einheit/produktbudget-12101/",
+			"/2026/einheit/produktbudget-21101/",
+			"/2025/einheit/produktbudget-11101/",
+			"/en/2026/task/area-2/",
+			"/en/2026/unit/produktbudget-12101/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /data-correction-notice/, `${route}: unrelated page must have no correction notice`);
+			assert.doesNotMatch(html, /data-correction-summary/, `${route}: unrelated page must have no correction summary`);
+			assert.doesNotMatch(html, /data-refile-moved/, `${route}: unrelated page must have no refile-moved notice`);
+		}
+
+		// 6. Trend pages: corrected years marked with non-colour mark + sr-only alt, notice above table; unrelated trend clean.
+		for (const [locale, affectedRoute, cleanRoute] of [
+			["de", "/verlauf/aufgabe/group-1-1/", "/verlauf/aufgabe/area-2/"],
+			["en", "/en/trend/task/group-1-1/", "/en/trend/task/area-2/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, affectedRoute), "utf8");
+			assert.match(html, /data-trend-corrections/, `${affectedRoute}: missing notice above trend table`);
+			assert.ok(
+				html.indexOf("data-trend-corrections") < html.indexOf("data-trend-years-table"),
+				`${affectedRoute}: trend corrections notice must stand directly above the trend table`,
+			);
+			const row2026 = html.match(/<tr\b[^>]*data-trend-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2025 = html.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.match(row2026, /data-corrected-mark/, `${affectedRoute}: 2026 row must carry correction mark`);
+			assert.ok(
+				row2026.includes(locale === "de" ? de.corrections.markAlt : en.corrections.markAlt),
+				`${affectedRoute}: 2026 mark must carry text alternative`,
+			);
+			assert.doesNotMatch(
+				row2025,
+				/data-corrected-mark/,
+				`${affectedRoute}: 2025 row (no corrections) must not be marked`,
+			);
+
+			const cleanHtml = await readFile(routeToDistFile(distDir, cleanRoute), "utf8");
+			assert.doesNotMatch(cleanHtml, /data-trend-corrections/, `${cleanRoute}: unrelated trend must have no notice`);
+			assert.doesNotMatch(cleanHtml, /data-corrected-mark/, `${cleanRoute}: unrelated trend must have no mark`);
+		}
+
+		// 7. Data page: lists every correction of plan 2026 beside its held-back tables.
+		for (const [locale, route] of [
+			["de", "/daten/"],
+			["en", "/en/data/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.match(html, /data-doc-held-back/, `${route}: must list held-back tables on data page`);
+			const corrBlock =
+				html.match(/<div\b[^>]*data-correction-scope="data-document"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(corrBlock.length > 0, `${route}: must list corrections on data page`);
+			assert.equal(
+				[...corrBlock.matchAll(/<li\b[^>]*data-correction-kind=/g)].length,
+				4,
+				`${route}: plan 2026 must list all 4 corrections`,
+			);
+			for (const pageNo of [42, 38, 13, 25]) {
+				assert.ok(corrBlock.includes(`#page=${pageNo}`), `${route}: data page corrections must link #page=${pageNo}`);
+			}
+			if (locale === "en") {
+				assert.match(corrBlock, /lang="de"/, `${route}: German note/labels must carry lang="de"`);
+			}
+		}
+
+		// 8. Method page: explains printing-error corrections and no longer claims plan 2020 is missing.
+		for (const [locale, route] of [
+			["de", "/methode/"],
+			["en", "/en/method/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const plain = stripTags(html);
+			assert.ok(
+				plain.includes(locale === "de" ? "Korrekturen bei Druckfehlern" : "Corrections for printing errors"),
+				`${route}: must include corrections explanation section`,
+			);
+			assert.ok(!plain.includes("Haushaltsplan 2020"), `${route}: must not list plan 2020 as missing`);
+			assert.ok(!plain.includes("budget plan 2020"), `${route}: must not list budget plan 2020 as missing`);
+		}
+
+		// 9. Verify no copy catalogue file claims 2020 is missing.
+		for (const file of ["src/copy/de.ts", "src/copy/en.ts"]) {
+			const src = await readFile(path.join(pkgRoot, file), "utf8");
+			assert.doesNotMatch(src, /2020/, `${file}: must no longer name plan 2020 as missing`);
+		}
+
+		// 10. CSS overflow safety at 375 px width across built CSS (both external stylesheets and Astro-inlined styles).
+		const allFiles = await collectFiles(distDir);
+		const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
+		const samplePages = [
+			"daten/index.html",
+			"2026/einheit/produktbudget-11101/index.html",
+			"2026/aufgabe/group-1-1/index.html",
+			"verlauf/aufgabe/group-1-1/index.html",
+		];
+		const allCss = [
+			...(await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))),
+			...(await Promise.all(samplePages.map((f) => readFile(path.join(distDir, f), "utf8")))),
+		].join("\n");
+		for (const cls of [".correction-notice", ".correction-summary", ".correction-trend-notice"]) {
+			const escaped = cls.replace(".", "\\.");
+			const ruleMatch = allCss.match(new RegExp(`${escaped}[^{]*\\{([^}]*)\\}`, "i"));
+			assert.ok(ruleMatch, `Expected built CSS rule for ${cls}`);
+			const body = ruleMatch[1];
+			assert.match(body, /min-width\s*:\s*0/i, `${cls}: must allow shrinking below intrinsic width (375px safe)`);
+			assert.match(body, /overflow-wrap\s*:\s*(?:break-word|anywhere)/i, `${cls}: must wrap long tokens at 375px`);
+			assert.doesNotMatch(body, /white-space\s*:\s*nowrap/i, `${cls}: must not prevent wrapping at 375px`);
+		}
+
+		// 11. Concept doc updated.
+		const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+		assert.doesNotMatch(
+			ideaDoc,
+			/Still the plan:[^\n]*2020/,
+			"docs/ideas/haushalt-portal.md must not list plan 2020 as still planned",
+		);
+		assert.match(ideaDoc, /Document\.corrections/, "docs/ideas/haushalt-portal.md must document Document.corrections");
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("Requirement 2 (built synthetic): unit page that lost its own result table to a refile shows one quiet line saying where figures went", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-refile-moved-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		// Remove unit 11101's result table (leaving only its financial table) so it is a page of its own that lost result figures.
+		const unitPath = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-11101.json");
+		const unitData = JSON.parse(await readFile(unitPath, "utf8"));
+		unitData.tables = unitData.tables.filter((tbl) => tbl.statement !== "result");
+		await writeFile(unitPath, JSON.stringify(unitData, null, 2), "utf8");
+
+		runAstroBuild(apiDir, distDir);
+
+		for (const [locale, route, targetHref] of [
+			["de", "/2026/einheit/produktbudget-11101/", "/2026/einheit/produktbudget-11201/"],
+			["en", "/en/2026/unit/produktbudget-11101/", "/en/2026/unit/produktbudget-11201/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const moved = html.match(/<div\b[^>]*data-refile-moved[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(moved.length > 0, `${route}: unit that lost its result table must show moved-away line`);
+			assert.ok(moved.includes("#page=42"), `${route}: moved-away line must link #page=42`);
+			assert.ok(
+				moved.includes(`href="${targetHref}"`),
+				`${route}: moved-away line must link to target unit ${targetHref}`,
+			);
+			assert.ok(moved.includes("Bürgerbüro und Wahlen"), `${route}: moved-away line must name target unit`);
+			if (locale === "en") {
+				assert.match(moved, /lang="de"/, `${route}: German target unit name must carry lang="de"`);
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Requirement 6 (built older answers): release without Document.corrections builds cleanly and renders unchanged", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-corrections-legacy-"));
+
+	try {
+		runAstroBuild(accountsApiRoot, distDir);
+		for (const route of [
+			"/daten/",
+			"/en/data/",
+			"/2026/",
+			"/2026/einheit/produktbudget-11101/",
+			"/verlauf/aufgabe/group-1-1/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /data-correction-notice/, `${route}: legacy release must render no correction notice`);
+			assert.doesNotMatch(
+				html,
+				/data-correction-summary/,
+				`${route}: legacy release must render no correction summary`,
+			);
+			assert.doesNotMatch(html, /data-trend-corrections/, `${route}: legacy release must render no trend corrections`);
+			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: legacy release must render no correction marks`);
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
