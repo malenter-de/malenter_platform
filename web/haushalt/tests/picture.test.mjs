@@ -420,7 +420,28 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				if (shareMatch && !rowPctBySeg.has(seg)) {
 					rowPctBySeg.set(seg, parsePct(shareMatch[1]));
 				}
+				// Review 2 L5: ring-mode bar-fill-share width must use the same base as the displayed bar-share label.
+				if (shareMatch && seg !== "negative") {
+					const rowPct = parsePct(shareMatch[1]);
+					const barMatch = li[2].match(/<rect\b[^>]*class="bar-fill bar-fill-share[^"]*"[^>]*width="([0-9.]+)"/i);
+					if (rowPct > 0) {
+						assert.ok(barMatch, `${rel} seg=${seg}: positive row must render bar-fill-share`);
+						const barW = Number.parseFloat(barMatch[1]);
+						const expectedW = Math.min(100, rowPct);
+						assert.ok(
+							Math.abs(barW - expectedW) <= 0.15,
+							`${rel} seg=${seg}: Review 2 L5: bar-fill-share width (${barW}) disagrees with bar-share (${rowPct}%)`,
+						);
+					}
+				}
 			}
+
+			// Review 2 L5: unit picture section must keep Explain's composition intro sentence.
+			assert.match(
+				picSec,
+				/<p\b[^>]*data-unit-picture-intro[^>]*>[\s\S]+?<\/p>/i,
+				`${rel}: Review 2 L5: unit picture section must include composition intro sentence`,
+			);
 
 			for (let i = 0; i < segKeys.length; i++) {
 				const seg = segKeys[i];
