@@ -11,7 +11,18 @@ import type { Correction, Document, HeldBackTable, LensId, Node, Role, Statement
 import { type ColumnRef, getChildTargetHref, getTrail, type LensIndex } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
 import { fill } from "./text.ts";
-import { displayNodeLabel, formatDocumentKindYear } from "./view-helpers.ts";
+
+function formatDocKindYear(kind: string, planYear: number, locale: Locale): string {
+	const label = copy[locale].documentKinds[kind] ?? kind;
+	return `${label} ${planYear}`;
+}
+
+function resolveUnitDisplayLabel(node: Node, locale: Locale): { label: string; labelLang?: string } {
+	if (node.kind === "unassigned" && locale !== "de") {
+		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
+	}
+	return { label: node.label, labelLang: locale === "de" ? undefined : "de" };
+}
 
 export interface CorrectionNoticeLine {
 	kind: Correction["kind"];
@@ -212,7 +223,7 @@ export function formatPrintedHeading(printedUnit: NonNullable<Correction["printe
 /** Format a short detail phrase for trend source cells and tooltips. */
 export function formatCorrectionDetail(doc: Document, count: number, locale: Locale): string {
 	const c = copy[locale].corrections;
-	const docLabel = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
+	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	return count === 1 ? fill(c.detailOne, { docLabel }) : fill(c.detailMany, { docLabel, count });
 }
 
@@ -230,7 +241,7 @@ export function formatCorrectionLine(
 	const t = copy[locale];
 	const c = t.corrections;
 	const dataLang = locale === "de" ? undefined : "de";
-	const docLabel = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
+	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const docAriaLabel = options?.docUniqueLabel ?? docLabel;
 	const host = urlHost(doc.official_url);
 	const pageHref = correctionPageHref(doc, correction.page);
@@ -327,7 +338,7 @@ export function formatMovedRefileLine(
 ): MovedRefileLine {
 	const c = copy[locale].corrections;
 	const dataLang = locale === "de" ? undefined : "de";
-	const docLabel = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
+	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	return {
 		beforePage: fill(c.refileMovedBeforePage, { docLabel }),
@@ -415,7 +426,7 @@ export function buildAncestorSummaryLinks(
 			getChildTargetHref(unitNode, index, locale, fiscalYear, lens, view) ??
 			(unitNode.unit ? unitRoute(locale, fiscalYear, unitNode.unit.slug, view) : undefined);
 		if (!href) continue;
-		const disp = displayNodeLabel(unitNode, locale);
+		const disp = resolveUnitDisplayLabel(unitNode, locale);
 		labelCounts.set(disp.label, (labelCounts.get(disp.label) ?? 0) + 1);
 		resolved.push({ unitNode, disp, href });
 	}
