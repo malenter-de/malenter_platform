@@ -376,7 +376,7 @@ export const en: Copy = {
 		intro:
 			"The {year} annual accounts report operating income, operating expenses and the financial result for the whole budget by kind.",
 		planIntro:
-			"The {year} budget plan reports operating income, operating expenses, the financial result and internal charges for the whole budget by kind.",
+			"The {year} budget plan reports operating income, operating expenses and the financial result for the whole budget by kind; internal charges appear in the bridge table below.",
 		sourcePrefix: "Source:",
 		regionLabel: "Table of income and expenses by kind from the {year} annual accounts",
 		planRegionLabel: "Table of income and expenses by kind from the {year} budget plan",
@@ -389,12 +389,11 @@ export const en: Copy = {
 		groupIncome: "Operating income",
 		groupExpenses: "Operating expenses",
 		groupFinancial: "Financial result (interest)",
-		groupInternal: "Internal charges",
 		totalIncome: "Total operating income",
 		totalExpenses: "Total operating expenses",
-		totalInternal: "Net internal charges",
 		totalResult: "Annual result",
 		planTotalResult: "Overall result",
+		planTotalBeforeInternal: "Result before internal charges",
 		csvLabel: "Download this table as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 		csvColGroup: "Section",

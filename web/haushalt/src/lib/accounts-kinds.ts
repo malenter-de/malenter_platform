@@ -294,8 +294,8 @@ export function preparePlanKindsModel(
 			notReportedLabel: notReported,
 		});
 	}
+	const finBalance = financialRaw.length > 0 ? computeSignedBalance(financialRaw) : null;
 	if (financialRaw.length > 0) {
-		const finBalance = computeSignedBalance(financialRaw);
 		groups.push({
 			id: "financial",
 			heading: ak.groupFinancial,
@@ -306,20 +306,22 @@ export function preparePlanKindsModel(
 			notReportedLabel: notReported,
 		});
 	}
-	if (internalRaw.length > 0) {
-		const intBalance = computeSignedBalance(internalRaw);
-		groups.push({
-			id: "internal",
-			heading: ak.groupInternal,
-			rows: mapKindRows(internalRaw, colIdx, locale, notReported, dataLang),
-			totalLabel: ak.totalInternal,
-			totalPlain: intBalance !== null ? formatEuroPlain(intBalance, locale) : null,
-			totalExact: intBalance !== null ? formatSignedChangeExact(intBalance, locale) : null,
-			notReportedLabel: notReported,
-		});
-	}
 
 	if (groups.length === 0) return null;
+
+	// Internal charges amounts stand exclusively in Explain's bridge table (hh-web-order Req 2).
+	// When the plan carries non-zero internal charges, the bottom line of this statement sums
+	// the rows shown (operating + financial) so the table reconciles without repeating feeds-26.
+	const hasNonZeroInternal = internalRaw.some((row) => {
+		const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
+		return val !== null && val !== 0;
+	});
+	const resultValue = hasNonZeroInternal
+		? rootFig.income !== null && rootFig.expenses !== null && (financialRaw.length === 0 || finBalance !== null)
+			? rootFig.income - rootFig.expenses + (finBalance ?? 0)
+			: null
+		: rootFig.result;
+	const resultLabel = hasNonZeroInternal ? ak.planTotalBeforeInternal : ak.planTotalResult;
 
 	const csvHeader = [ak.csvColGroup, ak.csvColRow, ak.csvColLabel, ak.csvColAmount].map(escapeCsvCell).join(",");
 	const csvLines: string[] = [csvHeader];
@@ -350,13 +352,8 @@ export function preparePlanKindsModel(
 	if (financialRaw.length > 0) {
 		appendCsvGroup(ak.groupFinancial, financialRaw);
 	}
-	if (internalRaw.length > 0) {
-		appendCsvGroup(ak.groupInternal, internalRaw);
-	}
 	csvLines.push(
-		[ak.planTotalResult, "27", ak.planTotalResult, rootFig.result === null ? "" : String(rootFig.result)]
-			.map(escapeCsvCell)
-			.join(","),
+		[resultLabel, "27", resultLabel, resultValue === null ? "" : String(resultValue)].map(escapeCsvCell).join(","),
 	);
 	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
 
@@ -370,9 +367,9 @@ export function preparePlanKindsModel(
 		colLabel: ak.colLabel,
 		colAmount: fill(ak.planColAmount, { year: fiscalYear }),
 		groups,
-		resultLabel: ak.planTotalResult,
-		resultPlain: rootFig.result !== null ? formatEuroPlain(rootFig.result, locale) : null,
-		resultExact: rootFig.result !== null ? formatSignedChangeExact(rootFig.result, locale) : null,
+		resultLabel,
+		resultPlain: resultValue !== null ? formatEuroPlain(resultValue, locale) : null,
+		resultExact: resultValue !== null ? formatSignedChangeExact(resultValue, locale) : null,
 		notReportedLabel: notReported,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: planKindsCsvFileName(locale, fiscalYear),

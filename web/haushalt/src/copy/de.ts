@@ -418,7 +418,7 @@ export const de = {
 		intro:
 			"Der Jahresabschluss {year} weist die laufenden Einnahmen, die laufenden Ausgaben und das Finanzergebnis des gesamten Haushalts nach Arten aus.",
 		planIntro:
-			"Der Haushaltsplan {year} weist die laufenden Einnahmen, die laufenden Ausgaben, das Finanzergebnis und die internen Verrechnungen des gesamten Haushalts nach Arten aus.",
+			"Der Haushaltsplan {year} weist die laufenden Einnahmen, die laufenden Ausgaben und das Finanzergebnis des gesamten Haushalts nach Arten aus; interne Verrechnungen stehen in der Überleitung unten.",
 		sourcePrefix: "Quelle:",
 		regionLabel: "Tabelle der Einnahmen und Ausgaben nach Art aus dem Jahresabschluss {year}",
 		planRegionLabel: "Tabelle der Einnahmen und Ausgaben nach Art aus dem Haushaltsplan {year}",
@@ -431,12 +431,11 @@ export const de = {
 		groupIncome: "Laufende Einnahmen",
 		groupExpenses: "Laufende Ausgaben",
 		groupFinancial: "Finanzergebnis (Zinsen)",
-		groupInternal: "Interne Verrechnungen",
 		totalIncome: "Summe laufende Einnahmen",
 		totalExpenses: "Summe laufende Ausgaben",
-		totalInternal: "Saldo interne Verrechnungen",
 		totalResult: "Jahresergebnis",
 		planTotalResult: "Gesamtergebnis",
+		planTotalBeforeInternal: "Ergebnis vor internen Verrechnungen",
 		csvLabel: "Diese Tabelle als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 		csvColGroup: "Block",
