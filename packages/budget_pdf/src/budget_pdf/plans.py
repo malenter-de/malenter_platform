@@ -77,7 +77,6 @@ KINDS = {
     "Verpflichtungs-": "commitment",
     "Verpflichtungsermächtigung": "commitment",
     "ermächtigung": "commitment",
-    "ermächigung": "commitment",
 }
 SECTION_SUBTITLES = {"laufende Verwaltungstätigkeit", "Investitionstätigkeit"}
 TOP_LEVEL_WORDS = {"Sachbereich", "Budget"}
@@ -413,18 +412,15 @@ def _is_framework_unit_line(line: Line) -> bool:
 def _bare_units(lines: list[Line]) -> list[Unit]:
     """Read framework-numbered unit lines (`1 Sachbereich ...`, `1.1 ...`, `1.1.1 ...`)."""
     found: list[Unit] = []
-    heading_stop = {
-        "Ansatz",
-        "vorl.",
-        "Ertrags-",
-        "Ein-",
-        "Haushalts-jahr",
-        "Haushalts-",
-        "Verpflichtungs-",
-    }
+    last_y: float | None = None
+    last_h: float = 0.0
     for line in lines:
         text = line.text
-        if not line.words or text in SECTION_SUBTITLES or text == "(Mehrere Elemente)":
+        if (
+            not line.words
+            or text in SECTION_SUBTITLES
+            or (text.startswith("(") and text.endswith(")"))
+        ):
             continue
         first = line.words[0].text
         rest = " ".join(w.text for w in line.words[1:])
@@ -434,19 +430,26 @@ def _bare_units(lines: list[Line]) -> list[Unit]:
                 found.append(Unit(parts[0], first, None, parts[1]))
             else:
                 found.append(Unit("Budget", first, None, rest))
+            last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif rest and FRAMEWORK_AREA.match(first):
             code = "-".join(part.rstrip(".") for part in first.split("-"))
             found.append(Unit("Produktbereich", code, code, rest))
+            last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif rest and FRAMEWORK_GROUP.match(first):
             code = first.rstrip(".")
             found.append(Unit("Produktgruppe", code, code, rest))
+            last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
         elif rest and FRAMEWORK_PRODUCT.match(first):
             code = first.rstrip(".")
             found.append(Unit("Produkt", code, code, rest))
-        elif any(w.text in heading_stop or w.text in KINDS for w in line.words) or text == "in EUR":
+            last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
+        elif any(w.text in KINDS for w in line.words) or text == "in EUR":
             break
-        elif found:
+        elif found and last_y is not None and last_y - line.y0 <= 2.0 * last_h:
             found[-1] = replace(found[-1], name=f"{found[-1].name} {text}")
+            last_y = line.y0
+        elif found:
+            break
     return found
 
 
@@ -694,11 +697,6 @@ def _yearly_grid(
             else (printed_no or first_col_no + slot_idx)
         )
         columns.append(Column(col_no, kind, col_year, centre))
-
-    if bare and plan_year is None:
-        res_col = next((c for c in columns if c.kind == "result" and c.year is not None), None)
-        if res_col is not None and res_col.year is not None:
-            plan_year = res_col.year + 2
 
     # Inspect body lines below the grid to detect cents and swapped columns 1 & 2.
     body = lines[grid_end + 1 :]
