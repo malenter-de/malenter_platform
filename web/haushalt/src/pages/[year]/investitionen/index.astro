@@ -1,0 +1,15 @@
+---
+// "/{year}/investitionen/": investments and loans page in German (default/best view).
+import { getInvestmentsPaths } from "../../../lib/static-paths.ts";
+import Investments from "../../../views/Investments.astro";
+
+export const getStaticPaths = () => getInvestmentsPaths("default");
+
+interface Props {
+	fiscalYear: number;
+}
+
+const { fiscalYear } = Astro.props;
+---
+
+<Investments locale="de" fiscalYear={fiscalYear} view="default" />

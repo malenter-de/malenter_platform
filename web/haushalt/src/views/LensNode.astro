@@ -9,6 +9,7 @@ import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../compon
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
+import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -26,6 +27,7 @@ import {
 	glossaryAnchor,
 	type GlossaryTermId,
 	incomeRoute,
+	investmentsRoute,
 	lensAlternates,
 	routes,
 	trendRoute,
@@ -46,10 +48,12 @@ import {
 } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
+	canonicalInvestmentsView,
 	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
 	getTrail,
+	hasDistinctInvestmentsPlan,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveLensSwitchHref,
@@ -87,6 +91,11 @@ import {
 	loadGeneralFinanceUnitDetails,
 } from "../lib/income.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
+import {
+	prepareInvestmentsSummaryModel,
+	prepareLowerLevelInvestmentsLine,
+	resolveRootFinancial,
+} from "../lib/investments.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
@@ -277,9 +286,11 @@ const sameYearTaskLabel = fill(
 	sameYearTaskView === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
 	{ year: fiscalYear },
 );
+const canonicalInvView = canonicalInvestmentsView(ctx.entry, ctx.view);
+const investmentsHref = investmentsRoute(locale, fiscalYear, canonicalInvView);
 const explainProps =
 	useAccountsAtHero && accounts && accountsSummary
-		? prepareAccountsExplainProps(accounts, accountsSummary, locale, "explain-heading")
+		? prepareAccountsExplainProps(accounts, accountsSummary, locale, "explain-heading", investmentsHref)
 		: prepareExplainProps(
 				currentNode,
 				index,
@@ -290,7 +301,34 @@ const explainProps =
 				ctx.column,
 				ctx.subpageView,
 				heroIsActual,
+				investmentsHref,
 			);
+const rootInvestmentsModel =
+	isRoot && lens === "task"
+		? (() => {
+				const rootFin = resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column);
+				return prepareInvestmentsSummaryModel({
+					figures: rootFin.figures,
+					fiscalYear,
+					isActual: rootFin.isActual,
+					locale,
+					includePageLink: true,
+					pageHref: investmentsHref,
+					accountsHeldBack: rootFin.sourceKind === "accounts-held-back",
+					plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
+				});
+			})()
+		: null;
+const lowerInvestmentsLine = !rootInvestmentsModel
+	? prepareLowerLevelInvestmentsLine({
+			node: currentNode,
+			col: ctx.column,
+			fiscalYear,
+			isActual: partsIsActual,
+			locale,
+			investmentsHref,
+		})
+	: null;
 const flowModel =
 	rawFlowModel?.available && !explainProps
 		? { ...rawFlowModel, footnote: { ...rawFlowModel.footnote, bridgeHref: null } }
@@ -479,7 +517,14 @@ const accountsPlanOnlyNote =
 		? fill(t.lensView.accountsPlanOnlyNote, { year: fiscalYear, sourcePlanYear })
 		: null;
 
-const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
+const heroTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ergebnisplan",
+	"finanzplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+];
 if (lens === "task") {
 	heroTermIds.push("produktbereich-produktgruppe", "produkt");
 }
@@ -743,6 +788,35 @@ const primaryApiPath =
 		</section>
 	)}
 
+	{rootInvestmentsModel && (
+		<section
+			id={rootInvestmentsModel.sectionId}
+			class="section rule-top"
+			aria-labelledby="investments-heading"
+			data-investments-section
+		>
+			<div class="wrap section-stack">
+				<h2 id="investments-heading" class="display-md">
+					{rootInvestmentsModel.heading}
+				</h2>
+				<InvestmentsSummary idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`} model={rootInvestmentsModel} />
+			</div>
+		</section>
+	)}
+
+	{lowerInvestmentsLine && (
+		<div class="section rule-top investments-line-band" data-investments-line>
+			<div class="wrap">
+				<p class="investments-line tnum">
+					<strong>{lowerInvestmentsLine.prefix}</strong> {lowerInvestmentsLine.summaryText}{" "}
+					<a class="investments-line-link" href={lowerInvestmentsLine.linkHref}>
+						{lowerInvestmentsLine.linkLabel}
+					</a>
+				</p>
+			</div>
+		</div>
+	)}
+
 	<section class="section rule-top" data-source-section>
 		<div class="wrap section-stack">
 			{useAccountsAtHero && accounts && accountsSummary ? (
@@ -900,6 +974,36 @@ const primaryApiPath =
 }
 
 .years-unlinked-link:hover {
+	color: var(--blue-hover);
+}
+
+.investments-line-band {
+	padding-block: clamp(0.85rem, 1.8vw, 1.25rem);
+}
+
+.investments-line {
+	margin: 0;
+	font-size: 0.92rem;
+	line-height: 1.5;
+	color: var(--muted);
+	max-width: 78ch;
+}
+
+.investments-line strong {
+	color: var(--ink);
+}
+
+.investments-line-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.investments-line-link:hover {
 	color: var(--blue-hover);
 }
 

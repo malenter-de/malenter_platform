@@ -14,12 +14,13 @@ import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { locales } from "../src/i18n/locales.ts";
-import { incomeRoute, lensRoute, routes, unitRoute, yearRoute } from "../src/i18n/routes.ts";
+import { incomeRoute, investmentsRoute, lensRoute, routes, unitRoute, yearRoute } from "../src/i18n/routes.ts";
 import {
 	getBranchNodes,
 	getColumnFigure,
 	getNavigableYears,
 	hasBothYearViews,
+	hasDistinctInvestmentsPlan,
 	hasDistinctPlanRoot,
 	hasDistinctPlanSubpages,
 	hasPlanView,
@@ -260,6 +261,14 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						expectedExpenses: rootFig?.expenses ?? null,
 					});
 				}
+				if (v.view === "default" || hasDistinctInvestmentsPlan(v.fy)) {
+					pageSpecs.push({
+						locale,
+						route: investmentsRoute(locale, v.fiscalYear, v.view),
+						kind: "investments",
+						expectedExpenses: null,
+					});
+				}
 				if (v.distinctSubpages) {
 					const slugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
 					for (const slug of slugs) {
@@ -283,7 +292,14 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 
 				// Requirement 2 & L3: headline figure matches the exact column of the API answer,
 				// and pages whose column has no expenses carry no headline figure and show notReported.
-				if (spec.expectedExpenses !== null) {
+				if (spec.kind === "investments") {
+					// Investments pages report financial-plan amounts rather than a running-expenses headline figure.
+					assert.doesNotMatch(
+						html,
+						/data-headline-figure/,
+						`${label}: investments page has no running-expenses headline`,
+					);
+				} else if (spec.expectedExpenses !== null) {
 					const actualHeadline = extractHeadlineFigure(html, label);
 					assert.equal(
 						actualHeadline,
@@ -415,6 +431,8 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 									fiscalYear: v.fiscalYear,
 									role: v.otherSource.role,
 								}) !== null;
+						} else if (spec.kind === "investments") {
+							placeExistsInOtherBasis = hasDistinctInvestmentsPlan(v.fy);
 						}
 					}
 					if (v.hasBoth && placeExistsInOtherBasis) {

@@ -33,6 +33,11 @@ export const incomePathSegment = {
 	en: "income",
 } as const satisfies Record<Locale, string>;
 
+export const investmentsPathSegment = {
+	de: "investitionen",
+	en: "investments",
+} as const satisfies Record<Locale, string>;
+
 export const trendPathSegment = {
 	de: "verlauf",
 	en: "trend",
@@ -176,6 +181,19 @@ export function incomeKindAlternates(
 	};
 }
 
+/** Address of a fiscal year's investments and loans page: /{year}/investitionen/ (de) or /en/{year}/investments/ (en). */
+export function investmentsRoute(locale: Locale, fiscalYear: number, view: YearViewMode = "default"): string {
+	return `${yearPrefix(locale, fiscalYear, view)}/${investmentsPathSegment[locale]}/`;
+}
+
+/** Alternate addresses in all locales for a fiscal year's investments and loans page. */
+export function investmentsAlternates(fiscalYear: number, view: YearViewMode = "default"): Record<Locale, string> {
+	return {
+		de: investmentsRoute("de", fiscalYear, view),
+		en: investmentsRoute("en", fiscalYear, view),
+	};
+}
+
 /** Address of a node's trend page across all fiscal years under the lens by task:
  * /verlauf/aufgabe/[{id}/] (de) or /en/trend/task/[{id}/] (en). */
 export function trendRoute(locale: Locale, nodeId?: string): string {
@@ -224,6 +242,16 @@ export function planKindsCsvFileName(locale: Locale, fiscalYear: number): string
 export function comparePartsCsvFileName(locale: Locale, fiscalYear: number, nodeId: string): string {
 	const prefix = locale === "de" ? `vergleich-${fiscalYear}` : `comparison-${fiscalYear}`;
 	return nodeId === "root" ? `${prefix}.csv` : `${prefix}-${nodeId}.csv`;
+}
+
+/** The file name a fiscal year's investments and loans table is saved under when downloaded as CSV. */
+export function investmentsCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de" ? `investitionen-${fiscalYear}.csv` : `investments-${fiscalYear}.csv`;
+}
+
+/** The file name the root trend page's investments and loans over the years table is saved under as CSV. */
+export function trendInvestmentsCsvFileName(locale: Locale): string {
+	return locale === "de" ? "investitionen-verlauf.csv" : "investments-trend.csv";
 }
 
 /**

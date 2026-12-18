@@ -22,6 +22,7 @@ import {
 	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
+	investmentsRoute,
 	routes,
 	tableCsvDataHref,
 	tableCsvFileName,
@@ -34,6 +35,7 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
 import {
+	canonicalInvestmentsView,
 	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
@@ -56,6 +58,7 @@ import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
+import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
@@ -150,6 +153,8 @@ const sameYearTaskLabel = fill(
 	sameYearTaskView === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
 	{ year: fiscalYear },
 );
+const canonicalInvView = canonicalInvestmentsView(ctx.entry, ctx.view);
+const investmentsHref = investmentsRoute(locale, fiscalYear, canonicalInvView);
 const explainProps = prepareExplainProps(
 	unitNode,
 	primaryIndex,
@@ -160,7 +165,18 @@ const explainProps = prepareExplainProps(
 	ctx.column,
 	ctx.subpageView,
 	unitIsActual,
+	investmentsHref,
 );
+const lowerInvestmentsLine = unitNode
+	? prepareLowerLevelInvestmentsLine({
+			node: unitNode,
+			col: ctx.column,
+			fiscalYear,
+			isActual: unitIsActual,
+			locale,
+			investmentsHref,
+		})
+	: null;
 const unitKindExplorer = prepareUnitKindExplorer(
 	unitNode,
 	primaryIndex,
@@ -298,6 +314,7 @@ const hasInternalTableLine = detail.tables.some((tbl) =>
 
 const unitHeroTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
+	"finanzplan",
 	"ertraege",
 	"aufwendungen",
 	"ergebnis",
@@ -599,6 +616,19 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 		</div>
 	)}
 
+	{lowerInvestmentsLine && (
+		<div class="section rule-top investments-line-band" data-investments-line>
+			<div class="wrap">
+				<p class="investments-line tnum">
+					<strong>{lowerInvestmentsLine.prefix}</strong> {lowerInvestmentsLine.summaryText}{" "}
+					<a class="investments-line-link" href={lowerInvestmentsLine.linkHref}>
+						{lowerInvestmentsLine.linkLabel}
+					</a>
+				</p>
+			</div>
+		</div>
+	)}
+
 	{detail.children.length > 0 && (
 		<section class="section rule-top" aria-labelledby="unit-children-heading">
 			<div class="wrap section-stack">
@@ -781,6 +811,36 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 }
 
 .years-unlinked-link:hover {
+	color: var(--blue-hover);
+}
+
+.investments-line-band {
+	padding-block: clamp(0.85rem, 1.8vw, 1.25rem);
+}
+
+.investments-line {
+	margin: 0;
+	font-size: 0.92rem;
+	line-height: 1.5;
+	color: var(--muted);
+	max-width: 78ch;
+}
+
+.investments-line strong {
+	color: var(--ink);
+}
+
+.investments-line-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.investments-line-link:hover {
 	color: var(--blue-hover);
 }
 

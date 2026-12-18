@@ -17,6 +17,8 @@ export interface OverviewChartSlotInput {
 	actualShort: string | null;
 	plannedExpenses: number | null;
 	plannedShort: string | null;
+	planningExpenses?: number | null;
+	planningShort?: string | null;
 	hasHeldBack: boolean;
 	heldBackText: string | null;
 	hasCorrected?: boolean;
@@ -30,6 +32,8 @@ interface Props {
 	altSentence: string;
 	legendActual: string;
 	legendPlanned: string;
+	legendPlanning?: string;
+	hasAnyPlanning?: boolean;
 	legendHeldBack: string;
 	hasAnyHeldBack: boolean;
 	legendCorrected?: string;
@@ -45,6 +49,8 @@ const {
 	altSentence,
 	legendActual,
 	legendPlanned,
+	legendPlanning,
+	hasAnyPlanning = false,
 	legendHeldBack,
 	hasAnyHeldBack,
 	legendCorrected,
@@ -63,6 +69,7 @@ const layout = $derived.by(() => {
 	for (const slot of slots) {
 		if (slot.actualExpenses !== null) values.push(slot.actualExpenses);
 		if (slot.plannedExpenses !== null) values.push(slot.plannedExpenses);
+		if (slot.planningExpenses != null) values.push(slot.planningExpenses);
 	}
 	const maxVal = Math.max(1, ...values);
 	const slotCount = Math.max(1, slots.length);
@@ -92,6 +99,7 @@ const layout = $derived.by(() => {
 		const centerX = Math.round((gx + bandW / 2) * 10) / 10;
 		const hasActual = slot.present && slot.actualExpenses !== null;
 		const hasPlanned = slot.present && slot.plannedExpenses !== null;
+		const hasPlanning = slot.present && slot.planningExpenses != null;
 		const hasBoth = hasActual && hasPlanned;
 
 		const makeBar = (val: number, x: number, w: number) => {
@@ -108,6 +116,7 @@ const layout = $derived.by(() => {
 
 		let actualBar: { x: number; y: number; width: number; height: number } | null = null;
 		let plannedBar: { x: number; y: number; width: number; height: number } | null = null;
+		let planningBar: { x: number; y: number; width: number; height: number } | null = null;
 
 		if (hasBoth && slot.actualExpenses !== null && slot.plannedExpenses !== null) {
 			const bw = Math.min(maxPairBarW, Math.max(8, (bandW - pairGap) / 2));
@@ -120,9 +129,12 @@ const layout = $derived.by(() => {
 		} else if (hasPlanned && slot.plannedExpenses !== null) {
 			const bw = Math.min(maxSingleW, Math.max(10, bandW * 0.65));
 			plannedBar = makeBar(slot.plannedExpenses, gx + (bandW - bw) / 2, bw);
+		} else if (hasPlanning && slot.planningExpenses != null) {
+			const bw = Math.min(maxSingleW, Math.max(10, bandW * 0.65));
+			planningBar = makeBar(slot.planningExpenses, gx + (bandW - bw) / 2, bw);
 		}
 
-		const topY = Math.min(actualBar?.y ?? zeroY, plannedBar?.y ?? zeroY);
+		const topY = Math.min(actualBar?.y ?? zeroY, plannedBar?.y ?? zeroY, planningBar?.y ?? zeroY);
 		const warnY = Math.round(Math.max(14, topY - 7) * 10) / 10;
 		const showTick = !sparseTicks || idx === 0 || idx === slots.length - 1 || slot.year % 5 === 0;
 		const hitX = Math.round(Math.max(2, gx - 2) * 10) / 10;
@@ -135,6 +147,7 @@ const layout = $derived.by(() => {
 			hitWidth,
 			actualBar,
 			plannedBar,
+			planningBar,
 			warnY,
 			showTick,
 		};
@@ -144,6 +157,9 @@ const layout = $derived.by(() => {
 });
 
 const hasLinks = $derived(slots.some((s) => s.present && Boolean(s.href)));
+const showPlanningLegend = $derived(
+	Boolean(legendPlanning) && (hasAnyPlanning || slots.some((s) => s.present && s.planningExpenses != null)),
+);
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
@@ -169,6 +185,17 @@ const descId = $derived(`${idPrefix}-desc`);
 			y={item.plannedBar.y}
 			width={item.plannedBar.width}
 			height={item.plannedBar.height}
+			rx="2"
+		/>
+	{/if}
+	{#if item.planningBar}
+		<rect
+			class="year-bar is-planning"
+			data-bar-kind="planning"
+			x={item.planningBar.x}
+			y={item.planningBar.y}
+			width={item.planningBar.width}
+			height={item.planningBar.height}
 			rx="2"
 		/>
 	{/if}
@@ -211,6 +238,9 @@ const descId = $derived(`${idPrefix}-desc`);
 		<span class="chart-legend" data-years-legend>
 			<span class="leg-item"><span class="leg-swatch is-actual" aria-hidden="true"></span>{legendActual}</span>
 			<span class="leg-item"><span class="leg-swatch is-plan" aria-hidden="true"></span>{legendPlanned}</span>
+			{#if showPlanningLegend && legendPlanning}
+				<span class="leg-item"><span class="leg-swatch is-planning" aria-hidden="true"></span>{legendPlanning}</span>
+			{/if}
 			{#if hasAnyHeldBack}
 				<span class="leg-item"><span class="leg-warn" aria-hidden="true">⚠</span>{legendHeldBack}</span>
 			{/if}

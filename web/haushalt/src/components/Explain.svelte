@@ -102,6 +102,9 @@ export interface ExplainProps {
 		internalNote?: string;
 		internalGlossaryHref?: string;
 		internalGlossaryLabel?: string;
+		investmentsNote?: string;
+		investmentsHref?: string;
+		investmentsLinkLabel?: string;
 	};
 	footnoteText: string;
 	footnoteLink: string;
@@ -313,6 +316,12 @@ const {
 					{bridge.internalNote}{#if bridge.internalGlossaryHref && bridge.internalGlossaryLabel}
 						{" "}<a class="explain-inline-link" href={bridge.internalGlossaryHref}>{bridge.internalGlossaryLabel}</a>
 					{/if}
+				</p>
+			{/if}
+			{#if bridge.investmentsNote && bridge.investmentsHref && bridge.investmentsLinkLabel}
+				<p class="explain-note" data-bridge-investments-note>
+					{bridge.investmentsNote}{" "}
+					<a class="explain-inline-link" href={bridge.investmentsHref}>{bridge.investmentsLinkLabel}</a>
 				</p>
 			{/if}
 		</div>

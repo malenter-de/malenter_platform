@@ -21,6 +21,7 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	externalLinks,
+	glossaryAnchor,
 	type GlossaryTermId,
 	overviewPerCapitaQuery,
 	overviewUnitHref,
@@ -263,6 +264,9 @@ const overviewTermIds: GlossaryTermId[] = [
 ];
 if (featuredInternalCharges !== null) {
 	overviewTermIds.push("interne-leistungsbeziehungen");
+}
+if (overviewYears.hasAnyPlanning) {
+	overviewTermIds.push("finanzplanung");
 }
 if (overviewYears.perCapita !== null) {
 	overviewTermIds.push("einwohner-amtlich");
@@ -734,6 +738,8 @@ const onwardLinks = [
 							altSentence={overviewYears.chartAltSentence}
 							legendActual={t.chartTextures.actual}
 							legendPlanned={t.chartTextures.plan}
+							legendPlanning={t.chartTextures.planning}
+							hasAnyPlanning={overviewYears.hasAnyPlanning}
 							legendHeldBack={ov.chartLegendHeldBack}
 							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 							legendCorrected={t.corrections.chartLegend}
@@ -750,6 +756,8 @@ const onwardLinks = [
 							altSentence={overviewYears.perCapita.chartAltSentence}
 							legendActual={t.chartTextures.actual}
 							legendPlanned={t.chartTextures.plan}
+							legendPlanning={t.chartTextures.planning}
+							hasAnyPlanning={overviewYears.hasAnyPlanning}
 							legendHeldBack={ov.chartLegendHeldBack}
 							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 							legendCorrected={t.corrections.chartLegend}
@@ -758,6 +766,15 @@ const onwardLinks = [
 							slots={overviewYears.perCapita.slots}
 						/>
 					</div>
+
+					{overviewYears.hasAnyPlanning && (
+						<p class="planning-note" data-planning-note>
+							{ov.planningNote}{" "}
+							<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
+								{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
+							</a>
+						</p>
+					)}
 
 					<p class="years-trend-row" data-overview-trend-link>
 						<a class="years-trend-link" href={trendRoute(locale)}>
@@ -780,6 +797,8 @@ const onwardLinks = [
 						altSentence={overviewYears.chartAltSentence}
 						legendActual={t.chartTextures.actual}
 						legendPlanned={t.chartTextures.plan}
+						legendPlanning={t.chartTextures.planning}
+						hasAnyPlanning={overviewYears.hasAnyPlanning}
 						legendHeldBack={ov.chartLegendHeldBack}
 						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
 						legendCorrected={t.corrections.chartLegend}
@@ -787,6 +806,15 @@ const onwardLinks = [
 						colorSlot="neutral"
 						slots={overviewYears.slots}
 					/>
+				)}
+
+				{overviewYears.hasAnyPlanning && (
+					<p class="planning-note" data-planning-note>
+						{ov.planningNote}{" "}
+						<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
+							{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
+						</a>
+					</p>
 				)}
 
 				<p class="years-trend-row" data-overview-trend-link>
@@ -1016,6 +1044,25 @@ const onwardLinks = [
 
 .years-trend-row {
 	margin: 0;
+}
+
+.planning-note {
+	margin: 0;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.planning-glossary-link {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	font-weight: 560;
+}
+
+.planning-glossary-link:hover {
+	color: var(--blue-hover);
 }
 
 .years-overview-wrap {
@@ -1367,6 +1414,11 @@ const onwardLinks = [
 		margin-bottom: 0.45rem;
 		gap: 0.25rem 0.75rem;
 		font-size: 0.84rem;
+	}
+
+	.planning-note {
+		font-size: 0.78rem;
+		line-height: 1.32;
 	}
 
 	.unit-switch a {

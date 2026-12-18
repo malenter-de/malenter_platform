@@ -5,7 +5,7 @@
 // UTF-8 CSV. Imports no catalogue and touches no filesystem.
 
 import type { Locale } from "../i18n/locales.ts";
-import { incomeRoute, lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
+import { incomeRoute, investmentsRoute, lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
 import type {
 	Budget,
 	FiscalYear,
@@ -73,6 +73,17 @@ export function getNavigableYears(budget: Budget): FiscalYear[] {
 	return budget.years
 		.filter((entry) => entry.status === "actual" || entry.status === "plan")
 		.sort((a, b) => b.fiscal_year - a.fiscal_year);
+}
+
+/**
+ * Return all planning-only fiscal years from `Budget.years` (`status === "planning"`),
+ * ordered chronologically oldest first (the years ahead after the newest plan year).
+ * Planning years have no page of their own; they appear in charts, tables and as
+ * plain text under a separator in the year menu.
+ */
+export function getPlanningYears(budget: Budget): FiscalYear[] {
+	if (!budget.years || budget.years.length === 0) return [];
+	return budget.years.filter((entry) => entry.status === "planning").sort((a, b) => a.fiscal_year - b.fiscal_year);
 }
 
 /** Return the newest fiscal year whose status is `actual` or `plan` (the portal's `/` start year). */
@@ -190,6 +201,34 @@ export function resolveIncomePageBasis(entry: FiscalYear, view: YearViewMode, is
 	return hasPlanActualColumn(entry) ? "actual-provisional" : "plan";
 }
 
+/**
+ * Whether a fiscal year's explicit `/plan/investitionen/` page shows different
+ * content from its default `/{year}/investitionen/` page. True whenever `planned`
+ * exists and the default view either reads annual accounts or another plan/column.
+ */
+export function hasDistinctInvestmentsPlan(entry: FiscalYear): boolean {
+	if (entry.planned === null) return false;
+	if (hasAccountsResult(entry) || entry.accounts?.financial != null) return true;
+	return entry.best.plan_year !== entry.planned.plan_year || entry.best.role !== entry.planned.role;
+}
+
+/** Canonical view (`"plan"` or `"default"`) for a fiscal year's investments page so no link targets a redirect. */
+export function canonicalInvestmentsView(entry: FiscalYear, wantedView: YearViewMode): YearViewMode {
+	if (wantedView !== "plan") return "default";
+	return hasDistinctInvestmentsPlan(entry) ? "plan" : "default";
+}
+
+/** Resolve the exact display basis of a fiscal year's investments and loans page. */
+export function resolveInvestmentsPageBasis(entry: FiscalYear, view: YearViewMode): PageBasis {
+	if (view === "plan" || entry.status !== "actual") return "plan";
+	if (entry.accounts?.financial != null) return "actual";
+	if (hasPlanActualColumn(entry)) return "actual-provisional";
+	// Accounts-only actual year where the financial statement of annual accounts is absent:
+	// the default page stays on actual basis and marks figures "not reported" rather than passing off a plan as actual.
+	if (hasAccountsResult(entry)) return "actual";
+	return "plan";
+}
+
 /** Resolve the exact display basis of a linked internal `href` for `entry`. */
 export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale: Locale): PageBasis {
 	const cleanHref = href.split("#")[0];
@@ -199,8 +238,13 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 	const planDeptRoot = lensRoute(locale, entry.fiscal_year, "department", undefined, "plan");
 	const defaultIncomeRoot = incomeRoute(locale, entry.fiscal_year, "default");
 	const planIncomeRoot = incomeRoute(locale, entry.fiscal_year, "plan");
+	const defaultInvestments = investmentsRoute(locale, entry.fiscal_year, "default");
+	const planInvestments = investmentsRoute(locale, entry.fiscal_year, "plan");
 	const isPlan = cleanHref === planRoot || cleanHref.startsWith(planRoot);
 	const viewMode: YearViewMode = isPlan ? "plan" : "default";
+	if (cleanHref === defaultInvestments || cleanHref === planInvestments) {
+		return resolveInvestmentsPageBasis(entry, viewMode);
+	}
 	if (cleanHref === defaultIncomeRoot || cleanHref === planIncomeRoot) {
 		return resolveIncomePageBasis(entry, viewMode, true);
 	}
@@ -944,7 +988,7 @@ export interface CsvHeaders {
 	columns: readonly string[];
 }
 
-function escapeCsvCell(value: string): string {
+export function escapeCsvCell(value: string): string {
 	if (/[",\r\n]/.test(value)) {
 		return `"${value.replaceAll('"', '""')}"`;
 	}

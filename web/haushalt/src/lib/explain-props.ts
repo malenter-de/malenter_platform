@@ -140,6 +140,7 @@ export function prepareExplainProps(
 	col?: ColumnRef,
 	view: YearViewMode = "default",
 	isActual?: boolean,
+	investmentsHref?: string,
 ): ExplainProps | null {
 	if (!node) return null;
 	const children = index ? (index.childrenByParent.get(node.id) ?? []) : [];
@@ -523,6 +524,11 @@ export function prepareExplainProps(
 			internalNote: hasInternalCharges ? t.bridge.internalNote : undefined,
 			internalGlossaryHref: hasInternalCharges ? glossaryAnchor(locale, "interne-leistungsbeziehungen") : undefined,
 			internalGlossaryLabel: hasInternalCharges ? t.bridge.internalGlossaryLink : undefined,
+			investmentsNote: investmentsHref ? copy[locale].investments.bridgeNote : undefined,
+			investmentsHref,
+			investmentsLinkLabel: investmentsHref
+				? fill(copy[locale].investments.bridgeLinkLabel, { year: fiscalYear })
+				: undefined,
 		},
 		footnoteText: t.footnoteText,
 		footnoteLink: t.footnoteLink,
@@ -541,6 +547,7 @@ export function prepareAccountsExplainProps(
 	summary: AccountsSummary,
 	locale: Locale,
 	headingId = "explain-heading",
+	investmentsHref?: string,
 ): ExplainProps | null {
 	if (accounts.result.length === 0) return null;
 	const closingIdx = accounts.columns.findIndex(
@@ -637,6 +644,7 @@ export function prepareAccountsExplainProps(
 		{ fiscalYear: accounts.fiscal_year, role: "actual" },
 		"default",
 		true,
+		investmentsHref,
 	);
 	if (!props) return null;
 
