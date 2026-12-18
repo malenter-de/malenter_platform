@@ -806,3 +806,120 @@ def test_product_group_shares_level_and_key_across_standard_and_older_layouts(
     assert pivot_table.unit.code == "1.1.1"
     assert cent_table.parents[-1] == Unit("Produktbereich", "11", "1.1", "Innere Verwaltung")
     assert pivot_table.parents[-1] == Unit("Produktbereich", "11", "1.1", "Innere Verwaltung")
+
+
+def test_overflow_row_marker_fills_single_gap_and_is_noted(pivot_plan_sheet) -> None:
+    """An Excel `####` marker in the row-number column fills a unique 1-row gap and is noted."""
+    plan = pivot_plan_sheet(
+        "result",
+        2022,
+        units=(
+            "3 Sachbereich Bürgerservice",
+            "5.5 Natur- und Landschaftspflege",
+            "5.5.3 Friedhofs- und Bestattungswesen",
+        ),
+    )
+    plan.row(1, "Steuern u. ähnliche Abgaben", [None] * 6, group="40")
+    plan.row(
+        2,
+        "Zuwendungen u. allgemeine Umlagen",
+        [7_475, 7_400, 7_400, 7_400, 7_400, 7_400],
+        group="41",
+    )
+    for n in range(3, 10):
+        plan.row(n, f"Zeile {n}", [None] * 6)
+    plan.row(None, "= Erträge", [7_475, 7_400, 7_400, 7_400, 7_400, 7_400])
+    plan.row(11, "Personalaufwendungen", [None] * 6, group="50")
+    plan.row(12, "Versorgungsaufwendungen", [None] * 6, group="51")
+    # Row 13 prints `####` in column 1 (row-number column) and `52` in column 2 (account group).
+    plan.line(
+        [
+            Word("####", 110.8, 124.3, 0, 8),
+            Word("52", 137.6, 144.3, 0, 8),
+            Word("Dienstleistungen", 154.1, 199.0, 0, 8),
+            *plan.amounts([-1_566, -2_500, -2_500, -2_500, -2_500, -2_500], 0),
+        ]
+    )
+    plan.row(14, "Bilanzielle Abschreibungen", [None] * 6, group="57")
+    plan.row(15, "Transferaufwendungen", [-3_179, 0, 0, 0, 0, 0], group="53")
+    plan.row(16, "sonstige Aufwendungen", [None] * 6, group="54")
+    plan.row(17, "davon Verfügungsmittel", [None] * 6)
+    plan.row(None, "= Aufwendungen", [-4_746, -2_500, -2_500, -2_500, -2_500, -2_500])
+    plan.row(
+        None,
+        "= Ergebnis der laufenden Verwaltungstätigkeit",
+        [2_729, 4_900, 4_900, 4_900, 4_900, 4_900],
+    )
+    plan.row(20, "Finanzerträge", [None] * 6, group="46")
+    plan.row(21, "Zinsen und sonstige Finanzaufwendungen", [None] * 6, group="55")
+    plan.row(None, "= Finanzergebnis", [0, 0, 0, 0, 0, 0])
+    plan.row(
+        None,
+        "= Ergebnis vor Berücksichtigung der internen Leistungsbeziehungen",
+        [2_729, 4_900, 4_900, 4_900, 4_900, 4_900],
+    )
+    plan.row(24, "Erträge aus internen Leistungsbeziehungen", [None] * 6, group="48")
+    plan.row(
+        25,
+        "Aufwendungen aus internen Leistungsbeziehungen",
+        [0, -10_000, -10_000, -10_000, -10_000, -10_000],
+        group="58",
+    )
+    plan.row(None, "= Ergebnis", [2_729, -5_100, -5_100, -5_100, -5_100, -5_100])
+
+    [table] = read_tables([plan.page(233)]).tables
+    assert 13 in table.rows
+    assert table.rows[12].amounts == {}
+    assert table.rows[13].groups == ["52"]
+    assert table.rows[13].amounts == {4: 1_566, 5: 2_500, 6: 2_500, 7: 2_500, 8: 2_500, 9: 2_500}
+    assert "page 233: row 13 printed as ####" in table.notes
+    assert table.problems == []
+    assert check(table).status == "rounding"
+
+
+def test_overflow_row_marker_without_unique_gap_is_reported_as_problem(pivot_plan_sheet) -> None:
+    """Two consecutive `####` row markers leave no unique row number and stay incomplete."""
+    plan = pivot_plan_sheet(
+        "result",
+        2022,
+        units=(
+            "3 Sachbereich Bürgerservice",
+            "5.5 Natur- und Landschaftspflege",
+            "5.5.3 Friedhofs- und Bestattungswesen",
+        ),
+    )
+    plan.row(11, "Personalaufwendungen", [None] * 6, group="50")
+    plan.row(12, "Versorgungsaufwendungen", [None] * 6, group="51")
+    plan.line(
+        [
+            Word("####", 110.8, 124.3, 0, 8),
+            Word("52", 137.6, 144.3, 0, 8),
+            Word("Dienstleistungen", 154.1, 199.0, 0, 8),
+            *plan.amounts([-1_000] * 6, 0),
+        ]
+    )
+    plan.line(
+        [
+            Word("####", 110.8, 124.3, 0, 8),
+            Word("57", 137.6, 144.3, 0, 8),
+            Word("Abschreibungen", 154.1, 199.0, 0, 8),
+            *plan.amounts([-500] * 6, 0),
+        ]
+    )
+    plan.row(15, "Transferaufwendungen", [None] * 6, group="53")
+
+    [table] = read_tables([plan.page(233)]).tables
+    assert any("####" in prob for prob in table.problems)
+    assert check(table).status == "incomplete"
+
+
+def test_supplementary_overall_plan_reads_past_nachrichtlich_line(four_column_sheet) -> None:
+    """A Nachtrag overall plan is not cut off by a line opening with `Nachrichtlich` (review L3)."""
+    s = four_column_sheet("result", year=2026, supplement=1, overall=True)
+    s.row(1, "Steuern", [100, 10, None, 110])
+    s.line(s.words(120, "Nachrichtlich: Hinweis", 0))
+    s.row(2, "Zuwendungen", [50, None, None, 50])
+
+    [table] = read_tables([s.page(10)]).tables
+    assert 1 in table.rows
+    assert 2 in table.rows
