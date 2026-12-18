@@ -208,34 +208,48 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				`${route}: Req 7 — plan 2026 held back only a financial table so plan card must carry NO held-back mark`,
 			);
 
-			// Overview table rows:
-			const tableHtml = html.match(/<table\b[^>]*data-overview-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
-			const row2026 = tableHtml.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const row2025 = tableHtml.match(/<tr\b[^>]*data-overview-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const row2024 = tableHtml.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const row2023 = tableHtml.match(/<tr\b[^>]*data-overview-year="2023"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			// Overview years chart slots (the table moved to /verlauf/aufgabe/ in hh-web-home):
+			const figHtml = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
+			const slot2026 = figHtml.match(/<g\b[^>]*data-year-slot="2026"[\s\S]*?(?=<\/svg>)/i)?.[0] ?? "";
+			const slot2025 =
+				figHtml.match(/<g\b[^>]*data-year-slot="2025"[\s\S]*?(?=<g\b[^>]*data-year-slot="2026")/i)?.[0] ?? "";
+			const slot2024 =
+				figHtml.match(/<g\b[^>]*data-year-slot="2024"[\s\S]*?(?=<g\b[^>]*data-year-slot="2025")/i)?.[0] ?? "";
+			const slot2023 =
+				figHtml.match(/<g\b[^>]*data-year-slot="2023"[\s\S]*?(?=<g\b[^>]*data-year-slot="2024")/i)?.[0] ?? "";
+			assert.ok(
+				slot2026.length > 0 && slot2025.length > 0 && slot2024.length > 0 && slot2023.length > 0,
+				`${route}: expected 2023..2026 chart slots`,
+			);
 
 			assert.doesNotMatch(
-				row2026,
+				slot2026,
 				/data-held-back-mark/,
-				`${route}: Req 7 — 2026 row (financial-only hold-back) must carry no mark`,
+				`${route}: Req 7 — 2026 slot (financial-only hold-back) must carry no mark`,
 			);
 			assert.ok(
-				row2025.includes("17.450.000") || row2025.includes("17,450,000"),
-				`${route}: 2025 row actual must be accounts 17,450,000`,
+				slot2025.includes("17,5") || slot2025.includes("17.5"),
+				`${route}: 2025 slot actual must reflect accounts 17.5M`,
 			);
-			assert.ok(row2025.includes(accPhrase2025), `${route}: 2025 row must say "${accPhrase2025}"`);
 			assert.ok(
-				row2024.includes("18.400.045") || row2024.includes("18,400,045"),
-				`${route}: 2024 row actual must be accounts 18,400,045`,
+				slot2024.includes("18,4") || slot2024.includes("18.4"),
+				`${route}: 2024 slot actual must reflect accounts 18.4M`,
 			);
-			assert.ok(row2024.includes(accPhrase2024), `${route}: 2024 row must say "${accPhrase2024}"`);
-			assert.ok(row2023.includes(provPhrase2023), `${route}: 2023 row must say "${provPhrase2023}"`);
 			assert.match(
-				row2023,
+				slot2023,
 				/data-held-back-mark/,
-				`${route}: Req 7 — 2023 row (plan 2025 result hold-back) must carry mark`,
+				`${route}: Req 7 — 2023 slot (plan 2025 result hold-back) must carry mark`,
 			);
+			// Overview CSV carries exact accounts totals and sources for every year.
+			const sourceLine = html.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const csvMatch = sourceLine.match(/href="data:text\/csv;charset=utf-8,([^"]+)"/i);
+			assert.ok(csvMatch, `${route}: missing overview CSV download`);
+			const csvText = decodeURIComponent(csvMatch[1].replaceAll("&amp;", "&"));
+			assert.ok(csvText.includes("2025,17450000,"), `${route}: CSV 2025 row actual must be accounts 17450000`);
+			assert.ok(csvText.includes(accPhrase2025), `${route}: CSV 2025 row must say "${accPhrase2025}"`);
+			assert.ok(csvText.includes("2024,18400045,"), `${route}: CSV 2024 row actual must be accounts 18400045`);
+			assert.ok(csvText.includes(accPhrase2024), `${route}: CSV 2024 row must say "${accPhrase2024}"`);
+			assert.ok(csvText.includes(provPhrase2023), `${route}: CSV 2023 row must say "${provPhrase2023}"`);
 			assert.doesNotMatch(
 				html,
 				/kein geprüfter Jahresabschluss|no audited annual account/i,

@@ -1408,6 +1408,9 @@ export function prepareOverviewYears(
 		if (heldBackText && (pcActual || pcPlanned)) {
 			pcMarkParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
 		}
+		if (correctedText && (pcActual || pcPlanned)) {
+			pcMarkParts.push(`${t.corrections.markAlt} (${correctedText})`);
+		}
 		const pcSlot: OverviewChartSlot = {
 			year: fy.fiscal_year,
 			present: pcActual !== null || pcPlanned !== null,
@@ -1418,6 +1421,8 @@ export function prepareOverviewYears(
 			plannedShort: pcPlanned ? pcPlanned.roundedFormatted : null,
 			hasHeldBack: (pcActual !== null || pcPlanned !== null) && hasHeldBack,
 			heldBackText: pcActual !== null || pcPlanned !== null ? heldBackText : null,
+			hasCorrected: (pcActual !== null || pcPlanned !== null) && hasCorrected,
+			correctedText: pcActual !== null || pcPlanned !== null ? correctedText : null,
 			markAlt:
 				pcMarkParts.length > 0
 					? `${fy.fiscal_year}: ${pcMarkParts.join(", ")}`

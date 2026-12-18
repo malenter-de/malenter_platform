@@ -536,7 +536,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		assert.equal(await noteHref("/en/2024/task/unassigned/"), "/en/2024/plan/");
 		assert.equal(await noteHref("/en/2024/plan/unit/produktbudget-21199/"), "/en/2024/task/group-2-1/");
 
-		// Overview page actual card (2024) compares actual expenses against same-year planned expenses and links to /2024/.
+		// Overview page actual card (2024) shows income, expenses, result, plus same-year planned expenses and diff, and links to /2024/.
 		for (const [locale, homeRoute, expectedYearHref] of [
 			["de", "/", "/2024/"],
 			["en", "/en/", "/en/2024/"],
@@ -550,8 +550,8 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				.map((text) => parseExactEuro(text));
 			assert.deepEqual(
 				srAmounts,
-				[18_400_000, 15_300_000, 3_100_000],
-				`${locale}:${homeRoute}: actual card must hold [actual, planned, diff] expenses`,
+				[19_000_000, 18_400_000, 600_000, 15_300_000, 3_100_000],
+				`${locale}:${homeRoute}: actual card must hold [income, expenses, result, planned, diff]`,
 			);
 			assert.ok(
 				cardMatch[1].includes(`href="${expectedYearHref}"`),

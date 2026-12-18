@@ -78,8 +78,8 @@ export const en: Copy = {
 	},
 	prototype: {
 		label: "Prototype",
-		text: "The figures are read automatically from the municipality's budget plans and annual accounts and may contain mistakes. The municipality's original documents are what counts.",
-		feedback: "Found a mistake? Tell us on {host}",
+		text: "Figures are read automatically from official documents; the originals are binding.",
+		feedback: "Report a mistake on {host}",
 		issue: "Report a mistake on {host}",
 	},
 	format: {
@@ -532,6 +532,9 @@ export const en: Copy = {
 	},
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",
+		cardIncomeLabel: "Income",
+		cardExpensesLabel: "Expenses",
+		cardResultLabel: "Result",
 		planCardHeading: "The {year} budget · planned",
 		planCardExpensesLabel: "Expenses (ordinary expenses), planned",
 		planCardIncomeLabel: "Income (ordinary income), planned",
@@ -543,6 +546,7 @@ export const en: Copy = {
 		actualCardExpensesLabel: "Expenses, actual",
 		actualCardExpensesLabelWithTechnical: "Expenses (ordinary expenses), actual",
 		actualCardPlannedLabel: "Planned ({year})",
+		actualCardPlannedPrefix: "Planned:",
 		actualCardDiffLabel: "Difference from plan",
 		actualCardDiffLess: "{amount} less",
 		actualCardDiffMore: "{amount} more",
@@ -586,7 +590,7 @@ export const en: Copy = {
 		areasExplainer:
 			"Product areas and product groups sort tasks by the state framework. Select an entry to explore deeper into the budget.",
 		areasYearLink: "View the full {year} budget",
-		trendLink: "Task areas over the years",
+		trendLink: "As a table and by task: Over the years",
 		linksHeading: "Further pages",
 		linkData: "Data and downloads",
 		linkMethod: "How the figures are produced",
