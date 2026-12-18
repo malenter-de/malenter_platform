@@ -1015,3 +1015,147 @@ def test_load_reading_uses_statutory_title_when_source_title_is_empty(tmp_path) 
     )
 
     assert inserted_titles == ["Haushaltsplan 2020", "Jahresabschluss 2024"]
+
+
+def test_load_reading_updates_existing_document_title_when_resolved_title_changed(
+    tmp_path,
+) -> None:
+    """Reloading an already-registered document updates a stale filename title in core.document."""
+    from contextlib import contextmanager
+    from typing import Any
+
+    from haushalt.instance import AreaConfig, InstanceConfig, SourceConfig, StateDocument
+    from haushalt.load import load_reading
+
+    sha = "a" * 64
+    docs_by_sha: dict[str, tuple[int, str]] = {sha: (42, "haushaltsplan 2020")}
+    updates: list[tuple[str, int]] = []
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._next_id = 100
+            self._returning_left = 0
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("SELECT id FROM core.area"):
+                self._one = (1,)
+            elif "FROM core.document WHERE sha256" in q:
+                entry = docs_by_sha.get(str(params[0]))
+                if entry is None:
+                    self._one = None
+                elif "SELECT id, title" in q:
+                    self._one = entry
+                else:
+                    self._one = (entry[0],)
+            elif q.startswith("UPDATE core.document SET title"):
+                new_title, doc_id = str(params[0]), int(params[1])
+                updates.append((new_title, doc_id))
+                for key, (stored_id, _old_title) in list(docs_by_sha.items()):
+                    if stored_id == doc_id:
+                        docs_by_sha[key] = (stored_id, new_title)
+                self._one = None
+            elif "RETURNING id" in q:
+                self._one = (self._next_id,)
+                self._next_id += 1
+            else:
+                self._one = None
+            return self
+
+        def executemany(
+            self, query: str, params: list[tuple[Any, ...]], *, returning: bool = False
+        ) -> None:
+            if returning:
+                self._returning_left = len(params)
+
+        def fetchone(self) -> Any:
+            if self._returning_left > 0:
+                self._returning_left -= 1
+                val = (self._next_id,)
+                self._next_id += 1
+                return val
+            return self._one
+
+        def nextset(self) -> bool:
+            return self._returning_left > 0
+
+    class _FakeConn:
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor()
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+    )
+    source = SourceConfig(
+        id="test_docs",
+        title="Budget documents",
+        publisher="Stadt Musterstadt",
+        address="https://example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        documents=(
+            StateDocument(
+                url="https://example.invalid/Finanzen/haushaltsplan_2020.pdf",
+                title="",
+                kind="budget_plan",
+                year=2020,
+                bytes=100,
+            ),
+        ),
+        toml_path=tmp_path / "sources" / "budget_documents.toml",
+        state_path=tmp_path / "sources" / "budget_documents.state.json",
+    )
+
+    plan_cols = _columns("result", 2020)
+    plan_table = Table(
+        statement="result",
+        year=2020,
+        unit=Unit("Produktgruppe", "111", "1.1.1", "Steuerung"),
+        parents=[],
+        columns=plan_cols,
+        rows=_exact_rows("result", plan_cols, page=1),
+        pages=[1],
+    )
+    conn: Any = _FakeConn()
+
+    first = load_reading(
+        conn,
+        Reading(tables=[plan_table], pages=1),
+        instance=instance,
+        source=source,
+        plan_year=2020,
+        filename="haushaltsplan_2020.pdf",
+        sha256=sha,
+        file_bytes=100,
+        fetched_at="2026-12-16",
+    )
+    assert first.document_id == 42
+    assert updates == [("Haushaltsplan 2020", 42)]
+    assert docs_by_sha[sha] == (42, "Haushaltsplan 2020")
+
+    # A second reload with the title already matching does not issue a redundant UPDATE.
+    second = load_reading(
+        conn,
+        Reading(tables=[plan_table], pages=1),
+        instance=instance,
+        source=source,
+        plan_year=2020,
+        filename="haushaltsplan_2020.pdf",
+        sha256=sha,
+        file_bytes=100,
+        fetched_at="2026-12-16",
+    )
+    assert second.document_id == 42
+    assert updates == [("Haushaltsplan 2020", 42)]
