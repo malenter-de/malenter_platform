@@ -32,8 +32,11 @@ first screen is simple, and nothing is hidden behind it.
    with its page. A simplification is a level one can leave, never a
    number that replaces the real one.
 3. **A ring and a list, switchable to bars, one control.** The ring is
-   the first thing on the page after its sentence, large and in the
-   middle (Kyell, 2026-12-17, 2026-12-18) — on the overview (`/`), the
+   the first thing on the page after its sentence, centered with its
+   direct segment labels beside it (Kyell, 2026-12-17, 2026-12-18; on
+   narrow phones the ring shares the column width with its side callouts
+   while keeping at least roughly half the figure width and readable
+   centre text) — on the overview (`/`), the
    years stand before the ring: it shows the level one is in as parts of
    a whole, with the total in its centre; the ranked list beside it is
    its legend, its table and the way deeper: each whole row is one click

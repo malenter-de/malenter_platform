@@ -125,15 +125,15 @@ const {
 	lensGlossaryLabel,
 }: Props = $props();
 
-const RING_WIDTH = 500;
-const RING_HEIGHT = 310;
+const RING_WIDTH = 540;
+const RING_HEIGHT = 460;
 const RING_CX = RING_WIDTH / 2;
 // 5.6 % share (~0.3519 rad): segments at or above this carry short name + percentage; smaller ones carry a number.
 const MIN_LABEL_SHARE = 0.056;
 const MIN_LABEL_ANGLE = MIN_LABEL_SHARE * Math.PI * 2;
 
-/** Split a short ring label into at most two balanced word-boundary lines when wider than `maxLineChars`. */
-function wrapRingLabel(text: string, maxLineChars = 14): string[] {
+/** Split a short ring label into balanced word-boundary lines (at most three) when wider than `maxLineChars`. */
+function wrapRingLabel(text: string, maxLineChars = 12): string[] {
 	const trimmed = text.trim();
 	if (trimmed.length <= maxLineChars || !trimmed.includes(" ")) return [trimmed];
 	const words = trimmed.split(/\s+/);
@@ -148,11 +148,46 @@ function wrapRingLabel(text: string, maxLineChars = 14): string[] {
 			bestSplit = i;
 		}
 	}
-	return [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
+	const two = [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
+	if (Math.max(two[0].length, two[1].length) <= maxLineChars + 2 || words.length < 3) {
+		return two;
+	}
+	// Greedy wrap into at most 3 lines when a 2-line split still leaves a very wide line.
+	const lines: string[] = [];
+	let current = "";
+	for (const word of words) {
+		if (!current) {
+			current = word;
+		} else if (current.length + 1 + word.length <= maxLineChars || lines.length >= 2) {
+			current = `${current} ${word}`;
+		} else {
+			lines.push(current);
+			current = word;
+		}
+	}
+	if (current) lines.push(current);
+	return lines;
 }
 
-const innerRadius = $derived(outerRing ? 84 : 92);
-const outerRadius = $derived(outerRing ? 106 : 116);
+/** Estimate proportional SVG text width in user units so narrow letters don't waste width and wide letters never clip. */
+function estimateTextWidth(text: string, fontPx: number): number {
+	let units = 0;
+	for (const ch of text) {
+		if (/[iljtfrI1.,:;!|\s]/.test(ch)) {
+			units += 0.4;
+		} else if (/[MWmwÄÖÜG%–—…]/.test(ch)) {
+			units += 0.84;
+		} else if (/[A-ZÄÖÜ]/.test(ch)) {
+			units += 0.7;
+		} else {
+			units += 0.6;
+		}
+	}
+	return units * fontPx + 4;
+}
+
+const innerRadius = $derived(outerRing ? 122 : 132);
+const outerRadius = $derived(outerRing ? 148 : 158);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
@@ -164,8 +199,8 @@ const ringData = $derived.by(() => {
 		.outerRadius(outerRadius)
 		.padAngle(0.014);
 
-	const edgeR = outerRing ? 118 : 116;
-	const ringClearR = edgeR + 7;
+	const edgeR = outerRing ? 158 : 158;
+	const ringClearR = edgeR + 6;
 	const padY = 8;
 	const gapY = 6;
 	let nextSmallNum = 1;
@@ -201,7 +236,7 @@ const ringData = $derived.by(() => {
 		let boxH: number;
 		if (showFullLabel) {
 			nameLines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel) : [];
-			boxH = nameLines.length > 1 ? 64 : nameLines.length === 1 ? 44 : 22;
+			boxH = nameLines.length > 0 ? nameLines.length * 22 + 25 : 22;
 		} else {
 			smallNumber = nextSmallNum;
 			nextSmallNum += 1;
@@ -240,7 +275,13 @@ const ringData = $derived.by(() => {
 	for (const side of ["right", "left"] as const) {
 		const list = arcs.filter((a) => a.side === side);
 		for (const item of list) {
-			item.labelY = ringCy - item.cos * (edgeR + 16);
+			item.labelY = ringCy - item.cos * (edgeR + 54);
+			// On a sparse side (<= 2 labels), nudge wide equatorial labels toward the top/bottom arc
+			// so they hug the ring's curve instead of widening the viewBox.
+			if (list.length <= 3 && item.showFullLabel && Math.abs(item.cos) < 0.48) {
+				const dir = item.cos >= 0 ? -1 : 1;
+				item.labelY = ringCy + dir * Math.max(Math.abs(item.labelY - ringCy), edgeR * 0.72);
+			}
 		}
 		list.sort((a, b) => a.labelY - b.labelY);
 		for (let i = 0; i < list.length; i++) {
@@ -277,13 +318,15 @@ const ringData = $derived.by(() => {
 		const closestDy =
 			ringCy >= top && ringCy <= bottom ? 0 : Math.min(Math.abs(top - ringCy), Math.abs(bottom - ringCy));
 		const ringX = closestDy < ringClearR ? Math.sqrt(ringClearR * ringClearR - closestDy * closestDy) : 0;
-		const offset = Math.max(8, ringX + 8);
+		const offset = Math.max(8, ringX + 5);
 		item.labelX = item.side === "right" ? RING_CX + offset : RING_CX - offset;
 
-		const longestChars = item.showFullLabel
-			? Math.max(...item.nameLines.map((l) => l.length), item.segment.shareDirectLabel.length)
-			: String(item.smallNumber ?? "").length;
-		const estW = longestChars * 9.6;
+		const estW = item.showFullLabel
+			? Math.max(
+					...item.nameLines.map((l) => estimateTextWidth(l, 19.2)),
+					estimateTextWidth(item.segment.shareDirectLabel, 19.6),
+				)
+			: estimateTextWidth(String(item.smallNumber ?? ""), 19.6);
 		if (item.side === "right") {
 			padRight = Math.max(padRight, item.labelX + estW + 4 - RING_WIDTH);
 		} else {
@@ -301,9 +344,9 @@ const ringData = $derived.by(() => {
 		item.labelY = Math.round(item.labelY * 10) / 10;
 		const p0x = Math.round((ringCx + item.sin * (edgeR + 1.5)) * 10) / 10;
 		const p0y = Math.round((ringCy - item.cos * (edgeR + 1.5)) * 10) / 10;
-		const p1x = Math.round((ringCx + item.sin * (edgeR + 7)) * 10) / 10;
-		const p1y = Math.round((ringCy - item.cos * (edgeR + 7)) * 10) / 10;
-		const endX = Math.round((item.side === "right" ? item.labelX - 4 : item.labelX + 4) * 10) / 10;
+		const p1x = Math.round((ringCx + item.sin * (edgeR + 5.5)) * 10) / 10;
+		const p1y = Math.round((ringCy - item.cos * (edgeR + 5.5)) * 10) / 10;
+		const endX = Math.round((item.side === "right" ? item.labelX - 3 : item.labelX + 3) * 10) / 10;
 		const useElbow = item.side === "right" ? p1x <= endX : p1x >= endX;
 		item.leaderPoints = useElbow
 			? `${p0x},${p0y} ${p1x},${p1y} ${endX},${item.labelY}`
@@ -311,8 +354,8 @@ const ringData = $derived.by(() => {
 	}
 
 	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
-	const centreHalfW = outerRing ? 59 : 64;
-	const centreHalfH = outerRing ? 55 : 61;
+	const centreHalfW = outerRing ? 96 : 104;
+	const centreHalfH = outerRing ? 70 : 78;
 	const centreStyle =
 		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
 			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
@@ -323,8 +366,8 @@ const ringData = $derived.by(() => {
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(111).outerRadius(115).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(110).outerRadius(118);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(152).outerRadius(156).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(151).outerRadius(158);
 	return {
 		muted: outerRing.slices.map((s) => ({
 			path: mutedGen(s) ?? "",
@@ -365,6 +408,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 					<svg
 						class="ring-svg"
 						viewBox={`0 0 ${ringData.svgWidth} ${ringData.svgHeight}`}
+						data-inner-r={innerRadius}
 						aria-hidden="true"
 						focusable="false"
 					>
@@ -439,13 +483,13 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 											<tspan
 												class="ring-label-name"
 												x={item.labelX}
-												dy={lineIdx === 0 ? (item.nameLines.length > 1 ? "-1.05em" : "-0.55em") : "1.15em"}
+												dy={lineIdx === 0 ? `${-(item.nameLines.length * 0.55).toFixed(2)}em` : "1.12em"}
 												lang={item.segment.labelLang}
 											>
 												{line}
 											</tspan>
 										{/each}
-										<tspan class="ring-label-pct" x={item.labelX} dy="1.2em">
+										<tspan class="ring-label-pct" x={item.labelX} dy="1.15em">
 											{item.segment.shareDirectLabel}
 										</tspan>
 									{:else}
@@ -757,7 +801,7 @@ a.ring-rest-slice:hover .ring-rest {
 
 .ring-label {
 	fill: var(--ink);
-	font-size: 17.5px;
+	font-size: 19.4px;
 	font-weight: 600;
 	font-family: var(--body);
 	paint-order: stroke;
@@ -767,23 +811,23 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-label-name {
-	font-size: 17px;
+	font-size: 19.4px;
 	font-weight: 560;
 }
 
 .ring-label-pct {
-	font-size: 17.5px;
+	font-size: 19.8px;
 	font-weight: 650;
 }
 
 .ring-label-num {
-	font-size: 17.5px;
+	font-size: 19.8px;
 	font-weight: 700;
 }
 
 .ring-centre {
 	position: absolute;
-	inset: 30.3% 37.2%;
+	inset: 33% 30.7%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -794,13 +838,13 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-box-outer .ring-centre {
-	inset: 32.3% 38.2%;
+	inset: 34.8% 32.2%;
 }
 
 .rc-amt {
-	font-size: clamp(0.68rem, 3.3cqi, 1.04rem);
+	font-size: clamp(0.62rem, 3.1cqi, 1.02rem);
 	font-weight: 650;
-	line-height: 1.08;
+	line-height: 1.2;
 	letter-spacing: -0.02em;
 	color: var(--ink);
 	max-width: 100%;
@@ -808,34 +852,27 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .rc-lbl {
-	font-size: clamp(0.54rem, 2.25cqi, 0.76rem);
-	line-height: 1.1;
+	font-size: clamp(0.56rem, 2.95cqi, 0.76rem);
+	line-height: 1.22;
 	color: var(--muted);
 	max-width: 100%;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 	hyphens: auto;
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
 }
 
 .rc-parent {
 	pointer-events: auto;
-	padding: 0.04rem 0.14rem;
+	padding: 0.03rem 0.1rem;
 	margin-top: 0.02rem;
-	font-size: clamp(0.56rem, 3.05cqi, 0.78rem);
-	line-height: 1.08;
+	font-size: clamp(0.56rem, 2.95cqi, 0.78rem);
+	line-height: 1.22;
 	font-weight: 600;
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 0.14em;
 	max-width: 100%;
-	overflow-wrap: anywhere;
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
+	overflow-wrap: break-word;
+	hyphens: auto;
 }
 
 .rc-parent:hover {
