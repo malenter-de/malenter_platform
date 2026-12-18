@@ -1,28 +1,33 @@
-# Finance-statistics pipeline: from official files to `finanzstatistik.indicator`
+# Finance-statistics pipeline: from official files to a release folder with answers
 
 > **Status:** Normative · **Scope:** anyone configuring an instance's official
-> finance-statistics sources or loading core-budget debt workbooks and
-> Wegweiser Kommune exports into PostgreSQL
+> finance-statistics sources or running core-budget debt workbooks and
+> Wegweiser Kommune exports through register, load, release and freeze
 
 Official finance statistics form a dataset of their own (`finanzstatistik`)
 beside the municipality's own budget and population
 ([ARCHITECTURE.md](../../ARCHITECTURE.md), "The data store"). The figures are
 compiled by external statistical bodies from municipal accounts and are never
-mixed into `haushalt.*`. Starting and migrating the database is documented in
+mixed into `haushalt.*`; because statistical definitions, coverage and rounding
+differ, they can differ from the municipality's own budget plans and annual
+accounts. Starting and migrating the database is documented in
 [database.md](database.md). Every command reads `MALENTER_DATABASE_URL` from
 the environment (or the gitignored `.env` loaded by `just`) and never takes a
 connection string on the command line.
 
 ## Instance configuration
 
-Loading official finance statistics for an instance `instances/<name>/` uses
-`instance.toml` and one source file per statistical publication under
-`instances/<name>/sources/`:
+Registering, loading and releasing official finance statistics for an instance
+`instances/<name>/` uses `instance.toml` and one source file per statistical
+publication under `instances/<name>/sources/`:
 
 ### `instance.toml`
 
-The loader reads `[area]` (`ars`, `name`, `level = "municipality"`), exactly as
-in [population-pipeline.md](population-pipeline.md).
+| Section / key | Required | Meaning |
+|---|---|---|
+| `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`), as in [population-pipeline.md](population-pipeline.md). |
+| `[datasets.finanzstatistik]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title and description in the portal's language, stricter SPDX licence identifier across the mixed sources (`DL-DE-BY-2.0` when combining `DL-DE-BY-2.0` and `CC0-1.0`), and cadence (`yearly`). |
+| `[project]` `name` | no | Attribution name credited beside the publishers in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 
 ### `sources/<id>.toml`
 
@@ -35,7 +40,7 @@ Two source formats are supported (`format`):
 | `title` | yes | Official publication title. |
 | `publisher` | yes | Publishing body. |
 | `address` | yes | Publisher or portal landing page URL (`base` accepted as fallback). |
-| `licence` | recommended | SPDX licence identifier (e.g. `DL-DE-BY-2.0`, `CC0-1.0`). |
+| `licence` | no for load; required before release | SPDX licence identifier (e.g. `DL-DE-BY-2.0`, `CC0-1.0`). |
 | `terms` | no | Terms-of-use note. |
 | `state_code` | required for `debt_xlsx` with `Schlüssel für Gem./Gv.` keys | 2-digit federal state code (e.g. `"01"`) verified against `instance.toml`'s `area.ars[:2]` so a state-internal table cannot be loaded against another state's instance. |
 | `area_name` | required for `wegweiser_csv` | Exact municipality header line expected in the Wegweiser CSV (e.g. `"<Name> (im Landkreis <District>)"`). Because the CSV carries no regional key, the loader refuses any file whose header names another area. |
@@ -43,7 +48,25 @@ Two source formats are supported (`format`):
 
 ## Step by step
 
-### 1. Load core-budget debt workbooks (`debt_xlsx`)
+### 1. Register the dataset
+
+```sh
+just budget-register --instance instances/<name>
+```
+
+(Or directly `uv run --locked python -m malenter.register --instance instances/<name>`.)
+
+- **Needs:** a migrated database ([database.md](database.md)),
+  `[datasets.finanzstatistik]` in `instance.toml`, and `MALENTER_DATABASE_URL`
+  with the **database owner's** rights (other roles cannot write
+  `core.dataset`).
+- **Prints / exits:** one line per `[datasets.<id>]` entry in `instance.toml`
+  showing `created`, `updated` or `unchanged`, its SPDX licence, cadence and
+  title. Exits `0` on success, `1` on error.
+- **Person decides:** confirm the dataset's title, description, stricter SPDX
+  licence (`DL-DE-BY-2.0`) and cadence (`yearly`) before the first release.
+
+### 2. Load core-budget debt workbooks (`debt_xlsx`)
 
 ```sh
 just finance-stats-load \
@@ -91,7 +114,7 @@ This runs `uv run --locked python -m finanzstatistik load ...`:
      document and replaces all rows of `(area_id, source_id, fiscal_year)`
      (`updated`), leaving other years and other sources untouched.
 
-### 2. Load a Wegweiser Kommune CSV export (`wegweiser_csv`)
+### 3. Load a Wegweiser Kommune CSV export (`wegweiser_csv`)
 
 ```sh
 just finance-stats-load \
@@ -115,6 +138,65 @@ just finance-stats-load \
    loading a revised CSV with a different SHA-256 replaces that source's rows
    for every year present in the file (removing any indicator that turned into
    `k.A.`).
+
+### 4. Release finance-statistics figures and write the dataset files
+
+```sh
+just finance-stats-release \
+  --instance instances/<name> \
+  --out _workspace/releases \
+  --released-by "<your name>" \
+  --note "<what changed>"
+```
+
+This runs `uv run --locked python -m finanzstatistik release ...`:
+
+- **Needs:** `finanzstatistik` registered in `core.dataset` (Step 1), at least
+  one loaded row for the instance's area in `finanzstatistik.indicator`
+  (Steps 2–3), every source declaring a valid SPDX `licence` and URI `address`,
+  `--released-by` set explicitly, and `MALENTER_DATABASE_URL` as a login role
+  that may `SET LOCAL ROLE malenter_release`.
+- **Does:** opens a single transaction as `malenter_release`, writes a new row
+  in `core.release` and `published.release` with label `YYYY-MM-DD.<n>`, copies
+  every source used into `published.source` and the instance's area's rows from
+  `finanzstatistik.indicator` into `published.finanzstatistik_indicator`, and
+  atomically writes `<out>/finanzstatistik/<label>/` containing
+  `indicators.csv`, `indicators.parquet`, `datapackage.json`, `LICENSE.txt`
+  (naming every source and its licence — crediting attribution-requiring
+  sources such as `DL-DE-BY-2.0` and naming `CC0-1.0` sources while noting that
+  CC0 requires no credit) and `manifest.json`
+  ([spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md)).
+  Earlier releases in the database and on disk are left untouched. Releasing
+  when no rows exist for the area fails with an error message and writes
+  nothing.
+- **Person decides:** verify legal clearance and attribution terms
+  ([ARCHITECTURE.md](../../ARCHITECTURE.md), "Release") before putting your
+  name in `--released-by`.
+
+### 5. Freeze read-API answers
+
+```sh
+just finance-stats-freeze \
+  --release <label or latest> \
+  --out _workspace/releases/finanzstatistik/<label>/api
+```
+
+This runs `uv run --locked python -m finanzstatistik freeze ...`:
+
+- **Needs:** a committed release in `published.*` (Step 4),
+  `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
+  contract ([spec/api/finanzstatistik.openapi.yaml](../../spec/api/finanzstatistik.openapi.yaml);
+  override with `--spec <path>` if needed).
+- **Reads:** `published.release`, `published.source` and
+  `published.finanzstatistik_indicator` only (`SELECT` under `malenter_api`),
+  so `--out` may point to `<release_dir>/api` or any other directory.
+- **Prints / exits:** validates every frozen answer (`listFinanceStatsAreas` at
+  `v1/finance-stats.json` and `getFinanceStats` at
+  `v1/finance-stats/<ars>.json`) against the OpenAPI contract before writing,
+  prunes stale `*.json` files under `<out>/v1/finance-stats/` on re-freeze, and
+  prints `wrote <N> files to <out>`. Exits `0` on success, `1` with
+  `error: <reason>` on stderr on any error (leaving `--out` untouched on
+  validation failure).
 
 ## Finance indicator catalogue
 
@@ -169,8 +251,11 @@ denominators differ).
 
 With `MALENTER_TEST_DATABASE_URL` pointing at a PostGIS superuser URL (or via
 `just test-db`), the system suite migrates a fresh database through revision
-`0009`, verifies schema and role privileges, and tests loading, idempotency,
-replacement and rollback under `malenter_loader`:
+`0009`, verifies schema and role privileges, tests loading, idempotency,
+replacement and rollback under `malenter_loader`, registers `finanzstatistik`,
+releases into `published`, verifies every file in the release folder against
+[spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md),
+and freezes and validates the answers under `malenter_api`:
 
 ```sh
 just test-db

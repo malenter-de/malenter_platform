@@ -95,6 +95,18 @@ population-freeze *args:
 finance-stats-load *args:
     uv run --locked python -m finanzstatistik load "$@"
 
+# Release loaded official finance-statistics figures into published and write the dataset files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+finance-stats-release *args:
+    uv run --locked python -m finanzstatistik release "$@"
+
+# Write frozen read-API answers for a finance-statistics release as JSON files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+finance-stats-freeze *args:
+    uv run --locked python -m finanzstatistik freeze "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)

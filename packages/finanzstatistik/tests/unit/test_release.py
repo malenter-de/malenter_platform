@@ -553,3 +553,97 @@ def test_release_rejects_bad_source_metadata_url_or_unknown_indicator_before_ins
         with pytest.raises(ReleaseError, match=pattern):
             release(conn, instance, released_by="tester")
         assert not conn.cur.inserted_release
+
+
+def test_finance_stats_release_and_freeze_recipes_preserve_quoted_arguments(
+    tmp_path: Path,
+) -> None:
+    """``just finance-stats-release`` and ``just finance-stats-freeze`` preserve multi-word arguments."""
+    import shutil
+    import subprocess
+    import sys
+
+    just_bin = shutil.which("just")
+    assert just_bin is not None, "just binary must be available"
+
+    repo_root = Path(__file__).resolve().parents[4]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    argv_file = tmp_path / "uv_argv.json"
+    stub_uv = bin_dir / "uv"
+    stub_uv.write_text(
+        (
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            f"pathlib.Path({str(argv_file)!r}).write_text("
+            "json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+        ),
+        encoding="utf-8",
+    )
+    stub_uv.chmod(0o755)
+
+    rel_run = subprocess.run(
+        [
+            just_bin,
+            "finance-stats-release",
+            "--instance",
+            "/tmp/my instance",
+            "--out",
+            "/tmp/out dir",
+            "--released-by",
+            "Jane Doe",
+            "--note",
+            "Initial finance statistics release",
+        ],
+        cwd=repo_root,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rel_run.returncode == 0, rel_run.stderr
+    assert json.loads(argv_file.read_text(encoding="utf-8")) == [
+        "run",
+        "--locked",
+        "python",
+        "-m",
+        "finanzstatistik",
+        "release",
+        "--instance",
+        "/tmp/my instance",
+        "--out",
+        "/tmp/out dir",
+        "--released-by",
+        "Jane Doe",
+        "--note",
+        "Initial finance statistics release",
+    ]
+
+    freeze_run = subprocess.run(
+        [
+            just_bin,
+            "finance-stats-freeze",
+            "--release",
+            "2026-12-18.1",
+            "--out",
+            "/tmp/out dir/api",
+        ],
+        cwd=repo_root,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert freeze_run.returncode == 0, freeze_run.stderr
+    assert json.loads(argv_file.read_text(encoding="utf-8")) == [
+        "run",
+        "--locked",
+        "python",
+        "-m",
+        "finanzstatistik",
+        "freeze",
+        "--release",
+        "2026-12-18.1",
+        "--out",
+        "/tmp/out dir/api",
+    ]
