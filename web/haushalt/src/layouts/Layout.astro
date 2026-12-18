@@ -197,7 +197,8 @@ const footerGroups: FooterGroup[] = [
 		<a class="skip" href="#main">{t.ui.skip}</a>
 		<a class="skip" href="#footer-nav">{t.ui.skipFooter}</a>
 
-		<header class="site-nav arbo-glass">
+		{/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: explicit role="banner" preserves the banner landmark where mobile CSS applies display: contents on <header> */}
+		<header class="site-nav arbo-glass" role="banner">
 			<div class="wrap nav-inner">
 				<div class="brand-cluster">
 					<a class="brand" href={homeHref}>

@@ -250,7 +250,10 @@ first screen is simple, and nothing is hidden behind it.
     and on a click outside — the other language and the theme button,
     and scrolls away with the page while `.header-context` (the year
     menu and status word, at most 48 px tall) stays sticky at `top: 0`
-    with matching `scroll-margin-top` on `#bild` and headings; in DOM
+    with matching `scroll-margin-top` on `#bild` and headings (`<header>`
+    uses `display: contents` below 48 rem so `.header-context` sticks
+    across the whole document while carrying an explicit `role="banner"`
+    for older Safari/Firefox builds); in DOM
     order `.header-context` stands before `.nav-tools` so keyboard
     readers reach the year menu within 5 tab stops on a phone (language
     and theme follow immediately after it, trading row-1 visual order
