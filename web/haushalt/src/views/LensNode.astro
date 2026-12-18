@@ -180,10 +180,12 @@ const popDenom =
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
-const totalsStripItems = buildTotalsStripItems({
+const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
 	result: nodeResult,
+	fiscalYear,
+	isActual: heroIsActual,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
@@ -524,7 +526,7 @@ const primaryApiPath =
 					{heroAncestorSummaryLinks.length > 0 && (
 						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
 					)}
-					<TotalsStrip items={totalsStripItems} />
+					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
 				</>
 			) : (
 				<>

@@ -180,10 +180,12 @@ const activeExpenses = activeFig?.expenses ?? null;
 const activeResult = activeFig?.result ?? null;
 const hasColFigures =
 	activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null);
-const totalsStripItems = buildTotalsStripItems({
+const totalsStrip = buildTotalsStripItems({
 	income: activeIncome,
 	expenses: activeExpenses,
 	result: activeResult,
+	fiscalYear,
+	isActual: unitIsActual,
 	locale,
 });
 const unitEyebrow = buildUnitEyebrow(detail.unit.level, detail.trails.task, locale);
@@ -432,7 +434,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			{orphanHeroCorrections.length > 0 && <CorrectionNotice items={orphanHeroCorrections} scope="unit-hero" />}
 
 			{hasColFigures ? (
-				<TotalsStrip items={totalsStripItems} />
+				<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
 			) : (
 				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
 			)}

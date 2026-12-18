@@ -6,13 +6,14 @@
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
 
 interface Props {
+	ariaLabel: string;
 	items: readonly TotalsStripItem[];
 }
 
-const { items } = Astro.props;
+const { ariaLabel, items } = Astro.props;
 ---
 
-<dl class="fig-strip tnum" data-totals-strip>
+<dl class="fig-strip tnum" aria-label={ariaLabel} data-totals-strip>
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
 			<dt>{item.label}</dt>
@@ -106,14 +107,14 @@ const { items } = Astro.props;
 @media (max-width: 47.99rem) {
 	.fig-strip {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.35rem;
+		gap: 0.28rem;
 	}
 
 	.fig-card {
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: baseline;
-		gap: 0.1rem 0.65rem;
-		padding: 0.45rem 0.75rem;
+		gap: 0.08rem 0.65rem;
+		padding: 0.34rem 0.7rem;
 	}
 
 	.fig-card dt {

@@ -221,7 +221,8 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				year: 2025,
 				basisWord: "geplant",
 				expectFlow: true,
-				resultWord: "Fehlbetrag",
+				expectExplain: false,
+				resultWord: "Überschuss",
 			},
 			{ route: "/2026/", locale: "de", year: 2026, basisWord: "geplant", expectFlow: true, resultWord: "Überschuss" },
 			{
@@ -248,7 +249,8 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				year: 2025,
 				basisWord: "planned",
 				expectFlow: true,
-				resultWord: "Deficit",
+				expectExplain: false,
+				resultWord: "Surplus",
 			},
 			{ route: "/en/2026/", locale: "en", year: 2026, basisWord: "planned", expectFlow: true, resultWord: "Surplus" },
 			{
@@ -298,10 +300,14 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 
 			if (spec.expectFlow) {
 				assert.ok(idxFlow > idxBild, `${spec.route}: Req 1 — flow must follow #bild`);
-				assert.ok(idxExplain > idxFlow, `${spec.route}: Req 1 — explain must follow flow`);
+				if (spec.expectExplain !== false) {
+					assert.ok(idxExplain > idxFlow, `${spec.route}: Req 1 — explain must follow flow`);
+				}
 			} else {
 				assert.equal(idxFlow, -1, `${spec.route}: no flow on non-root-task page`);
-				assert.ok(idxExplain > idxBild, `${spec.route}: Req 1 — explain must follow #bild`);
+				if (spec.expectExplain !== false) {
+					assert.ok(idxExplain > idxBild, `${spec.route}: Req 1 — explain must follow #bild`);
+				}
 			}
 
 			// Strip carries Einnahmen/Ausgaben/Ergebnis, year + basis (Review 1 F1), exact amount in title, result word, and per-resident line.

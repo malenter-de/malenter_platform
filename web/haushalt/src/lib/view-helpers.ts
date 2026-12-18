@@ -110,57 +110,79 @@ import {
 } from "./population.ts";
 import { fill } from "./text.ts";
 
-/** Build the three totals-strip items (income, expenses, result with word and optional per-resident line). */
+export interface TotalsStripModel {
+	ariaLabel: string;
+	items: TotalsStripItem[];
+}
+
+/** Build the three totals-strip items (income, expenses, result with year, basis, word and optional per-resident line). */
 export function buildTotalsStripItems(params: {
 	income: number | null;
 	expenses: number | null;
 	result: number | null;
+	fiscalYear: number;
+	isActual: boolean;
 	locale: Locale;
 	incomePerCapita?: PerCapitaAmount | null;
 	expensesPerCapita?: PerCapitaAmount | null;
 	resultPerCapita?: PerCapitaAmount | null;
-}): TotalsStripItem[] {
-	const { income, expenses, result, locale, incomePerCapita, expensesPerCapita, resultPerCapita } = params;
+}): TotalsStripModel {
+	const {
+		income,
+		expenses,
+		result,
+		fiscalYear,
+		isActual,
+		locale,
+		incomePerCapita,
+		expensesPerCapita,
+		resultPerCapita,
+	} = params;
 	const t = copy[locale];
 	const ts = t.totalsStrip;
 	const missing = t.lensView.notReported;
+	const basis = isActual ? ts.basisActual : ts.basisPlanned;
+	const slots = { year: fiscalYear, basis };
 	const resultWord =
 		result === null ? null : result > 0 ? ts.resultSurplus : result < 0 ? ts.resultDeficit : ts.resultBalanced;
 
-	return [
-		{
-			kind: "income",
-			label: ts.incomeLabel,
-			amountShort: income !== null ? formatEuroShort(income, locale) : null,
-			amountExact: income !== null ? formatEuroExact(income, locale) : null,
-			missingLabel: missing,
-			perCapita: incomePerCapita
-				? { roundedLabel: incomePerCapita.roundedLabel, exactLabel: incomePerCapita.exactLabel }
-				: null,
-		},
-		{
-			kind: "expenses",
-			label: ts.expensesLabel,
-			amountShort: expenses !== null ? formatEuroShort(expenses, locale) : null,
-			amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
-			missingLabel: missing,
-			perCapita: expensesPerCapita
-				? { roundedLabel: expensesPerCapita.roundedLabel, exactLabel: expensesPerCapita.exactLabel }
-				: null,
-			isHeadline: expenses !== null,
-		},
-		{
-			kind: "result",
-			label: ts.resultLabel,
-			amountShort: result !== null ? formatSignedChange(result, locale) : null,
-			amountExact: result !== null ? formatSignedChangeExact(result, locale) : null,
-			missingLabel: missing,
-			resultWord,
-			perCapita: resultPerCapita
-				? { roundedLabel: resultPerCapita.roundedLabel, exactLabel: resultPerCapita.exactLabel }
-				: null,
-		},
-	];
+	return {
+		ariaLabel: fill(ts.ariaLabel, slots),
+		items: [
+			{
+				kind: "income",
+				label: fill(ts.incomeLabel, slots),
+				amountShort: income !== null ? formatEuroShort(income, locale) : null,
+				amountExact: income !== null ? formatEuroExact(income, locale) : null,
+				missingLabel: missing,
+				perCapita: incomePerCapita
+					? { roundedLabel: incomePerCapita.roundedLabel, exactLabel: incomePerCapita.exactLabel }
+					: null,
+			},
+			{
+				kind: "expenses",
+				label: fill(ts.expensesLabel, slots),
+				amountShort: expenses !== null ? formatEuroShort(expenses, locale) : null,
+				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
+				missingLabel: missing,
+				perCapita: expensesPerCapita
+					? { roundedLabel: expensesPerCapita.roundedLabel, exactLabel: expensesPerCapita.exactLabel }
+					: null,
+				isHeadline: expenses !== null,
+			},
+			{
+				kind: "result",
+				label: fill(ts.resultLabel, slots),
+				amountShort: result !== null ? formatSignedChange(result, locale) : null,
+				amountExact: result !== null ? formatSignedChangeExact(result, locale) : null,
+				missingLabel: missing,
+				resultWord,
+				perCapita: resultPerCapita
+					? { roundedLabel: resultPerCapita.roundedLabel, exactLabel: resultPerCapita.exactLabel }
+					: null,
+			},
+		],
+	};
 }
 
 export interface UnitEyebrowParts {
