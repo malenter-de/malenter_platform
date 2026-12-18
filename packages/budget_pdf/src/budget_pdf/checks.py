@@ -109,43 +109,63 @@ def _check_supplement(table: Table, findings: list[Finding], missing: list[str])
     missing.append("unknown supplementary columns")
 
 
-def _cell_value(entry: Row | SubRow | Item, column: Column) -> int | None:
-    """Return an entry's amount in `column`, treating an explicit dash in carryover as zero."""
+def _cell_value(
+    entry: Row | SubRow | Item,
+    column: Column,
+    *,
+    blank_commitment: bool = False,
+    blank_empty_row: bool = False,
+) -> int | None:
+    """Return an entry's amount in `column`, treating explicit dashes or allowed blanks as zero."""
     if column.number in entry.amounts:
         return entry.amounts[column.number]
     if column.kind == "carryover" and column.number in entry.dashes:
         return 0
+    if blank_commitment and column.kind == "commitment":
+        return 0
+    if blank_empty_row and isinstance(entry, Row) and not entry.amounts:
+        return 0
     return None
 
 
-def _check_accounts_subrows(
+def _check_financial_subrows(
     table: Table,
     vertical_columns: list[Column],
     findings: list[Finding],
     missing: list[str],
 ) -> None:
-    """Check `35a + 35b = 35c` where third-party cash-flow subrows are printed."""
-    if "35c" not in table.subrows:
-        return
-    absent = [code for code in ("35a", "35b") if code not in table.subrows]
-    if absent:
-        missing.append(f"rows {absent} for row 35c")
-        return
-    for column in vertical_columns:
-        v_a = _cell_value(table.subrows["35a"], column)
-        v_b = _cell_value(table.subrows["35b"], column)
-        v_c = _cell_value(table.subrows["35c"], column)
-        if v_c is None:
-            if column.kind == "carryover":
+    """Check `35a +/- 35b = 35c` (and `35d - 35f = 35e` on overall plans) where printed."""
+    triplets: tuple[tuple[str, str, str, bool], ...] = (
+        (("35a", "35b", "35c", True),)
+        if table.accounts
+        else (("35a", "35b", "35c", False), ("35d", "35f", "35e", False))
+    )
+    for in_code, out_code, net_code, signed_out in triplets:
+        if net_code not in table.subrows:
+            continue
+        net_row = table.subrows[net_code]
+        if not net_row.amounts and not net_row.dashes:
+            continue
+        absent = [code for code in (in_code, out_code) if code not in table.subrows]
+        if absent:
+            missing.append(f"rows {absent} for row {net_code}")
+            continue
+        tolerance = 0 if table.cents else 1
+        for column in vertical_columns:
+            v_a = _cell_value(table.subrows[in_code], column, blank_commitment=table.bare_plan)
+            v_b = _cell_value(table.subrows[out_code], column, blank_commitment=table.bare_plan)
+            v_c = _cell_value(net_row, column, blank_commitment=table.bare_plan)
+            if v_c is None:
+                if column.kind == "carryover":
+                    continue
+                missing.append(f"column {column.number} for row {net_code}")
                 continue
-            missing.append(f"column {column.number} for row 35c")
-            continue
-        if v_a is None or v_b is None:
-            missing.append(f"column {column.number} for row 35c")
-            continue
-        computed = v_a + v_b
-        if computed != v_c:
-            findings.append(Finding(35, column.number, v_c, computed, 0, "subrows"))
+            if v_a is None or v_b is None:
+                missing.append(f"column {column.number} for row {net_code}")
+                continue
+            computed = v_a + v_b if signed_out else v_a - v_b
+            if computed != v_c:
+                findings.append(Finding(35, column.number, v_c, computed, tolerance, "subrows"))
 
 
 def _check_comparison(table: Table, findings: list[Finding], missing: list[str]) -> None:
@@ -232,7 +252,23 @@ def check(table: Table) -> Verdict:
             continue
         tolerance = 0 if table.cents else rule.tolerance
         for column in vertical_columns:
-            total_val = _cell_value(table.rows[rule.total], column)
+            total_row = table.rows[rule.total]
+            if (
+                table.bare_plan
+                and column.kind == "commitment"
+                and column.number not in total_row.amounts
+                and all(
+                    n not in table.rows or column.number not in table.rows[n].amounts
+                    for n in rule.terms
+                )
+            ):
+                # Commitment column is blank on rows without commitment authorisations.
+                continue
+            total_val = _cell_value(
+                total_row,
+                column,
+                blank_empty_row=table.bare_plan,
+            )
             if total_val is None:
                 if table.accounts and column.kind == "carryover":
                     continue
@@ -244,7 +280,12 @@ def check(table: Table) -> Verdict:
                 if n not in table.rows:
                     values[n] = 0
                     continue
-                val = _cell_value(table.rows[n], column)
+                val = _cell_value(
+                    table.rows[n],
+                    column,
+                    blank_commitment=table.bare_plan,
+                    blank_empty_row=table.bare_plan,
+                )
                 if val is None:
                     missing_col = True
                     break
@@ -253,21 +294,26 @@ def check(table: Table) -> Verdict:
                 missing.append(f"column {column.number} for row {rule.total}")
                 continue
             computed = sum(values[n] for n in rule.plus) - sum(values[n] for n in rule.minus)
-            if (
-                table.accounts
-                and table.statement == "financial"
-                and rule.total == 36
-                and "35c" in table.subrows
-            ):
-                sub_val = _cell_value(table.subrows["35c"], column)
-                if sub_val is None:
-                    missing.append(f"column {column.number} for row 36")
+            if table.overall and table.statement == "financial" and rule.total == 36:
+                sub_missing = False
+                for sub_code in ("35c", "35e"):
+                    if sub_code not in table.subrows:
+                        continue
+                    sub_row = table.subrows[sub_code]
+                    if not table.accounts and not sub_row.amounts:
+                        continue
+                    sub_val = _cell_value(sub_row, column, blank_commitment=table.bare_plan)
+                    if sub_val is None:
+                        missing.append(f"column {column.number} for row 36")
+                        sub_missing = True
+                        break
+                    computed += sub_val
+                if sub_missing:
                     continue
-                computed += sub_val
             if computed != total_val:
                 findings.append(Finding(rule.total, column.number, total_val, computed, tolerance))
-    if table.accounts and table.statement == "financial":
-        _check_accounts_subrows(table, vertical_columns, findings, missing)
+    if table.overall and table.statement == "financial":
+        _check_financial_subrows(table, vertical_columns, findings, missing)
     for row in table.rows.values():
         if not row.items:
             continue
