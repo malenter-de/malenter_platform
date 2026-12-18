@@ -496,16 +496,29 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	margin: 0;
 }
 
-.pic-option:has(input:checked) {
+.pic-option:has(input:checked),
+:global(html[data-picture="bars"]) .pic-option:has(input[value="bars"]) {
 	background: var(--blue);
 	border-color: var(--blue);
 	color: var(--on-blue);
 	font-weight: 620;
 }
 
-.pic-option:has(input:checked) span::before {
+.pic-option:has(input:checked) span::before,
+:global(html[data-picture="bars"]) .pic-option:has(input[value="bars"]) span::before {
 	content: "✓ ";
 	white-space: pre;
+}
+
+:global(html[data-picture="bars"]) .pic-option:has(input[value="ring"]) {
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 560;
+}
+
+:global(html[data-picture="bars"]) .pic-option:has(input[value="ring"]) span::before {
+	content: none;
 }
 
 .pic-option:has(input:focus-visible) {
@@ -532,17 +545,21 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	}
 }
 
-/* Bars mode (no JavaScript): remove the ring, span the list full width, thicken
-   bars to 1.25 rem, scale to the largest value, and place the amount at the bar's end. */
-.level-explorer:has(input[value="bars"]:checked) .pics {
+/* Bars mode (no JavaScript via :has(), plus pre-paint persisted html[data-picture="bars"]):
+   remove the ring, span the list full width, thicken bars to 1.25 rem, scale to the
+   largest value, and place the amount at the bar's end. */
+.level-explorer:has(input[value="bars"]:checked) .pics,
+:global(html[data-picture="bars"]) .level-explorer .pics {
 	display: none;
 }
 
-.level-explorer:has(input[value="bars"]:checked) .explorer-grid {
+.level-explorer:has(input[value="bars"]:checked) .explorer-grid,
+:global(html[data-picture="bars"]) .level-explorer .explorer-grid {
 	grid-template-columns: minmax(0, 1fr);
 }
 
-.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported)) {
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported)),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
 	grid-template-areas:
 		"label label"
 		"track values"
@@ -550,21 +567,26 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	gap: 0.35rem 0.75rem;
 }
 
-.level-explorer:has(input[value="bars"]:checked) :global(.bar-track-wrap) {
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-track-wrap),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-track-wrap) {
 	height: 1.25rem;
 	border-radius: var(--radius);
 }
 
-.level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-share) {
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-share),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-fill-share) {
 	display: none;
 }
 
-.level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-scaled) {
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-scaled),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-fill-scaled) {
 	display: inline;
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
-.level-explorer:has(input[value="bars"]:checked) :global(.bar-mark) {
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-mark),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-num),
+:global(html[data-picture="bars"]) .level-explorer :global(.bar-mark) {
 	display: none;
 }
 

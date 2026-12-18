@@ -36,6 +36,11 @@
 		}
 	};
 	const syncPicture = (mode) => {
+		if (mode === "bars") {
+			root.dataset.picture = "bars";
+		} else {
+			delete root.dataset.picture;
+		}
 		for (const input of document.querySelectorAll('input[type="radio"][data-picture-choice]')) {
 			input.checked = input.value === mode;
 		}
