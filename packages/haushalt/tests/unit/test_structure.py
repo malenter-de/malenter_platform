@@ -1228,3 +1228,10 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         match_assigns(units, (bad_code,))
     assert "not a valid product framework code" in str(exc_code.value)
     assert bad_code.describe() in str(exc_code.value)
+
+    # Programmatically constructed unknown framework area fails naming the entry.
+    bad_area = Assign(plan_year=2026, slug="produktbudget-910101", code="9.9.9", reason="area 9")
+    with pytest.raises(CorrectionsError) as exc_area:
+        match_assigns(units, (bad_area,))
+    assert "unknown product area" in str(exc_area.value)
+    assert bad_area.describe() in str(exc_area.value)

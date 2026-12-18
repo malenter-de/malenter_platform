@@ -1083,6 +1083,14 @@ def test_load_corrections_reads_valid_assign_entries(tmp_path: Path) -> None:
             "assign[0].code",
         ),
         (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "9.9.9"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "7.1.1"\nreason = "r"\n',
+            "assign[0].code",
+        ),
+        (
             '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6"\n',
             "assign[0].reason",
         ),
