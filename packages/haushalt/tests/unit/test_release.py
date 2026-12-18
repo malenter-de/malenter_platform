@@ -3019,6 +3019,8 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
         def executemany(self, query: str, params: Any) -> None:
             if "published.haushalt_unit" in query:
                 self.unit_rows = list(params)
+            elif "published.haushalt_correction" in query:
+                self.correction_rows = list(params)
 
         def fetchone(self) -> Any:
             return self._one
@@ -3045,6 +3047,7 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
         key="122",
         slug="1-12-produktgruppe-122",
         reason="Printed heading 1.1.1 belongs to 1.2.2",
+        note="Auf Seite 105 steht die Ueberschrift 1.1.1; die Zahlen gehoeren zu 1.2.2 Ordnung.",
     )
     conn: Any = _FakeConn()
     res = release_mod.release(
@@ -3081,7 +3084,13 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
             "name": "Ordnung",
         },
         "reason": "Printed heading 1.1.1 belongs to 1.2.2",
+        "note": "Auf Seite 105 steht die Ueberschrift 1.1.1; die Zahlen gehoeren zu 1.2.2 Ordnung.",
     }
+    assert len(conn.cur.correction_rows) == 1
+    assert conn.cur.correction_rows[0][3] == "refile"
+    assert conn.cur.correction_rows[0][4] == "1-12-produktgruppe-122"
+    assert conn.cur.correction_rows[0][11:14] == ("Produktgruppe", "111", "Verwaltung")
+    assert conn.cur.correction_rows[0][22] == refile.note
 
     # Refiled table 103 was inserted with overridden target slug, part=1, and check_status='rounding'.
     assert 103 not in conn.cur.bulk_amount_table_ids
@@ -3225,6 +3234,7 @@ def test_release_still_holds_back_refiled_table_when_own_sums_fail(
         level="Produktgruppe",
         key="122",
         reason="Printed heading 1.1.1 belongs to 1.2.2",
+        note="Auf Seite 105 steht die Ueberschrift 1.1.1; die Zahlen gehoeren zu 1.2.2.",
     )
     res = release_mod.release(
         _FakeConn(),  # type: ignore[arg-type]
@@ -3337,3 +3347,462 @@ def test_evaluate_plans_packs_partial_vs_overall_result_rows_by_unit_level(
     assert leaf_figs is not None
     assert leaf_figs[col_2020] == ResultTotals(income=450, expenses=390, result=0)
     assert evaluated[0].summary.totals[col_2020] == ResultTotals(income=450, expenses=390, result=0)
+
+
+def _fake_result_table_join_rows(
+    table_id: int,
+    *,
+    page: int,
+    plan_year: int,
+    income: int,
+    expenses: int,
+    row24: int | None,
+    row25: int,
+    row26: int,
+) -> list[tuple[Any, ...]]:
+    """Build ``LEFT JOIN haushalt.amount`` rows for a complete 26-row partial result table."""
+    values: dict[int, int | None] = dict.fromkeys(range(1, 27), 0)
+    values[4] = income
+    values[10] = income
+    values[11] = expenses
+    values[18] = expenses
+    values[19] = income - expenses
+    values[23] = income - expenses
+    values[24] = row24
+    values[25] = row25
+    values[26] = row26
+    rows: list[tuple[Any, ...]] = []
+    for pos, rno in enumerate(range(1, 27), start=1):
+        val = values[rno]
+        line_id = table_id * 100 + pos
+        is_total = rno in (10, 18, 19, 22, 23, 26)
+        if val is None:
+            rows.append(
+                (
+                    table_id,
+                    line_id,
+                    pos,
+                    rno,
+                    None,
+                    None,
+                    is_total,
+                    [],
+                    f"Zeile {rno}",
+                    page,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            )
+        else:
+            rows.append(
+                (
+                    table_id,
+                    line_id,
+                    pos,
+                    rno,
+                    None,
+                    None,
+                    is_total,
+                    [],
+                    f"Zeile {rno}",
+                    page,
+                    6,
+                    "plan",
+                    plan_year,
+                    val,
+                )
+            )
+    return rows
+
+
+def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
+    musterstadt_dir: Path,
+    tmp_path: Path,
+) -> None:
+    """An amend fixes a failed table, publishes corrected amounts, and writes correction + manifest."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import Amend, CorrectionsError, load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    sha = "e" * 64
+
+    # Parent sachbereich-1 prints 36000 / 21400 / 14300.
+    # Leaf produktgruppe-546 prints row 24 = -300, row 25 = 300, row 26 = 14300 -> fails check.
+    # Amending row 24 (-300 -> 0) makes 546 pass and makes sachbereich-1's structure check pass.
+    # A second leaf produktgruppe-999 has a failed financial table with NO amend -> stays held back.
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+            self.bulk_amount_table_ids: list[int] = []
+            self.amended_amount_rows: list[tuple[Any, ...]] = []
+            self.correction_rows: list[tuple[Any, ...]] = []
+            self.held_back_rows: list[tuple[Any, ...]] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2020,
+                        "budget_plan",
+                        "Haushaltsplan 2020",
+                        "https://example.invalid/2020.pdf",
+                        sha,
+                        300,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "sachbereich-1", "Sachbereich", "1", None, "Buergerservice", None),
+                    (2, "produktgruppe-546", "Produktgruppe", "546", "5.4.6", "Parken", 1),
+                    (3, "produktgruppe-999", "Produktgruppe", "999", "9.9.9", "Sonstiges", 1),
+                ]
+            elif "INSERT INTO published.haushalt_amount" in q and "WHERE pt.id = ANY" in q:
+                self.bulk_amount_table_ids = list(params[-1])
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (101, 1, "result", 1, "exact", None, [100]),
+                    (
+                        102,
+                        2,
+                        "result",
+                        1,
+                        "failed",
+                        "row 26 column 6: printed 14300, computed 14000 (rows)",
+                        [235],
+                    ),
+                    (
+                        103,
+                        3,
+                        "financial",
+                        1,
+                        "failed",
+                        "row 35 column 6: printed 10, computed 0 (rows)",
+                        [250],
+                    ),
+                ]
+            elif "LEFT JOIN haushalt.amount" in q:
+                tids = set(params[0])
+                out: list[tuple[Any, ...]] = []
+                if 102 in tids:
+                    out.extend(
+                        _fake_result_table_join_rows(
+                            102,
+                            page=235,
+                            plan_year=2020,
+                            income=36000,
+                            expenses=21400,
+                            row24=-300,
+                            row25=300,
+                            row26=14300,
+                        )
+                    )
+                self._all = out
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+                tids = set(params[0])
+                out = []
+                if 101 in tids:
+                    out.extend(
+                        [
+                            (101, 10, "plan", 2020, 36000),
+                            (101, 18, "plan", 2020, 21400),
+                            (101, 26, "plan", 2020, 14300),
+                        ]
+                    )
+                self._all = out
+            elif q.startswith("SELECT label FROM core.release"):
+                self._all = []
+            elif "INSERT INTO core.release" in q:
+                self._one = (7,)
+            elif "FROM core.document d JOIN core.source" in q:
+                self._all = []
+            elif "FROM published.haushalt_amount" in q:
+                self._all = list(self.amended_amount_rows)
+            elif "FROM published.haushalt_unit" in q:
+                self._all = [
+                    (2020, "sachbereich-1", "Sachbereich", "1", None, "Buergerservice", None),
+                    (
+                        2020,
+                        "produktgruppe-546",
+                        "Produktgruppe",
+                        "546",
+                        "5.4.6",
+                        "Parken",
+                        "sachbereich-1",
+                    ),
+                ]
+            elif "FROM published.haushalt_document" in q:
+                self._all = [
+                    (
+                        2020,
+                        "budget_plan",
+                        "Haushaltsplan 2020",
+                        "https://example.invalid/2020.pdf",
+                        sha,
+                        300,
+                        fetched,
+                        2,
+                        1,
+                    )
+                ]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "published.haushalt_amount" in query:
+                # Strip release_id for export rows while retaining full rows to inspect.
+                self.amended_amount_rows = [row[1:] for row in params]
+            elif "published.haushalt_correction" in query:
+                self.correction_rows = list(params)
+            elif "published.haushalt_held_back" in query:
+                self.held_back_rows = list(params)
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.cur = _FakeCursor()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return self.cur
+
+    good_amend = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=0,
+        note="Zeile 24 druckt versehentlich -300 EUR statt 0 EUR.",
+    )
+    conn: Any = _FakeConn()
+    res = release_mod.release(
+        conn,
+        instance,
+        out_dir=tmp_path,
+        released_by="tester",
+        released_at=released,
+        corrections=(good_amend,),
+    )
+    assert res.released is True
+    plan = res.plans[0]
+    assert plan.released is True
+    assert plan.structure_mismatches == ()
+    assert plan.tables_released == 2
+    assert [(h.unit_slug, h.statement) for h in plan.held_back_tables] == [
+        ("produktgruppe-999", "financial")
+    ]
+    assert len(plan.amended_cells) == 1
+    assert plan.amended_cells[0].to_manifest_dict() == {
+        "plan_year": 2020,
+        "document": sha,
+        "page": 235,
+        "unit": {
+            "slug": "produktgruppe-546",
+            "level": "Produktgruppe",
+            "key": "546",
+            "name": "Parken",
+        },
+        "statement": "result",
+        "row": 24,
+        "item": None,
+        "column": 6,
+        "fiscal_year": 2020,
+        "printed": -300,
+        "corrected": 0,
+        "note": "Zeile 24 druckt versehentlich -300 EUR statt 0 EUR.",
+    }
+
+    # Published amounts for amended table 102 carry the corrected value 0 on row 24 and status exact.
+    assert conn.cur.bulk_amount_table_ids == [101]
+    row24_pub = next(r for r in conn.cur.amended_amount_rows if r[6] == 24)
+    assert row24_pub[15] == 0
+    assert row24_pub[16] == "exact"
+
+    # published.haushalt_correction holds the amend row with all required fields.
+    assert len(conn.cur.correction_rows) == 1
+    crow = conn.cur.correction_rows[0]
+    assert crow[3] == "amend"
+    assert crow[4:8] == ("produktgruppe-546", "Produktgruppe", "546", "Parken")
+    assert crow[8:11] == ("result", 1, 235)
+    assert crow[11:14] == (None, None, None)
+    assert crow[14:22] == (24, None, "Zeile 24", 6, 2020, "plan", -300, 0)
+    assert crow[22] == good_amend.note
+
+    # Manifest validates against spec/release/haushalt/manifest.schema.json.
+    assert res.out_dir is not None
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["amended"] == [plan.amended_cells[0].to_manifest_dict()]
+    schema_path = (
+        Path(__file__).resolve().parents[4]
+        / "spec"
+        / "release"
+        / "haushalt"
+        / "manifest.schema.json"
+    )
+    jsonschema.validate(
+        instance=manifest, schema=json.loads(schema_path.read_text(encoding="utf-8"))
+    )
+
+    summary_text = format_release_summary(res)
+    assert "amended:" in summary_text
+    assert "produktgruppe-546" in summary_text
+
+    # An amend whose sums still fail aborts the release naming the entry.
+    bad_amend = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=100,
+        note="Summe stimmt weiterhin nicht.",
+    )
+    with pytest.raises(CorrectionsError) as exc_bad:
+        release_mod.release(
+            _FakeConn(),  # type: ignore[arg-type]
+            instance,
+            released_by="tester",
+            released_at=released,
+            corrections=(bad_amend,),
+        )
+    assert bad_amend.describe() in str(exc_bad.value)
+
+
+def test_release_uses_amended_parent_summary_totals_in_structure_check(
+    musterstadt_dir: Path,
+) -> None:
+    """Amending a parent table's row 25 and row 26 feeds the amended row 26 into check_structure."""
+    from haushalt.instance import Amend, load_instance
+    from haushalt.release import _evaluate_plans, _LoadedPlan
+
+    instance = load_instance(musterstadt_dir)
+
+    # Parent sachbereich-3 prints row 25 = 215700 and row 26 = -6997200 (off by 4000 vs leaf -7001200).
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._all: list[Any] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FakeCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "sachbereich-3", "Sachbereich", "3", None, "Buergerservice", None),
+                    (2, "produktgruppe-546", "Produktgruppe", "546", "5.4.6", "Parken", 1),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (101, 1, "result", 1, "exact", None, [155]),
+                    (102, 2, "result", 1, "exact", None, [230]),
+                ]
+            elif "LEFT JOIN haushalt.amount" in q:
+                self._all = _fake_result_table_join_rows(
+                    101,
+                    page=155,
+                    plan_year=2022,
+                    income=4120600,
+                    expenses=10902100,
+                    row24=None,
+                    row25=215700,
+                    row26=-6997200,
+                )
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+                tids = set(params[0])
+                out: list[tuple[Any, ...]] = []
+                if 102 in tids:
+                    out.extend(
+                        [
+                            (102, 10, "plan", 2022, 4120600),
+                            (102, 18, "plan", 2022, 10902100),
+                            (102, 26, "plan", 2022, -7001200),
+                        ]
+                    )
+                self._all = out
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return list(self._all)
+
+    plan = _LoadedPlan(
+        load_id=10,
+        document_id=1,
+        area_id=1,
+        plan_year=2022,
+        kind="budget_plan",
+        title="Haushaltsplan 2022",
+        official_url="https://example.invalid/2022.pdf",
+        sha256="f" * 64,
+        pages=250,
+        fetched_at=datetime(2026, 12, 18, tzinfo=UTC),
+    )
+    amends = (
+        Amend(
+            plan_year=2022,
+            statement="result",
+            level="Sachbereich",
+            key="3",
+            page=155,
+            row=25,
+            column=6,
+            printed=215700,
+            corrected=219700,
+            note="Zeile 25 um 4.000 EUR korrigiert.",
+        ),
+        Amend(
+            plan_year=2022,
+            statement="result",
+            level="Sachbereich",
+            key="3",
+            page=155,
+            row=26,
+            column=6,
+            printed=-6997200,
+            corrected=-7001200,
+            note="Zeile 26 um 4.000 EUR korrigiert.",
+        ),
+    )
+    evaluated = _evaluate_plans(
+        _FakeCursor(),  # type: ignore[arg-type]
+        [plan],
+        instance,
+        hold_backs=(),
+        refiles=(),
+        amends=amends,
+    )
+    assert evaluated[0].summary.released is True
+    assert evaluated[0].summary.structure_mismatches == ()
+    assert evaluated[0].summary.held_back_tables == ()
+    assert len(evaluated[0].summary.amended_cells) == 2

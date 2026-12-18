@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import pytest
 
-from haushalt.instance import CorrectionsError, HoldBack, Refile
+from haushalt.instance import Amend, CorrectionsError, HoldBack, Refile
 from haushalt.structure import (
     ColumnKey,
     PlanUnit,
     ResultTotals,
+    TableAmount,
+    TableLine,
     TableRef,
     UnitRef,
+    apply_amends_to_table,
     build_plan_tree,
     check_structure,
     derive_framework_code,
+    match_amends,
     match_hold_backs,
     match_refiles,
     plan_totals,
@@ -540,6 +544,7 @@ def test_match_refiles_resolves_table_and_target_unit_and_rejects_errors() -> No
         key="122",
         slug="1-12-produktgruppe-122",
         reason="Printed heading 1.1.1 belongs to 1.2.2",
+        note="Seite 105 gehoert zu 1.2.2.",
     )
     refile_unique = Refile(
         plan_year=2022,
@@ -548,6 +553,7 @@ def test_match_refiles_resolves_table_and_target_unit_and_rejects_errors() -> No
         level="Produktgruppe",
         key="546",
         reason="Printed heading 5.3.7 belongs to 5.4.6",
+        note="Seite 230 gehoert zu 5.4.6.",
     )
     matched = match_refiles(tables, units, (refile_disambiguated, refile_unique))
     assert matched == {
@@ -563,6 +569,7 @@ def test_match_refiles_resolves_table_and_target_unit_and_rejects_errors() -> No
         level="Produktgruppe",
         key="546",
         reason="missing page",
+        note="Fehlende Seite.",
     )
     with pytest.raises(CorrectionsError) as exc_no_table:
         match_refiles(tables, units, (no_table,))
@@ -576,6 +583,7 @@ def test_match_refiles_resolves_table_and_target_unit_and_rejects_errors() -> No
         level="Produktgruppe",
         key="999",
         reason="missing unit",
+        note="Fehlende Einheit.",
     )
     with pytest.raises(CorrectionsError) as exc_no_target:
         match_refiles(tables, units, (no_target,))
@@ -589,6 +597,7 @@ def test_match_refiles_resolves_table_and_target_unit_and_rejects_errors() -> No
         level="Produktgruppe",
         key="122",
         reason="two 122 units",
+        note="Zwei Einheiten.",
     )
     with pytest.raises(CorrectionsError) as exc_ambiguous:
         match_refiles(tables, units, (ambiguous,))
@@ -671,6 +680,7 @@ def test_match_refiles_considers_budget_plans_only_and_resolves_target_in_same_l
         level="Produktgruppe",
         key="122",
         reason="Printed heading 1.1.1 belongs to 1.2.2",
+        note="Seite 105 gehoert zu 1.2.2.",
     )
     plan_table = TableRef(
         plan_year=2022,
@@ -714,3 +724,403 @@ def test_match_refiles_considers_budget_plans_only_and_resolves_target_in_same_l
     # The target exists only in another load: the entry names itself, no KeyError.
     with pytest.raises(CorrectionsError, match="target unit does not exist"):
         match_refiles([plan_table], [accounts_unit], (refile,))
+
+
+def _minimal_partial_result_lines(
+    *,
+    row24_val: int | None = 0,
+    row25_val: int = 300,
+    row26_val: int = 14300,
+    page: int = 235,
+    item_on_row1: tuple[str, int] | None = None,
+) -> list[TableLine]:
+    """Build a complete partial result table (rows 1..26) for column 6 (plan 2020)."""
+    values: dict[int, int | None] = dict.fromkeys(range(1, 27), 0)
+    values[4] = 36000
+    values[10] = 36000
+    values[11] = 21400
+    values[18] = 21400
+    values[19] = 14600
+    values[23] = 14600
+    values[24] = row24_val
+    values[25] = row25_val
+    values[26] = row26_val
+
+    lines: list[TableLine] = []
+    pos = 1
+    for rno in range(1, 27):
+        val = values[rno]
+        amts = () if val is None else (TableAmount(6, "plan", 2020, val),)
+        lines.append(
+            TableLine(
+                line_id=100 + pos,
+                position=pos,
+                row_no=rno,
+                item_no=None,
+                breakdown=None,
+                is_total=rno in (10, 18, 19, 22, 23, 26),
+                account_groups=(),
+                label=f"Zeile {rno}",
+                page=page,
+                amounts=amts,
+            )
+        )
+        pos += 1
+        if rno == 1 and item_on_row1 is not None:
+            item_no, item_val = item_on_row1
+            lines.append(
+                TableLine(
+                    line_id=100 + pos,
+                    position=pos,
+                    row_no=1,
+                    item_no=item_no,
+                    breakdown=True,
+                    is_total=False,
+                    account_groups=(),
+                    label=f"Konto {item_no}",
+                    page=page,
+                    amounts=(TableAmount(6, "plan", 2020, item_val),),
+                )
+            )
+            pos += 1
+    return lines
+
+
+def test_match_amends_matches_table_and_rejects_missing_or_ambiguous() -> None:
+    tables = [
+        TableRef(
+            plan_year=2020,
+            level="Gesamthaushalt",
+            key=None,
+            statement="financial",
+            slug="gesamthaushalt",
+            pages=(93, 94, 95),
+        ),
+        TableRef(
+            plan_year=2020,
+            level="Produktgruppe",
+            key="573",
+            statement="result",
+            slug="1-57-produktgruppe-573",
+            pages=(200,),
+        ),
+        TableRef(
+            plan_year=2020,
+            level="Produktgruppe",
+            key="573",
+            statement="result",
+            slug="3-57-produktgruppe-573",
+            pages=(200,),
+        ),
+        TableRef(
+            plan_year=2020,
+            level="Gesamthaushalt",
+            key=None,
+            statement="financial",
+            slug="jahresabschluss",
+            pages=(95,),
+            kind="annual_accounts",
+        ),
+    ]
+    a_overall = Amend(
+        plan_year=2020,
+        statement="financial",
+        level="Gesamthaushalt",
+        key=None,
+        page=95,
+        row=45,
+        column=6,
+        printed=None,
+        corrected=-1759218,
+        note="Anfangsbestand ergaenzt.",
+    )
+    a_slug = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="573",
+        slug="3-57-produktgruppe-573",
+        page=200,
+        row=1,
+        column=6,
+        printed=100,
+        corrected=0,
+        note="Korrektur.",
+    )
+    matched = match_amends(tables, (a_overall, a_slug))
+    assert matched == {0: (a_overall,), 2: (a_slug,)}
+
+    missing_table = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="999",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=0,
+        note="Fehlt.",
+    )
+    with pytest.raises(CorrectionsError) as exc_missing:
+        match_amends(tables, (missing_table,))
+    assert missing_table.describe() in str(exc_missing.value)
+
+    ambiguous = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="573",
+        page=200,
+        row=1,
+        column=6,
+        printed=100,
+        corrected=0,
+        note="Mehrdeutig.",
+    )
+    with pytest.raises(CorrectionsError) as exc_amb:
+        match_amends(tables, (ambiguous,))
+    assert ambiguous.describe() in str(exc_amb.value)
+    assert "slug" in str(exc_amb.value)
+
+
+def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arithmetic() -> None:
+    lines = _minimal_partial_result_lines(row24_val=-300, row25_val=300, row26_val=14300)
+
+    # Valid amend fixes row 24 (-300 -> 0), making row 26 exact.
+    good = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=0,
+        note="Zeile 24 korrigiert.",
+    )
+    res = apply_amends_to_table(
+        statement="result",
+        plan_year=2020,
+        overall=False,
+        pages=(235,),
+        check_notes="row 26 column 6: printed 14300, computed 14000 (rows)",
+        lines=lines,
+        amends=(good,),
+    )
+    assert res.check_status == "exact"
+    assert len(res.applied) == 1
+    assert res.applied[0].label == "Zeile 24"
+    assert res.applied[0].column_kind == "plan"
+    assert res.applied[0].fiscal_year == 2020
+    amended_row24 = next(ln for ln in res.lines if ln.row_no == 24)
+    assert amended_row24.amounts == (TableAmount(6, "plan", 2020, 0),)
+
+    # Missing line fails naming the entry.
+    bad_line = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=99,
+        column=6,
+        printed=0,
+        corrected=1,
+        note="Fehlende Zeile.",
+    )
+    with pytest.raises(CorrectionsError) as exc_line:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines,
+            amends=(bad_line,),
+        )
+    assert bad_line.describe() in str(exc_line.value)
+
+    # Unknown column fails naming the entry.
+    bad_col = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=9,
+        printed=-300,
+        corrected=0,
+        note="Fehlende Spalte.",
+    )
+    with pytest.raises(CorrectionsError) as exc_col:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines,
+            amends=(bad_col,),
+        )
+    assert bad_col.describe() in str(exc_col.value)
+
+    # Stale printed value fails naming the entry.
+    stale_val = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-200,
+        corrected=0,
+        note="Veraltet.",
+    )
+    with pytest.raises(CorrectionsError) as exc_stale:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines,
+            amends=(stale_val,),
+        )
+    assert stale_val.describe() in str(exc_stale.value)
+    assert "-300" in str(exc_stale.value)
+
+    # Omitted printed where cell is non-empty fails.
+    stale_blank = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=None,
+        corrected=0,
+        note="Zelle nicht leer.",
+    )
+    with pytest.raises(CorrectionsError) as exc_blank:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines,
+            amends=(stale_blank,),
+        )
+    assert stale_blank.describe() in str(exc_blank.value)
+
+    # Printed present where cell is empty fails.
+    lines_empty24 = _minimal_partial_result_lines(row24_val=None, row25_val=300, row26_val=14300)
+    stale_nonblank = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=0,
+        note="Zelle ist leer.",
+    )
+    with pytest.raises(CorrectionsError) as exc_nb:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines_empty24,
+            amends=(stale_nonblank,),
+        )
+    assert stale_nonblank.describe() in str(exc_nb.value)
+
+    # Two entries for the same cell fail naming the entry.
+    dup = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        slug="produktgruppe-546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=0,
+        note="Doppelt.",
+    )
+    with pytest.raises(CorrectionsError) as exc_dup:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines,
+            amends=(good, dup),
+        )
+    assert dup.describe() in str(exc_dup.value)
+
+    # Amend whose sums still fail aborts naming the entry.
+    still_wrong = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=24,
+        column=6,
+        printed=-300,
+        corrected=500,
+        note="Falscher Betrag.",
+    )
+    with pytest.raises(CorrectionsError) as exc_arith:
+        apply_amends_to_table(
+            statement="result",
+            plan_year=2020,
+            overall=False,
+            pages=(235,),
+            check_notes=None,
+            lines=lines,
+            amends=(still_wrong,),
+        )
+    assert still_wrong.describe() in str(exc_arith.value)
+    assert "failed" in str(exc_arith.value)
+
+    # Amend on an item below a row works and re-checks item sum against the row.
+    lines_with_item = _minimal_partial_result_lines(
+        row24_val=0, row25_val=300, row26_val=14300, item_on_row1=("4562000", 500)
+    )
+    fix_item = Amend(
+        plan_year=2020,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        page=235,
+        row=1,
+        item="4562000",
+        column=6,
+        printed=500,
+        corrected=0,
+        note="Konto korrigiert.",
+    )
+    item_res = apply_amends_to_table(
+        statement="result",
+        plan_year=2020,
+        overall=False,
+        pages=(235,),
+        check_notes="row 1 column 6: printed 0, computed 500 (items)",
+        lines=lines_with_item,
+        amends=(fix_item,),
+    )
+    assert item_res.check_status == "exact"
+    assert item_res.applied[0].label == "Konto 4562000"
