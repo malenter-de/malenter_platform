@@ -777,7 +777,6 @@ export function prepareUnitKindExplorer(
 			amountExact: formatAmtExact(item.amount),
 			shareLabel: item.shareRounded !== null ? formatPct(item.shareRounded) : "–",
 			share: rowBarShare,
-			ringShare: barShare,
 			colorSlot,
 			segmentKey,
 			subLabel: undefined,
