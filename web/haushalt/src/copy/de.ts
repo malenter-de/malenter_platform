@@ -475,8 +475,6 @@ export const de = {
 		docCorrectionsCount: "Korrekturen",
 		docHeldBackListHeading: "Zurückgehaltene Tabellen:",
 		docCorrectionsListHeading: "Korrekturen am Originaldokument:",
-		leavingNotice:
-			"Seitenlinks öffnen das Originaldokument direkt bei der herausgebenden Stelle (außerhalb dieses Portals).",
 	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",

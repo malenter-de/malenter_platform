@@ -379,12 +379,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 
 			<BasisControl {...basisControl} />
 
-			{unitMovedRefiles.length > 0 && (
-				<CorrectionSummaryLine movedRefiles={unitMovedRefiles} leavingNotice={t.corrections.leavingNotice} />
-			)}
-			{orphanHeroCorrections.length > 0 && (
-				<CorrectionNotice items={orphanHeroCorrections} leavingNotice={t.corrections.leavingNotice} scope="unit-hero" />
-			)}
+			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
+			{orphanHeroCorrections.length > 0 && <CorrectionNotice items={orphanHeroCorrections} scope="unit-hero" />}
 
 			{hasColFigures ? (
 				<>
@@ -620,11 +616,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				{preparedTables.map((tbl) => (
 					<div class="unit-table-group">
 						{tbl.corrections.length > 0 && (
-							<CorrectionNotice
-								items={tbl.corrections}
-								leavingNotice={t.corrections.leavingNotice}
-								scope={`${tbl.statement}-${tbl.part}`}
-							/>
+							<CorrectionNotice items={tbl.corrections} scope={`${tbl.statement}-${tbl.part}`} />
 						)}
 						<BudgetTable
 							id={tbl.id}

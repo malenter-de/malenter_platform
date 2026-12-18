@@ -432,7 +432,6 @@ export const en: Copy = {
 		docCorrectionsCount: "Corrections",
 		docHeldBackListHeading: "Tables held back:",
 		docCorrectionsListHeading: "Corrections to the original document:",
-		leavingNotice: "Page links open the official document directly at the publisher (outside this portal).",
 	},
 	overview: {
 		heading: "How much does {municipality} spend – and on what?",

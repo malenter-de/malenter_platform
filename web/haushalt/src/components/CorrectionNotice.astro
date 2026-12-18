@@ -9,11 +9,10 @@ import type { CorrectionNoticeLine } from "../lib/corrections.ts";
 interface Props {
 	items: readonly CorrectionNoticeLine[];
 	heading?: string;
-	leavingNotice?: string;
 	scope?: string;
 }
 
-const { items, heading, leavingNotice, scope } = Astro.props;
+const { items, heading, scope } = Astro.props;
 ---
 
 {items.length > 0 && (
@@ -78,7 +77,6 @@ const { items, heading, leavingNotice, scope } = Astro.props;
 				))}
 			</ul>
 		)}
-		{leavingNotice && <p class="correction-leaving">{leavingNotice}</p>}
 	</div>
 )}
 
@@ -134,11 +132,5 @@ const { items, heading, leavingNotice, scope } = Astro.props;
 
 .correction-page-link:hover {
 	color: var(--blue-hover);
-}
-
-.correction-leaving {
-	margin: 0;
-	font-size: 0.8rem;
-	color: var(--muted);
 }
 </style>

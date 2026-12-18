@@ -17,6 +17,15 @@ function formatDocKindYear(kind: string, planYear: number, locale: Locale): stri
 	return `${label} ${planYear}`;
 }
 
+/** Lowercase the leading letter of English document kind labels when used mid-sentence (L4). */
+function formatDocKindYearInline(kind: string, planYear: number, locale: Locale): string {
+	const full = formatDocKindYear(kind, planYear, locale);
+	if (locale === "en" && full.length > 0) {
+		return full[0].toLowerCase() + full.slice(1);
+	}
+	return full;
+}
+
 function resolveUnitDisplayLabel(node: Node, locale: Locale): { label: string; labelLang?: string } {
 	if (node.kind === "unassigned" && locale !== "de") {
 		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
@@ -267,8 +276,8 @@ export function formatCorrectionLine(
 	const t = copy[locale];
 	const c = t.corrections;
 	const dataLang = locale === "de" ? undefined : "de";
-	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
-	const docAriaLabel = options?.docUniqueLabel ?? docLabel;
+	const docLabel = formatDocKindYearInline(doc.kind, doc.plan_year, locale);
+	const docAriaLabel = options?.docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	const pageHref = correctionPageHref(doc, correction.page);
 	const pageLabel = fill(c.pageLinkText, { page: correction.page, host });
@@ -364,7 +373,8 @@ export function formatMovedRefileLine(
 ): MovedRefileLine {
 	const c = copy[locale].corrections;
 	const dataLang = locale === "de" ? undefined : "de";
-	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
+	const docLabel = formatDocKindYearInline(doc.kind, doc.plan_year, locale);
+	const docAriaLabel = docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	return {
 		beforePage: fill(c.refileMovedBeforePage, { docLabel }),
@@ -372,7 +382,7 @@ export function formatMovedRefileLine(
 		pageHref: correctionPageHref(doc, correction.page),
 		pageAriaLabel: fill(c.pageLinkAria, {
 			page: correction.page,
-			docLabel: docUniqueLabel ?? docLabel,
+			docLabel: docAriaLabel,
 			host,
 		}),
 		betweenPageAndUnit: c.refileMovedBetweenPageAndUnit,

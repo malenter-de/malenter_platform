@@ -447,19 +447,11 @@ const primaryApiPath =
 
 			<BasisControl {...basisControl} />
 
-			{movedRefilesHero.length > 0 && (
-				<CorrectionSummaryLine movedRefiles={movedRefilesHero} leavingNotice={t.corrections.leavingNotice} />
-			)}
+			{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
 
 			{hasColFigures ? (
 				<>
-					{directHeroCorrections.length > 0 && (
-						<CorrectionNotice
-							items={directHeroCorrections}
-							leavingNotice={t.corrections.leavingNotice}
-							scope="lens-unit"
-						/>
-					)}
+					{directHeroCorrections.length > 0 && <CorrectionNotice items={directHeroCorrections} scope="lens-unit" />}
 					{heroAncestorSummaryLinks.length > 0 && (
 						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
 					)}
