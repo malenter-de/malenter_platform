@@ -737,6 +737,7 @@ export function preparePartsCompare(
 		fill(cmp.csvColAmountEur, { col: colPrevYear }),
 		fill(cmp.csvColDiffEur, { col: colPrevYear }),
 		fill(cmp.csvColDiffPct, { col: colPrevYear }),
+		cmp.csvColNote,
 	);
 	const csvLines: string[] = [csvHeader.map(escapeCsvCell).join(",")];
 
@@ -807,6 +808,46 @@ export function preparePartsCompare(
 		csvRowValues.push(
 			...formatCsvComparisonCols(prevMatchForCsv, prevMatchForCsv ? prevMatchForCsv.sameBasis : false, prevYearCell),
 		);
+		// Review 2 M2: mark every row whose page cells carry held-back marks so downloaded
+		// CSV figures never lose their incomplete status.
+		const heldBackCols: string[] = [];
+		const rowHeldBackDetails: string[] = [];
+		const seenRowPlans = new Set<number>();
+		const pushRowPlanDetail = (planYear: number | undefined, count: number) => {
+			if (planYear === undefined || count <= 0 || seenRowPlans.has(planYear)) return;
+			seenRowPlans.add(planYear);
+			rowHeldBackDetails.push(formatHeldBackDetail(planYear, count, locale));
+		};
+		if (currentHeldBack && partExpenses !== null) {
+			heldBackCols.push(colCurrent);
+			pushRowPlanDetail(pagePlan?.planYear, childHeldBackCount);
+		}
+		if (
+			colOtherBasis !== null &&
+			otherBasisCell?.comparable &&
+			(otherBasisCell.amountHeldBack || otherBasisCell.diffHeldBack)
+		) {
+			heldBackCols.push(colOtherBasis);
+			if (otherMatchForCsv?.comparable) {
+				pushRowPlanDetail(otherMatchForCsv.sourcePlanYear, otherMatchForCsv.heldBackCount);
+			}
+		}
+		if (prevYearCell.comparable && (prevYearCell.amountHeldBack || prevYearCell.diffHeldBack)) {
+			heldBackCols.push(colPrevYear);
+			if (prevMatchForCsv?.comparable) {
+				pushRowPlanDetail(prevMatchForCsv.sourcePlanYear, prevMatchForCsv.heldBackCount);
+			}
+		}
+		const csvNote =
+			heldBackCols.length > 0
+				? fill(cmp.csvHeldBackNote, {
+						cols:
+							rowHeldBackDetails.length > 0
+								? `${heldBackCols.join(", ")} – ${rowHeldBackDetails.join("; ")}`
+								: heldBackCols.join(", "),
+					})
+				: "";
+		csvRowValues.push(csvNote);
 		csvLines.push(csvRowValues.map(escapeCsvCell).join(","));
 
 		return {

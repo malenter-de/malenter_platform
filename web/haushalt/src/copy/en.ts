@@ -280,6 +280,8 @@ export const en: Copy = {
 		csvColAmountEur: "{col} (EUR)",
 		csvColDiffEur: "Difference {col} (EUR)",
 		csvColDiffPct: "Difference {col} (%)",
+		csvColNote: "Note",
+		csvHeldBackNote: "incomplete ({cols})",
 		notComparable: "not comparable",
 		reasons: {
 			no_year_in_release: "year not in this release",

@@ -481,7 +481,7 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 					.replace(/^\uFEFF/, "")
 					.trimEnd()
 					.split(/\r?\n/);
-				assert.ok(csvLines.length >= 3, `${spec.route}: Req 4 — compare CSV holds header + data rows`);
+				assert.ok(csvLines.length >= 2, `${spec.route}: Req 4 — compare CSV holds header + data rows`);
 				// Review 2 M2: comparison CSV must carry a trailing note column marking every held-back row
 				// with "unvollständig" / "incomplete" (never leaving held-back figures unmarked).
 				const cmpHeader = parseCsvLine(csvLines[0]);

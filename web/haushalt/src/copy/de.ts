@@ -319,6 +319,8 @@ export const de = {
 		csvColAmountEur: "{col} (EUR)",
 		csvColDiffEur: "Abweichung {col} (EUR)",
 		csvColDiffPct: "Abweichung {col} (%)",
+		csvColNote: "Hinweis",
+		csvHeldBackNote: "unvollständig ({cols})",
 		notComparable: "nicht vergleichbar",
 		reasons: {
 			no_year_in_release: "Jahr nicht in dieser Veröffentlichung",
