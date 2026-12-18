@@ -60,8 +60,8 @@ first screen is simple, and nothing is hidden behind it.
    `↑ {parent}` link and outer sibling slices — steps out of the layout
    while the breadcrumb trail keeps the way up, the list spans the full
    width, and thick bars (at least 1 rem) scale to the largest value
-   with the amount at each bar's end — a second form of the same list
-   rather than a duplicate picture beside it. Between levels, `#bild`
+   with the amount aligned at the end of each bar's track — a second
+   form of the same list rather than a duplicate picture beside it. Between levels, `#bild`
    carries `scroll-margin-top` and `@view-transition` softens page
    switches unless `prefers-reduced-motion: reduce` is set. On the
    overview (`/`) and on trend pages, each present column of the year
