@@ -501,6 +501,36 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_accounts_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_accounts_check (
+                        release_id, fiscal_year, check_kind, other_year, other_sha256,
+                        income_diff, expenses_diff, result_diff, unit
+                    ) VALUES (
+                        %s, 2024, %s, 2023, %s,
+                        0, 0, 0, 'cents'
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_accounts_check", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_accounts_check (
+                        release_id, fiscal_year, check_kind, other_year, other_sha256,
+                        income_diff, expenses_diff, result_diff, unit
+                    ) VALUES (
+                        %s, 2024, 'previous_year', 2023, %s,
+                        0, 0, 0, %s
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (
