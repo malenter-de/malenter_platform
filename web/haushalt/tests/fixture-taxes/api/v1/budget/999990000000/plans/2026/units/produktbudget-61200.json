@@ -1,0 +1,237 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"document": {
+		"plan_year": 2026,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+		"pages": 120,
+		"fetched_at": "2026-01-10T08:00:00Z",
+		"tables": 17,
+		"held_back": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11203",
+					"level": "Produktbudget",
+					"key": "11203",
+					"name": "Wahlen und Statistik"
+				},
+				"statement": "financial",
+				"part": 1,
+				"reason": "check incomplete (row 43 could not be checked)"
+			}
+		]
+	},
+	"unit": {
+		"slug": "produktbudget-61200",
+		"level": "Produktbudget",
+		"key": "61200",
+		"code": "6.1.2.00",
+		"name": "Sonstige allgemeine Finanzwirtschaft"
+	},
+	"trails": {
+		"task": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-6",
+				"kind": "area",
+				"label": "Zentrale Finanzleistungen"
+			},
+			{
+				"id": "group-6-1",
+				"kind": "group",
+				"label": "Allgemeine Finanzwirtschaft"
+			},
+			{
+				"id": "unit-produktbudget-61200",
+				"kind": "unit",
+				"label": "Sonstige allgemeine Finanzwirtschaft"
+			}
+		],
+		"department": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-61200",
+				"kind": "unit",
+				"label": "Sonstige allgemeine Finanzwirtschaft"
+			}
+		]
+	},
+	"children": [],
+	"tables": [
+		{
+			"statement": "result",
+			"part": 1,
+			"detailed": true,
+			"pages": [97],
+			"check": "exact",
+			"columns": [
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2027
+				}
+			],
+			"lines": [
+				{
+					"row": 7,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["45"],
+					"label": "Sonstige ordentliche Erträge",
+					"page": 97,
+					"amounts": [100000, 100000, 100000, 100000]
+				},
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 97,
+					"amounts": [100000, 100000, 100000, 100000]
+				},
+				{
+					"row": 13,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["52"],
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"page": 97,
+					"amounts": [150000, 160000, 170000, 180000]
+				},
+				{
+					"row": 16,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["54"],
+					"label": "Sonstige ordentliche Aufwendungen",
+					"page": 97,
+					"amounts": [100000, 110000, 120000, 120000]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 97,
+					"amounts": [250000, 270000, 290000, 300000]
+				},
+				{
+					"row": 20,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["46"],
+					"label": "Finanzerträge",
+					"page": 97,
+					"amounts": [110000, 120000, 120000, 120000]
+				},
+				{
+					"row": 21,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["55"],
+					"label": "Zinsen und sonstige Finanzaufwendungen",
+					"page": 97,
+					"amounts": [190000, 200000, 200000, 200000]
+				},
+				{
+					"row": 21,
+					"item": "5517000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["55"],
+					"label": "Zinsen an Kreditinstitute",
+					"page": 97,
+					"amounts": [172000, 180000, 180000, 180000]
+				},
+				{
+					"row": 21,
+					"item": "5511000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["55"],
+					"label": "Sonstige Zinsaufwendungen",
+					"page": 97,
+					"amounts": [18000, 20000, 20000, 20000]
+				},
+				{
+					"row": 24,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["48"],
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"page": 97,
+					"amounts": [100000, 100000, 100000, 100000]
+				},
+				{
+					"row": 25,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["58"],
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"page": 97,
+					"amounts": [20000, 20000, 20000, 20000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 97,
+					"amounts": [-150000, -170000, -190000, -200000]
+				}
+			]
+		}
+	]
+}

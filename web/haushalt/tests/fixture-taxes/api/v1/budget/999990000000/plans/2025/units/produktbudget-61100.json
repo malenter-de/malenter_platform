@@ -1,0 +1,257 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2025,
+	"document": {
+		"plan_year": 2025,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2025 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2025.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+		"pages": 112,
+		"fetched_at": "2025-01-12T08:00:00Z",
+		"tables": 6,
+		"held_back": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11202",
+					"level": "Produktbudget",
+					"key": "11202",
+					"name": "Meldewesen"
+				},
+				"statement": "result",
+				"part": 1,
+				"reason": "sum mismatch in partial result plan"
+			}
+		]
+	},
+	"unit": {
+		"slug": "produktbudget-61100",
+		"level": "Produktbudget",
+		"key": "61100",
+		"code": "6.1.1.00",
+		"name": "Steuern, allgemeine Zuweisungen und Umlagen"
+	},
+	"trails": {
+		"task": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-6",
+				"kind": "area",
+				"label": "Zentrale Finanzleistungen"
+			},
+			{
+				"id": "group-6-1",
+				"kind": "group",
+				"label": "Allgemeine Finanzwirtschaft"
+			},
+			{
+				"id": "unit-produktbudget-61100",
+				"kind": "unit",
+				"label": "Steuern, allgemeine Zuweisungen und Umlagen"
+			}
+		],
+		"department": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-61100",
+				"kind": "unit",
+				"label": "Steuern, allgemeine Zuweisungen und Umlagen"
+			}
+		]
+	},
+	"children": [],
+	"tables": [
+		{
+			"statement": "result",
+			"part": 1,
+			"detailed": true,
+			"pages": [88, 89],
+			"check": "exact",
+			"columns": [
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2023
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2026
+				}
+			],
+			"lines": [
+				{
+					"row": 1,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["40"],
+					"label": "Steuern und ähnliche Abgaben",
+					"page": 88,
+					"amounts": [9100000, 9500000, 9800000, 10100000]
+				},
+				{
+					"row": 1,
+					"item": "4021000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["40"],
+					"label": "Gemeindeanteil an der Einkommensteuer",
+					"page": 88,
+					"amounts": [null, 4800000, 5000000, 5150000]
+				},
+				{
+					"row": 1,
+					"item": "4012000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["40"],
+					"label": "Grundsteuer B",
+					"page": 88,
+					"amounts": [null, 2100000, 2150000, 2200000]
+				},
+				{
+					"row": 1,
+					"item": "4013000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["40"],
+					"label": "Gewerbesteuer",
+					"page": 88,
+					"amounts": [null, 1800000, 1850000, 1900000]
+				},
+				{
+					"row": 1,
+					"item": "4022000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["40"],
+					"label": "Gemeindeanteil an der Umsatzsteuer",
+					"page": 88,
+					"amounts": [null, 800000, 800000, 850000]
+				},
+				{
+					"row": 2,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["41"],
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"page": 88,
+					"amounts": [3900000, 4000000, 4200000, 4300000]
+				},
+				{
+					"row": 2,
+					"item": "4111000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["41"],
+					"label": "Schlüsselzuweisungen",
+					"page": 88,
+					"amounts": [null, 3400000, 3600000, 3700000]
+				},
+				{
+					"row": 2,
+					"item": "4112000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["41"],
+					"label": "Bedarfszuweisungen",
+					"page": 88,
+					"amounts": [null, 600000, 600000, 600000]
+				},
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 88,
+					"amounts": [13000000, 13500000, 14000000, 14400000]
+				},
+				{
+					"row": 15,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["53"],
+					"label": "Transferaufwendungen",
+					"page": 89,
+					"amounts": [1900000, 2000000, 2100000, 2150000]
+				},
+				{
+					"row": 15,
+					"item": "5372000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["53"],
+					"label": "Kreisumlage",
+					"page": 89,
+					"amounts": [null, 1650000, 1730000, 1770000]
+				},
+				{
+					"row": 15,
+					"item": "5371000",
+					"breakdown": true,
+					"total": false,
+					"groups": ["53"],
+					"label": "Gewerbesteuerumlage",
+					"page": 89,
+					"amounts": [null, 350000, 370000, 380000]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 89,
+					"amounts": [1900000, 2000000, 2100000, 2150000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 89,
+					"amounts": [11100000, 11500000, 11900000, 12250000]
+				}
+			]
+		}
+	]
+}

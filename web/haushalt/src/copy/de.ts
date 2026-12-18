@@ -14,6 +14,7 @@ export type MethodSectionId =
 	| "overall-totals"
 	| "original-names"
 	| "explain"
+	| "income-accounts"
 	| "per-capita"
 	| "missing"
 	| "independent";
@@ -62,6 +63,8 @@ export const de = {
 		controlGroupLens: "Gliederung",
 		controlGroupShow: "Zeige",
 		controlGroupForm: "Form",
+		showExpenses: "Ausgaben",
+		showIncome: "Einnahmen",
 		basisSwitchLabel: "Datengrundlage",
 		basisSwitchPrefix: "Zahlen:",
 		viewActual: "Ergebnis",
@@ -447,6 +450,87 @@ export const de = {
 			"Für dieses Jahr sind in dieser Veröffentlichung keine vollständigen Summen der laufenden Einnahmen und Ausgaben ausgewiesen — daher wird hier kein Flussbild gezeigt.",
 		unavailableMismatch:
 			"Die einzelnen Einnahmenarten oder Aufgabenbereiche ergeben in dieser Veröffentlichung nicht genau die Gesamtsummen des Jahres — daher wird hier kein Flussbild gezeigt.",
+	},
+	income: {
+		breadcrumb: "Einnahmen",
+		eyebrowRoot: "Einnahmen",
+		eyebrowKind: "Einnahmenart · Einzelposten",
+		kindFallbackLabel: "Einnahmenart {row}",
+		metaTitleRoot: {
+			actual: "Einnahmen {year} (tatsächlich)",
+			planned: "Einnahmen {year} (geplant)",
+		} satisfies Record<FigureMode, string>,
+		metaTitleKind: "{kindName} ({year}, {status})",
+		metaDescriptionRoot: {
+			actual: "Laufende Einnahmen {year} von {municipality} nach Art: tatsächlich {amount}.",
+			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
+		} satisfies Record<FigureMode, string>,
+		metaDescriptionKind: {
+			actual: "{kindName} im Haushalt {year} von {municipality}: einzelne Konten ({amount}, tatsächlich).",
+			planned: "{kindName} im Haushalt {year} von {municipality}: einzelne Konten ({amount}, geplant).",
+		} satisfies Record<FigureMode, string>,
+		rootHeading: {
+			actual: "Woher nahm {municipality} {year} das Geld?",
+			planned: "Woher nimmt {municipality} {year} das Geld?",
+		} satisfies Record<FigureMode, string>,
+		kindHeading: {
+			actual: "Woraus bestanden {year} „{kindName}“?",
+			planned: "Woraus bestehen {year} „{kindName}“?",
+		} satisfies Record<FigureMode, string>,
+		rootRingHeading: "Woher? Die Einnahmen {year}",
+		kindRingHeading: "Einzelne Konten: {kindName}",
+		ringRootLabel: {
+			actual: "Tatsächliche Einnahmen {year}",
+			planned: "Geplante Einnahmen {year}",
+		} satisfies Record<FigureMode, string>,
+		ringParentLabel: "Einnahmen {year}",
+		outerRingNote: ": {share} der laufenden Einnahmen (äußerer Ring, hervorgehoben).",
+		accountSubLabel: "Posten {item}",
+		accountWithUnitSubLabel: "Posten {item} · Produkt {code}",
+		provenanceSingle: "Laut Produkt {unit} ({pages}).",
+		provenanceMultiple: "Laut Produkten {units} ({pages}).",
+		unitDetailLink: "Zum Teilplan ({unit})",
+		otherUnitsMoreNote:
+			"Der gesamte Haushalt weist hier {wholeExact} aus – {diffExact} mehr als die aufgeführten Posten, weil weitere Bereiche diese Einnahmenart verbuchen.",
+		otherUnitsDiffNote:
+			"Der gesamte Haushalt weist hier {wholeExact} aus (Abweichung zu den aufgeführten Posten: {diffExact}).",
+		otherUnitsGeneralNote:
+			"Hinweis: Die Gesamtsumme dieser Einnahmenart kann größer sein als die aufgeführten Posten, wenn weitere Bereiche dieselbe Art verbuchen.",
+		unitGapNote:
+			"Hinweis zur Genauigkeit: Die aufgeführten Posten ergeben {accountsExact}; die gedruckte Summe in den genannten Bereichen beträgt {unitRowExact} (Abweichung: {gapExact}).",
+		unreportedAccountsOne: "1 weiterer Posten ist in dieser Spalte nicht ausgewiesen.",
+		unreportedAccountsMany: "{count} weitere Posten sind in dieser Spalte nicht ausgewiesen.",
+		accountsOnlyNote:
+			"Der Jahresabschluss {year} nennt nur die Summen je Einnahmenart, keine einzelnen Posten. Die geplanten Posten stehen im Haushaltsplan:",
+		accountsOnlyPlanLink: "Geplante Einnahmen {year} ansehen",
+		accountsPlanDiffNote:
+			"Die einzelnen Posten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
+		basisNoteAccountsOnly:
+			"Die einzelnen Posten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
+		negativeAccountRingNote:
+			"Der Ring zeigt die positiven Posten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe enthalten.",
+		ringOrdinaryIncomeNote:
+			"Darstellung und Anteile zeigen die laufenden Einnahmen (ordentliche Erträge) ohne Zinserträge und interne Verrechnungen.",
+		levies: {
+			sectionId: "kreis-und-land",
+			heading: "Was an Kreis und Land geht",
+			intro:
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Abgaben an Kreis und Land sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
+			introNoTaxes:
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Abgaben an Kreis und Land sowie Zinsen für Kredite.",
+			transfersHeading: "Abgaben an Kreis und Land",
+			interestHeading: "Zinsen für Kredite",
+			tableRegionLabel: "Abgaben an Kreis und Land sowie Zinsen {year}",
+			colPosition: "Position",
+			colAmount: "Betrag",
+			colTaxShare: "Anteil an Steuern",
+			totalTransfers: "Summe Abgaben an Kreis und Land",
+			totalInterest: "Summe Zinsen",
+			sourcePrefix: "Quelle:",
+			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
+			provisionalPlanNote:
+				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
+		},
 	},
 	accountsKinds: {
 		sectionId: "jahresabschluss-arten",
@@ -942,6 +1026,11 @@ export const de = {
 					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur bei nachweisbaren Druckfehlern.",
 				},
 				explainMethodDe,
+				{
+					id: "income-accounts",
+					heading: "Woher die einzelnen Steuern und Abgaben kommen",
+					body: "Auf der Einnahmenseite schlüsseln wir Steuern, Gelder von Land und Bund, Abgaben an Kreis und Land sowie Zinsen einzeln auf. Diese Beträge stehen im Haushaltsplan bei den allgemeinen Finanzen der Gemeinde, soweit der Plan sie dort einzeln abdruckt. Auch andere Bereiche der Gemeinde können Steuern oder Fördergelder einnehmen. Deshalb kann die Gesamtsumme im ganzen Haushalt größer sein als die einzeln aufgeführten Posten. Ein Jahresabschluss nennt nur die Summen je Einnahmenart und keine einzelnen Posten.",
+				},
 				{
 					id: "missing",
 					heading: "Was noch fehlt",

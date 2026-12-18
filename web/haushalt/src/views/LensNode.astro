@@ -25,6 +25,7 @@ import {
 	frozenApiUrl,
 	glossaryAnchor,
 	type GlossaryTermId,
+	incomeRoute,
 	lensAlternates,
 	routes,
 	trendRoute,
@@ -44,6 +45,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
+	canonicalIncomeKindView,
 	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
@@ -76,6 +78,14 @@ import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain
 import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
 import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "../lib/held-back.ts";
+import {
+	buildIncomeBandHrefs,
+	collectDrilldownIncomeRows,
+	extractIncomeKindsFromAccounts,
+	extractIncomeKindsFromNode,
+	findGeneralFinanceUnits,
+	loadGeneralFinanceUnitDetails,
+} from "../lib/income.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -227,11 +237,38 @@ const explorer = prepareLevelExplorer(
 	ctx.view,
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
 );
+const rootIncomeKinds =
+	isRoot && lens === "task"
+		? useAccountsAtHero && accounts && accountsSummary
+			? extractIncomeKindsFromAccounts(accounts, accountsSummary.totals.income)
+			: extractIncomeKindsFromNode(index.root, ctx.column)
+		: null;
+const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
+const rootIncomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
+let incomeBandHrefs: Map<number, string> | undefined;
+if (rootIncomeKinds) {
+	let drilldownRows = new Set<number>();
+	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
+		const gfUnits = findGeneralFinanceUnits(index);
+		if (gfUnits.allUnits.length > 0) {
+			const gfDetails = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
+			drilldownRows = new Set(collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column));
+		}
+	}
+	incomeBandHrefs = buildIncomeBandHrefs(
+		rootIncomeKinds,
+		drilldownRows,
+		locale,
+		fiscalYear,
+		rootIncomeView,
+		rootIncomeKindView,
+	);
+}
 const rawFlowModel =
 	isRoot && lens === "task"
 		? useAccountsAtHero && accounts && accountsSummary
-			? prepareAccountsFlowModel(accounts, accountsSummary, locale)
-			: prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale)
+			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs)
+			: prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale, incomeBandHrefs)
 		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -308,6 +345,22 @@ const lensSwitchItems = plan.lenses.map((candidate) => {
 });
 
 const controlBarGroups: ControlBarGroup[] = [];
+if (rootIncomeKinds) {
+	controlBarGroups.push({
+		id: "show",
+		label: t.ui.controlGroupShow,
+		options: [
+			{ value: "expenses", label: t.ui.showExpenses, isCurrent: true },
+			{
+				value: "income",
+				label: t.ui.showIncome,
+				href: incomeRoute(locale, fiscalYear, rootIncomeView),
+				isCurrent: false,
+				ariaLabel: `${t.ui.showIncome} (${fiscalYear})`,
+			},
+		],
+	});
+}
 if (basisControl.kind === "switch") {
 	controlBarGroups.push({
 		id: "basis",
@@ -853,19 +906,31 @@ const primaryApiPath =
 /* A phone: compact head so the strip sits above 560 px and the ring starts above 700 px. */
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.55rem 0.35rem;
+		padding-block: 0.4rem 0.2rem;
 	}
 
 	.hero-stack {
-		gap: 0.45rem;
+		gap: 0.34rem;
 	}
 
 	.picture-section {
-		padding-top: 0.25rem;
+		padding-top: 0.15rem;
 	}
 
 	.picture-section .section-stack {
-		gap: 0.75rem;
+		gap: 0.45rem;
+	}
+
+	.picture-head {
+		gap: 0.1rem 0.45rem;
+	}
+
+	.picture-head .display-md {
+		font-size: 1.15rem;
+	}
+
+	.picture-view-link {
+		font-size: 0.84rem;
 	}
 }
 </style>

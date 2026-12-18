@@ -561,55 +561,101 @@ const mobIds = $derived(
 					<text class="col-hdr" x={DESK_LEFT_LABEL_X} y="24" text-anchor="end">{model.sideFromLabel}</text>
 					<text class="col-hdr" x={DESK_RIGHT_LABEL_X} y="24" text-anchor="start">{model.sideToLabel}</text>
 
-					<!-- Tab order 1: Left bands (income kinds in row order, plus optional shortfall) -->
+					<!-- Tab order 1: Left bands (income kinds sorted by amount with sonstige last, plus optional shortfall) -->
 					{#each desk.leftItems as item (item.band.id)}
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<g
-							class={`flow-band flow-band-${item.band.kind}`}
-							tabindex="0"
-							aria-label={item.band.title}
-							data-flow-band
-							data-flow-side="left"
-							data-flow-id={item.band.id}
-							data-flow-detail={item.band.detailText}
-						>
-							<title lang={item.band.labelLang}>{item.band.title}</title>
-							<path
-								class={`flow-ribbon ribbon-${item.band.kind}`}
-								d={item.path}
-								fill={item.band.kind === "shortfall" ? `url(#${deskIds.shortfallPat})` : undefined}
-							/>
-							<rect
-								class={`flow-bar bar-${item.band.kind}`}
-								x={DESK_LEFT_X}
-								y={item.barY}
-								width={DESK_BAR_W}
-								height={item.barH}
-								fill={item.band.kind === "shortfall" ? `url(#${deskIds.shortfallPat})` : undefined}
-							/>
-							{#if item.needsLeader}
-								<line
-									class="flow-leader"
-									x1={DESK_LEFT_X - 2}
-									y1={r1(item.centerY)}
-									x2={DESK_LEFT_LABEL_X + 4}
-									y2={item.labelCenterY}
-								/>
-							{/if}
-							<text
-								class={`flow-lbl${item.band.kind === "shortfall" ? " is-warn" : ""}`}
-								x={DESK_LEFT_LABEL_X}
-								y={item.firstLineY}
-								text-anchor="end"
-								dominant-baseline="middle"
-								lang={item.band.labelLang}
+						{#if item.band.href}
+							<a
+								class={`flow-band flow-band-${item.band.kind}`}
+								href={item.band.href}
+								tabindex="0"
+								aria-label={item.band.title}
+								data-flow-band
+								data-flow-side="left"
+								data-flow-id={item.band.id}
+								data-flow-detail={item.band.detailText}
+								data-flow-link="true"
 							>
-								{#each item.nameLines as line, lIdx (lIdx)}
-									<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
-								{/each}
-								<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
-							</text>
-						</g>
+								<title lang={item.band.labelLang}>{item.band.title}</title>
+								<path class={`flow-ribbon ribbon-${item.band.kind}`} d={item.path} />
+								<rect
+									class={`flow-bar bar-${item.band.kind}`}
+									x={DESK_LEFT_X}
+									y={item.barY}
+									width={DESK_BAR_W}
+									height={item.barH}
+								/>
+								{#if item.needsLeader}
+									<line
+										class="flow-leader"
+										x1={DESK_LEFT_X - 2}
+										y1={r1(item.centerY)}
+										x2={DESK_LEFT_LABEL_X + 4}
+										y2={item.labelCenterY}
+									/>
+								{/if}
+								<text
+									class="flow-lbl flow-lbl-link"
+									x={DESK_LEFT_LABEL_X}
+									y={item.firstLineY}
+									text-anchor="end"
+									dominant-baseline="middle"
+									lang={item.band.labelLang}
+								>
+									{#each item.nameLines as line, lIdx (lIdx)}
+										<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
+									{/each}
+									<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
+								</text>
+							</a>
+						{:else}
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<g
+								class={`flow-band flow-band-${item.band.kind}`}
+								tabindex="0"
+								aria-label={item.band.title}
+								data-flow-band
+								data-flow-side="left"
+								data-flow-id={item.band.id}
+								data-flow-detail={item.band.detailText}
+							>
+								<title lang={item.band.labelLang}>{item.band.title}</title>
+								<path
+									class={`flow-ribbon ribbon-${item.band.kind}`}
+									d={item.path}
+									fill={item.band.kind === "shortfall" ? `url(#${deskIds.shortfallPat})` : undefined}
+								/>
+								<rect
+									class={`flow-bar bar-${item.band.kind}`}
+									x={DESK_LEFT_X}
+									y={item.barY}
+									width={DESK_BAR_W}
+									height={item.barH}
+									fill={item.band.kind === "shortfall" ? `url(#${deskIds.shortfallPat})` : undefined}
+								/>
+								{#if item.needsLeader}
+									<line
+										class="flow-leader"
+										x1={DESK_LEFT_X - 2}
+										y1={r1(item.centerY)}
+										x2={DESK_LEFT_LABEL_X + 4}
+										y2={item.labelCenterY}
+									/>
+								{/if}
+								<text
+									class={`flow-lbl${item.band.kind === "shortfall" ? " is-warn" : ""}`}
+									x={DESK_LEFT_LABEL_X}
+									y={item.firstLineY}
+									text-anchor="end"
+									dominant-baseline="middle"
+									lang={item.band.labelLang}
+								>
+									{#each item.nameLines as line, lIdx (lIdx)}
+										<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
+									{/each}
+									<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
+								</text>
+							</g>
+						{/if}
 					{/each}
 
 					<!-- Tab order 2: Middle node (ordinary expenses bar on the picture's single scale) -->
@@ -781,56 +827,105 @@ const mobIds = $derived(
 					<text class="mob-side-hdr" x={MOB_LABEL_X} y="14" text-anchor="start">{model.sideFromLabel}</text>
 
 					{#each mob.topItems as item (item.band.id)}
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<g
-							class={`flow-band flow-band-${item.band.kind}`}
-							tabindex="0"
-							aria-label={item.band.title}
-							data-flow-band
-							data-flow-side="left"
-							data-flow-id={item.band.id}
-							data-flow-detail={item.band.detailText}
-						>
-							<title lang={item.band.labelLang}>{item.band.title}</title>
-							<path
-								class={`flow-ribbon ribbon-${item.band.kind}`}
-								d={item.path}
-								fill={item.band.kind === "shortfall" ? `url(#${mobIds.shortfallPat})` : undefined}
-							/>
-							<rect
-								class={`flow-bar bar-${item.band.kind}`}
-								x={MOB_BAR_X}
-								y={item.barY}
-								width={MOB_BAR_W}
-								height={item.barH}
-								fill={item.band.kind === "shortfall" ? `url(#${mobIds.shortfallPat})` : undefined}
-							/>
-							{#if item.labelLines}
-								<text
-									class={`mob-lbl${item.band.kind === "shortfall" ? " is-warn" : ""}`}
-									x={MOB_LABEL_X}
-									y={item.firstLineY}
-									text-anchor="start"
-									dominant-baseline="middle"
-									lang={item.band.labelLang}
-								>
-									{#each item.labelLines as line, lIdx (lIdx)}
-										<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
-									{/each}
-									<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
-								</text>
-							{:else}
-								<text
-									class={`mob-key tnum${item.band.kind === "shortfall" ? " is-warn" : ""}`}
-									x={MOB_LABEL_X}
-									y={item.labelCenterY}
-									text-anchor="start"
-									dominant-baseline="middle"
-								>
-									{item.band.key}
-								</text>
-							{/if}
-						</g>
+						{#if item.band.href}
+							<a
+								class={`flow-band flow-band-${item.band.kind}`}
+								href={item.band.href}
+								tabindex="0"
+								aria-label={item.band.title}
+								data-flow-band
+								data-flow-side="left"
+								data-flow-id={item.band.id}
+								data-flow-detail={item.band.detailText}
+								data-flow-link="true"
+							>
+								<title lang={item.band.labelLang}>{item.band.title}</title>
+								<path class={`flow-ribbon ribbon-${item.band.kind}`} d={item.path} />
+								<rect
+									class={`flow-bar bar-${item.band.kind}`}
+									x={MOB_BAR_X}
+									y={item.barY}
+									width={MOB_BAR_W}
+									height={item.barH}
+								/>
+								{#if item.labelLines}
+									<text
+										class="mob-lbl mob-lbl-link"
+										x={MOB_LABEL_X}
+										y={item.firstLineY}
+										text-anchor="start"
+										dominant-baseline="middle"
+										lang={item.band.labelLang}
+									>
+										{#each item.labelLines as line, lIdx (lIdx)}
+											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+										{/each}
+										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
+									</text>
+								{:else}
+									<text
+										class="mob-key tnum"
+										x={MOB_LABEL_X}
+										y={item.labelCenterY}
+										text-anchor="start"
+										dominant-baseline="middle"
+									>
+										{item.band.key}
+									</text>
+								{/if}
+							</a>
+						{:else}
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<g
+								class={`flow-band flow-band-${item.band.kind}`}
+								tabindex="0"
+								aria-label={item.band.title}
+								data-flow-band
+								data-flow-side="left"
+								data-flow-id={item.band.id}
+								data-flow-detail={item.band.detailText}
+							>
+								<title lang={item.band.labelLang}>{item.band.title}</title>
+								<path
+									class={`flow-ribbon ribbon-${item.band.kind}`}
+									d={item.path}
+									fill={item.band.kind === "shortfall" ? `url(#${mobIds.shortfallPat})` : undefined}
+								/>
+								<rect
+									class={`flow-bar bar-${item.band.kind}`}
+									x={MOB_BAR_X}
+									y={item.barY}
+									width={MOB_BAR_W}
+									height={item.barH}
+									fill={item.band.kind === "shortfall" ? `url(#${mobIds.shortfallPat})` : undefined}
+								/>
+								{#if item.labelLines}
+									<text
+										class={`mob-lbl${item.band.kind === "shortfall" ? " is-warn" : ""}`}
+										x={MOB_LABEL_X}
+										y={item.firstLineY}
+										text-anchor="start"
+										dominant-baseline="middle"
+										lang={item.band.labelLang}
+									>
+										{#each item.labelLines as line, lIdx (lIdx)}
+											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
+										{/each}
+										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
+									</text>
+								{:else}
+									<text
+										class={`mob-key tnum${item.band.kind === "shortfall" ? " is-warn" : ""}`}
+										x={MOB_LABEL_X}
+										y={item.labelCenterY}
+										text-anchor="start"
+										dominant-baseline="middle"
+									>
+										{item.band.key}
+									</text>
+								{/if}
+							</g>
+						{/if}
 					{/each}
 
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -1246,6 +1341,8 @@ const mobIds = $derived(
 .flow-lbl-link {
 	fill: var(--blue);
 	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .flow-lbl-amt {
@@ -1269,6 +1366,8 @@ const mobIds = $derived(
 .mob-lbl-link {
 	fill: var(--blue);
 	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .mob-lbl-amt {

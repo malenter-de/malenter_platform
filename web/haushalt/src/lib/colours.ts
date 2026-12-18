@@ -19,6 +19,9 @@ export type AreaSlot = (typeof AREA_SLOTS)[number];
 export const CHART_SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 export type ChartSlot = (typeof CHART_SLOTS)[number] | "other" | "neutral";
 
+/** Fixed slot for income views and income bands (--hh-income, slot 8, never a task area slot). */
+export const INCOME_SLOT: ChartSlot = "8";
+
 export const SHADE_STEPS = [1, 2, 3, 4, 5] as const;
 export type ShadeStep = (typeof SHADE_STEPS)[number];
 
@@ -28,6 +31,11 @@ export interface NodeColour {
 }
 
 const SINGLE_SEGMENT_AREA_CODE = /^[1-7]$/;
+
+/** Return the income chart colour (slot 8, --hh-income) with an optional shade step by rank. */
+export function incomeColour(rank?: number): NodeColour {
+	return rank !== undefined ? { slot: INCOME_SLOT, shade: shadeForRank(rank) } : { slot: INCOME_SLOT };
+}
 
 /**
  * Return the fixed chart slot for a top-level task node from its one-segment

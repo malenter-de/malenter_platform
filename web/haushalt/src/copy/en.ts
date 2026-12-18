@@ -34,6 +34,8 @@ export const en: Copy = {
 		controlGroupLens: "Structure",
 		controlGroupShow: "Show",
 		controlGroupForm: "Form",
+		showExpenses: "Expenses",
+		showIncome: "Income",
 		basisSwitchLabel: "Figure basis",
 		basisSwitchPrefix: "Figures:",
 		viewActual: "Result",
@@ -404,6 +406,86 @@ export const en: Copy = {
 			"This release holds no complete totals of operating income and expenses for this year — so no flow picture is shown here.",
 		unavailableMismatch:
 			"The single income kinds or task areas in this release do not add up exactly to the year's totals — so no flow picture is shown here.",
+	},
+	income: {
+		breadcrumb: "Income",
+		eyebrowRoot: "Income",
+		eyebrowKind: "Income kind · items",
+		kindFallbackLabel: "Income kind {row}",
+		metaTitleRoot: {
+			actual: "Income {year} (actual)",
+			planned: "Income {year} (planned)",
+		},
+		metaTitleKind: "{kindName} ({year}, {status})",
+		metaDescriptionRoot: {
+			actual: "Operating income in {year} for {municipality} by kind: actual {amount}.",
+			planned: "Operating income in {year} for {municipality} by kind: planned {amount}.",
+		},
+		metaDescriptionKind: {
+			actual: "{kindName} in the {year} budget of {municipality}: individual accounts ({amount}, actual).",
+			planned: "{kindName} in the {year} budget of {municipality}: individual accounts ({amount}, planned).",
+		},
+		rootHeading: {
+			actual: "Where did {municipality}'s {year} income come from?",
+			planned: "Where does {municipality}'s {year} income come from?",
+		},
+		kindHeading: {
+			actual: "What made up “{kindName}” in {year}?",
+			planned: "What makes up “{kindName}” in {year}?",
+		},
+		rootRingHeading: "Where from? Income {year}",
+		kindRingHeading: "Individual accounts: {kindName}",
+		ringRootLabel: {
+			actual: "Actual income {year}",
+			planned: "Planned income {year}",
+		},
+		ringParentLabel: "Income {year}",
+		outerRingNote: ": {share} of operating income (outer ring, highlighted).",
+		accountSubLabel: "Item {item}",
+		accountWithUnitSubLabel: "Item {item} · Product {code}",
+		provenanceSingle: "According to product {unit} ({pages}).",
+		provenanceMultiple: "According to products {units} ({pages}).",
+		unitDetailLink: "View partial plan ({unit})",
+		otherUnitsMoreNote:
+			"The whole budget reports {wholeExact} here — {diffExact} more than the items listed, because other areas also record this kind of income.",
+		otherUnitsDiffNote: "The whole budget reports {wholeExact} here (difference from the items listed: {diffExact}).",
+		otherUnitsGeneralNote:
+			"Note: The whole-budget total for this kind can be larger than the items listed where other areas record the same kind.",
+		unitGapNote:
+			"Accuracy note: The items listed add up to {accountsExact}; the printed total in the areas named is {unitRowExact} (difference: {gapExact}).",
+		unreportedAccountsOne: "1 other item is not reported in this column.",
+		unreportedAccountsMany: "{count} other items are not reported in this column.",
+		accountsOnlyNote:
+			"The {year} annual accounts report totals per income kind only, without individual items. Planned items are shown in the budget plan:",
+		accountsOnlyPlanLink: "View planned income {year}",
+		accountsPlanDiffNote:
+			"The individual items rest on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} for this income kind (difference: {diffExact}).",
+		basisNoteAccountsOnly:
+			"The individual items come from the budget plan; the {year} annual accounts break income down by kind only.",
+		negativeAccountRingNote:
+			"The ring shows positive items; negative amounts (for example refunds) appear in the list and are included in the total.",
+		ringOrdinaryIncomeNote:
+			"Display and shares show operating income (ordinary income) without interest income and internal charges.",
+		levies: {
+			sectionId: "district-and-state",
+			heading: "What goes to the district and the state",
+			intro:
+				"From its operating income, the municipality pays contributions to the district and the state as well as interest on loans. Shares are measured against the year's tax income ({taxesShort}).",
+			introNoTaxes:
+				"From its operating income, the municipality pays contributions to the district and the state as well as interest on loans.",
+			transfersHeading: "Payments to the district and the state",
+			interestHeading: "Interest on loans",
+			tableRegionLabel: "Payments to district and state and interest {year}",
+			colPosition: "Item",
+			colAmount: "Amount",
+			colTaxShare: "Share of taxes",
+			totalTransfers: "Total payments to district and state",
+			totalInterest: "Total interest",
+			sourcePrefix: "Source:",
+			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
+			provisionalPlanNote:
+				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the {year} annual accounts do not list individual items.",
+		},
 	},
 	accountsKinds: {
 		sectionId: "annual-accounts-kinds",
@@ -882,6 +964,11 @@ export const en: Copy = {
 					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where a printing error is proven.",
 				},
 				explainMethodEn,
+				{
+					id: "income-accounts",
+					heading: "Where individual taxes and payments come from",
+					body: "On the income page, we break down taxes, funding from the state and federal government, payments to the district and the state, and interest. These figures come from the general finance section of the budget plan, wherever the plan prints them individually. Other parts of the municipality can also receive taxes or grants. The whole budget's total can therefore be larger than the individual items shown. Annual accounts list only totals by income type, not individual items.",
+				},
 				{
 					id: "missing",
 					heading: "What is still missing",

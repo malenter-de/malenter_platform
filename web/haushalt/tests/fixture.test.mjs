@@ -16,6 +16,7 @@ const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
 const populationFixtureRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const taxesFixtureRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const specPath = path.resolve(pkgRoot, "../../spec/api/haushalt.openapi.yaml");
 const populationSpecPath = path.resolve(pkgRoot, "../../spec/api/bevoelkerung.openapi.yaml");
 
@@ -70,7 +71,7 @@ async function buildValidator(yamlPath = specPath, docId = OPENAPI_DOC_ID) {
 
 test("every fixture file matches its OpenAPI schema (draft 2020-12)", async () => {
 	const getValidator = await buildValidator();
-	for (const root of [fixtureRoot, multiFixtureRoot, accountsFixtureRoot]) {
+	for (const root of [fixtureRoot, multiFixtureRoot, accountsFixtureRoot, taxesFixtureRoot]) {
 		const files = await collectJsonFiles(root);
 		assert.ok(files.length > 0, `Fixture directory must not be empty: ${root}`);
 

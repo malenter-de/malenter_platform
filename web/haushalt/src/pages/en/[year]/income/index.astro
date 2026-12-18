@@ -1,0 +1,15 @@
+---
+// "/en/{year}/income/": income overview page in English (default/best view).
+import { getIncomePaths } from "../../../../lib/static-paths.ts";
+import IncomeOverview from "../../../../views/IncomeOverview.astro";
+
+export const getStaticPaths = () => getIncomePaths("default");
+
+interface Props {
+	fiscalYear: number;
+}
+
+const { fiscalYear } = Astro.props;
+---
+
+<IncomeOverview locale="en" fiscalYear={fiscalYear} view="default" />

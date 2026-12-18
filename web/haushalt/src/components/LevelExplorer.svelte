@@ -12,6 +12,8 @@ type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 export interface ExplorerRow {
 	id: string;
+	/** Optional HTML anchor id for jumping directly to this row (e.g. from a flow band). */
+	anchorId?: string;
 	label: string;
 	labelLang?: string;
 	printedLabel?: string;
@@ -575,26 +577,51 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 		<div class="explorer-list">
 			<ol class="ranked-list">
 				{#each rows as row (row.id)}
-					<li id={row.id === firstOtherRowId ? "rest" : undefined} data-seg={row.segmentKey}>
-						<BarRow
-							label={row.label}
-							labelLang={row.labelLang}
-							printedLabel={row.printedLabel}
-							printedLabelLang={row.printedLabelLang}
-							amountShort={row.amountShort}
-							amountExact={row.amountExact}
-							shareLabel={row.shareLabel}
-							share={row.share}
-							maxShare={row.maxShare ?? fallbackMaxShare}
-							href={row.href}
-							colorSlot={row.colorSlot}
-							colorShade={row.colorShade}
-							segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
-							subLabel={row.subLabel}
-							ringSubLabel={row.ringSubLabel}
-							subLabelLang={row.subLabelLang}
-							reported={row.reported}
-						/>
+					{@const isRestRow = row.id === firstOtherRowId}
+					<li id={isRestRow ? "rest" : row.anchorId} data-seg={row.segmentKey}>
+						{#if isRestRow && row.anchorId}
+							<div id={row.anchorId} class="row-anchor-target">
+								<BarRow
+									label={row.label}
+									labelLang={row.labelLang}
+									printedLabel={row.printedLabel}
+									printedLabelLang={row.printedLabelLang}
+									amountShort={row.amountShort}
+									amountExact={row.amountExact}
+									shareLabel={row.shareLabel}
+									share={row.share}
+									maxShare={row.maxShare ?? fallbackMaxShare}
+									href={row.href}
+									colorSlot={row.colorSlot}
+									colorShade={row.colorShade}
+									segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+									subLabel={row.subLabel}
+									ringSubLabel={row.ringSubLabel}
+									subLabelLang={row.subLabelLang}
+									reported={row.reported}
+								/>
+							</div>
+						{:else}
+							<BarRow
+								label={row.label}
+								labelLang={row.labelLang}
+								printedLabel={row.printedLabel}
+								printedLabelLang={row.printedLabelLang}
+								amountShort={row.amountShort}
+								amountExact={row.amountExact}
+								shareLabel={row.shareLabel}
+								share={row.share}
+								maxShare={row.maxShare ?? fallbackMaxShare}
+								href={row.href}
+								colorSlot={row.colorSlot}
+								colorShade={row.colorShade}
+								segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+								subLabel={row.subLabel}
+								ringSubLabel={row.ringSubLabel}
+								subLabelLang={row.subLabelLang}
+								reported={row.reported}
+							/>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -1023,7 +1050,8 @@ a.ring-rest-slice:hover .ring-rest {
 	border-top: 1px solid var(--arbo-hairline);
 }
 
-.ranked-list li[id="rest"] {
+.ranked-list li[id],
+.row-anchor-target {
 	scroll-margin-top: 5.5rem;
 }
 

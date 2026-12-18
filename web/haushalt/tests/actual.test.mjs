@@ -14,7 +14,7 @@ import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { locales } from "../src/i18n/locales.ts";
-import { lensRoute, routes, unitRoute, yearRoute } from "../src/i18n/routes.ts";
+import { incomeRoute, lensRoute, routes, unitRoute, yearRoute } from "../src/i18n/routes.ts";
 import {
 	getBranchNodes,
 	getColumnFigure,
@@ -27,6 +27,7 @@ import {
 	resolvePageBasisForHref,
 	targetPageIsActualForHref,
 } from "../src/lib/budget.ts";
+import { extractIncomeKindsFromNode } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -246,6 +247,19 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						});
 					}
 				}
+				if (
+					v.distinctRoot &&
+					plan.lenses.includes("task") &&
+					extractIncomeKindsFromNode(indices.task.root, col) !== null
+				) {
+					const rootFig = getColumnFigure(indices.task.root.figures, col);
+					pageSpecs.push({
+						locale,
+						route: incomeRoute(locale, v.fiscalYear, v.view),
+						kind: "income",
+						expectedExpenses: rootFig?.expenses ?? null,
+					});
+				}
 				if (v.distinctSubpages) {
 					const slugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
 					for (const slug of slugs) {
@@ -394,6 +408,13 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 							placeExistsInOtherBasis =
 								otherIndices.task.unitNodeBySlug.has(spec.slug) ||
 								otherIndices.department.unitNodeBySlug.has(spec.slug);
+						} else if (spec.kind === "income") {
+							placeExistsInOtherBasis =
+								otherPlan.lenses.includes("task") &&
+								extractIncomeKindsFromNode(otherIndices.task.root, {
+									fiscalYear: v.fiscalYear,
+									role: v.otherSource.role,
+								}) !== null;
 						}
 					}
 					if (v.hasBoth && placeExistsInOtherBasis) {
