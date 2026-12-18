@@ -41,10 +41,11 @@ first screen is simple, and nothing is hidden behind it.
    plan and previous-year deviations as a second line (`subLabel`), and
    leads one level down, as its segment does. The comparison table of
    parts sits below the list in a closed `<details>` disclosure with
-   short amount and percent per cell (exact figures in its CSV download),
-   and the note explaining that internal charges are excluded from the
-   ring sits in a small closed "Was zählt hier mit?" disclosure below the
-   list. Going deeper keeps the whole in
+   short amount and percent per cell (exact figures and held-back notes in
+   its CSV download), and the closed "Was zählt hier mit?" disclosure
+   below the list explains that internal charges are excluded from the
+   ring and, on multi-lens roots, how the current lens groups the budget
+   with its glossary link. Going deeper keeps the whole in
    view: a thin outer ring still shows the whole budget and marks where
    one is. The list reads without JavaScript, on a phone and with a
    screen reader, and it is the table the accessibility rules ask for;
@@ -221,8 +222,10 @@ first screen is simple, and nothing is hidden behind it.
     shortfall or surplus band keeping both sides equal and one closed
     `<details>` disclosure below holding the full statement by kind as
     one table with its CSV download (no separate by-kind section; on a
-    year's root, "Was steckt dahinter?" omits expense composition and
-    coverage, which the flow picture already shows). Every band enters or leaves the single middle node — no
+    year's task root, "Was steckt dahinter?" omits expense composition and
+    coverage, which the flow picture already shows, and each task area's
+    own-income / general-funds split stays on its band's accessible name,
+    `<title>` and focus/tap tooltip rather than a second open table). Every band enters or leaves the single middle node — no
     band runs directly from a kind of income to a task — because general
     municipal income (taxes, general grants) is not tied to a single
     task (*Gesamtdeckungsprinzip*).
