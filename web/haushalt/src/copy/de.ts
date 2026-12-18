@@ -14,6 +14,7 @@ export type MethodSectionId =
 	| "overall-totals"
 	| "original-names"
 	| "explain"
+	| "income-accounts"
 	| "per-capita"
 	| "missing"
 	| "independent";
@@ -62,6 +63,8 @@ export const de = {
 		controlGroupLens: "Gliederung",
 		controlGroupShow: "Zeige",
 		controlGroupForm: "Form",
+		showExpenses: "Ausgaben",
+		showIncome: "Einnahmen",
 		basisSwitchLabel: "Datengrundlage",
 		basisSwitchPrefix: "Zahlen:",
 		viewActual: "Ergebnis",
@@ -447,6 +450,84 @@ export const de = {
 			"Für dieses Jahr sind in dieser Veröffentlichung keine vollständigen Summen der laufenden Einnahmen und Ausgaben ausgewiesen — daher wird hier kein Flussbild gezeigt.",
 		unavailableMismatch:
 			"Die einzelnen Einnahmenarten oder Aufgabenbereiche ergeben in dieser Veröffentlichung nicht genau die Gesamtsummen des Jahres — daher wird hier kein Flussbild gezeigt.",
+	},
+	income: {
+		breadcrumb: "Einnahmen",
+		eyebrowRoot: "Einnahmen",
+		eyebrowKind: "Einnahmenart · Konten",
+		metaTitleRoot: {
+			actual: "Einnahmen {year} (tatsächlich)",
+			planned: "Einnahmen {year} (geplant)",
+		} satisfies Record<FigureMode, string>,
+		metaTitleKind: "{kindName} ({year}, {status})",
+		metaDescriptionRoot: {
+			actual: "Laufende Einnahmen {year} von {municipality} nach Art: tatsächlich {amount}.",
+			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
+		} satisfies Record<FigureMode, string>,
+		metaDescriptionKind: {
+			actual: "{kindName} im Haushalt {year} von {municipality}: einzelne Konten ({amount}, tatsächlich).",
+			planned: "{kindName} im Haushalt {year} von {municipality}: einzelne Konten ({amount}, geplant).",
+		} satisfies Record<FigureMode, string>,
+		rootHeading: {
+			actual: "Woher nahm {municipality} {year} das Geld?",
+			planned: "Woher nimmt {municipality} {year} das Geld?",
+		} satisfies Record<FigureMode, string>,
+		kindHeading: {
+			actual: "Woraus bestanden {year} „{kindName}“?",
+			planned: "Woraus bestehen {year} „{kindName}“?",
+		} satisfies Record<FigureMode, string>,
+		rootRingHeading: "Woher? Die Einnahmen {year}",
+		kindRingHeading: "Einzelne Konten: {kindName}",
+		ringRootLabel: {
+			actual: "Tatsächliche Einnahmen {year}",
+			planned: "Geplante Einnahmen {year}",
+		} satisfies Record<FigureMode, string>,
+		ringParentLabel: "Einnahmen {year}",
+		outerRingNote: ": {share} der laufenden Einnahmen (äußerer Ring, hervorgehoben).",
+		accountSubLabel: "Konto {item}",
+		accountWithUnitSubLabel: "Konto {item} · Produkt {code}",
+		provenanceSingle: "Laut Produkt {unit} ({pages}).",
+		provenanceMultiple: "Laut Produkten {units} ({pages}).",
+		unitDetailLink: "Zum Teilplan ({unit})",
+		otherUnitsMoreNote:
+			"Der gesamte Haushalt weist in Zeile {row} {wholeExact} aus – {diffExact} mehr als die aufgeführten Konten, weil weitere Einheiten diese Einnahmenart buchen.",
+		otherUnitsDiffNote:
+			"Der gesamte Haushalt weist in Zeile {row} {wholeExact} aus (Differenz zu den aufgeführten Konten: {diffExact}).",
+		otherUnitsGeneralNote:
+			"Hinweis: Die Gesamtsumme dieser Einnahmenart kann größer sein als die aufgeführten Konten, wenn weitere Einheiten dieselbe Art buchen.",
+		unitGapNote:
+			"Hinweis zur Genauigkeit: Die aufgeführten Konten ergeben {accountsExact}; Zeile {row} weist in den genannten Produkten {unitRowExact} aus (Differenz: {gapExact}).",
+		unreportedAccountsOne: "1 weiteres Konto ist in dieser Spalte nicht ausgewiesen.",
+		unreportedAccountsMany: "{count} weitere Konten sind in dieser Spalte nicht ausgewiesen.",
+		accountsOnlyNote:
+			"Der Jahresabschluss {year} nennt nur die Summen je Einnahmenart, keine einzelnen Konten. Die geplanten Konten stehen im Haushaltsplan:",
+		accountsOnlyPlanLink: "Geplante Einnahmen {year} ansehen",
+		accountsPlanDiffNote:
+			"Die einzelnen Konten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
+		basisNoteAccountsOnly:
+			"Die einzelnen Konten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
+		negativeAccountRingNote:
+			"Der Ring zeigt die positiven Konten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe enthalten.",
+		ringOrdinaryIncomeNote:
+			"Darstellung und Anteile zeigen die laufenden Einnahmen (ordentliche Erträge) ohne Zinserträge und interne Verrechnungen.",
+		levies: {
+			sectionId: "kreis-und-land",
+			heading: "Was an Kreis und Land geht",
+			intro:
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen an Kreis und Land sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuern des Jahres (Zeile 1: {taxesShort}).",
+			introNoTaxes:
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen an Kreis und Land sowie Zinsen für Kredite.",
+			transfersHeading: "Umlagen und Zuweisungen (Zeile 15)",
+			interestHeading: "Zinsen (Zeile 21, Produkt 6.1.2)",
+			tableRegionLabel: "Umlagen an Kreis und Land sowie Zinsen {year}",
+			colPosition: "Position",
+			colAmount: "Betrag",
+			colTaxShare: "Anteil an Steuern",
+			totalTransfers: "Summe Umlagen (Zeile 15)",
+			totalInterest: "Summe Zinsen (Zeile 21)",
+			sourcePrefix: "Quelle:",
+			rowLineFallback: "Zeile {row}: {label}",
+		},
 	},
 	accountsKinds: {
 		sectionId: "jahresabschluss-arten",
@@ -942,6 +1023,11 @@ export const de = {
 					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur bei nachweisbaren Druckfehlern.",
 				},
 				explainMethodDe,
+				{
+					id: "income-accounts",
+					heading: "Einzelne Steuern, Zuweisungen und Umlagen",
+					body: "Auf der Einnahmenseite zeigen wir einzelne Steuern, Zuweisungen, Umlagen an Kreis und Land sowie Zinsen. Sie stammen aus den allgemeinen Finanzprodukten des jeweiligen Haushaltsplans, soweit der Plan sie dort einzeln aufführt. Andere Aufgabenbereiche können ebenfalls Zuweisungen oder Steuern buchen; die Summe für den ganzen Haushalt kann daher größer sein als die einzelnen Konten dort. Ein Jahresabschluss nennt nur die Gesamtsummen je Einnahmenart, keine einzelnen Konten.",
+				},
 				{
 					id: "missing",
 					heading: "Was noch fehlt",

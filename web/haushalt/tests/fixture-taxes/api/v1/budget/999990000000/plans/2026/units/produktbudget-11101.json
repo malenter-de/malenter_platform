@@ -1,0 +1,248 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"document": {
+		"plan_year": 2026,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+		"pages": 120,
+		"fetched_at": "2026-01-10T08:00:00Z",
+		"tables": 17,
+		"held_back": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11203",
+					"level": "Produktbudget",
+					"key": "11203",
+					"name": "Wahlen und Statistik"
+				},
+				"statement": "financial",
+				"part": 1,
+				"reason": "check incomplete (row 43 could not be checked)"
+			}
+		]
+	},
+	"unit": {
+		"slug": "produktbudget-11101",
+		"level": "Produktbudget",
+		"key": "11101",
+		"code": "1.1.1",
+		"name": "Gremien und Verwaltung"
+	},
+	"trails": {
+		"task": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-1",
+				"kind": "area",
+				"label": "Innere Verwaltung"
+			},
+			{
+				"id": "group-1-1",
+				"kind": "group",
+				"label": "Steuerung und Service"
+			},
+			{
+				"id": "unit-produktbudget-11101",
+				"kind": "unit",
+				"label": "Gremien und Verwaltung"
+			}
+		],
+		"department": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-11101",
+				"kind": "unit",
+				"label": "Gremien und Verwaltung"
+			}
+		]
+	},
+	"children": [],
+	"tables": [
+		{
+			"statement": "result",
+			"part": 1,
+			"detailed": false,
+			"pages": [12],
+			"check": "exact",
+			"columns": [
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2027
+				}
+			],
+			"lines": [
+				{
+					"row": 4,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["43"],
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"page": 12,
+					"amounts": [500000, 500000, 600000, 600000]
+				},
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 12,
+					"amounts": [500000, 500000, 600000, 600000]
+				},
+				{
+					"row": 11,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["50"],
+					"label": "Personalaufwendungen",
+					"page": 12,
+					"amounts": [2000000, 2100000, 2200000, 2300000]
+				},
+				{
+					"row": 13,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["52"],
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"page": 12,
+					"amounts": [800000, 800000, 800000, 800000]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 12,
+					"amounts": [2800000, 2900000, 3000000, 3100000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 12,
+					"amounts": [-2300000, -2400000, -2400000, -2500000]
+				}
+			]
+		},
+		{
+			"statement": "financial",
+			"part": 1,
+			"detailed": false,
+			"pages": [13],
+			"check": "exact",
+			"columns": [
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2027
+				},
+				{
+					"column": 5,
+					"kind": "commitment",
+					"role": "commitment",
+					"fiscal_year": null
+				}
+			],
+			"lines": [
+				{
+					"row": 20,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["68"],
+					"label": "Einzahlungen aus Investitionszuwendungen",
+					"page": 13,
+					"amounts": [100000, 100000, 150000, 150000, null]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": false,
+					"groups": ["78"],
+					"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+					"page": 13,
+					"amounts": [250000, 200000, 300000, 250000, 50000]
+				},
+				{
+					"row": 33,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Saldo aus Investitionstätigkeit",
+					"page": 13,
+					"amounts": [-150000, -100000, -150000, -100000, null]
+				}
+			]
+		}
+	]
+}

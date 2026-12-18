@@ -1,0 +1,23 @@
+---
+// "/en/{year}/plan/income/": income overview page in English (planned view),
+// or a redirect to "/en/{year}/income/" when the standard address already shows the same plan.
+import { incomeRoute } from "../../../../../i18n/routes.ts";
+import { getIncomePaths } from "../../../../../lib/static-paths.ts";
+import IncomeOverview from "../../../../../views/IncomeOverview.astro";
+import RedirectPage from "../../../../../views/RedirectPage.astro";
+
+export const getStaticPaths = () => getIncomePaths("plan");
+
+interface Props {
+	fiscalYear: number;
+	isDistinct: boolean;
+}
+
+const { fiscalYear, isDistinct } = Astro.props;
+---
+
+{isDistinct ? (
+	<IncomeOverview locale="en" fiscalYear={fiscalYear} view="plan" />
+) : (
+	<RedirectPage locale="en" fiscalYear={fiscalYear} target={incomeRoute("en", fiscalYear, "default")} />
+)}

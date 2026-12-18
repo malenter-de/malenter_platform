@@ -1,0 +1,771 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2025,
+	"lens": "task",
+	"nodes": [
+		{
+			"id": "root",
+			"parent": null,
+			"kind": "root",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 15160000,
+					"expenses": 14700000,
+					"result": 460000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 15700000,
+					"expenses": 15300000,
+					"result": 400000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 16200000,
+					"expenses": 16000000,
+					"result": 200000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 16700000,
+					"expenses": 16550000,
+					"result": 150000
+				}
+			],
+			"kinds": [
+				{
+					"row": 1,
+					"label": "Steuern und ähnliche Abgaben",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [9100000, 9500000, 9800000, 10100000]
+				},
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [4200000, 4400000, 4600000, 4750000]
+				},
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [1000000, 1000000, 1000000, 1050000]
+				},
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [460000, 400000, 400000, 400000]
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [300000, 300000, 300000, 300000]
+				},
+				{
+					"row": 7,
+					"label": "Sonstige ordentliche Erträge",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 100000, 100000]
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [7200000, 7500000, 7900000, 8200000]
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [80000, 85000, 90000, 95000]
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [4100000, 4250000, 4400000, 4550000]
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [900000, 950000, 1000000, 1025000]
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [2120000, 2215000, 2310000, 2380000]
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [300000, 300000, 300000, 300000]
+				},
+				{
+					"row": 20,
+					"label": "Finanzerträge",
+					"sign": 1,
+					"feeds": 22,
+					"amounts": [30000, 35000, 35000, 35000]
+				},
+				{
+					"row": 21,
+					"label": "Zinsen und sonstige Finanzaufwendungen",
+					"sign": -1,
+					"feeds": 22,
+					"amounts": [30000, 35000, 35000, 35000]
+				}
+			]
+		},
+		{
+			"id": "area-1",
+			"parent": "root",
+			"kind": "area",
+			"label": "Innere Verwaltung",
+			"code": "1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 1060000,
+					"expenses": 5750000,
+					"result": -4690000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 1100000,
+					"expenses": 6000000,
+					"result": -4900000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 1100000,
+					"expenses": 6300000,
+					"result": -5200000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 1200000,
+					"expenses": 6500000,
+					"result": -5300000
+				}
+			]
+		},
+		{
+			"id": "group-1-1",
+			"parent": "area-1",
+			"kind": "group",
+			"label": "Steuerung und Service",
+			"code": "1.1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 760000,
+					"expenses": 3550000,
+					"result": -2790000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 800000,
+					"expenses": 3700000,
+					"result": -2900000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 800000,
+					"expenses": 3900000,
+					"result": -3100000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 850000,
+					"expenses": 4000000,
+					"result": -3150000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11101",
+			"parent": "group-1-1",
+			"kind": "unit",
+			"label": "Gremien und Verwaltung",
+			"code": "1.1.1",
+			"unit": {
+				"slug": "produktbudget-11101",
+				"level": "Produktbudget",
+				"key": "11101",
+				"code": "1.1.1",
+				"name": "Gremien und Verwaltung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 480000,
+					"expenses": 2700000,
+					"result": -2220000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 500000,
+					"expenses": 2800000,
+					"result": -2300000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 500000,
+					"expenses": 2900000,
+					"result": -2400000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 550000,
+					"expenses": 3000000,
+					"result": -2450000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11201",
+			"parent": "group-1-1",
+			"kind": "unit",
+			"label": "Bürgerbüro und Wahlen",
+			"code": "1.1.2",
+			"unit": {
+				"slug": "produktbudget-11201",
+				"level": "Produktbudget",
+				"key": "11201",
+				"code": "1.1.2",
+				"name": "Bürgerbüro und Wahlen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 280000,
+					"expenses": 850000,
+					"result": -570000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 900000,
+					"result": -600000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11202",
+			"parent": "unit-produktbudget-11201",
+			"kind": "unit",
+			"label": "Meldewesen",
+			"code": "1.1.2.1",
+			"unit": {
+				"slug": "produktbudget-11202",
+				"level": "Produktbudget",
+				"key": "11202",
+				"code": "1.1.2.1",
+				"name": "Meldewesen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 280000,
+					"expenses": 850000,
+					"result": -570000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 900000,
+					"result": -600000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000
+				}
+			]
+		},
+		{
+			"id": "group-1-2",
+			"parent": "area-1",
+			"kind": "group",
+			"label": "Sicherheit und Ordnung",
+			"code": "1.2",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 2200000,
+					"result": -1900000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 2300000,
+					"result": -2000000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 2400000,
+					"result": -2100000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 350000,
+					"expenses": 2500000,
+					"result": -2150000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-12101",
+			"parent": "group-1-2",
+			"kind": "unit",
+			"label": "Brandschutz und Rettung",
+			"code": "1.2.1",
+			"unit": {
+				"slug": "produktbudget-12101",
+				"level": "Produktbudget",
+				"key": "12101",
+				"code": "1.2.1",
+				"name": "Brandschutz und Rettung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 2200000,
+					"result": -1900000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 2300000,
+					"result": -2000000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 2400000,
+					"result": -2100000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 350000,
+					"expenses": 2500000,
+					"result": -2150000
+				}
+			]
+		},
+		{
+			"id": "area-2",
+			"parent": "root",
+			"kind": "area",
+			"label": "Schule und Kultur",
+			"code": "2",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 1000000,
+					"expenses": 6950000,
+					"result": -5950000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 1000000,
+					"expenses": 7200000,
+					"result": -6200000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 1000000,
+					"expenses": 7500000,
+					"result": -6500000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 1000000,
+					"expenses": 7800000,
+					"result": -6800000
+				}
+			]
+		},
+		{
+			"id": "group-2-1",
+			"parent": "area-2",
+			"kind": "group",
+			"label": "Schulträgeraufgaben",
+			"code": "2.1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 1000000,
+					"expenses": 6950000,
+					"result": -5950000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 1000000,
+					"expenses": 7200000,
+					"result": -6200000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 1000000,
+					"expenses": 7500000,
+					"result": -6500000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 1000000,
+					"expenses": 7800000,
+					"result": -6800000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21101",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Grundschulen",
+			"code": "2.1.1",
+			"unit": {
+				"slug": "produktbudget-21101",
+				"level": "Produktbudget",
+				"key": "21101",
+				"code": "2.1.1",
+				"name": "Grundschulen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 900000,
+					"expenses": 6000000,
+					"result": -5100000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 900000,
+					"expenses": 6200000,
+					"result": -5300000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 900000,
+					"expenses": 6500000,
+					"result": -5600000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 900000,
+					"expenses": 6750000,
+					"result": -5850000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21199",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Altbestand Kultur",
+			"code": "2.1.9",
+			"unit": {
+				"slug": "produktbudget-21199",
+				"level": "Produktbudget",
+				"key": "21199",
+				"code": "2.1.9",
+				"name": "Altbestand Kultur"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 100000,
+					"expenses": 950000,
+					"result": -850000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 100000,
+					"expenses": 1000000,
+					"result": -900000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 100000,
+					"expenses": 1000000,
+					"result": -900000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 100000,
+					"expenses": 1050000,
+					"result": -950000
+				}
+			]
+		},
+		{
+			"id": "area-6",
+			"parent": "root",
+			"kind": "area",
+			"label": "Zentrale Finanzleistungen",
+			"code": "6",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 13100000,
+					"expenses": 2000000,
+					"result": 11100000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 13600000,
+					"expenses": 2100000,
+					"result": 11500000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 14100000,
+					"expenses": 2200000,
+					"result": 11900000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 14500000,
+					"expenses": 2250000,
+					"result": 12250000
+				}
+			]
+		},
+		{
+			"id": "group-6-1",
+			"parent": "area-6",
+			"kind": "group",
+			"label": "Allgemeine Finanzwirtschaft",
+			"code": "6.1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 13100000,
+					"expenses": 2000000,
+					"result": 11100000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 13600000,
+					"expenses": 2100000,
+					"result": 11500000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 14100000,
+					"expenses": 2200000,
+					"result": 11900000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 14500000,
+					"expenses": 2250000,
+					"result": 12250000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-61100",
+			"parent": "group-6-1",
+			"kind": "unit",
+			"label": "Steuern, allgemeine Zuweisungen und Umlagen",
+			"code": "6.1.1.00",
+			"unit": {
+				"slug": "produktbudget-61100",
+				"level": "Produktbudget",
+				"key": "61100",
+				"code": "6.1.1.00",
+				"name": "Steuern, allgemeine Zuweisungen und Umlagen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 13000000,
+					"expenses": 1900000,
+					"result": 11100000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 13500000,
+					"expenses": 2000000,
+					"result": 11500000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 14000000,
+					"expenses": 2100000,
+					"result": 11900000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 14400000,
+					"expenses": 2150000,
+					"result": 12250000
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-61200",
+			"parent": "group-6-1",
+			"kind": "unit",
+			"label": "Sonstige allgemeine Finanzwirtschaft",
+			"code": "6.1.2.00",
+			"unit": {
+				"slug": "produktbudget-61200",
+				"level": "Produktbudget",
+				"key": "61200",
+				"code": "6.1.2.00",
+				"name": "Sonstige allgemeine Finanzwirtschaft"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 100000,
+					"expenses": 100000,
+					"result": 0
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 100000,
+					"expenses": 100000,
+					"result": 0
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 100000,
+					"expenses": 100000,
+					"result": 0
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 100000,
+					"expenses": 100000,
+					"result": 0
+				}
+			]
+		}
+	]
+}

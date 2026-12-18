@@ -1,0 +1,24 @@
+---
+// "/{year}/plan/einnahmen/{kind}/": income-kind account drill-down page in German (planned view),
+// or a redirect to "/{year}/einnahmen/{kind}/" when the standard address already shows the same plan.
+import { incomeKindRoute } from "../../../../i18n/routes.ts";
+import { getIncomeKindPaths } from "../../../../lib/static-paths.ts";
+import IncomeKind from "../../../../views/IncomeKind.astro";
+import RedirectPage from "../../../../views/RedirectPage.astro";
+
+export const getStaticPaths = () => getIncomeKindPaths("de", "plan");
+
+interface Props {
+	fiscalYear: number;
+	row: number;
+	isDistinct: boolean;
+}
+
+const { fiscalYear, row, isDistinct } = Astro.props;
+---
+
+{isDistinct ? (
+	<IncomeKind locale="de" fiscalYear={fiscalYear} row={row} view="plan" />
+) : (
+	<RedirectPage locale="de" fiscalYear={fiscalYear} target={incomeKindRoute("de", fiscalYear, row, "default")} />
+)}

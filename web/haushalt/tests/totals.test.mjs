@@ -512,7 +512,7 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 			const svg = pageHtml.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 			const bands = [];
 			for (const m of svg.matchAll(
-				/<g\b[^>]*data-flow-side="left"[^>]*data-flow-id="(inc-[^"]+)"[^>]*>[\s\S]*?<title\b[^>]*>([\s\S]*?)<\/title>/gi,
+				/<(?:g|a)\b[^>]*data-flow-side="left"[^>]*data-flow-id="(inc-[^"]+)"[^>]*>[\s\S]*?<title\b[^>]*>([\s\S]*?)<\/title>/gi,
 			)) {
 				const titleText = domText(m[2]);
 				const amtMatch = locale === "de" ? titleText.match(/(\d[\d.]*)\s*€/) : titleText.match(/€\s*(\d[\d,]*)/);

@@ -1,0 +1,16 @@
+---
+// "/{year}/einnahmen/{kind}/": income-kind account drill-down page in German (default/best view).
+import { getIncomeKindPaths } from "../../../lib/static-paths.ts";
+import IncomeKind from "../../../views/IncomeKind.astro";
+
+export const getStaticPaths = () => getIncomeKindPaths("de", "default");
+
+interface Props {
+	fiscalYear: number;
+	row: number;
+}
+
+const { fiscalYear, row } = Astro.props;
+---
+
+<IncomeKind locale="de" fiscalYear={fiscalYear} row={row} view="default" />

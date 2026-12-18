@@ -2,17 +2,35 @@
 // routes in both the default (`best`) and explicit `/plan/` views. Reads frozen
 // answers solely through src/lib/api/ and Budget.years.
 
-import type { YearViewMode } from "../i18n/routes.ts";
-import { type FiscalYear, getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "./api/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { incomeKindSlug, type YearViewMode } from "../i18n/routes.ts";
+import {
+	type FiscalYear,
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	type LensId,
+	resolveMunicipality,
+} from "./api/index.ts";
 import {
 	getBranchNodes,
 	getNavigableYears,
+	hasAccountsResult,
 	hasDistinctPlanRoot,
 	hasDistinctPlanSubpages,
 	hasPlanView,
 	indexLensTree,
+	isAccountsOnlyActual,
 } from "./budget.ts";
 import { collectTrendNodes, loadPlanSnapshots } from "./compare.ts";
+import {
+	collectDrilldownIncomeRows,
+	extractIncomeKindsFromAccounts,
+	extractIncomeKindsFromNode,
+	findGeneralFinanceUnits,
+	loadGeneralFinanceUnitDetails,
+} from "./income.ts";
 
 interface ViewEntry {
 	fiscalYear: number;
@@ -146,4 +164,74 @@ export async function getTrendNodePaths() {
 			params: { node: node.id },
 			props: { nodeId: node.id },
 		}));
+}
+
+/** Static paths for per-year income overview pages: /{year}/einnahmen/, /{year}/plan/einnahmen/ (and /en/...). */
+export async function getIncomePaths(view: YearViewMode = "default") {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	const paths: {
+		params: { year: string };
+		props: { fiscalYear: number; view: YearViewMode; isDistinct: boolean };
+	}[] = [];
+
+	for (const entry of collectViewEntries(budget, view)) {
+		let hasIncome = false;
+		if (view === "default" && hasAccountsResult(entry.fy) && entry.fy.accounts) {
+			const accounts = await getAccounts(budget.area.ars, entry.fiscalYear);
+			hasIncome = extractIncomeKindsFromAccounts(accounts, entry.fy.accounts.totals.income) !== null;
+		} else {
+			const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
+			if (plan.lenses.includes("task")) {
+				const tree = await getLens(budget.area.ars, entry.sourcePlanYear, "task");
+				const index = indexLensTree(tree);
+				const role = view === "plan" && entry.fy.planned ? entry.fy.planned.role : entry.fy.best.role;
+				hasIncome = extractIncomeKindsFromNode(index.root, { fiscalYear: entry.fiscalYear, role }) !== null;
+			}
+		}
+		if (!hasIncome) continue;
+		const isDistinct = view === "plan" ? hasDistinctPlanRoot(entry.fy) : true;
+		paths.push({
+			params: { year: String(entry.fiscalYear) },
+			props: { fiscalYear: entry.fiscalYear, view: entry.view, isDistinct },
+		});
+	}
+	return paths;
+}
+
+/** Static paths for income-kind account drill-down pages: /{year}/einnahmen/{kind}/ (and /plan/, /en/...). */
+export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "default") {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	const paths: {
+		params: { year: string; kind: string };
+		props: { fiscalYear: number; row: number; view: YearViewMode; isDistinct: boolean };
+	}[] = [];
+
+	for (const entry of collectViewEntries(budget, view)) {
+		// On accounts-only actual years, no plan actual column exists for default view —
+		// never pass off planned accounts as actual (Req 4).
+		if (view === "default" && isAccountsOnlyActual(entry.fy)) continue;
+		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
+		if (!plan.lenses.includes("task")) continue;
+		const tree = await getLens(budget.area.ars, entry.sourcePlanYear, "task");
+		const index = indexLensTree(tree);
+		const role = view === "plan" && entry.fy.planned ? entry.fy.planned.role : entry.fy.best.role;
+		const col = { fiscalYear: entry.fiscalYear, role };
+		const incomeKinds = extractIncomeKindsFromNode(index.root, col);
+		if (!incomeKinds) continue;
+		const gfUnits = findGeneralFinanceUnits(index);
+		if (gfUnits.allUnits.length === 0) continue;
+		const details = await loadGeneralFinanceUnitDetails(budget.area.ars, entry.sourcePlanYear, gfUnits.allUnits);
+		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col);
+		// When default view omits the subpage (accounts-only year), the /plan/ subpage is distinct content.
+		const isDistinct = view === "plan" ? isAccountsOnlyActual(entry.fy) || hasDistinctPlanSubpages(entry.fy) : true;
+		for (const row of rows) {
+			paths.push({
+				params: { year: String(entry.fiscalYear), kind: incomeKindSlug(row, locale) },
+				props: { fiscalYear: entry.fiscalYear, row, view: entry.view, isDistinct },
+			});
+		}
+	}
+	return paths;
 }

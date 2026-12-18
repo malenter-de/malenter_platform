@@ -459,6 +459,7 @@ export function prepareFlowModel(
 	sourcePlanYear: number,
 	heldBackCount: number,
 	locale: Locale,
+	incomeBandHrefs?: ReadonlyMap<number, string>,
 ): PreparedFlowSection {
 	const t = copy[locale];
 	const fl = t.flow;
@@ -521,6 +522,7 @@ export function prepareFlowModel(
 				amountExact,
 				share: shareLabel,
 			}),
+			href: incomeBandHrefs?.get(item.row),
 		};
 	});
 
@@ -853,6 +855,7 @@ export function prepareAccountsFlowModel(
 	accounts: AnnualAccounts,
 	summary: AccountsSummary,
 	locale: Locale,
+	incomeBandHrefs?: ReadonlyMap<number, string>,
 ): PreparedFlowSection {
 	const t = copy[locale];
 	const fl = t.flow;
@@ -914,6 +917,7 @@ export function prepareAccountsFlowModel(
 				amountExact,
 				share: shareLabel,
 			}),
+			href: incomeBandHrefs?.get(item.row),
 		};
 	});
 

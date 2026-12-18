@@ -16,6 +16,7 @@ import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import {
 	glossaryAnchor,
 	glossaryTermIds,
+	incomeRoute,
 	lensRoute,
 	routes,
 	tableCsvFileName,
@@ -40,6 +41,7 @@ import {
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
 import { formatEuroPlain } from "../src/lib/format.ts";
+import { extractIncomeKindsFromNode } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -324,6 +326,28 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							hasBoth: v.hasBoth,
 							lens,
 							node,
+						});
+					}
+				}
+				if (plan.lenses.includes("task") && extractIncomeKindsFromNode(indices.task.root, v.column) !== null) {
+					const incRoute = incomeRoute(locale, v.fiscalYear, v.view);
+					if (!v.distinctRoot) {
+						redirectRoutes.push({
+							route: incRoute,
+							target: incomeRoute(locale, v.fiscalYear, "default"),
+							locale,
+						});
+					} else {
+						expectedHtmlRoutes.push({
+							route: incRoute,
+							locale,
+							kind: "income",
+							fiscalYear: v.fiscalYear,
+							view: v.view,
+							sourcePlanYear: v.source.plan_year,
+							column: v.column,
+							isActual: v.isActual,
+							hasBoth: v.hasBoth,
 						});
 					}
 				}
@@ -700,6 +724,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 								const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
 								const curTaskTrail = curTaskUnit ? getTrail(curIndices.task, curTaskUnit.id) : [];
 								expectedHref = resolveIndependentTaskAncestor(curTaskTrail, otherIndices.task);
+								expectedFallback = true;
+							}
+						}
+					} else if (entry.kind === "income") {
+						if (targetYear === entry.fiscalYear) {
+							expectedHref = entry.route;
+						} else {
+							const otherIndices = lensIndicesByYear.get(targetSource.plan_year);
+							const targetCol = { fiscalYear: targetYear, role: targetSource.role };
+							const hasTargetIncome =
+								otherIndices?.task && extractIncomeKindsFromNode(otherIndices.task.root, targetCol) !== null;
+							if (hasTargetIncome) {
+								expectedHref = incomeRoute(entry.locale, targetYear, targetRootView);
+							} else {
+								expectedHref = yearRoute(entry.locale, targetYear, targetRootView);
 								expectedFallback = true;
 							}
 						}

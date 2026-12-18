@@ -5,7 +5,7 @@
 // UTF-8 CSV. Imports no catalogue and touches no filesystem.
 
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
+import { incomeRoute, lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
 import type {
 	Budget,
 	FiscalYear,
@@ -153,6 +153,17 @@ export function canonicalYearView(
 	return distinct ? "plan" : "default";
 }
 
+/**
+ * Canonical view (`"plan"` or `"default"`) for an income-kind account drill-down
+ * page (`/{year}/[plan/]einnahmen/{kind}/`). On accounts-only actual years the
+ * default view omits kind drill-downs (never passing off planned accounts as
+ * actual), so `/plan/einnahmen/{kind}/` is distinct content.
+ */
+export function canonicalIncomeKindView(entry: FiscalYear, wantedView: YearViewMode): YearViewMode {
+	if (wantedView !== "plan") return "default";
+	return isAccountsOnlyActual(entry) || hasDistinctPlanSubpages(entry) ? "plan" : "default";
+}
+
 /** Exact display basis for a fiscal-year page and its year-menu entry. */
 export type PageBasis = "plan" | "actual" | "actual-provisional" | "actual-plan-split";
 
@@ -169,16 +180,36 @@ export function resolvePageBasis(entry: FiscalYear, view: YearViewMode, isRoot: 
 	return hasPlanActualColumn(entry) ? "actual-provisional" : "plan";
 }
 
+/** Resolve the exact display basis of an income page (income root vs kind account drill-down). */
+export function resolveIncomePageBasis(entry: FiscalYear, view: YearViewMode, isIncomeRoot: boolean): PageBasis {
+	if (view === "plan" || entry.status !== "actual") return "plan";
+	if (isIncomeRoot) {
+		if (hasAccountsResult(entry)) return "actual";
+		return "actual-provisional";
+	}
+	return hasPlanActualColumn(entry) ? "actual-provisional" : "plan";
+}
+
 /** Resolve the exact display basis of a linked internal `href` for `entry`. */
 export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale: Locale): PageBasis {
+	const cleanHref = href.split("#")[0];
 	const defaultRoot = yearRoute(locale, entry.fiscal_year, "default");
 	const planRoot = yearRoute(locale, entry.fiscal_year, "plan");
 	const defaultDeptRoot = lensRoute(locale, entry.fiscal_year, "department", undefined, "default");
 	const planDeptRoot = lensRoute(locale, entry.fiscal_year, "department", undefined, "plan");
-	const isPlan = href === planRoot || href.startsWith(planRoot);
-	const isTaskRoot = href === defaultRoot || href === planRoot;
-	const isDeptRoot = href === defaultDeptRoot || href === planDeptRoot;
-	return resolvePageBasis(entry, isPlan ? "plan" : "default", isTaskRoot || isDeptRoot, !isDeptRoot);
+	const defaultIncomeRoot = incomeRoute(locale, entry.fiscal_year, "default");
+	const planIncomeRoot = incomeRoute(locale, entry.fiscal_year, "plan");
+	const isPlan = cleanHref === planRoot || cleanHref.startsWith(planRoot);
+	const viewMode: YearViewMode = isPlan ? "plan" : "default";
+	if (cleanHref === defaultIncomeRoot || cleanHref === planIncomeRoot) {
+		return resolveIncomePageBasis(entry, viewMode, true);
+	}
+	if (cleanHref.startsWith(defaultIncomeRoot) || cleanHref.startsWith(planIncomeRoot)) {
+		return resolveIncomePageBasis(entry, viewMode, false);
+	}
+	const isTaskRoot = cleanHref === defaultRoot || cleanHref === planRoot;
+	const isDeptRoot = cleanHref === defaultDeptRoot || cleanHref === planDeptRoot;
+	return resolvePageBasis(entry, viewMode, isTaskRoot || isDeptRoot, !isDeptRoot);
 }
 
 /** Whether a linked page for `entry` in `view` displays actual figures (`true`) or planned figures (`false`). */

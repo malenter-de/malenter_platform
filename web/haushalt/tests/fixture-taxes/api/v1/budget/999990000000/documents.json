@@ -1,0 +1,85 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"documents": [
+		{
+			"plan_year": 2026,
+			"kind": "budget_plan",
+			"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"pages": 120,
+			"fetched_at": "2026-01-10T08:00:00Z",
+			"tables": 17,
+			"held_back": 1,
+			"held_back_tables": [
+				{
+					"unit": {
+						"slug": "produktbudget-11203",
+						"level": "Produktbudget",
+						"key": "11203",
+						"name": "Wahlen und Statistik"
+					},
+					"statement": "financial",
+					"part": 1,
+					"reason": "check incomplete (row 43 could not be checked)"
+				}
+			]
+		},
+		{
+			"plan_year": 2025,
+			"kind": "annual_accounts",
+			"title": "Jahresabschluss 2025 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/jahresabschluss-2025.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+			"pages": 18,
+			"fetched_at": "2026-06-15T09:00:00Z",
+			"tables": 2,
+			"held_back": 0,
+			"held_back_tables": []
+		},
+		{
+			"plan_year": 2025,
+			"kind": "budget_plan",
+			"title": "Haushaltsplan 2025 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/haushalt-2025.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+			"pages": 112,
+			"fetched_at": "2025-01-12T08:00:00Z",
+			"tables": 6,
+			"held_back": 1,
+			"held_back_tables": [
+				{
+					"unit": {
+						"slug": "produktbudget-11202",
+						"level": "Produktbudget",
+						"key": "11202",
+						"name": "Meldewesen"
+					},
+					"statement": "result",
+					"part": 1,
+					"reason": "sum mismatch in partial result plan"
+				}
+			]
+		},
+		{
+			"plan_year": 2024,
+			"kind": "annual_accounts",
+			"title": "Jahresabschluss 2024 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/jahresabschluss-2024.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+			"pages": 16,
+			"fetched_at": "2025-06-18T09:00:00Z",
+			"tables": 2,
+			"held_back": 0,
+			"held_back_tables": []
+		}
+	]
+}

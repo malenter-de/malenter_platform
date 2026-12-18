@@ -28,6 +28,11 @@ export const unitPathSegment = {
 	en: "unit",
 } as const satisfies Record<Locale, string>;
 
+export const incomePathSegment = {
+	de: "einnahmen",
+	en: "income",
+} as const satisfies Record<Locale, string>;
+
 export const trendPathSegment = {
 	de: "verlauf",
 	en: "trend",
@@ -121,6 +126,53 @@ export function unitAlternates(
 	return {
 		de: unitRoute("de", fiscalYear, slug, view),
 		en: unitRoute("en", fiscalYear, slug, view),
+	};
+}
+
+/** Localized URL slug for an income-kind drill-down page, keyed strictly by result-form row number. */
+export function incomeKindSlug(row: number, locale: Locale): string {
+	if (row === 1) return locale === "de" ? "steuern" : "taxes";
+	if (row === 2) return locale === "de" ? "zuwendungen" : "transfers";
+	return locale === "de" ? `zeile-${row}` : `row-${row}`;
+}
+
+/** Anchor id for an income-kind row on the income overview page (used by flow bands without a subpage). */
+export function incomeKindAnchorId(row: number, locale: Locale): string {
+	return locale === "de" ? `einnahmen-zeile-${row}` : `income-row-${row}`;
+}
+
+/** Address of a fiscal year's income overview page: /{year}/einnahmen/ (de) or /en/{year}/income/ (en). */
+export function incomeRoute(locale: Locale, fiscalYear: number, view: YearViewMode = "default"): string {
+	return `${yearPrefix(locale, fiscalYear, view)}/${incomePathSegment[locale]}/`;
+}
+
+/** Alternate addresses in all locales for a fiscal year's income overview page. */
+export function incomeAlternates(fiscalYear: number, view: YearViewMode = "default"): Record<Locale, string> {
+	return {
+		de: incomeRoute("de", fiscalYear, view),
+		en: incomeRoute("en", fiscalYear, view),
+	};
+}
+
+/** Address of an income-kind account drill-down page: /{year}/einnahmen/{slug}/ or /en/{year}/income/{slug}/. */
+export function incomeKindRoute(
+	locale: Locale,
+	fiscalYear: number,
+	row: number,
+	view: YearViewMode = "default",
+): string {
+	return `${incomeRoute(locale, fiscalYear, view)}${incomeKindSlug(row, locale)}/`;
+}
+
+/** Alternate addresses in all locales for an income-kind account drill-down page. */
+export function incomeKindAlternates(
+	fiscalYear: number,
+	row: number,
+	view: YearViewMode = "default",
+): Record<Locale, string> {
+	return {
+		de: incomeKindRoute("de", fiscalYear, row, view),
+		en: incomeKindRoute("en", fiscalYear, row, view),
 	};
 }
 

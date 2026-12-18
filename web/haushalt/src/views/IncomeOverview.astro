@@ -1,0 +1,472 @@
+---
+// Shared view for per-year income overview pages in default (`best`) and
+// explicit `/plan/` views: /{year}/einnahmen/, /{year}/plan/einnahmen/ and /en/.
+// Shows ordinary income kinds in LevelExplorer (shades of --hh-income),
+// linking rows with printed accounts under 6.1.1 / 6.1.2 to their drill-down
+// pages, followed by "Was an Kreis und Land geht" / "What goes to the district
+// and the state" when transfer expenses (row 15) or interest (row 21) exist.
+import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
+import DistrictStateLevies from "../components/DistrictStateLevies.svelte";
+import LevelExplorer from "../components/LevelExplorer.svelte";
+import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import TotalsStrip from "../components/TotalsStrip.astro";
+import type { FigureMode } from "../copy/explain-de.ts";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	dataDocumentRoute,
+	frozenApiUrl,
+	type GlossaryTermId,
+	incomeAlternates,
+	incomeRoute,
+	routes,
+	urlHost,
+	type YearViewMode,
+	yearRoute,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getAccounts, getBudget, getLens, getPlan, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	canonicalIncomeKindView,
+	canonicalYearView,
+	getColumnFigure,
+	indexLensTree,
+	resolveYearContext,
+} from "../lib/budget.ts";
+import { formatEuroShort } from "../lib/format.ts";
+import {
+	collectDrilldownIncomeRows,
+	extractDistrictStateLevies,
+	extractIncomeKindsFromAccounts,
+	extractIncomeKindsFromNode,
+	findGeneralFinanceUnits,
+	getRootKindAmount,
+	loadGeneralFinanceUnitDetails,
+	prepareDistrictStateLeviesView,
+	prepareIncomeOverviewExplorer,
+	TAXES_INCOME_ROW,
+} from "../lib/income.ts";
+import { buildIncomeContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import { buildTermNotes, buildTotalsStripItems, type TrailStep } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	fiscalYear: number;
+	view?: YearViewMode;
+}
+
+const { locale, fiscalYear, view = "default" } = Astro.props;
+const t = copy[locale];
+const inc = t.income;
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const [budget, population] = await Promise.all([
+	getBudget(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+]);
+const ctx = resolveYearContext(budget, fiscalYear, view);
+const sourcePlanYear = ctx.source.plan_year;
+
+const [plan, tree] = await Promise.all([
+	getPlan(selected.area.ars, sourcePlanYear),
+	getLens(selected.area.ars, sourcePlanYear, "task"),
+]);
+const index = indexLensTree(tree);
+
+const useAccountsAtHero = ctx.hasAccounts && ctx.entry.accounts != null;
+const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
+const accountsSummary = useAccountsAtHero ? (ctx.entry.accounts ?? null) : null;
+
+const heroIsActual = useAccountsAtHero || ctx.isPartsActual;
+const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
+
+const incomeKinds =
+	useAccountsAtHero && accounts && accountsSummary
+		? extractIncomeKindsFromAccounts(accounts, accountsSummary.totals.income)
+		: extractIncomeKindsFromNode(index.root, ctx.column);
+
+if (!incomeKinds) {
+	throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in plan ${sourcePlanYear}.`);
+}
+
+const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
+
+// Req 4: on accounts-only actual years in default view, never pass off planned
+// accounts or planned levies as actual; instead point to the planned income view
+// if the year's plan holds account lines or levies.
+let drilldownRows = new Set<number>();
+let leviesView: ReturnType<typeof prepareDistrictStateLeviesView> | null = null;
+let showAccountsOnlyPlanLink = false;
+
+if (ctx.isAccountsOnlyActual && view === "default") {
+	if (ctx.entry.planned) {
+		const plannedTree =
+			ctx.entry.planned.plan_year === sourcePlanYear
+				? tree
+				: await getLens(selected.area.ars, ctx.entry.planned.plan_year, "task");
+		const plannedIndex = ctx.entry.planned.plan_year === sourcePlanYear ? index : indexLensTree(plannedTree);
+		const plannedGf = findGeneralFinanceUnits(plannedIndex);
+		if (plannedGf.allUnits.length > 0) {
+			const plannedCol = { fiscalYear, role: ctx.entry.planned.role };
+			const plannedKinds = extractIncomeKindsFromNode(plannedIndex.root, plannedCol);
+			const plannedDetails = await loadGeneralFinanceUnitDetails(
+				selected.area.ars,
+				ctx.entry.planned.plan_year,
+				plannedGf.allUnits,
+			);
+			const plannedRows = plannedKinds
+				? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol)
+				: [];
+			const plannedTaxes = getRootKindAmount(plannedIndex.root, TAXES_INCOME_ROW, plannedCol);
+			const plannedLevies = extractDistrictStateLevies(
+				plannedGf.taxTransferUnits,
+				plannedGf.financeUnits,
+				plannedDetails,
+				plannedCol,
+				plannedTaxes,
+			);
+			showAccountsOnlyPlanLink = plannedRows.length > 0 || plannedLevies !== null;
+		}
+	}
+} else {
+	const gfUnits = findGeneralFinanceUnits(index);
+	if (gfUnits.allUnits.length > 0) {
+		const details = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
+		drilldownRows = new Set(collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column));
+		const yearTaxes =
+			incomeKinds.items.find((k) => k.row === TAXES_INCOME_ROW)?.amount ??
+			getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
+		const levies = extractDistrictStateLevies(
+			gfUnits.taxTransferUnits,
+			gfUnits.financeUnits,
+			details,
+			ctx.column,
+			yearTaxes,
+		);
+		if (levies) {
+			leviesView = prepareDistrictStateLeviesView({
+				levies,
+				locale,
+				fiscalYear,
+				subpageView: ctx.subpageView,
+			});
+		}
+	}
+}
+
+const explorer = prepareIncomeOverviewExplorer({
+	incomeKinds,
+	drilldownRows,
+	locale,
+	fiscalYear,
+	isActual: heroIsActual,
+	subpageView: incomeKindView,
+});
+
+const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, null, locale);
+
+const rootFigures = getColumnFigure(index.root.figures, ctx.column);
+const nodeIncome =
+	useAccountsAtHero && accountsSummary
+		? accountsSummary.totals.income
+		: (rootFigures?.income ?? incomeKinds.printedTotal ?? incomeKinds.totalReported);
+const nodeExpenses =
+	useAccountsAtHero && accountsSummary ? accountsSummary.totals.expenses : (rootFigures?.expenses ?? null);
+const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (rootFigures?.result ?? null);
+const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
+
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
+const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
+const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
+const totalsStrip = buildTotalsStripItems({
+	income: nodeIncome,
+	expenses: nodeExpenses,
+	result: nodeResult,
+	fiscalYear,
+	isActual: heroIsActual,
+	locale,
+	incomePerCapita,
+	expensesPerCapita,
+	resultPerCapita,
+});
+const perCapitaNote =
+	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+
+const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
+const expensesHref = yearRoute(locale, fiscalYear, rootView);
+const currentIncomeHref = incomeRoute(locale, fiscalYear, ctx.view);
+
+const trailSteps: TrailStep[] = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: String(fiscalYear), href: expensesHref },
+	{ label: inc.breadcrumb, ariaLabel: `${inc.breadcrumb} (${fiscalYear})`, href: currentIncomeHref },
+];
+const parentStep = trailSteps[trailSteps.length - 2];
+
+const controlBarGroups: ControlBarGroup[] = [
+	{
+		id: "show",
+		label: t.ui.controlGroupShow,
+		options: [
+			{
+				value: "expenses",
+				label: t.ui.showExpenses,
+				href: expensesHref,
+				isCurrent: false,
+				ariaLabel: `${t.ui.showExpenses} (${fiscalYear})`,
+			},
+			{ value: "income", label: t.ui.showIncome, isCurrent: true },
+		],
+	},
+];
+if (basisControl.kind === "switch") {
+	controlBarGroups.push({
+		id: "basis",
+		label: t.ui.controlGroupBasis,
+		options: basisControl.items.map((item) => ({
+			value: item.kind,
+			label: item.label,
+			href: item.href,
+			isCurrent: item.isCurrent,
+			ariaLabel: item.isCurrent ? undefined : `${item.label} (${fiscalYear})`,
+		})),
+	});
+}
+controlBarGroups.push({
+	id: "form",
+	label: t.ui.controlGroupForm,
+	kind: "radios",
+	radioName: `picture-${locale}-${fiscalYear}-income-${ctx.view}`,
+	options: [
+		{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
+		{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
+	],
+});
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
+
+const alternates = incomeAlternates(fiscalYear, ctx.view);
+const pageTitle = fill(inc.metaTitleRoot[heroMode], { year: fiscalYear });
+const description = fill(inc.metaDescriptionRoot[heroMode], {
+	year: fiscalYear,
+	municipality: plan.area.name,
+	amount: nodeIncome !== null ? formatEuroShort(nodeIncome, locale) : t.lensView.notReported,
+});
+
+const sourceColumnText = useAccountsAtHero
+	? fill(t.source.accountsSourceLine, { year: fiscalYear })
+	: fill(t.source.sourceColumn[ctx.column.role], {
+			sourcePlanYear,
+			year: fiscalYear,
+		});
+const primaryApiPath =
+	useAccountsAtHero && accounts
+		? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`
+		: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+
+const termIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ergebnisplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"interne-leistungsbeziehungen",
+	"ist-ergebnis",
+	"ansatz",
+];
+if (perCapitaNote) {
+	termIds.push("einwohner-amtlich");
+}
+const allTermNotes = buildTermNotes(termIds, locale);
+const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
+---
+
+<Layout
+	locale={locale}
+	alternates={alternates}
+	planHeader={planHeader}
+	title={pageTitle}
+	description={description}
+	municipality={plan.area.name}
+	release={plan.release}
+	bleed={true}
+	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+>
+	<section class="section hero" data-level-head data-income-overview>
+		<div class="wrap hero-stack">
+			<PageTrails
+				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
+				parentStep={parentStep}
+				parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+				detailsSummary={t.ui.trailSummary}
+			/>
+
+			<p class="eyebrow mono">{inc.eyebrowRoot}</p>
+
+			<h1 class="display-lg">
+				{tokenize(inc.rootHeading[heroMode]).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "municipality" ? (
+						dataLang ? (
+							<span lang={dataLang}>{plan.area.name}</span>
+						) : (
+							plan.area.name
+						)
+					) : part.key === "year" ? (
+						fiscalYear
+					) : null,
+				)}
+			</h1>
+
+			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
+
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+		</div>
+	</section>
+
+	<section class="section picture-section" aria-labelledby="income-heading" data-picture-section>
+		<div class="wrap section-stack">
+			<h2 id="income-heading" class="display-md">
+				{fill(inc.rootRingHeading, { year: fiscalYear })}
+			</h2>
+
+			<LevelExplorer
+				showPictureSwitch={false}
+				radioName={`picture-${locale}-${fiscalYear}-income-${ctx.view}`}
+				pictureSwitchLegend={explorer.pictureSwitchLegend}
+				pictureRingLabel={explorer.pictureRingLabel}
+				pictureBarsLabel={explorer.pictureBarsLabel}
+				centreAmountShort={explorer.centreAmountShort}
+				centreAmountExact={explorer.centreAmountExact}
+				centreLabel={explorer.centreLabel}
+				centreLabelLang={explorer.centreLabelLang}
+				sumSummaryPrefix={explorer.sumSummaryPrefix}
+				sumSummaryAmount={explorer.sumSummaryAmount}
+				sumSummaryDetail={explorer.sumSummaryDetail}
+				rows={explorer.rows}
+				segments={explorer.segments}
+				outerRing={explorer.outerRing}
+				otherNote={explorer.otherNote}
+				ringNote={explorer.ringNote}
+				expensesBasisSummary={explorer.expensesBasisSummary}
+				expensesBasisNote={explorer.expensesBasisNote}
+			/>
+
+			{showAccountsOnlyPlanLink && (
+				<p class="income-accounts-only-note" data-income-accounts-only-note>
+					{fill(inc.accountsOnlyNote, { year: fiscalYear })}{" "}
+					<a class="income-plan-link" href={plannedIncomeHref}>
+						{fill(inc.accountsOnlyPlanLink, { year: fiscalYear })}
+					</a>
+				</p>
+			)}
+
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+		</div>
+	</section>
+
+	{leviesView && (
+		<section id={leviesView.sectionId} class="section rule-top" aria-labelledby="levies-heading" data-levies-section>
+			<div class="wrap section-stack">
+				<h2 id="levies-heading" class="display-md">
+					{leviesView.heading}
+				</h2>
+				<DistrictStateLevies model={leviesView} />
+			</div>
+		</section>
+	)}
+
+	<section class="section rule-top" data-source-section>
+		<div class="wrap section-stack">
+			{useAccountsAtHero && accounts && accountsSummary ? (
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={accounts.document.title}
+					documentTitleLang={dataLang}
+					documentEntryHref={dataDocumentRoute(locale, accountsSummary.sha256)}
+					documentEntryLabel={fill(t.source.fromAccounts, { year: fiscalYear })}
+					pagesText={fill(t.source.pagesTotal, { pages: accounts.document.pages })}
+					columnText={sourceColumnText}
+					officialUrl={accounts.document.official_url}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(accounts.document.official_url) })}
+					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
+					apiLabel={t.source.apiLabel}
+					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+				/>
+			) : (
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={plan.document.title}
+					documentTitleLang={dataLang}
+					pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
+					columnText={sourceColumnText}
+					actualCaveat={heroIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+					officialUrl={plan.document.official_url}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
+					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
+					apiLabel={t.source.apiLabel}
+					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				/>
+			)}
+			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero {
+	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
+}
+
+.picture-section {
+	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
+}
+
+.hero-stack {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.income-accounts-only-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+	max-width: 70ch;
+}
+
+.income-plan-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.income-plan-link:hover {
+	color: var(--blue-hover);
+}
+</style>

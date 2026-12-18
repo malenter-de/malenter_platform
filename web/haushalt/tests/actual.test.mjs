@@ -502,10 +502,21 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			}
 		}
 		const trendCount = allHtml.filter((rel) => /^(?:verlauf\/aufgabe|en\/trend\/task)\//.test(rel)).length;
+		const incomeCount = allHtml.filter((rel) => /^(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income)\//.test(rel)).length;
+		// Subtract only non-redirect income pages (redirects are already counted in redirectCount).
+		let incomeContentCount = 0;
+		for (const rel of allHtml) {
+			if (!/^(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income)\//.test(rel)) continue;
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			if (!/<meta\b[^>]*http-equiv="refresh"/i.test(html)) {
+				incomeContentCount += 1;
+			}
+		}
 		assert.ok(trendCount >= 2, "Expected trend pages under /verlauf/aufgabe/ and /en/trend/task/");
+		assert.ok(incomeCount >= 2, "Expected income pages under /{year}/einnahmen/ and /en/{year}/income/");
 		assert.equal(
 			checkedPages,
-			allHtml.length - 9 - redirectCount - trendCount,
+			allHtml.length - 9 - redirectCount - trendCount - incomeContentCount,
 			"Must have walked every non-redirect fiscal-year/view HTML page",
 		);
 
