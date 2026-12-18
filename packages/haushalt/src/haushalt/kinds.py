@@ -12,7 +12,12 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from budget_pdf.forms import RULES, Rule
+from budget_pdf.forms import (
+    FINANCING_ROW_LABELS,
+    RULES,
+    Rule,
+    financing_row_for_account,
+)
 
 Sign = Literal[1, -1]
 Statement = Literal["result", "financial"]
@@ -49,10 +54,16 @@ class AmountLike(Protocol):
     def item_no(self) -> str | None: ...
 
     @property
+    def breakdown(self) -> bool | None: ...
+
+    @property
     def label(self) -> str: ...
 
     @property
     def column_no(self) -> int: ...
+
+    @property
+    def kind(self) -> str: ...
 
     @property
     def fiscal_year(self) -> int | None: ...
@@ -290,18 +301,82 @@ def _select_first_statement_rows(
     return tuple(by_part[min(by_part)])
 
 
+def supplemental_financing_rows(
+    unit_rows: Sequence[AmountLike],
+) -> dict[int, tuple[str, dict[tuple[str, int | None], int]]]:
+    """Extract financing rows 37..42 from a unit's financial tables when part 1 omits them.
+
+    When a unit's first financial table (smallest ``part``) already prints any
+    numbered financing row (37..42), returns ``{}`` so the printed rows rule.
+    Otherwise inspects the unit's financial parts in ascending ``part`` order:
+
+    1. If a later part prints explicit financing rows (37..42, ``item_no is None``),
+       returns those rows keyed by ``(kind, fiscal_year)``.
+    2. Otherwise, if any part lists six-to-eight-digit statutory financing account
+       items directly below row 36 (``row_no == 36``, ``breakdown is False``,
+       account group in ``budget_pdf.forms.FINANCING_ACCOUNT_GROUPS``), sums those
+       items per mapped row (37..42) and ``(kind, fiscal_year)`` from the first
+       such part, labelled with ``budget_pdf.forms.FINANCING_ROW_LABELS``.
+    """
+    by_part: dict[int, list[AmountLike]] = defaultdict(list)
+    for row in unit_rows:
+        if row.statement == "financial":
+            by_part[row.part].append(row)
+    if not by_part:
+        return {}
+
+    parts = sorted(by_part)
+    first_rows = by_part[parts[0]]
+    if any(row.item_no is None and row.row_no in FINANCING_ROW_LABELS for row in first_rows):
+        return {}
+
+    for part in parts[1:]:
+        explicit_amounts: dict[int, dict[tuple[str, int | None], int]] = defaultdict(dict)
+        explicit_labels: dict[int, str] = {}
+        for row in sorted(by_part[part], key=lambda r: (r.position, r.column_no)):
+            if row.item_no is None and row.row_no in FINANCING_ROW_LABELS:
+                explicit_amounts[row.row_no][(row.kind, row.fiscal_year)] = row.amount_eur
+                explicit_labels.setdefault(row.row_no, row.label)
+        if explicit_amounts:
+            return {
+                row_no: (explicit_labels[row_no], dict(col_map))
+                for row_no, col_map in explicit_amounts.items()
+            }
+
+    for part in parts:
+        summed: dict[int, dict[tuple[str, int | None], int]] = defaultdict(lambda: defaultdict(int))
+        for row in by_part[part]:
+            if row.row_no != 36 or row.item_no is None or row.breakdown is not False:
+                continue
+            mapped_row = financing_row_for_account(row.item_no)
+            if mapped_row is None:
+                continue
+            summed[mapped_row][(row.kind, row.fiscal_year)] += row.amount_eur
+        if summed:
+            return {
+                row_no: (FINANCING_ROW_LABELS[row_no], dict(col_map))
+                for row_no, col_map in summed.items()
+            }
+
+    return {}
+
+
 def _unit_kinds_from_specs(
     first_rows: Sequence[AmountLike],
     specs: Sequence[KindSpec],
     *,
     include_commitment: bool = False,
+    supplemental: Mapping[int, tuple[str, Mapping[tuple[str, int | None], int]]] | None = None,
 ) -> list[dict[str, Any]]:
     if not first_rows or not specs:
         return []
 
-    col_nos = sorted(
-        {row.column_no for row in first_rows if include_commitment or row.fiscal_year is not None}
-    )
+    col_key_by_no: dict[int, tuple[str, int | None]] = {}
+    for row in first_rows:
+        if not include_commitment and row.fiscal_year is None:
+            continue
+        col_key_by_no.setdefault(row.column_no, (row.kind, row.fiscal_year))
+    col_nos = sorted(col_key_by_no)
     if not col_nos:
         return []
 
@@ -319,6 +394,19 @@ def _unit_kinds_from_specs(
             continue
         amounts_by_row[row.row_no][row.column_no] = row.amount_eur
         label_by_row.setdefault(row.row_no, row.label)
+
+    if supplemental:
+        for row_no, (supp_label, by_key) in supplemental.items():
+            if row_no not in specs_by_row or row_no in amounts_by_row:
+                continue
+            mapped_cols: dict[int, int] = {}
+            for col_no in col_nos:
+                val = by_key.get(col_key_by_no[col_no])
+                if val is not None:
+                    mapped_cols[col_no] = val
+            if mapped_cols:
+                amounts_by_row[row_no] = mapped_cols
+                label_by_row[row_no] = supp_label
 
     kinds: list[dict[str, Any]] = []
     for spec in specs:
@@ -348,8 +436,10 @@ def unit_kinds(
     Selects the unit's first table (smallest ``part`` matching ``statement``),
     ignores item lines, skips commitment columns without a ``fiscal_year`` for
     ``"result"`` (keeping them in printed order for ``"financial"``), and returns
-    one entry per printed kind row in the model form's order. Returns an empty
-    list for a unit without a table of ``statement``.
+    one entry per printed kind row in the model form's order. For ``"financial"``
+    tables that omit rows 37..43, supplements rows 37..42 from any explicit later
+    part or unheaded statutory financing account items printed below row 36.
+    Returns an empty list for a unit without a table of ``statement``.
 
     Args:
         unit_rows: Amount rows for one unit (either all its rows or already
@@ -368,6 +458,9 @@ def unit_kinds(
         first_rows,
         form_kinds(rules, statement=valid_statement),
         include_commitment=(valid_statement == "financial"),
+        supplemental=(
+            supplemental_financing_rows(unit_rows) if valid_statement == "financial" else None
+        ),
     )
 
 
@@ -589,6 +682,11 @@ def attach_kinds(
             first_rows_by_unit[slug],
             specs,
             include_commitment=include_commitment,
+            supplemental=(
+                supplemental_financing_rows(rows_by_unit[slug])
+                if valid_statement == "financial"
+                else None
+            ),
         )
         unit_kinds_by_slug[slug] = computed
         return computed
