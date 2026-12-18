@@ -1341,6 +1341,8 @@ const mobIds = $derived(
 .flow-lbl-link {
 	fill: var(--blue);
 	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .flow-lbl-amt {
@@ -1364,6 +1366,8 @@ const mobIds = $derived(
 .mob-lbl-link {
 	fill: var(--blue);
 	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .mob-lbl-amt {
