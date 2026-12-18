@@ -792,6 +792,29 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		]) {
 			const unitHtml = await readFile(routeToDistFile(tmpOut, `/2026/einheit/${slug}/`), "utf8");
 			assert.match(unitHtml, new RegExp(`<figure\\b[^>]*class="unit-chart slot-${expectedSlot}\\b`));
+			// Unit composition ring/bars (hh-web-picture) use the unit's area slot + shade steps, never foreign slots.
+			const { ringBySeg: unitRing, rows: unitRows } = extractRingAndBarClasses(unitHtml);
+			if (unitRing.size > 0) {
+				for (const [k, seg] of unitRing) {
+					if (k === "other") continue;
+					assert.equal(seg.slot, expectedSlot, `${slug}: unit composition ring seg ${k} must use slot-${expectedSlot}`);
+					assert.ok(seg.shade !== null, `${slug}: unit composition ring seg ${k} must carry a shade step`);
+				}
+				for (const row of unitRows) {
+					if (row.segKey === "negative" || row.segKey === "other") continue;
+					assert.equal(row.row.slot, expectedSlot, `${slug}: unit composition row must use slot-${expectedSlot}`);
+					assert.equal(
+						row.fill?.slot,
+						expectedSlot,
+						`${slug}: unit composition bar-fill-share must use slot-${expectedSlot}`,
+					);
+					assert.equal(
+						row.scaledFill?.slot,
+						expectedSlot,
+						`${slug}: unit composition bar-fill-scaled must use slot-${expectedSlot}`,
+					);
+				}
+			}
 			assert.doesNotMatch(unitHtml, /hatch/i, `${slug}: UnitColumnsChart must contain no hatch pattern id`);
 			assert.ok(unitHtml.includes(de.chartTextures.actual), `${slug}: missing unified actual texture legend`);
 			assert.ok(unitHtml.includes(de.chartTextures.plan), `${slug}: missing unified plan texture legend`);
@@ -837,6 +860,179 @@ test("Req 5 (annual accounts flow): expense-kind bands use slot-neutral (--hh-wh
 		assert.equal(flowBlock.includes(de.flow.legendExpensesTasks), false);
 	} finally {
 		await rm(tmpOut, { recursive: true, force: true });
+	}
+});
+
+test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them into Übrige (slot-other) while list, bars, bar view and flow keep area slots across years and languages", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-colours-f3-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, tmpApi, { recursive: true });
+
+		// Mutate 2026 task tree: add top-level area-3 (code "3", 1.5 % in 2026, 5.4 % in 2024)
+		// and area-4 (code "4", 1.0 % in 2026, 3.3 % in 2024) so they fold into "Übrige (2)" in 2026
+		// while unassigned (15 %) stays an individual slot-other segment, and both area-3 and area-4
+		// get individual ring segments in 2024. Keep root totals and area sums exact.
+		const area3ByYear = new Map([
+			[2023, 900_000],
+			[2024, 1_000_000],
+			[2025, 300_000],
+			[2026, 300_000],
+			[2027, 300_000],
+		]);
+		const area4ByYear = new Map([
+			[2023, 550_000],
+			[2024, 600_000],
+			[2025, 200_000],
+			[2026, 200_000],
+			[2027, 200_000],
+		]);
+
+		for (const planYear of [2025, 2026]) {
+			const taskPath = path.join(tmpApi, `v1/budget/999990000000/plans/${planYear}/lenses/task.json`);
+			const taskTree = JSON.parse(await readFile(taskPath, "utf8"));
+			const area2 = taskTree.nodes.find((n) => n.id === "area-2");
+			assert.ok(area2, `Expected fixture node area-2 in plan ${planYear}`);
+
+			for (const fig of area2.figures) {
+				const shift = (area3ByYear.get(fig.fiscal_year) ?? 0) + (area4ByYear.get(fig.fiscal_year) ?? 0);
+				if (fig.expenses !== null) {
+					fig.expenses -= shift;
+					if (fig.result !== null) fig.result += shift;
+				}
+			}
+
+			const years = area2.figures.map((f) => ({ fiscal_year: f.fiscal_year, role: f.role }));
+			for (const [id, code, label, byYear] of [
+				["area-3", "3", "Soziales und Jugend", area3ByYear],
+				["area-4", "4", "Gesundheit und Sport", area4ByYear],
+			]) {
+				taskTree.nodes.push({
+					id,
+					parent: "root",
+					kind: "area",
+					label,
+					code,
+					unit: null,
+					figures: years.map(({ fiscal_year, role }) => {
+						const exp = byYear.get(fiscal_year);
+						return { fiscal_year, role, income: 0, expenses: exp, result: -exp };
+					}),
+				});
+			}
+			await writeFile(taskPath, `${JSON.stringify(taskTree, null, "\t")}\n`, "utf8");
+		}
+
+		runAstroBuild(tmpApi, tmpOut);
+
+		// 1. In 2026 (start page and year root, DE and EN): area-3 (1.5 %) and area-4 (1.0 %)
+		// fold into one "Übrige (2)" / "Other (2)" ring segment (slot-other),
+		// while each folded area's list row, swatch, ring-mode bar, bar-view bar, and flow bands
+		// keep its fixed framework-code slot (slot-3 / slot-4).
+		for (const route of ["/", "/2026/", "/en/", "/en/2026/"]) {
+			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
+			const { ringBySeg, rows } = extractRingAndBarClasses(html);
+			const isEn = route.startsWith("/en/");
+
+			assert.equal(
+				ringBySeg.size,
+				4,
+				`${route}: expected 3 individual segments (area-2, area-1, unassigned) + Übrige (2)`,
+			);
+			assert.equal(ringBySeg.get("other")?.slot, "other", `${route}: Übrige ring segment must carry slot-other`);
+			assert.equal(ringBySeg.get("other")?.shade, null, `${route}: Übrige ring segment has no shade`);
+
+			const expectedOtherTag = isEn ? en.explorer.otherRowTag : de.explorer.otherRowTag;
+			for (const [id, label, expectedSlot] of [
+				["area-3", "Soziales und Jugend", "3"],
+				["area-4", "Gesundheit und Sport", "4"],
+			]) {
+				const areaRow = rows.find((r) => r.label === label);
+				assert.ok(areaRow, `${route}: missing list row for ${id}`);
+				assert.equal(areaRow.segKey, "other", `${route}: ${id} (< 2 %) must be mapped to ring segment "other"`);
+				assert.equal(areaRow.row.slot, expectedSlot, `${route}: ${id} bar-row must keep fixed slot-${expectedSlot}`);
+				assert.equal(areaRow.row.shade, null, `${route}: top-level ${id} has no shade`);
+				assert.equal(
+					areaRow.mark?.slot,
+					expectedSlot,
+					`${route}: ${id} bar-mark swatch must keep fixed slot-${expectedSlot}`,
+				);
+				assert.equal(
+					areaRow.fill?.slot,
+					expectedSlot,
+					`${route}: ${id} bar-fill-share must keep fixed slot-${expectedSlot}`,
+				);
+				assert.equal(
+					areaRow.scaledFill?.slot,
+					expectedSlot,
+					`${route}: ${id} bar-fill-scaled (bar view) must keep fixed slot-${expectedSlot}`,
+				);
+
+				const areaLi =
+					html.match(new RegExp(`<li\\b[^>]*data-seg="other"[^>]*>[\\s\\S]*?${label}[\\s\\S]*?<\\/li>`, "i"))?.[0] ??
+					"";
+				assert.ok(areaLi.includes(expectedOtherTag), `${route}: ${id} row must note it is under Übrige in the ring`);
+
+				// Flow bands on year roots (/2026/, /en/2026/) keep slot-3 / slot-4, matching list/bars.
+				if (route === "/2026/" || route === "/en/2026/") {
+					const bands = [
+						...html.matchAll(
+							new RegExp(`<(?:a|g)\\b[^>]*class="([^"]*flow-band[^"]*)"[^>]*data-flow-id="${id}"`, "gi"),
+						),
+					];
+					assert.equal(bands.length, 2, `${route}: expected desktop + mobile flow bands for ${id}`);
+					for (const bm of bands) {
+						assert.equal(
+							extractSlotAndShade(bm[1]).slot,
+							expectedSlot,
+							`${route}: ${id} flow band must carry slot-${expectedSlot}`,
+						);
+					}
+				}
+			}
+
+			// Unassigned (15 %) is NOT in Übrige; it keeps its own slot-other segment.
+			const unassignedRow = rows.find((r) => r.label === "Ohne Zuordnung" || r.label === "Not assigned");
+			assert.ok(unassignedRow, `${route}: missing list row for unassigned`);
+			assert.notEqual(unassignedRow.segKey, "other", `${route}: unassigned (15 %) keeps its own ring segment`);
+			assert.equal(unassignedRow.row.slot, "other");
+		}
+
+		// 2. In 2024 (DE and EN): area-3 (5.4 %) and area-4 (3.3 %) are >= 2 % -> each gets its OWN ring segment
+		// with slot-3 / slot-4, matching their 2026 list rows, bars, bar view and flow bands.
+		for (const route of ["/2024/", "/en/2024/"]) {
+			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
+			const { ringBySeg, rows } = extractRingAndBarClasses(html);
+			for (const [label, expectedSlot] of [
+				["Soziales und Jugend", "3"],
+				["Gesundheit und Sport", "4"],
+			]) {
+				const areaRow = rows.find((r) => r.label === label);
+				assert.ok(areaRow, `${route}: missing list row for ${label}`);
+				assert.notEqual(areaRow.segKey, "other", `${route}: ${label} (>= 2 %) must have its own ring segment`);
+				assert.equal(
+					ringBySeg.get(areaRow.segKey)?.slot,
+					expectedSlot,
+					`${route}: ${label} ring segment must carry slot-${expectedSlot}`,
+				);
+				assert.equal(areaRow.row.slot, expectedSlot, `${route}: ${label} bar-row must carry slot-${expectedSlot}`);
+				assert.equal(
+					areaRow.scaledFill?.slot,
+					expectedSlot,
+					`${route}: ${label} bar-view must carry slot-${expectedSlot}`,
+				);
+			}
+		}
+
+		// 3. Trend page for area-3 uses slot-3.
+		const trendArea3 = await readFile(routeToDistFile(tmpOut, "/verlauf/aufgabe/area-3/"), "utf8");
+		assert.match(trendArea3, /<figure\b[^>]*class="years-chart slot-3\b/);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
 
