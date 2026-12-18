@@ -460,13 +460,27 @@ def _parse_decimal_cell(
     allow_locked: bool = False,
 ) -> Decimal | None:
     if value is None:
-        return Decimal(0) if not allow_locked else None
+        if allow_locked:
+            return None
+        msg = (
+            f"{path}: row {row_number} ({key}): {column_label} cell is blank "
+            "(expected a number or dash '-'/'–')"
+        )
+        raise DebtWorkbookError(msg)
     if isinstance(value, bool):
         msg = f"{path}: row {row_number} ({key}): {column_label} must be numeric, got {value!r}"
         raise DebtWorkbookError(msg)
     if isinstance(value, str):
         stripped = value.strip()
-        if not stripped or stripped in _DASH_TOKENS:
+        if not stripped:
+            if allow_locked:
+                return None
+            msg = (
+                f"{path}: row {row_number} ({key}): {column_label} cell is empty "
+                "(expected a number or dash '-'/'–')"
+            )
+            raise DebtWorkbookError(msg)
+        if stripped in _DASH_TOKENS:
             return None if allow_locked else Decimal(0)
         if stripped.casefold() in _LOCKED_TOKENS:
             if allow_locked:
