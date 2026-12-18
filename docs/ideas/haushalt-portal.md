@@ -31,29 +31,44 @@ first screen is simple, and nothing is hidden behind it.
    area, product group, product, the rows of its plan, the printed line
    with its page. A simplification is a level one can leave, never a
    number that replaces the real one.
-3. **A ring and a list, one control.** The ring is the first thing on
-   the page after its sentence, large and in the middle (Kyell,
-   2026-12-17) — on the overview (`/`), the years stand before the ring:
-   it shows the level one is in as parts of a whole, with
-   the total in its centre; the ranked list
-   beside it is its legend, its table and the way deeper: a row carries
-   the name, the amount, the share and a bar of that share, and leads
-   one level down, as its segment does. Going deeper keeps the whole in
-   view: a thin outer ring still shows the whole budget and marks where
-   one is. The list reads without JavaScript, on a phone and with a
+3. **A ring and a list, switchable to bars, one control.** The ring is
+   the central entry picture on the page after its sentence, large and
+   in the middle (Kyell, 2026-12-17, 2026-12-18) — on the overview
+   (`/`), the years stand before the ring: it shows the level one is in
+   as parts of a whole, with the total in its centre; the ranked list
+   beside it is its legend, its table and the way deeper: each whole row
+   is one click area (one tab stop) carrying the name, the amount, the
+   share and a bar of that share, and leads one level down to `#bild`,
+   as its segment does. Going deeper keeps the whole in view: the ring's
+   centre links back up to the parent level (`↑ {parent}`), and a thin
+   outer context ring shows the whole budget with clickable sibling
+   slices and marks where one is. Segments from 5.6 % carry a short name
+   and percentage, smaller ones carry a number matching their list row;
+   with more than about seven parts the smallest are drawn as one
+   "Übrige" / "Other" segment jumping to `#rest` and stay single rows in
+   the list. On a unit page the same block shows ordinary expenses by
+   kind instead of duplicating that list inside "What is behind this
+   figure?". The list reads without JavaScript, on a phone and with a
    screen reader, and it is the table the accessibility rules ask for;
-   the ring is never the only way. With more than about seven parts the
-   smallest are drawn as one segment and stay single rows in the list.
-   **The picture is the reader's choice** (Kyell, 2026-12-17): a switch
-   offers the distribution of a year (the ring and list) and the view
-   over the years (rule 6), each with an address of its own. Ranked bars
-   alone are no picture of their own: beside the list they said the same
-   thing twice.
+   the ring is never the only way.
+   **Bars are a selectable form of the same list** (Kyell, 2026-12-18):
+   a radio group ("Darstellung": "Kreis" / "Balken"; English "Display":
+   "Ring" / "Bars") switches the block without JavaScript (CSS `:has()`)
+   and remembers the choice across pages with JavaScript
+   (`localStorage`). In bar mode the ring steps out of the layout, the
+   list spans the full width, and thick bars (at least 1 rem) scale to
+   the largest value with the amount at each bar's end — a second form
+   of the same list rather than a duplicate picture beside it. Between
+   levels, `#bild` carries `scroll-margin-top` and `@view-transition`
+   softens page switches unless `prefers-reduced-motion: reduce` is set.
+   **The view is the reader's choice** (Kyell, 2026-12-17): a switch
+   offers the distribution of a year (the ring/bars and list) and the
+   view over the years (rule 6), each with an address of its own.
    **Why a ring** (Kyell, 2026-12-17): it is the one form that shows the
    share of the whole at a glance and keeps that context while one goes
    deeper, as the federal portal's does; its weakness there, 26 slices
-   without labels, does not arise with six product areas and a list that
-   names every part.
+   without labels, does not arise with six product areas, direct short
+   names or cross-reference numbers, and a list that names every part.
 4. **Every view has an address — one address per content.** Year, lens
    and unit are in the path, so a view can be linked, shared and cited.
    An address without `/plan/` shows the best figure known (actual result
@@ -236,7 +251,7 @@ finance.
 | **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight) with a `"gesamt \| je Einwohnerin und Einwohner"` / `"total \| per resident"` choice (`?je=einwohner` / `?per=resident`) when population answers are present, the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
 | **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), with the anatomy of a level page (including per-resident figures beside income, expenses and result when population answers are present) and lens switch to by department where the plan names more than one lens | 1 |
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with per-resident figures beside the level's totals, trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
-| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the ring/bars picture block broken down by kind of ordinary expense; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind with held-back tables and applied corrections, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), what is missing, what was corrected | 1 |

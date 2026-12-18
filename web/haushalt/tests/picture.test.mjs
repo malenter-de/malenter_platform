@@ -1,0 +1,394 @@
+// Verification of hh-web-picture (Requirements 1–11):
+// 1. One component for start page and levels (BudgetRingList.svelte removed).
+// 2. Radio group "Darstellung" ("Kreis"/"Balken"; EN "Display": "Ring"/"Bars"), CSS :has() without JS, localStorage persistence.
+// 3. Bars mode: ring hidden, list full width, bars scaled to largest value, bar height >= 1 rem, amount at bar's end, no 375 px overflow.
+// 4. Every link to a part ends in #bild, #bild exists on every target page and carries scroll-margin-top.
+// 5. Ring centre links to parent ("↑ {parent}"), outer ring slices link to siblings, "Übrige"/"Other" jumps to #rest.
+// 6. Segments >= 5.6 % carry short name + percentage, smaller ones carry a number also standing before their list row.
+// 7. Whole list row is click area, strictly one tab stop per row.
+// 8. @view-transition on, off under prefers-reduced-motion: reduce.
+// 9. Unit page shows the same block by kind of expense; Explain's composition moves there.
+// 10. Rule 3 in docs/ideas/haushalt-portal.md rewritten: bars are a selectable form of the same list.
+// 11. YearsOverviewChart columns on start and trend pages link to the year's page or the level in that year, with visible focus.
+
+import assert from "node:assert/strict";
+import { execFile, spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { shortenRingLabel } from "../src/lib/view-helpers.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const execFileAsync = promisify(execFile);
+
+function runAstroBuild(apiDir, outDir) {
+	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
+		encoding: "utf8",
+	});
+	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+async function collectFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectFiles(full, baseDir)));
+		} else if (entry.isFile()) {
+			files.push(path.relative(baseDir, full).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function findHeadlessChrome() {
+	if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
+		return process.env.CHROME_PATH;
+	}
+	for (const cmd of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
+		const which = spawnSync("which", [cmd], { encoding: "utf8" });
+		if (which.status === 0) {
+			const bin = which.stdout.trim();
+			if (bin && existsSync(bin)) return bin;
+		}
+	}
+	const pwCache = path.join(os.homedir(), ".cache/ms-playwright");
+	if (existsSync(pwCache)) {
+		const dirs = readdirSync(pwCache)
+			.filter((name) => name.startsWith("chromium_headless_shell-"))
+			.sort()
+			.reverse();
+		for (const dir of dirs) {
+			const base = path.join(pwCache, dir);
+			for (const sub of readdirSync(base)) {
+				const candidate = path.join(base, sub, "chrome-headless-shell");
+				if (existsSync(candidate)) return candidate;
+			}
+		}
+	}
+	return null;
+}
+
+test("Requirement 6 (unit): shortenRingLabel keeps short labels intact, drops parentheticals, splits clauses, and truncates long names cleanly", () => {
+	assert.equal(shortenRingLabel("Personal"), "Personal");
+	assert.equal(shortenRingLabel("Schule und Kultur"), "Schule");
+	assert.equal(shortenRingLabel("Soziales und Jugend"), "Soziales");
+	assert.equal(shortenRingLabel("Abschreibungen (Wertverlust von Gebäuden und Anlagen)"), "Abschreibungen");
+	assert.equal(shortenRingLabel("Sach- und Dienstleistungen"), "Sach- und Die…");
+	assert.ok(shortenRingLabel("Zentrale Finanzleistungen").length <= 14);
+	assert.ok(shortenRingLabel("Zentrale Finanzleistungen").endsWith("…"));
+});
+
+test("Requirements 1, 8, 10: BudgetRingList removed, @view-transition gated by prefers-reduced-motion, and Rule 3 rewritten", async () => {
+	// Req 1: BudgetRingList.svelte is gone; Home.astro uses LevelExplorer.
+	assert.equal(existsSync(path.join(pkgRoot, "src/components/BudgetRingList.svelte")), false);
+	const homeSrc = await readFile(path.join(pkgRoot, "src/views/Home.astro"), "utf8");
+	assert.match(homeSrc, /LevelExplorer\.svelte/, "Home.astro must import LevelExplorer.svelte");
+	assert.doesNotMatch(homeSrc, /BudgetRingList/, "Home.astro must not reference BudgetRingList");
+
+	// Req 4 & 8: global.css defines #bild scroll-margin-top, @view-transition on, and off under prefers-reduced-motion: reduce.
+	const globalCss = await readFile(path.join(pkgRoot, "src/styles/global.css"), "utf8");
+	assert.match(globalCss, /@view-transition\s*\{[^}]*navigation\s*:\s*auto\s*;/s);
+	assert.match(globalCss, /#bild\s*\{[^}]*scroll-margin-top\s*:/s);
+	assert.match(globalCss, /#bild\s*\{[^}]*view-transition-name\s*:\s*budget-picture\s*;/s);
+	const reducedMatch = globalCss.match(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{([\s\S]*?)\n\}/);
+	assert.ok(reducedMatch, "global.css must have @media (prefers-reduced-motion: reduce)");
+	assert.match(reducedMatch[1], /@view-transition\s*\{[^}]*navigation\s*:\s*none\s*;/s);
+	assert.match(reducedMatch[1], /#bild\s*\{[^}]*view-transition-name\s*:\s*none\s*;/s);
+
+	// Req 10: Rule 3 in docs/ideas/haushalt-portal.md rewritten so bars are a selectable form of the same list.
+	const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+	const rule3 = (ideaDoc.split("\n3. ")[1]?.split("\n4. ")[0] ?? "").replace(/\s+/g, " ");
+	assert.doesNotMatch(
+		rule3,
+		/Ranked bars alone are no picture of their own/i,
+		"Req 10: obsolete ban on ranked bars must be rewritten",
+	);
+	assert.match(
+		rule3,
+		/selectable form of the same list/i,
+		"Req 10: Rule 3 must state bars are a selectable form of the same list",
+	);
+	assert.match(rule3, /#bild/, "Rule 3 must document #bild landing");
+	assert.match(rule3, /@view-transition/, "Rule 3 must document @view-transition");
+});
+
+test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars mode, #bild/#rest/parent/sibling links, labels/numbers, unit kinds block, and clickable year chart", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-picture-"));
+
+	try {
+		runAstroBuild(fixtureApiRoot, distDir);
+
+		const allFiles = await collectFiles(distDir);
+		const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
+		const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
+		const allHtmlMap = new Map(
+			await Promise.all(htmlFiles.map(async (rel) => [rel, await readFile(path.join(distDir, rel), "utf8")])),
+		);
+		const fileCss = (await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))).join("\n");
+		const inlineCss = [...allHtmlMap.values()]
+			.flatMap((html) => [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]))
+			.join("\n");
+		const allCss = `${fileCss}\n${inlineCss}`;
+
+		// Req 2 & 3 CSS: pure CSS :has() switch hides .pics, makes grid 1fr, bar height >= 1rem, shows scaled bar, puts amount at bar's end.
+		// Svelte inserts :where(.svelte-...) between [value=bars] and :checked.
+		const barsHas = String.raw`:has\(input\[value=["']?bars["']?\](?::where\([^)]+\))?:checked\)`;
+		assert.match(allCss, new RegExp(`${barsHas}[^{]*\\.pics[^{]*\\{[^}]*display\\s*:\\s*none`, "i"));
+		assert.match(
+			allCss,
+			new RegExp(
+				`${barsHas}[^{]*\\.explorer-grid[^{]*\\{[^}]*grid-template-columns\\s*:\\s*minmax\\(0,\\s*1fr\\)`,
+				"i",
+			),
+		);
+		assert.match(
+			allCss,
+			new RegExp(`${barsHas}[^{]*\\.bar-track-wrap[^{]*\\{[^}]*height\\s*:\\s*(?:1(?:\\.\\d+)?|[2-9])rem`, "i"),
+		);
+		assert.match(
+			allCss,
+			new RegExp(`${barsHas}[^{]*\\.bar-fill-scaled[^{]*\\{[^}]*display\\s*:\\s*(?:inline|block)`, "i"),
+		);
+		assert.match(allCss, /"track values"/, "Req 3: bars mode must place amount/values at the bar's end");
+		// Req 3 structural 375 px overflow guards (when headless browser is unavailable in CI/sandbox).
+		assert.match(allCss, /\.bar-row[^{]*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+auto/i);
+		assert.match(allCss, /\.bar-title[^{]*\{[^}]*overflow-wrap\s*:\s*anywhere/i);
+		assert.match(allCss, /\.ring-box[^{]*\{[^}]*width\s*:\s*min\(100%,/i);
+		assert.match(allCss, /\.explorer-list[^{]*\{[^}]*min-width\s*:\s*0/i);
+		assert.match(allCss, /\.year-col-link[^{]*:focus-visible/, "Req 11: year chart links must have visible focus CSS");
+
+		// Req 1, 2, 4, 5, 6, 7 across start, root, sublevel (>7 children with Other), and unit pages in DE & EN.
+		for (const [locale, routesSpec] of [
+			[
+				"de",
+				{
+					home: "/",
+					root: "/2026/",
+					area: "/2026/aufgabe/area-2/",
+					group: "/2026/aufgabe/group-2-1/",
+					unit: "/2026/einheit/produktbudget-11101/",
+					emptyUnit: "/2026/einheit/produktbudget-11203/",
+					trendRoot: "/verlauf/aufgabe/",
+					trendArea: "/verlauf/aufgabe/area-2/",
+					legend: "Darstellung",
+					ring: "Kreis",
+					bars: "Balken",
+					rootParent: "Gesamthaushalt",
+				},
+			],
+			[
+				"en",
+				{
+					home: "/en/",
+					root: "/en/2026/",
+					area: "/en/2026/task/area-2/",
+					group: "/en/2026/task/group-2-1/",
+					unit: "/en/2026/unit/produktbudget-11101/",
+					emptyUnit: "/en/2026/unit/produktbudget-11203/",
+					trendRoot: "/en/trend/task/",
+					trendArea: "/en/trend/task/area-2/",
+					legend: "Display",
+					ring: "Ring",
+					bars: "Bars",
+					rootParent: "Whole budget",
+				},
+			],
+		]) {
+			// Start page uses LevelExplorer with radio group and #bild part links, no parent link.
+			const homeHtml = await readFile(routeToDistFile(distDir, routesSpec.home), "utf8");
+			assert.match(homeHtml, /id="bild"[^>]*data-level-explorer/);
+			assert.doesNotMatch(homeHtml, /data-budget-ring-list/);
+			assert.ok(homeHtml.includes(`<legend class="pic-switch-legend`) || homeHtml.includes(routesSpec.legend));
+			assert.ok(homeHtml.includes(routesSpec.ring) && homeHtml.includes(routesSpec.bars));
+			assert.doesNotMatch(homeHtml, /data-ring-parent/, `${locale} home has no parent link in ring centre`);
+			const homeRowLinks = [...homeHtml.matchAll(/<a\b[^>]*class="bar-link[^"]*"[^>]*href="([^"]+)"/gi)].map(
+				(m) => m[1],
+			);
+			assert.ok(homeRowLinks.length >= 3, `${locale} home has part rows`);
+			for (const href of homeRowLinks) {
+				assert.ok(href.endsWith("#bild"), `${locale} home part link ${href} must end in #bild`);
+			}
+			// Req 11 on start page: YearsOverviewChart columns link to each fiscal year page.
+			const homeYearLinks = [...homeHtml.matchAll(/<a\b[^>]*class="year-col-link[^"]*"[^>]*href="([^"]+)"/gi)].map(
+				(m) => m[1],
+			);
+			assert.ok(homeYearLinks.length >= 4, `${locale} start page year chart must link every present year`);
+			assert.ok(
+				homeYearLinks.includes(routesSpec.root),
+				`${locale} start page year chart must link to ${routesSpec.root}`,
+			);
+
+			// Area page: parent link "↑ Gesamthaushalt" / "↑ Whole budget" -> /{year}/#bild, sibling outer-ring slices -> #bild.
+			const areaHtml = await readFile(routeToDistFile(distDir, routesSpec.area), "utf8");
+			assert.match(
+				areaHtml,
+				new RegExp(
+					`<a\\b[^>]*href="${routesSpec.root.replaceAll("/", "\\/")}#bild"[^>]*data-ring-parent[^>]*>[\\s\\S]*↑[\\s\\S]*${routesSpec.rootParent}`,
+				),
+				`${locale} area ring centre must link to parent ${routesSpec.root}#bild with "↑ ${routesSpec.rootParent}"`,
+			);
+			const outerLinks = [...areaHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-outer-slice/gi)].map((m) => m[1]);
+			assert.ok(outerLinks.length >= 2, `${locale} area outer ring must link to siblings`);
+			for (const href of outerLinks) {
+				assert.ok(href.endsWith("#bild"), `${locale} outer-ring sibling link ${href} must end in #bild`);
+				assert.notEqual(href, `${routesSpec.area}#bild`, `${locale} outer-ring must not link slice to current page`);
+			}
+
+			// Group-2-1 page (9 children -> 7 + Other, small segments < 5.6 % get numbers matching their list rows, Other jumps to #rest).
+			const groupHtml = await readFile(routeToDistFile(distDir, routesSpec.group), "utf8");
+			assert.match(groupHtml, /<a\b[^>]*href="#rest"[^>]*data-ring-segment="other"/, `${locale} Other jumps to #rest`);
+			assert.match(groupHtml, /<li\b[^>]*id="rest"[^>]*data-seg="other"/, `${locale} first Other row has id="rest"`);
+			const smallRingNums = [
+				...groupHtml.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
+			].map((m) => m[1]);
+			const smallRowNums = [...groupHtml.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map(
+				(m) => m[1],
+			);
+			assert.ok(smallRingNums.length >= 1, `${locale} group-2-1 should have small segments with numbers`);
+			for (const n of smallRingNums) {
+				assert.ok(smallRowNums.includes(n), `${locale} small ring number ${n} must stand before its list row`);
+			}
+			// Largest reported bar in group-2-1 scales to width="100" in bar-fill-scaled.
+			assert.match(
+				groupHtml,
+				/<rect\b[^>]*class="bar-fill bar-fill-scaled[^"]*"[^>]*width="100"/,
+				`${locale} largest row in bars mode must scale to width 100`,
+			);
+			// Every row in group-2-1 ends in #bild and has strictly 1 link.
+			for (const li of groupHtml.matchAll(/<li\b[^>]*data-seg="[^"]+"[^>]*>([\s\S]*?)<\/li>/gi)) {
+				const rowAnchors = [...li[1].matchAll(/<a\b[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
+				assert.equal(rowAnchors.length, 1, `${locale} each BarRow must hold strictly one link (one tab stop)`);
+				assert.ok(rowAnchors[0].endsWith("#bild"), `${locale} BarRow link ${rowAnchors[0]} must end in #bild`);
+			}
+
+			// Unit page (Req 9): renders LevelExplorer by kind of expense with parent link, outer ring, no row links, and no Explain composition.
+			const unitHtml = await readFile(routeToDistFile(distDir, routesSpec.unit), "utf8");
+			const unitPic = unitHtml.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(unitPic.length > 0, `${locale} unit page must have data-unit-picture-section`);
+			assert.match(
+				unitPic,
+				/id="bild"[^>]*data-level-explorer/,
+				`${locale} unit page renders LevelExplorer with #bild`,
+			);
+			assert.match(unitPic, /data-ring-parent/, `${locale} unit page ring centre links up to parent`);
+			assert.match(unitPic, /class="ring-hl\b/, `${locale} unit page shows outer context ring`);
+			assert.doesNotMatch(unitPic, /class="bar-link\b/, `${locale} unit expense-kind rows must not be links`);
+			assert.doesNotMatch(
+				unitHtml,
+				/data-explain-part="composition"/,
+				`${locale} unit page must not duplicate composition inside Explain`,
+			);
+
+			// Empty unit page (11203): still carries id="bild", shows empty note, no Explain composition.
+			const emptyUnitHtml = await readFile(routeToDistFile(distDir, routesSpec.emptyUnit), "utf8");
+			assert.match(emptyUnitHtml, /id="bild"/, `${locale} empty unit page must carry id="bild"`);
+			assert.doesNotMatch(emptyUnitHtml, /data-explain-part="composition"/);
+
+			// Req 11: Trend pages link each present year column to the level in that year.
+			const trendAreaHtml = await readFile(routeToDistFile(distDir, routesSpec.trendArea), "utf8");
+			const trendLinks = [...trendAreaHtml.matchAll(/<a\b[^>]*class="year-col-link[^"]*"[^>]*href="([^"]+)"/gi)].map(
+				(m) => m[1],
+			);
+			assert.equal(trendLinks.length, 4, `${locale} trend area chart must link all 4 present years`);
+			assert.ok(trendLinks.includes(routesSpec.area), `${locale} trend area chart must link to ${routesSpec.area}`);
+		}
+
+		// Optional live 375 px Chromium layout check in both ring and bars modes (when Chromium is installed).
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const MIME_TYPES = {
+				".html": "text/html; charset=utf-8",
+				".css": "text/css; charset=utf-8",
+				".js": "text/javascript; charset=utf-8",
+				".svg": "image/svg+xml",
+			};
+			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");barH=track?track.getBoundingClientRect().height:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW);});</script>`;
+			const server = http.createServer(async (req, res) => {
+				try {
+					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+					let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+					if (rel === "" || rel.endsWith("/")) rel += "index.html";
+					const filePath = path.resolve(distDir, rel);
+					if (!filePath.startsWith(distDir)) {
+						res.writeHead(403).end();
+						return;
+					}
+					const ext = path.extname(filePath).toLowerCase();
+					let content = await readFile(filePath);
+					if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
+						content = Buffer.from(content.toString("utf8").replace("</body>", `${PROBE}</body>`), "utf8");
+					}
+					res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
+					res.end(content);
+				} catch {
+					res.writeHead(404).end();
+				}
+			});
+			await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+			const address = server.address();
+			const port = typeof address === "object" && address ? address.port : 0;
+			try {
+				const probeRoutes = [
+					"/",
+					"/en/",
+					"/2026/",
+					"/2026/aufgabe/group-2-1/",
+					"/2026/einheit/produktbudget-11101/",
+					"/verlauf/aufgabe/area-2/",
+				];
+				for (const route of probeRoutes) {
+					const url = `http://127.0.0.1:${port}${route}?probe=1`;
+					const { stdout } = await execFileAsync(
+						chromeBin,
+						["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", url],
+						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
+					);
+					const m = stdout.match(
+						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+)<\/title>/,
+					);
+					assert.ok(m, `${route}: Chromium probe did not report metrics`);
+					const vw = Number(m[1]);
+					const swRing = Number(m[2]);
+					const swBars = Number(m[3]);
+					const picsDisplay = m[4];
+					const barH = Number(m[5]);
+					const listW = Number(m[6]);
+					const wrapW = Number(m[7]);
+					assert.ok(swRing <= vw, `${route}: ring mode overflows 375 px (${swRing} > ${vw})`);
+					assert.ok(swBars <= vw, `${route}: bars mode overflows 375 px (${swBars} > ${vw})`);
+					if (!route.startsWith("/verlauf/")) {
+						assert.equal(picsDisplay, "none", `${route}: bars mode must hide .pics`);
+						assert.ok(barH >= 16, `${route}: bars mode bar height must be >= 1 rem (16 px), got ${barH} px`);
+						assert.ok(
+							Math.abs(listW - wrapW) <= 2,
+							`${route}: bars mode list width (${listW}) must fill explorer width (${wrapW})`,
+						);
+					}
+				}
+			} finally {
+				await new Promise((resolve) => server.close(resolve));
+			}
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});

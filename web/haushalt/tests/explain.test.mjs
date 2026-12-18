@@ -698,7 +698,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				const explainMatch = html.match(/<section\b[^>]*data-explain\b[^>]*>([\s\S]*?)<\/section>\s*(?!<\/table>)/i);
 				assert.ok(explainMatch, `${label}: missing Explain section`);
 				const picIdx = html.indexOf(spec.pictureMarker);
-				const expIdx = html.indexOf("data-explain");
+				const expIdx = explainMatch.index ?? -1;
 				const lastTermsIdx = html.lastIndexOf('class="term-notes');
 				assert.ok(picIdx >= 0 && expIdx > picIdx, `${label}: Explain must sit below picture`);
 				assert.ok(lastTermsIdx > expIdx, `${label}: Explain must sit above glossary notes`);
@@ -717,7 +717,66 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
 
 				// Part 1: Composition amounts sum to node expenses, rounded shares sum to exact 100.0%.
-				if (spec.expectEmptyComposition) {
+				// On unit pages (hh-web-picture req 9), composition moves into the unit's picture block
+				// (data-unit-picture-section) and is omitted from Explain so it is never shown twice.
+				const isUnitPage = node.kind === "unit" && (route.includes("/einheit/") || route.includes("/unit/"));
+				if (isUnitPage) {
+					assert.doesNotMatch(
+						explainMatch[1],
+						/data-explain-part="composition"|data-explain-composition/,
+						`${label}: unit page Explain must not duplicate composition`,
+					);
+					const unitPicSection =
+						html.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+					assert.ok(unitPicSection.length > 0, `${label}: unit page missing data-unit-picture-section`);
+					if (spec.expectEmptyComposition) {
+						assert.doesNotMatch(
+							unitPicSection,
+							/data-level-explorer/,
+							`${label}: empty unit must not render LevelExplorer`,
+						);
+						assert.match(unitPicSection, /data-unit-picture-empty/, `${label}: empty unit must show empty note`);
+						if (spec.expectZeroNoteNoOther) {
+							const zeroMatch = unitPicSection.match(/<p\b[^>]*data-explain-zero-note[^>]*>([\s\S]*?)<\/p>/i);
+							assert.ok(zeroMatch, `${label}: expected omitted-zero note on empty unit`);
+							const forbidden = locale === "de" ? "weitere" : "other";
+							assert.equal(
+								zeroMatch[1].includes(forbidden),
+								false,
+								`${label}: empty-list zero note must not say "${forbidden}": ${zeroMatch[1]}`,
+							);
+						}
+					} else {
+						assert.match(
+							unitPicSection,
+							/data-level-explorer/,
+							`${label}: unit picture section must render LevelExplorer`,
+						);
+						const compExactAmounts = [
+							...unitPicSection.matchAll(/<span class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>/gi),
+						].map((m) => parseExactEuro(m[1]));
+						const compSum = compExactAmounts.reduce((a, b) => a + b, 0);
+						assert.equal(compSum, planFig.expenses, `${label}: unit picture kind amounts must sum to node expenses`);
+
+						const compShares = [...unitPicSection.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)].map((m) =>
+							parseSharePercent(m[1]),
+						);
+						const shareSum = compShares.reduce((a, b) => a + b, 0);
+						assert.ok(
+							Math.abs(shareSum - 100) < 0.05,
+							`${label}: unit picture kind shares must sum to 100.0% (got ${shareSum})`,
+						);
+						if (spec.expectNegativeKind) {
+							assert.ok(
+								compExactAmounts.some((v) => v < 0),
+								`${label}: expected negative kind amount in unit picture list`,
+							);
+						}
+						if (spec.expectZeroNote) {
+							assert.match(unitPicSection, /data-explain-zero-note/, `${label}: expected omitted-zero sentence`);
+						}
+					}
+				} else if (spec.expectEmptyComposition) {
 					assert.doesNotMatch(html, /data-explain-composition/, `${label}: empty unit must not list expense kinds`);
 					if (spec.expectZeroNoteNoOther) {
 						const zeroMatch = html.match(/<p\b[^>]*data-explain-zero-note[^>]*>([\s\S]*?)<\/p>/i);

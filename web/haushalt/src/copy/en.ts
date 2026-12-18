@@ -231,6 +231,9 @@ export const en: Copy = {
 		},
 	},
 	explorer: {
+		pictureSwitchLegend: "Display",
+		pictureRing: "Ring",
+		pictureBars: "Bars",
 		otherSegment: "Other",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "“{label}” combines the {count} smallest entries ({share}).",

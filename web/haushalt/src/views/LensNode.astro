@@ -208,6 +208,7 @@ const explorer = prepareLevelExplorer(
 	ctx.column,
 	ctx.subpageView,
 	partsIsActual,
+	ctx.view,
 );
 const flowModel =
 	isRoot && lens === "task"
@@ -711,10 +712,17 @@ const primaryApiPath =
 			)}
 
 			<LevelExplorer
+				radioName={`picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`}
+				pictureSwitchLegend={explorer.pictureSwitchLegend}
+				pictureRingLabel={explorer.pictureRingLabel}
+				pictureBarsLabel={explorer.pictureBarsLabel}
 				centreAmountShort={explorer.centreAmountShort}
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
+				parentHref={explorer.parentHref}
+				parentLabel={explorer.parentLabel}
+				parentLabelLang={explorer.parentLabelLang}
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}

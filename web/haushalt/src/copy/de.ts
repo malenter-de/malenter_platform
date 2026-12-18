@@ -270,6 +270,9 @@ export const de = {
 		}
 	>,
 	explorer: {
+		pictureSwitchLegend: "Darstellung",
+		pictureRing: "Kreis",
+		pictureBars: "Balken",
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",

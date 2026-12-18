@@ -1088,11 +1088,11 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			}
 			assert.match(footnote, /€/, `${route}: footnote must name result amount`);
 
-			// Area band links to area page of same year & basis.
+			// Area band links to area page of same year & basis (landing at #bild).
 			assert.match(
 				html,
-				new RegExp(`<a\\b[^>]*href="${expectedAreaHref.replaceAll("/", "\\/")}"[^>]*data-flow-band`),
-				`${route}: area band must link to ${expectedAreaHref}`,
+				new RegExp(`<a\\b[^>]*href="${expectedAreaHref.replaceAll("/", "\\/")}#bild"[^>]*data-flow-band`),
+				`${route}: area band must link to ${expectedAreaHref}#bild`,
 			);
 
 			// Rule 10: held-back mark and plan/table count in the flow section.

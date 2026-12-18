@@ -1,8 +1,9 @@
 <script lang="ts">
-// The ring with optional whole-budget outer context ring and its ranked BarRow
-// list (concept rule 3). Renders pure build-time SVG with d3-shape arcs;
-// contains no radios, selects, or JavaScript; imports no catalogue, locale
-// module, or formatter.
+// Unified picture block for the start page, every level page, and unit expense
+// kinds (concept rule 3): ring with optional whole-budget outer context ring
+// and ranked BarRow list, switchable to full-width scaled bars without
+// JavaScript via a CSS :has() radio group. Renders pure build-time SVG with
+// d3-shape arcs; imports no catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
 
@@ -12,20 +13,25 @@ export interface ExplorerRow {
 	id: string;
 	label: string;
 	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
 	amountShort: string;
 	amountExact: string;
 	shareLabel: string;
 	share: number;
+	maxShare?: number;
 	colorSlot?: ChartSlot;
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	subLabelLang?: string;
 	reported?: boolean;
 }
 
 export interface ExplorerSegment {
 	key: string;
 	label: string;
+	shortLabel?: string;
 	labelLang?: string;
 	isOther: boolean;
 	amountShort: string;
@@ -43,6 +49,7 @@ export interface OuterRingSliceProps {
 	endAngle: number;
 	title?: string;
 	titleLang?: string;
+	href?: string;
 }
 
 export interface OuterRingProps {
@@ -55,15 +62,26 @@ export interface OuterRingProps {
 }
 
 interface Props {
+	/** Anchor id placed on the picture block so drill-down links land directly here. */
+	blockId?: string;
+	/** Unique radio group name for the ring/bars switch. */
+	radioName?: string;
+	pictureSwitchLegend: string;
+	pictureRingLabel: string;
+	pictureBarsLabel: string;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang?: string;
+	/** Optional link in the ring's centre back up to the parent level ("↑ {parent}"). */
+	parentHref?: string;
+	parentLabel?: string;
+	parentLabelLang?: string;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
-	rows: ExplorerRow[];
-	segments: ExplorerSegment[];
+	rows: readonly ExplorerRow[];
+	segments: readonly ExplorerSegment[];
 	outerRing?: OuterRingProps | null;
 	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
@@ -75,10 +93,18 @@ interface Props {
 }
 
 const {
+	blockId = "bild",
+	radioName = "picture-mode",
+	pictureSwitchLegend,
+	pictureRingLabel,
+	pictureBarsLabel,
 	centreAmountShort,
 	centreAmountExact,
 	centreLabel,
 	centreLabelLang,
+	parentHref,
+	parentLabel,
+	parentLabelLang,
 	sumSummaryPrefix,
 	sumSummaryAmount,
 	sumSummaryDetail,
@@ -91,49 +117,107 @@ const {
 	compareJumpLabel,
 }: Props = $props();
 
-const RING_SIZE = 400;
+const RING_SIZE = 560;
 const RING_CX = RING_SIZE / 2;
 const RING_CY = RING_SIZE / 2;
-const MIN_LABEL_ANGLE = 0.35; // ~5.6% share so direct labels never overlap or clip
+// 5.6 % share (~0.3519 rad): segments at or above this carry short name + percentage; smaller ones carry a number.
+const MIN_LABEL_SHARE = 0.056;
+const MIN_LABEL_ANGLE = MIN_LABEL_SHARE * Math.PI * 2;
 
-const innerRadius = $derived(outerRing ? 98 : 104);
-const outerRadius = $derived(outerRing ? 130 : 144);
-const labelRadius = $derived(outerRing ? 172 : 170);
+const innerRadius = $derived(outerRing ? 104 : 112);
+const outerRadius = $derived(outerRing ? 136 : 148);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
 	.value((d) => Math.max(0, d.value));
 
-const ringArcs = $derived.by(() => {
+const ringData = $derived.by(() => {
 	const arcGen = d3Arc<ReturnType<typeof pieLayout>[number]>()
 		.innerRadius(innerRadius)
 		.outerRadius(outerRadius)
 		.padAngle(0.014);
 
-	return pieLayout(segments).map((datum) => {
+	const edgeR = outerRing ? 154 : 148;
+	let nextSmallNum = 1;
+	const smallNumberBySegKey = new Map<string, number>();
+
+	const arcs = pieLayout([...segments]).map((datum) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
-		const labelX = RING_CX + Math.sin(midAngle) * labelRadius;
-		const labelY = RING_CY - Math.cos(midAngle) * labelRadius;
+		const showFullLabel = datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9;
+		const sin = Math.sin(midAngle);
+		const cos = Math.cos(midAngle);
+
+		let textAnchor: "start" | "middle" | "end" = "middle";
+		let labelX: number;
+		let labelY: number;
+		let smallNumber: number | undefined;
+
+		if (showFullLabel) {
+			if (sin > 0.35) {
+				textAnchor = "start";
+				labelX = RING_CX + sin * (edgeR + 8);
+				labelY = RING_CY - cos * (edgeR + 14);
+			} else if (sin < -0.35) {
+				textAnchor = "end";
+				labelX = RING_CX + sin * (edgeR + 8);
+				labelY = RING_CY - cos * (edgeR + 14);
+			} else {
+				textAnchor = "middle";
+				labelX = RING_CX + sin * (edgeR + 14);
+				labelY = RING_CY - cos * (edgeR + 20);
+			}
+			labelY = Math.min(RING_SIZE - 24, Math.max(24, labelY));
+		} else {
+			smallNumber = nextSmallNum;
+			nextSmallNum += 1;
+			smallNumberBySegKey.set(datum.data.key, smallNumber);
+			labelX = RING_CX + sin * (edgeR + 16);
+			labelY = RING_CY - cos * (edgeR + 16);
+		}
+
 		return {
 			segment: datum.data,
 			path: arcGen(datum) ?? "",
-			showLabel: span >= MIN_LABEL_ANGLE,
+			midAngle,
+			showFullLabel,
+			smallNumber,
+			textAnchor,
 			labelX: Math.round(labelX * 10) / 10,
 			labelY: Math.round(labelY * 10) / 10,
 		};
 	});
+
+	// Separate adjacent small-segment numbers slightly if very thin slices place them closer than 15 px.
+	const smallArcs = arcs.filter((a) => !a.showFullLabel);
+	for (let i = 1; i < smallArcs.length; i++) {
+		const prev = smallArcs[i - 1];
+		const curr = smallArcs[i];
+		const dx = curr.labelX - prev.labelX;
+		const dy = curr.labelY - prev.labelY;
+		const dist = Math.hypot(dx, dy);
+		if (dist < 15) {
+			const tx = Math.cos(curr.midAngle);
+			const ty = Math.sin(curr.midAngle);
+			const push = 15 - dist;
+			curr.labelX = Math.round((curr.labelX + tx * push) * 10) / 10;
+			curr.labelY = Math.round((curr.labelY + ty * push) * 10) / 10;
+		}
+	}
+
+	return { arcs, smallNumberBySegKey };
 });
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(138).outerRadius(144).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(136).outerRadius(148);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(144).outerRadius(150).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(142).outerRadius(154);
 	return {
 		muted: outerRing.slices.map((s) => ({
 			path: mutedGen(s) ?? "",
 			title: s.title,
 			titleLang: s.titleLang,
+			href: s.href,
 		})),
 		highlight: hlGen(outerRing.highlight) ?? "",
 		highlightTitle: outerRing.highlight.title,
@@ -141,9 +225,26 @@ const outerPaths = $derived.by(() => {
 		colorSlot: outerRing.colorSlot,
 	};
 });
+
+const firstOtherRowId = $derived(rows.find((r) => r.segmentKey === "other")?.id ?? null);
+const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false ? Math.max(max, r.share) : max), 0));
 </script>
 
-<div class="level-explorer" data-level-explorer>
+<div id={blockId} class="level-explorer" data-level-explorer>
+	<fieldset class="pic-switch" data-picture-switch>
+		<legend class="pic-switch-legend">{pictureSwitchLegend}</legend>
+		<div class="pic-switch-options">
+			<label class="pic-option">
+				<input type="radio" name={radioName} value="ring" checked data-picture-choice>
+				<span>{pictureRingLabel}</span>
+			</label>
+			<label class="pic-option">
+				<input type="radio" name={radioName} value="bars" data-picture-choice>
+				<span>{pictureBarsLabel}</span>
+			</label>
+		</div>
+	</fieldset>
+
 	<div class="explorer-grid">
 		<div class="pics">
 			<div class="pic-ring">
@@ -152,12 +253,22 @@ const outerPaths = $derived.by(() => {
 						<g transform={`translate(${RING_CX}, ${RING_CY})`}>
 							{#if outerPaths}
 								{#each outerPaths.muted as slice, idx (idx)}
-									<g class="ring-rest-slice">
-										{#if slice.title}
-											<title lang={slice.titleLang}>{slice.title}</title>
-										{/if}
-										<path class="ring-rest" d={slice.path} />
-									</g>
+									{#if slice.href}
+										<!-- biome-ignore lint/a11y/useAnchorContent: pointer-only outer-ring sibling link; keyboard and screen-reader navigation uses the trail and ranked list -->
+										<a class="ring-rest-slice" href={slice.href} tabindex="-1" aria-hidden="true" data-outer-slice>
+											{#if slice.title}
+												<title lang={slice.titleLang}>{slice.title}</title>
+											{/if}
+											<path class="ring-rest" d={slice.path} />
+										</a>
+									{:else}
+										<g class="ring-rest-slice" data-outer-slice>
+											{#if slice.title}
+												<title lang={slice.titleLang}>{slice.title}</title>
+											{/if}
+											<path class="ring-rest" d={slice.path} />
+										</g>
+									{/if}
 								{/each}
 								<g class="ring-hl-slice">
 									{#if outerPaths.highlightTitle}
@@ -167,11 +278,12 @@ const outerPaths = $derived.by(() => {
 								</g>
 							{/if}
 
-							{#each ringArcs as item (item.segment.key)}
-								{#if item.segment.href}
+							{#each ringData.arcs as item (item.segment.key)}
+								{@const segHref = item.segment.href ?? (item.segment.isOther ? "#rest" : undefined)}
+								{#if segHref}
 									<!-- biome-ignore lint/a11y/useAnchorContent: pointer-only ring segment link; keyboard and screen-reader navigation uses the ranked BarRow list -->
 									<a
-										href={item.segment.href}
+										href={segHref}
 										tabindex="-1"
 										aria-hidden="true"
 										data-ring-segment={item.segment.key}
@@ -193,16 +305,37 @@ const outerPaths = $derived.by(() => {
 							{/each}
 						</g>
 
-						{#each ringArcs as item (item.segment.key)}
-							{#if item.showLabel}
+						{#each ringData.arcs as item (item.segment.key)}
+							{#if item.showFullLabel}
 								<text
-									class="ring-label tnum"
+									class="ring-label ring-label-full tnum"
+									x={item.labelX}
+									y={item.labelY}
+									text-anchor={item.textAnchor}
+									dominant-baseline="middle"
+									data-ring-label="full"
+								>
+									{#if item.segment.shortLabel}
+										<tspan class="ring-label-name" x={item.labelX} dy="-0.55em" lang={item.segment.labelLang}>
+											{item.segment.shortLabel}
+										</tspan>
+										<tspan class="ring-label-pct" x={item.labelX} dy="1.2em">
+											{item.segment.shareDirectLabel}
+										</tspan>
+									{:else}
+										{item.segment.shareDirectLabel}
+									{/if}
+								</text>
+							{:else if item.smallNumber !== undefined}
+								<text
+									class="ring-label ring-label-num tnum"
 									x={item.labelX}
 									y={item.labelY}
 									text-anchor="middle"
 									dominant-baseline="middle"
+									data-ring-label="number"
 								>
-									{item.segment.shareDirectLabel}
+									{item.smallNumber}
 								</text>
 							{/if}
 						{/each}
@@ -214,6 +347,11 @@ const outerPaths = $derived.by(() => {
 							<span class="sr-only">{centreAmountExact}</span>
 						</span>
 						<span class="rc-lbl" lang={centreLabelLang}>{centreLabel}</span>
+						{#if parentHref && parentLabel}
+							<a class="rc-parent" href={parentHref} data-ring-parent>
+								↑ <span lang={parentLabelLang}>{parentLabel}</span>
+							</a>
+						{/if}
 					</div>
 				</div>
 
@@ -228,9 +366,6 @@ const outerPaths = $derived.by(() => {
 						<span>{otherNote}</span>
 					</p>
 				{/if}
-				{#if expensesBasisNote}
-					<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
-				{/if}
 			</div>
 		</div>
 
@@ -242,17 +377,22 @@ const outerPaths = $derived.by(() => {
 			{/if}
 			<ol class="ranked-list">
 				{#each rows as row (row.id)}
-					<li data-seg={row.segmentKey}>
+					<li id={row.id === firstOtherRowId ? "rest" : undefined} data-seg={row.segmentKey}>
 						<BarRow
 							label={row.label}
 							labelLang={row.labelLang}
+							printedLabel={row.printedLabel}
+							printedLabelLang={row.printedLabelLang}
 							amountShort={row.amountShort}
 							amountExact={row.amountExact}
 							shareLabel={row.shareLabel}
 							share={row.share}
+							maxShare={row.maxShare ?? fallbackMaxShare}
 							href={row.href}
 							colorSlot={row.colorSlot}
+							segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
 							subLabel={row.subLabel}
+							subLabelLang={row.subLabelLang}
 							reported={row.reported}
 						/>
 					</li>
@@ -262,6 +402,9 @@ const outerPaths = $derived.by(() => {
 				<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
 				<span class="rank-sum-detail">{sumSummaryDetail}</span>
 			</p>
+			{#if expensesBasisNote}
+				<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
+			{/if}
 		</div>
 	</div>
 </div>
@@ -269,7 +412,78 @@ const outerPaths = $derived.by(() => {
 <style>
 .level-explorer {
 	display: grid;
-	gap: 1.25rem;
+	gap: 1.1rem;
+	scroll-margin-top: 5.5rem;
+}
+
+.pic-switch {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem 0.75rem;
+}
+
+.pic-switch-legend {
+	float: left;
+	padding: 0;
+	margin-inline-end: 0.25rem;
+	font-size: 0.88rem;
+	font-weight: 560;
+	color: var(--muted);
+}
+
+.pic-switch-options {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.pic-option {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0 1rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.92rem;
+	font-weight: 560;
+	cursor: pointer;
+}
+
+.pic-option:hover {
+	background: var(--surface-2);
+}
+
+.pic-option input {
+	position: absolute;
+	opacity: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+}
+
+.pic-option:has(input:checked) {
+	background: var(--blue);
+	border-color: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.pic-option:has(input:checked) span::before {
+	content: "✓ ";
+	white-space: pre;
+}
+
+.pic-option:has(input:focus-visible) {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
 }
 
 .explorer-grid {
@@ -291,6 +505,42 @@ const outerPaths = $derived.by(() => {
 	}
 }
 
+/* Bars mode (no JavaScript): remove the ring, span the list full width, thicken
+   bars to 1.25 rem, scale to the largest value, and place the amount at the bar's end. */
+.level-explorer:has(input[value="bars"]:checked) .pics {
+	display: none;
+}
+
+.level-explorer:has(input[value="bars"]:checked) .explorer-grid {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported)) {
+	grid-template-areas:
+		"label label"
+		"track values"
+		"sub sub";
+	gap: 0.35rem 0.75rem;
+}
+
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-track-wrap) {
+	height: 1.25rem;
+	border-radius: var(--radius);
+}
+
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-share) {
+	display: none;
+}
+
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-scaled) {
+	display: inline;
+}
+
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
+.level-explorer:has(input[value="bars"]:checked) :global(.bar-mark) {
+	display: none;
+}
+
 .pics {
 	min-width: 0;
 }
@@ -298,7 +548,7 @@ const outerPaths = $derived.by(() => {
 .ring-box {
 	position: relative;
 	container-type: inline-size;
-	width: min(100%, 400px);
+	width: min(100%, 490px);
 	margin-inline: auto;
 }
 
@@ -319,6 +569,14 @@ const outerPaths = $derived.by(() => {
 	stroke-width: 1.5;
 }
 
+a.ring-rest-slice {
+	cursor: pointer;
+}
+
+a.ring-rest-slice:hover .ring-rest {
+	fill: var(--blue);
+}
+
 .ring-hl {
 	stroke: var(--ground);
 	stroke-width: 1.5;
@@ -326,29 +584,48 @@ const outerPaths = $derived.by(() => {
 
 .ring-label {
 	fill: var(--ink);
-	font-size: 14px;
+	font-size: 12px;
 	font-weight: 600;
 	font-family: var(--body);
+	paint-order: stroke;
+	stroke: var(--ground);
+	stroke-width: 3px;
+	stroke-linejoin: round;
+}
+
+.ring-label-name {
+	font-size: 11px;
+	font-weight: 560;
+}
+
+.ring-label-pct {
+	font-size: 12px;
+	font-weight: 650;
+}
+
+.ring-label-num {
+	font-size: 12px;
+	font-weight: 700;
 }
 
 .ring-centre {
 	position: absolute;
-	inset: 33% 32%;
+	inset: 36% 36%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 0.15rem;
+	gap: 0.12rem;
 	pointer-events: none;
 }
 
 .ring-box-outer .ring-centre {
-	inset: 34% 33%;
+	inset: 37% 37%;
 }
 
 .rc-amt {
-	font-size: clamp(0.75rem, 4.4cqi, 1.15rem);
+	font-size: clamp(0.74rem, 3.6cqi, 1.08rem);
 	font-weight: 650;
 	line-height: 1.15;
 	letter-spacing: -0.02em;
@@ -358,12 +635,34 @@ const outerPaths = $derived.by(() => {
 }
 
 .rc-lbl {
-	font-size: clamp(0.62rem, 3.1cqi, 0.78rem);
+	font-size: clamp(0.58rem, 2.5cqi, 0.74rem);
 	line-height: 1.18;
 	color: var(--muted);
 	max-width: 100%;
 	overflow-wrap: anywhere;
 	hyphens: auto;
+}
+
+.rc-parent {
+	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 1.5rem;
+	padding: 0.1rem 0.25rem;
+	margin-top: 0.08rem;
+	font-size: clamp(0.58rem, 2.4cqi, 0.72rem);
+	line-height: 1.18;
+	font-weight: 600;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.16em;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.rc-parent:hover {
+	color: var(--blue-hover);
 }
 
 .ring-whole-note {
@@ -427,6 +726,10 @@ const outerPaths = $derived.by(() => {
 	border-top: 1px solid var(--arbo-hairline);
 }
 
+.ranked-list li[id="rest"] {
+	scroll-margin-top: 5.5rem;
+}
+
 .rank-sum {
 	margin: 0.9rem 0 0;
 	font-size: 0.9rem;
@@ -441,12 +744,11 @@ const outerPaths = $derived.by(() => {
 }
 
 .ring-basis-note {
-	margin: 0.55rem auto 0;
+	margin: 0.55rem 0 0;
 	font-size: 0.84rem;
 	line-height: 1.45;
 	color: var(--muted);
-	text-align: center;
-	max-width: 38ch;
+	max-width: 64ch;
 }
 
 .slot-1 {
