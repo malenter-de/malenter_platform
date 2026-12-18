@@ -1,0 +1,107 @@
+"""Unit tests for instance and finance-statistics source configuration."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from finanzstatistik.instance import (
+    AreaConfig,
+    InstanceConfigError,
+    ars_to_ags,
+    load_instance,
+    load_source,
+)
+
+
+@pytest.mark.unit
+def test_ars_to_ags_drops_association_segment() -> None:
+    """ARS positions 6-9 (Amt) are omitted in the 8-digit AGS."""
+    assert ars_to_ags("990550028028") == "99055028"
+    assert ars_to_ags("990010000000") == "99001000"
+    with pytest.raises(ValueError, match=r"12 digits"):
+        ars_to_ags("99055028")
+
+
+@pytest.mark.unit
+def test_load_instance_reads_area_and_rejects_malformed(
+    musterstadt_dir: Path,
+    tmp_path: Path,
+) -> None:
+    inst = load_instance(musterstadt_dir)
+    assert inst.area == AreaConfig(ars="990550028028", name="Musterstadt", level="municipality")
+
+    with pytest.raises(InstanceConfigError, match=r"instance\.toml"):
+        load_instance(tmp_path)
+
+
+@pytest.mark.unit
+def test_load_source_reads_debt_and_wegweiser_sources_by_stem_or_id(
+    musterstadt_dir: Path,
+) -> None:
+    debt_by_stem = load_source(musterstadt_dir, "core_budget_debt")
+    debt_by_id = load_source(musterstadt_dir, "musterland_core_budget_debt")
+    assert debt_by_stem == debt_by_id
+    assert debt_by_stem.format == "debt_xlsx"
+    assert debt_by_stem.licence == "DL-DE-BY-2.0"
+    assert debt_by_stem.url_for_year(2024) == "https://stats.example.invalid/debt_2024.xlsx"
+    with pytest.raises(InstanceConfigError, match=r"2021"):
+        debt_by_stem.url_for_year(2021)
+
+    ww = load_source(musterstadt_dir, "wegweiser_finances")
+    assert ww.id == "wegweiser_finances"
+    assert ww.format == "wegweiser_csv"
+    assert ww.licence == "CC0-1.0"
+    assert ww.area_name == "Musterstadt (im Landkreis Musterkreis)"
+    assert ww.url_for_export() == (
+        "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv"
+    )
+    assert ww.definitions_url == "https://wegweiser.example.invalid/finanzen.pdf"
+
+
+@pytest.mark.unit
+def test_load_source_refuses_invalid_format_missing_area_name_or_bad_urls(tmp_path: Path) -> None:
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    bad = sources / "bad.toml"
+
+    bad.write_text(
+        'id = "s"\nformat = "unknown"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"format"):
+        load_source(tmp_path, "bad")
+
+    # wegweiser_csv without area_name
+    bad.write_text(
+        'id = "s"\nformat = "wegweiser_csv"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n'
+        '[files]\nexport = "https://example.invalid/a.csv"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"area_name"):
+        load_source(tmp_path, "bad")
+
+    # debt_xlsx with non-year key in [files]
+    bad.write_text(
+        'id = "s"\nformat = "debt_xlsx"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"not-a-year" = "https://example.invalid/a.xlsx"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"not-a-year"):
+        load_source(tmp_path, "bad")
+
+
+@pytest.mark.unit
+def test_package_source_code_names_no_municipality_or_real_ars() -> None:
+    """Package source code must stay municipality-neutral and carry no real-state ARS."""
+    src_root = Path(__file__).resolve().parents[2] / "src"
+    municipality = re.compile(r"\bmalente\b", re.IGNORECASE)
+    real_ars = re.compile(r"['\"](?:0[1-9]|1[0-6])\d{10}['\"]")
+    for py_file in sorted(src_root.rglob("*.py")):
+        text = py_file.read_text(encoding="utf-8")
+        assert municipality.search(text) is None, f"{py_file.name} must not name a municipality"
+        assert real_ars.search(text) is None, f"{py_file.name} must not hardcode a real-state ARS"
