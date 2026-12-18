@@ -617,6 +617,18 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 	}
 });
 
+test("Finding 5 (unit): linked flow band labels carry non-colour underline styling", async () => {
+	const flowSrc = await readFile(path.join(pkgRoot, "src/components/BudgetFlow.svelte"), "utf8");
+	const deskRule = flowSrc.match(/\.flow-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
+	const mobRule = flowSrc.match(/\.mob-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
+	assert.match(deskRule, /text-decoration\s*:\s*underline/i, ".flow-lbl-link must underline linked band labels");
+	assert.match(
+		mobRule,
+		/text-decoration\s*:\s*underline/i,
+		".mob-lbl-link must underline linked band labels on mobile",
+	);
+});
+
 test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar height <= 100/150 px with Zeige, strip & ring bounds, zero horizontal scroll, --hh-income shades", async (t) => {
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
