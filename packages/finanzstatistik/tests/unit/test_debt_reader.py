@@ -347,3 +347,60 @@ def test_read_debt_workbook_supports_ags_key_column(
     assert result.key_kind == "ags"
     assert len(result.records) == 1
     assert result.records[0].key == "99055028"
+
+
+@pytest.mark.unit
+def test_read_debt_workbook_refuses_blank_amount_cells(
+    tmp_path: Path,
+    build_debt_workbook: Any,
+) -> None:
+    """Blank (None) amount cells are not documented as zero and must raise DebtWorkbookError (L3)."""
+    blank_total = build_debt_workbook(
+        tmp_path / "blank_total.xlsx",
+        year=2024,
+        unit_label="volle Euro",
+        rows=[
+            (
+                "99502849",
+                "Musterstadt",
+                12000,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ),
+        ],
+    )
+    with pytest.raises(DebtWorkbookError, match=r"row \d+.*99502849.*Insgesamt|blank|empty"):
+        read_debt_workbook(blank_total)
+
+    blank_inv = build_debt_workbook(
+        tmp_path / "blank_inv.xlsx",
+        year=2024,
+        unit_label="volle Euro",
+        rows=[
+            (
+                "99502849",
+                "Musterstadt",
+                12000,
+                500000,
+                4.0,
+                41.67,
+                500000,
+                4.0,
+                41.67,
+                None,
+                500000,
+                "–",
+                "–",
+            ),
+        ],
+    )
+    with pytest.raises(DebtWorkbookError, match=r"row \d+.*99502849.*Investitions|blank|empty"):
+        read_debt_workbook(blank_inv)
