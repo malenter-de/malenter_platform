@@ -166,21 +166,41 @@ OLDER_PLANS = {
         1,
         2022,
         124,
-        {"exact": 74, "rounding": 49, "incomplete": 1},
+        {"exact": 72, "rounding": 48, "incomplete": 4},
         9_417,
     ),
 }
 
 # Every table in 2020 and 2022 that is not `exact` or `rounding`, pinned with its
-# pages and verdict (each verified on rendered pages as a genuine defect in the
-# source PDF: missing cell / mis-signed VE / mis-added row / `####` overflow).
+# pages, verdict, and per-table source defect (each verified on rendered pages):
 OLDER_KNOWN = {
+    # 2020 pp. 93-95 (overall Finanzplan): p. 95 leaves row 45 col 6 blank (blocking row 48
+    # col 6), and p. 94 col 7 (VE) prints outflows and row 35 balance both positive.
     ("haushaltsplan_2020", "financial", "yes", "", "93 94 95", "incomplete"),
+    # 2020 p. 235 (Produktgruppe 5.4.6): rows 24 and 25 both print -300,00 in col 6 while
+    # row 26 prints 14.300,00 instead of 14.600,00 + (-300,00) - 300,00 = 14.000,00.
     ("haushaltsplan_2020", "result", "no", "5.4.6", "235", "failed"),
+    # 2020 pp. 296-297 (Produktgruppe 6.1.1): row 21 prints 0,00 in all 5 columns while its
+    # item 5592000 prints -5.000,00 and row 22 prints -5.000,00.
     ("haushaltsplan_2020", "result", "no", "6.1.1", "296 297", "failed"),
+    # 2020 p. 300 (Produktgruppe 6.1.2): row 7 prints 0,00 in all 5 columns while its item
+    # 4562000 prints 2.500 / 1.000 / 2.500 / 2.500 / 2.500 (rolled into row 1 in the PDF).
     ("haushaltsplan_2020", "result", "no", "6.1.2", "300", "failed"),
+    # 2020 pp. 301-303 (Produktgruppe 6.1.2): row 44 col 7 (VE) prints the municipality total
+    # 19.785.000,00 while row 36 col 7 is blank and row 43 col 7 is 0,00.
     ("haushaltsplan_2020", "financial", "no", "6.1.2", "301 302 303", "failed"),
+    # 2022 p. 105 (misprinted as Produktgruppe 1.1.1): duplicate of p. 102 (precedes 1.2.2
+    # financial plan on pp. 106-107); flagged incomplete so it is not silently filed under 1.1.1.
+    ("Haushaltsplan_2022", "result", "no", "1.1.1", "105", "incomplete"),
+    # 2022 p. 230 (misprinted as Produktgruppe 5.3.7): duplicate of p. 227 (precedes 5.4.6
+    # financial plan on pp. 231-232); flagged incomplete.
+    ("Haushaltsplan_2022", "result", "no", "5.3.7", "230", "incomplete"),
+    # 2022 p. 233 (Produktgruppe 5.5.3): Excel printed `####` instead of `13` in col 1 for
+    # row 13, leaving row 13 unread (`missing: rows [13] for row 18`).
     ("Haushaltsplan_2022", "result", "no", "5.5.3", "233", "incomplete"),
+    # 2022 p. 236 (misprinted as Produktgruppe 5.3.7): duplicate of p. 227 (precedes 5.7.3
+    # financial plan on pp. 237-238); flagged incomplete.
+    ("Haushaltsplan_2022", "result", "no", "5.3.7", "236", "incomplete"),
 }
 
 # Three figures per older plan read directly off rendered pages (`pdftoppm -r 150`):
@@ -418,7 +438,17 @@ def test_archived_older_plans_2020_and_2022_read_and_check(tmp_path, archive) ->
             ("financial", ""),
         ], stem
 
+        seen_unit_tables: dict[tuple[str, str, str, str], str] = {}
         for t in tables:
+            if t["overall"] == "no":
+                unit_sig = (t["statement"], t["level"], t["key"], t["parents"])
+                if unit_sig in seen_unit_tables:
+                    first_page = seen_unit_tables[unit_sig]
+                    assert t["status"] == "incomplete", (stem, t)
+                    assert f"page {t['pages'].split()[0]}: duplicate" in t["problems"], (stem, t)
+                    assert f"page {first_page}" in t["problems"], (stem, t)
+                else:
+                    seen_unit_tables[unit_sig] = t["pages"].split()[0]
             if t["status"] not in ("exact", "rounding"):
                 non_passing.add(
                     (stem, t["statement"], t["overall"], t["key"], t["pages"], t["status"])

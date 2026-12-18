@@ -1506,6 +1506,9 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         read_rows(table, page, body, columns)
     if has_bare_partial and dated_overall:
         tables[:] = sorted(dated_overall + tables, key=lambda t: t.pages[0] if t.pages else 0)
+    seen_bare: dict[
+        tuple[tuple[str, int, Unit, tuple[Unit, ...], int | None, bool, bool], bool], int
+    ] = {}
     for table in tables:
         table.rows = dict(sorted(table.rows.items()))
         if table.bare_plan:
@@ -1517,6 +1520,17 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                 if missing:
                     table.problems.append(f"row {row.number}: no amount in column {missing}")
             _normalize_negative_expenses(table)
+            if not table.overall and table.pages:
+                key = (table.identity, table.detailed)
+                first_page = seen_bare.get(key)
+                if first_page is not None:
+                    unit_label = " ".join(p for p in (table.unit.level, table.unit.key) if p)
+                    table.problems.append(
+                        f"page {table.pages[0]}: duplicate {table.statement} table for "
+                        f"{unit_label} (already on page {first_page})"
+                    )
+                else:
+                    seen_bare[key] = table.pages[0]
         if table.supplement is not None and any(c.part == "change" for c in table.columns):
             required = [c.number for c in table.columns if c.part in ("previous", "new")]
             for row in table.rows.values():
