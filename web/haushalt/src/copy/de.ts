@@ -526,6 +526,9 @@ export const de = {
 			totalTransfers: "Summe Umlagen (Zeile 15)",
 			totalInterest: "Summe Zinsen (Zeile 21)",
 			sourcePrefix: "Quelle:",
+			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
+			provisionalPlanNote:
+				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
 			rowLineFallback: "Zeile {row}: {label}",
 		},
 	},

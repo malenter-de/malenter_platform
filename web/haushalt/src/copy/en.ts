@@ -482,6 +482,9 @@ export const en: Copy = {
 			totalTransfers: "Total levies (row 15)",
 			totalInterest: "Total interest (row 21)",
 			sourcePrefix: "Source:",
+			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
+			provisionalPlanNote:
+				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the {year} annual accounts do not list individual items.",
 			rowLineFallback: "Row {row}: {label}",
 		},
 	},

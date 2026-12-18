@@ -139,9 +139,12 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 	if (gfUnits.allUnits.length > 0) {
 		const details = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
 		drilldownRows = new Set(collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column));
+		// Keep levy numerator and tax denominator on the exact same plan column basis
+		// (never divide provisional plan levies by annual-accounts taxes).
 		const yearTaxes =
+			getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column) ??
 			incomeKinds.items.find((k) => k.row === TAXES_INCOME_ROW)?.amount ??
-			getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
+			null;
 		const levies = extractDistrictStateLevies(
 			gfUnits.taxTransferUnits,
 			gfUnits.financeUnits,
@@ -155,6 +158,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				locale,
 				fiscalYear,
 				subpageView: ctx.subpageView,
+				provisionalSourcePlanYear: useAccountsAtHero ? sourcePlanYear : null,
 			});
 		}
 	}

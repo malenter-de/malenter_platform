@@ -987,6 +987,7 @@ export interface PreparedDistrictStateLevies {
 	sectionId: string;
 	heading: string;
 	intro: string;
+	basisNote: string | null;
 	tableRegionLabel: string;
 	colPosition: string;
 	colAmount: string;
@@ -1003,8 +1004,10 @@ export function prepareDistrictStateLeviesView(params: {
 	locale: Locale;
 	fiscalYear: number;
 	subpageView: YearViewMode;
+	/** Set when the surrounding income overview shows annual accounts while levies come from a provisional plan column. */
+	provisionalSourcePlanYear?: number | null;
 }): PreparedDistrictStateLevies {
-	const { levies, locale, fiscalYear, subpageView } = params;
+	const { levies, locale, fiscalYear, subpageView, provisionalSourcePlanYear = null } = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const lv = inc.levies;
@@ -1078,17 +1081,27 @@ export function prepareDistrictStateLeviesView(params: {
 			? fill(lv.intro, { taxesShort: formatAmtShort(levies.yearTaxes) })
 			: lv.introNoTaxes;
 
+	const basisNote =
+		provisionalSourcePlanYear !== null
+			? fill(lv.provisionalPlanNote, { sourcePlanYear: provisionalSourcePlanYear, year: fiscalYear })
+			: null;
+	const sourcePrefix =
+		provisionalSourcePlanYear !== null
+			? fill(lv.sourcePlanPrefix, { sourcePlanYear: provisionalSourcePlanYear })
+			: lv.sourcePrefix;
+
 	return {
 		sectionId: lv.sectionId,
 		heading: lv.heading,
 		intro,
+		basisNote,
 		tableRegionLabel: fill(lv.tableRegionLabel, { year: fiscalYear }),
 		colPosition: lv.colPosition,
 		colAmount: lv.colAmount,
 		colTaxShare: lv.colTaxShare,
 		transfers: buildGroup(levies.transfers, lv.transfersHeading, lv.totalTransfers),
 		interest: buildGroup(levies.interest, lv.interestHeading, lv.totalInterest),
-		sourcePrefix: lv.sourcePrefix,
+		sourcePrefix,
 		sources,
 	};
 }

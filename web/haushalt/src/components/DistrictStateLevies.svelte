@@ -15,6 +15,9 @@ const { model }: Props = $props();
 
 <div class="levies-wrap" data-levies-block>
 	<p class="levies-intro">{model.intro}</p>
+	{#if model.basisNote}
+		<p class="levies-basis-note" data-levies-basis-note>{model.basisNote}</p>
+	{/if}
 
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
@@ -133,6 +136,13 @@ const { model }: Props = $props();
 .levies-intro {
 	margin: 0;
 	font-size: 0.96rem;
+	color: var(--muted);
+	max-width: 70ch;
+}
+
+.levies-basis-note {
+	margin: 0;
+	font-size: 0.9rem;
 	color: var(--muted);
 	max-width: 70ch;
 }
