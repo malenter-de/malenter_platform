@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,8 +25,9 @@ import { getAssignedCodeForUnit } from "../src/lib/api/client.ts";
 import { getChildTargetHref, getSingleUnassignedChild, indexLensTree } from "../src/lib/budget.ts";
 import { prepareTrendPage } from "../src/lib/compare.ts";
 import { ALPHABET, directoryLetterAnchorId, directoryLetterFor, prepareDirectory } from "../src/lib/directory.ts";
+import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { fill } from "../src/lib/text.ts";
-import { displayNodeLabel } from "../src/lib/view-helpers.ts";
+import { buildUnitTrail, displayNodeLabel } from "../src/lib/view-helpers.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,6 +60,20 @@ function stripTags(html) {
 		.replaceAll("&amp;", "&")
 		.replace(/\s+/g, " ")
 		.trim();
+}
+
+async function collectHtmlFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectHtmlFiles(full, baseDir)));
+		} else if (entry.isFile() && entry.name.endsWith(".html")) {
+			files.push(path.relative(baseDir, full).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
 }
 
 function makeFigures(fiscalYear, role, expenses, income = 0) {
@@ -343,6 +358,107 @@ test("Req 2 (unit): single-child unassigned defuses label and links straight to 
 	assert.equal(lblEn.baseLabelLang, "de");
 	assert.equal(lblEn.note, en.lensView.unassignedSingleNote);
 	assert.equal(lblEn.label, `Allgemeine Finanzwirtschaft (${en.lensView.unassignedSingleNote})`);
+
+	// Review 1 M1: buildUnitTrail for the sole unassigned child must not emit "Ohne Zuordnung" / "Not assigned"
+	// or link back to the redundant bucket page; its parent step is the year root.
+	const soloTrailRefs = [
+		{ id: "root", kind: "root", label: "Gesamthaushalt" },
+		{ id: "unassigned", kind: "unassigned", label: "Ohne Zuordnung" },
+		{ id: "unit-solo", kind: "unit", label: "Allgemeine Finanzwirtschaft" },
+	];
+	for (const [locale, expectedYearHref] of [
+		["de", "/2026/"],
+		["en", "/en/2026/"],
+	]) {
+		const steps = buildUnitTrail(soloTrailRefs, singleIndex, locale, 2026, "task", "produktbudget-90001", "default");
+		assert.equal(
+			steps.some((s) => s.label === "Ohne Zuordnung" || s.label === en.nodeKinds.unassigned),
+			false,
+			`${locale}: unit trail of sole unassigned child must not contain Ohne Zuordnung / Not assigned`,
+		);
+		assert.equal(
+			steps.some((s) => s.href.includes("/unassigned/")),
+			false,
+			`${locale}: unit trail of sole unassigned child must not link back to /unassigned/`,
+		);
+		assert.equal(steps[steps.length - 2]?.href, expectedYearHref, `${locale}: parent step must lead to year root`);
+		assert.equal(steps[steps.length - 1]?.label, "Allgemeine Finanzwirtschaft");
+	}
+
+	// Review 1 M2: prepareExplainProps child movers for a single-child unassigned bucket must show the child's name
+	// with "(im Plan ohne Zuordnung)" / "(unassigned in plan)", matching its direct unit href.
+	const explainIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [
+					...makeFigures(2025, "previous_plan", 400_000, 400_000),
+					...makeFigures(2026, "plan", 500_000, 500_000),
+				],
+				kinds: [],
+			},
+			{
+				id: "unassigned",
+				parent: "root",
+				kind: "unassigned",
+				label: "Ohne Zuordnung",
+				code: null,
+				unit: null,
+				figures: [
+					...makeFigures(2025, "previous_plan", 400_000, 400_000),
+					...makeFigures(2026, "plan", 500_000, 500_000),
+				],
+				kinds: [],
+			},
+			{
+				id: "unit-solo",
+				parent: "unassigned",
+				kind: "unit",
+				label: "Allgemeine Finanzwirtschaft",
+				code: null,
+				unit: {
+					slug: "produktbudget-90001",
+					level: "produktbudget",
+					key: "90001",
+					name: "Allgemeine Finanzwirtschaft",
+				},
+				figures: [
+					...makeFigures(2025, "previous_plan", 400_000, 400_000),
+					...makeFigures(2026, "plan", 500_000, 500_000),
+				],
+				kinds: [],
+			},
+		],
+	});
+	for (const [locale, expectedNote, expectedHref] of [
+		["de", de.lensView.unassignedSingleNote, "/2026/einheit/produktbudget-90001/#bild"],
+		["en", en.lensView.unassignedSingleNote, "/en/2026/unit/produktbudget-90001/#bild"],
+	]) {
+		const exp = prepareExplainProps(
+			explainIndex.root,
+			explainIndex,
+			locale,
+			2026,
+			"task",
+			"explain-heading",
+			{ fiscalYear: 2026, role: "plan" },
+			"default",
+		);
+		const mover = exp?.change?.childMovers.find((m) => m.href === expectedHref);
+		assert.ok(mover, `${locale}: M2 — expected explain child mover linking to ${expectedHref}`);
+		assert.equal(
+			mover.label,
+			`Allgemeine Finanzwirtschaft (${expectedNote})`,
+			`${locale}: M2 — explain child mover label must name the sole child, got "${mover.label}"`,
+		);
+	}
 
 	// Multi-child unassigned stays "Ohne Zuordnung" / "Not assigned" and links to the bucket.
 	const multiIndex = indexLensTree({
@@ -727,6 +843,9 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 		const trendEn = prepareTrendPage(budget, plans, "group-1-1", "en");
 		assert.equal(trendDe.newestYearNote?.kind, "zero-printed");
 		assert.equal(trendEn.newestYearNote?.kind, "zero-printed");
+		// Review 1 L1: wording must not over-claim an explicitly printed 0 € cell when only a zero node figure is known.
+		assert.doesNotMatch(trendDe.newestYearNote?.text ?? "", /ausdrücklich/i);
+		assert.doesNotMatch(trendEn.newestYearNote?.text ?? "", /explicitly/i);
 	}
 
 	// Case E: newest year absent because node is missing in 2026 (present in 2025) -> missing-in-plan; never "0 €".
@@ -798,9 +917,14 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 			[2026, makeSnap(2026, [rootNode(2026), areaNode(2026)])],
 		]);
 		const trendDe = prepareTrendPage(budget3, plans3, "group-1-1", "de");
+		const trendEn = prepareTrendPage(budget3, plans3, "group-1-1", "en");
 		assert.equal(trendDe.newestYearNote?.kind, "missing-from");
+		assert.equal(trendEn.newestYearNote?.kind, "missing-from");
 		assert.ok(trendDe.newestYearNote?.text.includes("2025"));
 		assert.ok(trendDe.newestYearNote?.text.includes("2024"));
+		// Review 1 L1: wording must not claim every intermediate released plan was checked for units.
+		assert.doesNotMatch(trendDe.newestYearNote?.text ?? "", /kein veröffentlichter Haushaltsplan/i);
+		assert.doesNotMatch(trendEn.newestYearNote?.text ?? "", /no released budget plan/i);
 	}
 
 	// Case F: newest year absent with held_back in newest plan -> missing-held-back.
@@ -998,6 +1122,27 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 			assert.ok(footerHtml.includes(`href="${expectedHref}"`), `${route}: footer must hold directory link`);
 		}
 
+		// A2b. Review 1 M3: EVERY non-redirect, non-trend built page that carries id="bild" must show
+		// data-directory-prompt below #bild (including unit pages with year charts or empty-picture notes).
+		const allFixtureHtml = await collectHtmlFiles(distFixture);
+		const missingPromptPages = [];
+		for (const rel of allFixtureHtml) {
+			if (rel.startsWith("verlauf/") || rel.startsWith("en/trend/")) continue;
+			const html = await readFile(path.join(distFixture, rel), "utf8");
+			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+			const bildIdx = html.indexOf('id="bild"');
+			if (bildIdx === -1) continue;
+			const promptIdx = html.indexOf("data-directory-prompt");
+			if (promptIdx === -1 || promptIdx < bildIdx) {
+				missingPromptPages.push(rel);
+			}
+		}
+		assert.deepEqual(
+			missingPromptPages,
+			[],
+			`M3: every non-trend page with id="bild" must carry data-directory-prompt after #bild; missing on ${missingPromptPages.length} pages: ${missingPromptPages.slice(0, 10).join(", ")}`,
+		);
+
 		// 404.html holds directory link.
 		const html404 = await readFile(routeToDistFile(distFixture, "/404.html"), "utf8");
 		assert.ok(
@@ -1044,6 +1189,59 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					`${unRoute}: EN parent H1 must mark printed German unit name with lang="de"`,
 				);
 			}
+
+			// Review 1 M2: every link to the sole unassigned child on /{year}/ (including explain "what changed" rows)
+			// must carry the child's name, never "Ohne Zuordnung" / "Not assigned".
+			const unitPathSegment = locale === "de" ? "/einheit/produktbudget-90001/" : "/unit/produktbudget-90001/";
+			const unitLinks = [
+				...rootHtml.matchAll(
+					new RegExp(
+						`<a\\b[^>]*href="[^"]*${unitPathSegment.replaceAll("/", "\\/")}(?:#bild)?"[^>]*>([\\s\\S]*?)<\\/a>`,
+						"gi",
+					),
+				),
+			];
+			assert.ok(unitLinks.length >= 2, `${rootRoute}: expected multiple links to sole unassigned child`);
+			for (const m of unitLinks) {
+				const linkText = stripTags(m[1]);
+				assert.doesNotMatch(
+					linkText,
+					/^(?:Ohne Zuordnung|Not assigned)$/i,
+					`${rootRoute}: M2 — link to ${unitPathSegment} must not read "${linkText}"`,
+				);
+				assert.ok(
+					linkText.includes("Allgemeine Finanzwirtschaft"),
+					`${rootRoute}: M2 — link to ${unitPathSegment} must name the child (got "${linkText}")`,
+				);
+			}
+
+			// Review 1 M1: the sole unassigned child's own unit page must not display "Ohne Zuordnung" / "Not assigned"
+			// in its breadcrumb or mobile parent link, and must not link back to /unassigned/.
+			const unitRoutePath =
+				locale === "de" ? "/2026/einheit/produktbudget-90001/" : "/en/2026/unit/produktbudget-90001/";
+			const unitHtml = await readFile(routeToDistFile(distFixture, unitRoutePath), "utf8");
+			assert.doesNotMatch(
+				unitHtml,
+				/Ohne Zuordnung|Not assigned/,
+				`${unitRoutePath}: M1 — sole unassigned child unit page must not contain Ohne Zuordnung / Not assigned`,
+			);
+			assert.equal(
+				unitHtml.includes("/unassigned/"),
+				false,
+				`${unitRoutePath}: M1 — sole unassigned child unit page must not link back to /unassigned/`,
+			);
+			const parentLink = unitHtml.match(/<a\b([^>]*data-parent-link[^>]*)>([\s\S]*?)<\/a>/i);
+			assert.ok(parentLink, `${unitRoutePath}: M1 — missing mobile data-parent-link`);
+			assert.equal(
+				parentLink[1].match(/\bhref="([^"]+)"/i)?.[1],
+				rootRoute,
+				`${unitRoutePath}: M1 — mobile parent link must lead to ${rootRoute}`,
+			);
+			const trailBlock = unitHtml.match(/<div\b[^>]*data-page-trails[^>]*>([\s\S]*?)<\/div>\s*<p\b/i)?.[0] ?? unitHtml;
+			assert.ok(
+				trailBlock.includes("Allgemeine Finanzwirtschaft"),
+				`${unitRoutePath}: M1 — breadcrumb must carry the child's name`,
+			);
 		}
 
 		// ---- B. Synthetic fixture: multi-child unassigned, hh-assign manifest notice, trend 0 € & absent ----
