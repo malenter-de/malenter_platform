@@ -70,6 +70,10 @@ interface Props {
 	/** Optional disclosure summary and note explaining that ring and shares exclude internal charges. */
 	expensesBasisSummary?: string;
 	expensesBasisNote?: string;
+	/** Optional plain-language lens explanation and glossary link shown in the closed fold below the list. */
+	lensExplainer?: string;
+	lensGlossaryHref?: string;
+	lensGlossaryLabel?: string;
 }
 
 const {
@@ -86,6 +90,9 @@ const {
 	otherNote,
 	expensesBasisSummary,
 	expensesBasisNote,
+	lensExplainer,
+	lensGlossaryHref,
+	lensGlossaryLabel,
 }: Props = $props();
 
 const RING_SIZE = 400;
@@ -251,10 +258,19 @@ const outerPaths = $derived.by(() => {
 				<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
 				<span class="rank-sum-detail">{sumSummaryDetail}</span>
 			</p>
-			{#if expensesBasisNote && expensesBasisSummary}
+			{#if expensesBasisSummary && (expensesBasisNote || lensExplainer)}
 				<details class="ring-basis-details" data-ring-basis-details>
 					<summary class="ring-basis-summary">{expensesBasisSummary}</summary>
-					<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
+					{#if expensesBasisNote}
+						<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
+					{/if}
+					{#if lensExplainer}
+						<p class="ring-basis-note" data-lens-explainer>
+							{lensExplainer}{#if lensGlossaryHref && lensGlossaryLabel}
+								{" "}<a class="ring-basis-link" href={lensGlossaryHref}>{lensGlossaryLabel}</a>
+							{/if}
+						</p>
+					{/if}
 				</details>
 			{/if}
 		</div>
@@ -441,6 +457,20 @@ const outerPaths = $derived.by(() => {
 	line-height: 1.48;
 	color: var(--muted);
 	max-width: 64ch;
+}
+
+.ring-basis-note + .ring-basis-note {
+	margin-top: 0.45rem;
+}
+
+.ring-basis-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.ring-basis-link:hover {
+	color: var(--blue-hover);
 }
 
 .slot-1 {

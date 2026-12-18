@@ -24,6 +24,7 @@ import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
 	frozenApiUrl,
+	glossaryAnchor,
 	type GlossaryTermId,
 	lensAlternates,
 	routes,
@@ -613,8 +614,13 @@ const primaryApiPath =
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
-				expensesBasisSummary={partsInternalCharges ? explorer.expensesBasisSummary : undefined}
+				expensesBasisSummary={explorer.expensesBasisSummary}
 				expensesBasisNote={partsInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
+				lensExplainer={isRoot && plan.lenses.length > 1 ? t.lenses[lens].explainer : undefined}
+				lensGlossaryHref={isRoot && plan.lenses.length > 1 && lens === "task"
+					? glossaryAnchor(locale, "produktbereich-produktgruppe")
+					: undefined}
+				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
 
 			{lens === "department" && (
