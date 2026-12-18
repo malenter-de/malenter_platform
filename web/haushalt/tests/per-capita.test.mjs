@@ -188,25 +188,33 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			assert.match(html, /data-per-capita-note/, `${levelRoute}: must include per-capita attribution sentence`);
 		}
 
-		// 2. Unit pages (below a group) and table rows must NEVER carry per-resident figures.
-		for (const unitRoute of [
-			"/2026/einheit/produktbudget-11101/",
-			"/2026/einheit/produktbudget-11202/",
-			"/en/2026/unit/produktbudget-11101/",
-		]) {
-			const html = await readFile(routeToDistFile(distDir, unitRoute), "utf8");
-			assert.doesNotMatch(html, /data-per-capita/, `${unitRoute}: unit page must have no per-capita figures`);
+		// 2. Unit pages (both Unit.astro /einheit/ routes AND LensNode.astro branch unit-* routes)
+		//    and table rows must NEVER carry per-resident figures (Review 1 M1).
+		const allFiles = await collectFiles(distDir);
+		const lensUnitFiles = allFiles.filter((f) => /\/(?:aufgabe|amt|task|department)\/unit-[^/]+\/index\.html$/.test(f));
+		assert.ok(lensUnitFiles.length > 0, "fixture must emit at least one branch unit page under a lens");
+		const unitCheckFiles = [
+			...[
+				"/2026/einheit/produktbudget-11101/",
+				"/2026/einheit/produktbudget-11202/",
+				"/en/2026/unit/produktbudget-11101/",
+			].map((r) => path.relative(distDir, routeToDistFile(distDir, r))),
+			...lensUnitFiles,
+		];
+		for (const relFile of unitCheckFiles) {
+			const html = await readFile(path.join(distDir, relFile), "utf8");
+			assert.doesNotMatch(html, /data-per-capita/, `${relFile}: unit page must have no per-capita figures`);
+			assert.doesNotMatch(html, /data-per-capita-note/, `${relFile}: unit page must have no per-capita attribution`);
 			assert.equal(
 				html.includes("je Einwohnerin und Einwohner"),
 				false,
-				`${unitRoute}: must not show German per-resident label`,
+				`${relFile}: must not show German per-resident label`,
 			);
-			assert.equal(html.includes("per resident"), false, `${unitRoute}: must not show English per-resident label`);
+			assert.equal(html.includes("per resident"), false, `${relFile}: must not show English per-resident label`);
 		}
 
 		// 3. Overview page (/ and /en/): choice "gesamt | je Einwohnerin und Einwohner" / "total | per resident"
 		//    with ?je=einwohner / ?per=resident links that work without script via :target.
-		const allFiles = await collectFiles(distDir);
 		const allCss = (
 			await Promise.all([
 				...allFiles.filter((f) => f.endsWith(".css")).map((f) => readFile(path.join(distDir, f), "utf8")),
