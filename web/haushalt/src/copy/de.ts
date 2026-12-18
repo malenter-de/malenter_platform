@@ -1014,6 +1014,7 @@ export const de = {
 		populationPublisherLabel: "Herausgebende Stelle",
 		populationSourceUrlLabel: "Quellenseite",
 		populationDatesLabel: "Stichtage",
+		populationDateRange: "{first} bis {last}",
 		populationFilesHeading: "Dateien der Bevölkerungsdaten",
 		populationApiAreasLabel: "Eingefrorene Gebietsliste der Bevölkerungsdaten",
 		populationApiAreaLabel: "Eingefrorene Einwohnerzahlen der Gemeinde",

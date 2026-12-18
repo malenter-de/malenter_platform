@@ -41,6 +41,8 @@ export const GET: APIRoute = async ({ site }) => {
 		const popFileLines = populationFiles.map(
 			(fileName) => `- ${fileName}: ${abs(populationDatasetFileRoute(popLabel, fileName))}`,
 		);
+		const popApiAreasUrl = populationFrozenApiUrl(site, popLabel, "/v1/population");
+		const popApiAreaUrl = populationFrozenApiUrl(site, popLabel, `/v1/population/${selected.area.ars}`);
 		populationSection.push(
 			`## ${t.populationHeading}`,
 			"",
@@ -51,14 +53,17 @@ export const GET: APIRoute = async ({ site }) => {
 			`- ${t.licenceLabel}: ${population.release.licence}`,
 			`- ${t.populationPublisherLabel}: ${population.source.publisher}`,
 			`- ${t.populationSourceUrlLabel}: ${population.source.address}`,
-			...(firstDate && lastDate ? [`- ${t.populationDatesLabel}: ${firstDate} to ${lastDate}`] : []),
-			`- ${t.populationApiAreasLabel}: ${populationFrozenApiUrl(site, popLabel, "/v1/population")}`,
-			`- ${t.populationApiAreaLabel}: ${populationFrozenApiUrl(site, popLabel, `/v1/population/${selected.area.ars}`)}`,
+			...(firstDate && lastDate
+				? [`- ${t.populationDatesLabel}: ${fill(t.populationDateRange, { first: firstDate, last: lastDate })}`]
+				: []),
+			`- ${t.populationApiAreasLabel}: ${popApiAreasUrl}`,
+			`- ${t.populationApiAreaLabel}: ${popApiAreaUrl}`,
 			...(popFileLines.length > 0 ? ["", `### ${t.populationFilesHeading}`, "", ...popFileLines] : []),
 			"",
 		);
 	}
 
+	const fiscalYearsSummary = (budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ");
 	const lines = [
 		`# ${fill(t.title, { municipality: selected.area.name })}`,
 		"",
@@ -74,7 +79,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.releasedAtLabel}: ${release.released_at}`,
 		`- ${t.licenceLabel}: ${release.licence}`,
 		`- ${t.planYearsLabel}: ${planYears.join(", ")}`,
-		`- ${t.fiscalYearsLabel}: ${(budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ")}`,
+		`- ${t.fiscalYearsLabel}: ${fiscalYearsSummary}`,
 		"",
 		`## ${t.filesHeading}`,
 		"",

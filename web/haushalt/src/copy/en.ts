@@ -939,6 +939,7 @@ export const en: Copy = {
 		populationPublisherLabel: "Publisher",
 		populationSourceUrlLabel: "Source page",
 		populationDatesLabel: "Reference dates",
+		populationDateRange: "{first} to {last}",
 		populationFilesHeading: "Population dataset files",
 		populationApiAreasLabel: "Frozen population API area list",
 		populationApiAreaLabel: "Frozen population figures for municipality",
