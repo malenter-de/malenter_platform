@@ -501,11 +501,12 @@ const primaryApiPath =
 								<span aria-hidden="true">{formatEuroShort(nodeExpenses, locale)}</span>
 								<span class="sr-only">{formatEuroExact(nodeExpenses, locale)}</span>
 							</strong>
-							{t.lensView.accountsShareRootMiddle}
-							<a class="share-source-link" href={dataDocumentRoute(locale, accountsSummary.sha256)}>
-								{fill(t.source.fromAccounts, { year: fiscalYear })}
-							</a>
-							{t.lensView.accountsShareRootSuffix}
+							{[
+								t.lensView.accountsShareRootMiddle,
+								// biome-ignore format: single-line <a> prevents Astro from emitting a space before ")."
+								<a class="share-source-link" href={dataDocumentRoute(locale, accountsSummary.sha256)}>{fill(t.source.fromAccounts, { year: fiscalYear })}</a>,
+								t.lensView.accountsShareRootSuffix,
+							]}
 						</>
 					) : isRoot ? (
 						tokenize(lensCopy.shareRootSentence).map((part) =>
