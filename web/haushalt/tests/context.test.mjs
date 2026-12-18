@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { targetPageIsActualForHref } from "../src/lib/budget.ts";
+import { resolvePageBasisForHref } from "../src/lib/budget.ts";
+import { basisStatusWord } from "../src/lib/plan-header.ts";
 import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -411,32 +412,22 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 		const allCss = `${fileCss}\n${inlineCss}`;
 		const cssRules = extractCssRules(allCss);
 
-		// Requirement 6 CSS: .header-basis hidden below 48rem and visible from 48rem (exact class boundary, L8).
-		const basisHiddenBelow48 = cssRules.find((r) => {
-			if (!r.media || !/\.header-basis(?![\w-])/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
+		// hh-web-yearnav Req 3 & 5 CSS: .header-basis stays visible at every width (never display: none),
+		// .header-context is sticky below 48rem, and .year-menu scrolls with max-height from 48rem.
+		const basisHiddenRule = cssRules.find(
+			(r) => /\.header-basis(?![\w-])/.test(r.selector) && /display\s*:\s*none/i.test(r.body),
+		);
+		assert.equal(basisHiddenRule, undefined, "Req 3: .header-basis must stay visible at every width");
+
+		const stickyHeaderContextBelow48 = cssRules.find((r) => {
+			if (!r.media || !/\.header-context(?![\w-])/.test(r.selector) || !/position\s*:\s*sticky/i.test(r.body)) {
 				return false;
 			}
 			const m = r.media.match(/(?:max-width\s*:\s*|width\s*<=\s*)([\d.]+)rem/i);
 			return m !== null && Number.parseFloat(m[1]) <= 48;
 		});
-		assert.ok(basisHiddenBelow48, "Req 6: .header-basis must be hidden below 48rem");
-		const basisHiddenGlobally = cssRules.find(
-			(r) => r.media === null && /\.header-basis(?![\w-])/.test(r.selector) && /display\s*:\s*none/i.test(r.body),
-		);
-		assert.equal(basisHiddenGlobally, undefined, "Req 6: .header-basis must be visible from 48rem");
+		assert.ok(stickyHeaderContextBelow48, "Req 5: .header-context must be position: sticky below 48rem");
 
-		// Requirement 9 CSS: below 48rem .year-menu itself stays in flow (no fixed/absolute); from 48rem .year-menu itself has max-height and overflow-y: auto (exact class boundary, L8).
-		for (const r of cssRules) {
-			if (!/\.year-menu(?![\w-])/.test(r.selector)) continue;
-			const isMin48 = r.media !== null && /(?:min-width\s*:\s*48rem|width\s*>=\s*48rem)/i.test(r.media);
-			if (!isMin48) {
-				assert.doesNotMatch(
-					r.body,
-					/position\s*:\s*(?:fixed|absolute)/i,
-					`Req 9: .year-menu below 48rem must stay in flow, found: ${r.media ?? "default"} ${r.selector}{${r.body}}`,
-				);
-			}
-		}
 		const panelDesktopScroll = cssRules.find(
 			(r) =>
 				r.media !== null &&
@@ -482,9 +473,19 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 
 			if (!yearMatch) {
 				nonYearPageCount += 1;
-				// Requirement 5: pages outside /{year}/ hold no such nav and no header basis text.
-				assert.equal(yearLabelMatchesInDoc.length, 0, `${label}: Req 5 — page outside /{year}/ must hold no year nav`);
+				// hh-web-yearnav Req 1: pages outside /{year}/ hold the neutral year menu ("Jahr wählen" / "Choose a year"),
+				// with no neighbour links and no header basis text.
+				assert.equal(
+					yearLabelMatchesInDoc.length,
+					1,
+					`${label}: Req 1 — page outside /{year}/ must hold neutral year nav`,
+				);
 				assert.doesNotMatch(headerHtml, /data-header-basis\b/, `${label}: page outside /{year}/ holds no basis word`);
+				assert.doesNotMatch(
+					headerHtml,
+					/data-year-neighbor=/,
+					`${label}: page outside /{year}/ must hold no neighbour links`,
+				);
 				continue;
 			}
 
@@ -532,34 +533,22 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				`${label}: Req 4 — neighbour links must match navigable fiscal_year ± 1`,
 			);
 
-			let anyNeighborFallback = false;
 			for (const nb of neighborLinks) {
 				assert.ok(nb.href, `${label}: neighbour link missing href`);
 				await access(routeToDistFile(distDir, nb.href));
 				const nbYear = nb.text.replace("↑", "").trim();
+				assert.ok(nb.ariaLabel?.includes(nbYear), `${label}: neighbour aria-label must name ${nbYear}`);
 				if (nb.hasFallback) {
-					anyNeighborFallback = true;
 					assert.ok(nb.text.includes("↑"), `${label}: Req 3 — fallback neighbour link must show visible ↑`);
 					assert.ok(
-						nb.ariaLabel?.includes(t.ui.yearFallbackLabel),
-						`${label}: Req 3 — fallback neighbour aria-label must include "${t.ui.yearFallbackLabel}"`,
+						nb.ariaLabel?.includes("nur ") ||
+							nb.ariaLabel?.includes("only ") ||
+							nb.ariaLabel?.includes("whole budget only"),
+						`${label}: hh-web-yearnav Req 4 — fallback neighbour aria-label must name fallback target ("${nb.ariaLabel}")`,
 					);
 				} else {
 					assert.equal(nb.text, nbYear, `${label}: Req 1 — neighbour link text must be the year`);
 				}
-			}
-			// Requirement 3: if a neighbour carries fallback, legend stands inside the same <nav>, outside <details>.
-			if (anyNeighborFallback) {
-				assert.ok(
-					stripTags(outsideDetails).includes(t.ui.yearFallbackLabel),
-					`${label}: Req 3 — neighbour fallback legend must stand inside the year nav outside <details>`,
-				);
-			} else {
-				assert.equal(
-					stripTags(outsideDetails).includes(t.ui.yearFallbackLabel),
-					false,
-					`${label}: legend must not appear outside <details> when no neighbour falls back`,
-				);
 			}
 
 			// Requirement 2 & 3: <details> lists every actual/plan year newest first with status alt & fallback marks.
@@ -583,12 +572,13 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			for (let idx = 0; idx < menuLinks.length; idx++) {
 				const link = menuLinks[idx];
 				const fy = navigableYears[idx];
-				const targetIsActual = targetPageIsActualForHref(fy, link.href, locale);
-				const statusWord = targetIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+				const targetBasis = resolvePageBasisForHref(fy, link.href, locale);
+				const statusWord = basisStatusWord(targetBasis, locale);
+				const escapedStatusWord = statusWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 				await access(routeToDistFile(distDir, link.href));
 				assert.match(
 					link.rawInner,
-					new RegExp(`<span\\b[^>]*class="year-status-word[^"]*"[^>]*>\\s*${statusWord}\\s*<\\/span>`),
+					new RegExp(`<span\\b[^>]*class="year-status-word[^"]*"[^>]*>\\s*${escapedStatusWord}\\s*<\\/span>`),
 					`${label}: Req 2/H3 — year ${fy.fiscal_year} link (${link.href}) must show visible status "${statusWord}"`,
 				);
 				assert.doesNotMatch(
@@ -609,8 +599,10 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				if (link.hasFallback) {
 					assert.ok(link.text.includes("↑"), `${label}: Req 3 — fallback menu link shows ↑`);
 					assert.ok(
-						link.ariaLabel?.includes(t.ui.yearFallbackLabel),
-						`${label}: Req 3 — fallback menu link aria-label includes "${t.ui.yearFallbackLabel}"`,
+						link.ariaLabel?.includes("nur ") ||
+							link.ariaLabel?.includes("only ") ||
+							link.ariaLabel?.includes("whole budget only"),
+						`${label}: Req 4 — fallback menu link aria-label names target ("${link.ariaLabel}")`,
 					);
 					assert.ok(
 						link.ariaLabel?.includes(statusWord),
@@ -619,8 +611,8 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				}
 			}
 
-			// Requirement 6: year nav followed inside <header> by text element with basis word; no basis control in <header>.
-			const expectedBasisWord = isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+			// Requirement 6 + hh-web-yearnav Req 3: year nav followed inside <header> by text element with basis word; no basis control in <header>.
+			const expectedBasisWord = basisStatusWord(isActual ? "actual-provisional" : "plan", locale);
 			const afterYearNav = headerHtml.slice(headerHtml.indexOf(yearNavMatches[0][0]) + yearNavMatches[0][0].length);
 			const basisTextMatch = afterYearNav.match(/^\s*<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i);
 			assert.ok(basisTextMatch, `${label}: Req 6 — year nav must be followed inside <header> by basis text element`);
@@ -628,59 +620,59 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			for (const a of parseAnchors(headerHtml)) {
 				assert.doesNotMatch(
 					a.text,
-					/^(?:Tatsächlich|Geplant|Actual|Planned)$/i,
+					/^(?:Tatsächlich|Geplant|Actual|Planned|Ergebnis|Result|Plan)$/i,
 					`${label}: Req 6 — no basis link allowed inside <header>`,
 				);
 			}
 			assert.doesNotMatch(
 				headerHtml,
-				/data-basis-switch|data-view-switch/i,
+				/data-control-bar|data-basis-switch|data-view-switch/i,
 				`${label}: Req 6 — no basis control in header`,
 			);
 
-			// Requirement 7 + hh-web-order Req 1: basis control sits in the page head after <h1>
-			// (directly after <h1> on unit pages, or directly after the one-sentence lead inside
-			// .level-controls on level pages): either 2-link <nav> or p[data-basis-note].
-			const firstAfterH1 = html.match(
-				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<([a-z0-9-]+)\b([^>]*)>([\s\S]*?)<\/\1>/i,
-			);
-			assert.ok(firstAfterH1, `${label}: Req 7 — missing basis element in head after <h1>`);
-			const [, tagName, tagAttrs, tagBody] = firstAfterH1;
+			// Requirement 7 + hh-web-yearnav Req 7: basis control sits in ControlBar wrapper in page head after <h1>:
+			// either <fieldset data-control-group="basis"> (current choice as <span aria-current="true">, other as <a>)
+			// or <p data-basis-note="..."> for plan-only / actual-only / fallback.
+			const wrapIdx = html.indexOf("data-control-bar-wrap");
+			const h1Idx = html.indexOf("<h1");
+			assert.ok(wrapIdx > h1Idx && h1Idx >= 0, `${label}: Req 7 — missing ControlBar wrapper in head after <h1>`);
+			const basisFieldset = html.match(/<fieldset\b[^>]*data-control-group="basis"[^>]*>([\s\S]*?)<\/fieldset>/i);
+			const basisNoteMatch = html.match(/<p\b([^>]*data-basis-note="([^"]+)"[^>]*)>([\s\S]*?)<\/p>/i);
 			const hasBothBases = fyEntry.status === "actual" && fyEntry.planned !== null;
 			if (!hasBothBases) {
-				assert.equal(tagName.toLowerCase(), "p", `${label}: Req 7 — single-basis year must render <p> after <h1>`);
+				assert.equal(basisFieldset, null, `${label}: Req 7 — single-basis year must not render basis fieldset`);
+				assert.ok(basisNoteMatch, `${label}: Req 7 — single-basis year must render p[data-basis-note]`);
 				const expectedReason = fyEntry.status === "plan" ? "plan-only" : "actual-only";
-				assert.match(
-					tagAttrs,
-					new RegExp(`\\bdata-basis-note="${expectedReason}"`),
+				assert.equal(
+					basisNoteMatch[2],
+					expectedReason,
 					`${label}: Req 7 — expected data-basis-note="${expectedReason}"`,
 				);
 				const expectedText = fill(fyEntry.status === "plan" ? t.ui.basisNotePlanOnly : t.ui.basisNoteActualOnly, {
 					year: fiscalYear,
 				});
-				assert.equal(stripTags(tagBody), expectedText, `${label}: Req 7 — basis note text`);
-				assert.equal(parseAnchors(tagBody).length, 0, `${label}: Req 7 — single-basis note must hold no link`);
-			} else if (tagName.toLowerCase() === "nav") {
-				const swLinks = parseAnchors(tagBody);
-				assert.equal(swLinks.length, 2, `${label}: Req 7 — basis nav must have exactly two links`);
-				const currentLinks = swLinks.filter((l) => l.ariaCurrent === "true");
-				assert.equal(currentLinks.length, 1, `${label}: Req 7 — exactly one basis link carries aria-current="true"`);
-				for (const l of swLinks) {
-					await access(routeToDistFile(distDir, l.href));
-				}
-			} else {
-				assert.equal(tagName.toLowerCase(), "p", `${label}: Req 7 — non-switch basis place must be <p>`);
-				assert.match(
-					tagAttrs,
-					/\bdata-basis-note="fallback"/i,
-					`${label}: Req 7 — must carry data-basis-note="fallback"`,
+				assert.equal(stripTags(basisNoteMatch[3]), expectedText, `${label}: Req 7 — basis note text`);
+				assert.equal(
+					parseAnchors(basisNoteMatch[3]).length,
+					0,
+					`${label}: Req 7 — single-basis note must hold no link`,
 				);
-				const noteLinks = parseAnchors(tagBody);
+			} else if (basisFieldset) {
+				const swLinks = parseAnchors(basisFieldset[1]);
+				assert.equal(swLinks.length, 1, `${label}: Req 7 — basis group must have 1 link (other choice)`);
+				assert.match(
+					basisFieldset[1],
+					/<span\b[^>]*\baria-current="true"[^>]*>/i,
+					`${label}: Req 7 — current basis choice must be text <span aria-current="true">`,
+				);
+				await access(routeToDistFile(distDir, swLinks[0].href));
+			} else {
+				assert.ok(basisNoteMatch, `${label}: Req 7 — non-switch basis place must render p[data-basis-note]`);
+				assert.equal(basisNoteMatch[2], "fallback", `${label}: Req 7 — must carry data-basis-note="fallback"`);
+				const noteLinks = parseAnchors(basisNoteMatch[3]);
 				assert.equal(noteLinks.length, 1, `${label}: Req 7 — fallback basis note must have exactly one link`);
 				await access(routeToDistFile(distDir, noteLinks[0].href));
-				// L1: rendered text (browser textContent, tags stripped without synthetic spaces)
-				// must not insert whitespace before comma or full stop, and <a> must have no edge whitespace.
-				const plainFallbackNote = domText(tagBody);
+				const plainFallbackNote = domText(basisNoteMatch[3]);
 				assert.doesNotMatch(
 					plainFallbackNote,
 					/\s+[,.]/,
@@ -721,23 +713,24 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 
 		assert.equal(
 			nonYearPageCount,
-			20,
-			"Expected 20 pages outside /{year}/ (/, /daten/, /methode/, /glossar/ + 6 trend pages x2)",
+			21,
+			"Expected 21 pages outside /{year}/ (/, /daten/, /methode/, /glossar/ + 6 trend pages x2 + 404.html)",
 		);
 		assert.ok(yearPageCount >= 100, `Expected year pages built, got ${yearPageCount}`);
 
-		// Requirement 3 & 7 spot-checks on concrete fixture pages:
-		// 1) Planned basis preserved across years: /2026/ -> 2024 goes to /2024/plan/ (status "plan"); /2026/ -> 2023 (no plan) goes to /2023/ (status "actual").
+		// Requirement 3 & hh-web-yearnav Req 2 spot-checks on concrete fixture pages:
+		// 1) /2026/ (plan-only year) links to 2024's best view (/2024/, status "actual"), NOT /2024/plan/.
+		//    Only /2024/plan/ stays in /plan/ across years with both views.
 		const de2026 = await readFile(routeToDistFile(distDir, "/2026/"), "utf8");
 		assert.match(
 			de2026,
-			/href="\/2024\/plan\/"[^>]*data-year-status="plan"/,
-			"Req 3/H3: /2026/ links 2024 to /2024/plan/ and labels it with the linked page's basis (plan)",
+			/href="\/2024\/"[^>]*data-year-status="actual"/,
+			"hh-web-yearnav Req 2: /2026/ links 2024 to its best view /2024/ (actual)",
 		);
 		assert.match(
 			de2026,
 			/href="\/2023\/"[^>]*data-year-status="actual"/,
-			"Req 3: /2026/ falls back to default on 2023 (actual)",
+			"Req 3: /2026/ links 2023 to /2023/ (actual)",
 		);
 
 		// 1b) In-place basis switch vs fallback note spot-checks on 2024 (both languages).
@@ -754,8 +747,8 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			const html = await readFile(routeToDistFile(distDir, switchRoute), "utf8");
 			assert.match(
 				html,
-				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<nav\b[^>]*data-basis-switch/i,
-				`Req 7: ${switchRoute} must render two-link basis <nav> in page head after <h1>`,
+				/<section\b[^>]*data-control-bar[^>]*>[\s\S]*?<fieldset\b[^>]*data-control-group="basis"/i,
+				`Req 7: ${switchRoute} must render basis group inside ControlBar`,
 			);
 		}
 		for (const [fallbackRoute, expectedHref, forbiddenKeyClaim, expectedText] of [
@@ -763,44 +756,42 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				"/2024/aufgabe/unassigned/",
 				"/2024/plan/",
 				/anderen Schlüssel/i,
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/en/2024/task/unassigned/",
 				"/en/2024/plan/",
 				/another key/i,
-				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, planned.",
+				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, Plan.",
 			],
 			[
 				"/2024/einheit/produktbudget-90001/",
 				"/2024/plan/",
 				null,
-				"Tatsächlich. Im Plan 2024 steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+				"Tatsächlich. Im Plan 2024 steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/en/2024/unit/produktbudget-90001/",
 				"/en/2024/plan/",
 				null,
-				"Actual. This unit stands under another key in the 2024 plan; planned figures for the level above: Whole budget, planned.",
+				"Actual. This unit stands under another key in the 2024 plan; planned figures for the level above: Whole budget, Plan.",
 			],
 			[
 				"/2024/plan/einheit/produktbudget-21199/",
 				"/2024/aufgabe/group-2-1/",
 				null,
-				"Geplant. Im Ergebnis 2024 steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: Schulträgeraufgaben, tatsächlich.",
+				"Geplant. Im Ergebnis 2024 steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: Schulträgeraufgaben, Ergebnis.",
 			],
 			[
 				"/en/2024/plan/unit/produktbudget-21199/",
 				"/en/2024/task/group-2-1/",
 				null,
-				"Planned. This unit stands under another key in the 2024 result; actual figures for the level above: Schulträgeraufgaben, actual.",
+				"Planned. This unit stands under another key in the 2024 result; actual figures for the level above: Schulträgeraufgaben, Result.",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, fallbackRoute), "utf8");
-			const m = html.match(
-				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
-			);
-			assert.ok(m, `Req 7: ${fallbackRoute} must render fallback p[data-basis-note] in page head after <h1>`);
+			const m = html.match(/data-control-bar-wrap[\s\S]*?<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(m, `Req 7: ${fallbackRoute} must render fallback p[data-basis-note] inside ControlBar`);
 			const links = parseAnchors(m[1]);
 			assert.equal(links.length, 1, `Req 7: ${fallbackRoute} fallback note must hold exactly one link`);
 			assert.equal(links[0].href, expectedHref, `Req 7: ${fallbackRoute} fallback link target`);
@@ -816,15 +807,15 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 		}
 
 		// 2) Unit absent in neighbouring years (produktbudget-11203) resolves to nearest task ancestor (unit-produktbudget-11201),
-		// carries data-year-fallback, visible ↑, aria-label, neighbour legend, and basis-note fallback link without stray spaces.
-		for (const [locale, route, prevHref, nextHref, planAncestorHref, fallbackText] of [
+		// carries data-year-fallback, visible ↑, target-naming aria-label, and basis-note fallback link without stray spaces.
+		for (const [locale, route, prevHref, nextHref, planAncestorHref, fallbackSnippet] of [
 			[
 				"de",
 				"/2024/einheit/produktbudget-11203/",
 				"/2023/aufgabe/unit-produktbudget-11201/",
 				"/2025/aufgabe/unit-produktbudget-11201/",
 				"/2024/plan/aufgabe/unit-produktbudget-11201/",
-				de.ui.yearFallbackLabel,
+				"nur Bürgerbüro und Wahlen gesamt",
 			],
 			[
 				"en",
@@ -832,7 +823,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				"/en/2023/task/unit-produktbudget-11201/",
 				"/en/2025/task/unit-produktbudget-11201/",
 				"/en/2024/plan/task/unit-produktbudget-11201/",
-				en.ui.yearFallbackLabel,
+				"only Bürgerbüro und Wahlen overall",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
@@ -846,11 +837,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				new RegExp(`href="${nextHref.replaceAll("/", "\\/")}"[^>]*data-year-neighbor="next"[^>]*data-year-fallback`),
 				`${locale}: next neighbour must fall back to ${nextHref}`,
 			);
-			assert.match(
-				html,
-				new RegExp(`data-year-fallback-legend[^>]*>[\\s\\S]*?${fallbackText}`),
-				`${locale}: neighbour fallback legend must appear in year nav`,
-			);
+			assert.ok(html.includes(fallbackSnippet), `${locale}: fallback text must name target ("${fallbackSnippet}")`);
 			const noteMatch = html.match(/<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i);
 			assert.ok(noteMatch, `${locale}: unit missing in plan must render fallback basis note`);
 			assert.ok(
@@ -903,11 +890,11 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				new RegExp(`href="${expectedNext.replaceAll("/", "\\/")}"[^>]*data-year-neighbor="next"`),
 				`L2: ${route} next neighbour must point to ${expectedNext}`,
 			);
-			const sw = html.match(/<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>/i);
-			assert.ok(sw, `L2: ${route} must render two-link basis switch`);
+			const sw = html.match(/<fieldset\b[^>]*data-control-group="basis"[^>]*>([\s\S]*?)<\/fieldset>/i);
+			assert.ok(sw, `L2: ${route} must render basis group inside ControlBar`);
 			assert.ok(
 				sw[1].includes(`href="${expectedOtherBasis}"`),
-				`L2: ${route} basis switch must link to ${expectedOtherBasis}`,
+				`L2: ${route} basis group must link to ${expectedOtherBasis}`,
 			);
 		}
 
@@ -1008,14 +995,15 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 
 			// Req 2 & L2: 25-year <details> groups links under one label per decade without placing <h1>-<h6> inside <header> before <main><h1>.
 			assert.doesNotMatch(header25, /<h[1-6]\b/i, `${locale}: L2 — <header> must contain no h1–h6 before <main> h1`);
-			const details25 = header25.match(/<details\b[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const details25 =
+				header25.match(/<details\b[^>]*class="year-picker[^"]*"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			const headings25 = [
 				...details25.matchAll(/<p\b[^>]*class="[^"]*\byear-decade-heading\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi),
 			].map((m) => stripTags(m[1]));
 			assert.deepEqual(headings25, expectedDecades, `${locale}: Req 2 — 25-year decade headings`);
 			assert.equal(parseAnchors(details25).length, 25, `${locale}: Req 2 — 25 links inside <details>`);
 
-			const details2 = header2.match(/<details\b[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const details2 = header2.match(/<details\b[^>]*class="year-picker[^"]*"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			assert.doesNotMatch(
 				details2,
 				/year-decade-heading/i,
@@ -1072,19 +1060,19 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				"/2024/amt/",
 				"/2023/",
 				"/2024/plan/",
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/2024/amt/dept-1/",
 				"/2023/",
 				"/2024/plan/",
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, geplant.",
+				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/en/2024/department/dept-1/",
 				"/en/2023/",
 				"/en/2024/plan/",
-				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, planned.",
+				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, Plan.",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(outDept, route), "utf8");
@@ -1096,9 +1084,9 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				`L2 (missing department lens): ${route} prev neighbour 2023 must fall back to ${expectedPrev2023}`,
 			);
 			const noteMatch = html.match(
-				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
+				/data-control-bar-wrap[\s\S]*?<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
 			);
-			assert.ok(noteMatch, `M1/L2: ${route} must render fallback basis note in head after <h1>`);
+			assert.ok(noteMatch, `M1/L2: ${route} must render fallback basis note in ControlBar`);
 			const links = parseAnchors(noteMatch[1]);
 			assert.equal(links.length, 1, `M1/L2: ${route} fallback note has one link`);
 			assert.equal(links[0].href, expectedPlanFallbackHref, `M1/L2: ${route} fallback note target`);
@@ -1151,12 +1139,12 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				`M1: ${route} prev neighbour 2023 must not mark data-year-fallback`,
 			);
 			const swMatch = html.match(
-				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>/i,
+				/<section\b[^>]*data-control-bar[^>]*>[\s\S]*?<fieldset\b[^>]*data-control-group="basis"[^>]*>([\s\S]*?)<\/fieldset>/i,
 			);
-			assert.ok(swMatch, `M1: ${route} must render two-link basis switch <nav> in head after <h1>`);
+			assert.ok(swMatch, `M1: ${route} must render basis group inside ControlBar`);
 			const swLinks = parseAnchors(swMatch[1]);
-			assert.equal(swLinks.length, 2, `M1: ${route} basis switch must hold two links`);
-			assert.equal(swLinks[1].href, expectedPlanHref, `M1: ${route} planned link must point to ${expectedPlanHref}`);
+			assert.equal(swLinks.length, 1, `M1: ${route} basis group must hold 1 link (other basis)`);
+			assert.equal(swLinks[0].href, expectedPlanHref, `M1: ${route} planned link must point to ${expectedPlanHref}`);
 			await access(routeToDistFile(outDept, expectedPlanHref));
 			await access(routeToDistFile(outDept, expectedPrev2023));
 		}
@@ -1165,13 +1153,13 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 	}
 });
 
-test("Requirement 10: docs/ideas/haushalt-portal.md rule 14 describes the new header year control and on-page basis choice", async () => {
+test("Requirement 10: docs/ideas/haushalt-portal.md rule 14 describes the header year control, sticky mobile bar and on-page basis choice", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 	const rawRule14 = doc.split("\n14. ")[1]?.split("\n## ")[0] ?? "";
 	const rule14 = rawRule14.replace(/\s+/g, " ");
 	assert.ok(rule14.length > 0, "Missing rule 14 in docs/ideas/haushalt-portal.md");
-	assert.match(rule14, /one year with its neighbours and the list of all years/i);
-	assert.match(rule14, /second row/i);
+	assert.match(rule14, /on every page/i);
+	assert.match(rule14, /sticky/i);
 	assert.match(rule14, /48 rem/i);
-	assert.match(rule14, /chosen on the page/i);
+	assert.match(rule14, /chosen in the page's control bar/i);
 });

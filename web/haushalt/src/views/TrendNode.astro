@@ -7,7 +7,6 @@ import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TrendPartsList from "../components/TrendPartsList.svelte";
-import ViewSwitch from "../components/ViewSwitch.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -15,6 +14,7 @@ import { type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts"
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -72,24 +72,18 @@ const trendTermNotes = buildTermNotes(trendTermIds, locale);
 const leadTemplate =
 	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
 
-const viewSwitchItems = [
-	{
-		href: trend.newestLevelHref,
-		label: fill(cmp.viewDistribution, { year: trend.newestLevelYear }),
-		isCurrent: false,
-	},
-	{
-		href: alternates[locale],
-		label: cmp.viewOverYears,
-		ariaLabel: isRoot ? undefined : `${displayNodeName} – ${cmp.viewOverYears}`,
-		isCurrent: true,
-	},
-] as const;
+const trendPlanHeader = await buildTrendPlanHeader(selected.area.ars, budget, meta.id, meta.kind, meta.trail, locale);
+const distributionLink = {
+	href: trend.newestLevelHref,
+	label: fill(cmp.viewDistribution, { year: trend.newestLevelYear }),
+};
 ---
 
 <Layout
 	locale={locale}
+	navCurrent="trend"
 	alternates={alternates}
+	planHeader={trendPlanHeader}
 	title={pageTitle}
 	description={description}
 	municipality={budget.area.name}
@@ -193,11 +187,15 @@ const viewSwitchItems = [
 		</div>
 	</section>
 
-	<section class="section rule-top" aria-labelledby="trend-years-heading">
+	<section id="bild" class="section rule-top" aria-labelledby="trend-years-heading">
 		<div class="wrap section-stack">
-			<h2 id="trend-years-heading" class="sr-only">{ov.yearsHeading}</h2>
-
-			<ViewSwitch ariaLabel={cmp.viewSwitchLabel} items={viewSwitchItems} />
+			<div class="picture-head">
+				<h2 id="trend-years-heading" class="display-md">{ov.yearsHeading}</h2>
+				<a class="picture-view-link" href={distributionLink.href} data-picture-distribution-link>
+					{distributionLink.label}
+					<span aria-hidden="true"> →</span>
+				</a>
+			</div>
 
 			{trend.showChart && (
 				<YearsOverviewChart
@@ -491,6 +489,30 @@ const viewSwitchItems = [
 .section-stack {
 	display: grid;
 	gap: 1.4rem;
+}
+
+.picture-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.35rem 1rem;
+}
+
+.picture-view-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.94rem;
+	font-weight: 600;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	white-space: nowrap;
+}
+
+.picture-view-link:hover {
+	color: var(--blue-hover);
 }
 
 .years-table-wrap {

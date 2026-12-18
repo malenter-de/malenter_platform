@@ -13,16 +13,16 @@
 
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
+import { findHeadlessChrome } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -56,34 +56,6 @@ async function collectFiles(dir, baseDir = dir) {
 function routeToDistFile(distDir, routePath) {
 	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
 	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
-}
-
-function findHeadlessChrome() {
-	if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
-		return process.env.CHROME_PATH;
-	}
-	for (const cmd of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
-		const which = spawnSync("which", [cmd], { encoding: "utf8" });
-		if (which.status === 0) {
-			const bin = which.stdout.trim();
-			if (bin && existsSync(bin)) return bin;
-		}
-	}
-	const pwCache = path.join(os.homedir(), ".cache/ms-playwright");
-	if (existsSync(pwCache)) {
-		const dirs = readdirSync(pwCache)
-			.filter((name) => name.startsWith("chromium_headless_shell-"))
-			.sort()
-			.reverse();
-		for (const dir of dirs) {
-			const base = path.join(pwCache, dir);
-			for (const sub of readdirSync(base)) {
-				const candidate = path.join(base, sub, "chrome-headless-shell");
-				if (existsSync(candidate)) return candidate;
-			}
-		}
-	}
-	return null;
 }
 
 test("Requirement 6 & Review 1 L1 (unit): ring short labels preserve whole words and stay pairwise distinct", () => {
@@ -252,7 +224,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					emptyUnit: "/2026/einheit/produktbudget-11203/",
 					trendRoot: "/verlauf/aufgabe/",
 					trendArea: "/verlauf/aufgabe/area-2/",
-					legend: "Darstellung",
+					legend: "Form",
 					ring: "Kreis",
 					bars: "Balken",
 					rootParent: "Gesamthaushalt",
@@ -269,7 +241,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					emptyUnit: "/en/2026/unit/produktbudget-11203/",
 					trendRoot: "/en/trend/task/",
 					trendArea: "/en/trend/task/area-2/",
-					legend: "Display",
+					legend: "Form",
 					ring: "Ring",
 					bars: "Bars",
 					rootParent: "Whole budget",
@@ -503,6 +475,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			const body = mainMatch[1]
 				.replace(/<nav\b[^>]*data-trail[^>]*>[\s\S]*?<\/nav>/gi, "")
 				.replace(/<details\b[^>]*data-trail-details[^>]*>[\s\S]*?<\/details>/gi, "")
+				.replace(/<section\b[^>]*data-control-bar[^>]*>[\s\S]*?<\/section>/gi, "")
 				.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
 				.replace(/<div\b[^>]*data-refile-moved[^>]*>[\s\S]*?<\/div>/gi, "");
 			for (const m of body.matchAll(/<a\b([^>]*)>/gi)) {

@@ -111,13 +111,17 @@ function escapeRegExp(str) {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// Words that legitimately appear verbatim in both catalogues at different keys
+// (e.g. de.ui.yearStatusPlanned = "Plan" vs en.rolesShort.plan = "Plan").
+const SHARED_BILINGUAL_LEAVES = new Set(["Plan"]);
+
 function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
 	if (typeof deNode === "string" && typeof enNode === "string") {
 		const deTrim = deNode.trim();
 		const enTrim = enNode.trim();
 		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
-			out.deOnly.add(deTrim);
-			out.enOnly.add(enTrim);
+			if (!SHARED_BILINGUAL_LEAVES.has(deTrim)) out.deOnly.add(deTrim);
+			if (!SHARED_BILINGUAL_LEAVES.has(enTrim)) out.enOnly.add(enTrim);
 		}
 		return out;
 	}

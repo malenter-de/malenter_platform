@@ -24,8 +24,10 @@ import {
 	hasDistinctPlanSubpages,
 	hasPlanView,
 	indexLensTree,
+	resolvePageBasisForHref,
 	targetPageIsActualForHref,
 } from "../src/lib/budget.ts";
+import { basisStatusWord } from "../src/lib/plan-header.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -88,11 +90,11 @@ function extractOwnFiguresText(html) {
 
 	const hero = html.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i);
 	if (hero) {
-		// Remove TermNotes, basis switch/note, and lead comparison <dl> inside hero so glossary definitions,
+		// Remove TermNotes, ControlBar, basis note, and lead comparison <dl> inside hero so glossary definitions,
 		// other-basis links and comparison figures (hh-web-compare req 3) are excluded from own-figure wording checks.
 		const cleanHero = hero[1]
 			.replace(/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi, "")
-			.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
+			.replace(/<section\b[^>]*data-control-bar[^>]*>[\s\S]*?<\/section>/gi, "")
 			.replace(/<p\b[^>]*data-basis-note[^>]*>[\s\S]*?<\/p>/gi, "")
 			.replace(/<dl\b[^>]*data-lead-compare[^>]*>[\s\S]*?<\/dl>/gi, "");
 		parts.push(cleanHero);
@@ -309,17 +311,16 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				}
 
 				if (v.isRootAlias) {
-					// Pages outside /{year}/ carry no year nav in the header.
-					assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: / must hold no year nav`);
+					// Pages outside /{year}/ carry neutral year nav in the header.
+					assert.match(headerHtml, /class="plan-years\b/, `${label}: / holds neutral year nav`);
 				} else {
-					const expectedBasisWord =
-						spec.locale === "de" ? (v.isActual ? "tatsächlich" : "geplant") : v.isActual ? "actual" : "planned";
+					const expectedBasisWord = basisStatusWord(v.isActual ? "actual-provisional" : "plan", spec.locale);
 					const basisSpan = headerHtml.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i);
 					assert.ok(basisSpan, `${label}: year page header must hold basis text element`);
 					assert.equal(stripTags(basisSpan[1]), expectedBasisWord, `${label}: header basis word`);
 					assert.doesNotMatch(
 						headerHtml,
-						/data-basis-switch|data-view-switch/,
+						/data-control-bar|data-basis-switch|data-view-switch/,
 						`${label}: no basis control may live inside <header>`,
 					);
 
@@ -338,14 +339,9 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						assert.ok(href, `${label}: menu entry ${fy.fiscal_year} missing href`);
 						const expectedActual = targetPageIsActualForHref(fy, href, spec.locale);
 						const expectedStatus = expectedActual ? "actual" : "plan";
-						const statusWord =
-							spec.locale === "de"
-								? expectedActual
-									? "tatsächlich"
-									: "geplant"
-								: expectedActual
-									? "actual"
-									: "planned";
+						const targetBasis = resolvePageBasisForHref(fy, href, spec.locale);
+						const statusWord = basisStatusWord(targetBasis, spec.locale);
+						const escapedWord = statusWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 						assert.match(
 							attrs,
 							new RegExp(`data-year-status="${expectedStatus}"`),
@@ -354,7 +350,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						assert.match(
 							inner,
 							new RegExp(
-								`class="year-mark is-${expectedStatus}[^"]*"[\\s\\S]*?${fy.fiscal_year}[\\s\\S]*?<span\\b[^>]*class="year-status-word[^"]*"[^>]*>\\s*${statusWord}\\s*<\\/span>`,
+								`class="year-mark is-${expectedStatus}[^"]*"[\\s\\S]*?${fy.fiscal_year}[\\s\\S]*?<span\\b[^>]*class="year-status-word[^"]*"[^>]*>\\s*${escapedWord}\\s*<\\/span>`,
 							),
 							`${label}: year list entry ${fy.fiscal_year} must have visual mark and visible status "${statusWord}"`,
 						);
@@ -370,15 +366,11 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 						);
 					}
 
-					// On-page basis control in the page head after <h1> (immediately after <h1> on unit pages,
-					// or directly after the one-sentence lead inside .level-controls on level pages):
-					// two-link <nav> whenever the place exists in both bases, else p[data-basis-note].
-					const afterH1 = html.match(
-						/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*(<(?:nav|p)\b[^>]*>[\s\S]*?<\/(?:nav|p)>)/i,
-					);
-					assert.ok(afterH1, `${label}: missing basis control in page head after <h1>`);
-					const switchEl = afterH1[1].match(/^<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>$/i);
-					const noteEl = afterH1[1].match(/^<p\b[^>]*data-basis-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>$/i);
+					// On-page basis control in the page head after <h1> via unified ControlBar:
+					// <fieldset data-control-group="basis"> whenever the place exists in both bases, else p[data-basis-note].
+					assert.match(html, /data-control-bar-wrap/, `${label}: missing ControlBar wrapper in page head after <h1>`);
+					const basisGroupEl = html.match(/<fieldset\b[^>]*data-control-group="basis"[^>]*>([\s\S]*?)<\/fieldset>/i);
+					const noteEl = html.match(/<p\b[^>]*data-basis-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>/i);
 					let placeExistsInOtherBasis = false;
 					if (v.hasBoth && v.otherSource) {
 						const otherPlan = plansByYear.get(v.otherSource.plan_year);
@@ -406,32 +398,41 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					}
 					if (v.hasBoth && placeExistsInOtherBasis) {
 						assert.ok(
-							switchEl,
-							`${label}: hasBoth page whose place exists in both bases must render basis switch <nav>`,
+							basisGroupEl,
+							`${label}: hasBoth page whose place exists in both bases must render basis fieldset in ControlBar`,
 						);
-						const links = [...switchEl[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => ({
-							attrs: m[1],
-							href: m[1].match(/\bhref="([^"]+)"/i)?.[1],
-							ariaCurrent: m[1].match(/\baria-current="([^"]+)"/i)?.[1] ?? null,
-							text: stripTags(m[2]),
+						const items = [
+							...basisGroupEl[1].matchAll(/<(a|span)\b([^>]*data-control-option="([^"]+)"[^>]*)>([\s\S]*?)<\/\1>/gi),
+						].map((m) => ({
+							tag: m[1].toLowerCase(),
+							attrs: m[2],
+							option: m[3],
+							href: m[2].match(/\bhref="([^"]+)"/i)?.[1] ?? null,
+							ariaCurrent: m[2].match(/\baria-current="([^"]+)"/i)?.[1] ?? null,
+							text: stripTags(m[4]),
 						}));
 						assert.deepEqual(
-							links.map((l) => l.text),
-							spec.locale === "de" ? ["Tatsächlich", "Geplant"] : ["Actual", "Planned"],
+							items.map((l) => l.text),
+							spec.locale === "de" ? ["Ergebnis", "Plan"] : ["Result", "Plan"],
 							`${label}: basis switch labels`,
 						);
-						assert.equal(links[0].ariaCurrent, v.view === "default" ? "true" : null, `${label}: actual aria-current`);
-						assert.equal(links[1].ariaCurrent, v.view === "plan" ? "true" : null, `${label}: planned aria-current`);
-						for (const l of links) {
-							await access(routeToDistFile(distDir, l.href));
+						assert.equal(items[0].ariaCurrent, v.view === "default" ? "true" : null, `${label}: actual aria-current`);
+						assert.equal(items[1].ariaCurrent, v.view === "plan" ? "true" : null, `${label}: planned aria-current`);
+						for (const item of items) {
+							if (item.ariaCurrent === "true") {
+								assert.equal(item.tag, "span", `${label}: active basis choice must be text <span>, not a link`);
+							} else {
+								assert.equal(item.tag, "a", `${label}: inactive basis choice must be <a>`);
+								await access(routeToDistFile(distDir, item.href));
+							}
 						}
 					} else {
 						assert.equal(
-							switchEl,
+							basisGroupEl,
 							null,
-							`${label}: page without in-place other basis must not render basis switch <nav>`,
+							`${label}: page without in-place other basis must not render basis fieldset`,
 						);
-						assert.ok(noteEl, `${label}: year page without in-place switch must hold p[data-basis-note] after <h1>`);
+						assert.ok(noteEl, `${label}: year page without in-place switch must hold p[data-basis-note]`);
 						if (v.hasBoth) {
 							assert.equal(
 								noteEl[1],
@@ -491,8 +492,8 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			}
 		}
 
-		// Confirm we walked every non-redirect fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary x2 = 8,
-		// minus redirect stubs [retired task-root + duplicate /plan/ routes], and minus /verlauf/aufgabe/ & /en/trend/task/ pages).
+		// Confirm we walked every non-redirect fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary x2 + 404.html = 9,
+		// minus redirect stubs [retired task-root + duplicate /plan/ + /verlauf/ & /en/trend/], and minus /verlauf/aufgabe/ & /en/trend/task/ pages).
 		let redirectCount = 0;
 		for (const rel of allHtml) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
@@ -504,14 +505,16 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		assert.ok(trendCount >= 2, "Expected trend pages under /verlauf/aufgabe/ and /en/trend/task/");
 		assert.equal(
 			checkedPages,
-			allHtml.length - 8 - redirectCount - trendCount,
+			allHtml.length - 9 - redirectCount - trendCount,
 			"Must have walked every non-redirect fiscal-year/view HTML page",
 		);
 
 		// Requirement 5 & hh-web-context req 7: in-place basis switch vs fallback note on 2024.
 		const switchHref = async (route, option) => {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const m = html.match(new RegExp(`<a\\b[^>]*href="([^"]+)"[^>]*data-basis-option="${option}"`, "i"));
+			const basisGroup = html.match(/<fieldset\b[^>]*data-control-group="basis"[^>]*>([\s\S]*?)<\/fieldset>/i);
+			assert.ok(basisGroup, `${route}: missing basis group in ControlBar`);
+			const m = basisGroup[1].match(new RegExp(`<a\\b[^>]*href="([^"]+)"[^>]*data-control-option="${option}"`, "i"));
 			assert.ok(m, `${route}: missing basis switch option "${option}"`);
 			return m[1];
 		};

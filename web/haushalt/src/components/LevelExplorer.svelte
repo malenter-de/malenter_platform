@@ -70,6 +70,8 @@ interface Props {
 	blockId?: string;
 	/** Unique radio group name for the ring/bars switch. */
 	radioName?: string;
+	/** Render the built-in picture switch inside LevelExplorer (false when hosted in ControlBar). */
+	showPictureSwitch?: boolean;
 	pictureSwitchLegend: string;
 	pictureRingLabel: string;
 	pictureBarsLabel: string;
@@ -103,6 +105,7 @@ interface Props {
 const {
 	blockId = "bild",
 	radioName = "picture-mode",
+	showPictureSwitch = true,
 	pictureSwitchLegend,
 	pictureRingLabel,
 	pictureBarsLabel,
@@ -390,19 +393,21 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 </script>
 
 <div id={blockId} class="level-explorer" data-level-explorer>
-	<fieldset class="pic-switch" data-picture-switch>
-		<legend class="pic-switch-legend">{pictureSwitchLegend}</legend>
-		<div class="pic-switch-options">
-			<label class="pic-option">
-				<input type="radio" name={radioName} value="ring" checked data-picture-choice>
-				<span>{pictureRingLabel}</span>
-			</label>
-			<label class="pic-option">
-				<input type="radio" name={radioName} value="bars" data-picture-choice>
-				<span>{pictureBarsLabel}</span>
-			</label>
-		</div>
-	</fieldset>
+	{#if showPictureSwitch}
+		<fieldset class="pic-switch" data-picture-switch data-control-group="form" data-control-kind="radios">
+			<legend class="pic-switch-legend">{pictureSwitchLegend}</legend>
+			<div class="pic-switch-options">
+				<label class="pic-option">
+					<input type="radio" name={radioName} value="ring" checked data-picture-choice>
+					<span>{pictureRingLabel}</span>
+				</label>
+				<label class="pic-option">
+					<input type="radio" name={radioName} value="bars" data-picture-choice>
+					<span>{pictureBarsLabel}</span>
+				</label>
+			</div>
+		</fieldset>
+	{/if}
 
 	<div class="explorer-grid">
 		<div class="pics">
@@ -611,27 +616,37 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 .pic-switch {
 	margin: 0;
-	padding: 0;
-	border: 0;
+	min-inline-size: 0;
+	width: fit-content;
+	max-width: 100%;
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.45rem 0.75rem;
+	flex-direction: column;
+	gap: 0.2rem;
+	padding: 0.25rem 0.45rem 0.3rem;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface);
 }
 
 .pic-switch-legend {
 	float: left;
-	padding: 0;
-	margin-inline-end: 0.25rem;
-	font-size: 0.88rem;
-	font-weight: 560;
+	width: 100%;
+	padding: 0 0.15rem;
+	font-size: 0.75rem;
+	font-weight: 620;
+	line-height: 1.15;
+	letter-spacing: 0.01em;
 	color: var(--muted);
 }
 
 .pic-switch-options {
 	display: inline-flex;
 	flex-wrap: wrap;
-	gap: 0.4rem;
+	align-items: stretch;
+	gap: 0.2rem;
+	padding: 0.12rem;
+	border-radius: calc(var(--radius) - 2px);
+	background: var(--surface-2);
 }
 
 .pic-option {
@@ -640,18 +655,20 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	align-items: center;
 	justify-content: center;
 	min-height: var(--arbo-target);
-	padding: 0 1rem;
-	border-radius: 999px;
-	border: 1px solid var(--arbo-border-strong);
-	background: var(--surface);
+	padding: 0.2rem 0.75rem;
+	border-radius: calc(var(--radius) - 3px);
+	border: 1px solid transparent;
+	background: transparent;
 	color: var(--ink);
-	font-size: 0.92rem;
-	font-weight: 560;
+	font-size: 0.88rem;
+	font-weight: 540;
+	line-height: 1.2;
 	cursor: pointer;
 }
 
 .pic-option:hover {
-	background: var(--surface-2);
+	background: var(--surface);
+	border-color: var(--arbo-hairline);
 }
 
 .pic-option input {
@@ -664,23 +681,24 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 .pic-option:has(input:checked),
 :global(html[data-picture="bars"]) .pic-option:has(input[value="bars"]) {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: var(--on-blue);
-	font-weight: 620;
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 650;
 }
 
 .pic-option:has(input:checked) span::before,
 :global(html[data-picture="bars"]) .pic-option:has(input[value="bars"]) span::before {
 	content: "✓ ";
 	white-space: pre;
+	color: var(--area-text);
 }
 
 :global(html[data-picture="bars"]) .pic-option:has(input[value="ring"]) {
-	background: var(--surface);
-	border-color: var(--arbo-border-strong);
+	background: transparent;
+	border-color: transparent;
 	color: var(--ink);
-	font-weight: 560;
+	font-weight: 540;
 }
 
 :global(html[data-picture="bars"]) .pic-option:has(input[value="ring"]) span::before {
@@ -711,20 +729,25 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	}
 }
 
-/* Bars mode (no JavaScript via :has(), plus pre-paint persisted html[data-picture="bars"]):
-   remove the ring, span the list full width, thicken bars to 1.25 rem, scale to the
-   largest value, and place the amount at the bar's end. */
+/* Bars mode (no JavaScript via :has() either inside LevelExplorer or from ControlBar in <main>,
+   plus pre-paint persisted html[data-picture="bars"]): remove the ring, span the list full width,
+   thicken bars to 1.25 rem, scale to the largest value, and place the amount at the bar's end. */
 .level-explorer:has(input[value="bars"]:checked) .pics,
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer .pics,
 :global(html[data-picture="bars"]) .level-explorer .pics {
 	display: none;
 }
 
 .level-explorer:has(input[value="bars"]:checked) .explorer-grid,
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer .explorer-grid,
 :global(html[data-picture="bars"]) .level-explorer .explorer-grid {
 	grid-template-columns: minmax(0, 1fr);
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported)),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-row:not(.is-unreported)),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
@@ -735,22 +758,34 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported) .bar-values),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-row:not(.is-unreported) .bar-values),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported) .bar-values) {
 	justify-self: end;
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-track-wrap),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-track-wrap),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-track-wrap) {
 	height: 1.25rem;
 	border-radius: var(--radius);
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-share),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-fill-share),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-fill-share) {
 	display: none;
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-fill-scaled),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-fill-scaled),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-fill-scaled) {
 	display: inline;
 }
@@ -759,6 +794,14 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-mark),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring-only),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-num),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-mark),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-sub-ring),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.bar-sub-ring-only),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-num),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-mark),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring),

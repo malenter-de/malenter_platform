@@ -64,24 +64,30 @@ first screen is simple, and nothing is hidden behind it.
    screen reader, and it is the table the accessibility rules ask for;
    the ring is never the only way.
    **Bars are a selectable form of the same list** (Kyell, 2026-12-18):
-   a radio group ("Darstellung": "Kreis" / "Balken"; English "Display":
-   "Ring" / "Bars") switches the block without JavaScript (CSS `:has()`)
-   and remembers the choice across pages with JavaScript
-   (`localStorage`, applied in `<head>` via `html[data-picture="bars"]`
-   before the first paint). In bar mode the ring — including its centre
-   `↑ {parent}` link and outer sibling slices — steps out of the layout
-   while the breadcrumb trail keeps the way up, the list spans the full
-   width, and thick bars (at least 1 rem) scale to the largest value
-   with the amount aligned at the end of each bar's track — a second
-   form of the same list rather than a duplicate picture beside it. Between levels, `#bild`
-   carries `scroll-margin-top` and `@view-transition` softens page
-   switches unless `prefers-reduced-motion: reduce` is set. On the
-   overview (`/`) and on trend pages, each present column of the year
-   chart links to that year's page or the level in that year, with a
-   visible keyboard focus.
-   **The view is the reader's choice** (Kyell, 2026-12-17): a switch
-   offers the distribution of a year (the ring/bars and list) and the
-   view over the years (rule 6), each with an address of its own.
+   a segmented radio group (*Form*: *Kreis* / *Balken*; English *Form*:
+   *Ring* / *Bars*) sits inside the unified control bar on level and unit
+   pages (and directly above the picture on `/`), switching the block
+   without JavaScript (CSS `:has()`) and remembering the choice across
+   pages with JavaScript (`localStorage`, applied in `<head>` via
+   `html[data-picture="bars"]` before the first paint). In bar mode the
+   ring — including its centre `↑ {parent}` link and outer sibling slices
+   — steps out of the layout while the breadcrumb trail keeps the way up,
+   the list spans the full width, and thick bars (at least 1 rem) scale to
+   the largest value with the amount aligned at the end of each bar's
+   track — a second form of the same list rather than a duplicate picture
+   beside it. Between levels, `#bild` carries `scroll-margin-top` and
+   `@view-transition` softens page switches unless
+   `prefers-reduced-motion: reduce` is set. On the overview (`/`) and on
+   trend pages, each present column of the year chart links to that year's
+   page or the level in that year, with a visible keyboard focus.
+   **The picture is the reader's choice** (Kyell, 2026-12-17; updated
+   2026-12-18): on level and unit pages, one unified control bar holds
+   labelled `fieldset` groups (*Zahlen*, *Gliederung*, *Form*, and future
+   groups such as *Zeige*) where the current choice of a link group is
+   plain text with `aria-current` (not a self-link) and *Form* renders as
+   a segmented control rather than link pills. The course over the years
+   (*Über die Jahre*, rule 6) is a plain link at the picture's caption,
+   and *Verteilung {year}* stands in the same place on trend pages.
    **Why a ring** (Kyell, 2026-12-17): it is the one form that shows the
    share of the whole at a glance and keeps that context while one goes
    deeper, as the federal portal's does; its weakness there, 26 slices
@@ -95,14 +101,27 @@ first screen is simple, and nothing is hidden behind it.
    where its content differs from the standard address, and otherwise
    redirects to the standard address (`noindex`, omitted from the sitemap
    and `/llms.txt`) with no internal link pointing at the redirect.
-5. **Plan and actual are named in words** ("geplant", "tatsächlich"),
-   in every heading and legend, never by colour alone.
+5. **Plan and actual are named in words**, never by colour alone:
+   every year page and year-menu entry carries one of four exact status
+   words matching `<main data-basis>` — *Plan*, *Ergebnis*,
+   *Ergebnis (vorläufig)* (figures read from a later budget plan), or
+   *Ergebnis; Aufteilung laut Plan* (whole-budget totals from annual
+   accounts, breakdown from the plan; English *Plan*, *Result*,
+   *Result (provisional)*, *Result; breakdown from plan*).
 6. **The year is the portal's fixed point, and time is a view of its
-   own** (Kyell, 2026-12-17). Every page of a year says in its header
-   which budget year it shows and, from 48 rem, whether the figures are
-   planned or actual, as every card in Silvasonic says which time range
-   it follows; the way to the other years is there too, on every page of
-   a year (pages outside a year hold no year control in the header).
+   own** (Kyell, 2026-12-17; updated 2026-12-18). The year menu stands
+   in the header of *every* page: on pages of a year it shows the active
+   fiscal year, its neighbour links (carrying the target status word in
+   their accessible name) and the status word beside the button at every
+   width; on pages without a current year (start, trend, data, method,
+   glossary, 404) its button reads *Jahr wählen* (*Choose a year*) with
+   no neighbour links. Each menu entry links to the target year's best
+   view (`target.best`), keeping the same node where it exists; `/plan/`
+   is linked only when the current page is a `/plan/` page of a year
+   that has both views. On unit pages, each target year tries the unit
+   in its best view, then in its plan view, and only then falls back to
+   the nearest ancestor while naming that target (*nur Grundschulen
+   gesamt*).
    **A year shows what was really spent, as far as that is known**
    (Kyell, 2026-12-17). The year in the header is the fiscal year, not
    the plan's year, and what a page shows for it by default is the best
@@ -110,13 +129,13 @@ first screen is simple, and nothing is hidden behind it.
    one, otherwise the plan in force, which is the supplementary budget
    once it is read and the plan before that. What residents ask first
    is what was spent; what was planned is the second question, one
-   switch away on every page of a year that holds the place in both
-   bases (and otherwise a note linking to the level above), and the
-   comparison of the two is a view of its own. The start page (`/`)
+   control-bar choice away on every page of a year that holds the place
+   in both bases (and otherwise a note linking to the level above), and
+   the comparison of the two is a view of its own. The start page (`/`)
    stands above the years (Kyell, 2026-12-17): it names the newest
    budget year first and the newest result beside it, and shows every
-   year with a plan or a result; on any page of a year, every other
-   year is reached from the header. Where released annual accounts exist
+   year with a plan or a result; from any page of the portal, every
+   navigable year is reached from the header. Where released annual accounts exist
    for a fiscal year, the whole budget's actual result comes from them
    ("laut Jahresabschluss {year}", linked to its entry on `/daten/`) and
    the year's root page shows their income and expenses by kind in the
@@ -210,34 +229,41 @@ first screen is simple, and nothing is hidden behind it.
     glossary exist in both. In German both forms are written out. A
     version in easy language is a later step.
 14. **A header that says where you are, a footer that holds the rest**
-    (2026-12-17): the header tells a reader on every page where they are
-    (portal, municipality, and on year pages the budget year and, from
-    48 rem, whether the figures are planned or actual) and holds what is
-    needed from every page — back to the overview, language and theme,
-    the figures as data, and what they rest on — plus, on year pages,
-    the way to another year. On every page of a year the header holds
-    one year with its neighbours and the list of all years (closed until
-    opened); each entry in that list carries one visible status word
-    saying what its linked page shows (planned or actual), not what the
-    year's root shows, and the open list closes on Escape and on a click
-    outside. Whether the figures are planned or actual is said as text
-    in the header from 48 rem (hidden below 48 rem) and chosen on the
-    page, never as a control in the header. Pages outside a year hold no
-    year control in the header.
-    Its main navigation carries three entries in order: Start (Home),
-    Data, Method. There is no separate Explore entry (the start page is
-    the entry point; the lens switch stands on a year's own page) and no top-level
-    Glossary entry (terms are explained and linked where they stand). On
-    narrow screens (below 48 rem) the header shows no navigation row —
-    only the brand row (brand, the other language, theme switch) and, on
-    a year page, the year with its neighbours and the list of all years
-    as a second row — and every page the header links stands in the
-    footer as well. One footer navigation, directly reachable via a
-    second skip link, arranges the rest in three groups: understanding
-    the budget (start, glossary, method), using the data (data and
-    downloads, source documents, data licence, source code), and project
-    and legal (project site, legal notice and contact, privacy
-    statement).
+    (2026-12-17; updated 2026-12-18): the header tells a reader on every
+    page where they are (portal, municipality, and the year control —
+    with the active year and its status word at every width on year
+    pages, or *Jahr wählen* / *Choose a year* outside a year) and holds
+    what is needed from every page. On every page the header holds the
+    closed list of all navigable years (plus, on year pages, up to two
+    neighbour links carrying the target status word in their accessible
+    name); each entry in that list carries the exact status word of its
+    linked page (matching `<main data-basis>`), and the open list closes
+    on Escape and on a click outside. Whether the figures are planned or
+    actual is shown as text beside the year button at every width and
+    chosen in the page's control bar, never as a control in the header.
+    Its main navigation from 48 rem carries four entries in order:
+    *Start · Über die Jahre · Begriffe · Quellen und Daten* (English:
+    *Home · Over the years · Terms · Sources and data*); *Methode* stays
+    in the phone menu, the footer and the source blocks. Below 48 rem,
+    the brand row holds the brand, a `<details>` *Menü* (*Menu*) with
+    the same four links plus *Methode* (*Method*) — closing on Escape
+    and on a click outside — the other language and the theme button,
+    and scrolls away with the page while `.header-context` (the year
+    menu and status word, at most 48 px tall) stays sticky at `top: 0`
+    with matching `scroll-margin-top` on `#bild` and headings (`<header>`
+    uses `display: contents` below 48 rem so `.header-context` sticks
+    across the whole document while carrying an explicit `role="banner"`
+    for older Safari/Firefox builds); in DOM
+    order `.header-context` stands before `.nav-tools` so keyboard
+    readers reach the year menu within 5 tab stops on a phone (language
+    and theme follow immediately after it, trading row-1 visual order
+    below 48 rem for direct year access while matching desktop left-to-right
+    order). One
+    footer navigation, directly reachable via a second skip link,
+    arranges the rest in three groups: understanding the budget (start,
+    glossary, method), using the data (data and downloads, source
+    documents, data licence, source code), and project and legal
+    (project site, legal notice and contact, privacy statement).
 15. **One node in the middle for where the money comes from and where it
     goes** (2026-12-17): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on
@@ -315,13 +341,21 @@ finance.
 | View | Address (German; English under `/en/`) | Shows | Milestone |
 |---|---|---|---|
 | **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight) with a `"gesamt \| je Einwohnerin und Einwohner"` / `"total \| per resident"` choice (`?je=einwohner` / `?per=resident`) when population answers are present, the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
+<<<<<<< HEAD
+| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), following the fixed level-page anatomy: trail, H1 and one sentence with the one number, plus one unified control bar (*Zahlen*, *Gliederung*, later *Zeige* and *Form*; current choice as text with `aria-current`) → picture (`#bild`) with *Über die Jahre* link at its caption, ring and ranked list (plan/previous-year deviations in `subLabel`, closed "Was zählt hier mit?" fold, and closed comparison table with CSV) → key figures (income, expenses, result, per-resident second line, plan/previous-year comparison, correction notices directly above what they changed; internal charges only in the bridge table) → flow picture with one closed full-statement table (excluding internal charges) and CSV → "Was steckt dahinter?" (change and bridge only on the task root) → source → one closed glossary fold; everyday words (*Einnahmen*/*Ausgaben*) throughout with technical terms once in brackets at first place | 1 |
+| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture (on `/…/amt/`, the control bar holds *Gliederung* on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage) | 1 |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
+| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with *Verteilung {year}* linked at the picture's caption, parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
+=======
 | **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), following the fixed level-page anatomy: trail, H1 and one sentence with the one number, plus compact head controls (basis switch, lens switch to by department, view switch) → ring/bars and ranked list (plan/previous-year deviations in `subLabel`, closed "Was zählt hier mit?" fold, and closed comparison table with CSV) → key figures (income, expenses, result, per-resident second line, plan/previous-year comparison, correction notices directly above what they changed; internal charges only in the bridge table) → flow picture with one closed full-statement table (excluding internal charges) and CSV → "Was steckt dahinter?" (change and bridge only on the task root) → source → one closed glossary fold; everyday words (*Einnahmen*/*Ausgaben*) throughout with technical terms once in brackets at first place | 1 |
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture (on `/…/amt/`, head controls hold the lens switch on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage) | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the ring/bars picture block broken down by kind of ordinary expense; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
+>>>>>>> 764bfc0c4eed0a3cd6457dbcd7f36ce168b78702
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind with held-back tables and applied corrections, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), what is missing, what was corrected | 1 |
-| **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*) | 1, grows |
+| **Glossary** | `/glossar/` (`/en/glossary/`) | Trail *Start › Begriffe* (*Home › Terms*) and every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*) | 1, grows |
+| **Not found** | `/404.html` (served via `.htaccess` and verified in the deploy workflow) | Shared header with the year menu, one sentence, and the four main links | 1 |
 
 ## What keeps it free of Malente
 

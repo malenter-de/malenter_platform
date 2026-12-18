@@ -104,11 +104,17 @@ function findLiteralHttpUrls(source) {
 }
 
 test("catalogues, layout types, component boundaries, and external links satisfy hh-web-nav rules", async () => {
-	// Requirement 1: nav.explore and nav.glossary removed from both catalogues.
+	// Requirement 1 + hh-web-yearnav Req 8: nav.explore stays removed; desktop header holds
+	// home, trend, glossary ("Begriffe"/"Terms"), data ("Quellen und Daten"/"Sources and data"),
+	// and phone menu adds method.
 	assert.equal("explore" in de.nav, false, "de.nav must not contain explore");
-	assert.equal("glossary" in de.nav, false, "de.nav must not contain glossary");
 	assert.equal("explore" in en.nav, false, "en.nav must not contain explore");
-	assert.equal("glossary" in en.nav, false, "en.nav must not contain glossary");
+	assert.equal(de.nav.glossary, "Begriffe");
+	assert.equal(en.nav.glossary, "Terms");
+	assert.equal(de.nav.data, "Quellen und Daten");
+	assert.equal(en.nav.data, "Sources and data");
+	assert.equal(de.nav.trend, "Über die Jahre");
+	assert.equal(en.nav.trend, "Over the years");
 
 	// Requirement 1 (L3): type-check Layout.astro's Props["navCurrent"] with TypeScript
 	// instead of matching source text — accepts "home" and rejects "explore" with TS2322.
@@ -299,7 +305,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			"Built CSS must hide the current language link on a phone so only the other language shows",
 		);
 
-		// Requirement 4: no rule gives .nav-links overflow-x or flex-wrap: nowrap.
+		// Requirement 4 + hh-web-yearnav Req 5: no rule gives .nav-links overflow-x or flex-wrap: nowrap;
+		// .plan-years sets no overflow-x anywhere and keeps wrapping above phone width (mobile sticky bar stays 1 row <= 48px).
 		for (const r of cssRules) {
 			if (/\.nav-links\b/.test(r.selector)) {
 				assert.doesNotMatch(r.body, /overflow-x\s*:/i, `.nav-links must not set overflow-x: ${r.selector}{${r.body}}`);
@@ -310,8 +317,10 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				);
 			}
 			if (/\.plan-years\b/.test(r.selector)) {
-				assert.doesNotMatch(r.body, /overflow-x\s*:/i, `.plan-years must wrap instead of scrolling: ${r.body}`);
-				assert.doesNotMatch(r.body, /flex-wrap\s*:\s*nowrap/i, `.plan-years must not set flex-wrap: nowrap: ${r.body}`);
+				assert.doesNotMatch(r.body, /overflow-x\s*:/i, `.plan-years must not scroll horizontally: ${r.body}`);
+				if (r.media === null) {
+					assert.doesNotMatch(r.body, /flex-wrap\s*:\s*nowrap/i, `.plan-years must wrap above phone width: ${r.body}`);
+				}
 			}
 		}
 
@@ -381,7 +390,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 					: "Skip to the list of all pages at the end of the page",
 			);
 
-			// Requirement 1 & 2: header brand link and main nav (3 entries, exact texts, same homeHref).
+			// Requirement 1 & 2 + hh-web-yearnav Req 8: header brand link, 4 desktop links, and 5-link phone <details> menu.
 			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
 			assert.ok(headerMatch, `${label}: missing <header>`);
 			const headerHtml = headerMatch[1];
@@ -396,10 +405,23 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const mainNavLinks = parseAnchors(mainNavMatch[1]);
 			assert.deepEqual(
 				mainNavLinks.map((a) => a.text),
-				locale === "de" ? ["Start", "Daten", "Methode"] : ["Home", "Data", "Method"],
-				`${label}: header main nav must hold exactly the 3 entries in order`,
+				locale === "de"
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"]
+					: ["Home", "Over the years", "Terms", "Sources and data"],
+				`${label}: header main nav must hold the 4 Req 8 entries in order`,
 			);
 			assert.equal(mainNavLinks[0].href, brandHref, `${label}: Start link and brand link must carry the same href`);
+
+			const phoneMenuMatch = headerHtml.match(/<details\b[^>]*class="phone-menu"[^>]*>([\s\S]*?)<\/details>/i);
+			assert.ok(phoneMenuMatch, `${label}: missing phone <details class="phone-menu">`);
+			const phoneMenuLinks = parseAnchors(phoneMenuMatch[1]);
+			assert.deepEqual(
+				phoneMenuLinks.map((a) => a.text),
+				locale === "de"
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Method"],
+				`${label}: phone menu must hold the 4 desktop links plus Method`,
+			);
 
 			// Requirement 1: no header link reads Erkunden, Explore, Glossar or Glossary.
 			for (const a of parseAnchors(headerHtml)) {
@@ -544,11 +566,12 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				}
 			}
 
-			// Requirement 4: every address in header nav is also in footer nav of the same page.
+			// Requirement 4 + hh-web-yearnav Req 8: every desktop header link is reachable in the phone menu on mobile.
+			const phoneMenuHrefs = new Set(phoneMenuLinks.map((l) => l.href));
 			for (const navLink of mainNavLinks) {
 				assert.ok(
-					footerHrefs.has(navLink.href),
-					`${label}: header link ${navLink.href} must also appear in footer nav`,
+					phoneMenuHrefs.has(navLink.href),
+					`${label}: desktop header link ${navLink.href} must also appear in phone menu`,
 				);
 			}
 
@@ -642,7 +665,11 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 
 			// Overview pages (/ and /en/): three links include "Daten und Downloads" / "Data and downloads", and no lens switch (hh-web-overview req 1 & 2).
 			if (route === "/" || route === "/en/") {
-				assert.equal(html.includes("data-lens-switch"), false, `${label}: overview page must hold no lens switch`);
+				assert.equal(
+					html.includes('data-control-group="lens"'),
+					false,
+					`${label}: overview page must hold no lens switch`,
+				);
 				const linksMatch = html.match(/<ul\b[^>]*data-overview-links[^>]*>([\s\S]*?)<\/ul>/i);
 				assert.ok(linksMatch, `${label}: missing overview links list`);
 				const overviewLinks = parseAnchors(linksMatch[1]);
@@ -656,23 +683,31 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				);
 			}
 
-			// Year root pages (/{year}/ and /{year}/plan/): carry lens switch with task current & dept link (hh-web-overview req 8 & 9).
+			// Year root pages (/{year}/ and /{year}/plan/): carry lens group in ControlBar with task current (<span>) & dept link (<a>).
 			const isYearRoot = /^\/(?:en\/)?\d{4}(?:\/plan)?\/$/.test(route);
 			if (isYearRoot && yearMatch) {
 				const startYear = Number.parseInt(yearMatch[1], 10);
-				const lensSwitchIdx = html.indexOf("data-lens-switch");
-				assert.ok(lensSwitchIdx >= 0, `${label}: year root must hold lens switch when plan has >1 lens`);
-				const lensTail = html.slice(lensSwitchIdx);
-				const lensSegMatch = lensTail.match(/<div\b[^>]*class="lens-seg"[^>]*>([\s\S]*?)<\/div>/i);
-				assert.ok(lensSegMatch, `${label}: could not extract .lens-seg inside lens switch`);
-				const lensLinks = parseAnchors(lensSegMatch[1]);
-				assert.equal(lensLinks.length, 2, `${label}: expected 2 lens switch links on year root`);
-				assert.equal(lensLinks[0].text, locale === "de" ? "Nach Aufgabe" : "By task");
-				assert.equal(lensLinks[0].ariaCurrent, "true", `${label}: task lens must carry aria-current="true"`);
-				assert.equal(lensLinks[1].text, locale === "de" ? "Nach Amt" : "By department");
-				assert.equal(lensLinks[1].ariaCurrent, null, `${label}: department lens must not carry aria-current`);
+				const lensGroupMatch = html.match(/<fieldset\b[^>]*data-control-group="lens"[^>]*>([\s\S]*?)<\/fieldset>/i);
+				assert.ok(lensGroupMatch, `${label}: year root must hold lens group in ControlBar when plan has >1 lens`);
+				const items = [
+					...lensGroupMatch[1].matchAll(
+						/<(a|span)\b([^>]*class="[^"]*\bcontrol-option\b[^"]*"[^>]*)>([\s\S]*?)<\/\1>/gi,
+					),
+				].map((m) => ({
+					tag: m[1].toLowerCase(),
+					href: m[2].match(/\bhref="([^"]+)"/i)?.[1] ?? null,
+					ariaCurrent: m[2].match(/\baria-current="([^"]+)"/i)?.[1] ?? null,
+					text: stripTags(m[3]),
+				}));
+				assert.equal(items.length, 2, `${label}: expected 2 lens items on year root`);
+				assert.equal(items[0].tag, "span", `${label}: current task lens must be text <span>, not a link`);
+				assert.equal(items[0].text, locale === "de" ? "Nach Aufgabe" : "By task");
+				assert.equal(items[0].ariaCurrent, "true", `${label}: task lens must carry aria-current="true"`);
+				assert.equal(items[1].tag, "a", `${label}: inactive department lens must be a link`);
+				assert.equal(items[1].text, locale === "de" ? "Nach Amt" : "By department");
+				assert.equal(items[1].ariaCurrent, null, `${label}: department lens must not carry aria-current`);
 				assert.equal(
-					lensLinks[1].href,
+					items[1].href,
 					lensRoute(locale, startYear, "department", undefined, routeView),
 					`${label}: department lens must link to ${startYear} (${routeView}) department view`,
 				);

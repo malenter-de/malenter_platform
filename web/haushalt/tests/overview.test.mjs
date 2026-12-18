@@ -363,7 +363,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
 			assert.ok(mainHtml.length > 0, `${route}: missing <main>`);
 
-			// Req 2: no <select>, no year <nav>, no basis/lens/view switch; only LevelExplorer's ring/bars radios.
+			// Req 2 + hh-web-yearnav Req 1 + hh-web-picture: no <select>, no basis/lens/view switch on /;
+			// the header holds the neutral year menu ("Jahr wählen" / "Choose a year") and LevelExplorer holds its 2 Form radios.
 			assert.doesNotMatch(html, /<select\b/i, `${route}: Req 2 — must hold no <select>`);
 			const inputs = [...html.matchAll(/<input\b([^>]*)>/gi)];
 			assert.equal(inputs.length, 2, `${route}: unified LevelExplorer must hold exactly 2 picture-mode radios`);
@@ -371,14 +372,14 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				assert.match(inp[1], /type="radio"/i, `${route}: input must be a picture-mode radio`);
 				assert.match(inp[1], /data-picture-choice/i, `${route}: input must carry data-picture-choice`);
 			}
-			assert.doesNotMatch(
+			assert.match(
 				html,
 				new RegExp(`aria-label="${t.ui.planYears}"`),
-				`${route}: Req 2 — must hold no year nav`,
+				`${route}: hh-web-yearnav Req 1 — every page holds the year menu`,
 			);
 			assert.doesNotMatch(
 				html,
-				/data-basis-switch|data-basis-note|data-lens-switch|data-pic-choice/i,
+				/data-control-bar|data-basis-switch|data-basis-note|data-lens-switch|data-pic-choice/i,
 				`${route}: Req 2 — must hold no basis, lens or view switch`,
 			);
 
@@ -711,9 +712,13 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 
 			// Req 9: lens links exist on /{year}/, /{year}/amt/ and /plan/ forms (fixture has 2 lenses), and on NO level below.
 			if (isRootPage) {
-				assert.match(html, /data-lens-switch/, `${route}: Req 9 — root level page must hold lens switch`);
+				assert.match(html, /data-control-group="lens"/, `${route}: Req 9 — root level page must hold lens group`);
 			} else {
-				assert.doesNotMatch(html, /data-lens-switch/, `${route}: Req 9 — non-root page must hold no lens switch`);
+				assert.doesNotMatch(
+					html,
+					/data-control-group="lens"/,
+					`${route}: Req 9 — non-root page must hold no lens group`,
+				);
 			}
 
 			// Req 11: every trail on a year page begins with Start (to /) and the year (to /{year}/ or /{year}/plan/).
@@ -807,7 +812,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			const html = await readFile(routeToDistFile(out2, rootRoute), "utf8");
 			assert.doesNotMatch(
 				html,
-				/data-lens-switch/,
+				/data-control-group="lens"|data-lens-switch/,
 				`${rootRoute}: Req 9 — single-lens plan must render no lens switch`,
 			);
 		}

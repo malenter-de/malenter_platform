@@ -40,6 +40,7 @@ import {
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
 import { formatEuroPlain } from "../src/lib/format.ts";
+import { basisStatusWord } from "../src/lib/plan-header.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -143,13 +144,17 @@ function extractCataloguePhrases(obj) {
 	return phrases;
 }
 
+// Words that legitimately appear verbatim in both catalogues at different keys
+// (e.g. de.ui.yearStatusPlanned = "Plan" vs en.rolesShort.plan = "Plan").
+const SHARED_BILINGUAL_LEAVES = new Set(["Plan"]);
+
 function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
 	if (typeof deNode === "string" && typeof enNode === "string") {
 		const deTrim = deNode.trim();
 		const enTrim = enNode.trim();
 		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
-			out.deOnly.add(deTrim);
-			out.enOnly.add(enTrim);
+			if (!SHARED_BILINGUAL_LEAVES.has(deTrim)) out.deOnly.add(deTrim);
+			if (!SHARED_BILINGUAL_LEAVES.has(enTrim)) out.enOnly.add(enTrim);
 		}
 		return out;
 	}
@@ -175,7 +180,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
 		const routeToDistFile = (routePath) => {
 			const trimmed = routePath.replace(/^\/+|\/+$/g, "");
-			return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+			if (trimmed === "") return path.join(distDir, "index.html");
+			if (trimmed.endsWith(".html")) return path.join(distDir, trimmed);
+			return path.join(distDir, trimmed, "index.html");
 		};
 
 		const budgetList = await loadFixtureJson("v1/budget.json");
@@ -236,8 +243,23 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				}
 			}
 		}
-		const expectedHtmlRoutes = [];
-		const redirectRoutes = [];
+		const expectedHtmlRoutes = [
+			{
+				route: "/404.html",
+				locale: "de",
+				kind: "notFound",
+				fiscalYear: null,
+				view: "default",
+				sourcePlanYear: null,
+				column: null,
+				isActual: false,
+				hasBoth: false,
+			},
+		];
+		const redirectRoutes = [
+			{ route: "/verlauf/", target: "/verlauf/aufgabe/", locale: "de" },
+			{ route: "/en/trend/", target: "/en/trend/task/", locale: "en" },
+		];
 		for (const locale of locales) {
 			for (const key of Object.keys(routes)) {
 				expectedHtmlRoutes.push({
@@ -249,6 +271,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					sourcePlanYear: key === "home" ? startYearEntry.best.plan_year : null,
 					column: key === "home" ? { fiscalYear: startYearEntry.fiscal_year, role: startYearEntry.best.role } : null,
 					isActual: key === "home" ? startYearEntry.status === "actual" : false,
+					hasBoth: false,
 				});
 			}
 			for (const nodeId of trendNodeIds) {
@@ -261,6 +284,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					sourcePlanYear: null,
 					column: null,
 					isActual: false,
+					hasBoth: false,
 				});
 			}
 			for (const v of activeViews) {
@@ -297,6 +321,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							sourcePlanYear: v.source.plan_year,
 							column: v.column,
 							isActual: v.isActual,
+							hasBoth: v.hasBoth,
 							lens,
 							node,
 						});
@@ -322,6 +347,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						sourcePlanYear: v.source.plan_year,
 						column: v.column,
 						isActual: v.isActual,
+						hasBoth: v.hasBoth,
 						slug,
 					});
 				}
@@ -460,17 +486,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const h1s = [...html.matchAll(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi)];
 			assert.equal(h1s.length, 1, `${label}: exactly one h1`);
 
-			// hreflang alternates exist and resolve to built files.
-			const hreflangs = new Map();
-			for (const m of html.matchAll(/<link\b[^>]*rel="alternate"[^>]*hreflang="([^"]+)"[^>]*href="([^"]+)"[^>]*>/gi)) {
-				hreflangs.set(m[1], m[2]);
-			}
-			assert.ok(hreflangs.has("de") && hreflangs.has("en") && hreflangs.has("x-default"), `${label}: hreflangs`);
-			assert.equal(hreflangs.get("x-default"), hreflangs.get(defaultLocale), `${label}: x-default -> de`);
-			for (const href of hreflangs.values()) {
-				const url = new URL(href);
-				assert.equal(url.origin, siteOrigin);
-				await access(routeToDistFile(url.pathname));
+			// hreflang alternates exist and resolve to built files (404.html is a single root error page).
+			if (entry.kind !== "notFound") {
+				const hreflangs = new Map();
+				for (const m of html.matchAll(
+					/<link\b[^>]*rel="alternate"[^>]*hreflang="([^"]+)"[^>]*href="([^"]+)"[^>]*>/gi,
+				)) {
+					hreflangs.set(m[1], m[2]);
+				}
+				assert.ok(hreflangs.has("de") && hreflangs.has("en") && hreflangs.has("x-default"), `${label}: hreflangs`);
+				assert.equal(hreflangs.get("x-default"), hreflangs.get(defaultLocale), `${label}: x-default -> de`);
+				for (const href of hreflangs.values()) {
+					const url = new URL(href);
+					assert.equal(url.origin, siteOrigin);
+					await access(routeToDistFile(url.pathname));
+				}
 			}
 
 			// No external .js, no astro-island, only ThemeScript inline (plus BudgetFlowScript on year-root pages with flow SVG).
@@ -525,11 +555,10 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 			if (entry.fiscalYear !== null && entry.kind !== "home") {
 				assert.match(headerHtml, /data-header-context\b/, `${label}: year page header must render year context`);
-				const expectedBasis =
-					entry.locale === "de" ? (entry.isActual ? "tatsächlich" : "geplant") : entry.isActual ? "actual" : "planned";
+				const expectedBasis = basisStatusWord(entry.isActual ? "actual-provisional" : "plan", entry.locale);
 				assert.match(
 					headerHtml,
-					new RegExp(`<span\\b[^>]*data-header-basis[^>]*>\\s*${expectedBasis}\\s*<\\/span>`),
+					new RegExp(`<span\\b[^>]*data-header-basis[^>]*>\\s*${escapeRegExp(expectedBasis)}\\s*<\\/span>`),
 					`${label}: header must show basis word "${expectedBasis}"`,
 				);
 				const yearSwitches = [...headerHtml.matchAll(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>([\s\S]*?)<\/nav>/gi)];
@@ -571,9 +600,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					}
 
 					const targetFy = navigableYears.find((y) => y.fiscal_year === targetYear);
-					// Independent rule-3 oracle: same basis when the target year carries it, otherwise default,
-					// canonicalized so no link targets a /plan/ redirect; same place -> nearest task ancestor -> year root.
-					const wantedView = !entry.isActual && targetFy.status === "actual" && targetFy.planned ? "plan" : "default";
+					// Independent hh-web-yearnav Req 2 & 4 oracle:
+					// /plan/ is linked ONLY when staying in /plan/ from a /plan/ page of a year with both views;
+					// otherwise target.best. Unit pages try primary view, then target.planned, then nearest task ancestor.
+					const stayInPlanView = entry.view === "plan" && entry.hasBoth;
+					const wantedView = stayInPlanView && targetFy.status === "actual" && targetFy.planned ? "plan" : "default";
 					const targetRootView = canonicalYearView(targetFy, wantedView, "root");
 					const targetSubpageView = canonicalYearView(targetFy, wantedView, "subpage");
 					const targetSource = wantedView === "plan" ? targetFy.planned : targetFy.best;
@@ -650,6 +681,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 								otherIndices.department.unitNodeBySlug.has(entry.slug);
 							if (hasUnit) {
 								expectedHref = unitRoute(entry.locale, targetYear, entry.slug, targetSubpageView);
+							} else if (wantedView === "default" && targetFy.planned && hasDistinctPlanSubpages(targetFy)) {
+								const planIndices = lensIndicesByYear.get(targetFy.planned.plan_year);
+								const hasUnitInPlan =
+									planIndices.task.unitNodeBySlug.has(entry.slug) ||
+									planIndices.department.unitNodeBySlug.has(entry.slug);
+								if (hasUnitInPlan) {
+									expectedHref = unitRoute(entry.locale, targetYear, entry.slug, "plan");
+								} else {
+									const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
+									const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
+									const curTaskTrail = curTaskUnit ? getTrail(curIndices.task, curTaskUnit.id) : [];
+									expectedHref = resolveIndependentTaskAncestor(curTaskTrail, otherIndices.task);
+									expectedFallback = true;
+								}
 							} else {
 								const curIndices = lensIndicesByYear.get(entry.sourcePlanYear);
 								const curTaskUnit = curIndices.task.unitNodeBySlug.get(entry.slug);
@@ -667,19 +712,15 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					);
 				}
 			} else {
-				assert.doesNotMatch(
+				// hh-web-yearnav Req 1: non-year pages carry the neutral year menu without basis text or neighbours.
+				assert.match(
 					headerHtml,
 					/data-header-context\b/,
-					`${label}: page outside /{year}/ must show no header year context`,
+					`${label}: page outside /{year}/ carries neutral year context`,
 				);
-				assert.doesNotMatch(headerHtml, /class="plan-years\b/, `${label}: page outside /{year}/ must show no year nav`);
-				for (const fy of navigableYears) {
-					assert.doesNotMatch(
-						headerHtml,
-						new RegExp(`>${fy.fiscal_year}<`),
-						`${label}: page outside /{year}/ header must not display year ${fy.fiscal_year}`,
-					);
-				}
+				assert.match(headerHtml, /class="plan-years\b/, `${label}: page outside /{year}/ carries year nav`);
+				assert.doesNotMatch(headerHtml, /data-header-basis\b/, `${label}: page outside /{year}/ shows no header basis`);
+				assert.doesNotMatch(headerHtml, /data-year-neighbor=/, `${label}: page outside /{year}/ shows no neighbours`);
 			}
 
 			// No link to another page may carry aria-current="page" (L3).
@@ -947,15 +988,15 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			}
 		}
 
-		// Lens switch exists ONLY on root pages (/{year}/, /{year}/amt/ and /plan/ forms), never below root (hh-web-overview req 9).
+		// Lens group inside ControlBar exists ONLY on root pages (/{year}/, /{year}/amt/ and /plan/ forms), never below root.
 		const deTaskRoot = htmlByFile.get(routeToDistFile("/2026/"));
-		assert.match(deTaskRoot, /data-lens-switch[\s\S]*href="\/2026\/amt\/"/);
+		assert.match(deTaskRoot, /data-control-group="lens"[\s\S]*href="\/2026\/amt\/"/);
 		const enDeptRoot = htmlByFile.get(routeToDistFile("/en/2026/department/"));
-		assert.match(enDeptRoot, /data-lens-switch[\s\S]*href="\/en\/2026\/"/);
+		assert.match(enDeptRoot, /data-control-group="lens"[\s\S]*href="\/en\/2026\/"/);
 		const deTaskUnitBranch = htmlByFile.get(routeToDistFile("/2026/aufgabe/unit-produktbudget-11201/"));
-		assert.doesNotMatch(deTaskUnitBranch, /data-lens-switch/);
+		assert.doesNotMatch(deTaskUnitBranch, /data-control-group="lens"/);
 		const enTaskArea1 = htmlByFile.get(routeToDistFile("/en/2026/task/area-1/"));
-		assert.doesNotMatch(enTaskArea1, /data-lens-switch/);
+		assert.doesNotMatch(enTaskArea1, /data-control-group="lens"/);
 
 		// 4. Every non-redirect unit page across all active views shows every line & amount of every fixture table, and the built CSV matches identically.
 		for (const v of activeViews) {

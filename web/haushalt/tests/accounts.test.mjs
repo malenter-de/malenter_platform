@@ -365,13 +365,13 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				const basisSpan = subHtml.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "";
 				assert.equal(
 					stripTags(basisSpan),
-					locale === "de" ? "geplant" : "planned",
-					`${subRoute}: Req 1 — header basis on accounts-only subpage must be planned`,
+					"Plan",
+					`${subRoute}: Req 1 — header basis on accounts-only subpage must be Plan`,
 				);
 				const heroHtml =
 					subHtml.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
 				const cleanHero = heroHtml
-					.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
+					.replace(/<section\b[^>]*data-control-bar[^>]*>[\s\S]*?<\/section>/gi, "")
 					.replace(/<p\b[^>]*data-basis-note[^>]*>[\s\S]*?<\/p>/gi, "")
 					.replace(/<dl\b[^>]*data-lead-compare[^>]*>[\s\S]*?<\/dl>/gi, "")
 					.replace(/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi, "");
@@ -391,7 +391,7 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			// /2025/plan/ stays planned everywhere, with switch to /2025/.
 			const planHtml = await readFile(routeToDistFile(distDir, planRootRoute), "utf8");
 			assert.equal(extractHeadlineFigure(planHtml, planRootRoute), 16_000_000);
-			assert.match(planHtml, /data-basis-switch/, `${planRootRoute}: root plan page switches to actual`);
+			assert.match(planHtml, /data-control-group="basis"/, `${planRootRoute}: root plan page switches to actual`);
 		}
 
 		// --- Requirement 2, 3, 4: 2024 (both accounts AND plan actual column, differing by 45 EUR) ---

@@ -153,19 +153,42 @@ export function canonicalYearView(
 	return distinct ? "plan" : "default";
 }
 
+/** Exact display basis for a fiscal-year page and its year-menu entry. */
+export type PageBasis = "plan" | "actual" | "actual-provisional" | "actual-plan-split";
+
+/** Resolve the exact display basis of a page for `entry` in `view` at root or below. */
+export function resolvePageBasis(entry: FiscalYear, view: YearViewMode, isRoot: boolean, isTaskLens = true): PageBasis {
+	if (view === "plan" || entry.status !== "actual") return "plan";
+	if (isRoot) {
+		if (hasAccountsResult(entry)) {
+			if (hasPlanActualColumn(entry)) return "actual";
+			return isTaskLens ? "actual-plan-split" : "plan";
+		}
+		return "actual-provisional";
+	}
+	return hasPlanActualColumn(entry) ? "actual-provisional" : "plan";
+}
+
+/** Resolve the exact display basis of a linked internal `href` for `entry`. */
+export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale: Locale): PageBasis {
+	const defaultRoot = yearRoute(locale, entry.fiscal_year, "default");
+	const planRoot = yearRoute(locale, entry.fiscal_year, "plan");
+	const defaultDeptRoot = lensRoute(locale, entry.fiscal_year, "department", undefined, "default");
+	const planDeptRoot = lensRoute(locale, entry.fiscal_year, "department", undefined, "plan");
+	const isPlan = href === planRoot || href.startsWith(planRoot);
+	const isTaskRoot = href === defaultRoot || href === planRoot;
+	const isDeptRoot = href === defaultDeptRoot || href === planDeptRoot;
+	return resolvePageBasis(entry, isPlan ? "plan" : "default", isTaskRoot || isDeptRoot, !isDeptRoot);
+}
+
 /** Whether a linked page for `entry` in `view` displays actual figures (`true`) or planned figures (`false`). */
 export function targetPageIsActual(entry: FiscalYear, view: YearViewMode, targetKind: "root" | "subpage"): boolean {
-	if (view === "plan") return false;
-	return targetKind === "root" ? entry.status === "actual" : hasPlanActualColumn(entry);
+	return resolvePageBasis(entry, view, targetKind === "root", true) !== "plan";
 }
 
 /** Whether a resolved internal `href` for `entry` displays actual figures (`true`) or planned figures (`false`). */
 export function targetPageIsActualForHref(entry: FiscalYear, href: string, locale: Locale): boolean {
-	const defaultRoot = yearRoute(locale, entry.fiscal_year, "default");
-	const planRoot = yearRoute(locale, entry.fiscal_year, "plan");
-	const isRoot = href === defaultRoot || href === planRoot;
-	const isPlan = href === planRoot || href.startsWith(planRoot);
-	return targetPageIsActual(entry, isPlan ? "plan" : "default", isRoot ? "root" : "subpage");
+	return resolvePageBasisForHref(entry, href, locale) !== "plan";
 }
 
 export interface OverviewHighlights {
@@ -383,14 +406,15 @@ export interface ResolvedPlaceTarget {
 
 /**
  * Choose the target view (`default` or `plan`) and its source for a target fiscal
- * year: keep the current basis if the target year holds it, otherwise fall back
- * to the target year's default (`best`).
+ * year: always link to the target year's best view (`target.best`), keeping `/plan/`
+ * only when the current page is an explicit `/plan/` page of a year that has both
+ * views (`stayInPlanView === true`) and the target year also has both views.
  */
 export function selectTargetYearView(
-	currentIsActual: boolean,
+	stayInPlanView: boolean,
 	target: FiscalYear,
 ): { view: YearViewMode; source: YearSource } {
-	if (!currentIsActual && hasBothYearViews(target) && target.planned) {
+	if (stayInPlanView && hasBothYearViews(target) && target.planned) {
 		return { view: "plan", source: target.planned };
 	}
 	return { view: "default", source: target.best };

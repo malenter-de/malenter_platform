@@ -2,21 +2,19 @@
 // Shared view for every node that has children under either lens, in both the
 // default (`best`) and explicit `/plan/` views:
 // /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
-import BasisControl from "../components/BasisControl.astro";
 import BudgetFlow from "../components/BudgetFlow.svelte";
 import BudgetFlowScript from "../components/BudgetFlowScript.astro";
 import CompareTable from "../components/CompareTable.svelte";
+import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
-import LensSwitch from "../components/LensSwitch.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
-import ViewSwitch from "../components/ViewSwitch.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -263,21 +261,18 @@ const trendHasYearRow =
 	hasTrendPage && isTaskTrackableKind(currentNode.kind)
 		? hasTrendRowForYear(budget, snapshots, currentNode.id, currentNode.kind, fiscalYear)
 		: false;
-const viewSwitchItems = hasTrendPage
-	? ([
-			{
-				href: alternates[locale],
-				label: fill(t.compare.viewDistribution, { year: fiscalYear }),
-				isCurrent: true,
-			},
-			{
-				href: trendHasYearRow ? `${trendBase}#jahr-${fiscalYear}` : trendBase,
-				label: t.compare.viewOverYears,
-				isCurrent: false,
-			},
-		] as const)
+const pictureTrendLink = hasTrendPage
+	? {
+			href: trendHasYearRow ? `${trendBase}#jahr-${fiscalYear}` : trendBase,
+			label: t.compare.viewOverYears,
+			ariaLabel: isRoot
+				? trendHasYearRow
+					? fill(t.compare.viewOverYearsForYear, { year: fiscalYear })
+					: undefined
+				: fill(t.compare.viewOverYearsForNode, { nodeName: currentDisp.label }),
+		}
 	: null;
-const statusTag = heroIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+const statusTag = planHeader.basisLabel ?? (heroIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
 const pageTitle = isRoot
 	? lens === "task"
 		? fill(t.meta.yearHomeTitle[heroMode], { year: fiscalYear })
@@ -307,6 +302,44 @@ const lensSwitchItems = plan.lenses.map((candidate) => {
 		isCurrent,
 	};
 });
+
+const controlBarGroups: ControlBarGroup[] = [];
+if (basisControl.kind === "switch") {
+	controlBarGroups.push({
+		id: "basis",
+		label: t.ui.controlGroupBasis,
+		options: basisControl.items.map((item) => ({
+			value: item.kind,
+			label: item.label,
+			href: item.href,
+			isCurrent: item.isCurrent,
+			ariaLabel: item.isCurrent ? undefined : `${item.label} (${fiscalYear})`,
+		})),
+	});
+}
+controlBarGroups.push({
+	id: "form",
+	label: t.ui.controlGroupForm,
+	kind: "radios",
+	radioName: `picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`,
+	options: [
+		{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
+		{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
+	],
+});
+if (isRoot && plan.lenses.length > 1) {
+	controlBarGroups.push({
+		id: "lens",
+		label: t.ui.controlGroupLens,
+		options: lensSwitchItems.map((item) => ({
+			value: item.id,
+			label: item.label,
+			href: item.href,
+			isCurrent: item.isCurrent,
+		})),
+	});
+}
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const eyebrowText = currentNode.code
 	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[currentNode.kind], code: currentNode.code })
@@ -577,17 +610,26 @@ const primaryApiPath =
 				</>
 			) : null}
 
-			<div class="level-controls">
-				<BasisControl {...basisControl} />
-				{isRoot && plan.lenses.length > 1 && <LensSwitch label={t.lensView.lensControlLabel} items={lensSwitchItems} />}
-				{viewSwitchItems && <ViewSwitch ariaLabel={t.compare.viewSwitchLabel} items={viewSwitchItems} />}
-			</div>
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
 		</div>
 	</section>
 
 	<section class="section picture-section" aria-labelledby="children-heading" data-picture-section>
 		<div class="wrap section-stack">
-			<h2 id="children-heading" class="display-md">{fill(partsCopy.childrenHeading, { year: fiscalYear })}</h2>
+			<div class="picture-head">
+				<h2 id="children-heading" class="display-md">{fill(partsCopy.childrenHeading, { year: fiscalYear })}</h2>
+				{pictureTrendLink && (
+					<a
+						class="picture-view-link"
+						href={pictureTrendLink.href}
+						aria-label={pictureTrendLink.ariaLabel}
+						data-picture-trend-link
+					>
+						{pictureTrendLink.label}
+						<span aria-hidden="true"> →</span>
+					</a>
+				)}
+			</div>
 
 			{accountsPlanOnlyNote && (
 				<p class="accounts-breakdown-note" data-accounts-plan-only-note>
@@ -605,6 +647,7 @@ const primaryApiPath =
 			)}
 
 			<LevelExplorer
+				showPictureSwitch={false}
 				radioName={`picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`}
 				pictureSwitchLegend={explorer.pictureSwitchLegend}
 				pictureRingLabel={explorer.pictureRingLabel}
@@ -858,11 +901,28 @@ const primaryApiPath =
 	gap: 0.85rem;
 }
 
-.level-controls {
+.picture-head {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.35rem 1rem;
+}
+
+.picture-view-link {
+	display: inline-flex;
 	align-items: center;
-	gap: 0.5rem 1rem;
+	min-height: var(--arbo-target);
+	font-size: 0.94rem;
+	font-weight: 600;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	white-space: nowrap;
+}
+
+.picture-view-link:hover {
+	color: var(--blue-hover);
 }
 
 .eyebrow {
@@ -1010,10 +1070,6 @@ const primaryApiPath =
 
 	.hero-stack {
 		gap: 0.5rem;
-	}
-
-	.level-controls {
-		gap: 0.45rem 0.65rem;
 	}
 
 	.picture-section {

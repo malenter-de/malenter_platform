@@ -10,18 +10,22 @@ import { fill } from "../lib/text.ts";
 
 interface Props {
 	locale: Locale;
-	fiscalYear: number;
+	fiscalYear?: number;
 	view?: YearViewMode;
-	/** Explicit destination pathname for subpage redirects; defaults to yearRoute(locale, fiscalYear, view). */
+	/** Explicit destination pathname for non-year or subpage redirects; defaults to yearRoute(locale, fiscalYear, view). */
 	target?: string;
+	/** Explicit link label when redirecting outside a fiscal year (e.g. /verlauf/ -> /verlauf/aufgabe/). */
+	linkLabel?: string;
 }
 
-const { locale, fiscalYear, view = "default", target } = Astro.props;
+const { locale, fiscalYear, view = "default", target, linkLabel: explicitLinkLabel } = Astro.props;
 const t = copy[locale];
-const destination = target ?? yearRoute(locale, fiscalYear, view);
-const linkLabel = fill(view === "plan" ? t.ui.redirectLinkLabelPlanned : t.ui.redirectLinkLabel, {
-	year: fiscalYear,
-});
+const destination = target ?? yearRoute(locale, fiscalYear ?? 0, view);
+const linkLabel =
+	explicitLinkLabel ??
+	fill(view === "plan" ? t.ui.redirectLinkLabelPlanned : t.ui.redirectLinkLabel, {
+		year: fiscalYear ?? 0,
+	});
 const pageTitle = fill(t.ui.redirectTitle, { target: linkLabel });
 ---
 
