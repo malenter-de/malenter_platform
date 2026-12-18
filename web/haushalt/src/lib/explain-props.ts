@@ -612,7 +612,7 @@ export function prepareAccountsExplainProps(
 		kinds: mappedKinds,
 	};
 
-	return prepareExplainProps(
+	const props = prepareExplainProps(
 		syntheticRoot,
 		null,
 		locale,
@@ -623,4 +623,16 @@ export function prepareAccountsExplainProps(
 		"default",
 		true,
 	);
+	if (!props) return null;
+
+	const t = copy[locale].explain;
+	return {
+		...props,
+		footnoteText: t.accountsFootnoteText,
+		bridge: {
+			...props.bridge,
+			colStep: t.bridge.accountsColStep,
+			caption: fill(t.bridge.accountsCaption, { year: accounts.fiscal_year }),
+		},
+	};
 }

@@ -304,14 +304,22 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			assert.doesNotMatch(rootHtml, /kein geprüfter Jahresabschluss|no audited annual account/i);
 
 			// Review 1 L1: Explain block on an accounts root must cite the annual accounts, not the operating plan.
-			const explainSection = rootHtml.match(/<section\b[^>]*data-explain[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-			assert.ok(explainSection.length > 0, `${rootRoute}: missing Explain section`);
+			const explainBridge = rootHtml.match(/<table\b[^>]*data-explain-bridge[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const explainFootnote = rootHtml.match(/<p\b[^>]*data-explain-footnote[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
-				explainSection.includes(locale === "de" ? "Jahresabschluss" : "annual accounts"),
-				`${rootRoute}: L1 — Explain block on accounts root must name the annual accounts`,
+				explainBridge.length > 0 && explainFootnote.length > 0,
+				`${rootRoute}: missing Explain bridge/footnote`,
+			);
+			assert.ok(
+				explainBridge.includes(locale === "de" ? "Block im Jahresabschluss" : "Annual accounts block"),
+				`${rootRoute}: L1 — Explain bridge column header must name annual accounts`,
+			);
+			assert.ok(
+				explainFootnote.includes(locale === "de" ? "Jahresabschlusses" : "annual accounts"),
+				`${rootRoute}: L1 — Explain footnote on accounts root must name annual accounts`,
 			);
 			assert.doesNotMatch(
-				explainSection,
+				`${explainBridge}\n${explainFootnote}`,
 				/Block im Plan|Operating plan block|Zeilen des Plans|operating plan/i,
 				`${rootRoute}: L1 — Explain block on accounts root must not claim figures come from the plan`,
 			);

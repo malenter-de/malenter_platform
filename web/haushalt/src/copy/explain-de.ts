@@ -15,6 +15,8 @@ export const explainDe = {
 	heading: "Was steckt dahinter?",
 	footnoteText:
 		"Diese Aussagen werden aus den Zeilen des Plans für den laufenden Betrieb (Ergebnisplan) berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
+	accountsFootnoteText:
+		"Diese Aussagen werden aus den Zeilen der Ergebnisrechnung des Jahresabschlusses berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
 	footnoteLink: "Zur Methode",
 	percentBelowMin: "unter 0,1 %",
 	kinds: {
@@ -269,6 +271,8 @@ export const explainDe = {
 		heading: "Von den Einnahmen zum Ergebnis ({year})",
 		regionLabel: "Überleitung von den Einnahmen zum Ergebnis {year}",
 		colStep: "Block im Plan",
+		accountsColStep: "Block im Jahresabschluss",
+		accountsCaption: "So entstand das Jahresergebnis {year} aus den Blöcken der Ergebnisrechnung.",
 		totalSrPrefix: "Ergebnis",
 		modes: {
 			planned: {
