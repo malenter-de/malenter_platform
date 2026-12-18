@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	getAccounts,
 	getBudget,
 	getLens,
 	getPlan,
@@ -18,6 +19,7 @@ import {
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
+const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const srcRoot = path.join(pkgRoot, "src");
 
@@ -76,6 +78,13 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		const unit = await getUnit("999990000000", 2026, "produktbudget-11101");
 		assert.equal(unit.unit.name, "Gremien und Verwaltung");
 		assert.equal(unit.tables.length, 2);
+	});
+
+	await withApiDir(accountsFixtureRoot, async () => {
+		const accounts = await getAccounts("999990000000", 2025);
+		assert.equal(accounts.fiscal_year, 2025);
+		assert.equal(accounts.document.kind, "annual_accounts");
+		assert.ok(accounts.result.length > 0);
 	});
 });
 

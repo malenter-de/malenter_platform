@@ -1,0 +1,554 @@
+// Generate tests/fixture-accounts/api/ from tests/fixture/api/ by adding
+// released annual accounts for 2024 (both accounts and plan 2026 actual column
+// exist and differ by 45 EUR on expenses / 1,200 EUR on income / 2,355 EUR on
+// result) and 2025 (accounts exist with no plan actual column), plus
+// Document.held_back_tables on both plans (financial-only on plan 2026;
+// result table for produktbudget-11202 on plan 2025).
+//
+// Usage:
+//   node scripts/gen-fixture-accounts.mjs
+
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { computeFiscalYears } from "./gen-fixture-years.mjs";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const srcApiDir = path.join(pkgRoot, "tests/fixture/api");
+const dstRoot = path.join(pkgRoot, "tests/fixture-accounts");
+const dstApiDir = path.join(dstRoot, "api");
+
+const ARS = "999990000000";
+const AREA = { ars: ARS, name: "Musterstadt" };
+const RELEASE = {
+	label: "2026-12-18.1",
+	released_at: "2026-12-18T10:00:00Z",
+	licence: "CC-BY-4.0",
+};
+
+const SHA_PLAN_2026 = "0000000000000000000000000000000000000000000000000000000000000001";
+const SHA_PLAN_2025 = "0000000000000000000000000000000000000000000000000000000000000002";
+const SHA_ACCOUNTS_2024 = "0000000000000000000000000000000000000000000000000000000000000024";
+const SHA_ACCOUNTS_2025 = "0000000000000000000000000000000000000000000000000000000000000025";
+
+const DOC_PLAN_2026 = {
+	plan_year: 2026,
+	kind: "budget_plan",
+	title: "Haushaltsplan 2026 der Stadt Musterstadt",
+	official_url: "https://example.invalid/musterstadt/haushalt-2026.pdf",
+	sha256: SHA_PLAN_2026,
+	pages: 120,
+	fetched_at: "2026-01-10T08:00:00Z",
+	tables: 17,
+	held_back: 1,
+	held_back_tables: [
+		{
+			unit: {
+				slug: "produktbudget-11203",
+				level: "Produktbudget",
+				key: "11203",
+				name: "Wahlen und Statistik",
+			},
+			statement: "financial",
+			part: 1,
+			reason: "check incomplete (row 43 could not be checked)",
+		},
+	],
+};
+
+const DOC_PLAN_2025 = {
+	plan_year: 2025,
+	kind: "budget_plan",
+	title: "Haushaltsplan 2025 der Stadt Musterstadt",
+	official_url: "https://example.invalid/musterstadt/haushalt-2025.pdf",
+	sha256: SHA_PLAN_2025,
+	pages: 112,
+	fetched_at: "2025-01-12T08:00:00Z",
+	tables: 6,
+	held_back: 1,
+	held_back_tables: [
+		{
+			unit: {
+				slug: "produktbudget-11202",
+				level: "Produktbudget",
+				key: "11202",
+				name: "Meldewesen",
+			},
+			statement: "result",
+			part: 1,
+			reason: "sum mismatch in partial result plan",
+		},
+	],
+};
+
+const DOC_ACCOUNTS_2025 = {
+	plan_year: 2025,
+	kind: "annual_accounts",
+	title: "Jahresabschluss 2025 der Stadt Musterstadt",
+	official_url: "https://example.invalid/musterstadt/jahresabschluss-2025.pdf",
+	sha256: SHA_ACCOUNTS_2025,
+	pages: 18,
+	fetched_at: "2026-06-15T09:00:00Z",
+	tables: 2,
+	held_back: 0,
+	held_back_tables: [],
+};
+
+const DOC_ACCOUNTS_2024 = {
+	plan_year: 2024,
+	kind: "annual_accounts",
+	title: "Jahresabschluss 2024 der Stadt Musterstadt",
+	official_url: "https://example.invalid/musterstadt/jahresabschluss-2024.pdf",
+	sha256: SHA_ACCOUNTS_2024,
+	pages: 16,
+	fetched_at: "2025-06-18T09:00:00Z",
+	tables: 2,
+	held_back: 0,
+	held_back_tables: [],
+};
+
+const ACCOUNTS_2024 = {
+	release: RELEASE,
+	area: AREA,
+	fiscal_year: 2024,
+	document: DOC_ACCOUNTS_2024,
+	columns: [
+		{ column: 1, kind: "result", role: "actual", fiscal_year: 2023 },
+		{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: 2024 },
+		{ column: 3, kind: "result", role: "actual", fiscal_year: 2024 },
+		{ column: 4, kind: "carryover", role: "carryover", fiscal_year: 2025 },
+	],
+	result: [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 10,
+			amounts: [9_100_000, 9_500_000, 11_501_200, null],
+		},
+		{
+			row: 2,
+			label: "Zuwendungen und allgemeine Umlagen",
+			sign: 1,
+			feeds: 10,
+			amounts: [4_200_000, 4_400_000, 5_590_000, null],
+		},
+		{
+			row: 4,
+			label: "Öffentlich-rechtliche Leistungsentgelte",
+			sign: 1,
+			feeds: 10,
+			amounts: [1_000_000, 1_000_000, 1_080_000, null],
+		},
+		{
+			row: 5,
+			label: "Privatrechtliche Leistungsentgelte",
+			sign: 1,
+			feeds: 10,
+			amounts: [460_000, 400_000, 430_000, null],
+		},
+		{
+			row: 6,
+			label: "Kostenerstattungen und Kostenumlagen",
+			sign: 1,
+			feeds: 10,
+			amounts: [300_000, 300_000, 300_000, null],
+		},
+		{
+			row: 7,
+			label: "Sonstige ordentliche Erträge",
+			sign: 1,
+			feeds: 10,
+			amounts: [100_000, 100_000, 100_000, null],
+		},
+		{
+			row: 8,
+			label: "Aktivierte Eigenleistungen",
+			sign: 1,
+			feeds: 10,
+			amounts: [0, 0, 0, null],
+		},
+		{
+			row: 11,
+			label: "Personalaufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [7_200_000, 7_500_000, 9_120_045, null],
+		},
+		{
+			row: 12,
+			label: "Versorgungsaufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [80_000, 85_000, 90_000, null],
+		},
+		{
+			row: 13,
+			label: "Aufwendungen für Sach- und Dienstleistungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [4_100_000, 4_250_000, 5_040_000, 12_000],
+		},
+		{
+			row: 14,
+			label: "Bilanzielle Abschreibungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [900_000, 950_000, 1_120_000, null],
+		},
+		{
+			row: 15,
+			label: "Transferaufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [2_120_000, 2_215_000, 2_700_000, null],
+		},
+		{
+			row: 16,
+			label: "Sonstige ordentliche Aufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [300_000, 300_000, 330_000, null],
+		},
+		{
+			row: 19,
+			label: "Finanzerträge",
+			sign: 1,
+			feeds: 21,
+			amounts: [30_000, 35_000, 42_000, null],
+		},
+		{
+			row: 20,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			sign: -1,
+			feeds: 21,
+			amounts: [30_000, 35_000, 40_800, null],
+		},
+	],
+	financial: [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 9,
+			amounts: [9_100_000, 9_500_000, 11_500_000, null],
+		},
+		{
+			row: 10,
+			label: "Personalauszahlungen",
+			sign: -1,
+			feeds: 16,
+			amounts: [7_200_000, 7_500_000, 9_100_000, null],
+		},
+	],
+	checks: {
+		previous_year: null,
+		plan_comparisons: [
+			{
+				plan_year: 2026,
+				plan_sha256: SHA_PLAN_2026,
+				income_diff_eur: -1200,
+				expenses_diff_eur: -45,
+				result_diff_eur: -2355,
+			},
+		],
+	},
+};
+
+const ACCOUNTS_2025 = {
+	release: RELEASE,
+	area: AREA,
+	fiscal_year: 2025,
+	document: DOC_ACCOUNTS_2025,
+	columns: [
+		{ column: 1, kind: "result", role: "actual", fiscal_year: 2024 },
+		{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: 2025 },
+		{ column: 3, kind: "result", role: "actual", fiscal_year: 2025 },
+		{ column: 4, kind: "carryover", role: "carryover", fiscal_year: 2026 },
+	],
+	result: [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 10,
+			amounts: [11_501_200, 9_800_000, 10_200_000, null],
+		},
+		{
+			row: 2,
+			label: "Zuwendungen und allgemeine Umlagen",
+			sign: 1,
+			feeds: 10,
+			amounts: [5_590_000, 4_600_000, 4_950_000, null],
+		},
+		{
+			row: 4,
+			label: "Öffentlich-rechtliche Leistungsentgelte",
+			sign: 1,
+			feeds: 10,
+			amounts: [1_080_000, 1_100_000, 1_120_000, null],
+		},
+		{
+			row: 5,
+			label: "Privatrechtliche Leistungsentgelte",
+			sign: 1,
+			feeds: 10,
+			amounts: [430_000, 440_000, 420_000, null],
+		},
+		{
+			row: 6,
+			label: "Kostenerstattungen und Kostenumlagen",
+			sign: 1,
+			feeds: 10,
+			amounts: [300_000, 310_000, 310_000, null],
+		},
+		{
+			row: 7,
+			label: "Sonstige ordentliche Erträge",
+			sign: 1,
+			feeds: 10,
+			amounts: [100_000, 100_000, 100_000, null],
+		},
+		{
+			row: 11,
+			label: "Personalaufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [9_120_045, 7_900_000, 8_600_000, null],
+		},
+		{
+			row: 12,
+			label: "Versorgungsaufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [90_000, 100_000, 110_000, null],
+		},
+		{
+			row: 13,
+			label: "Aufwendungen für Sach- und Dienstleistungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [5_040_000, 4_600_000, 4_900_000, 18_500],
+		},
+		{
+			row: 14,
+			label: "Bilanzielle Abschreibungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [1_120_000, 1_050_000, 1_080_000, null],
+		},
+		{
+			row: 15,
+			label: "Transferaufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [2_700_000, 2_300_000, 2_450_000, null],
+		},
+		{
+			row: 16,
+			label: "Sonstige ordentliche Aufwendungen",
+			sign: -1,
+			feeds: 17,
+			amounts: [330_000, 300_000, 310_000, null],
+		},
+		{
+			row: 19,
+			label: "Finanzerträge",
+			sign: 1,
+			feeds: 21,
+			amounts: [42_000, 35_000, 35_000, null],
+		},
+		{
+			row: 20,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			sign: -1,
+			feeds: 21,
+			amounts: [40_800, 45_000, 45_000, null],
+		},
+	],
+	financial: [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 9,
+			amounts: [11_500_000, 9_800_000, 10_200_000, null],
+		},
+		{
+			row: 10,
+			label: "Personalauszahlungen",
+			sign: -1,
+			feeds: 16,
+			amounts: [9_100_000, 7_900_000, 8_600_000, null],
+		},
+	],
+	checks: {
+		previous_year: {
+			prior_year: 2024,
+			prior_sha256: SHA_ACCOUNTS_2024,
+			matches: true,
+			income_diff_cents: 0,
+			expenses_diff_cents: 0,
+			result_diff_cents: 0,
+		},
+		plan_comparisons: [],
+	},
+};
+
+const ACCOUNTS_SUMMARIES = new Map([
+	[
+		2024,
+		{
+			sha256: SHA_ACCOUNTS_2024,
+			totals: {
+				fiscal_year: 2024,
+				role: "actual",
+				income: 19_001_200,
+				expenses: 18_400_045,
+				result: 602_355,
+			},
+			updated_plan: {
+				fiscal_year: 2024,
+				role: "plan",
+				income: 15_700_000,
+				expenses: 15_300_000,
+				result: 400_000,
+			},
+			financial: {
+				fiscal_year: 2024,
+				role: "actual",
+				operating_in: 18_950_000,
+				operating_out: 17_200_000,
+				operating: 1_750_000,
+				investing_in: 400_000,
+				investing_out: 1_500_000,
+				investing: -1_100_000,
+				balance: 650_000,
+				borrowing: 0,
+				repayment: 250_000,
+			},
+		},
+	],
+	[
+		2025,
+		{
+			sha256: SHA_ACCOUNTS_2025,
+			totals: {
+				fiscal_year: 2025,
+				role: "actual",
+				income: 17_100_000,
+				expenses: 17_450_000,
+				result: -360_000,
+			},
+			updated_plan: {
+				fiscal_year: 2025,
+				role: "plan",
+				income: 16_350_000,
+				expenses: 16_250_000,
+				result: 90_000,
+			},
+			financial: {
+				fiscal_year: 2025,
+				role: "actual",
+				operating_in: 17_050_000,
+				operating_out: 16_400_000,
+				operating: 650_000,
+				investing_in: 300_000,
+				investing_out: 1_200_000,
+				investing: -900_000,
+				balance: -250_000,
+				borrowing: 500_000,
+				repayment: 250_000,
+			},
+		},
+	],
+]);
+
+async function collectJsonFiles(dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			out.push(...(await collectJsonFiles(full)));
+		} else if (entry.isFile() && entry.name.endsWith(".json")) {
+			out.push(full);
+		}
+	}
+	return out.sort();
+}
+
+function patchReleaseAndDocument(obj) {
+	if (obj && typeof obj === "object") {
+		if ("release" in obj && obj.release && typeof obj.release === "object") {
+			obj.release = RELEASE;
+		}
+		if ("document" in obj && obj.document && typeof obj.document === "object") {
+			if (obj.document.plan_year === 2026) obj.document = DOC_PLAN_2026;
+			else if (obj.document.plan_year === 2025) obj.document = DOC_PLAN_2025;
+		}
+	}
+}
+
+await rm(dstRoot, { recursive: true, force: true });
+await cp(srcApiDir, dstApiDir, { recursive: true });
+
+// Update release metadata and plan documents across all copied JSON files.
+for (const filePath of await collectJsonFiles(dstApiDir)) {
+	const data = JSON.parse(await readFile(filePath, "utf8"));
+	patchReleaseAndDocument(data);
+	if (Array.isArray(data.plans)) {
+		for (const plan of data.plans) {
+			patchReleaseAndDocument(plan);
+		}
+	}
+	await writeFile(filePath, `${JSON.stringify(data, null, "\t")}\n`, "utf8");
+}
+
+// Recompute Budget.years with accounts summaries.
+const budgetPath = path.join(dstApiDir, `v1/budget/${ARS}.json`);
+const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+budget.years = computeFiscalYears(budget.plans, ACCOUNTS_SUMMARIES);
+await writeFile(budgetPath, `${JSON.stringify(budget, null, "\t")}\n`, "utf8");
+
+// Write documents.json with both plans and both annual accounts documents.
+const docsPath = path.join(dstApiDir, `v1/budget/${ARS}/documents.json`);
+await writeFile(
+	docsPath,
+	`${JSON.stringify(
+		{
+			release: RELEASE,
+			area: AREA,
+			documents: [DOC_PLAN_2026, DOC_ACCOUNTS_2025, DOC_PLAN_2025, DOC_ACCOUNTS_2024],
+		},
+		null,
+		"\t",
+	)}\n`,
+	"utf8",
+);
+
+// Write getAccounts answers.
+const accountsDir = path.join(dstApiDir, `v1/budget/${ARS}/accounts`);
+await mkdir(accountsDir, { recursive: true });
+await writeFile(path.join(accountsDir, "2024.json"), `${JSON.stringify(ACCOUNTS_2024, null, "\t")}\n`, "utf8");
+await writeFile(path.join(accountsDir, "2025.json"), `${JSON.stringify(ACCOUNTS_2025, null, "\t")}\n`, "utf8");
+
+// Write manifest.json beside api/.
+await writeFile(
+	path.join(dstRoot, "manifest.json"),
+	`${JSON.stringify(
+		{
+			dataset: "haushalt",
+			release: RELEASE.label,
+			files: [
+				{ path: "LICENSE.txt", bytes: 100, sha256: "a".repeat(64) },
+				{ path: "amounts.csv", bytes: 2048, sha256: "b".repeat(64) },
+				{ path: "documents.csv", bytes: 512, sha256: "c".repeat(64) },
+				{ path: "units.csv", bytes: 1024, sha256: "d".repeat(64) },
+			],
+		},
+		null,
+		"\t",
+	)}\n`,
+	"utf8",
+);

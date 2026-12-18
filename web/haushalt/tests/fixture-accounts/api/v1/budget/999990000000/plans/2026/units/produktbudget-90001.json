@@ -1,0 +1,142 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"document": {
+		"plan_year": 2026,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+		"pages": 120,
+		"fetched_at": "2026-01-10T08:00:00Z",
+		"tables": 17,
+		"held_back": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11203",
+					"level": "Produktbudget",
+					"key": "11203",
+					"name": "Wahlen und Statistik"
+				},
+				"statement": "financial",
+				"part": 1,
+				"reason": "check incomplete (row 43 could not be checked)"
+			}
+		]
+	},
+	"unit": {
+		"slug": "produktbudget-90001",
+		"level": "Produktbudget",
+		"key": "90001",
+		"code": null,
+		"name": "Allgemeine Finanzwirtschaft"
+	},
+	"trails": {
+		"task": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unassigned",
+				"kind": "unassigned",
+				"label": "Ohne Zuordnung"
+			},
+			{
+				"id": "unit-produktbudget-90001",
+				"kind": "unit",
+				"label": "Allgemeine Finanzwirtschaft"
+			}
+		],
+		"department": [
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-90001",
+				"kind": "unit",
+				"label": "Allgemeine Finanzwirtschaft"
+			}
+		]
+	},
+	"children": [],
+	"tables": [
+		{
+			"statement": "result",
+			"part": 1,
+			"detailed": false,
+			"pages": [98],
+			"check": "exact",
+			"columns": [
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				},
+				{
+					"column": 4,
+					"kind": "plan",
+					"role": "planning",
+					"fiscal_year": 2027
+				}
+			],
+			"lines": [
+				{
+					"row": 10,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Erträge",
+					"page": 98,
+					"amounts": [16000000, 16500000, 17100000, 17500000]
+				},
+				{
+					"row": 18,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Summe der Aufwendungen",
+					"page": 98,
+					"amounts": [2800000, 2900000, 3000000, 3100000]
+				},
+				{
+					"row": 26,
+					"item": null,
+					"breakdown": null,
+					"total": true,
+					"groups": [],
+					"label": "Ergebnis",
+					"page": 98,
+					"amounts": [13200000, 13600000, 14100000, 14400000]
+				}
+			]
+		}
+	]
+}

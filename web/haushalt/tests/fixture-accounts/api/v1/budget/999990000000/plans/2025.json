@@ -1,0 +1,94 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2025,
+	"document": {
+		"plan_year": 2025,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2025 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2025.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+		"pages": 112,
+		"fetched_at": "2025-01-12T08:00:00Z",
+		"tables": 6,
+		"held_back": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11202",
+					"level": "Produktbudget",
+					"key": "11202",
+					"name": "Meldewesen"
+				},
+				"statement": "result",
+				"part": 1,
+				"reason": "sum mismatch in partial result plan"
+			}
+		]
+	},
+	"units": 6,
+	"columns": [
+		{
+			"column": 1,
+			"kind": "result",
+			"role": "actual",
+			"fiscal_year": 2023
+		},
+		{
+			"column": 2,
+			"kind": "plan",
+			"role": "previous_plan",
+			"fiscal_year": 2024
+		},
+		{
+			"column": 3,
+			"kind": "plan",
+			"role": "plan",
+			"fiscal_year": 2025
+		},
+		{
+			"column": 4,
+			"kind": "plan",
+			"role": "planning",
+			"fiscal_year": 2026
+		}
+	],
+	"totals": [
+		{
+			"fiscal_year": 2023,
+			"role": "actual",
+			"income": 15160000,
+			"expenses": 14700000,
+			"result": 460000
+		},
+		{
+			"fiscal_year": 2024,
+			"role": "previous_plan",
+			"income": 15700000,
+			"expenses": 15300000,
+			"result": 400000
+		},
+		{
+			"fiscal_year": 2025,
+			"role": "plan",
+			"income": 16200000,
+			"expenses": 16000000,
+			"result": 200000
+		},
+		{
+			"fiscal_year": 2026,
+			"role": "planning",
+			"income": 16700000,
+			"expenses": 16550000,
+			"result": 150000
+		}
+	],
+	"lenses": ["task", "department"]
+}

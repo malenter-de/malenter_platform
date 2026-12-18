@@ -55,9 +55,10 @@ function pickBest(candidates, priorityMap) {
 
 /**
  * Pure implementation of the OpenAPI FiscalYear selection rule over a budget's
- * `plans` array. Mirrors `packages/haushalt/src/haushalt/years.py`.
+ * `plans` array and optional `accounts` map (fiscal_year -> AccountsSummary).
+ * Mirrors `packages/haushalt/src/haushalt/years.py`.
  */
-export function computeFiscalYears(plans) {
+export function computeFiscalYears(plans, accounts = null) {
 	const seenPlanYears = new Set();
 	const candidatesByYear = new Map();
 
@@ -98,12 +99,21 @@ export function computeFiscalYears(plans) {
 		const best = pickBest(candidates, BEST_PRIORITY);
 		const plannedCandidates = candidates.filter((c) => c.role in PLANNED_PRIORITY);
 		const planned = plannedCandidates.length > 0 ? pickBest(plannedCandidates, PLANNED_PRIORITY) : null;
-		return {
+		const accSummary = accounts ? (accounts.get(fy) ?? null) : null;
+		const accTotals = accSummary?.totals ?? null;
+		const hasAccountsResult =
+			accTotals !== null && (accTotals.income !== null || accTotals.expenses !== null || accTotals.result !== null);
+		const status = hasAccountsResult ? "actual" : STATUS_BY_ROLE[best.role];
+		const entry = {
 			fiscal_year: fy,
-			status: STATUS_BY_ROLE[best.role],
+			status,
 			best: toYearSource(best),
 			planned: planned ? toYearSource(planned) : null,
 		};
+		if (accounts !== null) {
+			entry.accounts = accSummary;
+		}
+		return entry;
 	});
 }
 

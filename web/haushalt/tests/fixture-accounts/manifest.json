@@ -1,0 +1,26 @@
+{
+	"dataset": "haushalt",
+	"release": "2026-12-18.1",
+	"files": [
+		{
+			"path": "LICENSE.txt",
+			"bytes": 100,
+			"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		},
+		{
+			"path": "amounts.csv",
+			"bytes": 2048,
+			"sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+		},
+		{
+			"path": "documents.csv",
+			"bytes": 512,
+			"sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+		},
+		{
+			"path": "units.csv",
+			"bytes": 1024,
+			"sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+		}
+	]
+}

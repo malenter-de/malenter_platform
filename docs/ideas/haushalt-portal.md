@@ -2,11 +2,11 @@
 
 > **Status: AS-IS / TO-BE (2026-12-18).** Built and live as a prototype
 > at [`haushalt.malenter.de`](https://haushalt.malenter.de) in
-> [`web/haushalt/`](../../web/haushalt/) (plans 2021 and 2023 to 2026;
-> years 2019 to 2029; German and English; dataset downloads, frozen API
-> answers, `/openapi.yaml` and `/llms.txt`). Still the plan: annual
-> accounts, plans 2020 and 2022, overall plans, and a running API and
-> MCP server. Its order of work is in
+> [`web/haushalt/`](../../web/haushalt/) (budget plans and annual
+> accounts; German and English; dataset downloads, frozen API answers,
+> `/openapi.yaml` and `/llms.txt`). Still the plan: plans 2020 and
+> 2022, overall plans, and a running API and MCP server. Its order of
+> work is in
 > [ROADMAP.md](../../ROADMAP.md), "The open budget"; its place in the
 > platform in [ARCHITECTURE.md](../../ARCHITECTURE.md), "Components and
 > their contracts"; the portals it learned from in
@@ -79,10 +79,19 @@ first screen is simple, and nothing is hidden behind it.
    stands above the years (Kyell, 2026-12-17): it names the newest
    budget year first and the newest result beside it, and shows every
    year with a plan or a result; on any page of a year, every other
-   year is reached from the header. An actual result
-   here is the one a later plan prints for the year, two years on; the
-   page says which document it is from, and that it is no audited annual
-   account until those are read.
+   year is reached from the header. Where released annual accounts exist
+   for a fiscal year, the whole budget's actual result comes from them
+   ("laut Jahresabschluss {year}", linked to its entry on `/daten/`) and
+   the year's root page shows their income and expenses by kind; where
+   no annual accounts are released for a year, the result comes from a
+   later budget plan's provisional result column ("laut Haushaltsplan
+   {year}, vorläufig"). Below the root (tasks, departments and units),
+   annual accounts give no breakdown: those levels keep the plan's
+   provisional result column where one exists (naming any difference
+   from the annual accounts) and otherwise stay labelled as planned with
+   one sentence saying so. Held-back table marks (`⚠`) appear only on
+   figures actually fed by a table named in `Document.held_back_tables`,
+   never on figures read from annual accounts.
    **Comparison on the page, and the course over all years on a page of
    its own:** a level names the same year's other basis and the year
    before on the same basis, both for itself and for its parts; the
@@ -159,11 +168,14 @@ first screen is simple, and nothing is hidden behind it.
     goes** (2026-12-17): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on
     the left, ordinary expenses as one node in the middle, and expenses
-    by task area on the right, with a shortfall or surplus band keeping
-    both sides equal and its full table below. Every band enters or
-    leaves the single middle node — no band runs directly from a kind of
-    income to a task — because general municipal income (taxes, general
-    grants) is not tied to a single task (*Gesamtdeckungsprinzip*).
+    by task area on the right (or, where a year's root shows annual
+    accounts, ordinary expenses by kind on the right with one sentence
+    saying that annual accounts give no task breakdown), with a
+    shortfall or surplus band keeping both sides equal and its full
+    table below. Every band enters or leaves the single middle node — no
+    band runs directly from a kind of income to a task — because general
+    municipal income (taxes, general grants) is not tied to a single
+    task (*Gesamtdeckungsprinzip*).
 
 ## Three ways through one budget
 
@@ -191,8 +203,8 @@ finance.
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…`; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
-| **Data** | `/daten/` (`/en/data/`) | Downloads of every release, the table of fiscal years (best figure and source plan), the documents, the API, the licence, how to cite | 1 |
-| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why, where the numbers come from, how they are checked, what is missing, what was corrected | 1 |
+| **Data** | `/daten/` (`/en/data/`) | Downloads of every release, the table of fiscal years (best figure and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind, the API, the licence, how to cite | 1 |
+| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, what is missing, what was corrected | 1 |
 | **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence | 1, grows |
 
 ## What keeps it free of Malente

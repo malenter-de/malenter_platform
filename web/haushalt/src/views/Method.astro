@@ -3,11 +3,12 @@
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import Layout from "../layouts/Layout.astro";
-import { listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { externalLinks } from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getAccounts, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import { formatEuroExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatDocumentKindYear } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -17,25 +18,12 @@ const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
 const docList = await listDocuments(selected.area.ars);
-const heldBackByPlan = [...docList.documents]
-	.reduce((acc, doc) => {
-		const prev = acc.get(doc.plan_year);
-		if (prev) {
-			prev.heldBack += doc.held_back;
-			prev.tables += doc.tables;
-		} else {
-			acc.set(doc.plan_year, { planYear: doc.plan_year, heldBack: doc.held_back, tables: doc.tables });
-		}
-		return acc;
-	}, new Map<number, { planYear: number; heldBack: number; tables: number }>())
-	.values();
-const planHeldBackRows = [...heldBackByPlan].sort((a, b) => b.planYear - a.planYear);
-// The tables a plan holds back, by unit, where the release names them
-// (Document.held_back_tables; releases before 2026-12-17.7 name none).
-const heldBackUnitsByPlan = new Map<number, { name: string; statements: string[] }[]>();
-for (const doc of docList.documents) {
+
+// Count held-back and released tables per document, never merging an accounts
+// document with a budget plan of the same year (Requirement 6).
+const docHeldBackRows = docList.documents.map((doc) => {
+	const units: { name: string; statements: string[] }[] = [];
 	for (const held of doc.held_back_tables ?? []) {
-		const units = heldBackUnitsByPlan.get(doc.plan_year) ?? [];
 		let entry = units.find((u) => u.name === held.unit.name);
 		if (!entry) {
 			entry = { name: held.unit.name, statements: [] };
@@ -43,9 +31,55 @@ for (const doc of docList.documents) {
 		}
 		const word = t.statements[held.statement];
 		if (!entry.statements.includes(word)) entry.statements.push(word);
-		heldBackUnitsByPlan.set(doc.plan_year, units);
 	}
-}
+	return {
+		sha256: doc.sha256,
+		docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale),
+		heldBack: doc.held_back,
+		tables: doc.tables,
+		units,
+	};
+});
+
+// When the release carries annual accounts, update the method prose from
+// build-time check figures and drop accounts from "What is still missing" (Req 8).
+const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_accounts");
+const accountsPayloads = await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)));
+const methodSections = (() => {
+	if (accountsPayloads.length === 0) {
+		return t.pages.method.sections;
+	}
+	const comparisons = accountsPayloads.flatMap((acc) => acc.checks.plan_comparisons);
+	let maxAbsDiffEur = 0;
+	for (const cmp of comparisons) {
+		maxAbsDiffEur = Math.max(
+			maxAbsDiffEur,
+			Math.abs(cmp.income_diff_eur),
+			Math.abs(cmp.expenses_diff_eur),
+			Math.abs(cmp.result_diff_eur),
+		);
+	}
+	const accSec = t.pages.method.accountsSections;
+	const firstBody =
+		comparisons.length === 0
+			? accSec.firstNoComparisons
+			: maxAbsDiffEur === 0
+				? accSec.firstZeroDiff
+				: fill(accSec.firstWithMaxDiff, { maxDiff: formatEuroExact(maxAbsDiffEur, locale) });
+
+	return t.pages.method.sections.map((section, idx) => {
+		if (idx === 0) {
+			return { heading: section.heading, body: firstBody };
+		}
+		if (idx === 1) {
+			return { heading: section.heading, body: accSec.secondWithAccounts };
+		}
+		if (idx === 6) {
+			return { heading: section.heading, body: accSec.missingWithoutAccounts };
+		}
+		return section;
+	});
+})();
 const methodTermNotes = buildTermNotes(
 	[
 		"haushaltsplan",
@@ -78,7 +112,7 @@ const methodTermNotes = buildTermNotes(
 	<p class="lead">{t.pages.method.lead}</p>
 
 	<div class="method-sections">
-		{t.pages.method.sections.map((section) => (
+		{methodSections.map((section) => (
 			<section class="method-item">
 				<h2 class="display-md">{section.heading}</h2>
 				<p>{section.body}</p>
@@ -88,19 +122,19 @@ const methodTermNotes = buildTermNotes(
 			<h2 class="display-md">{t.pages.method.heldBackHeading}</h2>
 			<p>{t.pages.method.heldBackIntro}</p>
 			<ul class="held-back-list tnum">
-				{planHeldBackRows.map((row) => (
+				{docHeldBackRows.map((row) => (
 					<li>
 						{fill(
 							row.heldBack === 0
-								? t.pages.method.heldBackPlanZero
+								? t.pages.method.heldBackDocZero
 								: row.heldBack === 1
-									? t.pages.method.heldBackPlanOne
-									: t.pages.method.heldBackPlanMany,
-							{ planYear: row.planYear, count: row.heldBack, tables: row.tables },
+									? t.pages.method.heldBackDocOne
+									: t.pages.method.heldBackDocMany,
+							{ docLabel: row.docLabel, count: row.heldBack, tables: row.tables },
 						)}
-						{(heldBackUnitsByPlan.get(row.planYear) ?? []).length > 0 && (
+						{row.units.length > 0 && (
 							<ul class="held-back-units" data-method-held-back-units>
-								{(heldBackUnitsByPlan.get(row.planYear) ?? []).map((unit) => (
+								{row.units.map((unit) => (
 									<li>
 										<span lang={locale === "de" ? undefined : "de"}>{unit.name}</span>: {unit.statements.join(", ")}
 									</li>

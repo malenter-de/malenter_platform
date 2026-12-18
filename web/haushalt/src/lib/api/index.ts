@@ -1,6 +1,9 @@
 // Public surface of the read API data module.
 
 export type {
+	AccountsChecks,
+	AccountsSummary,
+	AnnualAccounts,
 	Area,
 	Budget,
 	BudgetList,
@@ -8,7 +11,9 @@ export type {
 	Column,
 	Document,
 	DocumentList,
+	FinancialFigures,
 	FiscalYear,
+	HeldBackTable,
 	Kind,
 	KindFigures,
 	LensId,
@@ -18,7 +23,9 @@ export type {
 	NodeKind,
 	NodeRef,
 	Plan,
+	PlanComparisonCheck,
 	PlanSummary,
+	PreviousYearCheck,
 	Release,
 	ReleaseManifest,
 	ReleaseManifestFile,
@@ -33,6 +40,7 @@ export type {
 } from "./client.ts";
 export {
 	fingerprintPlanFiles,
+	getAccounts,
 	getBudget,
 	getLens,
 	getPlan,

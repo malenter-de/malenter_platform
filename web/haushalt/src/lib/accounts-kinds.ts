@@ -1,0 +1,231 @@
+// Pure view-model preparation for the annual accounts by-kind result statement
+// table shown on a year's root page when annual accounts exist (Requirement 4).
+// Imports catalogues and formatters here so AccountsKinds.svelte stays pure.
+
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { accountsKindsCsvFileName, dataDocumentRoute, tableCsvDataHref } from "../i18n/routes.ts";
+import type { AccountsSummary, AnnualAccounts, KindFigures } from "./api/index.ts";
+import { formatEuroExact, formatEuroPlain, formatSignedChangeExact } from "./format.ts";
+import { fill } from "./text.ts";
+
+export const ACCOUNTS_FEEDS_INCOME = 10;
+export const ACCOUNTS_FEEDS_EXPENSES = 17;
+export const ACCOUNTS_FEEDS_FINANCIAL = 21;
+
+export interface AccountsKindRowView {
+	row: number;
+	label: string;
+	labelLang?: string;
+	amountPlain: string | null;
+	amountExact: string | null;
+	notReportedLabel: string;
+	isTotal?: boolean;
+	isResult?: boolean;
+}
+
+export interface AccountsKindGroupView {
+	id: string;
+	heading: string;
+	rows: AccountsKindRowView[];
+	totalLabel: string;
+	totalPlain: string | null;
+	totalExact: string | null;
+	notReportedLabel: string;
+}
+
+export interface PreparedAccountsKinds {
+	sectionId: string;
+	heading: string;
+	intro: string;
+	sourcePrefix: string;
+	sourceLinkLabel: string;
+	sourceLinkHref: string;
+	regionLabel: string;
+	caption: string;
+	colRow: string;
+	colLabel: string;
+	colAmount: string;
+	groups: AccountsKindGroupView[];
+	resultLabel: string;
+	resultPlain: string | null;
+	resultExact: string | null;
+	notReportedLabel: string;
+	csvHref: string;
+	csvFileName: string;
+	csvLabel: string;
+	csvMeta: string;
+}
+
+function escapeCsvCell(value: string): string {
+	if (/[",\r\n]/.test(value)) {
+		return `"${value.replaceAll('"', '""')}"`;
+	}
+	return value;
+}
+
+function findClosingActualIndex(accounts: AnnualAccounts): number {
+	return accounts.columns.findIndex((col) => col.fiscal_year === accounts.fiscal_year && col.role === "actual");
+}
+
+function mapKindRows(
+	rows: readonly KindFigures[],
+	colIdx: number,
+	locale: Locale,
+	notReportedLabel: string,
+	dataLang: string | undefined,
+): AccountsKindRowView[] {
+	return [...rows]
+		.sort((a, b) => a.row - b.row)
+		.map((kind) => {
+			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			return {
+				row: kind.row,
+				label: kind.label,
+				labelLang: dataLang,
+				amountPlain: amt !== null ? formatEuroPlain(amt, locale) : null,
+				amountExact: amt !== null ? formatEuroExact(amt, locale) : null,
+				notReportedLabel,
+			};
+		});
+}
+
+/**
+ * Prepare the pre-formatted view model for AccountsKinds.svelte from one fiscal
+ * year's `getAccounts` payload and its `AccountsSummary`. Returns null when the
+ * annual accounts hold no released result statement rows.
+ */
+export function prepareAccountsKindsModel(
+	accounts: AnnualAccounts,
+	summary: AccountsSummary,
+	locale: Locale,
+): PreparedAccountsKinds | null {
+	if (accounts.result.length === 0) return null;
+	const colIdx = findClosingActualIndex(accounts);
+	if (colIdx === -1) return null;
+
+	const t = copy[locale];
+	const ak = t.accountsKinds;
+	const year = accounts.fiscal_year;
+	const dataLang = locale === "de" ? undefined : "de";
+	const notReported = t.lensView.notReported;
+
+	const incomeRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_INCOME);
+	const expenseRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_EXPENSES);
+	const financialRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_FINANCIAL);
+
+	const groups: AccountsKindGroupView[] = [];
+	if (incomeRaw.length > 0) {
+		groups.push({
+			id: "income",
+			heading: ak.groupIncome,
+			rows: mapKindRows(incomeRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.totalIncome,
+			totalPlain: summary.totals.income !== null ? formatEuroPlain(summary.totals.income, locale) : null,
+			totalExact: summary.totals.income !== null ? formatEuroExact(summary.totals.income, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+	if (expenseRaw.length > 0) {
+		groups.push({
+			id: "expenses",
+			heading: ak.groupExpenses,
+			rows: mapKindRows(expenseRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.totalExpenses,
+			totalPlain: summary.totals.expenses !== null ? formatEuroPlain(summary.totals.expenses, locale) : null,
+			totalExact: summary.totals.expenses !== null ? formatEuroExact(summary.totals.expenses, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+	if (financialRaw.length > 0) {
+		let finBalance: number | null = null;
+		let allFinPresent = true;
+		let finSum = 0;
+		for (const row of financialRaw) {
+			const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
+			if (val === null) {
+				allFinPresent = false;
+			} else {
+				finSum += row.sign * val;
+			}
+		}
+		if (allFinPresent) {
+			finBalance = finSum;
+		}
+		groups.push({
+			id: "financial",
+			heading: ak.groupFinancial,
+			rows: mapKindRows(financialRaw, colIdx, locale, notReported, dataLang),
+			totalLabel: ak.groupFinancial,
+			totalPlain: finBalance !== null ? formatEuroPlain(finBalance, locale) : null,
+			totalExact: finBalance !== null ? formatSignedChangeExact(finBalance, locale) : null,
+			notReportedLabel: notReported,
+		});
+	}
+
+	if (groups.length === 0) return null;
+
+	const csvHeader = [ak.csvColGroup, ak.csvColRow, ak.csvColLabel, ak.csvColAmount].map(escapeCsvCell).join(",");
+	const csvLines: string[] = [csvHeader];
+	const appendCsvGroup = (groupHeading: string, rawRows: readonly KindFigures[]) => {
+		for (const kind of [...rawRows].sort((a, b) => a.row - b.row)) {
+			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			csvLines.push(
+				[groupHeading, String(kind.row), kind.label, amt === null ? "" : String(amt)].map(escapeCsvCell).join(","),
+			);
+		}
+	};
+	if (incomeRaw.length > 0) {
+		appendCsvGroup(ak.groupIncome, incomeRaw);
+		csvLines.push(
+			[ak.groupIncome, "10", ak.totalIncome, summary.totals.income === null ? "" : String(summary.totals.income)]
+				.map(escapeCsvCell)
+				.join(","),
+		);
+	}
+	if (expenseRaw.length > 0) {
+		appendCsvGroup(ak.groupExpenses, expenseRaw);
+		csvLines.push(
+			[
+				ak.groupExpenses,
+				"17",
+				ak.totalExpenses,
+				summary.totals.expenses === null ? "" : String(summary.totals.expenses),
+			]
+				.map(escapeCsvCell)
+				.join(","),
+		);
+	}
+	if (financialRaw.length > 0) {
+		appendCsvGroup(ak.groupFinancial, financialRaw);
+	}
+	csvLines.push(
+		[ak.totalResult, "22", ak.totalResult, summary.totals.result === null ? "" : String(summary.totals.result)]
+			.map(escapeCsvCell)
+			.join(","),
+	);
+	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
+
+	return {
+		sectionId: ak.sectionId,
+		heading: fill(ak.heading, { year }),
+		intro: fill(ak.intro, { year }),
+		sourcePrefix: ak.sourcePrefix,
+		sourceLinkLabel: fill(t.source.fromAccounts, { year }),
+		sourceLinkHref: dataDocumentRoute(locale, summary.sha256),
+		regionLabel: fill(ak.regionLabel, { year }),
+		caption: fill(ak.caption, { year }),
+		colRow: ak.colRow,
+		colLabel: ak.colLabel,
+		colAmount: fill(ak.colAmount, { year }),
+		groups,
+		resultLabel: ak.totalResult,
+		resultPlain: summary.totals.result !== null ? formatEuroPlain(summary.totals.result, locale) : null,
+		resultExact: summary.totals.result !== null ? formatSignedChangeExact(summary.totals.result, locale) : null,
+		notReportedLabel: notReported,
+		csvHref: tableCsvDataHref(csvText),
+		csvFileName: accountsKindsCsvFileName(locale, year),
+		csvLabel: ak.csvLabel,
+		csvMeta: ak.csvMeta,
+	};
+}

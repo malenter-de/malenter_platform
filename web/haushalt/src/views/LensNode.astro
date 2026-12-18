@@ -2,6 +2,7 @@
 // Shared view for every node that has children under either lens, in both the
 // default (`best`) and explicit `/plan/` views:
 // /{year}/aufgabe/[{node}/], /{year}/amt/[{node}/], /{year}/plan/... and /en/.
+import AccountsKinds from "../components/AccountsKinds.svelte";
 import BasisControl from "../components/BasisControl.astro";
 import BudgetFlow from "../components/BudgetFlow.svelte";
 import BudgetFlowScript from "../components/BudgetFlowScript.astro";
@@ -19,6 +20,7 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentRoute,
 	dataDocumentsRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
@@ -32,7 +34,8 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
+import { getAccounts, getBudget, getLens, getPlan, type LensId, resolveMunicipality } from "../lib/api/index.ts";
+import { prepareAccountsKindsModel } from "../lib/accounts-kinds.ts";
 import {
 	getColumnExpenses,
 	getColumnFigure,
@@ -49,8 +52,8 @@ import {
 	preparePartsCompare,
 } from "../lib/compare.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
-import { prepareExplainProps } from "../lib/explain-props.ts";
-import { prepareFlowModel } from "../lib/flow.ts";
+import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
+import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -58,6 +61,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
+import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "../lib/held-back.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
@@ -84,8 +88,6 @@ const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
-const mode: FigureMode = ctx.isActual ? "actual" : "planned";
-const lensCopy = t.lensView.modes[mode];
 
 const [plan, tree] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
@@ -101,6 +103,23 @@ const currentNode = nodeId ? index.byId.get(nodeId) : index.root;
 if (!currentNode) {
 	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${fiscalYear} (plan ${sourcePlanYear}).`);
 }
+const isRoot = currentNode.kind === "root";
+const useAccountsAtHero = isRoot && lens === "task" && ctx.hasAccounts && ctx.entry.accounts != null;
+const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
+const accountsSummary = useAccountsAtHero ? (ctx.entry.accounts ?? null) : null;
+
+// Hero basis: actual at task root with annual accounts, else actual only when
+// the plan prints an actual column (never call a plan figure actual, Req 1).
+const heroIsActual = useAccountsAtHero || ctx.isPartsActual;
+const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
+const lensCopy = t.lensView.modes[heroMode];
+
+// Breakdown below root always follows the plan column (actual only when a plan
+// prints an actual column; planned on accounts-only actual years, Req 1).
+const partsIsActual = ctx.isPartsActual;
+const partsMode: FigureMode = partsIsActual ? "actual" : "planned";
+const partsCopy = t.lensView.modes[partsMode];
+
 const currentTaskTrail = (() => {
 	if (lens === "task") {
 		return getTrail(index, currentNode.id);
@@ -122,7 +141,6 @@ const { planHeader, basisControl } = await buildLensContext(
 	locale,
 );
 
-const isRoot = currentNode.kind === "root";
 const trailNodes = getTrail(index, currentNode.id);
 const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view);
 const parentStep = trailSteps[trailSteps.length - 2];
@@ -133,20 +151,54 @@ const parentDisp = parentNode ? displayNodeLabel(parentNode, locale) : null;
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
 const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
-const nodeExpenses = nodeFigures?.expenses ?? null;
-const nodeIncome = nodeFigures?.income ?? null;
-const nodeResult = nodeFigures?.result ?? null;
-const hasColFigures =
-	nodeFigures !== undefined && (nodeIncome !== null || nodeExpenses !== null || nodeResult !== null);
+const nodeExpenses =
+	useAccountsAtHero && accountsSummary ? accountsSummary.totals.expenses : (nodeFigures?.expenses ?? null);
+const nodeIncome = useAccountsAtHero && accountsSummary ? accountsSummary.totals.income : (nodeFigures?.income ?? null);
+const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (nodeFigures?.result ?? null);
+const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
 
 const shareOfWhole = rootExpenses > 0 && nodeExpenses !== null ? nodeExpenses / rootExpenses : 0;
 const shareOfParent = parentExpenses > 0 && nodeExpenses !== null ? nodeExpenses / parentExpenses : 0;
 
-const explorer = prepareLevelExplorer(index, currentNode, locale, fiscalYear, lens, ctx.column, ctx.view, ctx.isActual);
+const explorer = prepareLevelExplorer(
+	index,
+	currentNode,
+	locale,
+	fiscalYear,
+	lens,
+	ctx.column,
+	ctx.view,
+	partsIsActual,
+);
 const flowModel =
-	isRoot && lens === "task" ? prepareFlowModel(index, ctx, sourcePlanYear, plan.document.held_back, locale) : null;
+	useAccountsAtHero && accounts && accountsSummary
+		? prepareAccountsFlowModel(accounts, accountsSummary, locale)
+		: isRoot && lens === "task"
+			? prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale)
+			: null;
+const accountsKindsModel =
+	useAccountsAtHero && accounts && accountsSummary
+		? prepareAccountsKindsModel(accounts, accountsSummary, locale)
+		: null;
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
-const leadCompareEntries = prepareLeadCompare(currentNode, ctx, budget, snapshots, locale);
+const leadCompareEntries = prepareLeadCompare(
+	currentNode,
+	ctx,
+	budget,
+	snapshots,
+	locale,
+	useAccountsAtHero
+		? {
+				currentExpensesOverride: nodeExpenses,
+				currentHeldBackOverride: 0,
+				currentBasisOverride: "actual",
+				pageIndex: index,
+			}
+		: {
+				currentBasisOverride: heroIsActual ? "actual" : "plan",
+				pageIndex: index,
+			},
+);
 const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
 const sameYearTaskHref = yearRoute(locale, fiscalYear, ctx.view);
@@ -154,17 +206,20 @@ const sameYearTaskLabel = fill(
 	ctx.view === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
 	{ year: fiscalYear },
 );
-const explainProps = prepareExplainProps(
-	currentNode,
-	index,
-	locale,
-	fiscalYear,
-	lens,
-	"explain-heading",
-	ctx.column,
-	ctx.view,
-	ctx.isActual,
-);
+const explainProps =
+	useAccountsAtHero && accounts && accountsSummary
+		? prepareAccountsExplainProps(accounts, accountsSummary, locale, "explain-heading")
+		: prepareExplainProps(
+				currentNode,
+				index,
+				locale,
+				fiscalYear,
+				lens,
+				"explain-heading",
+				ctx.column,
+				ctx.view,
+				heroIsActual,
+			);
 
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
 const trendBase = trendRoute(locale, isRoot ? undefined : currentNode.id);
@@ -186,14 +241,14 @@ const viewSwitchItems = hasTrendPage
 			},
 		] as const)
 	: null;
-const statusTag = ctx.isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+const statusTag = heroIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
 const pageTitle = isRoot
 	? lens === "task"
-		? fill(t.meta.yearHomeTitle[mode], { year: fiscalYear })
+		? fill(t.meta.yearHomeTitle[heroMode], { year: fiscalYear })
 		: `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
 	: `${currentDisp.label} (${fiscalYear}, ${statusTag})`;
 
-const description = fill(t.meta.lensDescription[mode], {
+const description = fill(t.meta.lensDescription[heroMode], {
 	nodeName: isRoot ? t.nodeKinds.root : currentDisp.label,
 	year: fiscalYear,
 	municipality: plan.area.name,
@@ -226,7 +281,24 @@ const unitDetailHref =
 		: null;
 
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
-const internalCharges = nodeExpenses !== null ? rawInternalCharges : null;
+const internalCharges = !useAccountsAtHero && nodeExpenses !== null ? rawInternalCharges : null;
+const partsInternalCharges =
+	getColumnFigure(currentNode.figures, ctx.column)?.expenses !== null ? rawInternalCharges : null;
+const nodeHeldBackCount = useAccountsAtHero ? 0 : nodeResultHeldBackCount(plan.document, index, currentNode.id);
+const accountsPlanDiffNote =
+	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
+		? fill(t.lensView.accountsPlanDiffNote, {
+				year: fiscalYear,
+				sourcePlanYear,
+				planExact: formatEuroExact(rootExpenses, locale),
+				accountsExact: formatEuroExact(nodeExpenses, locale),
+				diffExact: formatEuroExact(Math.abs(nodeExpenses - rootExpenses), locale),
+			})
+		: null;
+const accountsPlanOnlyNote =
+	useAccountsAtHero && ctx.isAccountsOnlyActual
+		? fill(t.lensView.accountsPlanOnlyNote, { year: fiscalYear, sourcePlanYear })
+		: null;
 
 const heroTermIds: GlossaryTermId[] = ["haushaltsplan", "ergebnisplan", "ertraege", "aufwendungen", "ergebnis"];
 if (lens === "task") {
@@ -249,10 +321,16 @@ const columnTermNotes = buildTermNotes(
 	locale,
 );
 
-const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
-	sourcePlanYear,
-	year: fiscalYear,
-});
+const sourceColumnText = useAccountsAtHero
+	? fill(t.source.accountsSourceLine, { year: fiscalYear })
+	: fill(t.source.sourceColumn[ctx.column.role], {
+			sourcePlanYear,
+			year: fiscalYear,
+		});
+const primaryApiPath =
+	useAccountsAtHero && accounts
+		? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`
+		: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`;
 ---
 
 <Layout
@@ -264,11 +342,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(
-		Astro.site,
-		plan.release.label,
-		`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
-	)}
+	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">
@@ -283,7 +357,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 
 			<h1 class="display-lg">
 				{isRoot
-					? tokenize(t.lenses[lens].rootHeading[mode]).map((part) =>
+					? tokenize(t.lenses[lens].rootHeading[heroMode]).map((part) =>
 							part.kind === "text" ? (
 								part.value
 							) : part.key === "municipality" ? (
@@ -389,35 +463,45 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 
 					{(isRoot || nodeExpenses !== null) && (
 						<p class="share-sentence tnum">
-							{isRoot
-								? fill(lensCopy.shareRootSentence, { year: fiscalYear })
-								: parentNode && parentDisp && parentNode.kind !== "root"
-									? tokenize(lensCopy.shareNestedSentence).map((part) =>
-											part.kind === "text" ? (
-												part.value
-											) : part.key === "nodeName" ? (
-												<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
-											) : part.key === "parentName" ? (
-												<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
-											) : part.key === "shareOfParent" ? (
-												<strong>{formatShare(shareOfParent, locale)}</strong>
-											) : part.key === "shareOfWhole" ? (
-												<strong>{formatShare(shareOfWhole, locale)}</strong>
-											) : part.key === "year" ? (
-												fiscalYear
-											) : null,
-										)
-									: tokenize(lensCopy.shareTopSentence).map((part) =>
-											part.kind === "text" ? (
-												part.value
-											) : part.key === "nodeName" ? (
-												<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
-											) : part.key === "shareOfWhole" ? (
-												<strong>{formatShare(shareOfWhole, locale)}</strong>
-											) : part.key === "year" ? (
-												fiscalYear
-											) : null,
-										)}
+							{useAccountsAtHero && accountsSummary ? (
+								<>
+									{fill(t.lensView.accountsShareRootPrefix, { year: fiscalYear })}
+									<a class="share-source-link" href={dataDocumentRoute(locale, accountsSummary.sha256)}>
+										{fill(t.source.fromAccounts, { year: fiscalYear })}
+									</a>
+									{t.lensView.accountsShareRootSuffix}
+								</>
+							) : isRoot ? (
+								fill(lensCopy.shareRootSentence, { year: fiscalYear })
+							) : parentNode && parentDisp && parentNode.kind !== "root" ? (
+								tokenize(lensCopy.shareNestedSentence).map((part) =>
+									part.kind === "text" ? (
+										part.value
+									) : part.key === "nodeName" ? (
+										<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
+									) : part.key === "parentName" ? (
+										<span lang={parentDisp.labelLang}>{parentDisp.label}</span>
+									) : part.key === "shareOfParent" ? (
+										<strong>{formatShare(shareOfParent, locale)}</strong>
+									) : part.key === "shareOfWhole" ? (
+										<strong>{formatShare(shareOfWhole, locale)}</strong>
+									) : part.key === "year" ? (
+										fiscalYear
+									) : null,
+								)
+							) : (
+								tokenize(lensCopy.shareTopSentence).map((part) =>
+									part.kind === "text" ? (
+										part.value
+									) : part.key === "nodeName" ? (
+										<strong lang={currentDisp.labelLang}>{currentDisp.label}</strong>
+									) : part.key === "shareOfWhole" ? (
+										<strong>{formatShare(shareOfWhole, locale)}</strong>
+									) : part.key === "year" ? (
+										fiscalYear
+									) : null,
+								)
+							)}
 						</p>
 					)}
 
@@ -455,9 +539,36 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 		</section>
 	)}
 
+	{accountsKindsModel && (
+		<section
+			id={accountsKindsModel.sectionId}
+			class="section rule-top"
+			aria-labelledby="accounts-kinds-heading"
+			data-accounts-kinds-section
+		>
+			<div class="wrap section-stack">
+				<h2 id="accounts-kinds-heading" class="display-md">
+					{accountsKindsModel.heading}
+				</h2>
+				<AccountsKinds model={accountsKindsModel} />
+			</div>
+		</section>
+	)}
+
 	<section class="section rule-top" aria-labelledby="children-heading">
 		<div class="wrap section-stack">
-			<h2 id="children-heading" class="display-md">{fill(lensCopy.childrenHeading, { year: fiscalYear })}</h2>
+			<h2 id="children-heading" class="display-md">{fill(partsCopy.childrenHeading, { year: fiscalYear })}</h2>
+
+			{accountsPlanOnlyNote && (
+				<p class="accounts-breakdown-note" data-accounts-plan-only-note>
+					{accountsPlanOnlyNote}
+				</p>
+			)}
+			{accountsPlanDiffNote && (
+				<p class="accounts-breakdown-note" data-accounts-plan-diff-note>
+					{accountsPlanDiffNote}
+				</p>
+			)}
 
 			{isRoot && plan.lenses.length > 1 && (
 				<LensSwitch
@@ -492,7 +603,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
-				expensesBasisNote={internalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
+				expensesBasisNote={partsInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				compareJumpHref={partsCompare.hasComparable ? partsCompare.jumpHref : undefined}
 				compareJumpLabel={partsCompare.hasComparable ? partsCompare.jumpLabel : undefined}
 			/>
@@ -522,38 +633,52 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			<TermNotes heading={t.ui.termsHeading} items={heroTermNotes} />
 			<TermNotes heading={t.ui.columnTermsHeading} items={columnTermNotes} />
 
-			<SourceNotice
-				heading={t.source.heading}
-				documentTitle={plan.document.title}
-				documentTitleLang={dataLang}
-				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
-				columnText={sourceColumnText}
-				actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
-				officialUrl={plan.document.official_url}
-				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
-				leavingNotice={t.source.leavingNotice}
-				methodHref={routes.method[locale]}
-				methodLabel={t.source.methodLinkLabel}
-				extraNote={isRoot ? t.source.partialPlansNote : undefined}
-				heldBackNote={plan.document.held_back > 0
-					? fill(plan.document.held_back === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
-							count: plan.document.held_back,
-						})
-					: undefined}
-				heldBackHref={plan.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
-				heldBackLinkLabel={plan.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
-				apiLabel={t.source.apiLabel}
-				apiHref={frozenApiUrl(
-					Astro.site,
-					plan.release.label,
-					`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
-				)}
-				apiUrl={frozenApiUrl(
-					Astro.site,
-					plan.release.label,
-					`/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`,
-				)}
-			/>
+			{useAccountsAtHero && accounts && accountsSummary ? (
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={accounts.document.title}
+					documentTitleLang={dataLang}
+					documentEntryHref={dataDocumentRoute(locale, accountsSummary.sha256)}
+					documentEntryLabel={fill(t.source.fromAccounts, { year: fiscalYear })}
+					pagesText={fill(t.source.pagesTotal, { pages: accounts.document.pages })}
+					columnText={sourceColumnText}
+					officialUrl={accounts.document.official_url}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(accounts.document.official_url) })}
+					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
+					apiLabel={t.source.apiLabel}
+					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+				/>
+			) : (
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={plan.document.title}
+					documentTitleLang={dataLang}
+					pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
+					columnText={sourceColumnText}
+					actualCaveat={heroIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+					officialUrl={plan.document.official_url}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
+					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
+					extraNote={isRoot ? t.source.partialPlansNote : undefined}
+					heldBackNote={
+						nodeHeldBackCount > 0
+							? fill(nodeHeldBackCount === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
+									count: nodeHeldBackCount,
+								})
+							: undefined
+					}
+					heldBackHref={nodeHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
+					heldBackLinkLabel={nodeHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
+					apiLabel={t.source.apiLabel}
+					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				/>
+			)}
 		</div>
 	</section>
 </Layout>
@@ -627,6 +752,23 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 
 .share-sentence strong {
 	color: var(--ink);
+}
+
+.share-source-link {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.share-source-link:hover {
+	color: var(--blue-hover);
+}
+
+.accounts-breakdown-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .unit-link-row {

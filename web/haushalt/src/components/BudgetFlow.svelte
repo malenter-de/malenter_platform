@@ -82,6 +82,8 @@ export type FlowModel =
 			legendSurplus: string | null;
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
+			accountsNote?: string | null;
+			roundingNote?: string | null;
 			sideTotal: number;
 			sideTotalShort: string;
 			sideTotalExact: string;
@@ -478,6 +480,9 @@ const mobIds = $derived(
 {#if !model.available}
 	<p class="flow-unavailable" data-flow-unavailable>{model.unavailableSentence}</p>
 {:else if desk && mob && deskIds && mobIds}
+	{#if model.accountsNote}
+		<p class="flow-accounts-note" data-flow-accounts-note>{model.accountsNote}</p>
+	{/if}
 	<div class="flow-wrap" data-flow-wrap>
 		<figure class="flow-figure arbo-surface" data-flow-figure>
 			<figcaption class="flow-legend">
@@ -943,6 +948,9 @@ const mobIds = $derived(
 
 				<div class="flow-tip arbo-surface" data-flow-tip role="status" aria-live="polite" hidden></div>
 			</div>
+			{#if model.roundingNote}
+				<p class="flow-rounding-note" data-flow-rounding-note>{model.roundingNote}</p>
+			{/if}
 		</figure>
 
 		<p class="flow-footnote tnum" data-flow-footnote>
@@ -1124,6 +1132,19 @@ const mobIds = $derived(
 	font-size: 0.9rem;
 	font-weight: 600;
 	color: var(--arbo-warning-text);
+}
+
+.flow-accounts-note,
+.flow-rounding-note {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.flow-rounding-note {
+	margin-top: 0.45rem;
+	font-size: 0.84rem;
 }
 
 .flow-unavailable {

@@ -157,6 +157,11 @@ export function trendYearsCsvFileName(locale: Locale, nodeId: string): string {
 	return nodeId === "root" ? `${prefix}.csv` : `${prefix}-${nodeId}.csv`;
 }
 
+/** The file name an annual accounts by-kind statement table is saved under when downloaded as CSV. */
+export function accountsKindsCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de" ? `jahresabschluss-${fiscalYear}-arten.csv` : `annual-accounts-${fiscalYear}-kinds.csv`;
+}
+
 /**
  * A table's CSV as the address of a download link. The text travels inside
  * the page, so a table needs no file of its own on the server and the link
@@ -192,6 +197,16 @@ export function frozenApiUrl(site: URL | undefined, releaseLabel: string, apiPat
 /** Address of the data page's official source documents section. */
 export function dataDocumentsRoute(locale: Locale): string {
 	return `${routes.data[locale]}#documents`;
+}
+
+/** Anchor id of one official source document entry on the data page. */
+export function documentAnchorId(sha256: string): string {
+	return `doc-${sha256.toLowerCase()}`;
+}
+
+/** Address of one official source document entry on the data page. */
+export function dataDocumentRoute(locale: Locale, sha256: string): string {
+	return `${routes.data[locale]}#${documentAnchorId(sha256)}`;
 }
 
 /** Hostname of an external URL, for visible host disclosure in link text. */

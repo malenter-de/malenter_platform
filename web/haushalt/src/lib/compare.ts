@@ -10,10 +10,19 @@ import type { TrendPartItem } from "../components/TrendPartsList.svelte";
 import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, routes, tableCsvDataHref, trendRoute, trendYearsCsvFileName, yearRoute } from "../i18n/routes.ts";
+import {
+	dataDocumentRoute,
+	lensRoute,
+	routes,
+	tableCsvDataHref,
+	trendRoute,
+	trendYearsCsvFileName,
+	yearRoute,
+} from "../i18n/routes.ts";
 import {
 	type Budget,
 	type Column,
+	type Document,
 	type FiscalYear,
 	getLens,
 	getPlan,
@@ -29,7 +38,9 @@ import {
 	getColumnFigure,
 	getNavigableYears,
 	getTrail,
+	hasAccountsResult,
 	hasChildren,
+	hasPlanActualColumn,
 	indexLensTree,
 	type LensIndex,
 	type OverviewYearCsvRow,
@@ -44,6 +55,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
+import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
 import { fill } from "./text.ts";
 import {
 	displayNodeLabel,
@@ -67,7 +79,20 @@ export interface PlanSnapshot {
 	planYear: number;
 	columns: readonly Column[];
 	heldBack: number;
+	document?: Document;
 	taskIndex: LensIndex | null;
+}
+
+function snapshotNodeHeldBack(
+	plan: PlanSnapshot | undefined,
+	nodeId: string,
+	indexOverride?: LensIndex | null,
+): number {
+	if (!plan) return 0;
+	if (plan.document) {
+		return nodeResultHeldBackCount(plan.document, indexOverride ?? plan.taskIndex, nodeId);
+	}
+	return plan.heldBack;
 }
 
 export type FigureMatchResult =
@@ -222,6 +247,22 @@ export function resolveNodeFigure(
 	budget: Budget,
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
 ): FigureMatchResult {
+	// Whole budget's actual result comes from annual accounts whenever released,
+	// taking precedence over any plan's provisional actual column (Requirement 2).
+	if (node.kind === "root" && wantedBasis === "actual") {
+		const fy = findBudgetYearEntry(budget, targetYear);
+		if (fy && hasAccountsResult(fy) && fy.accounts && fy.accounts.totals.expenses !== null) {
+			return {
+				comparable: true,
+				amount: fy.accounts.totals.expenses,
+				sourcePlanYear: targetYear,
+				basis: "actual",
+				fromOwnPlan: false,
+				heldBackCount: 0,
+			};
+		}
+	}
+
 	const ownCol = findPlanBasisColumn(pagePlan.columns, targetYear, wantedBasis);
 	if (ownCol) {
 		const fig = getColumnFigure(node.figures, { fiscalYear: targetYear, role: ownCol.role });
@@ -232,7 +273,7 @@ export function resolveNodeFigure(
 				sourcePlanYear: pagePlan.planYear,
 				basis: wantedBasis,
 				fromOwnPlan: true,
-				heldBackCount: pagePlan.heldBack,
+				heldBackCount: snapshotNodeHeldBack(pagePlan, node.id),
 			};
 		}
 		return { comparable: false, reason: "not_reported" };
@@ -242,7 +283,9 @@ export function resolveNodeFigure(
 	if (!fy) {
 		return { comparable: false, reason: "no_year_in_release" };
 	}
-	const targetSource = wantedBasis === "actual" ? (fy.status === "actual" ? fy.best : null) : fy.planned;
+	// Below root, an actual figure exists only where a plan prints an actual-result
+	// column; an accounts-only actual year has only planned figures for its parts (Req 1).
+	const targetSource = wantedBasis === "actual" ? (hasPlanActualColumn(fy) ? fy.best : null) : fy.planned;
 	if (!targetSource) {
 		return { comparable: false, reason: "no_basis_in_release" };
 	}
@@ -268,20 +311,30 @@ export function resolveNodeFigure(
 			sourcePlanYear: targetSource.plan_year,
 			basis: wantedBasis,
 			fromOwnPlan: false,
-			heldBackCount: targetPlan?.heldBack ?? 0,
+			heldBackCount: snapshotNodeHeldBack(targetPlan, node.id),
 		};
 	}
 	return { comparable: false, reason: "not_reported" };
 }
 
 /** Whether `targetYear` has a figure on `basis` anywhere (page's own source plan or `Budget.years`). */
-function yearHasBasis(budget: Budget, pagePlan: PlanSnapshot, targetYear: number, basis: BasisKind): boolean {
+function yearHasBasis(
+	budget: Budget,
+	pagePlan: PlanSnapshot,
+	targetYear: number,
+	basis: BasisKind,
+	isRoot = false,
+): boolean {
+	if (isRoot && basis === "actual") {
+		const fy = findBudgetYearEntry(budget, targetYear);
+		if (fy && hasAccountsResult(fy)) return true;
+	}
 	if (findPlanBasisColumn(pagePlan.columns, targetYear, basis) !== null) {
 		return true;
 	}
 	const fy = findBudgetYearEntry(budget, targetYear);
 	if (!fy) return false;
-	return basis === "actual" ? fy.status === "actual" : fy.planned !== null;
+	return basis === "actual" ? (isRoot ? fy.status === "actual" : hasPlanActualColumn(fy)) : fy.planned !== null;
 }
 
 /**
@@ -305,7 +358,7 @@ export function resolveYearBefore(
 		return { ...same, sameBasis: true };
 	}
 
-	if (!yearHasBasis(budget, pagePlan, prevYear, currentBasis)) {
+	if (!yearHasBasis(budget, pagePlan, prevYear, currentBasis, node.kind === "root")) {
 		const otherBasis: BasisKind = currentBasis === "actual" ? "plan" : "actual";
 		const other = resolveNodeFigure(node, pagePlan, prevYear, otherBasis, budget, plansByYear);
 		if (other.comparable) {
@@ -340,7 +393,8 @@ export function loadPlanSnapshots(ars: string, budget: Budget): Promise<Map<numb
 						{
 							planYear: py,
 							columns: plan.columns,
-							heldBack: plan.document.held_back,
+							heldBack: wholeResultHeldBackCount(plan.document),
+							document: plan.document,
 							taskIndex: taskTree ? indexLensTree(taskTree) : null,
 						},
 					];
@@ -374,6 +428,13 @@ function formatLeadDiffText(diff: number, locale: Locale): string {
 	return diff > 0 ? fill(cmp.diffMore, { amount: absShort }) : fill(cmp.diffLess, { amount: absShort });
 }
 
+export interface LeadCompareOptions {
+	currentExpensesOverride?: number | null;
+	currentHeldBackOverride?: number;
+	currentBasisOverride?: BasisKind;
+	pageIndex?: LensIndex | null;
+}
+
 /**
  * Prepare up to two lead comparison entries (same year's other basis and the
  * year before) for a level or unit page (rules 1, 2, 3, 5, 6).
@@ -385,6 +446,7 @@ export function prepareLeadCompare(
 	budget: Budget,
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
 	locale: Locale,
+	options?: LeadCompareOptions,
 ): LeadCompareEntry[] {
 	if (!node) return [];
 	const pagePlan = plansByYear.get(ctx.source.plan_year);
@@ -393,9 +455,18 @@ export function prepareLeadCompare(
 	const t = copy[locale];
 	const cmp = t.compare;
 	const ov = t.overview;
-	const currentBasis: BasisKind = ctx.isActual ? "actual" : "plan";
+	const currentBasis: BasisKind =
+		options?.currentBasisOverride ??
+		(node.kind === "root" && ctx.hasAccounts ? "actual" : (ctx.isPartsActual ?? ctx.isActual) ? "actual" : "plan");
 	const otherBasis: BasisKind = currentBasis === "actual" ? "plan" : "actual";
-	const currentExpenses = getColumnFigure(node.figures, ctx.column)?.expenses ?? null;
+	const currentExpenses =
+		options?.currentExpensesOverride !== undefined
+			? options.currentExpensesOverride
+			: (getColumnFigure(node.figures, ctx.column)?.expenses ?? null);
+	const currentHeldBackCount =
+		options?.currentHeldBackOverride !== undefined
+			? options.currentHeldBackOverride
+			: snapshotNodeHeldBack(pagePlan, node.id, options?.pageIndex);
 
 	const entries: LeadCompareEntry[] = [];
 
@@ -404,7 +475,7 @@ export function prepareLeadCompare(
 	if (sameYearOther.comparable) {
 		const diff = currentExpenses !== null ? currentExpenses - sameYearOther.amount : null;
 		const amountHeldBack = sameYearOther.heldBackCount > 0;
-		const diffHeldBack = diff !== null && (pagePlan.heldBack > 0 || sameYearOther.heldBackCount > 0);
+		const diffHeldBack = diff !== null && (currentHeldBackCount > 0 || sameYearOther.heldBackCount > 0);
 		const diffPct =
 			diff !== null && diff !== 0 && !diffHeldBack && sameYearOther.amount > 0
 				? formatSignedShareRounded(diff / sameYearOther.amount, locale)
@@ -416,7 +487,7 @@ export function prepareLeadCompare(
 		const heldBackNote = collectHeldBackNote(
 			[
 				{ planYear: sameYearOther.sourcePlanYear, count: sameYearOther.heldBackCount },
-				...(diff !== null ? [{ planYear: pagePlan.planYear, count: pagePlan.heldBack }] : []),
+				...(diff !== null ? [{ planYear: pagePlan.planYear, count: currentHeldBackCount }] : []),
 			],
 			locale,
 		);
@@ -445,7 +516,7 @@ export function prepareLeadCompare(
 		const allowDiff = currentExpenses !== null && prevMatch.sameBasis;
 		const diff = allowDiff ? currentExpenses - prevMatch.amount : null;
 		const amountHeldBack = prevMatch.heldBackCount > 0;
-		const diffHeldBack = diff !== null && (pagePlan.heldBack > 0 || prevMatch.heldBackCount > 0);
+		const diffHeldBack = diff !== null && (currentHeldBackCount > 0 || prevMatch.heldBackCount > 0);
 		const diffPct =
 			diff !== null && diff !== 0 && !diffHeldBack && prevMatch.amount > 0
 				? formatSignedShareRounded(diff / prevMatch.amount, locale)
@@ -457,7 +528,7 @@ export function prepareLeadCompare(
 		const heldBackNote = collectHeldBackNote(
 			[
 				{ planYear: prevMatch.sourcePlanYear, count: prevMatch.heldBackCount },
-				...(diff !== null ? [{ planYear: pagePlan.planYear, count: pagePlan.heldBack }] : []),
+				...(diff !== null ? [{ planYear: pagePlan.planYear, count: currentHeldBackCount }] : []),
 			],
 			locale,
 		);
@@ -548,7 +619,7 @@ export function preparePartsCompare(
 	const pagePlan = plansByYear.get(ctx.source.plan_year);
 	const children = sortChildrenByExpenses(index.childrenByParent.get(currentNode.id) ?? [], ctx.column);
 
-	const currentBasis: BasisKind = ctx.isActual ? "actual" : "plan";
+	const currentBasis: BasisKind = (ctx.isPartsActual ?? ctx.isActual) ? "actual" : "plan";
 	const otherBasis: BasisKind = currentBasis === "actual" ? "plan" : "actual";
 	const prevYear = ctx.fiscalYear - 1;
 
@@ -557,16 +628,16 @@ export function preparePartsCompare(
 			? fill(cmp.tableColActual, { year: ctx.fiscalYear })
 			: fill(cmp.tableColPlanned, { year: ctx.fiscalYear });
 
-	// Rule 4: the same year's other-basis column exists only if the year has both bases.
-	const showOtherBasisCol = ctx.hasBothViews;
+	// Rule 4: the same year's other-basis column exists only if the year's parts have both bases.
+	const showOtherBasisCol = ctx.entry ? hasPlanActualColumn(ctx.entry) && ctx.entry.planned !== null : ctx.hasBothViews;
 	const colOtherBasis = showOtherBasisCol
 		? otherBasis === "plan"
 			? fill(cmp.tableColPlanned, { year: ctx.fiscalYear })
 			: fill(cmp.tableColActual, { year: ctx.fiscalYear })
 		: null;
 
-	const prevHasSame = pagePlan ? yearHasBasis(budget, pagePlan, prevYear, currentBasis) : false;
-	const prevHasOther = pagePlan ? yearHasBasis(budget, pagePlan, prevYear, otherBasis) : false;
+	const prevHasSame = pagePlan ? yearHasBasis(budget, pagePlan, prevYear, currentBasis, false) : false;
+	const prevHasOther = pagePlan ? yearHasBasis(budget, pagePlan, prevYear, otherBasis, false) : false;
 	const prevHeaderBasis: BasisKind = prevHasSame ? currentBasis : prevHasOther ? otherBasis : currentBasis;
 	const colPrevYear =
 		prevHeaderBasis === "actual"
@@ -574,22 +645,23 @@ export function preparePartsCompare(
 			: fill(cmp.tableColPlanned, { year: prevYear });
 
 	const heldBackTracker: { planYear: number; count: number }[] = [];
-	if (pagePlan && pagePlan.heldBack > 0) {
-		heldBackTracker.push({ planYear: pagePlan.planYear, count: pagePlan.heldBack });
-	}
 
 	const reasonsSeen = new Set<IncomparableReason>();
 	const rows: CompareRow[] = children.map((child) => {
 		const currentFig = getColumnFigure(child.figures, ctx.column);
 		const partExpenses = currentFig?.expenses ?? null;
 		if (partExpenses === null) reasonsSeen.add("not_reported");
-		const currentHeldBack = pagePlan ? pagePlan.heldBack > 0 : false;
+		const childHeldBackCount = snapshotNodeHeldBack(pagePlan, child.id, index);
+		if (pagePlan && childHeldBackCount > 0) {
+			heldBackTracker.push({ planYear: pagePlan.planYear, count: childHeldBackCount });
+		}
+		const currentHeldBack = childHeldBackCount > 0;
 
 		let otherBasisCell: CompareCell | null = null;
 		if (showOtherBasisCol && pagePlan) {
 			const otherMatch = resolveNodeFigure(child, pagePlan, ctx.fiscalYear, otherBasis, budget, plansByYear);
 			if (!otherMatch.comparable) reasonsSeen.add(otherMatch.reason);
-			otherBasisCell = buildCompareCell(partExpenses, pagePlan.heldBack, otherMatch, true, locale, heldBackTracker);
+			otherBasisCell = buildCompareCell(partExpenses, childHeldBackCount, otherMatch, true, locale, heldBackTracker);
 		}
 
 		const prevYearCell: CompareCell = pagePlan
@@ -598,7 +670,7 @@ export function preparePartsCompare(
 					if (!prevMatch.comparable) reasonsSeen.add(prevMatch.reason);
 					return buildCompareCell(
 						partExpenses,
-						pagePlan.heldBack,
+						childHeldBackCount,
 						prevMatch,
 						prevMatch.sameBasis,
 						locale,
@@ -745,9 +817,11 @@ export function hasTrendRowForYear(
 	const fy = getNavigableYears(budget).find((entry) => entry.fiscal_year === fiscalYear);
 	if (!fy) return false;
 	const actualExpenses =
-		fy.status === "actual"
-			? readTaskNodeExpenses(plansByYear, fy.best.plan_year, nodeId, nodeKind, fy.fiscal_year, fy.best.role)
-			: null;
+		nodeKind === "root" && hasAccountsResult(fy)
+			? (fy.accounts?.totals.expenses ?? null)
+			: hasPlanActualColumn(fy)
+				? readTaskNodeExpenses(plansByYear, fy.best.plan_year, nodeId, nodeKind, fy.fiscal_year, fy.best.role)
+				: null;
 	const plannedExpenses = fy.planned
 		? readTaskNodeExpenses(plansByYear, fy.planned.plan_year, nodeId, nodeKind, fy.fiscal_year, fy.planned.role)
 		: null;
@@ -776,17 +850,21 @@ export function prepareTrendPage(
 	}
 
 	const navigable = getNavigableYears(budget);
-	const heldBackFor = (planYear: number): number => plansByYear.get(planYear)?.heldBack ?? 0;
+	const heldBackFor = (planYear: number, targetNodeId: string): number =>
+		snapshotNodeHeldBack(plansByYear.get(planYear), targetNodeId);
 
 	const rows: TrendYearRow[] = [];
 	const csvRows: OverviewYearCsvRow[] = [];
 	const slotByYear = new Map<number, OverviewChartSlotInput>();
 
 	for (const fy of navigable) {
-		const isActual = fy.status === "actual";
-		const actualExpenses = isActual
-			? readTaskNodeExpenses(plansByYear, fy.best.plan_year, meta.id, meta.kind, fy.fiscal_year, fy.best.role)
-			: null;
+		const rootAccountsActual = meta.kind === "root" && hasAccountsResult(fy);
+		const planActual = hasPlanActualColumn(fy);
+		const actualExpenses = rootAccountsActual
+			? (fy.accounts?.totals.expenses ?? null)
+			: planActual
+				? readTaskNodeExpenses(plansByYear, fy.best.plan_year, meta.id, meta.kind, fy.fiscal_year, fy.best.role)
+				: null;
 		const plannedExpenses = fy.planned
 			? readTaskNodeExpenses(plansByYear, fy.planned.plan_year, meta.id, meta.kind, fy.fiscal_year, fy.planned.role)
 			: null;
@@ -795,10 +873,11 @@ export function prepareTrendPage(
 			continue;
 		}
 
-		const actualPlanYear = actualExpenses !== null ? fy.best.plan_year : null;
+		const actualFromAccounts = rootAccountsActual && actualExpenses !== null && fy.accounts !== null;
+		const actualPlanYear = !actualFromAccounts && actualExpenses !== null ? fy.best.plan_year : null;
 		const plannedPlanYear = plannedExpenses !== null && fy.planned ? fy.planned.plan_year : null;
-		const actualHeldBackCount = actualPlanYear !== null ? heldBackFor(actualPlanYear) : 0;
-		const plannedHeldBackCount = plannedPlanYear !== null ? heldBackFor(plannedPlanYear) : 0;
+		const actualHeldBackCount = actualPlanYear !== null ? heldBackFor(actualPlanYear, meta.id) : 0;
+		const plannedHeldBackCount = plannedPlanYear !== null ? heldBackFor(plannedPlanYear, meta.id) : 0;
 		const actualHeldBack = actualHeldBackCount > 0;
 		const plannedHeldBack = plannedHeldBackCount > 0;
 		const hasHeldBack = actualHeldBack || plannedHeldBack;
@@ -813,7 +892,15 @@ export function prepareTrendPage(
 
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlans = new Set<number>();
-		if (actualPlanYear !== null) {
+		if (actualFromAccounts && fy.accounts) {
+			sources.push({
+				planYear: fy.fiscal_year,
+				label: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
+				href: dataDocumentRoute(locale, fy.accounts.sha256),
+				heldBackCount: 0,
+				heldBackDetail: null,
+			});
+		} else if (actualPlanYear !== null) {
 			seenPlans.add(actualPlanYear);
 			sources.push({
 				planYear: actualPlanYear,
@@ -988,7 +1075,7 @@ export function prepareTrendPage(
 			let partNewestPlan: { year: number; amount: number; heldBack: boolean } | null = null;
 
 			for (const fy of navigable) {
-				if (!partNewestActual && fy.status === "actual") {
+				if (!partNewestActual && hasPlanActualColumn(fy)) {
 					const val = readTaskNodeExpenses(
 						plansByYear,
 						fy.best.plan_year,
@@ -1001,7 +1088,7 @@ export function prepareTrendPage(
 						partNewestActual = {
 							year: fy.fiscal_year,
 							amount: val,
-							heldBack: heldBackFor(fy.best.plan_year) > 0,
+							heldBack: heldBackFor(fy.best.plan_year, part.id) > 0,
 						};
 					}
 				}
@@ -1018,7 +1105,7 @@ export function prepareTrendPage(
 						partNewestPlan = {
 							year: fy.fiscal_year,
 							amount: val,
-							heldBack: heldBackFor(fy.planned.plan_year) > 0,
+							heldBack: heldBackFor(fy.planned.plan_year, part.id) > 0,
 						};
 					}
 				}
@@ -1027,7 +1114,7 @@ export function prepareTrendPage(
 
 			// Build sparkline over at most the ten newest years (best figure per year).
 			const readBestForPart = (fy: FiscalYear): { value: number | null; isActual: boolean } => {
-				if (fy.status === "actual") {
+				if (hasPlanActualColumn(fy)) {
 					const act = readTaskNodeExpenses(
 						plansByYear,
 						fy.best.plan_year,
@@ -1049,7 +1136,7 @@ export function prepareTrendPage(
 					);
 					if (pl !== null) return { value: pl, isActual: false };
 				}
-				return { value: null, isActual: fy.status === "actual" };
+				return { value: null, isActual: hasPlanActualColumn(fy) };
 			};
 
 			let sparkYears = windowTenNewest;
@@ -1119,9 +1206,19 @@ export function prepareTrendPage(
 		sources: ov.csvColSources,
 	});
 
-	const sourcePlanNames = [...budget.plans]
-		.sort((a, b) => a.plan_year - b.plan_year)
-		.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year }));
+	const sourceAccountsNames =
+		meta.kind === "root"
+			? navigable
+					.filter((fy) => hasAccountsResult(fy))
+					.sort((a, b) => a.fiscal_year - b.fiscal_year)
+					.map((fy) => fill(ov.sourceLineAccounts, { year: fy.fiscal_year }))
+			: [];
+	const sourcePlanNames = [
+		...[...budget.plans]
+			.sort((a, b) => a.plan_year - b.plan_year)
+			.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year })),
+		...sourceAccountsNames,
+	];
 
 	return {
 		meta,

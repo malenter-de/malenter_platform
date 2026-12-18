@@ -13,7 +13,8 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import type { Node } from "./api/index.ts";
+import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
+import type { AccountsSummary, AnnualAccounts, Node } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
@@ -276,6 +277,8 @@ export type PreparedFlowSection =
 			legendSurplus: string | null;
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
+			accountsNote?: string | null;
+			roundingNote?: string | null;
 			sideTotal: number;
 			sideTotalShort: string;
 			sideTotalExact: string;
@@ -361,17 +364,19 @@ function formatAreaDetail(
 	});
 }
 
-function buildFootnote(result: number | null, locale: Locale): FlowFootnoteModel {
+function buildFootnote(result: number | null, locale: Locale, forAccounts = false): FlowFootnoteModel {
 	const fl = copy[locale].flow;
+	const withoutTpl = forAccounts ? fl.footnoteAccountsWithoutResult : fl.footnoteWithoutResult;
+	const withTpl = forAccounts ? fl.footnoteAccountsWithResult : fl.footnoteWithResult;
 	if (result === null) {
 		return {
-			beforeResult: fl.footnoteWithoutResult,
+			beforeResult: withoutTpl,
 			resultShort: null,
 			resultExact: null,
 			afterResult: "",
 		};
 	}
-	const tokens = tokenize(fl.footnoteWithResult);
+	const tokens = tokenize(withTpl);
 	let beforeResult = "";
 	let afterResult = "";
 	let seenResult = false;
@@ -635,5 +640,394 @@ export function prepareFlowModel(
 		tableColShare: fl.tableColShare,
 		tableTotalLabel: fl.tableTotalLabel,
 		footnote: buildFootnote(d.rootResult, locale),
+	};
+}
+
+export interface AccountsFlowExtractedData {
+	fiscalYear: number;
+	incomeSum: number;
+	expensesSum: number;
+	printedIncome: number;
+	printedExpenses: number;
+	rootResult: number | null;
+	sideTotal: number;
+	shortfall: number;
+	surplus: number;
+	leftItems: FlowIncomeKindItem[];
+	zeroIncomeItems: FlowIncomeKindItem[];
+	unreportedIncomeItems: FlowUnreportedKindItem[];
+	rightExpenseItems: FlowIncomeKindItem[];
+	zeroExpenseItems: FlowIncomeKindItem[];
+	unreportedExpenseItems: FlowUnreportedKindItem[];
+}
+
+export type AccountsFlowExtractionResult =
+	| { ok: true; data: AccountsFlowExtractedData }
+	| { ok: false; reason: FlowUnavailableReason };
+
+/**
+ * Extract and reconcile ordinary income-by-kind (feeds 10, sign 1) and ordinary
+ * expenses-by-kind (feeds 17, sign -1) from an annual accounts document.
+ * Rounded whole-euro cells may drift from exact-cent printed totals by at most
+ * floor((nonNullCount + 1) / 2); larger discrepancies withhold the diagram.
+ */
+export function extractAccountsFlowData(
+	accounts: AnnualAccounts,
+	summary: AccountsSummary,
+): AccountsFlowExtractionResult {
+	const colIdx = accounts.columns.findIndex((c) => c.fiscal_year === accounts.fiscal_year && c.role === "actual");
+	if (colIdx === -1) {
+		return { ok: false, reason: "no_figures" };
+	}
+	const printedIncome = summary.totals.income;
+	const printedExpenses = summary.totals.expenses;
+	if (printedIncome === null || printedExpenses === null) {
+		return { ok: false, reason: "no_figures" };
+	}
+	if (printedIncome < 0 || printedExpenses < 0 || Math.max(printedIncome, printedExpenses) <= 0) {
+		return { ok: false, reason: "non_positive" };
+	}
+	if (accounts.result.length === 0) {
+		return { ok: false, reason: "no_kinds" };
+	}
+
+	const incomeKinds = accounts.result
+		.filter((k) => k.feeds === ACCOUNTS_FEEDS_INCOME && k.sign === 1)
+		.sort((a, b) => a.row - b.row);
+	const expenseKinds = accounts.result
+		.filter((k) => k.feeds === ACCOUNTS_FEEDS_EXPENSES && k.sign === -1)
+		.sort((a, b) => a.row - b.row);
+	if (incomeKinds.length === 0 || expenseKinds.length === 0) {
+		return { ok: false, reason: "no_kinds" };
+	}
+
+	const leftItems: FlowIncomeKindItem[] = [];
+	const zeroIncomeItems: FlowIncomeKindItem[] = [];
+	const unreportedIncomeItems: FlowUnreportedKindItem[] = [];
+	let incomeSum = 0;
+	let incomeNonNullCount = 0;
+	for (const kind of incomeKinds) {
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		if (amt === null) {
+			unreportedIncomeItems.push({ row: kind.row, label: kind.label });
+			continue;
+		}
+		incomeNonNullCount += 1;
+		if (amt < 0) return { ok: false, reason: "mismatch" };
+		if (amt === 0) {
+			zeroIncomeItems.push({ row: kind.row, label: kind.label, amount: 0 });
+			continue;
+		}
+		incomeSum += amt;
+		leftItems.push({ row: kind.row, label: kind.label, amount: amt });
+	}
+	if (unreportedIncomeItems.length === incomeKinds.length) {
+		return { ok: false, reason: "no_kinds" };
+	}
+
+	const rightExpenseItems: FlowIncomeKindItem[] = [];
+	const zeroExpenseItems: FlowIncomeKindItem[] = [];
+	const unreportedExpenseItems: FlowUnreportedKindItem[] = [];
+	let expensesSum = 0;
+	let expenseNonNullCount = 0;
+	for (const kind of expenseKinds) {
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		if (amt === null) {
+			unreportedExpenseItems.push({ row: kind.row, label: kind.label });
+			continue;
+		}
+		expenseNonNullCount += 1;
+		if (amt < 0) return { ok: false, reason: "mismatch" };
+		if (amt === 0) {
+			zeroExpenseItems.push({ row: kind.row, label: kind.label, amount: 0 });
+			continue;
+		}
+		expensesSum += amt;
+		rightExpenseItems.push({ row: kind.row, label: kind.label, amount: amt });
+	}
+	if (unreportedExpenseItems.length === expenseKinds.length) {
+		return { ok: false, reason: "no_kinds" };
+	}
+
+	const incomeTol = Math.floor((incomeNonNullCount + 1) / 2);
+	const expenseTol = Math.floor((expenseNonNullCount + 1) / 2);
+	if (Math.abs(incomeSum - printedIncome) > incomeTol || Math.abs(expensesSum - printedExpenses) > expenseTol) {
+		return { ok: false, reason: "mismatch" };
+	}
+
+	rightExpenseItems.sort((a, b) => b.amount - a.amount || a.row - b.row);
+
+	const sideTotal = Math.max(incomeSum, expensesSum);
+	if (sideTotal <= 0) {
+		return { ok: false, reason: "non_positive" };
+	}
+	const shortfall = expensesSum > incomeSum ? expensesSum - incomeSum : 0;
+	const surplus = incomeSum > expensesSum ? incomeSum - expensesSum : 0;
+
+	return {
+		ok: true,
+		data: {
+			fiscalYear: accounts.fiscal_year,
+			incomeSum,
+			expensesSum,
+			printedIncome,
+			printedExpenses,
+			rootResult: summary.totals.result,
+			sideTotal,
+			shortfall,
+			surplus,
+			leftItems,
+			zeroIncomeItems,
+			unreportedIncomeItems,
+			rightExpenseItems,
+			zeroExpenseItems,
+			unreportedExpenseItems,
+		},
+	};
+}
+
+/**
+ * Prepare BudgetFlow props from an annual accounts document (Requirement 4):
+ * ordinary income kinds on the left, ordinary expense kinds on the right
+ * (because annual accounts hold no task breakdown), with one sentence saying so.
+ */
+export function prepareAccountsFlowModel(
+	accounts: AnnualAccounts,
+	summary: AccountsSummary,
+	locale: Locale,
+): PreparedFlowSection {
+	const t = copy[locale];
+	const fl = t.flow;
+	const ov = t.overview;
+	const dataLang = locale === "de" ? undefined : "de";
+
+	const extracted = extractAccountsFlowData(accounts, summary);
+	if (!extracted.ok) {
+		const unavailableSentence =
+			extracted.reason === "no_kinds"
+				? fl.unavailableNoKinds
+				: extracted.reason === "mismatch"
+					? fl.unavailableMismatch
+					: fl.unavailableNoFigures;
+		return {
+			available: false,
+			sectionId: fl.sectionId,
+			heading: fl.heading,
+			heldBackShortAlt: ov.heldBackShortAlt,
+			heldBackDetail: null,
+			unavailableSentence,
+		};
+	}
+
+	const d = extracted.data;
+	const year = d.fiscalYear;
+	const sideTotal = d.sideTotal;
+	const zeroShort = formatEuroShort(0, locale);
+	const zeroExact = formatEuroExact(0, locale);
+	const zeroShare = formatShare(0, locale);
+	const fullShare = formatShare(1, locale);
+
+	let keySeq = 1;
+	const nextKey = () => String(keySeq++);
+
+	const leftBands: FlowBandView[] = d.leftItems.map((item) => {
+		const amountShort = formatEuroShort(item.amount, locale);
+		const amountExact = formatEuroExact(item.amount, locale);
+		const share = item.amount / sideTotal;
+		const shareLabel = formatShare(share, locale);
+		return {
+			id: `inc-${item.row}`,
+			key: nextKey(),
+			kind: "income",
+			label: item.label,
+			labelLang: dataLang,
+			amount: item.amount,
+			amountShort,
+			amountExact,
+			share,
+			shareLabel,
+			title: `${item.label}: ${amountExact} (${shareLabel})`,
+			detailText: fill(fl.detailIncome, {
+				label: item.label,
+				amountShort,
+				amountExact,
+				share: shareLabel,
+			}),
+		};
+	});
+
+	if (d.shortfall > 0) {
+		const amountShort = formatEuroShort(d.shortfall, locale);
+		const amountExact = formatEuroExact(d.shortfall, locale);
+		const share = d.shortfall / sideTotal;
+		const shareLabel = formatShare(share, locale);
+		leftBands.push({
+			id: "shortfall",
+			key: nextKey(),
+			kind: "shortfall",
+			label: fl.shortfallLabel,
+			amount: d.shortfall,
+			amountShort,
+			amountExact,
+			share,
+			shareLabel,
+			title: `${fl.shortfallLabel}: ${amountExact} (${shareLabel})`,
+			detailText: fill(fl.detailShortfall, {
+				label: fl.shortfallLabel,
+				amountShort,
+				amountExact,
+				share: shareLabel,
+			}),
+		});
+	}
+
+	const rightBands: FlowBandView[] = d.rightExpenseItems.map((item) => {
+		const amountShort = formatEuroShort(item.amount, locale);
+		const amountExact = formatEuroExact(item.amount, locale);
+		const share = item.amount / sideTotal;
+		const shareLabel = formatShare(share, locale);
+		return {
+			id: `exp-${item.row}`,
+			key: nextKey(),
+			kind: "expense",
+			label: item.label,
+			labelLang: dataLang,
+			amount: item.amount,
+			amountShort,
+			amountExact,
+			share,
+			shareLabel,
+			title: `${item.label}: ${amountExact} (${shareLabel})`,
+			detailText: fill(fl.detailExpenseKind, {
+				label: item.label,
+				amountShort,
+				amountExact,
+				share: shareLabel,
+			}),
+		};
+	});
+
+	if (d.surplus > 0) {
+		const amountShort = formatEuroShort(d.surplus, locale);
+		const amountExact = formatEuroExact(d.surplus, locale);
+		const share = d.surplus / sideTotal;
+		const shareLabel = formatShare(share, locale);
+		rightBands.push({
+			id: "surplus",
+			key: nextKey(),
+			kind: "surplus",
+			label: fl.surplusLabel,
+			amount: d.surplus,
+			amountShort,
+			amountExact,
+			share,
+			shareLabel,
+			title: `${fl.surplusLabel}: ${amountExact} (${shareLabel})`,
+			detailText: fill(fl.detailSurplus, {
+				label: fl.surplusLabel,
+				amountShort,
+				amountExact,
+				share: shareLabel,
+			}),
+		});
+	}
+
+	const middleLabel = fill(fl.middleLabel, { year });
+	const middleShort = formatEuroShort(d.printedExpenses, locale);
+	const middleExact = formatEuroExact(d.printedExpenses, locale);
+	const middleShare = formatShare(d.expensesSum / sideTotal, locale);
+
+	const middle: FlowMiddleView = {
+		id: "middle",
+		label: middleLabel,
+		amount: d.expensesSum,
+		amountShort: middleShort,
+		amountExact: middleExact,
+		title: `${middleLabel}: ${middleExact} (${middleShare})`,
+		detailText: fill(fl.detailMiddle, {
+			label: middleLabel,
+			amountShort: middleShort,
+			amountExact: middleExact,
+		}),
+	};
+
+	const zeroIncomeRows: FlowZeroRowView[] = d.zeroIncomeItems.map((item) => ({
+		label: item.label,
+		labelLang: dataLang,
+		amountShort: zeroShort,
+		amountExact: zeroExact,
+		shareLabel: zeroShare,
+	}));
+
+	const zeroAreaRows: FlowZeroRowView[] = d.zeroExpenseItems.map((item) => ({
+		label: item.label,
+		labelLang: dataLang,
+		amountShort: zeroShort,
+		amountExact: zeroExact,
+		shareLabel: zeroShare,
+	}));
+
+	const unreportedIncomeRows: FlowUnreportedRowView[] = d.unreportedIncomeItems.map((item) => ({
+		label: item.label,
+		labelLang: dataLang,
+		missingLabel: t.lensView.notReported,
+		shareLabel: "–",
+	}));
+
+	const unreportedAreaRows: FlowUnreportedRowView[] = d.unreportedExpenseItems.map((item) => ({
+		label: item.label,
+		labelLang: dataLang,
+		missingLabel: t.lensView.notReported,
+		shareLabel: "–",
+	}));
+
+	const hasRoundingDrift = d.incomeSum !== d.printedIncome || d.expensesSum !== d.printedExpenses;
+	const roundingNote = hasRoundingDrift
+		? fill(fl.roundingNote, {
+				printed: `${formatEuroExact(d.printedIncome, locale)} / ${formatEuroExact(d.printedExpenses, locale)}`,
+			})
+		: null;
+
+	return {
+		available: true,
+		sectionId: fl.sectionId,
+		heading: fl.heading,
+		idPrefix: `flow-${locale}-${year}-accounts`,
+		svgTitle: fill(fl.svgTitle, { year }),
+		svgDesc: fill(fl.svgDescAccounts, {
+			year,
+			income: formatEuroShort(d.printedIncome, locale),
+			expenses: middleShort,
+		}),
+		sideFromLabel: fl.sideFrom,
+		sideToLabel: fl.sideTo,
+		legendIncome: fl.legendIncome,
+		legendExpenses: fl.legendExpenses,
+		legendShortfall: d.shortfall > 0 ? fl.legendShortfall : null,
+		legendSurplus: d.surplus > 0 ? fl.legendSurplus : null,
+		heldBackShortAlt: ov.heldBackShortAlt,
+		heldBackDetail: null,
+		accountsNote: fill(fl.accountsRightNote, { year }),
+		roundingNote,
+		sideTotal,
+		sideTotalShort: formatEuroShort(sideTotal, locale),
+		sideTotalExact: formatEuroExact(sideTotal, locale),
+		totalShareLabel: fullShare,
+		middle,
+		leftBands,
+		rightBands,
+		zeroIncomeRows,
+		unreportedIncomeRows,
+		zeroAreaRows,
+		unreportedAreaRows,
+		zeroRowNote: fl.zeroRowNote,
+		tableFromCaption: fill(fl.tableFromCaption, { year }),
+		tableToCaption: fill(fl.tableToCaptionAccounts, { year }),
+		tableColItem: fl.tableColItem,
+		tableColArea: fl.tableColExpenseKind,
+		tableColAmount: fl.tableColAmount,
+		tableColShare: fl.tableColShare,
+		tableTotalLabel: fl.tableTotalLabel,
+		footnote: buildFootnote(d.rootResult, locale, true),
 	};
 }

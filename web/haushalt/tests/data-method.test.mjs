@@ -293,7 +293,7 @@ test("Review 1 L4: build without manifest.json beside HAUSHALT_API_DIR invents n
 	}
 });
 
-test("Review 2 L4: Method page aggregates held_back counts per plan year when a plan has multiple documents", async () => {
+test("hh-web-accounts Req 6: Method page counts held_back and released tables per document without merging same-year documents", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-r2-l4-method-"));
@@ -313,34 +313,29 @@ test("Review 2 L4: Method page aggregates held_back counts per plan year when a 
 			sha256: "b".repeat(64),
 			tables: 5,
 			held_back: 2,
+			held_back_tables: [],
 		});
 		await writeFile(docsPath, JSON.stringify(docsJson, null, 2), "utf8");
 
 		runAstroBuild(apiDir, distDir);
 
-		const expectedHeldBack = doc2026.held_back + 2;
-		const expectedTables = doc2026.tables + 5;
-		for (const [locale, rel] of [
-			["de", "methode/index.html"],
-			["en", "en/method/index.html"],
+		for (const [locale, rel, planLabel, suppLabel] of [
+			["de", "methode/index.html", "Haushaltsplan 2026", "Nachtragshaushalt 2026"],
+			["en", "en/method/index.html", "Budget plan 2026", "Supplementary budget 2026"],
 		]) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
 			const section = html.match(/<section\b[^>]*data-method-held-back[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-			const items = [...section.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((m) =>
-				m[1]
-					.replace(/<[^>]+>/g, "")
-					.replace(/\s+/g, " ")
-					.trim(),
-			);
-			const items2026 = items.filter((line) => line.includes("2026"));
-			assert.equal(
-				items2026.length,
-				1,
-				`${locale} L4: expected strictly one aggregated line for plan 2026 (got ${JSON.stringify(items2026)})`,
+			const plain = section
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.ok(
+				plain.includes(`${planLabel}: ${doc2026.held_back}`),
+				`${locale} Req 6: expected separate line for ${planLabel} with held_back=${doc2026.held_back} (got "${plain}")`,
 			);
 			assert.ok(
-				items2026[0].includes(String(expectedHeldBack)) && items2026[0].includes(String(expectedTables)),
-				`${locale} L4: 2026 line must sum held_back=${expectedHeldBack} and tables=${expectedTables} (got "${items2026[0]}")`,
+				plain.includes(`${suppLabel}: 2`),
+				`${locale} Req 6: expected separate line for ${suppLabel} with held_back=2 (got "${plain}")`,
 			);
 		}
 	} finally {

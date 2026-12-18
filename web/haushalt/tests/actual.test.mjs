@@ -412,9 +412,10 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					`${label}: source notice must name plan and column "${expectedColText}"`,
 				);
 				if (v.isActual) {
+					const expectedCaveat = t.source.actualCaveat.replace("{sourcePlanYear}", String(v.source.plan_year));
 					assert.ok(
-						html.includes(t.source.actualCaveat),
-						`${label}: actual view source notice must include non-audited caveat`,
+						html.includes(expectedCaveat),
+						`${label}: actual view source notice must include provisional caveat "${expectedCaveat}"`,
 					);
 				} else {
 					assert.equal(
@@ -526,16 +527,16 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			);
 		}
 
-		// Requirement 8: Method page explains the fiscal-year rule in both languages.
+		// Requirement 8 / hh-web-accounts Req 3: Method page explains the fiscal-year rule in both languages (provisional, never audited).
 		const deMethod = await readFile(routeToDistFile(distDir, routes.method.de), "utf8");
 		assert.ok(deMethod.includes("Ist-Ergebnis vor Plan"), "German method page must explain actual-before-plan rule");
-		assert.ok(deMethod.includes("kein geprüfter Jahresabschluss"), "German method page must note no audited account");
+		assert.ok(deMethod.includes("vorläufig"), "German method page must note provisional plan actuals");
 		const enMethod = await readFile(routeToDistFile(distDir, routes.method.en), "utf8");
 		assert.ok(
 			enMethod.includes("actual result before plan"),
 			"English method page must explain actual-before-plan rule",
 		);
-		assert.ok(enMethod.includes("no audited annual account"), "English method page must note no audited account");
+		assert.ok(enMethod.includes("provisional"), "English method page must note provisional plan actuals");
 
 		// Requirement 11: Data page renders fiscal-years table with year, best figure, and source plan.
 		for (const [locale, route] of [
@@ -556,7 +557,9 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					rowMatch[1].includes(t.roles[fy.best.role]),
 					`${locale} data page row ${fy.fiscal_year} must name best figure "${t.roles[fy.best.role]}"`,
 				);
-				const expectedPlan = t.pages.data.yearsSourcePlan.replace("{planYear}", String(fy.best.plan_year));
+				const expectedPlan = (
+					fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan
+				).replace("{planYear}", String(fy.best.plan_year));
 				assert.ok(
 					rowMatch[1].includes(expectedPlan),
 					`${locale} data page row ${fy.fiscal_year} must name source plan "${expectedPlan}"`,

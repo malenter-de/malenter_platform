@@ -1,0 +1,304 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plans": [
+		{
+			"plan_year": 2026,
+			"document": {
+				"plan_year": 2026,
+				"kind": "budget_plan",
+				"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+				"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+				"pages": 120,
+				"fetched_at": "2026-01-10T08:00:00Z",
+				"tables": 17,
+				"held_back": 1,
+				"held_back_tables": [
+					{
+						"unit": {
+							"slug": "produktbudget-11203",
+							"level": "Produktbudget",
+							"key": "11203",
+							"name": "Wahlen und Statistik"
+						},
+						"statement": "financial",
+						"part": 1,
+						"reason": "check incomplete (row 43 could not be checked)"
+					}
+				]
+			},
+			"units": 15,
+			"totals": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19000000,
+					"expenses": 18400000,
+					"result": 600000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 19600000,
+					"expenses": 19300000,
+					"result": 300000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20900000,
+					"expenses": 20800000,
+					"result": 100000
+				}
+			]
+		},
+		{
+			"plan_year": 2025,
+			"document": {
+				"plan_year": 2025,
+				"kind": "budget_plan",
+				"title": "Haushaltsplan 2025 der Stadt Musterstadt",
+				"official_url": "https://example.invalid/musterstadt/haushalt-2025.pdf",
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+				"pages": 112,
+				"fetched_at": "2025-01-12T08:00:00Z",
+				"tables": 6,
+				"held_back": 1,
+				"held_back_tables": [
+					{
+						"unit": {
+							"slug": "produktbudget-11202",
+							"level": "Produktbudget",
+							"key": "11202",
+							"name": "Meldewesen"
+						},
+						"statement": "result",
+						"part": 1,
+						"reason": "sum mismatch in partial result plan"
+					}
+				]
+			},
+			"units": 6,
+			"totals": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 15160000,
+					"expenses": 14700000,
+					"result": 460000
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 15700000,
+					"expenses": 15300000,
+					"result": 400000
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 16200000,
+					"expenses": 16000000,
+					"result": 200000
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 16700000,
+					"expenses": 16550000,
+					"result": 150000
+				}
+			]
+		}
+	],
+	"years": [
+		{
+			"fiscal_year": 2023,
+			"status": "actual",
+			"best": {
+				"plan_year": 2025,
+				"role": "actual",
+				"totals": {
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 15160000,
+					"expenses": 14700000,
+					"result": 460000
+				}
+			},
+			"planned": null,
+			"accounts": null
+		},
+		{
+			"fiscal_year": 2024,
+			"status": "actual",
+			"best": {
+				"plan_year": 2026,
+				"role": "actual",
+				"totals": {
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19000000,
+					"expenses": 18400000,
+					"result": 600000
+				}
+			},
+			"planned": {
+				"plan_year": 2025,
+				"role": "previous_plan",
+				"totals": {
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 15700000,
+					"expenses": 15300000,
+					"result": 400000
+				}
+			},
+			"accounts": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+				"totals": {
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19001200,
+					"expenses": 18400045,
+					"result": 602355
+				},
+				"updated_plan": {
+					"fiscal_year": 2024,
+					"role": "plan",
+					"income": 15700000,
+					"expenses": 15300000,
+					"result": 400000
+				},
+				"financial": {
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 18950000,
+					"operating_out": 17200000,
+					"operating": 1750000,
+					"investing_in": 400000,
+					"investing_out": 1500000,
+					"investing": -1100000,
+					"balance": 650000,
+					"borrowing": 0,
+					"repayment": 250000
+				}
+			}
+		},
+		{
+			"fiscal_year": 2025,
+			"status": "actual",
+			"best": {
+				"plan_year": 2025,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 16200000,
+					"expenses": 16000000,
+					"result": 200000
+				}
+			},
+			"planned": {
+				"plan_year": 2025,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 16200000,
+					"expenses": 16000000,
+					"result": 200000
+				}
+			},
+			"accounts": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+				"totals": {
+					"fiscal_year": 2025,
+					"role": "actual",
+					"income": 17100000,
+					"expenses": 17450000,
+					"result": -360000
+				},
+				"updated_plan": {
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 16350000,
+					"expenses": 16250000,
+					"result": 90000
+				},
+				"financial": {
+					"fiscal_year": 2025,
+					"role": "actual",
+					"operating_in": 17050000,
+					"operating_out": 16400000,
+					"operating": 650000,
+					"investing_in": 300000,
+					"investing_out": 1200000,
+					"investing": -900000,
+					"balance": -250000,
+					"borrowing": 500000,
+					"repayment": 250000
+				}
+			}
+		},
+		{
+			"fiscal_year": 2026,
+			"status": "plan",
+			"best": {
+				"plan_year": 2026,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000
+				}
+			},
+			"planned": {
+				"plan_year": 2026,
+				"role": "plan",
+				"totals": {
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000
+				}
+			},
+			"accounts": null
+		},
+		{
+			"fiscal_year": 2027,
+			"status": "planning",
+			"best": {
+				"plan_year": 2026,
+				"role": "planning",
+				"totals": {
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20900000,
+					"expenses": 20800000,
+					"result": 100000
+				}
+			},
+			"planned": null,
+			"accounts": null
+		}
+	]
+}

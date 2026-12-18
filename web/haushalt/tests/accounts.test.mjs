@@ -1,0 +1,590 @@
+// End-to-end verification tests for hh-web-accounts (Requirements 1–9).
+// Builds the portal from tests/fixture-accounts/api (which carries annual
+// accounts for 2024 [differing from plan 2026's actual column by 45 EUR on
+// expenses / 1,200 EUR on income / 2,355 EUR on result] and 2025 [accounts
+// only, no plan actual column], plus Document.held_back_tables with a
+// financial-only hold-back on plan 2026 and a result hold-back on plan 2025
+// under area-1) and verifies every requirement in German and English.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { extractAccountsFlowData } from "../src/lib/flow.ts";
+import {
+	nodeResultHeldBackCount,
+	unitFinancialHeldBackCount,
+	unitResultHeldBackCount,
+	wholeResultHeldBackCount,
+} from "../src/lib/held-back.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+
+function runAstroBuild(apiDir, outDir) {
+	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
+		encoding: "utf8",
+	});
+	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&#39;", "'")
+		.replaceAll("&apos;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&amp;", "&")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function parseExactEuro(text) {
+	const normalized = text.replace(/\u2212/g, "-").replace(/[^\d-]/g, "");
+	const value = Number.parseInt(normalized, 10);
+	assert.ok(!Number.isNaN(value), `Failed to parse exact euro amount "${text}"`);
+	return value;
+}
+
+function extractHeadlineFigure(html, label) {
+	const match = html.match(
+		/<(?:strong|dd)\b[^>]*data-headline-figure[^>]*>[\s\S]*?<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/i,
+	);
+	assert.ok(match, `${label}: missing data-headline-figure`);
+	return parseExactEuro(match[1]);
+}
+
+async function collectFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectFiles(full, baseDir)));
+		} else if (entry.isFile()) {
+			files.push(path.relative(baseDir, full).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
+}
+
+test("Requirements 1–8: full built-site verification of release with annual accounts (de and en)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-accounts-"));
+
+	try {
+		runAstroBuild(accountsApiRoot, distDir);
+
+		const deDataHtml = await readFile(routeToDistFile(distDir, "/daten/"), "utf8");
+		const enDataHtml = await readFile(routeToDistFile(distDir, "/en/data/"), "utf8");
+
+		// --- Requirement 6: Data page shows documents by kind ("Jahresabschluss 2025", "Haushaltsplan 2025") ---
+		for (const [locale, html, expectedKinds] of [
+			["de", deDataHtml, ["Haushaltsplan 2026", "Jahresabschluss 2025", "Haushaltsplan 2025", "Jahresabschluss 2024"]],
+			["en", enDataHtml, ["Budget plan 2026", "Annual accounts 2025", "Budget plan 2025", "Annual accounts 2024"]],
+		]) {
+			for (const label of expectedKinds) {
+				assert.ok(html.includes(label), `${locale} data page must show document kind label "${label}"`);
+			}
+			// Fiscal-years table: 2025 & 2024 read from annual accounts (with link), 2023 provisional from plan 2025.
+			const row2025 = html.match(/<tr\b[^>]*data-fiscal-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2024 = html.match(/<tr\b[^>]*data-fiscal-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2023 = html.match(/<tr\b[^>]*data-fiscal-year="2023"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const accPhrase2025 = locale === "de" ? "laut Jahresabschluss 2025" : "according to the annual accounts 2025";
+			const accPhrase2024 = locale === "de" ? "laut Jahresabschluss 2024" : "according to the annual accounts 2024";
+			const provPhrase2023 =
+				locale === "de" ? "laut Haushaltsplan 2025, vorläufig" : "according to budget plan 2025, provisional";
+			assert.ok(row2025.includes(accPhrase2025), `${locale} data table 2025 must say "${accPhrase2025}"`);
+			assert.ok(row2024.includes(accPhrase2024), `${locale} data table 2024 must say "${accPhrase2024}"`);
+			assert.ok(row2023.includes(provPhrase2023), `${locale} data table 2023 must say "${provPhrase2023}"`);
+			assert.doesNotMatch(
+				row2025,
+				/Ansatz \(geplant\)|Estimate \(planned\)/i,
+				`${locale} data table 2025 must not label actual as plan`,
+			);
+			assert.match(row2025, /<a\b[^>]*href="[^"]*#doc-[^"]+"/, `${locale} data table 2025 must link to document entry`);
+			assert.match(row2024, /<a\b[^>]*href="[^"]*#doc-[^"]+"/, `${locale} data table 2024 must link to document entry`);
+			// Concrete frozen API link for getAccounts exists and resolves.
+			assert.match(html, /\/accounts\/2025\.json/, `${locale} data page must list frozen getAccounts endpoint`);
+		}
+
+		// --- Requirement 5: Data page shows cross-document checks table in plain words ---
+		for (const [locale, html] of [
+			["de", deDataHtml],
+			["en", enDataHtml],
+		]) {
+			const checksSection = html.match(/<section\b[^>]*data-accounts-checks[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(checksSection.length > 0, `${locale} data page missing data-accounts-checks section`);
+			assert.match(checksSection, /<table\b/i, `${locale} checks section must contain a table`);
+			// 2024 plan comparison diffs: -1,200 EUR income, -45 EUR expenses, -2,355 EUR result.
+			const plain = stripTags(checksSection);
+			assert.ok(plain.includes("2024") && plain.includes("2025"), `${locale} checks table must cover 2024 and 2025`);
+			assert.ok(
+				plain.includes(locale === "de" ? "1.200" : "1,200"),
+				`${locale} checks table must show income diff 1,200`,
+			);
+			assert.ok(plain.includes("45"), `${locale} checks table must show expenses diff 45`);
+			assert.ok(
+				plain.includes(locale === "de" ? "2.355" : "2,355"),
+				`${locale} checks table must show result diff 2,355`,
+			);
+			// Previous-year chain: 2025 matches 2024 to the cent.
+			assert.match(
+				plain,
+				locale === "de" ? /Cent/i : /cent/i,
+				`${locale} checks table must state previous-year chain cent check`,
+			);
+		}
+
+		// Collect every doc anchor id on /daten/ so we can verify every #doc-... link resolves.
+		const deDocIds = new Set([...deDataHtml.matchAll(/\bid="(doc-[a-z0-9-]+)"/gi)].map((m) => m[1]));
+		assert.ok(deDocIds.size >= 4, `Expected >= 4 document anchors on /daten/, got ${deDocIds.size}`);
+
+		// --- Requirement 2, 3, 7: Start page (/ and /en/) ---
+		for (const [locale, route] of [
+			["de", "/"],
+			["en", "/en/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const accPhrase2025 = locale === "de" ? "laut Jahresabschluss 2025" : "according to the annual accounts 2025";
+			const accPhrase2024 = locale === "de" ? "laut Jahresabschluss 2024" : "according to the annual accounts 2024";
+			const provPhrase2023 =
+				locale === "de" ? "laut Haushaltsplan 2025, vorläufig" : "according to budget plan 2025, provisional";
+
+			// Actual card must be 2025 (newest year with accounts!) showing 17,450,000 EUR actual,
+			// compared against 16,000,000 EUR planned, linked to annual accounts document on data page,
+			// with NO held-back warning mark on the actual figure itself (plan 2025 has held-back result table,
+			// so planned & diff carry the mark, NOT the accounts actual!).
+			const actualCard =
+				html.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(actualCard.length > 0, `${route}: missing actual card`);
+			assert.match(
+				html,
+				/data-overview-card="actual"[^>]*data-card-year="2025"/,
+				`${route}: newest actual card must be 2025`,
+			);
+			assert.ok(
+				actualCard.includes("17.450.000") || actualCard.includes("17,450,000"),
+				`${route}: actual card must show 2025 accounts expenses 17,450,000`,
+			);
+			assert.ok(actualCard.includes(accPhrase2025), `${route}: actual card must say "${accPhrase2025}"`);
+			assert.match(
+				actualCard,
+				/<a\b[^>]*href="[^"]*#doc-[^"]+"/,
+				`${route}: actual card must link to accounts doc on data page`,
+			);
+			// Primary figure (<div class="card-fig card-fig-primary">) must carry NO held-back mark!
+			const actualPrimaryFig =
+				actualCard.match(/<div\b[^>]*class="card-fig card-fig-primary"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				actualPrimaryFig,
+				/data-held-back-mark/,
+				`${route}: Req 7 — accounts actual figure must carry no held-back mark`,
+			);
+
+			// Plan card (2026) comes from plan 2026 which held back ONLY a financial table -> Req 7: NO held-back mark!
+			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(planCard.length > 0, `${route}: missing plan card`);
+			assert.doesNotMatch(
+				planCard,
+				/data-held-back-mark/,
+				`${route}: Req 7 — plan 2026 held back only a financial table so plan card must carry NO held-back mark`,
+			);
+
+			// Overview table rows:
+			const tableHtml = html.match(/<table\b[^>]*data-overview-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const row2026 = tableHtml.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2025 = tableHtml.match(/<tr\b[^>]*data-overview-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2024 = tableHtml.match(/<tr\b[^>]*data-overview-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2023 = tableHtml.match(/<tr\b[^>]*data-overview-year="2023"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+
+			assert.doesNotMatch(
+				row2026,
+				/data-held-back-mark/,
+				`${route}: Req 7 — 2026 row (financial-only hold-back) must carry no mark`,
+			);
+			assert.ok(
+				row2025.includes("17.450.000") || row2025.includes("17,450,000"),
+				`${route}: 2025 row actual must be accounts 17,450,000`,
+			);
+			assert.ok(row2025.includes(accPhrase2025), `${route}: 2025 row must say "${accPhrase2025}"`);
+			assert.ok(
+				row2024.includes("18.400.045") || row2024.includes("18,400,045"),
+				`${route}: 2024 row actual must be accounts 18,400,045`,
+			);
+			assert.ok(row2024.includes(accPhrase2024), `${route}: 2024 row must say "${accPhrase2024}"`);
+			assert.ok(row2023.includes(provPhrase2023), `${route}: 2023 row must say "${provPhrase2023}"`);
+			assert.match(
+				row2023,
+				/data-held-back-mark/,
+				`${route}: Req 7 — 2023 row (plan 2025 result hold-back) must carry mark`,
+			);
+			assert.doesNotMatch(
+				html,
+				/kein geprüfter Jahresabschluss|no audited annual account/i,
+				`${route}: Req 3 — no audited caveat wording`,
+			);
+		}
+
+		// --- Requirement 1, 2, 3, 4: 2025 (accounts only, no plan actual column) at root & below root ---
+		for (const [locale, rootRoute, areaRoute, deptRoute, unitRoutePath, planRootRoute] of [
+			["de", "/2025/", "/2025/aufgabe/area-1/", "/2025/amt/", "/2025/einheit/produktbudget-11101/", "/2025/plan/"],
+			[
+				"en",
+				"/en/2025/",
+				"/en/2025/task/area-1/",
+				"/en/2025/department/",
+				"/en/2025/unit/produktbudget-11101/",
+				"/en/2025/plan/",
+			],
+		]) {
+			const rootHtml = await readFile(routeToDistFile(distDir, rootRoute), "utf8");
+			assert.equal(
+				extractHeadlineFigure(rootHtml, rootRoute),
+				17_450_000,
+				`${rootRoute}: root headline must be 2025 accounts expenses`,
+			);
+			assert.ok(
+				rootHtml.includes(locale === "de" ? "laut Jahresabschluss 2025" : "according to the annual accounts 2025"),
+				`${rootRoute}: must name annual accounts 2025`,
+			);
+			assert.match(
+				rootHtml,
+				/data-accounts-kinds/,
+				`${rootRoute}: Req 4 — must show accounts income and expenses by kind`,
+			);
+			assert.match(rootHtml, /data-flow-section/, `${rootRoute}: Req 4 — must render flow section from accounts`);
+			assert.match(
+				rootHtml,
+				/data-flow-accounts-note/,
+				`${rootRoute}: Req 4 — flow must note why expense kinds stand on the right`,
+			);
+			// Flow right side must show expense kinds (e.g. Personalaufwendungen), not task areas (Schule und Kultur).
+			const flowSection = rootHtml.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(
+				flowSection.includes("Personalaufwendungen"),
+				`${rootRoute}: Req 4 — flow right side must draw expense kinds`,
+			);
+			assert.equal(
+				flowSection.includes("Schule und Kultur"),
+				false,
+				`${rootRoute}: Req 4 — accounts flow must not draw task areas on the right`,
+			);
+			// Breakdown below root on /2025/ MUST be labelled as plan with 1 sentence about accounts by kind only!
+			assert.match(
+				rootHtml,
+				/data-accounts-plan-only-note/,
+				`${rootRoute}: Req 1 — must include 1 sentence explaining breakdown below root is planned because accounts are by kind only`,
+			);
+			const childrenHeading = rootHtml.match(/<h2\b[^>]*id="children-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "";
+			assert.match(
+				childrenHeading,
+				locale === "de" ? /geplant/i : /planned/i,
+				`${rootRoute}: Req 1 — breakdown below root must be labelled as plan`,
+			);
+			const ringCentre = rootHtml.match(/<div\b[^>]*class="ring-centre[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.match(
+				ringCentre,
+				locale === "de" ? /geplant/i : /planned/i,
+				`${rootRoute}: Req 1 — ring below root must be labelled as plan`,
+			);
+			assert.doesNotMatch(rootHtml, /kein geprüfter Jahresabschluss|no audited annual account/i);
+
+			// Below root on 2025 (area, department, unit): NEVER call plan figures actual!
+			for (const subRoute of [areaRoute, deptRoute, unitRoutePath]) {
+				const subHtml = await readFile(routeToDistFile(distDir, subRoute), "utf8");
+				const basisSpan = subHtml.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "";
+				assert.equal(
+					stripTags(basisSpan),
+					locale === "de" ? "geplant" : "planned",
+					`${subRoute}: Req 1 — header basis on accounts-only subpage must be planned`,
+				);
+				const heroHtml =
+					subHtml.match(/<section\b[^>]*class="section hero[^"]*"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				const cleanHero = heroHtml
+					.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
+					.replace(/<p\b[^>]*data-basis-note[^>]*>[\s\S]*?<\/p>/gi, "")
+					.replace(/<dl\b[^>]*data-lead-compare[^>]*>[\s\S]*?<\/dl>/gi, "")
+					.replace(/<details\b[^>]*class="term-notes"[^>]*>[\s\S]*?<\/details>/gi, "");
+				assert.doesNotMatch(
+					stripTags(cleanHero),
+					/\b(?:tatsächlich\w*|actual\w*)\b/i,
+					`${subRoute}: Req 1 — hero must never label plan figures as actual`,
+				);
+				const basisNote = subHtml.match(/<p\b[^>]*data-basis-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+				assert.ok(basisNote.length > 0, `${subRoute}: Req 1 — must include note that accounts are by kind only`);
+				assert.ok(
+					basisNote.includes(`href="${rootRoute}"`),
+					`${subRoute}: basis note must link to ${rootRoute} for whole-budget actual`,
+				);
+			}
+
+			// /2025/plan/ stays planned everywhere, with switch to /2025/.
+			const planHtml = await readFile(routeToDistFile(distDir, planRootRoute), "utf8");
+			assert.equal(extractHeadlineFigure(planHtml, planRootRoute), 16_000_000);
+			assert.match(planHtml, /data-basis-switch/, `${planRootRoute}: root plan page switches to actual`);
+		}
+
+		// --- Requirement 2, 3, 4: 2024 (both accounts AND plan actual column, differing by 45 EUR) ---
+		for (const [locale, route2024, area2024] of [
+			["de", "/2024/", "/2024/aufgabe/area-1/"],
+			["en", "/en/2024/", "/en/2024/task/area-1/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route2024), "utf8");
+			assert.equal(
+				extractHeadlineFigure(html, route2024),
+				18_400_045,
+				`${route2024}: root must show 2024 accounts expenses 18,400,045`,
+			);
+			assert.ok(
+				html.includes(locale === "de" ? "laut Jahresabschluss 2024" : "according to the annual accounts 2024"),
+				`${route2024}: must say annual accounts 2024`,
+			);
+			assert.match(html, /data-accounts-kinds/, `${route2024}: Req 4 — must show accounts income & expenses by kind`);
+			assert.match(html, /data-flow-accounts-note/, `${route2024}: Req 4 — flow drawn from accounts with note`);
+			// Difference sentence between accounts (18,400,045) and plan result column sum (18,400,000), diff 45, provisional!
+			const diffNote = html.match(/<p\b[^>]*data-accounts-plan-diff-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(diffNote.length > 0, `${route2024}: Req 2 — missing accounts-vs-plan diff sentence`);
+			const plainDiff = stripTags(diffNote);
+			assert.ok(
+				(plainDiff.includes("18.400.045") || plainDiff.includes("18,400,045")) &&
+					(plainDiff.includes("18.400.000") || plainDiff.includes("18,400,000")) &&
+					plainDiff.includes("45") &&
+					(locale === "de" ? /vorläufig/i : /provisional/i).test(plainDiff),
+				`${route2024}: Req 2 — diff sentence must name both figures, 45 difference, and provisional ("${plainDiff}")`,
+			);
+			assert.doesNotMatch(html, /kein geprüfter Jahresabschluss|no audited annual account/i);
+
+			const areaHtml = await readFile(routeToDistFile(distDir, area2024), "utf8");
+			assert.doesNotMatch(areaHtml, /kein geprüfter Jahresabschluss|no audited annual account/i);
+			assert.ok(
+				(locale === "de" ? /vorläufig/i : /provisional/i).test(areaHtml),
+				`${area2024}: subpage keeps provisional plan actual column`,
+			);
+		}
+
+		// --- Requirement 1, 2, 7: Trend pages (/verlauf/aufgabe/ and /verlauf/aufgabe/area-1/ and area-2/) ---
+		for (const [locale, rootTrend, area1Trend, area2Trend] of [
+			["de", "/verlauf/aufgabe/", "/verlauf/aufgabe/area-1/", "/verlauf/aufgabe/area-2/"],
+			["en", "/en/trend/task/", "/en/trend/task/area-1/", "/en/trend/task/area-2/"],
+		]) {
+			const rootTrendHtml = await readFile(routeToDistFile(distDir, rootTrend), "utf8");
+			const row2025 = rootTrendHtml.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2024 = rootTrendHtml.match(/<tr\b[^>]*data-trend-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.ok(
+				row2025.includes("17.450.000") || row2025.includes("17,450,000"),
+				`${rootTrend}: 2025 actual from accounts`,
+			);
+			assert.ok(
+				row2024.includes("18.400.045") || row2024.includes("18,400,045"),
+				`${rootTrend}: 2024 actual from accounts`,
+			);
+			// Area 1 trend: 2025 MUST NOT have an actual amount (2025 is accounts-only!) and 2025 planned & 2023 actual MUST carry held-back mark (plan 2025 result hold-back on produktbudget-11202 under area-1).
+			const area1Html = await readFile(routeToDistFile(distDir, area1Trend), "utf8");
+			const area1Row2025 = area1Html.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const area1Cells2025 = [...area1Row2025.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => stripTags(m[1]));
+			assert.ok(
+				area1Cells2025[0].includes("–") ||
+					area1Cells2025[0].includes(locale === "de" ? "nicht ausgewiesen" : "not reported"),
+				`${area1Trend}: Req 1 — area-1 must have NO actual figure for accounts-only year 2025 (got "${area1Cells2025[0]}")`,
+			);
+			assert.match(
+				area1Row2025,
+				/data-held-back-mark/,
+				`${area1Trend}: Req 7 — area-1 2025 planned must carry held-back mark`,
+			);
+
+			// Area 2 trend: plan 2025's held-back result table is under area-1, NOT area-2 -> Req 7: NO held-back mark on area-2!
+			const area2Html = await readFile(routeToDistFile(distDir, area2Trend), "utf8");
+			assert.doesNotMatch(
+				area2Html,
+				/data-held-back-mark/,
+				`${area2Trend}: Req 7 — area-2 has no held-back result table below it and must carry NO held-back mark`,
+			);
+		}
+
+		// --- Requirement 6 & 8: Method page (/methode/ and /en/method/) ---
+		for (const [locale, route] of [
+			["de", "/methode/"],
+			["en", "/en/method/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const plain = stripTags(html);
+			// Req 6: separate entries per document; 2025 accounts NOT added to 2025 plan!
+			const heldSection = html.match(/<section\b[^>]*data-method-held-back[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const heldPlain = stripTags(heldSection);
+			assert.ok(
+				heldPlain.includes(locale === "de" ? "Jahresabschluss 2025: 0 Tabellen" : "Annual accounts 2025: 0 tables"),
+				`${route}: Req 6 — must count Jahresabschluss 2025 separately`,
+			);
+			assert.ok(
+				heldPlain.includes(locale === "de" ? "Haushaltsplan 2025: 1 Tabelle" : "Budget plan 2025: 1 table"),
+				`${route}: Req 6 — must count Haushaltsplan 2025 separately (not merged with accounts)`,
+			);
+			assert.ok(
+				heldPlain.includes(locale === "de" ? "Jahresabschluss 2024: 0 Tabellen" : "Annual accounts 2024: 0 tables"),
+				`${route}: Req 6 — must count Jahresabschluss 2024 separately`,
+			);
+			// Req 8: largest diff from checks (2,355 EUR) derived at build time; "Was noch fehlt" loses accounts; no "geprüft"/"audited" of accounts.
+			assert.ok(
+				plain.includes(locale === "de" ? "2.355" : "2,355"),
+				`${route}: Req 8 — method page must state largest difference from checks (2,355 EUR)`,
+			);
+			const missingHeading = locale === "de" ? "Was noch fehlt" : "What is still missing";
+			const missingSection =
+				html.match(new RegExp(`<h2[^>]*>${missingHeading}<\\/h2>\\s*<p[^>]*>([\\s\\S]*?)<\\/p>`, "i"))?.[1] ?? "";
+			assert.ok(missingSection.length > 0, `${route}: missing "${missingHeading}" section`);
+			assert.doesNotMatch(
+				missingSection,
+				/Jahresabschl|annual account/i,
+				`${route}: Req 8 — "${missingHeading}" must no longer list annual accounts`,
+			);
+			assert.doesNotMatch(
+				plain,
+				/geprüfte[rn]?\s+Jahresabschl|audited\s+annual\s+account/i,
+				`${route}: Req 3 — never say audited of annual accounts`,
+			);
+		}
+
+		// Verify all built HTML links to /daten/#doc-... resolve to real document ids on /daten/,
+		// every frozen API link resolves to a real file, and every page has unique link names per href.
+		const allHtml = (await collectFiles(distDir)).filter((f) => f.endsWith(".html"));
+		let docAnchorLinksChecked = 0;
+		for (const rel of allHtml) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			for (const m of html.matchAll(/href="(?:\/daten\/|\/en\/data\/)#(doc-[a-z0-9-]+)"/gi)) {
+				docAnchorLinksChecked += 1;
+				assert.ok(deDocIds.has(m[1]), `${rel}: broken document anchor #${m[1]}`);
+			}
+			// Verify every frozen API link resolves to a real JSON file in accountsApiRoot.
+			for (const m of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-frozen-api-link[^>]*>/gi)) {
+				const parsed = new URL(m[1]);
+				const apiPrefix = "/daten/2026-12-18.1/api/";
+				assert.ok(parsed.pathname.startsWith(apiPrefix), `${rel}: unexpected frozen API path ${parsed.pathname}`);
+				await access(path.join(accountsApiRoot, parsed.pathname.slice(apiPrefix.length)));
+			}
+			// Unique link accessible names per distinct href across every page built with accounts.
+			const hrefByLinkName = new Map();
+			for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+				const attrs = m[1];
+				const href = attrs.match(/\bhref="([^"]*)"/i)?.[1];
+				if (!href) continue;
+				const aria = attrs.match(/\baria-label="([^"]*)"/i)?.[1];
+				const name = (aria ?? stripTags(m[2])).trim();
+				if (!name) continue;
+				const prev = hrefByLinkName.get(name);
+				if (prev !== undefined && prev !== href) {
+					assert.fail(`${rel}: duplicate link name "${name}" pointing to both "${prev}" and "${href}"`);
+				}
+				hrefByLinkName.set(name, href);
+			}
+			// No legacy "kein geprüfter Jahresabschluss" / "no audited annual account" anywhere in accounts release.
+			assert.doesNotMatch(
+				html,
+				/kein geprüfter Jahresabschluss|no audited annual account/i,
+				`${rel}: Req 3 — must not carry old audited-account caveat`,
+			);
+		}
+		assert.ok(
+			docAnchorLinksChecked >= 10,
+			`Expected >= 10 links to data-page document entries, got ${docAnchorLinksChecked}`,
+		);
+
+		// Concept doc updated.
+		const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+		assert.match(ideaDoc, /annual accounts/i, "docs/ideas/haushalt-portal.md must describe annual accounts");
+
+		// Verify AccountsKinds.svelte does not import catalogues or formatters (pure component rule).
+		const akSource = await readFile(path.join(pkgRoot, "src/components/AccountsKinds.svelte"), "utf8");
+		assert.doesNotMatch(akSource, /from\s+["']\.\.\/copy\//, "AccountsKinds.svelte must not import copy/");
+		assert.doesNotMatch(akSource, /from\s+["']\.\.\/lib\/format/, "AccountsKinds.svelte must not import format.ts");
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("Requirement 7 unit: held-back scoping distinguishes result vs financial tables and legacy documents", async () => {
+	const plan2025Doc = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025.json"), "utf8"),
+	).document;
+	const plan2026Doc = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	).document;
+	const task2025 = indexLensTree(
+		JSON.parse(
+			await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
+		),
+	);
+
+	// Plan 2026 holds back only a financial table -> result totals & nodes carry 0 mark.
+	assert.equal(wholeResultHeldBackCount(plan2026Doc), 0);
+	assert.equal(nodeResultHeldBackCount(plan2026Doc, task2025, "root"), 0);
+	assert.equal(nodeResultHeldBackCount(plan2026Doc, task2025, "area-1"), 0);
+	assert.equal(unitFinancialHeldBackCount(plan2026Doc, "produktbudget-11203"), 1);
+	assert.equal(unitResultHeldBackCount(plan2026Doc, "produktbudget-11203"), 0);
+
+	// Plan 2025 holds back a result table on produktbudget-11202 (under area-1 -> group-1-1).
+	assert.equal(wholeResultHeldBackCount(plan2025Doc), 1);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "root"), 1);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "area-1"), 1);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "group-1-1"), 1);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "unit-produktbudget-11201"), 1);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "unit-produktbudget-11202"), 1);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "area-2"), 0);
+	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "unit-produktbudget-11101"), 0);
+	assert.equal(unitResultHeldBackCount(plan2025Doc, "produktbudget-11202"), 1);
+	assert.equal(unitResultHeldBackCount(plan2025Doc, "produktbudget-11101"), 0);
+
+	// Legacy document without held_back_tables falls back conservatively to doc.held_back.
+	const legacyDoc = { ...plan2026Doc, held_back_tables: undefined };
+	assert.equal(wholeResultHeldBackCount(legacyDoc), 1);
+	assert.equal(nodeResultHeldBackCount(legacyDoc, task2025, "area-2"), 1);
+});
+
+test("Requirement 4 unit: extractAccountsFlowData accepts cent-to-euro rounding drift and refuses real mismatches", async () => {
+	const accounts2025 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2025.json"), "utf8"),
+	);
+	const budget = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const summary2025 = budget.years.find((y) => y.fiscal_year === 2025).accounts;
+
+	// Exact match succeeds.
+	const exact = extractAccountsFlowData(accounts2025, summary2025);
+	assert.equal(exact.ok, true);
+
+	// 1 EUR rounding drift on printed income/expenses is accepted (within floor((N+1)/2)).
+	const roundedSummary = {
+		...summary2025,
+		totals: {
+			...summary2025.totals,
+			income: summary2025.totals.income + 1,
+			expenses: summary2025.totals.expenses - 1,
+		},
+	};
+	const rounded = extractAccountsFlowData(accounts2025, roundedSummary);
+	assert.equal(rounded.ok, true);
+
+	// Real discrepancy (500 EUR) is refused as mismatch.
+	const badSummary = {
+		...summary2025,
+		totals: {
+			...summary2025.totals,
+			expenses: summary2025.totals.expenses + 500,
+		},
+	};
+	const bad = extractAccountsFlowData(accounts2025, badSummary);
+	assert.deepEqual(bad, { ok: false, reason: "mismatch" });
+});
