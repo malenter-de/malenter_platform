@@ -125,6 +125,15 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
         assert src.licence == "DL-DE-BY-2.0"
         assert src.state_code == inst.area.ars[:2]
         assert {2021, 2022, 2023, 2024}.issubset(src.year_urls)
+        finanz_datasets = [d for d in inst.datasets if d.id == "finanzstatistik"]
+        assert len(finanz_datasets) == 1, (
+            f"{inst_dir / 'instance.toml'} must declare [datasets.finanzstatistik]"
+        )
+        ds = finanz_datasets[0]
+        assert ds.licence == "DL-DE-BY-2.0"
+        assert ds.cadence == "yearly"
+        assert ds.title
+        assert ds.description
 
     for toml_path in ww_sources:
         inst_dir = toml_path.parents[1]

@@ -37,3 +37,13 @@ title = "Bevölkerung der Gemeinde Malente"
 description = "Amtliche Einwohnerzahlen der Gemeinde Malente nach Stichtagen aus dem Statistischen Bericht A I 2 des Statistischen Amtes für Hamburg und Schleswig-Holstein."
 licence = "DL-DE-BY-2.0"
 cadence = "yearly"
+
+[datasets.finanzstatistik]
+# The dataset's entry in core.dataset, written by `python -m haushalt.register` or `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+# Licence is DL-DE-BY-2.0, the stricter of the mixed sources (DL-DE-BY-2.0 and CC0-1.0);
+# each released row and LICENSE.txt also name each source's own licence.
+title = "Amtliche Finanzstatistik der Gemeinde Malente"
+description = "Amtliche Finanzkennzahlen zur Gemeinde Malente aus den Gemeindetabellen der Kernhaushaltsschulden des Statistischen Amtes für Hamburg und Schleswig-Holstein sowie dem Wegweiser Kommune der Bertelsmann Stiftung. Die Werte werden von Dritten aus den kommunalen Abschlüssen abgeleitet und können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde im Portal abweichen."
+licence = "DL-DE-BY-2.0"
+cadence = "yearly"
