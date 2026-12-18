@@ -240,8 +240,10 @@ first screen is simple, and nothing is hidden behind it.
     1. *A task area's colour is fixed by its framework code.* The
        top-level node with one-segment code `n` takes slot `n` across
        every year, basis, lens page, chart and language. A top-level node
-       without a code ("Ohne Zuordnung") and the "Übrige" rest segment
-       take `other`.
+       without a code ("Ohne Zuordnung") and the combined "Übrige" ring
+       segment take `other`; when small top-level areas (< 2 %) fold into
+       that ring segment, each area's own list swatch, bar and flow band
+       still keep its fixed slot `n`.
     2. *Everything below an area carries the area's hue* in five
        lightness steps by rank (each at least 3:1 contrast against
        `--ground` in both themes and adjacent shades at least 8 points of

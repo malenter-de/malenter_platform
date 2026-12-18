@@ -687,7 +687,12 @@ export function groupLevelChildren(
 		const idx = reportedIndex;
 		reportedIndex += 1;
 		const inOther = overflow && idx >= headCount;
-		const colour = inOther ? { slot: "other" as ChartSlot, shade: undefined } : nodeColour(index, node.id, idx);
+		// Top-level task areas keep their fixed framework-code slot on their own list
+		// swatch and bar even when folded into the combined "Übrige" ring segment,
+		// so an area never changes colour across years or diverges from its flow band.
+		const isTopLevelTask = index.lens === "task" && node.parent === index.root.id;
+		const colour =
+			inOther && !isTopLevelTask ? { slot: "other" as ChartSlot, shade: undefined } : nodeColour(index, node.id, idx);
 		const segmentKey = inOther ? "other" : String(idx);
 		return {
 			node,
