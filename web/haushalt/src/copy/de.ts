@@ -70,8 +70,8 @@ export const de = {
 	},
 	prototype: {
 		label: "Prototyp",
-		text: "Die Zahlen werden automatisch aus den Haushaltsplänen der Gemeinde gelesen. Dabei können uns Fehler unterlaufen; verbindlich sind allein die Originaldokumente der Gemeinde.",
-		feedback: "Fehler gefunden oder eine Anregung? Rückmeldung geben ({host})",
+		text: "Die Zahlen werden automatisch aus den Haushaltsplänen der Gemeinde gelesen und können Fehler enthalten. Verbindlich sind die Originaldokumente der Gemeinde.",
+		feedback: "Fehler gefunden? Rückmeldung auf {host}",
 		issue: "Fehler melden auf {host}",
 	},
 	format: {

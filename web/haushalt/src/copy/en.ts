@@ -60,8 +60,8 @@ export const en: Copy = {
 	},
 	prototype: {
 		label: "Prototype",
-		text: "The figures are read automatically from the municipality's budget plans. We can make mistakes in doing so; only the municipality's original documents are authoritative.",
-		feedback: "Found a mistake or have a suggestion? Send feedback ({host})",
+		text: "The figures are read automatically from the municipality's budget plans and may contain mistakes. The municipality's original documents are what counts.",
+		feedback: "Found a mistake? Tell us on {host}",
 		issue: "Report a mistake on {host}",
 	},
 	format: {

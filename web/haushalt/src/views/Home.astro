@@ -13,7 +13,7 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, routes, trendRoute, yearRoute } from "../i18n/routes.ts";
+import { externalLinks, type GlossaryTermId, routes, trendRoute, urlHost, yearRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, resolveMunicipality } from "../lib/api/index.ts";
 import { indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
@@ -192,6 +192,12 @@ const onwardLinks = [
 					) : null,
 				)}
 			</h1>
+			<p class="prototype-hint" data-prototype-hint>
+				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
+				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
+					>{fill(t.prototype.feedback, { host: urlHost(externalLinks.feedback[locale]) })}</a
+				>
+			</p>
 
 			<div class="overview-cards" data-overview-cards>
 				{newestPlan && planTotals && (
@@ -495,6 +501,21 @@ const onwardLinks = [
 </Layout>
 
 <style>
+/* The portal is a prototype: the start page says so in one quiet line
+   under its heading, with the way to report a mistake. */
+.prototype-hint {
+	margin: -0.5rem 0 0;
+	max-width: 68ch;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.prototype-hint a {
+	color: inherit;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
 .hero-inner {
 	display: grid;
 	gap: 1.5rem;

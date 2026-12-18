@@ -235,13 +235,11 @@ test("build from fixture renders all four pages in both languages with full shel
 			assert.match(html, /<html\b[^>]*\bdata-area="arbosphere"/, `${pageLabel}: data-area`);
 			assert.doesNotMatch(html, /<meta\b[^>]*name="robots"/, `${pageLabel}: indexable, no robots meta`);
 			assert.match(html, /<link\b[^>]*rel="canonical"[^>]*href="https?:\/\/[^"]+"/, `${pageLabel}: canonical`);
-			assert.match(
-				html,
-				new RegExp(
-					`<div\\b[^>]*class="prototype-note"[^>]*role="note"[\\s\\S]*?${(locale === "de" ? de : en).prototype.label}`,
-				),
-				`${pageLabel}: prototype note`,
-			);
+			// The prototype note is one quiet line on the start page, not a strip on every page.
+			assert.doesNotMatch(html, /class="prototype-note"/, `${pageLabel}: no prototype strip`);
+			if (pageKey === "home") {
+				assert.match(html, /data-prototype-hint[\s\S]*?<\/p>/, `${pageLabel}: prototype hint on the start page`);
+			}
 			assert.match(html, /<title>[^<]+<\/title>/, `${pageLabel}: title`);
 			assert.match(html, /<meta\b[^>]*name="description"[^>]*content="[^"]+"/, `${pageLabel}: description`);
 			assert.match(html, /<a\b[^>]*href="#main"[^>]*>/, `${pageLabel}: skip link`);
