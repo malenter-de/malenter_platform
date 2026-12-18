@@ -1617,6 +1617,7 @@ def _evaluate_plans(
         released_table_unit_slugs = {slug_by_id[table.unit_id] for table in candidate_tables}
         published_slugs = _published_unit_slugs(tree, released_table_unit_slugs)
 
+        leaf_slugs = frozenset(tree.leaves)
         assigned_by_slug: dict[str, str] = {}
         assigned_records: list[AssignedCode] = []
         for unit in units:
@@ -1631,13 +1632,21 @@ def _evaluate_plans(
                     f"{assign_entry.describe()}"
                 )
                 raise CorrectionsError(msg)
-            if any(child in published_slugs for child in tree.children[unit.slug]):
-                msg = (
-                    "Invalid assign entry in corrections.toml "
-                    f"(unit {unit.slug!r} is not a leaf in plan {plan.plan_year}; "
-                    "assign its leaf unit(s) instead): "
-                    f"{assign_entry.describe()}"
-                )
+            if unit.slug not in leaf_slugs:
+                if tree.leaves_by_unit[unit.slug]:
+                    msg = (
+                        "Invalid assign entry in corrections.toml "
+                        f"(unit {unit.slug!r} is not a leaf in plan {plan.plan_year}; "
+                        "assign its leaf unit(s) instead): "
+                        f"{assign_entry.describe()}"
+                    )
+                else:
+                    msg = (
+                        "Invalid assign entry in corrections.toml "
+                        f"(unit {unit.slug!r} has no released result table in plan "
+                        f"{plan.plan_year} and is not a task-lens leaf): "
+                        f"{assign_entry.describe()}"
+                    )
                 raise CorrectionsError(msg)
             assigned_by_slug[unit.slug] = assign_entry.code
             assigned_records.append(

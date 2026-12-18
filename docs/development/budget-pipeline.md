@@ -129,7 +129,8 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 
 An `[[assign]]` entry whose unit does not exist in that plan's load, matches
 multiple units ambiguously, duplicates another assignment for the same unit,
-has no released tables, is not a leaf (has published child units), already
+has no released result table, is not a task-lens leaf (has a descendant with
+a released result table), already
 prints a framework code, already derives a code from `key_levels`, names an
 invalid code or unknown product area, or assigns a 3-part group code whose
 unit name conflicts with a printed product group of the same code aborts the
