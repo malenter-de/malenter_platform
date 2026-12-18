@@ -56,6 +56,14 @@ function stripTags(html) {
 		.trim();
 }
 
+/** Browser-like textContent without inserting synthetic spaces around inline tags. */
+function domText(html) {
+	return html
+		.replace(/<[^>]+>/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 /** Parse one RFC 4180 CSV line into cells. */
 function parseCsvLine(line) {
 	const cells = [];
@@ -435,6 +443,21 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 		// so data-accounts-plan-diff-note MUST sit inside SourceNotice and NOT inside data-picture-section.
 		for (const route of ["/2024/", "/en/2024/"]) {
 			const html = await readFile(routeToDistFile(distAccounts, route), "utf8");
+			// Review 1 L5: accounts root lead sentence must not render a stray space before ")" or ".".
+			const leadMatch = html.match(/<p\b[^>]*data-lead-sentence[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(leadMatch, `${route}: missing lead sentence`);
+			const leadPlain = domText(leadMatch[1]);
+			assert.doesNotMatch(
+				leadPlain,
+				/\s+[).]/,
+				`${route}: L5 — accounts lead sentence must not contain whitespace before ")" or ".": "${leadPlain}"`,
+			);
+			const linkInner = leadMatch[1].match(/<a\b[^>]*class="share-source-link[^"]*"[^>]*>([\s\S]*?)<\/a>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				linkInner,
+				/^\s|\s$/,
+				`${route}: L5 — share-source-link must not contain leading/trailing whitespace inside <a>`,
+			);
 			const picSec = html.slice(html.indexOf("data-picture-section"), html.indexOf("data-key-figures-section"));
 			const srcNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			assert.doesNotMatch(
