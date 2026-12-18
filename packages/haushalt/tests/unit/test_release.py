@@ -4148,3 +4148,286 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
         )
     assert parent_assign.describe() in str(exc_parent.value)
     assert "not a leaf" in str(exc_parent.value)
+
+
+def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3part_code(
+    musterstadt_dir: Path,
+) -> None:
+    """A 3-part [[assign]] cannot overwrite a printed group label; 4-part codes keep the group name."""
+    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
+    from haushalt.instance import Assign, CorrectionsError, load_instance
+    from haushalt.release import _evaluate_plans, _LoadedPlan
+    from haushalt.structure import derive_framework_code
+    from malenter.freeze import ReleaseRow
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+
+    class _TwoPlanCursor:
+        def __init__(self) -> None:
+            self._all: list[Any] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _TwoPlanCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                load_id = int(params[0])
+                if load_id == 1:
+                    self._all = [
+                        (
+                            1,
+                            "budgetgruppe-3103",
+                            "Budgetgruppe",
+                            "3103",
+                            "1.2.6",
+                            "Brandschutz",
+                            None,
+                        ),
+                        (2, "sonderbudget-8", "Sonderbudget", "8", None, "Feuerwehr", None),
+                    ]
+                else:
+                    self._all = [
+                        (
+                            3,
+                            "produktbudget-810101",
+                            "Produktbudget",
+                            "810101",
+                            None,
+                            "Brandschutz und Katastrophenschutz",
+                            None,
+                        ),
+                    ]
+            elif "FROM haushalt.plan_table" in q:
+                load_id = int(params[0])
+                if load_id == 1:
+                    self._all = [
+                        (101, 1, "result", 1, "exact", None, [10]),
+                        (102, 2, "result", 1, "exact", None, [20]),
+                    ]
+                else:
+                    self._all = [(201, 3, "result", 1, "exact", None, [30])]
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+                tids = set(params[0])
+                out: list[tuple[Any, ...]] = []
+                if 101 in tids:
+                    out.extend(
+                        [
+                            (101, 10, "plan", 2024, 0),
+                            (101, 18, "plan", 2024, 0),
+                            (101, 26, "plan", 2024, 0),
+                        ]
+                    )
+                if 102 in tids:
+                    out.extend(
+                        [
+                            (102, 10, "plan", 2024, 1000),
+                            (102, 18, "plan", 2024, 5000),
+                            (102, 26, "plan", 2024, -4000),
+                        ]
+                    )
+                if 201 in tids:
+                    out.extend(
+                        [
+                            (201, 10, "plan", 2026, 1200),
+                            (201, 18, "plan", 2026, 6000),
+                            (201, 26, "plan", 2026, -4800),
+                        ]
+                    )
+                self._all = out
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return list(self._all)
+
+    plans = [
+        _LoadedPlan(
+            1,
+            1,
+            1,
+            2024,
+            "budget_plan",
+            "Plan 2024",
+            "https://example.invalid/24.pdf",
+            "a" * 64,
+            50,
+            fetched,
+        ),
+        _LoadedPlan(
+            2,
+            2,
+            1,
+            2026,
+            "budget_plan",
+            "Plan 2026",
+            "https://example.invalid/26.pdf",
+            "b" * 64,
+            50,
+            fetched,
+        ),
+    ]
+
+    # Same-plan conflict: assigning 3-part "1.2.6" to "Feuerwehr" beside printed "1.2.6" "Brandschutz".
+    bad_same_plan = Assign(
+        plan_year=2024, slug="sonderbudget-8", code="1.2.6", reason="3-part conflict"
+    )
+    with pytest.raises(CorrectionsError) as exc_same:
+        _evaluate_plans(_TwoPlanCursor(), plans, instance, (), assigns=(bad_same_plan,))  # type: ignore[arg-type]
+    assert bad_same_plan.describe() in str(exc_same.value)
+    assert "Brandschutz" in str(exc_same.value)
+
+    # Cross-plan conflict: assigning 3-part "1.2.6" in 2026 conflicts with 2024's printed "1.2.6" "Brandschutz".
+    bad_cross_plan = Assign(
+        plan_year=2026,
+        slug="produktbudget-810101",
+        code="1.2.6",
+        reason="cross-plan 3-part conflict",
+    )
+    with pytest.raises(CorrectionsError) as exc_cross:
+        _evaluate_plans(_TwoPlanCursor(), plans, instance, (), assigns=(bad_cross_plan,))  # type: ignore[arg-type]
+    assert bad_cross_plan.describe() in str(exc_cross.value)
+    assert "Brandschutz" in str(exc_cross.value)
+
+    # Assigning 4-part product code "1.2.6.00" succeeds and keeps "Brandschutz" as group-1-2-6's label in both plans.
+    good_assigns = (
+        Assign(plan_year=2024, slug="sonderbudget-8", code="1.2.6.00", reason="product code 2024"),
+        Assign(
+            plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="product code 2026"
+        ),
+    )
+    evaluated = _evaluate_plans(_TwoPlanCursor(), plans, instance, (), assigns=good_assigns)  # type: ignore[arg-type]
+    assert all(ev.summary.released for ev in evaluated)
+
+    units: list[UnitRow] = []
+    for ev in evaluated:
+        for u in ev.tree.units.values():
+            if u.slug not in ev.published_unit_slugs:
+                continue
+            code = (
+                ev.assigned_codes_by_slug[u.slug]
+                if u.slug in ev.assigned_codes_by_slug
+                else derive_framework_code(
+                    level=u.level,
+                    key=u.key,
+                    printed_code=u.code,
+                    key_levels=instance.framework.key_levels,
+                )
+            )
+            units.append(
+                UnitRow(
+                    plan_year=ev.loaded.plan_year,
+                    slug=u.slug,
+                    level=u.level,
+                    key=u.key,
+                    code=code,
+                    name=u.name,
+                    parent_slug=ev.tree.parent[u.slug],
+                )
+            )
+    amounts = (
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "budgetgruppe-3103",
+            1,
+            1,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            6,
+            "plan",
+            2024,
+            0,
+            "exact",
+            "a" * 64,
+            10,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-8",
+            1,
+            1,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            6,
+            "plan",
+            2024,
+            5000,
+            "exact",
+            "a" * 64,
+            20,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2026,
+            "result",
+            "produktbudget-810101",
+            1,
+            1,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            6,
+            "plan",
+            2026,
+            6000,
+            "exact",
+            "b" * 64,
+            30,
+        ),
+    )
+    published = PublishedRelease(
+        release=ReleaseRow(
+            1,
+            "haushalt",
+            "2026-12-18.1",
+            fetched,
+            "CC-BY-4.0",
+            instance.area.ars,
+            "Musterstadt",
+            None,
+        ),
+        documents=(
+            DocumentRow(
+                2024,
+                "budget_plan",
+                "Plan 2024",
+                "https://example.invalid/24.pdf",
+                "a" * 64,
+                50,
+                fetched,
+                2,
+                0,
+            ),
+            DocumentRow(
+                2026,
+                "budget_plan",
+                "Plan 2026",
+                "https://example.invalid/26.pdf",
+                "b" * 64,
+                50,
+                fetched,
+                1,
+                0,
+            ),
+        ),
+        units=tuple(units),
+        amounts=amounts,
+    )
+    lens_2024 = {n["id"]: n for n in get_lens(published, instance.area.ars, 2024, "task")["nodes"]}
+    lens_2026 = {n["id"]: n for n in get_lens(published, instance.area.ars, 2026, "task")["nodes"]}
+    assert lens_2024["group-1-2-6"]["label"] == "Brandschutz"
+    assert lens_2026["group-1-2-6"]["label"] == "Brandschutz"
+    assert lens_2024["sonderbudget-8"]["label"] == "Feuerwehr"
+    assert lens_2026["produktbudget-810101"]["label"] == "Brandschutz und Katastrophenschutz"

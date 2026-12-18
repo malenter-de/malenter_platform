@@ -433,8 +433,12 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         # 2. Task and department roots agree to the euro in every column.
         assert task_lens["nodes"][0]["figures"] == dept_lens["nodes"][0]["figures"]
 
-        # 3. Product group 1.2.6 exists and has positive plan-year expenses in every plan.
+        # 3. Product group 1.2.6 exists, keeps its framework label "Brandschutz", and has positive
+        # plan-year expenses in every plan.
         assert "group-1-2-6" in by_id, f"Plan {year} is missing group-1-2-6"
+        assert by_id["group-1-2-6"]["label"] == "Brandschutz", (
+            f"Plan {year} group-1-2-6 label changed to {by_id['group-1-2-6']['label']!r}"
+        )
         own_plan_fig = next(
             (
                 fig
@@ -448,12 +452,14 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
 
         # 4. Every assigned unit sits under its assigned group in both task lens and unit trail.
         for asgn in ev.summary.assigned_codes:
-            group_id = f"group-{asgn.code.replace('.', '-')}"
+            parts = asgn.code.split(".")
+            area_id = f"area-{parts[0]}"
+            group_id = f"group-{'-'.join(parts[:3])}"
             assert by_id[asgn.unit_slug]["parent"] == group_id
             detail = get_unit(published, instance.area.ars, year, asgn.unit_slug)
             assert [step["id"] for step in detail["trails"]["task"]] == [
                 "root",
-                f"area-{asgn.code.split('.', 1)[0]}",
+                area_id,
                 group_id,
                 asgn.unit_slug,
             ]
