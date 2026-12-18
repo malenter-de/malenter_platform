@@ -1123,6 +1123,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"produktbereich-produktgruppe": /\bProduktbereich(?:e|en|s)?\b|\bProduktgruppe(?:n)?\b/i,
 				"interne-leistungsbeziehungen": /\binterne[n]?\s+Leistungsbeziehungen\b/i,
 				verpflichtungsermaechtigung: /\bVerpflichtungsermächtigung(?:en)?\b/i,
+				"einwohner-amtlich": /\bEinwohner(?:innen|in)?\b|\bEinwohnerzahl(?:en)?\b/i,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1139,6 +1140,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"produktbereich-produktgruppe": /\bproduct (?:areas?|groups?)\b/i,
 				"interne-leistungsbeziehungen": /\binternal charges\b/i,
 				verpflichtungsermaechtigung: /\bcommitment authorisations?\b/i,
+				"einwohner-amtlich": /\bper resident\b|\bofficially registered residents\b|\bofficial count of residents\b/i,
 			},
 		};
 

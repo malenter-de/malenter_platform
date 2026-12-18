@@ -450,3 +450,255 @@ test("Req 3 (progressive enhancement): OverviewUnitScript activates per-capita o
 	assert.equal(wrap.dataset.unitActive, "per-capita");
 	assert.equal(replacedUrls[replacedUrls.length - 1], "/?je=einwohner");
 });
+
+test("Req 4, 5, 6: Data page lists population release & planning mark, llms.txt names it, Method explains per-resident plainly, Glossary adds Einwohnerinnen und Einwohner (amtlich), and a11y landmarks/links stay unique", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-percap-req456-"));
+
+	try {
+		const distWith = path.join(tmpBase, "dist-with");
+		const resWith = runAstroBuild(fixtureApiRoot, distWith, popFixtureApiRoot);
+		assert.equal(resWith.status, 0, `build with population failed:\n${resWith.stdout}\n${resWith.stderr}`);
+
+		// 1. Glossary (#einwohner-amtlich) in both languages.
+		const deGloss = await readFile(routeToDistFile(distWith, "/glossar/"), "utf8");
+		assert.match(deGloss, /id="einwohner-amtlich"/, "German glossary must define #einwohner-amtlich");
+		assert.ok(
+			deGloss.includes("Einwohnerinnen und Einwohner (amtlich)"),
+			"German glossary must name Einwohnerinnen und Einwohner (amtlich)",
+		);
+		const enGloss = await readFile(routeToDistFile(distWith, "/en/glossary/"), "utf8");
+		assert.match(enGloss, /id="einwohner-amtlich"/, "English glossary must define #einwohner-amtlich");
+		assert.match(
+			enGloss,
+			/<span\b[^>]*lang="de"[^>]*>Einwohnerinnen und Einwohner \(amtlich\)<\/span>/,
+			"English glossary must carry official German term with lang='de'",
+		);
+
+		// 2. Method page (/methode/ and /en/method/): new plain-language section & removed from "missing".
+		for (const [locale, route, heading, censusRe, spaRe, missingRemoved] of [
+			[
+				"de",
+				"/methode/",
+				"Beträge je Einwohnerin und Einwohner",
+				/Zensus 2022[\s\S]*Zensus 2011|Zensus 2011[\s\S]*Zensus 2022/,
+				/Kurort[\s\S]*Zweitwohnungen/,
+				"Beträge je Einwohnerin und Einwohner",
+			],
+			[
+				"en",
+				"/en/method/",
+				"Figures per resident",
+				/2022 census[\s\S]*2011 census|2011 census[\s\S]*2022 census/i,
+				/spa town[\s\S]*second homes/i,
+				"figures per resident",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distWith, route), "utf8");
+			const secMatch = html.match(/<section\b[^>]*data-method-section="per-capita"[^>]*>([\s\S]*?)<\/section>/i);
+			assert.ok(secMatch, `${route}: missing per-capita method section`);
+			const secText = stripTags(secMatch[1]);
+			assert.ok(secText.includes(heading), `${route}: method section heading`);
+			assert.match(
+				secText,
+				/31\.\s*Dezember|31 December/,
+				`${route}: method section must explain 31 Dec of prior year`,
+			);
+			assert.match(secText, censusRe, `${route}: method section must explain 2022 vs 2011 census break`);
+			assert.match(secText, spaRe, `${route}: method section must explain spa town with second homes`);
+			assert.doesNotMatch(
+				secText,
+				/\breference_date\b|\bBEVOELKERUNG_API_DIR\b|\bsha256\b|\bofficial_url\b|\bbasis\b/i,
+				`${route}: method section must use plain language with no technical field names`,
+			);
+
+			const missingMatch = html.match(/<section\b[^>]*data-method-section="missing"[^>]*>([\s\S]*?)<\/section>/i);
+			assert.ok(missingMatch, `${route}: missing 'What is still missing' section`);
+			assert.equal(
+				stripTags(missingMatch[1]).includes(missingRemoved),
+				false,
+				`${route}: 'What is still missing' must drop "${missingRemoved}" when population is loaded`,
+			);
+			assert.ok(
+				html.includes(locale === "de" ? "/glossar/#einwohner-amtlich" : "/en/glossary/#einwohner-amtlich"),
+				`${route}: must link #einwohner-amtlich in glossary notes`,
+			);
+		}
+
+		// 3. Data page (/daten/ and /en/data/): planning year 2027 marked (Req 5) + population release (Req 6).
+		for (const [locale, route] of [
+			["de", "/daten/"],
+			["en", "/en/data/"],
+		]) {
+			const html = await readFile(routeToDistFile(distWith, route), "utf8");
+
+			// Req 5: Planning year 2027 in fiscal-years table uses newest official number (10,300 -> 2,019 EUR) with a mark.
+			const fyTable = html.match(/<table\b[^>]*data-fiscal-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const row2027 = fyTable.match(/<tr\b[^>]*data-fiscal-year="2027"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.ok(row2027.length > 0, `${route}: missing 2027 planning row in fiscal-years table`);
+			assert.ok(
+				locale === "de" ? row2027.includes(`2.019${NBSP}€`) : row2027.includes("€2,019"),
+				`${route}: 2027 planning row must show per-resident expenses from newest official count`,
+			);
+			assert.match(row2027, /data-planning-pop-mark/, `${route}: 2027 planning row must carry planning mark`);
+			const row2026 = fyTable.match(/<tr\b[^>]*data-fiscal-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				row2026,
+				/data-planning-pop-mark/,
+				`${route}: non-planning 2026 row must not carry planning mark`,
+			);
+			assert.match(html, /data-planning-pop-legend/, `${route}: must explain the planning mark below the table`);
+
+			// Req 6: Population release section with label, licence, manifest files under /daten/bevoelkerung/{label}/, and frozen API answers.
+			const popSection = html.match(/<section\b[^>]*data-population-release[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(popSection.length > 0, `${route}: missing data-population-release section`);
+			assert.ok(popSection.includes("2026-01-20.1"), `${route}: must show population release label`);
+			assert.ok(popSection.includes("DL-DE-BY-2.0"), `${route}: must show population licence`);
+			assert.ok(popSection.includes("Statistisches Landesamt Musterland"), `${route}: must show population publisher`);
+			assert.ok(
+				popSection.includes("https://example.invalid/musterland/bevoelkerung"),
+				`${route}: must link publisher page`,
+			);
+
+			const popFileLinks = [
+				...popSection.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-population-file-link[^>]*>/gi),
+			].map((m) => m[1]);
+			assert.deepEqual(
+				popFileLinks,
+				[
+					"/daten/bevoelkerung/2026-01-20.1/population.csv",
+					"/daten/bevoelkerung/2026-01-20.1/datapackage.json",
+					"/daten/bevoelkerung/2026-01-20.1/manifest.json",
+					"/daten/bevoelkerung/2026-01-20.1/LICENSE.txt",
+				],
+				`${route}: population release files must match manifest.json under /daten/bevoelkerung/{label}/`,
+			);
+			assert.equal(
+				popSection.includes("population.parquet"),
+				false,
+				`${route}: must not invent population.parquet when absent from manifest`,
+			);
+
+			const popApiLinks = [...popSection.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-population-api-link[^>]*>/gi)].map(
+				(m) => m[1],
+			);
+			assert.equal(popApiLinks.length, 2, `${route}: must list both frozen population API endpoints`);
+			assert.ok(
+				popApiLinks[0].endsWith("/daten/bevoelkerung/2026-01-20.1/api/v1/population.json"),
+				`${route}: first population API link`,
+			);
+			assert.ok(
+				popApiLinks[1].endsWith("/daten/bevoelkerung/2026-01-20.1/api/v1/population/999990000000.json"),
+				`${route}: second population API link`,
+			);
+
+			// Unique accessible link names for different hrefs on /daten/ (budget vs population manifest.json / LICENSE.txt).
+			const nameToHref = new Map();
+			for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+				if (/\baria-hidden="true"/i.test(m[1])) continue;
+				const href = m[1].match(/\bhref="([^"]+)"/i)?.[1];
+				if (!href) continue;
+				const ariaLabel = m[1].match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+				const name = (ariaLabel ?? stripTags(m[2])).trim();
+				if (!name) continue;
+				const prev = nameToHref.get(name);
+				if (prev !== undefined) {
+					assert.equal(prev, href, `${route}: duplicate link accessible name "${name}" ("${prev}" vs "${href}")`);
+				} else {
+					nameToHref.set(name, href);
+				}
+			}
+		}
+
+		// 4. /llms.txt names the population release, licence, manifest files and frozen API URLs.
+		const llmsTxt = await readFile(path.join(distWith, "llms.txt"), "utf8");
+		assert.ok(llmsTxt.includes("2026-01-20.1"), "llms.txt must include population release label");
+		assert.ok(llmsTxt.includes("DL-DE-BY-2.0"), "llms.txt must include population licence");
+		assert.ok(llmsTxt.includes("Statistisches Landesamt Musterland"), "llms.txt must include population publisher");
+		assert.ok(
+			llmsTxt.includes("/daten/bevoelkerung/2026-01-20.1/population.csv"),
+			"llms.txt must list population manifest files",
+		);
+		assert.ok(
+			llmsTxt.includes("/daten/bevoelkerung/2026-01-20.1/api/v1/population.json"),
+			"llms.txt must list population API list endpoint",
+		);
+		assert.ok(
+			llmsTxt.includes("/daten/bevoelkerung/2026-01-20.1/api/v1/population/999990000000.json"),
+			"llms.txt must list population API area endpoint",
+		);
+		assert.equal(
+			llmsTxt.includes("population.parquet"),
+			false,
+			"llms.txt must not invent population.parquet when absent from manifest",
+		);
+
+		// 5. Bare population API dir WITHOUT manifest.json invents no population file links on Data or llms.txt.
+		const barePopApi = path.join(tmpBase, "bare-pop/api");
+		await cp(popFixtureApiRoot, barePopApi, { recursive: true });
+		const distBare = path.join(tmpBase, "dist-bare");
+		const resBare = runAstroBuild(fixtureApiRoot, distBare, barePopApi);
+		assert.equal(resBare.status, 0, `bare population build failed:\n${resBare.stdout}\n${resBare.stderr}`);
+		const bareData = await readFile(routeToDistFile(distBare, "/daten/"), "utf8");
+		assert.doesNotMatch(
+			bareData,
+			/data-population-file-link/,
+			"without manifest.json, Data must invent no population files",
+		);
+		const bareLlms = await readFile(path.join(distBare, "llms.txt"), "utf8");
+		assert.equal(
+			bareLlms.includes("/daten/bevoelkerung/2026-01-20.1/population.csv"),
+			false,
+			"without manifest.json, llms.txt must invent no population files",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("no Astro or Svelte component under src/components/ imports a catalogue or a formatter", async () => {
+	const componentsDir = path.join(pkgRoot, "src/components");
+	const entries = await readdir(componentsDir);
+	for (const file of entries) {
+		if (!/\.(astro|svelte)$/.test(file)) continue;
+		const source = await readFile(path.join(componentsDir, file), "utf8");
+		assert.doesNotMatch(
+			source,
+			/from\s+["'][^"']*(?:\/copy\/|\/format)/,
+			`${file} must not import a catalogue or a formatter`,
+		);
+	}
+	for (const file of ["PerCapitaNote.astro", "OverviewUnitScript.astro"]) {
+		const source = await readFile(path.join(componentsDir, file), "utf8");
+		assert.doesNotMatch(source, /from\s+["'][^"']*(?:copy|i18n|format)/, `${file} must not import copy/i18n/format`);
+	}
+});
+
+test("Req 4 (combined accounts + population): Method removes both from missing and year page uses actual accounts totals", async () => {
+	const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-percap-acc-"));
+	try {
+		const distDir = path.join(tmpBase, "dist");
+		const res = runAstroBuild(accountsApiRoot, distDir, popFixtureApiRoot);
+		assert.equal(res.status, 0, `accounts + population build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deMethod = await readFile(routeToDistFile(distDir, "/methode/"), "utf8");
+		const deMissing = deMethod.match(/data-method-section="missing"[\s\S]*?<\/section>/i)?.[0] ?? "";
+		assert.doesNotMatch(deMissing, /Jahresabschlüsse/, "DE missing must drop annual accounts when present");
+		assert.doesNotMatch(deMissing, /Einwohnerinnen und Einwohner/, "DE missing must drop per-resident when present");
+
+		const enMethod = await readFile(routeToDistFile(distDir, "/en/method/"), "utf8");
+		const enMissing = enMethod.match(/data-method-section="missing"[\s\S]*?<\/section>/i)?.[0] ?? "";
+		assert.doesNotMatch(enMissing, /annual accounts/i, "EN missing must drop annual accounts when present");
+		assert.doesNotMatch(enMissing, /per resident/i, "EN missing must drop per-resident when present");
+
+		const de2024 = await readFile(routeToDistFile(distDir, "/2024/"), "utf8");
+		assert.match(de2024, /data-per-capita/, "accounts year page must render per-resident figures");
+		assert.match(de2024, /data-per-capita-note/, "accounts year page must render attribution sentence");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

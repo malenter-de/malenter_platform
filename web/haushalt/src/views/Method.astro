@@ -5,7 +5,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { externalLinks } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import { getAccounts, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatEuroExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, formatDocumentKindYear } from "../lib/view-helpers.ts";
@@ -17,7 +17,10 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
-const docList = await listDocuments(selected.area.ars);
+const [docList, population] = await Promise.all([
+	listDocuments(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+]);
 
 // Count held-back and released tables per document, never merging an accounts
 // document with a budget plan of the same year (Requirement 6).
@@ -45,40 +48,59 @@ const docHeldBackRows = docList.documents.map((doc) => {
 // build-time check figures and drop accounts from "What is still missing" (Req 8).
 const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_accounts");
 const accountsPayloads = await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)));
+const hasAccounts = accountsPayloads.length > 0;
+const hasPopulation = population !== null;
+
 const methodSections = (() => {
-	if (accountsPayloads.length === 0) {
-		return t.pages.method.sections;
-	}
-	const comparisons = accountsPayloads.flatMap((acc) => acc.checks.plan_comparisons);
-	let maxAbsDiffEur = 0;
-	for (const cmp of comparisons) {
-		maxAbsDiffEur = Math.max(
-			maxAbsDiffEur,
-			Math.abs(cmp.income_diff_eur),
-			Math.abs(cmp.expenses_diff_eur),
-			Math.abs(cmp.result_diff_eur),
+	let baseSections = t.pages.method.sections;
+	if (hasAccounts) {
+		const comparisons = accountsPayloads.flatMap((acc) => acc.checks.plan_comparisons);
+		let maxAbsDiffEur = 0;
+		for (const cmp of comparisons) {
+			maxAbsDiffEur = Math.max(
+				maxAbsDiffEur,
+				Math.abs(cmp.income_diff_eur),
+				Math.abs(cmp.expenses_diff_eur),
+				Math.abs(cmp.result_diff_eur),
+			);
+		}
+		const accSec = t.pages.method.accountsSections;
+		const firstBody =
+			comparisons.length === 0
+				? accSec.firstNoComparisons
+				: maxAbsDiffEur === 0
+					? accSec.firstZeroDiff
+					: fill(accSec.firstWithMaxDiff, { maxDiff: formatEuroExact(maxAbsDiffEur, locale) });
+
+		baseSections = baseSections.map((section) => {
+			if (section.id === "actual-before-plan") {
+				return { ...section, body: firstBody };
+			}
+			if (section.id === "original-documents") {
+				return { ...section, body: accSec.secondWithAccounts };
+			}
+			if (section.id === "missing") {
+				return {
+					...section,
+					body: hasPopulation ? accSec.missingWithoutAccountsAndPerCapita : accSec.missingWithoutAccounts,
+				};
+			}
+			return section;
+		});
+	} else if (hasPopulation) {
+		baseSections = baseSections.map((section) =>
+			section.id === "missing" ? { ...section, body: t.pages.method.missingWithoutPerCapita } : section,
 		);
 	}
-	const accSec = t.pages.method.accountsSections;
-	const firstBody =
-		comparisons.length === 0
-			? accSec.firstNoComparisons
-			: maxAbsDiffEur === 0
-				? accSec.firstZeroDiff
-				: fill(accSec.firstWithMaxDiff, { maxDiff: formatEuroExact(maxAbsDiffEur, locale) });
 
-	return t.pages.method.sections.map((section) => {
-		if (section.id === "actual-before-plan") {
-			return { ...section, body: firstBody };
-		}
-		if (section.id === "original-documents") {
-			return { ...section, body: accSec.secondWithAccounts };
-		}
-		if (section.id === "missing") {
-			return { ...section, body: accSec.missingWithoutAccounts };
-		}
-		return section;
-	});
+	if (!hasPopulation) {
+		return baseSections;
+	}
+	const missingIdx = baseSections.findIndex((section) => section.id === "missing");
+	if (missingIdx === -1) {
+		return [...baseSections, t.pages.method.perCapitaSection];
+	}
+	return [...baseSections.slice(0, missingIdx), t.pages.method.perCapitaSection, ...baseSections.slice(missingIdx)];
 })();
 const methodTermNotes = buildTermNotes(
 	[
@@ -95,6 +117,7 @@ const methodTermNotes = buildTermNotes(
 		"produkt",
 		"produktbereich-produktgruppe",
 		"interne-leistungsbeziehungen",
+		"einwohner-amtlich",
 	],
 	locale,
 );
@@ -113,7 +136,7 @@ const methodTermNotes = buildTermNotes(
 
 	<div class="method-sections">
 		{methodSections.map((section) => (
-			<section class="method-item">
+			<section class="method-item" data-method-section={section.id}>
 				<h2 class="display-md">{section.heading}</h2>
 				<p>{section.body}</p>
 			</section>

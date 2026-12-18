@@ -63,6 +63,9 @@ const trendTermIds: GlossaryTermId[] = [
 	"produktbereich-produktgruppe",
 	"produkt",
 ];
+if (trend.hasPerCapita) {
+	trendTermIds.push("einwohner-amtlich");
+}
 const trendTermNotes = buildTermNotes(trendTermIds, locale);
 
 const leadTemplate =

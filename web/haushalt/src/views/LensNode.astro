@@ -334,6 +334,9 @@ if (isRoot || unitDetailHref) {
 if (rawInternalCharges !== null || explainProps !== null) {
 	heroTermIds.push("interne-leistungsbeziehungen");
 }
+if (perCapitaNote !== null) {
+	heroTermIds.push("einwohner-amtlich");
+}
 const heroTermNotes = buildTermNotes(heroTermIds, locale);
 
 const explorerFigures =

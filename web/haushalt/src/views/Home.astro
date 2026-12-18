@@ -179,6 +179,9 @@ const overviewTermIds: GlossaryTermId[] = [
 if (featuredInternalCharges !== null) {
 	overviewTermIds.push("interne-leistungsbeziehungen");
 }
+if (overviewYears.perCapita !== null) {
+	overviewTermIds.push("einwohner-amtlich");
+}
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 
 const description = fill(t.meta.homeDescription, {

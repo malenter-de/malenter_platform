@@ -48,6 +48,7 @@ export const glossaryTermIds = [
 	"produktbereich-produktgruppe",
 	"interne-leistungsbeziehungen",
 	"verpflichtungsermaechtigung",
+	"einwohner-amtlich",
 ] as const;
 
 export type GlossaryTermId = (typeof glossaryTermIds)[number];

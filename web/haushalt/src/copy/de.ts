@@ -13,6 +13,7 @@ export type MethodSectionId =
 	| "overall-totals"
 	| "original-names"
 	| "explain"
+	| "per-capita"
 	| "missing"
 	| "independent";
 
@@ -773,6 +774,36 @@ export const de = {
 				lens: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
 				unit: "Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
 			},
+			population: {
+				heading: "Bevölkerungsdaten (eigener Datensatz)",
+				lead: "Die amtlichen Einwohnerzahlen werden als eigener Datensatz veröffentlicht und erst beim Bau der Seiten mit dem Haushalt verknüpft.",
+				sourceLabel: "Amtliche Quelle",
+				publisherLabel: "Herausgebende Stelle",
+				coverageLabel: "Stichtage im Datensatz",
+				coverageRange: "{firstDate} bis {lastDate} ({count} Stichtage)",
+				sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+				downloadsHeading: "Dateien der Bevölkerungsdaten",
+				downloadsIntro:
+					"Die vollständigen Dateien dieser Veröffentlichung der Bevölkerungsdaten stehen zum Herunterladen bereit (Lizenz: {licence}).",
+				fileLinkAriaLabel: "{fileName} (Bevölkerungsdaten)",
+				datasetFiles: {
+					"population.csv":
+						"Alle veröffentlichten amtlichen Einwohnerzahlen als flache CSV-Tabelle je Stichtag (Lizenz: {licence}).",
+					"population.parquet":
+						"Alle veröffentlichten amtlichen Einwohnerzahlen im spaltenorientierten Parquet-Format (Lizenz: {licence}).",
+					"datapackage.json":
+						"Frictionless-Data-Paketbeschreibung der Bevölkerungsdaten mit Spaltentypen (Lizenz: {licence}).",
+					"manifest.json":
+						"Maschinenlesbare Beschreibung der Bevölkerungs-Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+					"LICENSE.txt":
+						"Lizenzhinweis ({licence}) für die Bevölkerungsdaten mit der erbetenen Quellenangabe der herausgebenden Stelle.",
+				} as Record<string, string>,
+				apiHeading: "Eingefrorene Antworten der Bevölkerungsdaten",
+				apiEndpointDescriptions: {
+					areas: "Listet alle Gebiete dieser Veröffentlichung mit frühestem und neuestem Stichtag auf.",
+					area: "Liefert alle veröffentlichten amtlichen Einwohnerzahlen dieser Gemeinde je Stichtag samt Zensus-Grundlage und Quellenverweis.",
+				},
+			},
 		},
 		method: {
 			heading: "Methode",
@@ -799,7 +830,16 @@ export const de = {
 					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts:
 					"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+				missingWithoutAccountsAndPerCapita:
+					"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			},
+			missingWithoutPerCapita:
+				"Noch nicht enthalten sind der Haushaltsplan 2020 (einige seiner Summen gehen schon im Dokument nicht auf; wir klären, wie wir ihn zeigen), die Jahresabschlüsse, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+			perCapitaSection: {
+				id: "per-capita",
+				heading: "Beträge je Einwohnerin und Einwohner",
+				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts. Die Zahlen ab 2022 werden auf Grundlage des Zensus 2022 fortgeschrieben, frühere Zahlen auf Grundlage des Zensus 2011. Deshalb bilden Werte vor und ab 2022 keine durchgängige Reihe; ein Sprung zwischen beiden Ständen kann allein vom Zensus stammen. In einem Kurort mit vielen Zweitwohnungen halten sich mehr Menschen auf, als dort mit Hauptwohnsitz gemeldet sind. Ein Betrag je Einwohnerin und Einwohner fällt deshalb höher aus, als es der Zahl aller Menschen im Ort entspricht.",
+			} as MethodSection,
 			sections: [
 				{
 					id: "actual-before-plan",
@@ -936,6 +976,13 @@ export const de = {
 					germanTerm: null,
 					definition: "Die Erlaubnis, schon jetzt Verträge zu schließen, die erst in späteren Jahren Geld kosten.",
 				},
+				{
+					id: "einwohner-amtlich",
+					term: "Einwohnerinnen und Einwohner (amtlich)",
+					germanTerm: null,
+					definition:
+						"Die amtliche Zahl der Menschen mit Hauptwohnsitz in der Gemeinde zu einem Stichtag, fortgeschrieben vom Statistischen Amt auf Grundlage des jeweils letzten Zensus. Zweitwohnungen und Gäste zählen nicht mit.",
+				},
 			] as GlossaryEntry[],
 		},
 	},
@@ -961,6 +1008,15 @@ export const de = {
 		apiEntryLabel: "Einstiegspunkt der eingefrorenen API",
 		apiBudgetLabel: "Haushaltsübersicht der Gemeinde",
 		openApiLabel: "OpenAPI-Spezifikation",
+		populationHeading: "Bevölkerungsdaten (eigener Datensatz)",
+		populationSummary:
+			"Amtliche Einwohnerzahlen je Stichtag (eigener Datensatz, verknüpft über Regionalschlüssel und Stichtag).",
+		populationPublisherLabel: "Herausgebende Stelle",
+		populationSourceUrlLabel: "Quellenseite",
+		populationDatesLabel: "Stichtage",
+		populationFilesHeading: "Dateien der Bevölkerungsdaten",
+		populationApiAreasLabel: "Eingefrorene Gebietsliste der Bevölkerungsdaten",
+		populationApiAreaLabel: "Eingefrorene Einwohnerzahlen der Gemeinde",
 	},
 };
 

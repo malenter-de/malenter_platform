@@ -4,6 +4,7 @@
 // plan), every official source document from listDocuments with released and
 // held-back table counts and official links, links to the released dataset
 // files deployed beside the portal, and the six frozen API addresses.
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
@@ -13,6 +14,9 @@ import {
 	datasetFileRoute,
 	documentAnchorId,
 	frozenApiUrl,
+	type GlossaryTermId,
+	populationDatasetFileRoute,
+	populationFrozenApiUrl,
 	routes,
 	schemaOrgContext,
 	urlHost,
@@ -25,12 +29,20 @@ import {
 	getBudget,
 	getLens,
 	getPlan,
+	getPopulation,
+	getPopulationReleaseFileList,
 	getReleaseFileList,
 	listDocuments,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
-import { formatDate, formatSignedCentsExact, formatSignedChangeExact } from "../lib/format.ts";
+import { formatDate, formatInteger, formatSignedCentsExact, formatSignedChangeExact } from "../lib/format.ts";
+import {
+	buildPerCapitaMultiYearNote,
+	computePerCapitaAmount,
+	type ResolvedDenominator,
+	resolvePopulationDenominator,
+} from "../lib/population.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds, formatDocumentKindYear } from "../lib/view-helpers.ts";
 
@@ -43,10 +55,12 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, docList, releaseFiles] = await Promise.all([
+const [budget, docList, releaseFiles, population, populationFiles] = await Promise.all([
 	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
 	getReleaseFileList(),
+	getPopulation(selected.area.ars, selected.area.name),
+	getPopulationReleaseFileList(),
 ]);
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
@@ -56,15 +70,41 @@ const accountsPayloads: AnnualAccounts[] = (
 	await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)))
 ).sort((a, b) => b.fiscal_year - a.fiscal_year);
 const hasAccounts = accountsPayloads.length > 0;
-const dataTermNotes = buildTermNotes(
-	[
-		"haushaltsplan",
-		...collectRoleGlossaryIds([
-			...fiscalYears.map((fy) => (hasAccountsResult(fy) ? ("actual" as const) : fy.best.role)),
-		]),
-	],
-	locale,
-);
+const dataTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	...collectRoleGlossaryIds([...fiscalYears.map((fy) => (hasAccountsResult(fy) ? ("actual" as const) : fy.best.role))]),
+];
+if (population !== null) {
+	dataTermIds.push("einwohner-amtlich");
+}
+const dataTermNotes = buildTermNotes(dataTermIds, locale);
+
+const fiscalYearPopRows = fiscalYears.map((fy) => {
+	const fromAccounts = hasAccountsResult(fy) && fy.accounts !== null;
+	const bestExpenses = fromAccounts ? (fy.accounts?.totals.expenses ?? null) : fy.best.totals.expenses;
+	const denom = resolvePopulationDenominator(population, fy.fiscal_year, fy.status);
+	const pcAmount = computePerCapitaAmount(bestExpenses, denom, locale, false);
+	return {
+		fy,
+		fromAccounts,
+		denom,
+		pcAmount,
+		dateFormatted: denom ? formatDate(denom.referenceDate, locale) : null,
+		residentsFormatted: denom ? formatInteger(denom.residents, locale) : null,
+	};
+});
+const usedDataDenoms: ResolvedDenominator[] = fiscalYearPopRows
+	.map((r) => r.denom)
+	.filter((d): d is ResolvedDenominator => d !== null);
+const hasDataPerCapita = population !== null && usedDataDenoms.length > 0;
+const dataPerCapitaNote = population ? buildPerCapitaMultiYearNote(population, usedDataDenoms, locale) : null;
+const planningRowDenom = fiscalYearPopRows.find((r) => r.denom?.isPlanning)?.denom ?? null;
+const planningLegendText = planningRowDenom
+	? fill(t.perCapita.planningMarkLegend, {
+			date: formatDate(planningRowDenom.referenceDate, locale),
+			residents: formatInteger(planningRowDenom.residents, locale),
+		})
+	: null;
 
 interface CheckTableRow {
 	year: number;
@@ -184,6 +224,53 @@ const datasetJsonLd = {
 	})),
 };
 
+const populationJsonLd = population
+	? [
+			{
+				"@context": schemaOrgContext,
+				"@type": "Dataset",
+				name: `${t.pages.data.population.heading} – ${selected.area.name}`,
+				description: t.pages.data.population.lead,
+				version: population.release.label,
+				datePublished: population.release.released_at,
+				license: population.release.licence,
+				spatialCoverage: {
+					"@type": "Place",
+					name: selected.area.name,
+					identifier: selected.area.ars,
+				},
+				distribution: populationFiles.map((fileName) => ({
+					"@type": "DataDownload",
+					name: fileName,
+					contentUrl: abs(populationDatasetFileRoute(population.release.label, fileName)),
+					encodingFormat: mediaTypeForFile(fileName),
+				})),
+			},
+		]
+	: [];
+
+const populationCoverageText =
+	population && population.figures.length > 0
+		? fill(t.pages.data.population.coverageRange, {
+				firstDate: formatDate(population.figures[0].reference_date, locale),
+				lastDate: formatDate(population.figures[population.figures.length - 1].reference_date, locale),
+				count: population.figures.length,
+			})
+		: null;
+
+const populationApiEndpoints = population
+	? [
+			{
+				path: "/v1/population",
+				description: t.pages.data.population.apiEndpointDescriptions.areas,
+			},
+			{
+				path: `/v1/population/${selected.area.ars}`,
+				description: t.pages.data.population.apiEndpointDescriptions.area,
+			},
+		]
+	: [];
+
 const samplePlanYear = selected.plan_years[0];
 const samplePlan = samplePlanYear !== undefined ? await getPlan(selected.area.ars, samplePlanYear) : null;
 const sampleLens = samplePlan?.lenses[0] ?? "task";
@@ -228,6 +315,7 @@ if (samplePlanYear !== undefined) {
 	municipality={selected.area.name}
 	release={docList.release}
 	jsonLd={datasetJsonLd}
+	extraJsonLd={populationJsonLd}
 >
 	<h1>{t.pages.data.heading}</h1>
 	<p class="lead">{t.pages.data.lead}</p>
@@ -268,40 +356,91 @@ if (samplePlanYear !== undefined) {
 							<th scope="col">{t.pages.data.yearsColYear}</th>
 							<th scope="col">{t.pages.data.yearsColBest}</th>
 							<th scope="col">{t.pages.data.yearsColPlan}</th>
+							{hasDataPerCapita && (
+								<>
+									<th scope="col" class="num">
+										{t.perCapita.tableColPerCapita}
+									</th>
+									<th scope="col">{t.perCapita.tableColResidents}</th>
+								</>
+							)}
 						</tr>
 					</thead>
 					<tbody>
-						{fiscalYears.map((fy) => {
-							const fromAccounts = hasAccountsResult(fy) && fy.accounts !== null;
-							return (
-								<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
-									<th scope="row">
-										{fy.status === "actual" || fy.status === "plan" ? (
-											<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
-												{fy.fiscal_year}
-											</a>
-										) : (
-											<span>{fy.fiscal_year}</span>
-										)}
-									</th>
-									<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
-									<td>
-										{fromAccounts && fy.accounts ? (
-											<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
-												{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
-											</a>
-										) : (
-											fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
-												planYear: fy.best.plan_year,
-											})
-										)}
-									</td>
-								</tr>
-							);
-						})}
+						{fiscalYearPopRows.map(({ fy, fromAccounts, denom, pcAmount, dateFormatted, residentsFormatted }) => (
+							<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
+								<th scope="row">
+									{fy.status === "actual" || fy.status === "plan" ? (
+										<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
+											{fy.fiscal_year}
+										</a>
+									) : (
+										<span>{fy.fiscal_year}</span>
+									)}
+								</th>
+								<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
+								<td>
+									{fromAccounts && fy.accounts ? (
+										<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
+											{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
+										</a>
+									) : (
+										fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
+											planYear: fy.best.plan_year,
+										})
+									)}
+								</td>
+								{hasDataPerCapita && (
+									<>
+										<td class="num">
+											{pcAmount ? (
+												<>
+													<span title={pcAmount.exactLabel}>
+														<span aria-hidden="true">{pcAmount.roundedFormatted}</span>
+														<span class="sr-only">{pcAmount.exactLabel}</span>
+													</span>
+													{denom?.isPlanning && dateFormatted && (
+														<span class="planning-pop-mark" data-planning-pop-mark>
+															<span aria-hidden="true">*</span>
+															<span class="sr-only">
+																{" "}
+																({fill(t.perCapita.planningMarkAlt, { date: dateFormatted })})
+															</span>
+														</span>
+													)}
+												</>
+											) : (
+												<>
+													<span class="muted-cell" aria-hidden="true">
+														–
+													</span>
+													<span class="sr-only">{t.perCapita.noPopulationForYear}</span>
+												</>
+											)}
+										</td>
+										<td>
+											{residentsFormatted && dateFormatted ? (
+												fill(t.perCapita.residentsWithDate, {
+													residents: residentsFormatted,
+													date: dateFormatted,
+												})
+											) : (
+												<span class="muted-cell">–</span>
+											)}
+										</td>
+									</>
+								)}
+							</tr>
+						))}
 					</tbody>
 				</table>
 			</section>
+			{planningLegendText && (
+				<p class="checks-lead tnum" data-planning-pop-legend>
+					{planningLegendText}
+				</p>
+			)}
+			{dataPerCapitaNote && <PerCapitaNote {...dataPerCapitaNote} />}
 		</section>
 	)}
 
@@ -476,8 +615,104 @@ if (samplePlanYear !== undefined) {
 				);
 			})}
 		</dl>
-		<TermNotes heading={t.ui.termsHeading} items={dataTermNotes} />
 	</section>
+
+	{population && (
+		<section id="population" class="data-section" aria-labelledby="population-release-heading" data-population-release>
+			<h2 id="population-release-heading" class="display-md">
+				{t.pages.data.population.heading}
+			</h2>
+			<p class="checks-lead">{t.pages.data.population.lead}</p>
+			<dl class="meta-grid arbo-surface">
+				<div>
+					<dt>{t.pages.data.releaseLabel}</dt>
+					<dd class="mono">{population.release.label}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseDate}</dt>
+					<dd>{formatDate(population.release.released_at, locale)}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseLicence}</dt>
+					<dd class="mono">{population.release.licence}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.population.publisherLabel}</dt>
+					<dd lang={dataLang}>{population.source.publisher}</dd>
+				</div>
+				{populationCoverageText && (
+					<div>
+						<dt>{t.pages.data.population.coverageLabel}</dt>
+						<dd>{populationCoverageText}</dd>
+					</div>
+				)}
+			</dl>
+			<div class="doc-card arbo-surface">
+				<p class="doc-kind">{t.pages.data.population.sourceLabel}</p>
+				<h3 class="doc-title" lang={dataLang}>
+					{population.source.title}
+				</h3>
+				<p class="downloads-intro">
+					<a class="source-doc-link" href={population.source.address} rel="noopener noreferrer external">
+						{fill(t.pages.data.population.sourceLinkLabel, {
+							title: population.source.title,
+							host: urlHost(population.source.address),
+						})}
+					</a>
+				</p>
+				<p class="dataset-desc">{t.source.leavingNotice}</p>
+			</div>
+
+			{populationFiles.length > 0 && (
+				<>
+					<h3 class="sub-heading">{t.pages.data.population.downloadsHeading}</h3>
+					<p class="downloads-intro">
+						{fill(t.pages.data.population.downloadsIntro, { licence: population.release.licence })}
+					</p>
+					<ul class="dataset-list">
+						{populationFiles.map((fileName) => (
+							<li class="dataset-item arbo-surface">
+								<a
+									class="dataset-link mono"
+									href={populationDatasetFileRoute(population.release.label, fileName)}
+									aria-label={fill(t.pages.data.population.fileLinkAriaLabel, { fileName })}
+									data-population-file-link
+								>
+									{fileName}
+								</a>
+								<p class="dataset-desc">
+									{fill(t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+										licence: population.release.licence,
+									})}
+								</p>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+
+			<h3 class="sub-heading">{t.pages.data.population.apiHeading}</h3>
+			<dl class="api-list">
+				{populationApiEndpoints.map((ep) => {
+					const epUrl = populationFrozenApiUrl(Astro.site, population.release.label, ep.path);
+					return (
+						<div class="api-item arbo-surface">
+							<dt>
+								<a class="api-link" href={epUrl} data-population-api-link>
+									<code>{epUrl}</code>
+								</a>
+							</dt>
+							<dd>{ep.description}</dd>
+						</div>
+					);
+				})}
+			</dl>
+		</section>
+	)}
+
+	<div class="data-terms">
+		<TermNotes heading={t.ui.termsHeading} items={dataTermNotes} />
+	</div>
 </Layout>
 
 <style>
@@ -716,5 +951,21 @@ if (samplePlanYear !== undefined) {
 	margin: 0;
 	color: var(--muted);
 	font-size: 0.92rem;
+}
+
+.sub-heading {
+	margin: 0.6rem 0 0;
+	font-size: 1.08rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.planning-pop-mark {
+	color: var(--area-text);
+	font-weight: 700;
+}
+
+.data-terms {
+	margin-top: 2rem;
 }
 </style>
