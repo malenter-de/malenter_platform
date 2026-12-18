@@ -6,6 +6,22 @@ import type { GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
 import { explainDe, explainMethodDe, type FigureMode } from "./explain-de.ts";
 
+export type MethodSectionId =
+	| "actual-before-plan"
+	| "original-documents"
+	| "recomputed-totals"
+	| "overall-totals"
+	| "original-names"
+	| "explain"
+	| "missing"
+	| "independent";
+
+export interface MethodSection {
+	id: MethodSectionId;
+	heading: string;
+	body: string;
+}
+
 export interface GlossaryEntry {
 	id: GlossaryTermId;
 	term: string;
@@ -750,35 +766,42 @@ export const de = {
 			},
 			sections: [
 				{
+					id: "actual-before-plan",
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
 					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig. Die endgültigen Zahlen weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
 				},
 				{
+					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
 					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
+					id: "recomputed-totals",
 					heading: "Jede Summe wird nachgerechnet",
 					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, zeigen wir eine Tabelle. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen. Fällt uns ein Widerspruch im Dokument auf, zeigen wir die betroffene Tabelle nicht.",
 				},
 				{
+					id: "overall-totals",
 					heading: "Wie die Gesamtsummen entstehen",
 					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Haushaltsplan steht. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
 				},
 				{
+					id: "original-names",
 					heading: "Namen wie im Original",
 					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir ändern keine Beträge und erfinden keine eigenen Kategorien.",
 				},
 				explainMethodDe,
 				{
+					id: "missing",
 					heading: "Was noch fehlt",
 					body: "Noch nicht enthalten sind die Haushaltspläne 2020 und 2022 (sie sind anders aufgebaut, wir arbeiten daran), die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				},
 				{
+					id: "independent",
 					heading: "Unabhängig von der Gemeinde",
 					body: "Dieses Portal ist ein unabhängiges Projekt von Bürgerinnen und Bürgern und keine offizielle Seite der Gemeinde. Verbindlich ist immer das Original-Dokument der Gemeinde.",
 				},
-			],
+			] as MethodSection[],
 		},
 		glossary: {
 			heading: "Glossar",

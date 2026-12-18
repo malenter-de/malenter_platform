@@ -7,6 +7,7 @@ import type { BridgeRowKind } from "../lib/explain.ts";
 export type FigureMode = "actual" | "planned";
 
 export const explainMethodDe = {
+	id: "explain" as const,
 	heading: "Was steckt dahinter? – automatisch berechnet",
 	body: "Die Abschnitte „Was steckt dahinter?“ schreibt niemand von Hand. Ein Programm erzeugt sie aus den Zahlen des Plans: Es zählt jede Art von Ausgaben mit einem Betrag ungleich 0 € auf, zeigt, wie viel davon eigene Einnahmen decken, und nennt, was sich gegenüber dem Vorjahr geändert hat. Es nutzt keine künstliche Intelligenz und bewertet nichts.",
 };

@@ -67,15 +67,15 @@ const methodSections = (() => {
 				? accSec.firstZeroDiff
 				: fill(accSec.firstWithMaxDiff, { maxDiff: formatEuroExact(maxAbsDiffEur, locale) });
 
-	return t.pages.method.sections.map((section, idx) => {
-		if (idx === 0) {
-			return { heading: section.heading, body: firstBody };
+	return t.pages.method.sections.map((section) => {
+		if (section.id === "actual-before-plan") {
+			return { ...section, body: firstBody };
 		}
-		if (idx === 1) {
-			return { heading: section.heading, body: accSec.secondWithAccounts };
+		if (section.id === "original-documents") {
+			return { ...section, body: accSec.secondWithAccounts };
 		}
-		if (idx === 6) {
-			return { heading: section.heading, body: accSec.missingWithoutAccounts };
+		if (section.id === "missing") {
+			return { ...section, body: accSec.missingWithoutAccounts };
 		}
 		return section;
 	});

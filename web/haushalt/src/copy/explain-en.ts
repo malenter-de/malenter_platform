@@ -4,6 +4,7 @@
 import type { ExplainCopy } from "./explain-de.ts";
 
 export const explainMethodEn = {
+	id: "explain" as const,
 	heading: "What is behind this figure? – computed by arithmetic",
 	body: "Nobody writes the sections “What is behind this figure?” by hand. A program builds them from the plan’s figures: it lists every kind of expense that is not zero, shows how much of it the area’s own income covers, and names what changed since the year before. It uses no artificial intelligence and judges nothing.",
 };

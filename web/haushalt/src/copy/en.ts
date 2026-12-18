@@ -696,31 +696,38 @@ export const en: Copy = {
 			},
 			sections: [
 				{
+					id: "actual-before-plan",
 					heading: "Which figure a year shows – actual result before plan",
 					body: "For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. What was planned originally is one click away below each year's heading. The actual result comes from a later budget plan, written before the year is finally closed. It is therefore provisional. The final figures usually differ from it by only a few hundred to a few thousand euros; we add the annual accounts next. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
 				},
 				{
+					id: "original-documents",
 					heading: "The figures come from the original documents",
 					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
+					id: "recomputed-totals",
 					heading: "Every total is recomputed",
 					body: "A budget plan holds many totals. We recompute every one of them. We only show a table when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell. Where we notice a contradiction in a document, we do not show the table concerned.",
 				},
 				{
+					id: "overall-totals",
 					heading: "How the totals come about",
 					body: "We add up the whole budget's totals from its parts. For the plan year this gives exactly the total the budget plan prints. For earlier years there can be small differences, for example when the municipality moved tasks between areas.",
 				},
 				{
+					id: "original-names",
 					heading: "Names as printed",
 					body: "Names are shown exactly as the budget plan prints them. We change no amounts and invent no categories of our own.",
 				},
 				explainMethodEn,
 				{
+					id: "missing",
 					heading: "What is still missing",
 					body: "Not included yet are the budget plans 2020 and 2022 (they are laid out differently; we are working on it), the annual accounts, figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				},
 				{
+					id: "independent",
 					heading: "Independent of the municipality",
 					body: "This portal is an independent project by residents and not an official site of the municipality. The municipality's original document is always what counts.",
 				},
