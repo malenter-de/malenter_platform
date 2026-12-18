@@ -94,7 +94,13 @@ const { rows, heldBackShortAlt, heldBackDiffAlt } = Astro.props;
 				<>
 					{sIdx > 0 && " · "}
 					<span class="source-item">
-						{src.label}
+						{src.href ? (
+							<a class="source-doc-link" href={src.href}>
+								{src.label}
+							</a>
+						) : (
+							src.label
+						)}
 						{src.heldBackDetail && (
 							<span class="held-back-detail" data-held-back-mark>
 								{" "}

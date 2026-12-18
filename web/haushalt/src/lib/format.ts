@@ -17,6 +17,7 @@ interface LocaleFormatters {
 	exactEuro: Intl.NumberFormat;
 	plainEuro: Intl.NumberFormat;
 	signedExactEuro: Intl.NumberFormat;
+	signedEuroCents: Intl.NumberFormat;
 	shortDecimalEuro: Intl.NumberFormat;
 	signedShortDecimalEuro: Intl.NumberFormat;
 	shortIntegerEuro: Intl.NumberFormat;
@@ -50,6 +51,13 @@ function createFormatters(intlLocale: string): LocaleFormatters {
 			style: "currency",
 			currency: "EUR",
 			maximumFractionDigits: 0,
+			signDisplay: "exceptZero",
+		}),
+		signedEuroCents: new Intl.NumberFormat(intlLocale, {
+			style: "currency",
+			currency: "EUR",
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
 			signDisplay: "exceptZero",
 		}),
 		shortDecimalEuro: new Intl.NumberFormat(intlLocale, shortDecOpts),
@@ -172,6 +180,11 @@ export function formatSignedChange(amount: number, locale: Locale, units: ShortU
 /** Signed change in exact whole-euro form, e.g. "+500.000 €" / "+€500,000". */
 export function formatSignedChangeExact(amount: number, locale: Locale): string {
 	return formatters[locale].signedExactEuro.format(normalizeZero(amount));
+}
+
+/** Signed exact amount from integer euro cents, e.g. 125 -> "+1,25 €" / "+€1.25". */
+export function formatSignedCentsExact(cents: number, locale: Locale): string {
+	return formatters[locale].signedEuroCents.format(normalizeZero(cents / 100));
 }
 
 /** Signed change as a locale percentage from a fraction, e.g. 0.042 -> "+4,2 %" / "+4.2%". */

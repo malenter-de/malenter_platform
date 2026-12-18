@@ -18,9 +18,16 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { routes, type YearViewMode } from "../i18n/routes.ts";
-import type { LensId, Node } from "./api/index.ts";
+import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_FINANCIAL, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
+import type { AccountsSummary, AnnualAccounts, KindFigures, LensId, Node, ResultFigures } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
-import { explainNode, type PercentDisplay } from "./explain.ts";
+import {
+	explainNode,
+	FEEDS_FINANCIAL,
+	FEEDS_ORDINARY_EXPENSES,
+	FEEDS_ORDINARY_INCOME,
+	type PercentDisplay,
+} from "./explain.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -505,5 +512,127 @@ export function prepareExplainProps(
 		footnoteText: t.footnoteText,
 		footnoteLink: t.footnoteLink,
 		methodHref: routes.method[locale],
+	};
+}
+
+/**
+ * Build ExplainProps for a year's root page from released annual accounts
+ * (`getAccounts.result` + `AccountsSummary.totals`), mapping the overall
+ * accounts form rows (feeds 10 / 17 / 21, financial rows 19–20) to the shared
+ * result-plan explanation model.
+ */
+export function prepareAccountsExplainProps(
+	accounts: AnnualAccounts,
+	summary: AccountsSummary,
+	locale: Locale,
+	headingId = "explain-heading",
+): ExplainProps | null {
+	if (accounts.result.length === 0) return null;
+	const closingIdx = accounts.columns.findIndex(
+		(col) => col.fiscal_year === accounts.fiscal_year && col.role === "actual",
+	);
+	if (closingIdx === -1) return null;
+
+	const prevIdx = accounts.columns.findIndex(
+		(col) => col.fiscal_year === accounts.fiscal_year - 1 && col.role === "actual",
+	);
+
+	const figures: ResultFigures[] = [];
+	const colIndices: number[] = [];
+
+	if (prevIdx !== -1) {
+		let prevIncome = 0;
+		let prevExpenses = 0;
+		let prevFin = 0;
+		let hasPrevIncome = false;
+		let hasPrevExpenses = false;
+		for (const kind of accounts.result) {
+			const amt = prevIdx < kind.amounts.length ? (kind.amounts[prevIdx] ?? null) : null;
+			if (amt === null) continue;
+			if (kind.feeds === ACCOUNTS_FEEDS_INCOME) {
+				prevIncome += amt;
+				hasPrevIncome = true;
+			} else if (kind.feeds === ACCOUNTS_FEEDS_EXPENSES) {
+				prevExpenses += amt;
+				hasPrevExpenses = true;
+			} else if (kind.feeds === ACCOUNTS_FEEDS_FINANCIAL) {
+				prevFin += kind.sign * amt;
+			}
+		}
+		if (hasPrevIncome && hasPrevExpenses) {
+			figures.push({
+				fiscal_year: accounts.fiscal_year - 1,
+				role: "actual",
+				income: prevIncome,
+				expenses: prevExpenses,
+				result: prevIncome - prevExpenses + prevFin,
+			});
+			colIndices.push(prevIdx);
+		}
+	}
+
+	figures.push({
+		fiscal_year: accounts.fiscal_year,
+		role: "actual",
+		income: summary.totals.income,
+		expenses: summary.totals.expenses,
+		result: summary.totals.result,
+	});
+	colIndices.push(closingIdx);
+
+	const mappedKinds: KindFigures[] = accounts.result.map((kind) => {
+		let mappedFeeds = kind.feeds;
+		let mappedRow = kind.row;
+		if (kind.feeds === ACCOUNTS_FEEDS_INCOME) {
+			mappedFeeds = FEEDS_ORDINARY_INCOME;
+		} else if (kind.feeds === ACCOUNTS_FEEDS_EXPENSES) {
+			mappedFeeds = FEEDS_ORDINARY_EXPENSES;
+		} else if (kind.feeds === ACCOUNTS_FEEDS_FINANCIAL) {
+			mappedFeeds = FEEDS_FINANCIAL;
+			if (kind.row === 19) mappedRow = 20;
+			else if (kind.row === 20) mappedRow = 21;
+		}
+		return {
+			row: mappedRow,
+			label: kind.label,
+			sign: kind.sign,
+			feeds: mappedFeeds,
+			amounts: colIndices.map((idx) => (idx < kind.amounts.length ? (kind.amounts[idx] ?? null) : null)),
+		};
+	});
+
+	const syntheticRoot: Node = {
+		id: "root",
+		parent: null,
+		kind: "root",
+		label: accounts.area.name,
+		code: null,
+		unit: null,
+		figures,
+		kinds: mappedKinds,
+	};
+
+	const props = prepareExplainProps(
+		syntheticRoot,
+		null,
+		locale,
+		accounts.fiscal_year,
+		"task",
+		headingId,
+		{ fiscalYear: accounts.fiscal_year, role: "actual" },
+		"default",
+		true,
+	);
+	if (!props) return null;
+
+	const t = copy[locale].explain;
+	return {
+		...props,
+		footnoteText: t.accountsFootnoteText,
+		bridge: {
+			...props.bridge,
+			colStep: t.bridge.accountsColStep,
+			caption: fill(t.bridge.accountsCaption, { year: accounts.fiscal_year }),
+		},
 	};
 }

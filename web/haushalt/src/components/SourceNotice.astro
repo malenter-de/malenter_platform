@@ -7,6 +7,8 @@ interface Props {
 	ariaLabel?: string;
 	documentTitle: string;
 	documentTitleLang?: string;
+	documentEntryHref?: string;
+	documentEntryLabel?: string;
 	pagesText?: string;
 	columnText?: string;
 	actualCaveat?: string;
@@ -29,6 +31,8 @@ const {
 	ariaLabel,
 	documentTitle,
 	documentTitleLang,
+	documentEntryHref,
+	documentEntryLabel,
 	pagesText,
 	columnText,
 	actualCaveat,
@@ -52,6 +56,14 @@ const {
 	<p class="source-doc">
 		<strong lang={documentTitleLang}>{documentTitle}</strong>
 		{pagesText && <span> · {pagesText}</span>}
+		{documentEntryHref && documentEntryLabel && (
+			<>
+				{" · "}
+				<a class="source-doc-entry" href={documentEntryHref}>
+					{documentEntryLabel}
+				</a>
+			</>
+		)}
 	</p>
 	{columnText && (
 		<p class="source-column" data-source-column>
@@ -174,6 +186,7 @@ const {
 	color: var(--muted);
 }
 
+.source-doc-entry,
 .source-held-back-link,
 .source-api-link {
 	color: var(--blue);
@@ -181,6 +194,7 @@ const {
 	text-underline-offset: 0.2em;
 }
 
+.source-doc-entry:hover,
 .source-held-back-link:hover,
 .source-api-link:hover {
 	color: var(--blue-hover);

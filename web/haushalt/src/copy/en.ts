@@ -35,6 +35,8 @@ export const en: Copy = {
 			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInActual:
 			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
+		basisNoteAccountsRootOnly:
+			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
@@ -117,7 +119,6 @@ export const en: Copy = {
 		plan: "Estimate (planned)",
 		planning: "Financial planning",
 		commitment: "Commitment authorisation",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Updated plan",
 		carryover: "Carried-over authorisations",
 	},
@@ -127,7 +128,6 @@ export const en: Copy = {
 		plan: "Estimate (planned)",
 		planning: "Financial planning (planned)",
 		commitment: "Commitment authorisation",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Updated plan",
 		carryover: "Carried-over authorisations",
 	},
@@ -137,7 +137,6 @@ export const en: Copy = {
 		plan: "Plan",
 		planning: "Planning",
 		commitment: "Commitment",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Updated plan",
 		carryover: "Carryover",
 	},
@@ -147,9 +146,14 @@ export const en: Copy = {
 		plan: "Plan",
 		planning: "Planning",
 		commitment: "Commitment",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Updated plan",
 		carryover: "Carryover",
+	},
+	documentKinds: {
+		budget_plan: "Budget plan",
+		supplementary_budget: "Supplementary budget",
+		supplement: "Supplementary budget",
+		annual_accounts: "Annual accounts",
 	},
 	statements: {
 		result: "Partial result plan",
@@ -267,19 +271,33 @@ export const en: Copy = {
 		svgTitle: "Money flow in the {year} budget: ordinary income and expenses",
 		svgDesc:
 			"Flow diagram of the {year} budget: ordinary income by kind ({income}) on the left, ordinary expenses ({expenses}) in the middle, and task areas on the right.",
+		svgDescAccounts:
+			"Flow diagram of the {year} annual accounts: ordinary income by kind ({income}) on the left, ordinary expenses ({expenses}) in the middle, and ordinary expenses by kind on the right.",
+		accountsRightNote:
+			"The {year} annual accounts break expenses down by kind only, not by task area — the right side therefore shows expense kinds.",
+		roundingNote:
+			"Note: Individual rows are rounded to whole euros; their sum differs slightly from the printed total ({printed}) due to rounding.",
 		footnoteWithResult:
 			"This picture covers ordinary income and expenses; the year's result ({result}) also holds interest and internal charges.",
 		footnoteWithoutResult:
 			"This picture covers ordinary income and expenses; the year's result also holds interest and internal charges (result not reported).",
+		footnoteAccountsWithResult:
+			"This picture covers ordinary income and expenses from the annual accounts; the annual result ({result}) also holds interest.",
+		footnoteAccountsWithoutResult:
+			"This picture covers ordinary income and expenses from the annual accounts; the annual result also holds interest (result not reported).",
 		tableFromCaption: "Where from: ordinary income in {year} by kind and any shortfall (amounts in euros).",
 		tableToCaption: "Where to: ordinary expenses in {year} by task area and any surplus (amounts in euros).",
+		tableToCaptionAccounts:
+			"Where to: ordinary expenses in {year} by kind according to the annual accounts and any surplus (amounts in euros).",
 		tableColItem: "Income kind",
 		tableColArea: "Task area",
+		tableColExpenseKind: "Expense kind",
 		tableColAmount: "Amount",
 		tableColShare: "Share",
 		tableTotalLabel: "Total",
 		zeroRowNote: "€0, not drawn",
 		detailIncome: "{label}: {amountShort} ({share}, exact {amountExact}).",
+		detailExpenseKind: "{label}: {amountShort} ({share}, exact {amountExact}).",
 		detailShortfall:
 			"{label}: {amountShort} ({share}, exact {amountExact}) – ordinary expenses exceed ordinary income.",
 		detailSurplus: "{label}: {amountShort} ({share}, exact {amountExact}) – ordinary income exceeds ordinary expenses.",
@@ -301,6 +319,30 @@ export const en: Copy = {
 			"This release holds no complete totals of ordinary income and expenses for this year — so no flow picture is shown here.",
 		unavailableMismatch:
 			"The single income kinds or task areas in this release do not add up exactly to the year's totals — so no flow picture is shown here.",
+	},
+	accountsKinds: {
+		sectionId: "annual-accounts-kinds",
+		heading: "Income and expenses by kind (annual accounts {year})",
+		intro:
+			"The {year} annual accounts report ordinary income, ordinary expenses and the financial result for the whole budget by kind.",
+		sourcePrefix: "Source:",
+		regionLabel: "Table of income and expenses by kind from the {year} annual accounts",
+		caption: "Overall result statement {year} by kind (amounts in euros, rounded to whole euros).",
+		colRow: "Row",
+		colLabel: "Description",
+		colAmount: "Result {year}",
+		groupIncome: "Ordinary income",
+		groupExpenses: "Ordinary expenses",
+		groupFinancial: "Financial result (interest)",
+		totalIncome: "Total ordinary income",
+		totalExpenses: "Total ordinary expenses",
+		totalResult: "Annual result",
+		csvLabel: "Download this table as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
+		csvColGroup: "Section",
+		csvColRow: "Row",
+		csvColLabel: "Description",
+		csvColAmount: "Result (EUR)",
 	},
 	trend: {
 		metaTitleRoot: "Over the years",
@@ -343,14 +385,14 @@ export const en: Copy = {
 			plan: "Budget plan {sourcePlanYear}, column Plan {year}",
 			planning: "Budget plan {sourcePlanYear}, column Financial planning {year}",
 			commitment: "Budget plan {sourcePlanYear}, column Commitment authorisation",
-			// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 			updated_plan: "Annual accounts {sourcePlanYear}, column Updated plan {year}",
 			carryover: "Annual accounts {sourcePlanYear}, column Carried-over authorisations {year}",
 		},
-		noAuditedAccount: "no audited annual account",
-		actualCaveat: "This is the actual result as a later budget plan prints it – no audited annual account.",
-		tableActualColumnCaveat:
-			"The table's actual-result column is printed in this budget plan – no audited annual account.",
+		fromAccounts: "according to the annual accounts {year}",
+		fromPlanProvisional: "according to budget plan {planYear}, provisional",
+		accountsSourceLine: "Annual accounts {year}, overall result statement",
+		actualCaveat: "This is the provisional actual result according to budget plan {sourcePlanYear}.",
+		tableActualColumnCaveat: "The table's actual-result column shows provisional figures from this budget plan.",
 		linkLabel: "Open official document at the publisher ({host})",
 		docLinkLabel: "Open “{title}” at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
@@ -378,7 +420,8 @@ export const en: Copy = {
 		actualCardDiffLess: "{amount} less",
 		actualCardDiffMore: "{amount} more",
 		actualCardDiffSame: "as planned",
-		actualCardSourceCaveat: "from budget plan {planYear}, no audited annual account",
+		actualCardSourceCaveat: "according to budget plan {planYear}, provisional",
+		actualCardSourceAccounts: "according to the annual accounts {year}",
 		cardYearLink: "Open {year}",
 		yearsHeading: "The years at a glance",
 		chartCaptionTitle: "Expenses by fiscal year (not adjusted for inflation)",
@@ -404,7 +447,8 @@ export const en: Copy = {
 		heldBackDiffAlt: "Difference rests on incomplete data; no percentage shown",
 		planYearNoResultYet: "plan year, no result yet",
 		planYearNoDiffYet: "plan year, no difference yet",
-		sourcePlanActual: "Budget plan {planYear} (no audited annual account)",
+		sourcePlanActual: "according to budget plan {planYear}, provisional",
+		sourceAccounts: "according to the annual accounts {year}",
 		sourcePlanPlanned: "Budget plan {planYear}",
 		csvColYear: "Year",
 		csvColActual: "Actual (EUR)",
@@ -424,6 +468,7 @@ export const en: Copy = {
 		linkGlossary: "Glossary",
 		sourceLinePrefix: "Source:",
 		sourceLinePlan: "Budget plan {planYear}",
+		sourceLineAccounts: "Annual accounts {year}",
 		sourceLineDataLink: "All sources and data",
 		sourceLineCsvLink: "Download table as CSV",
 	},
@@ -440,6 +485,15 @@ export const en: Copy = {
 		internalChargesGlossaryLink: "Internal charges in the glossary",
 		ringOrdinaryExpensesNote:
 			"Ring and shares show ordinary expenses without internal charges — only these add up to the plan total without counting amounts twice.",
+		accountsShareRootPrefix: "This level shows the whole actual result for {year} (",
+		accountsShareRootSuffix: ").",
+		accountsPlanOnlyNote:
+			"The {year} annual accounts break the year down by kind only, not by task or department; the breakdown below therefore shows budget plan {sourcePlanYear} (planned).",
+		accountsPlanDiffNote: {
+			task: "The breakdown by task rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
+			department:
+				"The breakdown by department rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
+		},
 		modes: {
 			planned: {
 				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
@@ -540,14 +594,36 @@ export const en: Copy = {
 			yearsHeading: "Fiscal years at a glance",
 			yearsCaption:
 				"For each fiscal year, this table names the best available figure and the budget plan it is read from.",
+			yearsCaptionWithAccounts:
+				"For each fiscal year, this table names the best available figure and the document it is read from.",
 			yearsRegionLabel: "Fiscal years table",
 			yearsColYear: "Fiscal year",
 			yearsColBest: "Best figure",
 			yearsColPlan: "Read from",
 			yearsSourcePlan: "Budget plan {planYear}",
-			yearsSourcePlanActual: "Budget plan {planYear}, no audited annual account",
+			yearsSourcePlanActual: "according to budget plan {planYear}, provisional",
+			yearsSourceAccounts: "according to the annual accounts {year}",
+			checksHeading: "Checks on the annual accounts",
+			checksLead:
+				"For each annual accounts document we compare its totals with the provisional result column of later budget plans, and check whether the next annual accounts repeat the same prior-year result.",
+			checksCaption:
+				"Comparison of annual accounts with budget plans (plan minus accounts in whole euros) and cent-exact check of the previous-year chain.",
+			checksRegionLabel: "Table of checks on the annual accounts",
+			checksColYear: "Year",
+			checksColPlan: "Budget plan compared",
+			checksColIncomeDiff: "Income (difference)",
+			checksColExpensesDiff: "Expenses (difference)",
+			checksColResultDiff: "Result (difference)",
+			checksColPrevYear: "Previous-year chain",
+			checksNoPlanComparison: "no budget plan with a result column",
+			checksPrevYearNone: "no earlier annual accounts in this release",
+			checksPrevYearMatches: "matches {priorYear} to the cent",
+			checksPrevYearDiffers:
+				"differs from {priorYear} (income {incomeDiff}, expenses {expensesDiff}, result {resultDiff})",
 			documentsHeading: "Official source documents",
+			docKind: "Document kind",
 			docPlanYear: "Budget year",
+			docClosingYear: "Closing year",
 			docPages: "Length",
 			docFetched: "Fetched on",
 			docTablesReleased: "Released tables",
@@ -586,6 +662,8 @@ export const en: Copy = {
 				budget:
 					"Returns every released budget plan of this municipality with its documents, overall totals and fiscal-year mapping.",
 				documents: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
+				accounts:
+					"Returns one fiscal year's annual accounts with its columns, its result and financial statements by kind, and its cross-document checks.",
 				plan: "Returns a single budget plan with its columns, overall totals and available lenses.",
 				lens: "Returns the full tree of one budget plan sorted by a lens (task or department).",
 				unit: "Returns one budget unit with both trails, child units and every line of its tables.",
@@ -601,33 +679,55 @@ export const en: Copy = {
 			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
 			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
 			heldBackPlanMany: "Budget plan {planYear}: {count} tables held back ({tables} tables released).",
+			heldBackDocZero: "{docLabel}: 0 tables held back ({tables} tables released).",
+			heldBackDocOne: "{docLabel}: 1 table held back ({tables} tables released).",
+			heldBackDocMany: "{docLabel}: {count} tables held back ({tables} tables released).",
+			accountsSections: {
+				firstWithMaxDiff:
+					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they differed from the annual accounts by up to {maxDiff}. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
+				firstZeroDiff:
+					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they matched the annual accounts to the euro. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
+				firstNoComparisons:
+					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
+				secondWithAccounts:
+					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name its source and its page in the PDF, so you can look it up in the original.",
+				missingWithoutAccounts:
+					"Not included yet are the budget plans 2020 and 2022 (they are laid out differently; we are working on it), figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+			},
 			sections: [
 				{
+					id: "actual-before-plan",
 					heading: "Which figure a year shows – actual result before plan",
-					body: "For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. What was planned originally is one click away below each year's heading. The actual result comes from a later budget plan, written before the year is finally closed. It is therefore provisional and no audited annual account. The final figures usually differ from it by only a few hundred to a few thousand euros; we add the annual accounts next. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
+					body: "For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. What was planned originally is one click away below each year's heading. The actual result comes from a later budget plan, written before the year is finally closed. It is therefore provisional. The final figures usually differ from it by only a few hundred to a few thousand euros; we add the annual accounts next. Years that are only planned ahead (financial planning) are not adopted yet and have no page of their own.",
 				},
 				{
+					id: "original-documents",
 					heading: "The figures come from the original documents",
 					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
+					id: "recomputed-totals",
 					heading: "Every total is recomputed",
 					body: "A budget plan holds many totals. We recompute every one of them. We only show a table when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell. Where we notice a contradiction in a document, we do not show the table concerned.",
 				},
 				{
+					id: "overall-totals",
 					heading: "How the totals come about",
 					body: "We add up the whole budget's totals from its parts. For the plan year this gives exactly the total the budget plan prints. For earlier years there can be small differences, for example when the municipality moved tasks between areas.",
 				},
 				{
+					id: "original-names",
 					heading: "Names as printed",
 					body: "Names are shown exactly as the budget plan prints them. We change no amounts and invent no categories of our own.",
 				},
 				explainMethodEn,
 				{
+					id: "missing",
 					heading: "What is still missing",
 					body: "Not included yet are the budget plans 2020 and 2022 (they are laid out differently; we are working on it), the annual accounts, figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				},
 				{
+					id: "independent",
 					heading: "Independent of the municipality",
 					body: "This portal is an independent project by residents and not an official site of the municipality. The municipality's original document is always what counts.",
 				},

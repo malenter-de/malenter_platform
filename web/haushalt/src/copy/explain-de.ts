@@ -7,6 +7,7 @@ import type { BridgeRowKind } from "../lib/explain.ts";
 export type FigureMode = "actual" | "planned";
 
 export const explainMethodDe = {
+	id: "explain" as const,
 	heading: "Was steckt dahinter? – automatisch berechnet",
 	body: "Die Abschnitte „Was steckt dahinter?“ schreibt niemand von Hand. Ein Programm erzeugt sie aus den Zahlen des Plans: Es zählt jede Art von Ausgaben mit einem Betrag ungleich 0 € auf, zeigt, wie viel davon eigene Einnahmen decken, und nennt, was sich gegenüber dem Vorjahr geändert hat. Es nutzt keine künstliche Intelligenz und bewertet nichts.",
 };
@@ -15,6 +16,8 @@ export const explainDe = {
 	heading: "Was steckt dahinter?",
 	footnoteText:
 		"Diese Aussagen werden aus den Zeilen des Plans für den laufenden Betrieb (Ergebnisplan) berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
+	accountsFootnoteText:
+		"Diese Aussagen werden aus den Zeilen der Ergebnisrechnung des Jahresabschlusses berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
 	footnoteLink: "Zur Methode",
 	percentBelowMin: "unter 0,1 %",
 	kinds: {
@@ -269,6 +272,8 @@ export const explainDe = {
 		heading: "Von den Einnahmen zum Ergebnis ({year})",
 		regionLabel: "Überleitung von den Einnahmen zum Ergebnis {year}",
 		colStep: "Block im Plan",
+		accountsColStep: "Block im Jahresabschluss",
+		accountsCaption: "So entstand das Jahresergebnis {year} aus den Blöcken der Ergebnisrechnung.",
 		totalSrPrefix: "Ergebnis",
 		modes: {
 			planned: {

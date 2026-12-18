@@ -4,6 +4,7 @@
 import type { ExplainCopy } from "./explain-de.ts";
 
 export const explainMethodEn = {
+	id: "explain" as const,
 	heading: "What is behind this figure? – computed by arithmetic",
 	body: "Nobody writes the sections “What is behind this figure?” by hand. A program builds them from the plan’s figures: it lists every kind of expense that is not zero, shows how much of it the area’s own income covers, and names what changed since the year before. It uses no artificial intelligence and judges nothing.",
 };
@@ -12,6 +13,8 @@ export const explainEn: ExplainCopy = {
 	heading: "What is behind this figure?",
 	footnoteText:
 		"These statements are computed from the rows of the operating plan (result plan). They describe the figures without judging them.",
+	accountsFootnoteText:
+		"These statements are computed from the rows of the annual accounts' result statement. They describe the figures without judging them.",
 	footnoteLink: "Read the method",
 	percentBelowMin: "under 0.1%",
 	kinds: {
@@ -183,6 +186,8 @@ export const explainEn: ExplainCopy = {
 		heading: "From income to result ({year})",
 		regionLabel: "Bridge from income to result {year}",
 		colStep: "Operating plan block",
+		accountsColStep: "Annual accounts block",
+		accountsCaption: "How the {year} annual result was built from the result statement blocks.",
 		totalSrPrefix: "Result",
 		modes: {
 			planned: {

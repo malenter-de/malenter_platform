@@ -7,6 +7,9 @@ import path from "node:path";
 import process from "node:process";
 import type { components, operations } from "./schema";
 
+export type AccountsChecks = components["schemas"]["AccountsChecks"];
+export type AccountsSummary = components["schemas"]["AccountsSummary"];
+export type AnnualAccounts = operations["getAccounts"]["responses"]["200"]["content"]["application/json"];
 export type Area = components["schemas"]["Area"];
 export type Budget = operations["getBudget"]["responses"]["200"]["content"]["application/json"];
 export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"]["application/json"];
@@ -14,7 +17,9 @@ export type Check = components["schemas"]["Check"];
 export type Column = components["schemas"]["Column"];
 export type Document = components["schemas"]["Document"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
+export type FinancialFigures = components["schemas"]["FinancialFigures"];
 export type FiscalYear = components["schemas"]["FiscalYear"];
+export type HeldBackTable = components["schemas"]["HeldBackTable"];
 export type Kind = components["schemas"]["Kind"];
 export type KindFigures = components["schemas"]["KindFigures"];
 export type LensId = components["schemas"]["LensId"];
@@ -24,7 +29,9 @@ export type Node = components["schemas"]["Node"];
 export type NodeKind = components["schemas"]["NodeKind"];
 export type NodeRef = components["schemas"]["NodeRef"];
 export type Plan = operations["getPlan"]["responses"]["200"]["content"]["application/json"];
+export type PlanComparisonCheck = components["schemas"]["PlanComparisonCheck"];
 export type PlanSummary = components["schemas"]["PlanSummary"];
+export type PreviousYearCheck = components["schemas"]["PreviousYearCheck"];
 export type Release = components["schemas"]["Release"];
 export type ResultFigures = components["schemas"]["ResultFigures"];
 export type Role = components["schemas"]["Role"];
@@ -158,6 +165,13 @@ export async function getBudget(ars: string): Promise<Budget> {
 export async function listDocuments(ars: string): Promise<DocumentList> {
 	assertArs(ars);
 	return readFrozenJson<DocumentList>(`/v1/budget/${ars}/documents`);
+}
+
+/** Read one fiscal year's released annual accounts, its statements by kind and cross-document checks. */
+export async function getAccounts(ars: string, fiscalYear: number): Promise<AnnualAccounts> {
+	assertArs(ars);
+	assertPlanYear(fiscalYear);
+	return readFrozenJson<AnnualAccounts>(`/v1/budget/${ars}/accounts/${fiscalYear}`);
 }
 
 /** Read one budget plan with its columns, totals and lenses. */

@@ -8,9 +8,20 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { datasetFileRoute, frozenApiUrl, routes, schemaOrgContext, urlHost, yearRoute } from "../i18n/routes.ts";
+import {
+	dataDocumentRoute,
+	datasetFileRoute,
+	documentAnchorId,
+	frozenApiUrl,
+	routes,
+	schemaOrgContext,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
+	type AnnualAccounts,
+	getAccounts,
 	getBudget,
 	getLens,
 	getPlan,
@@ -18,9 +29,10 @@ import {
 	listDocuments,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { formatDate } from "../lib/format.ts";
+import { hasAccountsResult } from "../lib/budget.ts";
+import { formatDate, formatSignedCentsExact, formatSignedChangeExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes, collectRoleGlossaryIds } from "../lib/view-helpers.ts";
+import { buildTermNotes, collectRoleGlossaryIds, formatDocumentKindYear } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -38,10 +50,80 @@ const [budget, docList, releaseFiles] = await Promise.all([
 ]);
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
+const docShas = new Set(docList.documents.map((doc) => doc.sha256));
+const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_accounts");
+const accountsPayloads: AnnualAccounts[] = (
+	await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)))
+).sort((a, b) => b.fiscal_year - a.fiscal_year);
+const hasAccounts = accountsPayloads.length > 0;
 const dataTermNotes = buildTermNotes(
-	["haushaltsplan", ...collectRoleGlossaryIds(fiscalYears.map((fy) => fy.best.role))],
+	[
+		"haushaltsplan",
+		...collectRoleGlossaryIds([
+			...fiscalYears.map((fy) => (hasAccountsResult(fy) ? ("actual" as const) : fy.best.role)),
+		]),
+	],
 	locale,
 );
+
+interface CheckTableRow {
+	year: number;
+	yearHref: string | null;
+	accountsAnchorHref: string | null;
+	planLabel: string | null;
+	planAnchorHref: string | null;
+	incomeDiff: string | null;
+	expensesDiff: string | null;
+	resultDiff: string | null;
+	prevYearText: string;
+}
+
+const navigableYearSet = new Set(
+	fiscalYears.filter((fy) => fy.status === "actual" || fy.status === "plan").map((fy) => fy.fiscal_year),
+);
+const checkRows: CheckTableRow[] = [];
+for (const acc of accountsPayloads) {
+	const prev = acc.checks.previous_year;
+	const prevYearText = !prev
+		? t.pages.data.checksPrevYearNone
+		: prev.matches
+			? fill(t.pages.data.checksPrevYearMatches, { priorYear: prev.prior_year })
+			: fill(t.pages.data.checksPrevYearDiffers, {
+					priorYear: prev.prior_year,
+					incomeDiff: formatSignedCentsExact(prev.income_diff_cents, locale),
+					expensesDiff: formatSignedCentsExact(prev.expenses_diff_cents, locale),
+					resultDiff: formatSignedCentsExact(prev.result_diff_cents, locale),
+				});
+	const yearHref = navigableYearSet.has(acc.fiscal_year) ? yearRoute(locale, acc.fiscal_year, "default") : null;
+	const accountsAnchorHref = docShas.has(acc.document.sha256) ? `#${documentAnchorId(acc.document.sha256)}` : null;
+	if (acc.checks.plan_comparisons.length === 0) {
+		checkRows.push({
+			year: acc.fiscal_year,
+			yearHref,
+			accountsAnchorHref,
+			planLabel: null,
+			planAnchorHref: null,
+			incomeDiff: null,
+			expensesDiff: null,
+			resultDiff: null,
+			prevYearText,
+		});
+	} else {
+		for (const cmp of acc.checks.plan_comparisons) {
+			checkRows.push({
+				year: acc.fiscal_year,
+				yearHref,
+				accountsAnchorHref,
+				planLabel: formatDocumentKindYear("budget_plan", cmp.plan_year, locale),
+				planAnchorHref: docShas.has(cmp.plan_sha256) ? `#${documentAnchorId(cmp.plan_sha256)}` : null,
+				incomeDiff: formatSignedChangeExact(cmp.income_diff_eur, locale),
+				expensesDiff: formatSignedChangeExact(cmp.expenses_diff_eur, locale),
+				resultDiff: formatSignedChangeExact(cmp.result_diff_eur, locale),
+				prevYearText,
+			});
+		}
+	}
+}
 const docTitleCounts = new Map<string, number>();
 const docTitleYearCounts = new Map<string, number>();
 for (const doc of docList.documents) {
@@ -114,6 +196,12 @@ const apiEndpoints: { path: string; description: string }[] = [
 	{ path: `/v1/budget/${selected.area.ars}`, description: t.pages.data.apiEndpointDescriptions.budget },
 	{ path: `/v1/budget/${selected.area.ars}/documents`, description: t.pages.data.apiEndpointDescriptions.documents },
 ];
+if (hasAccounts) {
+	apiEndpoints.push({
+		path: `/v1/budget/${selected.area.ars}/accounts/${accountsPayloads[0].fiscal_year}`,
+		description: t.pages.data.apiEndpointDescriptions.accounts,
+	});
+}
 if (samplePlanYear !== undefined) {
 	apiEndpoints.push({
 		path: `/v1/budget/${selected.area.ars}/plans/${samplePlanYear}`,
@@ -174,7 +262,7 @@ if (samplePlanYear !== undefined) {
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.yearsRegionLabel}>
 				<table class="years-table tnum" data-fiscal-years-table>
-					<caption>{t.pages.data.yearsCaption}</caption>
+					<caption>{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}</caption>
 					<thead>
 						<tr>
 							<th scope="col">{t.pages.data.yearsColYear}</th>
@@ -183,23 +271,95 @@ if (samplePlanYear !== undefined) {
 						</tr>
 					</thead>
 					<tbody>
-						{fiscalYears.map((fy) => (
-							<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
+						{fiscalYears.map((fy) => {
+							const fromAccounts = hasAccountsResult(fy) && fy.accounts !== null;
+							return (
+								<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
+									<th scope="row">
+										{fy.status === "actual" || fy.status === "plan" ? (
+											<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
+												{fy.fiscal_year}
+											</a>
+										) : (
+											<span>{fy.fiscal_year}</span>
+										)}
+									</th>
+									<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
+									<td>
+										{fromAccounts && fy.accounts ? (
+											<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
+												{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
+											</a>
+										) : (
+											fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
+												planYear: fy.best.plan_year,
+											})
+										)}
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</section>
+		</section>
+	)}
+
+	{checkRows.length > 0 && (
+		<section id="checks" class="data-section" aria-labelledby="checks-heading" data-accounts-checks>
+			<h2 id="checks-heading" class="display-md">
+				{t.pages.data.checksHeading}
+			</h2>
+			<p class="checks-lead">{t.pages.data.checksLead}</p>
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.checksRegionLabel}>
+				<table class="years-table tnum" data-accounts-checks-table>
+					<caption>{t.pages.data.checksCaption}</caption>
+					<thead>
+						<tr>
+							<th scope="col">{t.pages.data.checksColYear}</th>
+							<th scope="col">{t.pages.data.checksColPlan}</th>
+							<th scope="col" class="num">
+								{t.pages.data.checksColIncomeDiff}
+							</th>
+							<th scope="col" class="num">
+								{t.pages.data.checksColExpensesDiff}
+							</th>
+							<th scope="col" class="num">
+								{t.pages.data.checksColResultDiff}
+							</th>
+							<th scope="col">{t.pages.data.checksColPrevYear}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{checkRows.map((row) => (
+							<tr data-check-year={row.year}>
 								<th scope="row">
-									{fy.status === "actual" || fy.status === "plan" ? (
-										<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
-											{fy.fiscal_year}
+									{row.accountsAnchorHref ? (
+										<a class="source-doc-link" href={row.accountsAnchorHref}>
+											{formatDocumentKindYear("annual_accounts", row.year, locale)}
 										</a>
 									) : (
-										<span>{fy.fiscal_year}</span>
+										<span>{formatDocumentKindYear("annual_accounts", row.year, locale)}</span>
 									)}
 								</th>
-								<td>{t.roles[fy.best.role]}</td>
 								<td>
-									{fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
-										planYear: fy.best.plan_year,
-									})}
+									{row.planLabel ? (
+										row.planAnchorHref ? (
+											<a class="source-doc-link" href={row.planAnchorHref}>
+												{row.planLabel}
+											</a>
+										) : (
+											row.planLabel
+										)
+									) : (
+										<span class="muted-cell">{t.pages.data.checksNoPlanComparison}</span>
+									)}
 								</td>
+								<td class="num">{row.incomeDiff ?? "–"}</td>
+								<td class="num">{row.expensesDiff ?? "–"}</td>
+								<td class="num">{row.resultDiff ?? "–"}</td>
+								<td>{row.prevYearText}</td>
 							</tr>
 						))}
 					</tbody>
@@ -212,13 +372,14 @@ if (samplePlanYear !== undefined) {
 		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
 		<div class="doc-list">
 			{docList.documents.map((doc, docIdx) => (
-				<article class="doc-card arbo-surface">
+				<article id={documentAnchorId(doc.sha256)} class="doc-card arbo-surface" data-doc-kind={doc.kind}>
+					<p class="doc-kind mono">{formatDocumentKindYear(doc.kind, doc.plan_year, locale)}</p>
 					<h3 class="doc-title" lang={dataLang}>
 						{doc.title}
 					</h3>
 					<dl class="doc-meta tnum">
 						<div>
-							<dt>{t.pages.data.docPlanYear}</dt>
+							<dt>{doc.kind === "annual_accounts" ? t.pages.data.docClosingYear : t.pages.data.docPlanYear}</dt>
 							<dd>{doc.plan_year}</dd>
 						</div>
 						<div>
@@ -387,6 +548,31 @@ if (samplePlanYear !== undefined) {
 	color: var(--ink);
 }
 
+.years-table .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.muted-cell {
+	color: var(--muted);
+}
+
+.checks-lead {
+	margin: 0;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.source-doc-link {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-doc-link:hover {
+	color: var(--blue-hover);
+}
+
 .year-link {
 	display: inline-flex;
 	align-items: center;
@@ -409,6 +595,21 @@ if (samplePlanYear !== undefined) {
 	padding: 1.25rem 1.35rem;
 	display: grid;
 	gap: 1rem;
+	scroll-margin-top: 4rem;
+}
+
+.doc-card:target {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
+}
+
+.doc-kind {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 620;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--area-text);
 }
 
 .doc-title {

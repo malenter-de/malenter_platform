@@ -37,7 +37,14 @@ export interface YearContext {
 	view: YearViewMode;
 	source: YearSource;
 	column: ColumnRef;
+	/** Whether the year's default view carries an actual result (either from annual accounts or a plan's actual column). */
 	isActual: boolean;
+	/** Whether the active view reads the whole budget's actual result from released annual accounts. */
+	hasAccounts: boolean;
+	/** Whether the active view's plan parts (`best` column) hold actual results rather than a plan. */
+	isPartsActual: boolean;
+	/** Whether this year has an actual result at the root from annual accounts while its parts below root come from a plan. */
+	isAccountsOnlyActual: boolean;
 	hasBothViews: boolean;
 }
 
@@ -70,6 +77,34 @@ export function selectStartYear(budget: Budget): FiscalYear {
 		throw new Error(`No navigable fiscal years (status "actual" or "plan") found for ARS ${budget.area.ars}.`);
 	}
 	return navigable[0];
+}
+
+/** Whether a fiscal year has released annual accounts with a result statement. */
+export function hasAccountsResult(entry: FiscalYear): boolean {
+	const totals = entry.accounts?.totals;
+	if (!totals) return false;
+	return totals.income !== null || totals.expenses !== null || totals.result !== null;
+}
+
+/** Whether a fiscal year has a released plan printing an actual-result column for its parts. */
+export function hasPlanActualColumn(entry: FiscalYear): boolean {
+	return entry.best.role === "actual";
+}
+
+/** Whether a fiscal year's actual result comes solely from annual accounts (no plan actual column for parts). */
+export function isAccountsOnlyActual(entry: FiscalYear): boolean {
+	return hasAccountsResult(entry) && !hasPlanActualColumn(entry);
+}
+
+/** Return the whole budget's actual expenses for a fiscal year (annual accounts first, else plan actual column). */
+export function getYearActualExpenses(entry: FiscalYear): number | null {
+	if (hasAccountsResult(entry)) {
+		return entry.accounts?.totals.expenses ?? null;
+	}
+	if (hasPlanActualColumn(entry)) {
+		return entry.best.totals.expenses;
+	}
+	return null;
 }
 
 /** Whether a fiscal year has both an actual result and a planned source. */
@@ -125,9 +160,14 @@ export function resolveYearContext(budget: Budget, fiscalYear?: number, view: Ye
 			source: entry.planned,
 			column: { fiscalYear: entry.fiscal_year, role: entry.planned.role },
 			isActual: false,
+			hasAccounts: false,
+			isPartsActual: false,
+			isAccountsOnlyActual: false,
 			hasBothViews: hasBoth,
 		};
 	}
+	const accountsActual = hasAccountsResult(entry);
+	const partsActual = hasPlanActualColumn(entry);
 	return {
 		fiscalYear: entry.fiscal_year,
 		entry,
@@ -135,6 +175,9 @@ export function resolveYearContext(budget: Budget, fiscalYear?: number, view: Ye
 		source: entry.best,
 		column: { fiscalYear: entry.fiscal_year, role: entry.best.role },
 		isActual: entry.status === "actual",
+		hasAccounts: accountsActual,
+		isPartsActual: partsActual,
+		isAccountsOnlyActual: accountsActual && !partsActual,
 		hasBothViews: hasBoth,
 	};
 }

@@ -312,7 +312,13 @@ const viewSwitchItems = [
 											<>
 												{sIdx > 0 && " · "}
 												<span class="source-item">
-													{src.label}
+													{src.href ? (
+														<a class="source-doc-link" href={src.href}>
+															{src.label}
+														</a>
+													) : (
+														src.label
+													)}
 													{src.heldBackDetail && (
 														<span class="held-back-detail" data-held-back-mark>
 															{" "}
@@ -464,6 +470,16 @@ const viewSwitchItems = [
 	min-width: 21rem;
 	font-size: 0.86rem;
 	color: var(--muted);
+}
+
+.source-doc-link {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-doc-link:hover {
+	color: var(--blue-hover);
 }
 
 .years-table tbody th,

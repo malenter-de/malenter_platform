@@ -6,6 +6,22 @@ import type { GlossaryTermId } from "../i18n/routes.ts";
 import type { Check, LensId, NodeKind, Role, Statement } from "../lib/api/index.ts";
 import { explainDe, explainMethodDe, type FigureMode } from "./explain-de.ts";
 
+export type MethodSectionId =
+	| "actual-before-plan"
+	| "original-documents"
+	| "recomputed-totals"
+	| "overall-totals"
+	| "original-names"
+	| "explain"
+	| "missing"
+	| "independent";
+
+export interface MethodSection {
+	id: MethodSectionId;
+	heading: string;
+	body: string;
+}
+
 export interface GlossaryEntry {
 	id: GlossaryTermId;
 	term: string;
@@ -45,6 +61,8 @@ export const de = {
 			"Tatsächlich. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInActual:
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteAccountsRootOnly:
+			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Amt; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Amt",
@@ -126,7 +144,6 @@ export const de = {
 		plan: "Ansatz (geplant)",
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungsermächtigung",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Fortgeschriebener Ansatz",
 		carryover: "Übertragene Ermächtigungen",
 	} satisfies Record<Role, string>,
@@ -138,7 +155,6 @@ export const de = {
 		plan: "Ansatz (geplant)",
 		planning: "Finanz\u00ADplanung (geplant)",
 		commitment: "Verpflichtungs\u00ADermächtigung",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Fortge\u00ADschriebener Ansatz",
 		carryover: "Übertragene Er\u00ADmächtigungen",
 	} satisfies Record<Role, string>,
@@ -148,7 +164,6 @@ export const de = {
 		plan: "Ansatz",
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungserm.",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Fortg. Ansatz",
 		carryover: "Übertragungen",
 	} satisfies Record<Role, string>,
@@ -158,10 +173,15 @@ export const de = {
 		plan: "Plan",
 		planning: "Planung",
 		commitment: "VE",
-		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 		updated_plan: "Fortg. Plan",
 		carryover: "Übertr.",
 	} satisfies Record<Role, string>,
+	documentKinds: {
+		budget_plan: "Haushaltsplan",
+		supplementary_budget: "Nachtragshaushalt",
+		supplement: "Nachtragshaushalt",
+		annual_accounts: "Jahresabschluss",
+	} as Record<string, string>,
 	statements: {
 		result: "Teilergebnisplan",
 		financial: "Teilfinanzplan",
@@ -289,20 +309,34 @@ export const de = {
 		svgTitle: "Geldfluss im Haushalt {year}: ordentliche Erträge und Aufwendungen",
 		svgDesc:
 			"Flussbild des Haushalts {year}: links die ordentlichen Erträge nach Art ({income}), in der Mitte die laufenden Aufwendungen ({expenses}) und rechts die Aufgabenbereiche.",
+		svgDescAccounts:
+			"Flussbild des Jahresabschlusses {year}: links die ordentlichen Erträge nach Art ({income}), in der Mitte die laufenden Aufwendungen ({expenses}) und rechts die ordentlichen Aufwendungen nach Art.",
+		accountsRightNote:
+			"Der Jahresabschluss {year} schlüsselt die Aufwendungen nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Aufwendungsarten.",
+		roundingNote:
+			"Hinweis: Die Einzelzeilen sind auf ganze Euro gerundet; ihre Summe weicht rundungsbedingt leicht von der abgedruckten Gesamtsumme ({printed}) ab.",
 		footnoteWithResult:
 			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen; das Ergebnis des Jahres ({result}) umfasst zusätzlich Zinsen und interne Leistungsbeziehungen.",
 		footnoteWithoutResult:
 			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen; das Ergebnis des Jahres umfasst zusätzlich Zinsen und interne Leistungsbeziehungen (Ergebnis nicht ausgewiesen).",
+		footnoteAccountsWithResult:
+			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen laut Jahresabschluss; das Jahresergebnis ({result}) umfasst zusätzlich Zinsen.",
+		footnoteAccountsWithoutResult:
+			"Das Bild zeigt die ordentlichen Erträge und Aufwendungen laut Jahresabschluss; das Jahresergebnis umfasst zusätzlich Zinsen (Ergebnis nicht ausgewiesen).",
 		tableFromCaption: "Woher: ordentliche Erträge {year} nach Art und etwaiger Fehlbetrag (Beträge in Euro).",
 		tableToCaption:
 			"Wohin: ordentliche Aufwendungen {year} nach Aufgabenbereich und etwaiger Überschuss (Beträge in Euro).",
+		tableToCaptionAccounts:
+			"Wohin: ordentliche Aufwendungen {year} nach Art laut Jahresabschluss und etwaiger Überschuss (Beträge in Euro).",
 		tableColItem: "Ertragsart",
 		tableColArea: "Aufgabenbereich",
+		tableColExpenseKind: "Aufwendungsart",
 		tableColAmount: "Betrag",
 		tableColShare: "Anteil",
 		tableTotalLabel: "Zusammen",
 		zeroRowNote: "0 €, nicht im Bild",
 		detailIncome: "{label}: {amountShort} ({share}, genau {amountExact}).",
+		detailExpenseKind: "{label}: {amountShort} ({share}, genau {amountExact}).",
 		detailShortfall:
 			"{label}: {amountShort} ({share}, genau {amountExact}) – ordentliche Aufwendungen übersteigen die ordentlichen Erträge.",
 		detailSurplus:
@@ -326,6 +360,30 @@ export const de = {
 			"Für dieses Jahr sind in dieser Veröffentlichung keine vollständigen Summen der ordentlichen Erträge und Aufwendungen ausgewiesen — daher wird hier kein Flussbild gezeigt.",
 		unavailableMismatch:
 			"Die einzelnen Ertragsarten oder Aufgabenbereiche ergeben in dieser Veröffentlichung nicht genau die Gesamtsummen des Jahres — daher wird hier kein Flussbild gezeigt.",
+	},
+	accountsKinds: {
+		sectionId: "jahresabschluss-arten",
+		heading: "Erträge und Aufwendungen nach Art (Jahresabschluss {year})",
+		intro:
+			"Der Jahresabschluss {year} weist die ordentlichen Erträge, die ordentlichen Aufwendungen und das Finanzergebnis des gesamten Haushalts nach Arten aus.",
+		sourcePrefix: "Quelle:",
+		regionLabel: "Tabelle der Erträge und Aufwendungen nach Art aus dem Jahresabschluss {year}",
+		caption: "Ergebnisrechnung {year} nach Art (Beträge in Euro, auf ganze Euro gerundet).",
+		colRow: "Zeile",
+		colLabel: "Bezeichnung",
+		colAmount: "Ergebnis {year}",
+		groupIncome: "Ordentliche Erträge",
+		groupExpenses: "Ordentliche Aufwendungen",
+		groupFinancial: "Finanzergebnis (Zinsen)",
+		totalIncome: "Summe ordentliche Erträge",
+		totalExpenses: "Summe ordentliche Aufwendungen",
+		totalResult: "Jahresergebnis",
+		csvLabel: "Diese Tabelle als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
+		csvColGroup: "Block",
+		csvColRow: "Zeile",
+		csvColLabel: "Bezeichnung",
+		csvColAmount: "Ergebnis (EUR)",
 	},
 	trend: {
 		metaTitleRoot: "Über die Jahre",
@@ -369,15 +427,14 @@ export const de = {
 			plan: "Haushaltsplan {sourcePlanYear}, Spalte Ansatz {year}",
 			planning: "Haushaltsplan {sourcePlanYear}, Spalte Finanzplanung {year}",
 			commitment: "Haushaltsplan {sourcePlanYear}, Spalte Verpflichtungsermächtigung",
-			// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
 			updated_plan: "Jahresabschluss {sourcePlanYear}, Spalte Fortgeschriebener Ansatz {year}",
 			carryover: "Jahresabschluss {sourcePlanYear}, Spalte Übertragene Ermächtigungen {year}",
 		} satisfies Record<Role, string>,
-		noAuditedAccount: "kein geprüfter Jahresabschluss",
-		actualCaveat:
-			"Dies ist das Ist-Ergebnis, wie es ein späterer Haushaltsplan abdruckt – kein geprüfter Jahresabschluss.",
-		tableActualColumnCaveat:
-			"Die Ergebnis-Spalte der Tabelle stammt aus diesem Haushaltsplan – kein geprüfter Jahresabschluss.",
+		fromAccounts: "laut Jahresabschluss {year}",
+		fromPlanProvisional: "laut Haushaltsplan {planYear}, vorläufig",
+		accountsSourceLine: "Jahresabschluss {year}, Gesamtergebnisrechnung",
+		actualCaveat: "Dies ist das vorläufige Ist-Ergebnis laut Haushaltsplan {sourcePlanYear}.",
+		tableActualColumnCaveat: "Die Ergebnis-Spalte der Tabelle zeigt vorläufige Zahlen aus diesem Haushaltsplan.",
 		linkLabel: "Originaldokument bei der herausgebenden Stelle öffnen ({host})",
 		docLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
 		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt bei der herausgebenden Stelle.",
@@ -405,7 +462,8 @@ export const de = {
 		actualCardDiffLess: "{amount} weniger",
 		actualCardDiffMore: "{amount} mehr",
 		actualCardDiffSame: "wie geplant",
-		actualCardSourceCaveat: "laut Haushaltsplan {planYear}, kein geprüfter Jahresabschluss",
+		actualCardSourceCaveat: "laut Haushaltsplan {planYear}, vorläufig",
+		actualCardSourceAccounts: "laut Jahresabschluss {year}",
 		cardYearLink: "Zum Jahr {year}",
 		yearsHeading: "Die Jahre im Überblick",
 		chartCaptionTitle: "Aufwendungen nach Haushaltsjahr (nicht preisbereinigt)",
@@ -431,7 +489,8 @@ export const de = {
 		heldBackDiffAlt: "Abweichung beruht auf unvollständigen Daten; kein Prozentwert ausgewiesen",
 		planYearNoResultYet: "Planjahr, noch kein Ergebnis",
 		planYearNoDiffYet: "Planjahr, noch keine Abweichung",
-		sourcePlanActual: "Haushaltsplan {planYear} (kein geprüfter Jahresabschluss)",
+		sourcePlanActual: "laut Haushaltsplan {planYear}, vorläufig",
+		sourceAccounts: "laut Jahresabschluss {year}",
 		sourcePlanPlanned: "Haushaltsplan {planYear}",
 		csvColYear: "Jahr",
 		csvColActual: "Tatsächlich (EUR)",
@@ -451,6 +510,7 @@ export const de = {
 		linkGlossary: "Glossar",
 		sourceLinePrefix: "Quelle:",
 		sourceLinePlan: "Haushaltsplan {planYear}",
+		sourceLineAccounts: "Jahresabschluss {year}",
 		sourceLineDataLink: "Alle Quellen und Daten",
 		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
@@ -467,6 +527,15 @@ export const de = {
 		internalChargesGlossaryLink: "Interne Leistungsbeziehungen im Glossar",
 		ringOrdinaryExpensesNote:
 			"Ring und Anteile zeigen die ordentlichen Aufwendungen ohne interne Leistungsbeziehungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
+		accountsShareRootPrefix: "Diese Ebene zeigt das gesamte tatsächliche Ergebnis {year} (",
+		accountsShareRootSuffix: ").",
+		accountsPlanOnlyNote:
+			"Der Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Amt; die Aufteilung unten zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
+		accountsPlanDiffNote: {
+			task: "Die Aufteilung nach Aufgaben beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
+			department:
+				"Die Aufteilung nach Ämtern beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
+		} satisfies Record<LensId, string>,
 		modes: {
 			planned: {
 				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",
@@ -594,14 +663,36 @@ export const de = {
 			yearsHeading: "Haushaltsjahre im Überblick",
 			yearsCaption:
 				"Für jedes Haushaltsjahr nennt diese Tabelle den besten verfügbaren Wert und den Haushaltsplan, aus dem er gelesen wird.",
+			yearsCaptionWithAccounts:
+				"Für jedes Haushaltsjahr nennt diese Tabelle den besten verfügbaren Wert und das Dokument, aus dem er gelesen wird.",
 			yearsRegionLabel: "Tabelle der Haushaltsjahre",
 			yearsColYear: "Haushaltsjahr",
 			yearsColBest: "Bester Wert",
 			yearsColPlan: "Gelesen aus",
 			yearsSourcePlan: "Haushaltsplan {planYear}",
-			yearsSourcePlanActual: "Haushaltsplan {planYear}, kein geprüfter Jahresabschluss",
+			yearsSourcePlanActual: "laut Haushaltsplan {planYear}, vorläufig",
+			yearsSourceAccounts: "laut Jahresabschluss {year}",
+			checksHeading: "Prüfungen der Jahresabschlüsse",
+			checksLead:
+				"Für jeden Jahresabschluss vergleichen wir die Gesamtsummen mit der vorläufigen Ergebnis-Spalte späterer Haushaltspläne und prüfen, ob der folgende Jahresabschluss dasselbe Vorjahresergebnis abdruckt.",
+			checksCaption:
+				"Vergleich der Jahresabschlüsse mit Haushaltsplänen (Plan minus Abschluss in ganzen Euro) und Prüfung der Vorjahreskette auf den Cent.",
+			checksRegionLabel: "Tabelle der Prüfungen zu den Jahresabschlüssen",
+			checksColYear: "Jahr",
+			checksColPlan: "Verglichener Haushaltsplan",
+			checksColIncomeDiff: "Erträge (Differenz)",
+			checksColExpensesDiff: "Aufwendungen (Differenz)",
+			checksColResultDiff: "Ergebnis (Differenz)",
+			checksColPrevYear: "Vorjahreskette",
+			checksNoPlanComparison: "kein Haushaltsplan mit Ergebnis-Spalte",
+			checksPrevYearNone: "kein früherer Jahresabschluss in dieser Veröffentlichung",
+			checksPrevYearMatches: "stimmt mit {priorYear} auf den Cent überein",
+			checksPrevYearDiffers:
+				"weicht von {priorYear} ab (Erträge {incomeDiff}, Aufwendungen {expensesDiff}, Ergebnis {resultDiff})",
 			documentsHeading: "Eingelesene Originaldokumente",
+			docKind: "Dokumentart",
 			docPlanYear: "Haushaltsjahr",
+			docClosingYear: "Abschlussjahr",
 			docPages: "Umfang",
 			docFetched: "Abgerufen am",
 			docTablesReleased: "Freigegebene Tabellen",
@@ -640,6 +731,8 @@ export const de = {
 				budget:
 					"Liefert alle freigegebenen Haushaltspläne dieser Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
 				documents: "Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
+				accounts:
+					"Liefert einen einzelnen Jahresabschluss mit seinen Spalten, der Ergebnis- und Finanzrechnung nach Art sowie den Prüfungen über Dokumente hinweg.",
 				plan: "Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
 				lens: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
 				unit: "Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
@@ -656,37 +749,59 @@ export const de = {
 			heldBackPlanZero: "Haushaltsplan {planYear}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
 			heldBackPlanOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten ({tables} Tabellen freigegeben).",
 			heldBackPlanMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackDocZero: "{docLabel}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackDocOne: "{docLabel}: 1 Tabelle zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackDocMany: "{docLabel}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
+			accountsSections: {
+				firstWithMaxDiff:
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung wichen sie bis zu {maxDiff} vom Jahresabschluss ab. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+				firstZeroDiff:
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung stimmten sie auf den Euro mit den Jahresabschlüssen überein. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+				firstNoComparisons:
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+				secondWithAccounts:
+					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Quelle und die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+				missingWithoutAccounts:
+					"Noch nicht enthalten sind die Haushaltspläne 2020 und 2022 (sie sind anders aufgebaut, wir arbeiten daran), Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+			},
 			sections: [
 				{
+					id: "actual-before-plan",
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
-					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig und kein geprüfter Jahresabschluss. Die endgültigen Zahlen weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
+					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig. Die endgültigen Zahlen weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen und haben keine eigene Seite.",
 				},
 				{
+					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
 					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt jede Zahl genau so, wie sie im Dokument steht. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
+					id: "recomputed-totals",
 					heading: "Jede Summe wird nachgerechnet",
 					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, zeigen wir eine Tabelle. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen. Fällt uns ein Widerspruch im Dokument auf, zeigen wir die betroffene Tabelle nicht.",
 				},
 				{
+					id: "overall-totals",
 					heading: "Wie die Gesamtsummen entstehen",
 					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Haushaltsplan steht. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
 				},
 				{
+					id: "original-names",
 					heading: "Namen wie im Original",
 					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir ändern keine Beträge und erfinden keine eigenen Kategorien.",
 				},
 				explainMethodDe,
 				{
+					id: "missing",
 					heading: "Was noch fehlt",
 					body: "Noch nicht enthalten sind die Haushaltspläne 2020 und 2022 (sie sind anders aufgebaut, wir arbeiten daran), die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner, eine Übersicht über Investitionen und Kredite sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				},
 				{
+					id: "independent",
 					heading: "Unabhängig von der Gemeinde",
 					body: "Dieses Portal ist ein unabhängiges Projekt von Bürgerinnen und Bürgern und keine offizielle Seite der Gemeinde. Verbindlich ist immer das Original-Dokument der Gemeinde.",
 				},
-			],
+			] as MethodSection[],
 		},
 		glossary: {
 			heading: "Glossar",

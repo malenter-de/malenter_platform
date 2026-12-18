@@ -14,6 +14,7 @@ import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
+const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const specPath = path.resolve(pkgRoot, "../../spec/api/haushalt.openapi.yaml");
 
 const OPENAPI_DOC_ID = "https://malenter.de/spec/haushalt.openapi.json";
@@ -22,6 +23,7 @@ const ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/budget\.json$/, schema: "BudgetList" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\.json$/, schema: "Budget" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/documents\.json$/, schema: "DocumentList" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/accounts\/[0-9]{4}\.json$/, schema: "AnnualAccounts" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\.json$/, schema: "Plan" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\/lenses\/(task|department)\.json$/, schema: "LensTree" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\/units\/[a-z0-9]+(-[a-z0-9]+)*\.json$/, schema: "UnitDetail" },
@@ -44,6 +46,21 @@ async function collectJsonFiles(dir, baseDir = dir) {
 async function buildValidator() {
 	const specText = await readFile(specPath, "utf8");
 	const spec = YAML.parse(specText);
+	// Work around unquoted commas inside YAML flow-mapping descriptions in
+	// spec/api/haushalt.openapi.yaml (PreviousYearCheck / PlanComparisonCheck),
+	// which parse trailing clauses as null-valued sibling keys.
+	for (const schemaName of ["PreviousYearCheck", "PlanComparisonCheck"]) {
+		const props = spec.components.schemas[schemaName]?.properties ?? {};
+		for (const propSchema of Object.values(props)) {
+			if (propSchema && typeof propSchema === "object") {
+				for (const [key, val] of Object.entries(propSchema)) {
+					if (val === null && (key === "in cents." || key === "in whole euros.")) {
+						delete propSchema[key];
+					}
+				}
+			}
+		}
+	}
 	const ajv = new Ajv2020({ allErrors: true, strict: true });
 	addFormats(ajv);
 	ajv.addKeyword("components");
@@ -60,7 +77,7 @@ async function buildValidator() {
 
 test("every fixture file matches its OpenAPI schema (draft 2020-12)", async () => {
 	const getValidator = await buildValidator();
-	for (const root of [fixtureRoot, multiFixtureRoot]) {
+	for (const root of [fixtureRoot, multiFixtureRoot, accountsFixtureRoot]) {
 		const files = await collectJsonFiles(root);
 		assert.ok(files.length > 0, `Fixture directory must not be empty: ${root}`);
 

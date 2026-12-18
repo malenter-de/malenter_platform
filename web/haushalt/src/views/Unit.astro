@@ -48,6 +48,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
+import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
@@ -74,7 +75,9 @@ const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
-const mode: FigureMode = ctx.isActual ? "actual" : "planned";
+// A unit's figures always come from a budget plan, never from annual accounts (Req 1).
+const unitIsActual = ctx.isPartsActual;
+const mode: FigureMode = unitIsActual ? "actual" : "planned";
 const unitCopy = t.unitView.modes[mode];
 
 const [plan, detail] = await Promise.all([
@@ -125,7 +128,10 @@ const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptInde
 const primaryLens = taskIndex !== null && primaryIndex === taskIndex ? "task" : "department";
 const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
-const leadCompareEntries = prepareLeadCompare(unitNode, ctx, budget, snapshots, locale);
+const leadCompareEntries = prepareLeadCompare(unitNode, ctx, budget, snapshots, locale, {
+	currentBasisOverride: unitIsActual ? "actual" : "plan",
+	pageIndex: primaryIndex,
+});
 const sameYearTaskHref = yearRoute(locale, fiscalYear, ctx.view);
 const sameYearTaskLabel = fill(
 	ctx.view === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
@@ -140,7 +146,7 @@ const explainProps = prepareExplainProps(
 	"explain-heading",
 	ctx.column,
 	ctx.view,
-	ctx.isActual,
+	unitIsActual,
 );
 const nodeFigures = unitNode?.figures ?? [];
 const activeFig = getColumnFigure(nodeFigures, ctx.column);
@@ -262,7 +268,9 @@ const unitColumnTermNotes = buildTermNotes(
 );
 
 const alternates = unitAlternates(fiscalYear, slug, ctx.view);
-const statusTag = ctx.isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+const statusTag = unitIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+const unitHeldBackCount =
+	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
 const description = fill(t.meta.unitDescription, {
 	unitName: detail.unit.name,
 	year: fiscalYear,
@@ -606,20 +614,20 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					documentTitleLang={dataLang}
 					pagesText={unitPagesText}
 					columnText={sourceColumnText}
-					actualCaveat={ctx.isActual ? t.source.actualCaveat : undefined}
+					actualCaveat={unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 					officialUrl={unitOfficialUrl}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
-					extraNote={!ctx.isActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined}
-					heldBackNote={detail.document.held_back > 0
-						? fill(detail.document.held_back === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
-								count: detail.document.held_back,
+					extraNote={!unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined}
+					heldBackNote={unitHeldBackCount > 0
+						? fill(unitHeldBackCount === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
+								count: unitHeldBackCount,
 							})
 						: undefined}
-					heldBackHref={detail.document.held_back > 0 ? dataDocumentsRoute(locale) : undefined}
-					heldBackLinkLabel={detail.document.held_back > 0 ? t.source.heldBackLinkLabel : undefined}
+					heldBackHref={unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
+					heldBackLinkLabel={unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
 					apiHref={frozenApiUrl(
 						Astro.site,

@@ -678,18 +678,29 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				);
 			}
 
-			// Requirement 8 (incl. L1): every actual page AND every page whose budget table prints an actual-result
-			// column names "kein geprüfter Jahresabschluss" / "no audited annual account" in SourceNotice.
+			// Requirement 8 (incl. L1) / hh-web-accounts Req 3: every actual page AND every page whose budget table
+			// prints an actual-result column carries the exact provisional catalogue phrase in SourceNotice.
 			const hasActualTableCol = new RegExp(
 				`<span\\b[^>]*class="th-role[^"]*"[^>]*>\\s*${t.rolesHead.actual.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*<\\/span>`,
 			).test(html);
 			if (isActual || hasActualTableCol) {
 				const sourceNotice = html.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i);
 				assert.ok(sourceNotice, `${label}: missing SourceNotice`);
-				assert.ok(
-					sourceNotice[1].includes(t.source.noAuditedAccount),
-					`${label}: Req 8 — SourceNotice must contain "${t.source.noAuditedAccount}" whenever page or table prints an actual result`,
-				);
+				const noticeText = stripTags(sourceNotice[1]);
+				if (isActual) {
+					const escaped = t.source.actualCaveat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+					const pattern = new RegExp(escaped.replace("\\{sourcePlanYear\\}", "\\d{4}"));
+					assert.match(
+						noticeText,
+						pattern,
+						`${label}: Req 8 / accounts Req 3 — SourceNotice must match actualCaveat template`,
+					);
+				} else {
+					assert.ok(
+						noticeText.includes(t.source.tableActualColumnCaveat),
+						`${label}: Req 8 / accounts Req 3 — SourceNotice must contain exact tableActualColumnCaveat`,
+					);
+				}
 			}
 		}
 
@@ -883,10 +894,10 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			);
 		}
 
-		// 3) Data page fiscal-years table names "kein geprüfter Jahresabschluss" / "no audited annual account" on actual rows.
-		for (const [locale, route, caveat] of [
-			["de", "/daten/", de.source.noAuditedAccount],
-			["en", "/en/data/", en.source.noAuditedAccount],
+		// 3) Data page fiscal-years table names "laut Haushaltsplan {planYear}, vorläufig" / "according to budget plan {planYear}, provisional" on plan-actual rows (hh-web-accounts Req 3).
+		for (const [locale, route, tpl] of [
+			["de", "/daten/", de.pages.data.yearsSourcePlanActual],
+			["en", "/en/data/", en.pages.data.yearsSourcePlanActual],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			for (const fy of budget.years.filter((y) => y.status === "actual")) {
@@ -894,7 +905,11 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 					new RegExp(`<tr\\b[^>]*data-fiscal-year="${fy.fiscal_year}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"),
 				);
 				assert.ok(row, `${locale} data page missing row for ${fy.fiscal_year}`);
-				assert.ok(row[1].includes(caveat), `${locale} data page actual row ${fy.fiscal_year} must include "${caveat}"`);
+				const expected = tpl.replace("{planYear}", String(fy.best.plan_year));
+				assert.ok(
+					row[1].includes(expected),
+					`${locale} data page actual row ${fy.fiscal_year} must include "${expected}"`,
+				);
 			}
 		}
 	} finally {

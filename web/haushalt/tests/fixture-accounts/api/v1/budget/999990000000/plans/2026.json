@@ -1,0 +1,94 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"document": {
+		"plan_year": 2026,
+		"kind": "budget_plan",
+		"title": "Haushaltsplan 2026 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/haushalt-2026.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+		"pages": 120,
+		"fetched_at": "2026-01-10T08:00:00Z",
+		"tables": 17,
+		"held_back": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11203",
+					"level": "Produktbudget",
+					"key": "11203",
+					"name": "Wahlen und Statistik"
+				},
+				"statement": "financial",
+				"part": 1,
+				"reason": "check incomplete (row 43 could not be checked)"
+			}
+		]
+	},
+	"units": 15,
+	"columns": [
+		{
+			"column": 1,
+			"kind": "result",
+			"role": "actual",
+			"fiscal_year": 2024
+		},
+		{
+			"column": 2,
+			"kind": "plan",
+			"role": "previous_plan",
+			"fiscal_year": 2025
+		},
+		{
+			"column": 3,
+			"kind": "plan",
+			"role": "plan",
+			"fiscal_year": 2026
+		},
+		{
+			"column": 4,
+			"kind": "plan",
+			"role": "planning",
+			"fiscal_year": 2027
+		}
+	],
+	"totals": [
+		{
+			"fiscal_year": 2024,
+			"role": "actual",
+			"income": 19000000,
+			"expenses": 18400000,
+			"result": 600000
+		},
+		{
+			"fiscal_year": 2025,
+			"role": "previous_plan",
+			"income": 19600000,
+			"expenses": 19300000,
+			"result": 300000
+		},
+		{
+			"fiscal_year": 2026,
+			"role": "plan",
+			"income": 20500000,
+			"expenses": 20000000,
+			"result": 500000
+		},
+		{
+			"fiscal_year": 2027,
+			"role": "planning",
+			"income": 20900000,
+			"expenses": 20800000,
+			"result": 100000
+		}
+	],
+	"lenses": ["task", "department"]
+}

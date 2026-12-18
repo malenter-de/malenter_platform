@@ -18,6 +18,8 @@ export interface LeadCompareEntryProp {
 	diffHeldBackAlt: string;
 	noDiffNote: string | null;
 	heldBackNote: string | null;
+	sourceLabel?: string | null;
+	sourceHref?: string | null;
 }
 
 interface Props {
@@ -71,6 +73,20 @@ const { entries } = Astro.props;
 						</>
 					)}
 					{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
+					{entry.sourceLabel && (
+						<span class="cmp-source" data-compare-source>
+							{" "}
+							(
+							{entry.sourceHref ? (
+								<a class="cmp-source-link" href={entry.sourceHref}>
+									{entry.sourceLabel}
+								</a>
+							) : (
+								entry.sourceLabel
+							)}
+							)
+						</span>
+					)}
 					{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}
 				</dd>
 			</div>
@@ -114,8 +130,23 @@ const { entries } = Astro.props;
 
 .cmp-sep,
 .cmp-pct,
-.cmp-note {
+.cmp-note,
+.cmp-source {
 	color: var(--muted);
+}
+
+.cmp-source {
+	font-size: 0.88rem;
+}
+
+.cmp-source-link {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.cmp-source-link:hover {
+	color: var(--blue-hover);
 }
 
 .cmp-diff,

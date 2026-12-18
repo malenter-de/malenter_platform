@@ -435,9 +435,10 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				actualCard[1].toLowerCase().includes(plannedWord),
 				`${route}: Req 1 — actual card must name same-year planned expenses`,
 			);
+			const expectedCardCaveat = t.overview.actualCardSourceCaveat.replace("{planYear}", "2026");
 			assert.ok(
-				actualCard[1].includes(t.source.noAuditedAccount),
-				`${route}: actual card must include no-audited-account caveat`,
+				actualCard[1].includes(expectedCardCaveat),
+				`${route}: actual card must include provisional source wording "${expectedCardCaveat}"`,
 			);
 			const cardDiff = actualCard[1].match(/<dd\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/dd>/i);
 			assert.ok(cardDiff, `${route}: Req 1 — actual card must show difference when planned is not null`);

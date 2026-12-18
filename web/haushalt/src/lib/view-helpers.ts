@@ -22,6 +22,7 @@ export interface TermNoteItem {
 
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentRoute,
 	type GlossaryTermId,
 	glossaryAnchor,
 	lensRoute,
@@ -40,7 +41,9 @@ import {
 	getColumnExpenses,
 	getNavigableYears,
 	groupLevelChildren,
+	hasAccountsResult,
 	hasChildren,
+	hasPlanActualColumn,
 	type LensIndex,
 	MAX_INDIVIDUAL_SEGMENTS,
 	type OverviewYearCsvRow,
@@ -55,6 +58,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
+import { wholeResultHeldBackCount } from "./held-back.ts";
 import { fill } from "./text.ts";
 
 /**
@@ -429,6 +433,7 @@ export interface OverviewChartSlot {
 export interface OverviewSourceEntry {
 	planYear: number;
 	label: string;
+	href?: string;
 	heldBackCount: number;
 	heldBackDetail: string | null;
 }
@@ -475,6 +480,16 @@ export interface PreparedOverviewYears {
 	heldBackByPlanYear: Map<number, number>;
 }
 
+/** Format the localized word for a document kind ("Haushaltsplan", "Jahresabschluss", ...). */
+export function formatDocumentKindLabel(kind: string, locale: Locale): string {
+	return copy[locale].documentKinds[kind] ?? kind;
+}
+
+/** Format a document's kind together with its year ("Jahresabschluss 2025", "Haushaltsplan 2025"). */
+export function formatDocumentKindYear(kind: string, planYear: number, locale: Locale): string {
+	return `${formatDocumentKindLabel(kind, locale)} ${planYear}`;
+}
+
 /** Format the held-back count description for one plan document. */
 export function formatHeldBackDetail(planYear: number, count: number, locale: Locale): string {
 	const t = copy[locale].overview;
@@ -491,16 +506,22 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 	const ov = t.overview;
 	const navigable = getNavigableYears(budget);
 	const heldBackByPlanYear = new Map<number, number>(
-		budget.plans.map((plan) => [plan.plan_year, plan.document.held_back]),
+		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
 	);
 
 	const heldBackCountFor = (planYear: number): number => heldBackByPlanYear.get(planYear) ?? 0;
 
 	const buildRowAndSlotData = (fy: FiscalYear) => {
-		const isActual = fy.status === "actual";
-		const actualVal = isActual ? fy.best.totals.expenses : null;
+		const accountsActual = hasAccountsResult(fy);
+		const planActual = hasPlanActualColumn(fy);
+		const isActual = accountsActual || planActual;
+		const actualVal = accountsActual
+			? (fy.accounts?.totals.expenses ?? null)
+			: planActual
+				? fy.best.totals.expenses
+				: null;
 		const plannedVal = fy.planned ? fy.planned.totals.expenses : null;
-		const actualPlanYear = isActual ? fy.best.plan_year : null;
+		const actualPlanYear = !accountsActual && planActual ? fy.best.plan_year : null;
 		const plannedPlanYear = fy.planned ? fy.planned.plan_year : null;
 
 		const actualHeldBackCount = actualPlanYear !== null ? heldBackCountFor(actualPlanYear) : 0;
@@ -519,7 +540,15 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlanYears = new Set<number>();
-		if (actualPlanYear !== null) {
+		if (accountsActual && fy.accounts) {
+			sources.push({
+				planYear: fy.fiscal_year,
+				label: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
+				href: dataDocumentRoute(locale, fy.accounts.sha256),
+				heldBackCount: 0,
+				heldBackDetail: null,
+			});
+		} else if (actualPlanYear !== null) {
 			seenPlanYears.add(actualPlanYear);
 			sources.push({
 				planYear: actualPlanYear,
@@ -669,9 +698,16 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 		sources: ov.csvColSources,
 	});
 
-	const sourcePlanNames = [...budget.plans]
-		.sort((a, b) => a.plan_year - b.plan_year)
-		.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year }));
+	const sourceAccountsNames = navigable
+		.filter((fy) => hasAccountsResult(fy))
+		.sort((a, b) => a.fiscal_year - b.fiscal_year)
+		.map((fy) => fill(ov.sourceLineAccounts, { year: fy.fiscal_year }));
+	const sourcePlanNames = [
+		...[...budget.plans]
+			.sort((a, b) => a.plan_year - b.plan_year)
+			.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year })),
+		...sourceAccountsNames,
+	];
 
 	return {
 		showChart,

@@ -1,0 +1,185 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"fiscal_year": 2024,
+	"document": {
+		"plan_year": 2024,
+		"kind": "annual_accounts",
+		"title": "Jahresabschluss 2024 der Stadt Musterstadt",
+		"official_url": "https://example.invalid/musterstadt/jahresabschluss-2024.pdf",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+		"pages": 16,
+		"fetched_at": "2025-06-18T09:00:00Z",
+		"tables": 2,
+		"held_back": 0,
+		"held_back_tables": []
+	},
+	"columns": [
+		{
+			"column": 1,
+			"kind": "result",
+			"role": "actual",
+			"fiscal_year": 2023
+		},
+		{
+			"column": 2,
+			"kind": "plan",
+			"role": "updated_plan",
+			"fiscal_year": 2024
+		},
+		{
+			"column": 3,
+			"kind": "result",
+			"role": "actual",
+			"fiscal_year": 2024
+		},
+		{
+			"column": 4,
+			"kind": "carryover",
+			"role": "carryover",
+			"fiscal_year": 2025
+		}
+	],
+	"result": [
+		{
+			"row": 1,
+			"label": "Steuern und ähnliche Abgaben",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [9100000, 9500000, 11501200, null]
+		},
+		{
+			"row": 2,
+			"label": "Zuwendungen und allgemeine Umlagen",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [4200000, 4400000, 5590000, null]
+		},
+		{
+			"row": 4,
+			"label": "Öffentlich-rechtliche Leistungsentgelte",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [1000000, 1000000, 1080000, null]
+		},
+		{
+			"row": 5,
+			"label": "Privatrechtliche Leistungsentgelte",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [460000, 400000, 430000, null]
+		},
+		{
+			"row": 6,
+			"label": "Kostenerstattungen und Kostenumlagen",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [300000, 300000, 300000, null]
+		},
+		{
+			"row": 7,
+			"label": "Sonstige ordentliche Erträge",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [100000, 100000, 100000, null]
+		},
+		{
+			"row": 8,
+			"label": "Aktivierte Eigenleistungen",
+			"sign": 1,
+			"feeds": 10,
+			"amounts": [0, 0, 0, null]
+		},
+		{
+			"row": 11,
+			"label": "Personalaufwendungen",
+			"sign": -1,
+			"feeds": 17,
+			"amounts": [7200000, 7500000, 9120045, null]
+		},
+		{
+			"row": 12,
+			"label": "Versorgungsaufwendungen",
+			"sign": -1,
+			"feeds": 17,
+			"amounts": [80000, 85000, 90000, null]
+		},
+		{
+			"row": 13,
+			"label": "Aufwendungen für Sach- und Dienstleistungen",
+			"sign": -1,
+			"feeds": 17,
+			"amounts": [4100000, 4250000, 5040000, 12000]
+		},
+		{
+			"row": 14,
+			"label": "Bilanzielle Abschreibungen",
+			"sign": -1,
+			"feeds": 17,
+			"amounts": [900000, 950000, 1120000, null]
+		},
+		{
+			"row": 15,
+			"label": "Transferaufwendungen",
+			"sign": -1,
+			"feeds": 17,
+			"amounts": [2120000, 2215000, 2700000, null]
+		},
+		{
+			"row": 16,
+			"label": "Sonstige ordentliche Aufwendungen",
+			"sign": -1,
+			"feeds": 17,
+			"amounts": [300000, 300000, 330000, null]
+		},
+		{
+			"row": 19,
+			"label": "Finanzerträge",
+			"sign": 1,
+			"feeds": 21,
+			"amounts": [30000, 35000, 42000, null]
+		},
+		{
+			"row": 20,
+			"label": "Zinsen und sonstige Finanzaufwendungen",
+			"sign": -1,
+			"feeds": 21,
+			"amounts": [30000, 35000, 40800, null]
+		}
+	],
+	"financial": [
+		{
+			"row": 1,
+			"label": "Steuern und ähnliche Abgaben",
+			"sign": 1,
+			"feeds": 9,
+			"amounts": [9100000, 9500000, 11500000, null]
+		},
+		{
+			"row": 10,
+			"label": "Personalauszahlungen",
+			"sign": -1,
+			"feeds": 16,
+			"amounts": [7200000, 7500000, 9100000, null]
+		}
+	],
+	"checks": {
+		"previous_year": null,
+		"plan_comparisons": [
+			{
+				"plan_year": 2026,
+				"plan_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+				"income_diff_eur": -1200,
+				"expenses_diff_eur": -45,
+				"result_diff_eur": -2355
+			}
+		]
+	}
+}
