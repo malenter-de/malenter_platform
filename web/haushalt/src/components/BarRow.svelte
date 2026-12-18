@@ -175,7 +175,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 
 .bar-title {
 	min-width: 0;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 }
 
 .bar-mark {
@@ -211,7 +211,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 	font-weight: 560;
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 }
 
 /* Stretched click target over the full row while keeping one tab stop per row (M3). */
@@ -228,7 +228,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 .bar-name {
 	color: var(--ink);
 	font-weight: 560;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 }
 
 .bar-printed {
@@ -244,6 +244,29 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 	gap: 0.65rem;
 	justify-self: end;
 	white-space: nowrap;
+}
+
+@media (max-width: 34rem) {
+	.bar-row {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas:
+			"label"
+			"values"
+			"track"
+			"sub";
+		gap: 0.25rem 0.5rem;
+	}
+
+	.bar-row.is-unreported {
+		grid-template-areas:
+			"label"
+			"values"
+			"sub";
+	}
+
+	.bar-values {
+		justify-self: start;
+	}
 }
 
 .bar-amount {

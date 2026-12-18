@@ -234,7 +234,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 		assert.match(allCss, /"track values"/, "Req 3: bars mode must place amount/values at the bar's end");
 		// Req 3 structural 375 px overflow guards (when headless browser is unavailable in CI/sandbox).
 		assert.match(allCss, /\.bar-row[^{]*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+auto/i);
-		assert.match(allCss, /\.bar-title[^{]*\{[^}]*overflow-wrap\s*:\s*anywhere/i);
+		assert.match(allCss, /\.bar-title[^{]*\{[^}]*overflow-wrap\s*:\s*break-word/i);
 		assert.match(allCss, /\.ring-box[^{]*\{[^}]*width\s*:\s*min\(100%,/i);
 		assert.match(allCss, /\.explorer-list[^{]*\{[^}]*min-width\s*:\s*0/i);
 		assert.match(allCss, /\.year-col-link[^{]*:focus-visible/, "Req 11: year chart links must have visible focus CSS");
