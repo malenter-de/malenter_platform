@@ -47,9 +47,12 @@ import type {
 	Table,
 } from "./api/index.ts";
 import {
+	CHART_SLOTS,
+	type ChartSlot,
 	type ColumnRef,
 	type CsvHeaders,
 	computeOuterRingContext,
+	getChildTargetHref,
 	getColumnExpenses,
 	getNavigableYears,
 	groupLevelChildren,
@@ -59,9 +62,11 @@ import {
 	type LensIndex,
 	MAX_INDIVIDUAL_SEGMENTS,
 	type OverviewYearCsvRow,
+	PICTURE_ANCHOR,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import { formatCorrectionDetail, nodeResultCorrections } from "./corrections.ts";
+import { explainNode } from "./explain.ts";
 import {
 	formatDate,
 	formatEuroExact,
@@ -273,15 +278,153 @@ export function buildUnitTrail(
 	return steps;
 }
 
+const RING_SHORT_LABEL_MAX_CHARS = 26;
+const TYPO_MINUS = "\u2212";
+const TRAILING_STOP_WORDS = new Set([
+	"und",
+	"and",
+	"oder",
+	"or",
+	"&",
+	"im",
+	"in",
+	"für",
+	"for",
+	"von",
+	"of",
+	"der",
+	"die",
+	"das",
+]);
+
+function stripTrailingParen(label: string): string {
+	const trimmed = label.trim();
+	return trimmed.replace(/\s*\([^)]*\)\s*$/, "").trim() || trimmed;
+}
+
+function trimTrailingStopTokens(words: string[]): string[] {
+	const out = [...words];
+	while (out.length > 1) {
+		const last = out[out.length - 1];
+		const plain = last.replace(/[,;:–—]+$/, "");
+		if (plain.endsWith("-") || TRAILING_STOP_WORDS.has(plain.toLowerCase())) {
+			out.pop();
+		} else {
+			break;
+		}
+	}
+	if (out.length > 0) {
+		out[out.length - 1] = out[out.length - 1].replace(/[,;:–—]+$/, "");
+	}
+	return out;
+}
+
+/**
+ * Derive a short label for a ring segment direct label (M7):
+ * drops trailing parenthetical explanations, keeps labels up to 26 characters
+ * intact, and truncates longer names strictly at a word boundary with " …"
+ * so no word is ever cut mid-word.
+ */
+export function shortenRingLabel(label: string, maxChars = RING_SHORT_LABEL_MAX_CHARS): string {
+	const base = stripTrailingParen(label);
+	if (base.length <= maxChars) return base;
+
+	const words = base.split(/\s+/).filter(Boolean);
+	const budget = Math.max(1, maxChars - 2); // reserve space for " …"
+	const kept: string[] = [];
+	for (const word of words) {
+		const candidate = kept.length === 0 ? word : `${kept.join(" ")} ${word}`;
+		if (candidate.length <= budget || kept.length === 0) {
+			kept.push(word);
+		} else {
+			break;
+		}
+	}
+	const cleaned = trimTrailingStopTokens(kept);
+	const head = cleaned.join(" ");
+	return head.length < base.length ? `${head} …` : base;
+}
+
+/**
+ * Derive pairwise-distinct whole-word short labels for all segments of one ring.
+ * When two distinct source labels shorten to the same text, disambiguate them
+ * using their differing trailing words without cutting inside any word.
+ */
+export function assignRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
+	const result = labels.map((label) => shortenRingLabel(label, maxChars));
+	const groups = new Map<string, number[]>();
+	for (let i = 0; i < result.length; i++) {
+		const list = groups.get(result[i]) ?? [];
+		list.push(i);
+		groups.set(result[i], list);
+	}
+
+	for (const indices of groups.values()) {
+		if (indices.length < 2) continue;
+		const bases = indices.map((idx) => stripTrailingParen(labels[idx]));
+		// If every item in the collision group genuinely has the exact same source text, leave as-is.
+		if (new Set(bases).size < 2) continue;
+
+		const wordLists = bases.map((b) => b.split(/\s+/).filter(Boolean));
+		let sharedPrefix = 0;
+		const minLen = Math.min(...wordLists.map((w) => w.length));
+		while (
+			sharedPrefix < minLen &&
+			wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
+		) {
+			sharedPrefix += 1;
+		}
+
+		for (let k = 0; k < indices.length; k++) {
+			const idx = indices[k];
+			const words = wordLists[k];
+			const tail = words.slice(sharedPrefix).join(" ");
+			if (!tail) {
+				result[idx] = bases[k];
+				continue;
+			}
+			const prefixWords = trimTrailingStopTokens(words.slice(0, Math.min(2, sharedPrefix)));
+			const prefix = prefixWords.join(" ");
+			const candidate = prefix ? `${prefix} … ${tail}` : tail;
+			result[idx] = candidate.length <= bases[k].length ? candidate : bases[k];
+		}
+
+		// Final fallback if shortened forms still collide (e.g. only parentheticals differed).
+		const seen = new Set<string>();
+		let stillCollides = false;
+		for (const idx of indices) {
+			if (seen.has(result[idx])) {
+				stillCollides = true;
+				break;
+			}
+			seen.add(result[idx]);
+		}
+		if (stillCollides) {
+			for (const idx of indices) {
+				result[idx] = labels[idx].trim();
+			}
+		}
+	}
+	return result;
+}
+
 export interface PreparedLevelExplorer {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
 	outerRing: OuterRingProps | null;
 	otherNote: string | undefined;
+	ringNote?: string;
+	expensesBasisNote?: string;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang: string | undefined;
+	parentHref: string | undefined;
+	parentLabel: string | undefined;
+	parentLabelLang: string | undefined;
+	pictureSwitchLegend: string;
+	pictureRingLabel: string;
+	pictureBarsLabel: string;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
@@ -332,6 +475,86 @@ function formatRowCompareSubParts(cmpRow: CompareRow, fiscalYear: number, isActu
 	return parts;
 }
 
+function buildOuterRingAndParent(
+	index: LensIndex,
+	node: Node,
+	locale: Locale,
+	fiscalYear: number,
+	lens: LensId,
+	col: ColumnRef,
+	subpageView: YearViewMode,
+	rootView: YearViewMode,
+): {
+	outerRing: OuterRingProps | null;
+	parentHref: string | undefined;
+	parentLabel: string | undefined;
+	parentLabelLang: string | undefined;
+} {
+	const t = copy[locale];
+	const nodeDisp = displayNodeLabel(node, locale);
+	const outerCtx = computeOuterRingContext(index, node.id, col);
+	const rootTargetView = lens === "task" ? rootView : subpageView;
+	const rootPictureHref = `${lensRoute(locale, fiscalYear, lens, undefined, rootTargetView)}#${PICTURE_ANCHOR}`;
+
+	const formatOuterArc = (arc: NonNullable<typeof outerCtx>["highlight"], includeHref: boolean) => {
+		const disp = arc.node ? displayNodeLabel(arc.node, locale) : null;
+		const label = arc.isOther
+			? fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: arc.otherCount ?? 0 })
+			: (disp?.label ?? nodeDisp.label);
+		const titleLang = arc.isOther ? undefined : disp ? disp.labelLang : nodeDisp.labelLang;
+		let href: string | undefined;
+		if (includeHref) {
+			if (arc.node) {
+				href =
+					arc.node.id === node.id
+						? undefined
+						: getChildTargetHref(arc.node, index, locale, fiscalYear, lens, subpageView);
+			} else if (arc.isOther) {
+				href = rootPictureHref;
+			}
+		}
+		return {
+			startAngle: arc.startAngle,
+			endAngle: arc.endAngle,
+			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatShare(arc.share, locale)})`,
+			titleLang,
+			href,
+		};
+	};
+
+	const outerRing: OuterRingProps | null = outerCtx
+		? {
+				slices: outerCtx.slices.map((s) => formatOuterArc(s, true)),
+				highlight: formatOuterArc(outerCtx.highlight, false),
+				colorSlot: outerCtx.colorSlot,
+				nodeName: nodeDisp.label,
+				nodeNameLang: nodeDisp.labelLang,
+				shareNoteAfter: fill(t.explorer.outerRingNote, {
+					share: formatShare(outerCtx.shareOfWhole, locale),
+				}),
+			}
+		: null;
+
+	let parentHref: string | undefined;
+	let parentLabel: string | undefined;
+	let parentLabelLang: string | undefined;
+	const parentNode = node.parent !== null ? index.byId.get(node.parent) : undefined;
+	if (parentNode) {
+		if (parentNode.kind === "root") {
+			parentLabel = t.nodeKinds.root;
+			parentLabelLang = undefined;
+			parentHref = rootPictureHref;
+		} else {
+			const parentDisp = displayNodeLabel(parentNode, locale);
+			parentLabel = parentDisp.label;
+			parentLabelLang = parentDisp.labelLang;
+			parentHref = `${lensRoute(locale, fiscalYear, lens, parentNode.id, subpageView)}#${PICTURE_ANCHOR}`;
+		}
+	}
+
+	return { outerRing, parentHref, parentLabel, parentLabelLang };
+}
+
 /** Build all pre-formatted props for LevelExplorer from a lens node, its children, and the active view column. */
 export function prepareLevelExplorer(
 	index: LensIndex,
@@ -343,6 +566,7 @@ export function prepareLevelExplorer(
 	view: YearViewMode = "default",
 	isActual = false,
 	compareRows?: readonly CompareRow[] | null,
+	rootView: YearViewMode = view,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -358,12 +582,14 @@ export function prepareLevelExplorer(
 	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
 	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
 	const otherCount = Math.max(0, reportedRowCount - MAX_INDIVIDUAL_SEGMENTS);
+	const maxShare = grouped.rows.reduce((max, item) => (item.reported ? Math.max(max, item.share) : max), 0);
 
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
 		// A unit without a figure in this column has no expenses to show: saying "0 €",
 		// "0,0 %", or drawing a bar would put a number where the document prints none.
 		const reported = item.reported;
 		const subParts: string[] = [];
+		let ringSubLabel: string | undefined;
 		if (reported) {
 			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
 			if (wholeShare !== null) {
@@ -374,7 +600,7 @@ export function prepareLevelExplorer(
 				subParts.push(...formatRowCompareSubParts(cmpRow, fiscalYear, isActual, locale));
 			}
 			if (item.colorSlot === "other") {
-				subParts.push(t.explorer.otherRowTag);
+				ringSubLabel = t.explorer.otherRowTag;
 			}
 		}
 		const disp = displayNodeLabel(item.node, locale);
@@ -386,15 +612,24 @@ export function prepareLevelExplorer(
 			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
 			shareLabel: reported ? formatShare(item.share, locale) : "–",
 			share: item.share,
+			maxShare,
 			colorSlot: item.colorSlot,
 			segmentKey: item.segmentKey,
 			href: item.href,
 			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			ringSubLabel,
 			reported,
 		};
 	});
 
-	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
+	const segmentShortSources = grouped.segments.map((seg) => {
+		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
+		const disp = segNode ? displayNodeLabel(segNode, locale) : null;
+		return seg.isOther ? t.explorer.otherSegment : (disp?.label ?? seg.label);
+	});
+	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
+
+	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
 		const disp = segNode ? displayNodeLabel(segNode, locale) : null;
 		const label = seg.isOther
@@ -403,6 +638,7 @@ export function prepareLevelExplorer(
 		return {
 			key: seg.key,
 			label,
+			shortLabel: segmentShortLabels[segIdx],
 			labelLang: seg.isOther ? undefined : disp ? disp.labelLang : dataLang,
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
@@ -412,7 +648,7 @@ export function prepareLevelExplorer(
 			share: seg.share,
 			value: seg.expenses,
 			colorSlot: seg.colorSlot,
-			href: seg.href,
+			href: seg.isOther ? "#rest" : seg.href,
 		};
 	});
 
@@ -427,32 +663,16 @@ export function prepareLevelExplorer(
 			: undefined;
 
 	const nodeDisp = displayNodeLabel(node, locale);
-	const outerCtx = computeOuterRingContext(index, node.id, col);
-	const formatOuterArcTitle = (arc: (typeof outerCtx & object)["highlight"]) => {
-		const disp = arc.node ? displayNodeLabel(arc.node, locale) : null;
-		const label = arc.isOther
-			? fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: arc.otherCount ?? 0 })
-			: (disp?.label ?? nodeDisp.label);
-		const titleLang = arc.isOther ? undefined : disp ? disp.labelLang : nodeDisp.labelLang;
-		return {
-			startAngle: arc.startAngle,
-			endAngle: arc.endAngle,
-			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatShare(arc.share, locale)})`,
-			titleLang,
-		};
-	};
-	const outerRing: OuterRingProps | null = outerCtx
-		? {
-				slices: outerCtx.slices.map((s) => formatOuterArcTitle(s)),
-				highlight: formatOuterArcTitle(outerCtx.highlight),
-				colorSlot: outerCtx.colorSlot,
-				nodeName: nodeDisp.label,
-				nodeNameLang: nodeDisp.labelLang,
-				shareNoteAfter: fill(t.explorer.outerRingNote, {
-					share: formatShare(outerCtx.shareOfWhole, locale),
-				}),
-			}
-		: null;
+	const { outerRing, parentHref, parentLabel, parentLabelLang } = buildOuterRingAndParent(
+		index,
+		node,
+		locale,
+		fiscalYear,
+		lens,
+		col,
+		view,
+		rootView,
+	);
 
 	const allUnreported = grouped.rows.length > 0 && reportedRowCount === 0;
 	const levelTotal = grouped.totalExpenses;
@@ -478,9 +698,198 @@ export function prepareLevelExplorer(
 		centreAmountExact: exactAmount,
 		centreLabel: isRoot ? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear }) : nodeDisp.label,
 		centreLabelLang: isRoot ? undefined : nodeDisp.labelLang,
+		parentHref,
+		parentLabel,
+		parentLabelLang,
+		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureRingLabel: t.explorer.pictureRing,
+		pictureBarsLabel: t.explorer.pictureBars,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
+		expensesBasisSummary: t.explorer.ringBasisSummary,
+	};
+}
+
+/**
+ * Build LevelExplorer props for a unit page broken down by kind of ordinary
+ * expense (Requirement 9: Explain's composition moves here). Segments carry no
+ * href; the ring centre links up to the parent level and the outer ring shows
+ * the unit's place in the whole budget. Returns null when the unit has no
+ * non-zero expense kinds in the active column.
+ */
+export function prepareUnitKindExplorer(
+	unitNode: Node | null,
+	primaryIndex: LensIndex | null,
+	unitName: string,
+	locale: Locale,
+	fiscalYear: number,
+	lens: LensId,
+	col: ColumnRef,
+	subpageView: YearViewMode = "default",
+	rootView: YearViewMode = subpageView,
+): PreparedLevelExplorer | null {
+	if (!unitNode) return null;
+	const explained = explainNode(unitNode, [], col);
+	if (!explained || explained.composition.items.length === 0) return null;
+
+	const t = copy[locale];
+	const dataLang = locale === "de" ? undefined : "de";
+	const items = explained.composition.items;
+	const totalExpenses = explained.composition.totalExpenses;
+	const positiveItems = items.filter((item) => item.amount > 0);
+	const positiveTotal = positiveItems.reduce((sum, item) => sum + item.amount, 0);
+	const overflow = positiveItems.length > MAX_INDIVIDUAL_SEGMENTS;
+	const otherCount = Math.max(0, positiveItems.length - MAX_INDIVIDUAL_SEGMENTS);
+
+	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
+	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
+	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+
+	let positiveIdx = 0;
+	const rawRows = items.map((item) => {
+		const known = t.explain.kinds[String(item.row)];
+		const everydayName = known ?? item.printedLabel;
+		const everydayLang = known ? undefined : dataLang;
+		const printedBeside = known && known !== item.printedLabel ? item.printedLabel : undefined;
+
+		const isPositive = item.amount > 0;
+		const barShare = isPositive && positiveTotal > 0 ? item.amount / positiveTotal : 0;
+		const rowBarShare = isPositive ? (item.shareRounded !== null ? Math.max(0, item.shareRounded) : barShare) : 0;
+		let colorSlot: ChartSlot | undefined;
+		let segmentKey = "negative";
+		if (isPositive) {
+			const idx = positiveIdx;
+			positiveIdx += 1;
+			const inOther = overflow && idx >= MAX_INDIVIDUAL_SEGMENTS;
+			colorSlot = inOther ? "other" : CHART_SLOTS[idx];
+			segmentKey = inOther ? "other" : String(idx);
+		}
+		const ringSubLabel = colorSlot === "other" ? t.explorer.otherRowTag : undefined;
+		return {
+			item,
+			id: `kind-${item.row}`,
+			label: everydayName,
+			labelLang: everydayLang,
+			printedLabel: printedBeside,
+			printedLabelLang: printedBeside ? dataLang : undefined,
+			amountShort: formatAmtShort(item.amount),
+			amountExact: formatAmtExact(item.amount),
+			shareLabel: item.shareRounded !== null ? formatPct(item.shareRounded) : "–",
+			share: rowBarShare,
+			colorSlot,
+			segmentKey,
+			subLabel: undefined,
+			ringSubLabel,
+		};
+	});
+
+	const maxShare = rawRows.reduce((max, r) => Math.max(max, r.share), 0);
+	const rows: ExplorerRow[] = rawRows.map((r) => ({
+		id: r.id,
+		label: r.label,
+		labelLang: r.labelLang,
+		printedLabel: r.printedLabel,
+		printedLabelLang: r.printedLabelLang,
+		amountShort: r.amountShort,
+		amountExact: r.amountExact,
+		shareLabel: r.shareLabel,
+		share: r.share,
+		maxShare,
+		colorSlot: r.colorSlot,
+		segmentKey: r.segmentKey,
+		href: undefined,
+		subLabel: r.subLabel,
+		ringSubLabel: r.ringSubLabel,
+		reported: true,
+	}));
+
+	const positiveRows = rawRows.filter((r) => r.item.amount > 0);
+	const hasNegativeKind = items.some((item) => item.amount < 0);
+	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : positiveRows.length;
+	const unitShortSources = positiveRows.slice(0, headCount).map((r) => r.label);
+	if (overflow) unitShortSources.push(t.explorer.otherSegment);
+	const unitShortLabels = assignRingShortLabels(unitShortSources);
+
+	const segments: ExplorerSegment[] = [];
+	for (let i = 0; i < headCount; i++) {
+		const r = positiveRows[i];
+		const displayShare = r.item.shareRounded ?? r.share;
+		segments.push({
+			key: String(i),
+			label: r.label,
+			shortLabel: unitShortLabels[i],
+			labelLang: r.labelLang,
+			isOther: false,
+			amountShort: r.amountShort,
+			amountExact: r.amountExact,
+			shareLabel: r.shareLabel,
+			shareDirectLabel: formatShareRounded(displayShare, locale),
+			share: r.share,
+			value: r.item.amount,
+			colorSlot: r.colorSlot ?? "other",
+			href: undefined,
+		});
+	}
+
+	if (overflow) {
+		const tailRows = positiveRows.slice(MAX_INDIVIDUAL_SEGMENTS);
+		const tailExpenses = tailRows.reduce((sum, r) => sum + r.item.amount, 0);
+		const tailShare = positiveTotal > 0 ? tailExpenses / positiveTotal : 0;
+		const tailDisplayShare = totalExpenses > 0 ? tailExpenses / totalExpenses : tailShare;
+		segments.push({
+			key: "other",
+			label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
+			shortLabel: unitShortLabels[headCount],
+			labelLang: undefined,
+			isOther: true,
+			amountShort: formatAmtShort(tailExpenses),
+			amountExact: formatAmtExact(tailExpenses),
+			shareLabel: formatShare(tailDisplayShare, locale),
+			shareDirectLabel: formatShareRounded(tailDisplayShare, locale),
+			share: tailShare,
+			value: tailExpenses,
+			colorSlot: "other",
+			href: "#rest",
+		});
+	}
+
+	const otherSeg = segments.find((s) => s.isOther);
+	const otherNote =
+		otherSeg && otherCount > 0
+			? fill(t.explorer.otherRingNote, {
+					label: t.explorer.otherSegment,
+					count: otherCount,
+					share: otherSeg.shareLabel,
+				})
+			: undefined;
+
+	const { outerRing, parentHref, parentLabel, parentLabelLang } = primaryIndex
+		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView)
+		: { outerRing: null, parentHref: undefined, parentLabel: undefined, parentLabelLang: undefined };
+
+	const exactAmount = formatAmtExact(totalExpenses);
+	const shortAmount = formatAmtShort(totalExpenses);
+
+	return {
+		rows,
+		segments,
+		outerRing,
+		otherNote,
+		ringNote: hasNegativeKind ? t.explorer.negativeKindRingNote : undefined,
+		centreAmountShort: shortAmount,
+		centreAmountExact: exactAmount,
+		centreLabel: unitName,
+		centreLabelLang: dataLang,
+		parentHref,
+		parentLabel,
+		parentLabelLang,
+		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureRingLabel: t.explorer.pictureRing,
+		pictureBarsLabel: t.explorer.pictureBars,
+		sumSummaryPrefix: t.explorer.sumPrefix,
+		sumSummaryAmount: shortAmount,
+		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
 		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }
@@ -494,6 +903,7 @@ export const OVERVIEW_CHART_MIN_YEARS = 3;
 export interface OverviewChartSlot {
 	year: number;
 	present: boolean;
+	href?: string;
 	actualExpenses: number | null;
 	actualShort: string | null;
 	plannedExpenses: number | null;
@@ -807,6 +1217,7 @@ export function prepareOverviewYears(
 		const slot: OverviewChartSlot = {
 			year: fy.fiscal_year,
 			present: true,
+			href: yearRoute(locale, fy.fiscal_year, "default"),
 			actualExpenses: actualVal,
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
 			plannedExpenses: plannedVal,
@@ -831,6 +1242,7 @@ export function prepareOverviewYears(
 		const pcSlot: OverviewChartSlot = {
 			year: fy.fiscal_year,
 			present: pcActual !== null || pcPlanned !== null,
+			href: pcActual !== null || pcPlanned !== null ? yearRoute(locale, fy.fiscal_year, "default") : undefined,
 			actualExpenses: pcActual ? pcActual.quotient : null,
 			actualShort: pcActual ? pcActual.roundedFormatted : null,
 			plannedExpenses: pcPlanned ? pcPlanned.quotient : null,

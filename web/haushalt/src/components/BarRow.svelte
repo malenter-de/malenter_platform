@@ -1,8 +1,10 @@
 <script lang="ts">
 // Single row of a ranked budget list (concept rule 3): optional colour mark
-// matching its ring segment, label (link when given an address), pre-formatted
-// short and exact amounts, pre-formatted share, and a build-time SVG bar
-// proportional to the numeric share. Imports no catalogue and knows no language.
+// matching its ring segment, optional small-segment cross-reference number,
+// label (stretched link covering the whole row when given an address),
+// pre-formatted short and exact amounts, pre-formatted share, and a build-time
+// SVG bar (share of 100 % in ring mode, scaled to the largest value in bar
+// mode via pure CSS). Imports no catalogue and knows no language.
 import { scaleLinear } from "d3-scale";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other";
@@ -11,20 +13,32 @@ interface Props {
 	label: string;
 	/** Optional language tag for the label (e.g. "de" for official German names on English pages). */
 	labelLang?: string;
+	/** Optional official printed label shown in brackets beside an everyday kind name. */
+	printedLabel?: string;
+	/** Optional language tag for `printedLabel`. */
+	printedLabelLang?: string;
 	/** Pre-formatted short euro amount shown visually, e.g. "10,0 Mio. €" or "€10.0 million". */
 	amountShort: string;
 	/** Pre-formatted exact euro amount for screen readers and tooltip. */
 	amountExact: string;
 	/** Pre-formatted share text, e.g. "50,0 %" or "50.0%". */
 	shareLabel: string;
-	/** Numeric fraction of the whole in [0, 1], used only to size the SVG bar. */
+	/** Numeric fraction of the whole in [0, 1], used to size the ring-mode SVG bar. */
 	share: number;
-	/** Optional target URL; when present the label renders as a link. */
+	/** Largest share among reported rows in the list, used to scale the bar-mode SVG bar. */
+	maxShare?: number;
+	/** Optional target URL; when present the label renders as a stretched link over the whole row. */
 	href?: string;
 	/** Optional chart colour slot ("1".."8" or "other") matching a ring segment. */
 	colorSlot?: ChartSlot;
+	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
+	segmentNumber?: number;
 	/** Optional secondary note below the bar (e.g. share of the whole budget). */
 	subLabel?: string;
+	/** Optional ring-only note below the bar (e.g. "grouped under Other in the chart"), hidden in bars mode. */
+	ringSubLabel?: string;
+	/** Optional language tag for `subLabel`. */
+	subLabelLang?: string;
 	/** Whether the node has a reported result-plan figure; when false, no bar is drawn. */
 	reported?: boolean;
 }
@@ -32,83 +46,136 @@ interface Props {
 const {
 	label,
 	labelLang,
+	printedLabel,
+	printedLabelLang,
 	amountShort,
 	amountExact,
 	shareLabel,
 	share,
+	maxShare,
 	href,
 	colorSlot,
+	segmentNumber,
 	subLabel,
+	ringSubLabel,
+	subLabelLang,
 	reported = true,
 }: Props = $props();
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
+const barMaxWidth = $derived(
+	maxShare !== undefined && maxShare > 0 ? Math.round(widthScale(share / maxShare) * 100) / 100 : barWidth,
+);
 const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 </script>
 
-<div class={`bar-row ${slotClass}`} data-bar-row data-slot={colorSlot}>
-	<div class="bar-head">
-		<div class="bar-label">
-			{#if colorSlot}
-				<span class="bar-mark" aria-hidden="true"></span>
-			{/if}
+<div
+	class={`bar-row ${slotClass}${href ? " has-link" : ""}${reported ? "" : " is-unreported"}`}
+	data-bar-row
+	data-slot={colorSlot}
+>
+	<div class="bar-label">
+		{#if colorSlot}
+			<span class="bar-mark" aria-hidden="true"></span>
+		{/if}
+		{#if segmentNumber !== undefined}
+			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
+		{/if}
+		<span class="bar-title">
 			{#if href}
 				<a class="bar-link" {href} lang={labelLang}>{label}</a>
 			{:else}
 				<span class="bar-name" lang={labelLang}>{label}</span>
 			{/if}
-		</div>
-		<div class="bar-values tnum">
-			{#if reported}
-				<span class="bar-amount" title={amountExact}>
-					<span aria-hidden="true">{amountShort}</span>
-					<span class="sr-only">{amountExact}</span>
-				</span>
-				<span class="bar-share">{shareLabel}</span>
-			{:else}
-				<span class="bar-amount bar-amount-missing">{amountShort}</span>
+			{#if printedLabel}
+				{" "}
+				<span class="bar-printed">(<span lang={printedLabelLang}>{printedLabel}</span>)</span>
 			{/if}
-		</div>
+		</span>
+	</div>
+	<div class="bar-values tnum">
+		{#if reported}
+			<span class="bar-amount" title={amountExact}>
+				<span aria-hidden="true">{amountShort}</span>
+				<span class="sr-only">{amountExact}</span>
+			</span>
+			<span class="bar-share">{shareLabel}</span>
+		{:else}
+			<span class="bar-amount bar-amount-missing">{amountShort}</span>
+		{/if}
 	</div>
 	{#if reported}
 		<div class="bar-track-wrap">
 			<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
 				<rect class="bar-track" x="0" y="0" width="100" height="10" />
 				{#if barWidth > 0}
-					<rect class="bar-fill" x="0" y="0" width={barWidth} height="10" />
+					<rect class="bar-fill bar-fill-share" x="0" y="0" width={barWidth} height="10" />
+				{/if}
+				{#if barMaxWidth > 0}
+					<rect class="bar-fill bar-fill-scaled" x="0" y="0" width={barMaxWidth} height="10" />
 				{/if}
 			</svg>
 		</div>
 	{/if}
-	{#if subLabel}
-		<p class="bar-sub tnum">{subLabel}</p>
+	{#if subLabel || ringSubLabel}
+		<p class={`bar-sub tnum${subLabel ? "" : " bar-sub-ring-only"}`} lang={subLabelLang}>
+			{#if subLabel}
+				{subLabel}
+			{/if}{#if ringSubLabel}
+				<span class="bar-sub-ring" data-ring-only
+					>{#if subLabel}
+						{" · "}
+					{/if}{ringSubLabel}</span
+				>
+			{/if}
+		</p>
 	{/if}
 </div>
 
 <style>
 .bar-row {
+	position: relative;
 	display: grid;
-	gap: 0.4rem;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"label values"
+		"track track"
+		"sub sub";
+	align-items: center;
+	gap: 0.4rem 0.85rem;
 	padding-block: 0.75rem;
-	padding-inline: 0.35rem;
+	padding-inline: 0.4rem;
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
-.bar-head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.35rem 1rem;
+.bar-row.is-unreported {
+	grid-template-areas:
+		"label values"
+		"sub sub";
+}
+
+.bar-row.has-link:hover {
+	background: var(--surface-2);
+}
+
+.bar-row.has-link:has(.bar-link:focus-visible) {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: -2px;
+	border-radius: var(--radius);
 }
 
 .bar-label {
+	grid-area: label;
 	min-width: 0;
-	flex: 1 1 12rem;
 	display: flex;
 	align-items: center;
-	gap: 0.6rem;
+	gap: 0.55rem;
+}
+
+.bar-title {
+	min-width: 0;
+	overflow-wrap: break-word;
 }
 
 .bar-mark {
@@ -119,6 +186,23 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 	background: var(--arbo-chart-1);
 }
 
+.bar-num {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.35rem;
+	height: 1.35rem;
+	padding-inline: 0.25rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.78rem;
+	font-weight: 650;
+	line-height: 1;
+}
+
 .bar-link {
 	display: inline-flex;
 	align-items: center;
@@ -127,7 +211,14 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 	font-weight: 560;
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
+}
+
+/* Stretched click target over the full row while keeping one tab stop per row (M3). */
+.bar-link::after {
+	content: "";
+	position: absolute;
+	inset: 0;
 }
 
 .bar-link:hover {
@@ -137,15 +228,45 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 .bar-name {
 	color: var(--ink);
 	font-weight: 560;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
+}
+
+.bar-printed {
+	color: var(--muted);
+	font-weight: 420;
+	font-size: 0.92rem;
 }
 
 .bar-values {
+	grid-area: values;
 	display: inline-flex;
 	align-items: baseline;
-	gap: 0.85rem;
-	margin-inline-start: auto;
+	gap: 0.65rem;
+	justify-self: end;
 	white-space: nowrap;
+}
+
+@media (max-width: 34rem) {
+	.bar-row {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas:
+			"label"
+			"values"
+			"track"
+			"sub";
+		gap: 0.25rem 0.5rem;
+	}
+
+	.bar-row.is-unreported {
+		grid-template-areas:
+			"label"
+			"values"
+			"sub";
+	}
+
+	.bar-values {
+		justify-self: start;
+	}
 }
 
 .bar-amount {
@@ -162,11 +283,12 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 .bar-share {
 	color: var(--muted);
 	font-size: 0.92rem;
-	min-width: 3.6rem;
+	min-width: 3.4rem;
 	text-align: right;
 }
 
 .bar-track-wrap {
+	grid-area: track;
 	width: 100%;
 	height: 0.65rem;
 	border-radius: 999px;
@@ -187,6 +309,10 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 
 .bar-fill {
 	fill: var(--arbo-chart-1);
+}
+
+.bar-fill-scaled {
+	display: none;
 }
 
 .slot-1 .bar-mark {
@@ -245,6 +371,7 @@ const slotClass = $derived(colorSlot ? `slot-${colorSlot}` : "slot-1");
 }
 
 .bar-sub {
+	grid-area: sub;
 	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);

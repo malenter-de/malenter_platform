@@ -361,9 +361,14 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
 			assert.ok(mainHtml.length > 0, `${route}: missing <main>`);
 
-			// Req 2: no <select>, no <input>, no year <nav>, no basis/lens/view switch.
+			// Req 2: no <select>, no year <nav>, no basis/lens/view switch; only LevelExplorer's ring/bars radios.
 			assert.doesNotMatch(html, /<select\b/i, `${route}: Req 2 — must hold no <select>`);
-			assert.doesNotMatch(html, /<input\b/i, `${route}: Req 2 — must hold no <input>`);
+			const inputs = [...html.matchAll(/<input\b([^>]*)>/gi)];
+			assert.equal(inputs.length, 2, `${route}: unified LevelExplorer must hold exactly 2 picture-mode radios`);
+			for (const inp of inputs) {
+				assert.match(inp[1], /type="radio"/i, `${route}: input must be a picture-mode radio`);
+				assert.match(inp[1], /data-picture-choice/i, `${route}: input must carry data-picture-choice`);
+			}
 			assert.doesNotMatch(
 				html,
 				new RegExp(`aria-label="${t.ui.planYears}"`),
@@ -455,10 +460,15 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.equal(actualLinks.length, 1, `${route}: Req 1 — actual card must have exactly one link`);
 			assert.equal(actualLinks[0].href, locale === "de" ? "/2024/" : "/en/2024/");
 
-			// Req 3 & 5: <figure> checks.
+			// Req 3 & 5 + hh-web-picture req 11: <figure> checks (present year columns link to year pages).
 			const figHtml = mainHtml.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
 			assert.ok(figHtml.length > 0, `${route}: Req 3 — missing years chart figure`);
-			assert.equal(parseAnchors(figHtml).length, 0, `${route}: Req 3 — no mark in <figure> may be a link`);
+			const figAnchors = parseAnchors(figHtml);
+			assert.deepEqual(
+				figAnchors.map((a) => a.href),
+				[2023, 2024, 2025, 2026].map((yr) => (locale === "de" ? `/${yr}/` : `/en/${yr}/`)),
+				`${route}: hh-web-picture req 11 — every present year column in <figure> must link to its year page`,
+			);
 			const figcaption = figHtml.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1] ?? "";
 			const inflationPhrase = locale === "de" ? "nicht preisbereinigt" : "not adjusted for inflation";
 			assert.ok(figcaption.includes(inflationPhrase), `${route}: Req 3 — figcaption must contain "${inflationPhrase}"`);

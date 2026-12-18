@@ -23,6 +23,7 @@ export const CHART_SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 export type ChartSlot = (typeof CHART_SLOTS)[number] | "other";
 
 export const MAX_INDIVIDUAL_SEGMENTS = 7;
+export const PICTURE_ANCHOR = "bild";
 
 /** Identifies one column inside a plan's figures or tables. */
 export interface ColumnRef {
@@ -326,7 +327,7 @@ export function getTrail(index: LensIndex, nodeId: string): Node[] {
 	return chain;
 }
 
-/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page). */
+/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page), landing at `#bild`. */
 export function getChildTargetHref(
 	child: Node,
 	index: LensIndex,
@@ -336,10 +337,10 @@ export function getChildTargetHref(
 	view: YearViewMode = "default",
 ): string | undefined {
 	if (hasChildren(index, child.id)) {
-		return lensRoute(locale, fiscalYear, lens, child.id, view);
+		return `${lensRoute(locale, fiscalYear, lens, child.id, view)}#${PICTURE_ANCHOR}`;
 	}
 	if (child.kind === "unit" && child.unit) {
-		return unitRoute(locale, fiscalYear, child.unit.slug, view);
+		return `${unitRoute(locale, fiscalYear, child.unit.slug, view)}#${PICTURE_ANCHOR}`;
 	}
 	return undefined;
 }
@@ -687,7 +688,7 @@ export function groupLevelChildren(
 			expenses: tailExpenses,
 			share: totalExpenses > 0 ? tailExpenses / totalExpenses : 0,
 			colorSlot: "other",
-			href: undefined,
+			href: "#rest",
 			figures: sumNodeFigures(tailNodes),
 		});
 	}

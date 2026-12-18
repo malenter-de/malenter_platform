@@ -253,15 +253,28 @@ function countStaticFocusableBeforeRing(html) {
 	// active language link) and closed <details> bodies (keeping their <summary>) so static
 	// counts match 375 px keyboard tab order.
 	let before = html.slice(0, ringIdx);
-	before = before.replace(/<ul\b[^>]*class="[^"]*\bnav-links\b[^"]*"[^>]*>[\s\S]*?<\/ul>/gi, "");
+	before = before.replace(/<(?:nav|ul)\b[^>]*class="[^"]*\bnav-links\b[^"]*"[^>]*>[\s\S]*?<\/(?:nav|ul)>/gi, "");
 	before = before.replace(/<a\b[^>]*hreflang="[^"]+"[^>]*aria-current="true"[^>]*>[\s\S]*?<\/a>/gi, "");
 	before = before.replace(/<div\b[^>]*data-trail-desktop[^>]*>[\s\S]*?(?=<div\b[^>]*data-trail-mobile)/gi, "");
 	before = before.replace(
 		/<details\b(?![^>]*\bopen\b)[^>]*>([\s\S]*?)<\/details>/gi,
 		(_full, inner) => inner.match(/<summary\b[^>]*>[\s\S]*?<\/summary>/i)?.[0] ?? "",
 	);
-	const focusRe = /<(?:a\b[^>]*\bhref=|button\b|summary\b|input\b|select\b|textarea\b)/gi;
-	return [...before.matchAll(focusRe)].length;
+	const focusRe = /<(?:a\b[^>]*\bhref=|button\b|summary\b|input\b|select\b|textarea\b)[^>]*>/gi;
+	const seenRadioGroups = new Set();
+	let count = 0;
+	for (const m of before.matchAll(focusRe)) {
+		const tag = m[0];
+		if (/^<input\b/i.test(tag) && /\btype=["']?radio["']?/i.test(tag)) {
+			const name = tag.match(/\bname=["']([^"']+)["']/i)?.[1];
+			if (name) {
+				if (seenRadioGroups.has(name)) continue;
+				seenRadioGroups.add(name);
+			}
+		}
+		count += 1;
+	}
+	return count;
 }
 
 test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, wording, and 375 px layout targets", async (t) => {

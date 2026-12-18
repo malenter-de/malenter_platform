@@ -9,6 +9,7 @@ import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
 import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
+import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -37,6 +38,7 @@ import {
 	getColumnExpenses,
 	getColumnFigure,
 	indexLensTree,
+	PICTURE_ANCHOR,
 	resolveYearContext,
 	serializeTableCsv,
 } from "../lib/budget.ts";
@@ -69,6 +71,7 @@ import {
 	collectRoleGlossaryIds,
 	displayNodeLabel,
 	formatPages,
+	prepareUnitKindExplorer,
 } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -160,6 +163,18 @@ const explainProps = prepareExplainProps(
 	ctx.subpageView,
 	unitIsActual,
 );
+const unitKindExplorer = prepareUnitKindExplorer(
+	unitNode,
+	primaryIndex,
+	detail.unit.name,
+	locale,
+	fiscalYear,
+	primaryLens,
+	ctx.column,
+	ctx.subpageView,
+	ctx.view,
+);
+const hasUnitPictureSection = explainProps !== null && explainProps.composition !== null;
 const nodeFigures = unitNode?.figures ?? [];
 const activeFig = getColumnFigure(nodeFigures, ctx.column);
 const activeIncome = activeFig?.income ?? null;
@@ -504,8 +519,75 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 		</div>
 	</section>
 
+	{explainProps?.composition && (
+		<section
+			id={unitKindExplorer ? undefined : PICTURE_ANCHOR}
+			class="section rule-top"
+			aria-labelledby="unit-picture-heading"
+			data-unit-picture-section
+		>
+			<div class="wrap section-stack">
+				<h2 id="unit-picture-heading" class="display-md">
+					{explainProps.composition.heading}
+				</h2>
+				{explainProps.composition.introSegments && (
+					<p class="unit-picture-intro" data-unit-picture-intro>
+						{explainProps.composition.introSegments.map((seg) =>
+							seg.kind === "text" ? (
+								seg.value
+							) : (
+								<span class="tnum" title={seg.exact}>
+									<span aria-hidden="true">{seg.short}</span>
+									<span class="sr-only">{seg.exact}</span>
+								</span>
+							),
+						)}
+					</p>
+				)}
+				{unitKindExplorer ? (
+					<LevelExplorer
+						radioName={`picture-unit-${locale}-${fiscalYear}-${slug}`}
+						pictureSwitchLegend={unitKindExplorer.pictureSwitchLegend}
+						pictureRingLabel={unitKindExplorer.pictureRingLabel}
+						pictureBarsLabel={unitKindExplorer.pictureBarsLabel}
+						centreAmountShort={unitKindExplorer.centreAmountShort}
+						centreAmountExact={unitKindExplorer.centreAmountExact}
+						centreLabel={unitKindExplorer.centreLabel}
+						centreLabelLang={unitKindExplorer.centreLabelLang}
+						parentHref={unitKindExplorer.parentHref}
+						parentLabel={unitKindExplorer.parentLabel}
+						parentLabelLang={unitKindExplorer.parentLabelLang}
+						sumSummaryPrefix={unitKindExplorer.sumSummaryPrefix}
+						sumSummaryAmount={unitKindExplorer.sumSummaryAmount}
+						sumSummaryDetail={unitKindExplorer.sumSummaryDetail}
+						rows={unitKindExplorer.rows}
+						segments={unitKindExplorer.segments}
+						outerRing={unitKindExplorer.outerRing}
+						otherNote={unitKindExplorer.otherNote}
+						ringNote={unitKindExplorer.ringNote}
+					/>
+				) : (
+					explainProps.composition.emptyNote && (
+						<p class="unit-picture-empty" data-unit-picture-empty>
+							{explainProps.composition.emptyNote}
+						</p>
+					)
+				)}
+				{explainProps.composition.zeroOmittedNote && (
+					<p class="unit-zero-note" data-explain-zero-note>
+						{explainProps.composition.zeroOmittedNote}
+					</p>
+				)}
+			</div>
+		</section>
+	)}
+
 	{chartColumns.length > 0 ? (
-		<section class="section rule-top" aria-labelledby="unit-chart-heading">
+		<section
+			id={!hasUnitPictureSection ? PICTURE_ANCHOR : undefined}
+			class="section rule-top"
+			aria-labelledby="unit-chart-heading"
+		>
 			<div class="wrap section-stack">
 				<h2 id="unit-chart-heading" class="display-md">
 					{t.unitView.chartSectionHeading}
@@ -549,7 +631,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	{explainProps && (
 		<div class="section rule-top">
 			<div class="wrap">
-				<Explain {...explainProps} />
+				<Explain {...explainProps} composition={null} />
 			</div>
 		</div>
 	)}
@@ -572,7 +654,10 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						const childExp = childNode ? (getColumnFigure(childNode.figures, ctx.column)?.expenses ?? null) : null;
 						return (
 							<li class="child-unit-item arbo-surface">
-								<a href={unitRoute(locale, fiscalYear, child.slug, ctx.subpageView)} lang={dataLang}>
+								<a
+									href={`${unitRoute(locale, fiscalYear, child.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`}
+									lang={dataLang}
+								>
 									{child.name}
 								</a>
 								<span class="child-meta mono">
@@ -596,7 +681,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 		</section>
 	)}
 
-	<section class="section rule-top" aria-labelledby="unit-tables-heading">
+	<section
+		id={!hasUnitPictureSection && chartColumns.length === 0 ? PICTURE_ANCHOR : undefined}
+		class="section rule-top"
+		aria-labelledby="unit-tables-heading"
+	>
 		<div class="wrap unit-layout">
 			<div class="tables-intro">
 				<h2 id="unit-tables-heading" class="display-md">{t.unitView.tablesHeading}</h2>
@@ -743,10 +832,17 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 .share-sentence,
 .no-result-note,
 .section-explainer,
+.unit-picture-intro,
+.unit-picture-empty,
+.unit-zero-note,
 .years-unlinked-note {
 	margin: 0;
 	color: var(--muted);
 	max-width: 68ch;
+}
+
+.unit-zero-note {
+	font-size: 0.88rem;
 }
 
 .years-unlinked-link {
