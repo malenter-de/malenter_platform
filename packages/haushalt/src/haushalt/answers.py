@@ -25,7 +25,12 @@ from typing import Any
 import psycopg
 
 from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
-from haushalt.kinds import attach_kinds, form_kinds, resolve_statement_leaves
+from haushalt.kinds import (
+    attach_kinds,
+    form_kinds,
+    resolve_statement_leaves,
+    supplemental_financing_rows,
+)
 from haushalt.years import fiscal_years
 from malenter.freeze import (
     ProblemError,
@@ -878,6 +883,7 @@ def _extract_unit_statement_figures(
     row_fields: Sequence[tuple[str, int]],
     *,
     include_commitment: bool,
+    supplemental: Mapping[int, tuple[str, Mapping[tuple[str, int | None], int]]] | None = None,
 ) -> tuple[_StatementFigures, ...]:
     columns = _extract_table_columns(first_rows, plan_year)
     wanted_rows = {row_no for _name, row_no in row_fields}
@@ -887,6 +893,19 @@ def _extract_unit_statement_figures(
             continue
         if row.row_no in wanted_rows:
             summary_amounts[(row.row_no, row.column_no)] = row.amount_eur
+
+    if supplemental:
+        for col in columns:
+            col_key = (col.kind, col.fiscal_year)
+            for _field_name, row_no in row_fields:
+                if (row_no, col.column_no) in summary_amounts:
+                    continue
+                supp_entry = supplemental.get(row_no)
+                if supp_entry is None:
+                    continue
+                val = supp_entry[1].get(col_key)
+                if val is not None:
+                    summary_amounts[(row_no, col.column_no)] = val
 
     figures: list[_StatementFigures] = []
     for col in columns:
@@ -1255,8 +1274,13 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         if financial_parts:
             first_fin_part = min(financial_parts)
             first_fin_rows = tuple(financial_parts[first_fin_part])
+            all_fin_rows = tuple(row for rows in financial_parts.values() for row in rows)
             own_financial[slug] = _extract_unit_statement_figures(
-                first_fin_rows, plan_year, _FINANCIAL_ROW_FIELDS, include_commitment=True
+                first_fin_rows,
+                plan_year,
+                _FINANCIAL_ROW_FIELDS,
+                include_commitment=True,
+                supplemental=supplemental_financing_rows(all_fin_rows),
             )
             financial_table_columns.append(_extract_table_columns(first_fin_rows, plan_year))
 

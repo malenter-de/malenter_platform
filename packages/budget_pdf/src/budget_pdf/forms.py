@@ -66,6 +66,44 @@ RULES = {
 }
 
 
+# Statutory account-group prefixes (Kontengruppen) of the financial plan's
+# optional financing block (rows 37 to 42, Muster 2 / 4 of Schleswig-Holstein).
+# Detailed partial plans whose software omits rows 37 to 43 print these
+# account items directly below row 36.
+FINANCING_ACCOUNT_GROUPS: dict[str, int] = {
+    "692": 37,
+    "695": 38,
+    "693": 39,
+    "792": 40,
+    "795": 41,
+    "793": 42,
+}
+
+# Statutory German row labels of rows 37 to 42 (Muster 2 / 4 of
+# Schleswig-Holstein), used when a partial plan prints only the financing
+# account items below row 36 without printing the numbered row lines.
+FINANCING_ROW_LABELS: dict[int, str] = {
+    37: "Aufnahme von Krediten für Investitionen und Investitionsförderungsmaßnahmen",
+    38: "Einzahlungen aus Rückflüssen von Darlehen aus der Anlage liquider Mittel",
+    39: "Aufnahme von Kassenkrediten (ohne Kontokorrent)",
+    40: "Tilgung von Krediten für Investitionen und Investitionsförderungsmaßnahmen",
+    41: "Auszahlungen aus der Gewährung von Darlehen zur Anlage liquider Mittel",
+    42: "Tilgung von Kassenkrediten (ohne Kontokorrent)",
+}
+
+
+def financing_row_for_account(item_no: str | None) -> int | None:
+    """Return the financial-plan row (37..42) for a financing account number, or None.
+
+    Matches six-to-eight-digit account numbers whose three-digit account-group
+    prefix belongs to the statutory financing block (``692``, ``695``, ``693``,
+    ``792``, ``795``, ``793``). Five-digit product numbers are ignored.
+    """
+    if item_no is None or len(item_no) < 6 or not item_no.isdigit():
+        return None
+    return FINANCING_ACCOUNT_GROUPS.get(item_no[:3])
+
+
 # 27-row partial result plan variant: inserts row 18 ("Globale
 # Minderaufwendungen nach § 26 Abs. 1 Satz 3 GemHVO", account group 59,
 # subtracted in row 19), shifting rows 18..26 down by one to 19..27.

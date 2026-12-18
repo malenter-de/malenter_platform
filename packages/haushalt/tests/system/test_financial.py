@@ -486,3 +486,197 @@ def test_lens_answers_carry_financial_and_validate_under_malenter_api(
             parsed = json.loads(lens_path.read_text(encoding="utf-8"))
             validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", parsed)
             _assert_exact_financial_identity(parsed["nodes"], sample)
+
+
+# Pinned general-finance borrowing (row 37 / account group 692) and repayment
+# (row 40 / account group 792) in the plan year across archived yearly plans:
+# (year, filename, page_range, finance_slug, sibling_slug, source_page, borrowing, repayment).
+# - 2021 (p. 305) and 2023 (p. 373) print rows 37..43 explicitly.
+# - 2024 (p. 317), 2025 (p. 399, part=2) and 2026 (p. 596, part=2) omit rows 37..43
+#   and list financing accounts directly below row 36; repayment sums all 792xxxx
+#   accounts (2026: 7922000 [700] + 7926000 [118,800] + 7927000 [1,515,200] = 1,634,700,
+#   matching overall Finanzplan 2026 p. 101 row 40).
+_ARCHIVED_FINANCING_PINS: tuple[tuple[int, str, range, str, str, int, int, int], ...] = (
+    (
+        2021,
+        "Haushaltsplan_2021.pdf",
+        range(298, 306),
+        "produktgruppe-612",
+        "produktgruppe-611",
+        305,
+        8_893_750,
+        1_100_000,
+    ),
+    (
+        2023,
+        "Haushaltsplan_2023.pdf",
+        range(367, 374),
+        "produkt-61200",
+        "produkt-61100",
+        373,
+        3_276_400,
+        1_113_800,
+    ),
+    (
+        2024,
+        "Haushaltsplan_2024.pdf",
+        range(308, 318),
+        "produktbudget-900201",
+        "produktbudget-900101",
+        317,
+        3_588_400,
+        1_499_500,
+    ),
+    (
+        2025,
+        "Haushaltsplan_2025.pdf",
+        range(389, 400),
+        "budgetgruppe-9002",
+        "budgetgruppe-9001",
+        399,
+        4_759_800,
+        1_117_710,
+    ),
+    (
+        2026,
+        "Haushaltsplan_2026.pdf",
+        range(586, 597),
+        "produktbudget-900201",
+        "produktbudget-900101",
+        596,
+        14_084_100,
+        1_634_700,
+    ),
+)
+
+
+@pytest.mark.timeout(120)
+def test_archived_plans_carry_borrowing_and_repayment_in_answers(
+    archive: Path,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Archived general-finance plans (2021, 2023-2026) populate borrowing and repayment in answers."""
+    from budget_pdf.plans import read_tables
+    from budget_pdf.text import read_pages
+    from haushalt.load import map_reading
+
+    ars = "999990000000"
+    sha = "a" * 64
+    validator = load_contract_validator(haushalt_openapi_spec)
+    folder = archive / "Finanzen"
+
+    for (
+        year,
+        filename,
+        page_range,
+        finance_slug,
+        sibling_slug,
+        source_page,
+        want_borrowing,
+        want_repayment,
+    ) in _ARCHIVED_FINANCING_PINS:
+        reading = read_tables(read_pages(folder / filename, numbers=page_range))
+        mapped = map_reading(reading)
+        assert mapped.status_counts["failed"] == 0, year
+        assert mapped.status_counts["incomplete"] == 0, year
+
+        unit_rows = tuple(
+            UnitRow(
+                plan_year=year,
+                slug=u.slug,
+                level=u.level,
+                key=u.key,
+                code=u.code,
+                name=u.name,
+                parent_slug=None if u.parent_index is None else mapped.units[u.parent_index].slug,
+            )
+            for u in mapped.units
+        )
+        amount_rows = tuple(
+            AmountRow(
+                ars=ars,
+                plan_year=year,
+                statement=tbl.statement,
+                unit_slug=mapped.units[tbl.unit_index].slug,
+                part=tbl.part,
+                position=ln.position,
+                row_no=ln.row_no,
+                item_no=ln.item_no,
+                breakdown=ln.breakdown,
+                is_total=ln.is_total,
+                account_groups=ln.account_groups,
+                label=ln.label,
+                column_no=a.column_no,
+                kind=a.kind,
+                fiscal_year=a.fiscal_year,
+                amount_eur=a.amount_eur,
+                check_status=tbl.check_status,
+                document_sha256=sha,
+                page=ln.page,
+            )
+            for tbl in mapped.tables
+            for ln in tbl.lines
+            for a in ln.amounts
+        )
+        assert any(
+            row.unit_slug == finance_slug
+            and row.statement == "financial"
+            and row.page == source_page
+            for row in amount_rows
+        ), (year, finance_slug, source_page)
+
+        rel = PublishedRelease(
+            release=ReleaseRow(
+                release_id=1,
+                dataset_id="haushalt",
+                label="2026-12-18.1",
+                released_at=datetime(2026, 12, 18, 9, 0, tzinfo=UTC),
+                licence="CC-BY-4.0",
+                ars=ars,
+                area_name="Musterstadt",
+            ),
+            documents=(
+                DocumentRow(
+                    plan_year=year,
+                    kind="budget_plan",
+                    title=f"Haushaltsplan {year}",
+                    official_url=f"https://example.invalid/{filename}",
+                    sha256=sha,
+                    pages=len(page_range),
+                    fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                    tables=len(mapped.tables),
+                    held_back=0,
+                ),
+            ),
+            units=unit_rows,
+            amounts=amount_rows,
+        )
+
+        for lens in ("department", "task"):
+            tree = get_lens(rel, ars, year, lens)
+            validator.validate("getLens", f"/v1/budget/{ars}/plans/{year}/lenses/{lens}", tree)
+            by_id = {node["id"]: node for node in tree["nodes"]}
+            assert "root" in by_id
+            if lens == "department":
+                assert finance_slug in by_id
+                assert sibling_slug in by_id
+
+            target_nodes = ("root", finance_slug) if finance_slug in by_id else ("root",)
+            for node_id in target_nodes:
+                fin = by_id[node_id]["financial"]
+                col_idx, fig = next(
+                    (idx, entry)
+                    for idx, entry in enumerate(fin)
+                    if entry["fiscal_year"] == year and entry["role"] == "plan"
+                )
+                assert fig["borrowing"] == want_borrowing, (year, lens, node_id)
+                assert fig["repayment"] == want_repayment, (year, lens, node_id)
+
+                kinds_by_row = {k["row"]: k for k in by_id[node_id]["financial_kinds"]}
+                assert kinds_by_row[37]["amounts"][col_idx] == want_borrowing
+                assert kinds_by_row[40]["amounts"][col_idx] == want_repayment
+
+            if sibling_slug in by_id:
+                for col in by_id[sibling_slug]["financial"]:
+                    assert col["borrowing"] is None, (year, lens, sibling_slug)
+                    assert col["repayment"] is None, (year, lens, sibling_slug)

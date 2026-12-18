@@ -116,3 +116,146 @@ def test_synthetic_budget_pdf_parses_and_maps_without_loss(
         len(amount_lines(idx, tbl)) for idx, tbl in enumerate(reading.tables, start=1)
     )
     assert mapped.amount_count == reader_amount_count
+
+
+def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
+    tmp_path: Path,
+    sheet: type[Any],
+    table_rows: Callable[..., dict[int, list[int]]],
+    plan_pdf: Callable[[Path, list[Any], str], Path],
+) -> None:
+    """Synthetic PDF -> budget_pdf -> map_reading -> get_lens for both financing layouts."""
+    from datetime import UTC, datetime
+
+    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
+    from malenter.freeze import ReleaseRow
+
+    res_rows = table_rows("result", base=100)
+    fin_base = table_rows("financial", base=80)
+
+    # Unit A (6.1.2.00): summary (part=1) ends at row 36; detailed (part=2) prints
+    # financing account items directly below row 36 without rows 37..43.
+    unit_a = (("Produktbudget", "900201", "6.1.2.00", "Sonstige allgemeine Finanzwirtschaft"),)
+    p_a_res = sheet("result", year=2026, units=unit_a).rows(res_rows).page(1)
+    p_a_fin1 = sheet("financial", year=2026, units=unit_a).rows(fin_base).page(2)
+    s_a_fin2 = sheet("financial", year=2026, units=unit_a).rows(fin_base)
+    s_a_fin2.item("6927000", "Kreditaufn. Investitionen", [100, 200, 14_000, 0, 500, 600, 700])
+    s_a_fin2.item("7922000", "Tilg. Kreis/Gem.", [10, 20, 700, 0, 30, 40, 50])
+    s_a_fin2.item("7926000", "Tilg. sonst. oeff. Bereich", [20, 30, 1_200, 0, 40, 50, 60])
+    s_a_fin2.item("7927000", "Tilg. Kreditinstitute", [30, 40, 15_000, 0, 50, 60, 70])
+    p_a_fin2 = s_a_fin2.page(3)
+
+    # Unit B (6.1.1.00): rows 1..36 only, no financing rows or items.
+    unit_b = (("Produktbudget", "900101", "6.1.1.00", "Steuern und Zuweisungen"),)
+    p_b_res = sheet("result", year=2026, units=unit_b).rows(res_rows).page(4)
+    p_b_fin = sheet("financial", year=2026, units=unit_b).rows(fin_base).page(5)
+
+    # Unit C (6.1.3.00): explicit rows 37..43 with breakdown items below 37 and 40.
+    unit_c = (("Produktbudget", "900301", "6.1.3.00", "Sonderfinanzierung"),)
+    p_c_res = sheet("result", year=2026, units=unit_c).rows(res_rows).page(6)
+    s_c_fin = sheet("financial", year=2026, units=unit_c).rows(fin_base)
+    r37 = [1_000, 2_000, 3_000, 0, 4_000, 5_000, 6_000]
+    r40 = [300, 400, 500, 0, 600, 700, 800]
+    zeros = [0] * 7
+    r43 = [a - b for a, b in zip(r37, r40, strict=True)]
+    s_c_fin.row(37, "Aufnahme von Krediten", r37)
+    s_c_fin.item("6927000", "Kreditinstitut", r37)
+    s_c_fin.row(38, "Rueckfluesse Darlehen", zeros)
+    s_c_fin.row(39, "Aufnahme Kassenkredite", zeros)
+    s_c_fin.row(40, "Tilgung von Krediten", r40)
+    s_c_fin.item("7922000", "Tilg. Kreis", [100] * 3 + [0] + [100] * 3)
+    s_c_fin.item(
+        "7927000", "Tilg. Kreditinstitut", [v - (0 if i == 3 else 100) for i, v in enumerate(r40)]
+    )
+    s_c_fin.row(41, "Gewaehrung Darlehen", zeros)
+    s_c_fin.row(42, "Tilgung Kassenkredite", zeros)
+    s_c_fin.row(43, "Saldo aus Finanzierungstaetigkeit", r43)
+    p_c_fin = s_c_fin.page(7)
+
+    pdf_path = plan_pdf(
+        tmp_path / "Haushaltsplan_2026.pdf",
+        [p_a_res, p_a_fin1, p_a_fin2, p_b_res, p_b_fin, p_c_res, p_c_fin],
+        "plain",
+    )
+    reading, digest, _ = read_pdf(pdf_path)
+    mapped = map_reading(reading)
+    assert mapped.status_counts == {"exact": 7, "rounding": 0, "failed": 0, "incomplete": 0}
+
+    ars = "999990000000"
+    unit_rows = tuple(
+        UnitRow(
+            plan_year=2026,
+            slug=u.slug,
+            level=u.level,
+            key=u.key,
+            code=u.code,
+            name=u.name,
+            parent_slug=None if u.parent_index is None else mapped.units[u.parent_index].slug,
+        )
+        for u in mapped.units
+    )
+    amount_rows = tuple(
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement=tbl.statement,
+            unit_slug=mapped.units[tbl.unit_index].slug,
+            part=tbl.part,
+            position=ln.position,
+            row_no=ln.row_no,
+            item_no=ln.item_no,
+            breakdown=ln.breakdown,
+            is_total=ln.is_total,
+            account_groups=ln.account_groups,
+            label=ln.label,
+            column_no=a.column_no,
+            kind=a.kind,
+            fiscal_year=a.fiscal_year,
+            amount_eur=a.amount_eur,
+            check_status=tbl.check_status,
+            document_sha256=digest,
+            page=ln.page,
+        )
+        for tbl in mapped.tables
+        for ln in tbl.lines
+        for a in ln.amounts
+    )
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-18.1",
+            released_at=datetime(2026, 12, 18, 9, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=digest,
+                pages=7,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=7,
+                held_back=0,
+            ),
+        ),
+        units=unit_rows,
+        amounts=amount_rows,
+    )
+
+    by_id = {node["id"]: node for node in get_lens(rel, ars, 2026, "task")["nodes"]}
+    fin_a = next(f for f in by_id["produktbudget-900201"]["financial"] if f["fiscal_year"] == 2026)
+    assert (fin_a["borrowing"], fin_a["repayment"]) == (14_000, 16_900)
+
+    fin_b = next(f for f in by_id["produktbudget-900101"]["financial"] if f["fiscal_year"] == 2026)
+    assert (fin_b["borrowing"], fin_b["repayment"]) == (None, None)
+
+    fin_c = next(f for f in by_id["produktbudget-900301"]["financial"] if f["fiscal_year"] == 2026)
+    assert (fin_c["borrowing"], fin_c["repayment"]) == (3_000, 500)
+
+    fin_root = next(f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2026)
+    assert (fin_root["borrowing"], fin_root["repayment"]) == (17_000, 17_400)
