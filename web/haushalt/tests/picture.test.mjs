@@ -488,6 +488,40 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			);
 		}
 
+		// Review 1 (post-merge) M1: on every built non-trend page, every part link inside <main>
+		// outside breadcrumbs, plan/actual basis controls, and moved-refile notices — specifically
+		// including .unit-detail-link on leaf-unit level pages — must end in #bild (Req 4).
+		const missingBildLinks = [];
+		for (const [rel, html] of allHtmlMap) {
+			if (rel.startsWith("verlauf/") || rel.startsWith("en/trend/")) continue;
+			const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+			if (!mainMatch) continue;
+			const body = mainMatch[1]
+				.replace(/<nav\b[^>]*data-trail[^>]*>[\s\S]*?<\/nav>/gi, "")
+				.replace(/<details\b[^>]*data-trail-details[^>]*>[\s\S]*?<\/details>/gi, "")
+				.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")
+				.replace(/<div\b[^>]*data-refile-moved[^>]*>[\s\S]*?<\/div>/gi, "");
+			for (const m of body.matchAll(/<a\b([^>]*)>/gi)) {
+				const attrs = m[1];
+				const cls = attrs.match(/\bclass="([^"]*)"/i)?.[1] ?? "";
+				if (
+					/\bbasis-note-link\b|\bparent-link\b|\blens-tab\b/.test(cls) ||
+					/\bdata-parent-link\b|\baria-current="page"/.test(attrs)
+				) {
+					continue;
+				}
+				const href = attrs.match(/\bhref="([^"]+)"/i)?.[1] ?? "";
+				if (/^\/(?:en\/)?\d{4}\/(?:plan\/)?(?:aufgabe|task|amt|department|einheit|unit)\/[^/#]+\/$/.test(href)) {
+					missingBildLinks.push(`${rel}: class="${cls}" href="${href}"`);
+				}
+			}
+		}
+		assert.deepEqual(
+			missingBildLinks,
+			[],
+			`M1 (Req 4): every part link must end in #bild; found ${missingBildLinks.length} without #bild:\n${missingBildLinks.slice(0, 10).join("\n")}`,
+		);
+
 		// Live 375 px Chromium layout check in ring & bars modes plus L2 pre-paint persistence check.
 		// Missing Chromium is never silent: fails in CI and emits an explicit skipped subtest locally (L3).
 		await t.test("Chromium 375 px layout and pre-paint bars persistence (Req 3, L2, L3)", async (st) => {
