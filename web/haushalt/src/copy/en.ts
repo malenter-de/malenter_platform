@@ -77,6 +77,7 @@ export const en: Copy = {
 		choiceTotal: "total",
 		choicePerCapita: "per resident",
 		tableColPerCapita: "per resident",
+		dataTableColExpensesPerCapita: "Expenses per resident",
 		tableColResidents: "Residents (reference date)",
 		sourceSentenceExact:
 			"Per-resident figures are based on {residents} officially registered residents on {date} (source: {publisher}, licence: {licence}).",

@@ -104,6 +104,7 @@ export const de = {
 		choiceTotal: "gesamt",
 		choicePerCapita: "je Einwohnerin und Einwohner",
 		tableColPerCapita: "je Einwohnerin und Einwohner",
+		dataTableColExpensesPerCapita: "Aufwendungen je Einwohnerin und Einwohner",
 		tableColResidents: "Einwohnerinnen und Einwohner (Stichtag)",
 		sourceSentenceExact:
 			"Beträge je Einwohnerin und Einwohner bezogen auf {residents} amtlich gemeldete Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
