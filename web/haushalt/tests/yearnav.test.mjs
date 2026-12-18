@@ -427,6 +427,19 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			"/en/glossary/ must carry the trail Home › Terms",
 		);
 
+		// L3: Production pages render only link and radio groups in ControlBar; no dead "buttons" branch or script handler ships.
+		assert.doesNotMatch(
+			de2024Html,
+			/control-bar-change|data-control-kind="buttons"/,
+			"L3: built pages must not ship the dead ControlBar buttons click handler",
+		);
+		const controlBarSrc = await readFile(path.join(pkgRoot, "src/components/ControlBar.astro"), "utf8");
+		assert.doesNotMatch(
+			controlBarSrc,
+			/kind\??:\s*[^;]*["']buttons["']|groupKind\s*===\s*["']buttons["']/,
+			"L3: ControlBar.astro must not carry an unused buttons branch",
+		);
+
 		// Confirm obsolete standalone components are removed.
 		for (const obsolete of ["BasisControl.astro", "LensSwitch.astro", "ViewSwitch.astro"]) {
 			await assert.rejects(access(path.join(pkgRoot, "src/components", obsolete)));
