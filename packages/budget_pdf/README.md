@@ -1,13 +1,14 @@
 # budget_pdf
 
-Reads the partial plans of a German municipal budget PDF (Teilergebnisplan
-and Teilfinanzplan, in the model forms of Schleswig-Holstein), the tables
-of a supplementary budget (Nachtragshaushalt, both overall and partial plans),
-and the statements of annual accounts (Jahresabschluss: Ergebnisrechnung and
-Finanzrechnung), and checks every printed total against its rows. It knows no
-municipality: what it reads is configured nowhere, and a page it cannot place
-is reported, not guessed. Why the platform parses instead of transcribing, and
-what the plans look like, is in
+Reads the partial and overall plans of a German municipal budget PDF
+(Teilergebnisplan, Teilfinanzplan, Ergebnisplan and Finanzplan, in the model
+forms of Schleswig-Holstein), the tables of a supplementary budget
+(Nachtragshaushalt, both overall and partial plans), and the statements of
+annual accounts (Jahresabschluss: Ergebnisrechnung and Finanzrechnung), and
+checks every printed total against its rows. It knows no municipality: what it
+reads is configured nowhere, and a page it cannot place is reported, not
+guessed. Why the platform parses instead of transcribing, and what the plans
+look like, is in
 [`docs/research/budget-2026-12.md`](../../docs/research/budget-2026-12.md),
 "Measured on the plans".
 
@@ -30,7 +31,7 @@ It writes three files per document:
 | File | One line per | Holds |
 |---|---|---|
 | `<name>.tables.csv` | table | the document's SHA-256, statement, year, the budget unit and the units above it, pages, the check's status, its differences and problems, `supplement`, `overall`, `notes`, `kind` |
-| `<name>.amounts.csv` | amount | table, row, item, account groups, label, column with kind and year, the amount (whole euros for plans; decimal EUR strings for annual accounts), page, `part` |
+| `<name>.amounts.csv` | amount | table, row, item, account groups, label, column with kind and year, the amount (whole euros for whole-euro plans; decimal EUR strings for cent plans and annual accounts), page, `part` |
 | `<name>.outlined.csv` | outlined page | the document's SHA-256 and page number of every page drawn as vector curves without a usable text layer |
 
 An item is a number of five digits or more that opens a label below a row:
@@ -45,8 +46,11 @@ with the next number missing and the one after it the next row below on
 the same page, is that missing row. `notes` says so (`page 305: row 39
 printed as 38`, the general finance product in the plans 2021 and 2023),
 and the table's totals are checked as usual, so a wrong placement would
-fail them. Any other repeated or falling row number is a problem of its
-table.
+fail them. Total rows printed without a row number (`= Erträge`,
+`= Aufwendungen`, etc. in pivot-table layouts) are placed by matching their
+label and position between the surrounding numbered rows, noted as
+`page <p>: row <n> placed by label`, and checked by the same totals. Any
+other repeated or falling row number is a problem of its table.
 
 The check's status:
 
@@ -88,8 +92,54 @@ recognises a supplementary table by its title, `<plan> <year> - <n>.Nachtrag`
 Overall supplementary plans (`Ergebnisplan` and `Finanzplan` with a
 `- <n>.Nachtrag` suffix) have `overall` set to `True` (`yes` in CSV) and an
 empty unit `Unit("", None, None, "")`, and are checked against the overall
-model forms of Schleswig-Holstein (Muster 1 and 2). Yearly overall plans stay
-unread.
+model forms of Schleswig-Holstein (Muster 1 and 2). Yearly overall plans in
+documents that already carry a `Gesamtbudget` partial plan stay unread; in
+documents whose partial plans use the bare-title format (2020 and 2022), the
+overall `Ergebnisplan` and `Finanzplan` are read with `overall=True` and
+checked against Muster 1 and 2.
+
+## Older budget plan layouts (2020 and 2022)
+
+The plans 2020 and 2022 use bare titles (`Teilergebnisplan`, `Teilfinanzplan`,
+`Ergebnisplan`, `Finanzplan`, or dated overall titles `Ergebnisplan <year>` /
+`Finanzplan <year>` in 2022) and differ from the 2021/2023–2026 layout in
+several ways handled from the page's own structure:
+
+- **Columns and amounts:** the plan year is inferred from the `Haushaltsjahr`
+  column heading. The 2020 layout carries no prior-year result column (columns
+  `5` to `9` on result plans, `5` to `10` with `Verpflichtungsermächtigung` in
+  column `7` on financial plans) and prints amounts to the cent (`41.100,00`),
+  checked with zero tolerance in cents. The 2022 pivot-table layout swaps
+  columns `1` (row number) and `2` (account groups), inserts an unnumbered
+  `Verpflichtungsermächtigung` column between printed column numbers `6` and
+  `7` on `Teilfinanzplan`, prints whole euros, leaves all-zero rows blank, and
+  omits row numbers on `= ...` total rows (placed by label and position and
+  recorded in `Table.notes`).
+- **Negative expenses and outflows:** where a bare-title plan prints expense
+  and outflow rows with a leading minus sign (`-804.779`), the reader flips
+  the model form's subtracted rows (and their items) to the positive sign the
+  model form's arithmetic expects. A `Verpflichtungsermächtigung` column is
+  flipped only when its own outflow rows are printed negative.
+- **Hidden PDF text:** white/near-white characters, characters outside the
+  active PDF clipping path, and characters painted over by a subsequent opaque
+  fill (such as hidden Excel header/filter cells) are skipped during text
+  extraction.
+- **Unit levels and mapping:** instead of explicit level prefixes
+  (`Produktbudget`, `Budgetgruppe`, ...), these plans print the hierarchy as
+  lines of the state's product framework above the table. Filter lines such as
+  `(Mehrere Elemente)` or `(Alle)` are skipped, and each remaining line maps to
+  a `Unit(level, key, code, name)` in top-down order (`parents` then `unit`):
+
+  | Printed header | `level` | `key` | `code` | `name` |
+  |---|---|---|---|---|
+  | `1 Sachbereich Hauptamt` | `Sachbereich` | `1` | `None` | `Hauptamt` |
+  | `5 Budget Gemeindeorgane` (or `5 Gemeindeorgane`) | `Budget` | `5` | `None` | `Gemeindeorgane` |
+  | `1.1.` / `1.1` `Innere Verwaltung` (or range `2.1.-2.4. Schulträgeraufgaben`) | `Produktbereich` | `1.1` (`2.1-2.4`) | `1.1` (`2.1-2.4`) | `Innere Verwaltung` |
+  | `1.1.1.` / `1.1.1` `Verwaltungssteuerung und -service` | `Produktgruppe` | `1.1.1` | `1.1.1` | `Verwaltungssteuerung und -service` |
+  | `1.1.1.20` `<name>` | `Produkt` | `1.1.1.20` | `1.1.1.20` | `<name>` |
+
+  Overall plans (`Ergebnisplan`, `Finanzplan`) carry `overall=True` and
+  `Unit("", None, None, "")` (mapped to `Gesamthaushalt` in `haushalt.load`).
 
 ## Annual accounts
 
@@ -151,14 +201,15 @@ management report) as well as memo (`Nachrichtlich:`) and footnote pages.
   reported in the summary line, and written to `<name>.outlined.csv`.
 - **Not read:** non-table outlined pages, the list of individual investment
   measures (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`),
-  yearly overall plans, and non-integer memo or third-party rows
-  (`35a`–`35f`, `Nachrichtlich`).
+  yearly overall plans in documents that already carry a `Gesamtbudget` partial
+  plan, and memo (`Nachrichtlich`) blocks.
 
 ## What it covers
 
-The layout of the plans 2021 and 2023 to 2026, every budget level they
-print. The plan 2020 (another program, amounts in cents) and the plan 2022
-(Excel pivot tables) need adapters of their own.
+The yearly budget plans 2020 through 2026 across all three layouts (2020
+cent-denominated bare-title tables, 2022 pivot-table bare-title tables with
+dated overall plans, and the 2021 / 2023–2026 layout), supplementary budgets
+(Nachtragshaushalt), and annual accounts (Jahresabschluss).
 
 Fonts embedded without a ToUnicode map are repaired with the glyph map of
 the full font, `src/budget_pdf/glyphs/<family>.json`. `just glyph-maps`

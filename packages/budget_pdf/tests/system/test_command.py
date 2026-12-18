@@ -152,6 +152,60 @@ NOTED = {
     ("Haushaltsplan_2023", "financial", "61200"): "page 373: row 39 printed as 38",
 }
 
+# Older plans (2020 cent layout and 2022 pivot-table layout):
+# filename -> (exit_code, year, tables, verdicts by status, amounts).
+OLDER_PLANS = {
+    "haushaltsplan_2020.pdf": (
+        1,
+        2020,
+        120,
+        {"exact": 115, "failed": 4, "incomplete": 1},
+        18_904,
+    ),
+    "Haushaltsplan_2022.pdf": (
+        1,
+        2022,
+        124,
+        {"exact": 74, "rounding": 49, "incomplete": 1},
+        9_417,
+    ),
+}
+
+# Every table in 2020 and 2022 that is not `exact` or `rounding`, pinned with its
+# pages and verdict (each verified on rendered pages as a genuine defect in the
+# source PDF: missing cell / mis-signed VE / mis-added row / `####` overflow).
+OLDER_KNOWN = {
+    ("haushaltsplan_2020", "financial", "yes", "", "93 94 95", "incomplete"),
+    ("haushaltsplan_2020", "result", "no", "5.4.6", "235", "failed"),
+    ("haushaltsplan_2020", "result", "no", "6.1.1", "296 297", "failed"),
+    ("haushaltsplan_2020", "result", "no", "6.1.2", "300", "failed"),
+    ("haushaltsplan_2020", "financial", "no", "6.1.2", "301 302 303", "failed"),
+    ("Haushaltsplan_2022", "result", "no", "5.5.3", "233", "incomplete"),
+}
+
+# Three figures per older plan read directly off rendered pages (`pdftoppm -r 150`):
+# stem -> {label: (overall, level, key, row, page, expected_amount_str)}.
+OLDER_FIGURES = {
+    "haushaltsplan_2020": {
+        # Page 92 (Ergebnisplan): row 10 Erträge 2020 = 18.160.540,00 EUR.
+        "overall_income": ("yes", "", "", "10", "92", "18160540.00"),
+        # Page 92 (Ergebnisplan): row 22 Jahresergebnis 2020 = -2.795.540,00 EUR.
+        "overall_result": ("yes", "", "", "22", "92", "-2795540.00"),
+        # Page 97 (Teilergebnisplan, 1 Sachbereich Hauptamt): row 18 Aufwendungen 2020
+        # printed -1.583.080,00 EUR, normalized to positive 1583080.00.
+        "unit_expenses": ("no", "Sachbereich", "1", "18", "97", "1583080.00"),
+    },
+    "Haushaltsplan_2022": {
+        # Page 91 (Ergebnisplan 2022): row 10 Erträge 2022 = 22.001.300 EUR.
+        "overall_income": ("yes", "", "", "10", "91", "22001300"),
+        # Page 91 (Ergebnisplan 2022): row 22 Jahresergebnis 2022 = -3.637.700 EUR.
+        "overall_result": ("yes", "", "", "22", "91", "-3637700"),
+        # Page 99 (Teilergebnisplan, 1 Sachbereich Hauptamt): row 18 Aufwendungen 2022
+        # printed -2.350.500 EUR, normalized to positive 2350500.
+        "unit_expenses": ("no", "Sachbereich", "1", "18", "99", "2350500"),
+    },
+}
+
 
 def command(*args: str) -> subprocess.Popen[str]:
     """Start `python -m budget_pdf` in a fresh interpreter."""
@@ -331,3 +385,71 @@ def test_archived_annual_accounts_read_check_and_chain(tmp_path, archive) -> Non
     # Each year's previous-year column matches the prior year's annual result to the cent.
     for year in years[1:]:
         assert prev_by_year[year] == actual_by_year[year - 1], year
+
+
+@pytest.mark.timeout(1200)
+def test_archived_older_plans_2020_and_2022_read_and_check(tmp_path, archive) -> None:
+    folder = archive / "Finanzen"
+    runs = [
+        (filename, command(str(folder / filename), "--out", str(tmp_path)))
+        for filename in OLDER_PLANS
+    ]
+    for filename, run in runs:
+        out, err = run.communicate(timeout=1200)
+        want_rc, want_year, _, _, _ = OLDER_PLANS[filename]
+        assert run.returncode == want_rc, (filename, out, err)
+        assert "skipped page" not in out, (filename, out)
+        assert f"[budget_plan {want_year}]" in out, (filename, out)
+
+    non_passing = set()
+    for filename, (_, want_year, want_tables, want_statuses, want_amounts) in OLDER_PLANS.items():
+        stem = filename.removesuffix(".pdf")
+        with (tmp_path / f"{stem}.tables.csv").open(encoding="utf-8") as handle:
+            tables = list(csv.DictReader(handle))
+        assert len(tables) == want_tables, stem
+        assert dict(Counter(t["status"] for t in tables)) == want_statuses, stem
+        assert all(t["kind"] == "budget_plan" for t in tables), stem
+        assert all(t["year"] == str(want_year) for t in tables), stem
+        assert all(t["supplement"] == "" for t in tables), stem
+
+        overall_tables = [t for t in tables if t["overall"] == "yes"]
+        assert [(t["statement"], t["key"]) for t in overall_tables] == [
+            ("result", ""),
+            ("financial", ""),
+        ], stem
+
+        for t in tables:
+            if t["status"] not in ("exact", "rounding"):
+                non_passing.add(
+                    (stem, t["statement"], t["overall"], t["key"], t["pages"], t["status"])
+                )
+        if stem == "Haushaltsplan_2022":
+            partial = [t for t in tables if t["overall"] == "no"]
+            assert all("placed by label" in t["notes"] for t in partial)
+
+        with (tmp_path / f"{stem}.outlined.csv").open(encoding="utf-8") as handle:
+            assert list(csv.DictReader(handle)) == [], stem
+
+        with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
+            amounts = list(csv.DictReader(handle))
+        assert len(amounts) == want_amounts, stem
+
+        tables_by_id = {t["table"]: t for t in tables}
+        for name, (overall, level, key, row_no, page_no, expected) in OLDER_FIGURES[stem].items():
+            matches = [
+                a
+                for a in amounts
+                if tables_by_id[a["table"]]["statement"] == "result"
+                and tables_by_id[a["table"]]["overall"] == overall
+                and tables_by_id[a["table"]]["level"] == level
+                and tables_by_id[a["table"]]["key"] == key
+                and a["row"] == row_no
+                and a["item"] == ""
+                and a["kind"] == "plan"
+                and a["year"] == str(want_year)
+                and a["page"] == page_no
+            ]
+            assert len(matches) == 1, (stem, name, matches)
+            assert matches[0]["amount"] == expected, (stem, name, matches[0])
+
+    assert non_passing == OLDER_KNOWN
