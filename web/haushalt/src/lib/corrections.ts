@@ -247,10 +247,56 @@ export function correctionPageHref(doc: Document, page: number): string {
 	return `${doc.official_url.split("#")[0]}#page=${page}`;
 }
 
-/** Format a refile's `printed_unit` heading, avoiding duplicate key prefixes. */
-export function formatPrintedHeading(printedUnit: NonNullable<Correction["printed_unit"]>): string {
-	if (printedUnit.key && !printedUnit.name.startsWith(printedUnit.key)) {
-		return `${printedUnit.key} ${printedUnit.name}`;
+/**
+ * Restore the dotted product-framework code from a stripped `Unit.key` when
+ * `printed_unit` comes from a bare-title plan (`budget_pdf/plans.py:443-454`).
+ */
+function formatFrameworkKeyAsCode(level: string, key: string): string {
+	if (level === "Produktbereich") {
+		if (/^\d{2}$/.test(key)) return `${key[0]}.${key[1]}`;
+		if (/^\d{2}-\d{2}$/.test(key)) return `${key[0]}.${key[1]}-${key[3]}.${key[4]}`;
+	}
+	if (level === "Produktgruppe" && /^\d{3}$/.test(key)) {
+		return `${key[0]}.${key[1]}.${key[2]}`;
+	}
+	if (level === "Produkt" && /^\d{4,5}$/.test(key)) {
+		return `${key[0]}.${key[1]}.${key[2]}.${key.slice(3)}`;
+	}
+	return key;
+}
+
+function resolvePrintedUnitPrefix(
+	printedUnit: NonNullable<Correction["printed_unit"]>,
+	unitNodes?: Iterable<Node>,
+): string | null {
+	if (unitNodes) {
+		for (const node of unitNodes) {
+			const u = node.unit;
+			if (!u || u.level !== printedUnit.level) continue;
+			const keyMatches =
+				printedUnit.key !== null && u.key !== null ? u.key === printedUnit.key : u.name === printedUnit.name;
+			if (!keyMatches) continue;
+			const code = u.code ?? node.code;
+			if (code && (printedUnit.key === null || code.replace(/\./g, "") === printedUnit.key)) {
+				return code;
+			}
+		}
+	}
+	return printedUnit.key ? formatFrameworkKeyAsCode(printedUnit.level, printedUnit.key) : null;
+}
+
+/**
+ * Format a refile's `printed_unit` heading using the code the page prints
+ * (resolved from lens unit nodes when available, or restored from framework keys
+ * such as Produktgruppe `111` -> `1.1.1`), avoiding duplicate prefixes.
+ */
+export function formatPrintedHeading(
+	printedUnit: NonNullable<Correction["printed_unit"]>,
+	unitNodes?: Iterable<Node>,
+): string {
+	const prefix = resolvePrintedUnitPrefix(printedUnit, unitNodes);
+	if (prefix && !printedUnit.name.startsWith(prefix)) {
+		return `${prefix} ${printedUnit.name}`;
 	}
 	return printedUnit.name;
 }
@@ -271,7 +317,7 @@ export function formatCorrectionLine(
 	correction: Correction,
 	doc: Document,
 	locale: Locale,
-	options?: { includeUnitContext?: boolean; docUniqueLabel?: string },
+	options?: { includeUnitContext?: boolean; docUniqueLabel?: string; unitNodes?: Iterable<Node> },
 ): CorrectionNoticeLine {
 	const t = copy[locale];
 	const c = t.corrections;
@@ -296,7 +342,9 @@ export function formatCorrectionLine(
 		: {};
 
 	if (correction.kind === "refile") {
-		const heading = correction.printed_unit ? formatPrintedHeading(correction.printed_unit) : correction.unit.name;
+		const heading = correction.printed_unit
+			? formatPrintedHeading(correction.printed_unit, options?.unitNodes)
+			: correction.unit.name;
 		return {
 			kind: "refile",
 			...unitContext,

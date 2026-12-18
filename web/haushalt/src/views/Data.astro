@@ -31,6 +31,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
+import { loadPlanSnapshots } from "../lib/compare.ts";
 import { collectCorrectionGlossaryIds, formatCorrectionLine, getDocumentCorrections } from "../lib/corrections.ts";
 import { formatDate, formatSignedCentsExact, formatSignedChangeExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
@@ -175,14 +176,21 @@ const docHeldBackUnits = docList.documents.map((doc) => {
 	}
 	return units;
 });
-const docCorrectionLines = docList.documents.map((doc, docIdx) =>
-	getDocumentCorrections(doc).map((entry) =>
+const hasAnyRefile = docList.documents.some((doc) =>
+	getDocumentCorrections(doc).some((entry) => entry.kind === "refile"),
+);
+const planSnapshots = hasAnyRefile ? await loadPlanSnapshots(selected.area.ars, budget) : null;
+const docCorrectionLines = docList.documents.map((doc, docIdx) => {
+	const snap = planSnapshots?.get(doc.plan_year);
+	const unitNodes = snap?.taskIndex ? [...snap.taskIndex.unitNodeBySlug.values()] : undefined;
+	return getDocumentCorrections(doc).map((entry) =>
 		formatCorrectionLine(entry, doc, locale, {
 			includeUnitContext: true,
 			docUniqueLabel: docUniqueLabels[docIdx],
+			unitNodes,
 		}),
-	),
-);
+	);
+});
 
 function mediaTypeForFile(fileName: string): string {
 	if (fileName.endsWith(".csv")) return "text/csv";

@@ -316,10 +316,15 @@ const directRawHeroCorrections =
 		: currentNode.kind === "unit" && currentNode.unit
 			? unitResultCorrectionsForColumn(plan.document, currentNode.unit.slug, ctx.column)
 			: [];
+const lensUnitNodes = [...index.unitNodeBySlug.values(), ...(otherIndex?.unitNodeBySlug.values() ?? [])];
 const directHeroCorrections =
 	useAccountsAtHero && accounts
-		? directRawHeroCorrections.map((entry) => formatCorrectionLine(entry, accounts.document, locale))
-		: directRawHeroCorrections.map((entry) => formatCorrectionLine(entry, plan.document, locale));
+		? directRawHeroCorrections.map((entry) =>
+				formatCorrectionLine(entry, accounts.document, locale, { unitNodes: lensUnitNodes }),
+			)
+		: directRawHeroCorrections.map((entry) =>
+				formatCorrectionLine(entry, plan.document, locale, { unitNodes: lensUnitNodes }),
+			);
 const movedRefilesHero =
 	!hasColFigures && currentNode.kind === "unit" && currentNode.unit
 		? unitMovedAwayRefiles(plan.document, currentNode.unit, new Set()).map((entry) =>

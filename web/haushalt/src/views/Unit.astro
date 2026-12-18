@@ -193,6 +193,8 @@ const chartAltSentence = fill(unitCopy.chartAltSentence, {
 	expenses: activeExpenses !== null ? formatEuroShort(activeExpenses, locale) : t.lensView.notReported,
 });
 
+const planUnitNodes = [...(deptIndex?.unitNodeBySlug.values() ?? []), ...(taskIndex?.unitNodeBySlug.values() ?? [])];
+
 // Build table view models, marking the view's column.
 const preparedTables = detail.tables.map((table) => {
 	const partText = table.detailed
@@ -211,7 +213,7 @@ const preparedTables = detail.tables.map((table) => {
 		statement: table.statement,
 		part: table.part,
 		corrections: unitTableCorrections(detail.document, slug, table.statement, table.part).map((entry) =>
-			formatCorrectionLine(entry, detail.document, locale),
+			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		),
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
@@ -251,7 +253,7 @@ const unitMovedRefiles = unitMovedAwayRefiles(detail.document, detail.unit, exis
 // If a unit has result corrections for this column but no result table to attach them to, show them above the figure block.
 const orphanHeroCorrections = !existingStatements.has("result")
 	? unitResultCorrectionsForColumn(detail.document, slug, ctx.column).map((entry) =>
-			formatCorrectionLine(entry, detail.document, locale),
+			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		)
 	: [];
 const unitPagesText = formatPages(allPages, locale);
