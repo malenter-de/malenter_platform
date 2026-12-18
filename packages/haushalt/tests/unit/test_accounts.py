@@ -608,6 +608,7 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
     for filename, (_sha, size) in docs_meta.items():
         found = source.find_document(filename, file_bytes=size)
         assert found.bytes == size
+    assert "Haushaltssatzung_und_Haushaltsplan_2025.pdf" in docs_meta
 
     r2023 = mod._synthetic_accounts_reading(
         2023,
@@ -622,13 +623,28 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
         prev_expenses_cents=90_010,
         income_cents=120_050,
         expenses_cents=110_000,
+        fail_financial=True,
     )
     r_plan = mod._synthetic_plan_reading(2025, actual_income_eur=1003, actual_expenses_eur=900)
-    for reading in (r2023, r2024, r_plan):
-        mapped = map_reading(reading)
-        assert mapped.status_counts["failed"] == 0
-        assert mapped.status_counts["incomplete"] == 0
-        assert mapped.status_counts["exact"] == len(mapped.tables)
+
+    mapped_23 = map_reading(r2023)
+    assert [t.statement for t in mapped_23.tables] == ["result", "financial"]
+    assert mapped_23.status_counts == {"exact": 2, "rounding": 0, "failed": 0, "incomplete": 0}
+    fin_23 = mapped_23.tables[1]
+    sub_items = [line.item_no for line in fin_23.lines if line.item_no in ("35a", "35b", "35c")]
+    assert sub_items == ["35a", "35b", "35c"]
+    assert any(
+        amt.kind == "carryover" and amt.amount_eur != 0
+        for line in fin_23.lines
+        for amt in line.amounts
+    )
+
+    mapped_24 = map_reading(r2024)
+    assert [t.statement for t in mapped_24.tables] == ["result", "financial"]
+    assert [t.check_status for t in mapped_24.tables] == ["exact", "failed"]
+
+    mapped_plan = map_reading(r_plan)
+    assert mapped_plan.status_counts["exact"] == len(mapped_plan.tables)
 
 
 def test_fiscal_year_stays_plan_status_when_accounts_result_is_held_back(
