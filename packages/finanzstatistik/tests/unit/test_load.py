@@ -47,11 +47,20 @@ def test_match_debt_record_matches_gem_gv_and_ags_and_refuses_missing() -> None:
             ),
         ),
     )
-    matched = match_debt_record(wb_gv, ars="990550028028", filename="debt_2024.xlsx")
+    matched = match_debt_record(
+        wb_gv, ars="990550028028", state_code="99", filename="debt_2024.xlsx"
+    )
     assert matched.key == "05502849"
 
     with pytest.raises(LoadError, match=r"99055099|055099"):
-        match_debt_record(wb_gv, ars="990550099099", filename="debt_2024.xlsx")
+        match_debt_record(wb_gv, ars="990550099099", state_code="99", filename="debt_2024.xlsx")
+
+    # Cross-state mismatch or missing state_code must be refused for Gem./Gv. workbooks (L5).
+    with pytest.raises(LoadError, match=r"state_code|state"):
+        match_debt_record(wb_gv, ars="980550028028", state_code="99", filename="debt_2024.xlsx")
+
+    with pytest.raises(LoadError, match=r"state_code"):
+        match_debt_record(wb_gv, ars="990550028028", state_code=None, filename="debt_2024.xlsx")
 
 
 @pytest.mark.unit
