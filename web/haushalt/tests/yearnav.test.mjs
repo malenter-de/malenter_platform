@@ -288,20 +288,20 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 
 		// --- Req 4: Unit pages try best view -> plan view -> nearest ancestor naming the target ---
 		// produktbudget-11101 exists in both plan 2025 and plan 2026 -> unit addresses across all years.
-		const unitSharedLinks = extractYearMenuLinks(
-			await readFile(routeToDistFile(distFixture, "/2026/einheit/produktbudget-11101/"), "utf8"),
-		);
-		for (const item of unitSharedLinks) {
-			assert.match(
-				item.href,
-				/^\/\d{4}\/einheit\/produktbudget-11101\/$/,
-				`Unit existing in all years must link to unit address, got ${item.href}`,
-			);
-			assert.equal(item.isFallback, false);
+		for (const unitRoutePath of ["/2025/einheit/produktbudget-11101/", "/2026/einheit/produktbudget-11101/"]) {
+			const unitSharedLinks = extractYearMenuLinks(await readFile(routeToDistFile(distFixture, unitRoutePath), "utf8"));
+			for (const item of unitSharedLinks) {
+				assert.match(
+					item.href,
+					/^\/\d{4}\/einheit\/produktbudget-11101\/$/,
+					`${unitRoutePath}: unit existing in all years must link to unit address, got ${item.href}`,
+				);
+				assert.equal(item.isFallback, false);
+			}
 		}
 		// produktbudget-21199 exists in plan 2025 (2023 best, 2024 plan, 2025 best) but NOT plan 2026 (2024 best, 2026 best):
 		// - 2024 must resolve to /2024/plan/einheit/produktbudget-21199/ (best -> plan fallback within unit!)
-		// - 2026 must fall back to nearest ancestor (group-2-1) and name it ("nur ... gesamt")!
+		// - 2026 must fall back to nearest ancestor (group-2-1, "Schulträgeraufgaben") and name it ("nur Schulträgeraufgaben gesamt")!
 		const unit21199Links = new Map(
 			extractYearMenuLinks(
 				await readFile(routeToDistFile(distFixture, "/2025/einheit/produktbudget-21199/"), "utf8"),
@@ -315,11 +315,12 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		assert.equal(unit21199Links.get(2024)?.isFallback, false);
 		assert.equal(unit21199Links.get(2024)?.statusWord, "Plan");
 		assert.equal(unit21199Links.get(2023)?.href, "/2023/einheit/produktbudget-21199/");
+		assert.equal(unit21199Links.get(2026)?.href, "/2026/aufgabe/group-2-1/");
 		assert.equal(unit21199Links.get(2026)?.isFallback, true);
-		assert.match(
-			unit21199Links.get(2026)?.fallbackNote ?? "",
-			/nur .+ gesamt/,
-			`Unit fallback text must name the target ("nur <target> gesamt"), got "${unit21199Links.get(2026)?.fallbackNote}"`,
+		assert.equal(
+			unit21199Links.get(2026)?.fallbackNote,
+			"↑ nur Schulträgeraufgaben gesamt",
+			`Unit fallback text must name the ancestor target ("↑ nur Schulträgeraufgaben gesamt"), got "${unit21199Links.get(2026)?.fallbackNote}"`,
 		);
 
 		// --- Req 7 & 10: ControlBar structure, current choice as text (not link), caption links, Form toggle support ---
@@ -435,7 +436,7 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 	}
 });
 
-test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): sticky mobile year bar, tab stops, control bar height, phone menu & Escape/outside-click", async (t) => {
+test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): sticky mobile year bar, focusable stops before year/glossary (ux-review-b.md:21), control bar height on every level page, phone menu & Form persistence", async (t) => {
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary found in PATH or Playwright cache");
@@ -485,6 +486,7 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			"/2024/",
 			"/2024/aufgabe/area-1/",
 			"/2025/",
+			"/2025/plan/",
 			"/2026/",
 			"/2026/einheit/produktbudget-11101/",
 			"/verlauf/aufgabe/",
@@ -584,8 +586,8 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 			if (beforeScroll.basisVisible !== null) {
 				assert.equal(beforeScroll.basisVisible, true, `375px ${route}: .header-basis must stay visible on mobile`);
 			}
-			// Req 7: ControlBar is <= 150 px at 375 px with up to 2 groups (and <= 150 px on /2024/ with 3 compact groups too).
-			if (beforeScroll.barHeight !== null && (beforeScroll.barGroups <= 2 || route === "/2024/")) {
+			// Req 7 & M1: ControlBar is <= 150 px at 375 px on EVERY level/unit page, including 3-group pages (/2024/, /2025/, /2025/plan/, /en/2025/).
+			if (beforeScroll.barHeight !== null) {
 				assert.ok(
 					beforeScroll.barHeight <= 150,
 					`375px ${route}: ControlBar height ${beforeScroll.barHeight}px (${beforeScroll.barGroups} groups) must be <= 150px`,
@@ -606,20 +608,24 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 				`375px ${route}: horizontal overflow ${beforeScroll.sw} > ${beforeScroll.vw}`,
 			);
 
-			// Req 5: after scrollTo(0, 1500) on tall pages, .header-context top is between 0 and 8 px.
-			if (beforeScroll.sh >= 2000) {
-				const stickyTop = await browser.eval(`(() => {
-					window.scrollTo(0, 1500);
-					return Math.round(document.querySelector("[data-header-context]").getBoundingClientRect().top);
-				})()`);
-				assert.ok(
-					stickyTop >= 0 && stickyTop <= 8,
-					`375px ${route}: after scrollTo(0, 1500) .header-context top=${stickyTop}px must be in [0, 8]`,
-				);
-				await browser.eval("window.scrollTo(0, 0)");
-			}
+			// Req 5: after scrollTo(0, 1500) on every tested route (browsers clamp to max scroll on shorter pages like /404.html),
+			// .header-context stays sticky with top in [0, 8] px.
+			const scrollCheck = await browser.eval(`(() => {
+				window.scrollTo(0, 1500);
+				return {
+					scrollY: Math.round(window.scrollY),
+					top: Math.round(document.querySelector("[data-header-context]").getBoundingClientRect().top),
+				};
+			})()`);
+			assert.ok(scrollCheck.scrollY > 0, `375px ${route}: page must scroll past the brand row`);
+			assert.ok(
+				scrollCheck.top >= 0 && scrollCheck.top <= 8,
+				`375px ${route}: after scrollTo(0, 1500) (y=${scrollCheck.scrollY}) .header-context top=${scrollCheck.top}px must be in [0, 8]`,
+			);
+			await browser.eval("window.scrollTo(0, 0)");
 
-			// Req 8: open phone menu -> glossary link reachable within 6 tab stops, Escape closes & restores focus, click outside closes.
+			// Req 8 & L1: open phone menu -> glossary link has <= 6 focusable elements before it (ux-review-b.md:21 unit; 7th Tab press),
+			// Escape closes & restores focus, click outside closes.
 			const expectedGlossaryHref = route.startsWith("/en/") ? "/en/glossary/" : "/glossar/";
 			const phoneChecks = await browser.eval(`(() => {
 				const menu = document.querySelector("details.phone-menu");
@@ -639,10 +645,13 @@ test("Requirements 3, 5, 6, 7, 8 (live Chromium CDP at 1280 px and 375 px): stic
 				return { opened, stopsBeforeGlossary, closedOnEsc, focusRestored, reopened, closedOnOutside };
 			})()`);
 
+			t.diagnostic(
+				`375px ${route}: stopsBeforeGlossary=${phoneChecks.stopsBeforeGlossary} (tabPressOrdinal=${phoneChecks.stopsBeforeGlossary + 1})`,
+			);
 			assert.equal(phoneChecks.opened, true, `375px ${route}: phone menu must open on click`);
 			assert.ok(
 				phoneChecks.stopsBeforeGlossary >= 0 && phoneChecks.stopsBeforeGlossary <= 6,
-				`375px ${route}: glossary link must be reachable within 6 tab stops (got ${phoneChecks.stopsBeforeGlossary})`,
+				`375px ${route}: glossary link must have <= 6 focusable elements before it (ux-review-b.md:21; got ${phoneChecks.stopsBeforeGlossary})`,
 			);
 			assert.equal(phoneChecks.closedOnEsc, true, `375px ${route}: phone menu must close on Escape`);
 			assert.equal(phoneChecks.focusRestored, true, `375px ${route}: Escape must return focus to phone menu summary`);
