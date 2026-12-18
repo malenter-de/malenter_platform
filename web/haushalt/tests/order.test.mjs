@@ -672,53 +672,126 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 			);
 		}
 
-		// Req 7 (live headless Chromium measurement at true 375 px viewport; explicit skip when no browser):
-		await t.test("Requirement 7 (live 375 px Chromium layout targets)", async (sub) => {
-			const chromeBin = findHeadlessChrome();
-			if (!chromeBin) {
-				sub.skip("headless Chromium not installed");
-				return;
-			}
-			const targetRoutes = [
-				"/2024/",
-				"/2026/",
-				"/2026/aufgabe/area-2/",
-				"/en/2024/",
-				"/en/2026/",
-				"/en/2026/task/area-2/",
-			];
-			const measurements = await measureLayoutAt375(chromeBin, distAccounts, targetRoutes);
-			for (const m of measurements) {
-				sub.diagnostic(
-					`375px ${m.route}: ringTop=${m.ringTop}px tabs=${m.tabs} height=${m.scrollHeight}px overflow=${m.scrollWidth}/${m.viewportWidth}`,
-				);
-			}
-			for (const m of measurements) {
-				assert.equal(
-					m.viewportWidth,
-					375,
-					`${m.route}: Req 7 (L2) — Chromium viewport clientWidth must be 375 px, got ${m.viewportWidth}`,
-				);
-				assert.ok(
-					m.scrollWidth <= m.viewportWidth,
-					`${m.route}: Req 7 — horizontal overflow at 375 px (scrollWidth=${m.scrollWidth} > viewportWidth=${m.viewportWidth})`,
-				);
-				assert.ok(
-					m.ringTop >= 0 && m.ringTop < 700,
-					`${m.route}: Req 7 — ring top at 375 px is ${m.ringTop} px (must be < 700 px)`,
-				);
-				assert.ok(
-					m.tabs <= 20,
-					`${m.route}: Req 7 — ${m.tabs} focusable tab stops before ring at 375 px (must be <= 20)`,
-				);
-				if (m.route === "/2024/" || m.route === "/en/2024/") {
-					assert.ok(
-						m.scrollHeight < 8000,
-						`${m.route}: Req 7 — total height at 375 px is ${m.scrollHeight} px (must be < 8,000 px)`,
+		// Req 7 (live headless Chromium measurement at true 375 px viewport; fails when REQUIRE_CHROMIUM=1, explicit skip otherwise):
+		await t.test(
+			"Requirement 7 (live 375 px Chromium layout targets, incl. realistic 6-area + Unassigned budget)",
+			async (sub) => {
+				const chromeBin = findHeadlessChrome();
+				if (!chromeBin) {
+					if (process.env.REQUIRE_CHROMIUM === "1") {
+						assert.fail("REQUIRE_CHROMIUM=1 set, but no headless Chromium binary was found");
+					}
+					sub.skip("headless Chromium not installed");
+					return;
+				}
+				const targetRoutes = [
+					"/2024/",
+					"/2026/",
+					"/2026/aufgabe/area-2/",
+					"/en/2024/",
+					"/en/2026/",
+					"/en/2026/task/area-2/",
+				];
+				const measurements = await measureLayoutAt375(chromeBin, distAccounts, targetRoutes);
+				for (const m of measurements) {
+					sub.diagnostic(
+						`375px ${m.route}: ringTop=${m.ringTop}px tabs=${m.tabs} height=${m.scrollHeight}px overflow=${m.scrollWidth}/${m.viewportWidth}`,
 					);
 				}
-			}
-		});
+				for (const m of measurements) {
+					assert.equal(
+						m.viewportWidth,
+						375,
+						`${m.route}: Req 7 (L2) — Chromium viewport clientWidth must be 375 px, got ${m.viewportWidth}`,
+					);
+					assert.ok(
+						m.scrollWidth <= m.viewportWidth,
+						`${m.route}: Req 7 — horizontal overflow at 375 px (scrollWidth=${m.scrollWidth} > viewportWidth=${m.viewportWidth})`,
+					);
+					assert.ok(
+						m.ringTop >= 0 && m.ringTop < 700,
+						`${m.route}: Req 7 — ring top at 375 px is ${m.ringTop} px (must be < 700 px)`,
+					);
+					assert.ok(
+						m.tabs <= 20,
+						`${m.route}: Req 7 — ${m.tabs} focusable tab stops before ring at 375 px (must be <= 20)`,
+					);
+					if (m.route === "/2024/" || m.route === "/en/2024/") {
+						assert.ok(
+							m.scrollHeight < 8000,
+							`${m.route}: Req 7 — total height at 375 px is ${m.scrollHeight} px (must be < 8,000 px)`,
+						);
+					}
+				}
+
+				// Review 2 L4: also measure a realistic 6-area + Unassigned (7-part) budget so height < 8,000 px
+				// is verified beyond the compact 3-area fixture.
+				const apiSixAreas = path.join(tmpBase, "api-six-areas");
+				const distSixAreas = path.join(tmpBase, "dist-six-areas");
+				await cp(accountsApiRoot, apiSixAreas, { recursive: true });
+				const extraSpecs = [
+					{ id: "area-3", code: "3", label: "Soziales und Jugend" },
+					{ id: "area-4", code: "4", label: "Gesundheit und Sport" },
+					{ id: "area-5", code: "5", label: "Gestaltung der Umwelt" },
+					{ id: "area-6", code: "6", label: "Zentrale Finanzleistungen" },
+				];
+				for (const planYear of [2026, 2025]) {
+					const taskPath = path.join(apiSixAreas, `v1/budget/999990000000/plans/${planYear}/lenses/task.json`);
+					const tree = JSON.parse(await readFile(taskPath, "utf8"));
+					const area2 = tree.nodes.find((n) => n.id === "area-2");
+					if (!area2) continue;
+					const baseFigures = structuredClone(area2.figures);
+					// Split area-2 across 5 equal-ish parts (area-2 + 4 new areas) so root totals stay exact.
+					const splits = [0.28, 0.24, 0.18, 0.16, 0.14];
+					const parts = splits.map((frac) =>
+						baseFigures.map((fig) => ({
+							...fig,
+							income: fig.income === null ? null : Math.round(fig.income * frac),
+							expenses: fig.expenses === null ? null : Math.round(fig.expenses * frac),
+							result: fig.result === null ? null : Math.round(fig.result * frac),
+						})),
+					);
+					// Adjust first part for any 1-euro rounding drift so sums equal area-2 exactly.
+					for (let c = 0; c < baseFigures.length; c++) {
+						for (const field of ["income", "expenses", "result"]) {
+							if (baseFigures[c][field] === null) continue;
+							const sumRest = parts.slice(1).reduce((acc, p) => acc + p[c][field], 0);
+							parts[0][c][field] = baseFigures[c][field] - sumRest;
+						}
+					}
+					area2.figures = parts[0];
+					for (let eIdx = 0; eIdx < extraSpecs.length; eIdx++) {
+						const spec = extraSpecs[eIdx];
+						tree.nodes.push({
+							id: spec.id,
+							parent: "root",
+							kind: "area",
+							label: spec.label,
+							code: spec.code,
+							unit: null,
+							figures: parts[eIdx + 1],
+							kinds: undefined,
+						});
+					}
+					await writeFile(taskPath, JSON.stringify(tree, null, 2));
+				}
+				runAstroBuild(apiSixAreas, distSixAreas, popFixtureApiRoot);
+				const sixMeasurements = await measureLayoutAt375(chromeBin, distSixAreas, ["/2024/", "/en/2024/"]);
+				for (const m of sixMeasurements) {
+					sub.diagnostic(
+						`375px (7-part) ${m.route}: ringTop=${m.ringTop}px tabs=${m.tabs} height=${m.scrollHeight}px overflow=${m.scrollWidth}/${m.viewportWidth}`,
+					);
+					assert.equal(m.viewportWidth, 375, `7-part ${m.route}: viewport must be 375 px`);
+					assert.ok(m.scrollWidth <= m.viewportWidth, `7-part ${m.route}: horizontal overflow`);
+					assert.ok(m.ringTop >= 0 && m.ringTop < 700, `7-part ${m.route}: ringTop=${m.ringTop}px >= 700px`);
+					assert.ok(m.tabs <= 20, `7-part ${m.route}: tabs=${m.tabs} > 20`);
+					assert.ok(
+						m.scrollHeight < 8000,
+						`7-part ${m.route}: total height at 375 px is ${m.scrollHeight} px (must be < 8,000 px)`,
+					);
+				}
+			},
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
