@@ -58,7 +58,11 @@ another printed figure proves wrong are corrected by visible `[[amend]]`
 entries (Kyell, 2026-12-18): 22 in the plan 2020, which is released with
 them, and 10 in the plan 2022's Sachbereich 3; each is named in the
 release and, once `hh-web-corrections` is merged, above the figures it
-changed.
+changed. Units a plan prints without a product-framework code are placed
+visibly by `[[assign]]` entries in `corrections.toml`, listed in the
+release manifest (`assigned`); three entries for the fire-brigade units
+of 2024 to 2026 (`1.2.6.00`) are drafted and await Kyell's review before
+the next release.
 The balance sheets and the overall plans are still open.
 
 ### Milestones
@@ -221,8 +225,10 @@ these steps, each still to be checked against the documents:
   530101"); the reviewed list pairs such units, and the portal names
   them as moved instead of giving a per cent;
 - to step 4: the fire brigade's product budget 810101 is printed
-  without a code of the product framework from 2024 on and so stands
-  under "Nicht zugeordnet";
+  without a code of the product framework from 2024 on and so stood
+  under "Nicht zugeordnet" — `hh-assign` adds `[[assign]]` in
+  `corrections.toml` and drafts the 2024 to 2026 entries (`1.2.6.00`),
+  awaiting Kyell's review and the next release;
 - a new step, **investments:** row 34 of the partial financial plans
   summed per level, the overall financial plan, and the list of
   measures the plans print after the partial plans;
