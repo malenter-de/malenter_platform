@@ -303,6 +303,19 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			);
 			assert.doesNotMatch(rootHtml, /kein geprüfter Jahresabschluss|no audited annual account/i);
 
+			// Review 1 L1: Explain block on an accounts root must cite the annual accounts, not the operating plan.
+			const explainSection = rootHtml.match(/<section\b[^>]*data-explain[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(explainSection.length > 0, `${rootRoute}: missing Explain section`);
+			assert.ok(
+				explainSection.includes(locale === "de" ? "Jahresabschluss" : "annual accounts"),
+				`${rootRoute}: L1 — Explain block on accounts root must name the annual accounts`,
+			);
+			assert.doesNotMatch(
+				explainSection,
+				/Block im Plan|Operating plan block|Zeilen des Plans|operating plan/i,
+				`${rootRoute}: L1 — Explain block on accounts root must not claim figures come from the plan`,
+			);
+
 			// Below root on 2025 (area, department, unit): NEVER call plan figures actual!
 			for (const subRoute of [areaRoute, deptRoute, unitRoutePath]) {
 				const subHtml = await readFile(routeToDistFile(distDir, subRoute), "utf8");
