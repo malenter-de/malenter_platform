@@ -38,6 +38,34 @@ ACCOUNTS_UNIT = Unit("Jahresabschluss", None, None, "Jahresabschluss")
 # German statutory label for an overall budget plan table (Ergebnisplan / Finanzplan)
 # whose unit on the page is empty.
 OVERALL_PLAN_UNIT = Unit("Gesamthaushalt", None, None, "Gesamthaushalt")
+# German statutory document titles used when a publisher's link carries no title text.
+_DEFAULT_DOCUMENT_TITLES: dict[str, str] = {
+    "budget_plan": "Haushaltsplan {year}",
+    "annual_accounts": "Jahresabschluss {year}",
+}
+
+
+def resolve_document_title(
+    state_title: str,
+    *,
+    kind: str,
+    year: int | None,
+    filename: str,
+) -> str:
+    """Resolve the document title recorded in ``core.document``.
+
+    Uses the publisher's title when non-empty; otherwise falls back to
+    ``"Haushaltsplan {year}"`` for ``budget_plan`` or ``"Jahresabschluss {year}"``
+    for ``annual_accounts`` when ``year`` is known, and finally to the filename
+    stem with underscores replaced by spaces.
+    """
+    cleaned = state_title.strip()
+    if cleaned:
+        return cleaned
+    template = _DEFAULT_DOCUMENT_TITLES.get(kind)
+    if template is not None and year is not None:
+        return template.format(year=year)
+    return Path(filename).stem.replace("_", " ")
 
 
 def round_cents_half_away_from_zero(cents: int) -> int:
@@ -852,9 +880,12 @@ def load_reading(
             cur,
             source_id=source_id,
             kind=state_doc.kind,
-            # A publisher's link may carry no text; the file's own name is then
-            # the only title there is ("Haushaltsplan_2026.pdf").
-            title=state_doc.title.strip() or Path(filename).stem.replace("_", " "),
+            title=resolve_document_title(
+                state_doc.title,
+                kind=state_doc.kind,
+                year=state_doc.year if state_doc.year is not None else plan_year,
+                filename=filename,
+            ),
             official_url=state_doc.url,
             filename=filename,
             sha256=sha256,
