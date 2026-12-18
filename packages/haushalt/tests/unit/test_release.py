@@ -2869,6 +2869,11 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
             q = " ".join(query.split())
             if q.startswith("INSERT INTO core.release"):
                 self._one = (1,)
+            elif q.startswith("INSERT INTO published.haushalt_amount"):
+                if "WHERE pt.id = ANY(%s)" in q:
+                    self.bulk_amount_table_ids = list(params[-1])
+                else:
+                    self.refiled_inserts.append(tuple(params))
             elif q.startswith("SELECT licence FROM core.dataset"):
                 self._one = ("CC-BY-4.0",)
             elif q.startswith("SELECT name FROM core.area"):
@@ -2955,11 +2960,6 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         ]
                     )
                 self._all = rows
-            elif q.startswith("INSERT INTO published.haushalt_amount"):
-                if "WHERE pt.id = ANY(%s)" in q:
-                    self.bulk_amount_table_ids = list(params[-1])
-                else:
-                    self.refiled_inserts.append(tuple(params))
             elif "FROM core.release" in q:
                 self._all = []
             elif "FROM published.haushalt_amount" in q:
