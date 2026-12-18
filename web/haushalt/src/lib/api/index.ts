@@ -29,6 +29,7 @@ export type {
 	PreviousYearCheck,
 	Release,
 	ReleaseManifest,
+	ReleaseManifestAssigned,
 	ReleaseManifestFile,
 	ResultFigures,
 	Role,
@@ -42,6 +43,7 @@ export type {
 export {
 	fingerprintPlanFiles,
 	getAccounts,
+	getAssignedCodeForUnit,
 	getBudget,
 	getLens,
 	getPlan,

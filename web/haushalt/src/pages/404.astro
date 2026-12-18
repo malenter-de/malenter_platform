@@ -4,9 +4,10 @@
 // states in one sentence that the address was not found, and offers the four
 // main navigation links.
 import { copy } from "../copy/index.ts";
-import { routes, trendRoute } from "../i18n/routes.ts";
+import { directoryRoute, routes, trendRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, resolveMunicipality } from "../lib/api/index.ts";
+import { selectStartYear } from "../lib/budget.ts";
 import { buildNeutralPlanHeader } from "../lib/plan-header.ts";
 
 const locale = "de" as const;
@@ -14,10 +15,12 @@ const t = copy[locale];
 const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
 const planHeader = buildNeutralPlanHeader(budget, locale);
+const startYear = selectStartYear(budget).fiscal_year;
 
 const mainLinks = [
 	{ href: routes.home[locale], label: t.nav.home },
 	{ href: trendRoute(locale), label: t.nav.trend },
+	{ href: directoryRoute(locale, startYear), label: t.nav.directory },
 	{ href: routes.glossary[locale], label: t.nav.glossary },
 	{ href: routes.data[locale], label: t.nav.data },
 ];

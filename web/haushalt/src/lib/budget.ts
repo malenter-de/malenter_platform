@@ -5,7 +5,15 @@
 // UTF-8 CSV. Imports no catalogue and touches no filesystem.
 
 import type { Locale } from "../i18n/locales.ts";
-import { incomeRoute, investmentsRoute, lensRoute, unitRoute, type YearViewMode, yearRoute } from "../i18n/routes.ts";
+import {
+	directoryRoute,
+	incomeRoute,
+	investmentsRoute,
+	lensRoute,
+	unitRoute,
+	type YearViewMode,
+	yearRoute,
+} from "../i18n/routes.ts";
 import type {
 	Budget,
 	FiscalYear,
@@ -240,8 +248,12 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 	const planIncomeRoot = incomeRoute(locale, entry.fiscal_year, "plan");
 	const defaultInvestments = investmentsRoute(locale, entry.fiscal_year, "default");
 	const planInvestments = investmentsRoute(locale, entry.fiscal_year, "plan");
+	const defaultDirectory = directoryRoute(locale, entry.fiscal_year);
 	const isPlan = cleanHref === planRoot || cleanHref.startsWith(planRoot);
 	const viewMode: YearViewMode = isPlan ? "plan" : "default";
+	if (cleanHref === defaultDirectory) {
+		return resolvePageBasis(entry, "default", false, true);
+	}
 	if (cleanHref === defaultInvestments || cleanHref === planInvestments) {
 		return resolveInvestmentsPageBasis(entry, viewMode);
 	}
@@ -427,7 +439,18 @@ export function getTrail(index: LensIndex, nodeId: string): Node[] {
 	return chain;
 }
 
-/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page), landing at `#bild`. */
+/**
+ * When an `unassigned` bucket holds strictly one child node, return that sole
+ * child so ring, list, direct links, and the bucket's H1 show the child's name
+ * with "(im Plan ohne Zuordnung)" and link straight to the unit.
+ */
+export function getSingleUnassignedChild(index: LensIndex, node: Pick<Node, "id" | "kind">): Node | null {
+	if (node.kind !== "unassigned") return null;
+	const children = index.childrenByParent.get(node.id) ?? [];
+	return children.length === 1 ? children[0] : null;
+}
+
+/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page, single-child unassigned -> straight to unit), landing at `#bild`. */
 export function getChildTargetHref(
 	child: Node,
 	index: LensIndex,
@@ -436,6 +459,15 @@ export function getChildTargetHref(
 	lens: LensId,
 	view: YearViewMode = "default",
 ): string | undefined {
+	const soleUnassigned = getSingleUnassignedChild(index, child);
+	if (soleUnassigned) {
+		if (hasChildren(index, soleUnassigned.id)) {
+			return `${lensRoute(locale, fiscalYear, lens, soleUnassigned.id, view)}#${PICTURE_ANCHOR}`;
+		}
+		if (soleUnassigned.kind === "unit" && soleUnassigned.unit) {
+			return `${unitRoute(locale, fiscalYear, soleUnassigned.unit.slug, view)}#${PICTURE_ANCHOR}`;
+		}
+	}
 	if (hasChildren(index, child.id)) {
 		return `${lensRoute(locale, fiscalYear, lens, child.id, view)}#${PICTURE_ANCHOR}`;
 	}

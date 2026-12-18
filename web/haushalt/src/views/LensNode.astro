@@ -8,6 +8,7 @@ import CompareTable from "../components/CompareTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
@@ -23,6 +24,7 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
+	directoryRoute,
 	frozenApiUrl,
 	glossaryAnchor,
 	type GlossaryTermId,
@@ -182,10 +184,10 @@ const { planHeader, basisControl } = await buildLensContext(
 );
 
 const trailNodes = getTrail(index, currentNode.id);
-const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view);
+const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index);
 const parentStep = trailSteps[trailSteps.length - 2];
 
-const currentDisp = displayNodeLabel(currentNode, locale);
+const currentDisp = displayNodeLabel(currentNode, locale, index);
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
 const nodeExpenses =
@@ -609,7 +611,16 @@ const primaryApiPath =
 							) : part.key === "year" ? (
 								fiscalYear
 							) : part.key === "nodeName" ? (
-								currentDisp.labelLang ? (
+								currentDisp.baseLabel && currentDisp.note ? (
+									<>
+										{currentDisp.baseLabelLang ? (
+											<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
+										) : (
+											currentDisp.baseLabel
+										)}{" "}
+										({currentDisp.note})
+									</>
+								) : currentDisp.labelLang ? (
 									<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
 								) : (
 									currentDisp.label
@@ -647,7 +658,16 @@ const primaryApiPath =
 								part.kind === "text" ? (
 									part.value
 								) : part.key === "nodeName" ? (
-									currentDisp.labelLang ? (
+									currentDisp.baseLabel && currentDisp.note ? (
+										<>
+											{currentDisp.baseLabelLang ? (
+												<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
+											) : (
+												currentDisp.baseLabel
+											)}{" "}
+											({currentDisp.note})
+										</>
+									) : currentDisp.labelLang ? (
 										<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
 									) : (
 										currentDisp.label
@@ -706,6 +726,12 @@ const primaryApiPath =
 					? glossaryAnchor(locale, "produktbereich-produktgruppe")
 					: undefined}
 				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
+			/>
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, fiscalYear)}
 			/>
 
 			{accountsPlanOnlyNote && (

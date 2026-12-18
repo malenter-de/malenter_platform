@@ -80,6 +80,7 @@ export const en: Copy = {
 		glossary: "Terms",
 		data: "Sources and data",
 		method: "Method",
+		directory: "All tasks from A to Z",
 	},
 	prototype: {
 		label: "Prototype",
@@ -163,6 +164,7 @@ export const en: Copy = {
 			project: "Project and legal",
 		},
 		links: {
+			directory: "All tasks from A to Z",
 			glossary: "Glossary: terms in one sentence",
 			method: "Method: how the figures are read and checked",
 			data: "Data and downloads",
@@ -550,6 +552,40 @@ export const en: Copy = {
 		planningRowTag: "financial planning, not adopted",
 		tableColPlanning: "Financial planning",
 		csvColPlanning: "Financial planning (EUR)",
+		newestYearZeroHeldBackOne:
+			"€0 is shown for {year} because 1 table for this level from the {planYear} budget plan was held back.",
+		newestYearZeroHeldBackMany:
+			"€0 is shown for {year} because {count} tables for this level from the {planYear} budget plan were held back.",
+		newestYearZeroRefile:
+			"The {planYear} budget plan shows €0 here for {year}; a related table carried a misprinted heading and is shown under “{target}”.",
+		newestYearZeroPrinted: "For {year}, the figures from the {planYear} budget plan total €0 here.",
+		newestYearMissingHeldBack:
+			"This entry is not shown for {year} because the corresponding table from the {planYear} budget plan was held back.",
+		newestYearMissingUnreported: "The {planYear} budget plan reports no amount here for {year}.",
+		newestYearMissingFrom:
+			"No figures are reported here for the years from {fromYear} onwards (last reported: {lastYear}).",
+		newestYearMissingInPlan:
+			"This classification does not appear in the {planYear} budget plan, so {year} is not shown.",
+	},
+	directory: {
+		prompt: "Looking for something specific?",
+		linkLabel: "All tasks from A to Z",
+		breadcrumb: "All tasks from A to Z",
+		eyebrow: "Index by name {year}",
+		metaTitle: "All tasks {year} from A to Z ({status})",
+		metaDescription:
+			"All product areas, product groups, departments and budget units in the {year} budget of {municipality}, sorted from A to Z.",
+		heading: "All tasks {year} from A to Z",
+		lead: "{count} entries in the {year} budget ({status}), sorted alphabetically by name.",
+		alphaNavLabel: "Jump marks from A to Z",
+		alphaJumpTo: "Jump to letter {letter}",
+		alphaGroupOther: "0–9",
+		areaLegendLabel: "Task area colours",
+		areaLegendDepartment: "By department",
+		areaLegendUnassigned: "Unassigned in plan",
+		listCountOne: "1 entry",
+		listCountMany: "{count} entries",
+		backToTop: "Back to top",
 	},
 	investments: {
 		sectionId: "investments",
@@ -801,6 +837,7 @@ export const en: Copy = {
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
 		notReported: "not reported",
+		unassignedSingleNote: "unassigned in plan",
 		unitDetailLink: "View this unit's partial plan ({unitName})",
 		ringOrdinaryExpensesNote:
 			"Display and shares show operating expenses without internal charges — only these add up to the plan total without counting amounts twice.",
@@ -825,6 +862,8 @@ export const en: Copy = {
 		eyebrowKey: "Key {key}",
 		eyebrowCode: "Framework code {code}",
 		eyebrowInArea: "{kind} in {area}",
+		assignedCodeNote:
+			"Classification: The {planYear} budget plan prints no product-framework code here; placed under {code} based on the plan's own statements.",
 		levelPlainNames: {
 			Produktbudget: "Product",
 			Produkt: "Product",

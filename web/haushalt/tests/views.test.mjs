@@ -14,6 +14,7 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import {
+	directoryRoute,
 	glossaryAnchor,
 	glossaryTermIds,
 	incomeRoute,
@@ -376,6 +377,19 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							hasBoth: v.hasBoth,
 						});
 					}
+				}
+				if (v.view === "default") {
+					expectedHtmlRoutes.push({
+						route: directoryRoute(locale, v.fiscalYear),
+						locale,
+						kind: "directory",
+						fiscalYear: v.fiscalYear,
+						view: "default",
+						sourcePlanYear: v.source.plan_year,
+						column: v.column,
+						isActual: v.isActual,
+						hasBoth: v.hasBoth,
+					});
 				}
 				const unitSlugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
 				for (const slug of unitSlugs) {
@@ -773,6 +787,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							targetYear === entry.fiscalYear
 								? entry.route
 								: investmentsRoute(entry.locale, targetYear, canonicalInvestmentsView(targetFy, wantedView));
+					} else if (entry.kind === "directory") {
+						expectedHref = directoryRoute(entry.locale, targetYear);
 					}
 					assert.equal(targetHref, expectedHref, `${label}: year switch to ${targetYear} target`);
 					assert.equal(

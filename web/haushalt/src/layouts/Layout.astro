@@ -15,6 +15,7 @@ import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales
 import {
 	dataDocumentsRoute,
 	datasetFileRoute,
+	directoryRoute,
 	externalLinks,
 	type PageKey,
 	routes,
@@ -26,7 +27,7 @@ import { formatDate } from "../lib/format.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
-export type NavKey = PageKey | "trend";
+export type NavKey = PageKey | "trend" | "directory";
 
 interface Props {
 	locale: Locale;
@@ -88,7 +89,19 @@ const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
 const homeHref = routes.home[locale];
 
-// Requirement 8: header links at 48 rem and wider.
+// Requirement 1: PlanYears renders on every page. Build a neutral "Jahr wählen" header when caller omits planHeader.
+const resolvedPlanHeader: PlanHeaderData =
+	planHeader ?? buildNeutralPlanHeader(await getBudget((await resolveMunicipality()).area.ars), locale);
+
+// Active fiscal year on year pages, else newest navigable year from the year menu.
+const directoryYear =
+	resolvedPlanHeader.fiscalYear ??
+	resolvedPlanHeader.items[0]?.year ??
+	resolvedPlanHeader.decadeGroups[0]?.items[0]?.year ??
+	null;
+const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryYear) : null;
+
+// Requirement 8: header links at 48 rem and wider (directory stays out of the desktop/year header).
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
@@ -96,15 +109,13 @@ const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "data", href: routes.data[locale], label: t.nav.data },
 ];
 
-// Requirement 8: phone menu holds the same four links plus "Methode" / "Method".
+// Phone menu holds the four desktop links plus "Methode" and "Alle Aufgaben von A bis Z"
+// (placed after "Begriffe"/"Terms" so glossary stays within 6 tab stops at 375 px).
 const phoneMenuItems: { key: NavKey; href: string; label: string }[] = [
 	...navItems,
 	{ key: "method", href: routes.method[locale], label: t.nav.method },
+	...(directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
 ];
-
-// Requirement 1: PlanYears renders on every page. Build a neutral "Jahr wählen" header when caller omits planHeader.
-const resolvedPlanHeader: PlanHeaderData =
-	planHeader ?? buildNeutralPlanHeader(await getBudget((await resolveMunicipality()).area.ars), locale);
 
 interface FooterLink {
 	href: string;
@@ -127,6 +138,7 @@ const footerGroups: FooterGroup[] = [
 		heading: t.footer.groups.understand,
 		links: [
 			{ href: homeHref, label: t.nav.home },
+			...(directoryHref ? [{ href: directoryHref, label: t.footer.links.directory }] : []),
 			{ href: routes.glossary[locale], label: t.footer.links.glossary },
 			{ href: routes.method[locale], label: t.footer.links.method },
 		],

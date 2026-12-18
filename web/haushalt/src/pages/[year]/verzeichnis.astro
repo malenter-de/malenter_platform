@@ -1,0 +1,11 @@
+---
+// German per-year alphabetical A–Z directory at /{year}/verzeichnis/.
+import { getDirectoryPaths } from "../../lib/static-paths.ts";
+import Directory from "../../views/Directory.astro";
+
+export const getStaticPaths = () => getDirectoryPaths();
+
+const { fiscalYear } = Astro.props;
+---
+
+<Directory locale="de" fiscalYear={fiscalYear} />

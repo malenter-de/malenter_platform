@@ -666,8 +666,17 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 			"/2023/",
 			"/en/2023/",
 		];
+		// Derive any single-child unassigned label/slug from the fixture's task lens instead of hard-coding.
+		const fixtureTask2026 = JSON.parse(
+			await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+		);
+		const fixtureUnassignedChildren = fixtureTask2026.nodes.filter((n) => n.parent === "unassigned");
+		const soleUnassignedChild = fixtureUnassignedChildren.length === 1 ? fixtureUnassignedChildren[0] : null;
+		const soleUnassignedSlug = soleUnassignedChild?.unit?.slug ?? null;
+
 		const slotsByAreaLabel = new Map();
-		const normalizeAreaLabel = (lbl) => (lbl === "Not assigned" ? "Ohne Zuordnung" : lbl);
+		const normalizeAreaLabel = (lbl) =>
+			lbl === "Not assigned" || (soleUnassignedChild && lbl === soleUnassignedChild.label) ? "Ohne Zuordnung" : lbl;
 
 		for (const route of rootRoutes) {
 			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
@@ -737,12 +746,16 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 			const slotById = new Map();
 			for (const row of rows) {
 				const seg = ringBySeg.get(row.segKey);
+				const targetPattern = soleUnassignedSlug
+					? `area-\\d+|unassigned|${soleUnassignedSlug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`
+					: "area-\\d+|unassigned";
 				const hrefMatch = html.match(
-					new RegExp(
-						`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(area-\\d+|unassigned)/(?:#bild)?"`,
-					),
+					new RegExp(`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(${targetPattern})/(?:#bild)?"`),
 				);
-				if (hrefMatch) slotById.set(hrefMatch[1], seg.slot);
+				if (hrefMatch) {
+					const nodeId = soleUnassignedSlug && hrefMatch[1] === soleUnassignedSlug ? "unassigned" : hrefMatch[1];
+					slotById.set(nodeId, seg.slot);
+				}
 			}
 			assert.ok(slotById.size >= 2, `${route}: expected area ring ids`);
 			for (const [nodeId, ringSlot] of slotById) {
@@ -996,7 +1009,17 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 			}
 
 			// Unassigned (15 %) is NOT in Übrige; it keeps its own slot-other segment.
-			const unassignedRow = rows.find((r) => r.label === "Ohne Zuordnung" || r.label === "Not assigned");
+			const f3Task2026 = JSON.parse(
+				await readFile(path.join(tmpApi, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+			);
+			const f3UnassignedKids = f3Task2026.nodes.filter((n) => n.parent === "unassigned");
+			const f3SoleUnassignedLabel = f3UnassignedKids.length === 1 ? f3UnassignedKids[0].label : null;
+			const unassignedRow = rows.find(
+				(r) =>
+					r.label === "Ohne Zuordnung" ||
+					r.label === "Not assigned" ||
+					(f3SoleUnassignedLabel !== null && r.label === f3SoleUnassignedLabel),
+			);
 			assert.ok(unassignedRow, `${route}: missing list row for unassigned`);
 			assert.notEqual(unassignedRow.segKey, "other", `${route}: unassigned (15 %) keeps its own ring segment`);
 			assert.equal(unassignedRow.row.slot, "other");

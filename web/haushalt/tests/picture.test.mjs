@@ -469,7 +469,13 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 		// including .unit-detail-link on leaf-unit level pages — must end in #bild (Req 4).
 		const missingBildLinks = [];
 		for (const [rel, html] of allHtmlMap) {
-			if (rel.startsWith("verlauf/") || rel.startsWith("en/trend/")) continue;
+			if (
+				rel.startsWith("verlauf/") ||
+				rel.startsWith("en/trend/") ||
+				/^(?:en\/)?\d{4}\/(?:verzeichnis|index)\//.test(rel)
+			) {
+				continue;
+			}
 			const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
 			if (!mainMatch) continue;
 			const body = mainMatch[1]

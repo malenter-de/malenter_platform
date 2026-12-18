@@ -373,13 +373,13 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			[
 				"/",
 				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"],
-				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode"],
+				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"],
 				"Menü",
 			],
 			[
 				"/en/",
 				["Home", "Over the years", "Terms", "Sources and data"],
-				["Home", "Over the years", "Terms", "Sources and data", "Method"],
+				["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"],
 				"Menu",
 			],
 		]) {
@@ -405,7 +405,13 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		);
 		const notFoundLinksHtml = html404.match(/<ul\b[^>]*data-not-found-links[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
 		const notFoundLabels = [...notFoundLinksHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
-		assert.deepEqual(notFoundLabels, ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"]);
+		assert.deepEqual(notFoundLabels, [
+			"Start",
+			"Über die Jahre",
+			"Alle Aufgaben von A bis Z",
+			"Begriffe",
+			"Quellen und Daten",
+		]);
 
 		const htaccess = await readFile(path.join(distFixture, ".htaccess"), "utf8");
 		assert.match(htaccess, /ErrorDocument\s+404\s+\/404\.html/, "dist/.htaccess must serve /404.html");

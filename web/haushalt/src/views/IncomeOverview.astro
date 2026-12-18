@@ -6,6 +6,7 @@
 // pages, followed by "Was an Kreis und Land geht" / "What goes to the district
 // and the state" when transfer expenses (row 15) or interest (row 21) exist.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
 import DistrictStateLevies from "../components/DistrictStateLevies.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -18,6 +19,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
+	directoryRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
 	incomeAlternates,
@@ -361,6 +363,12 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				ringNote={explorer.ringNote}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 				expensesBasisNote={explorer.expensesBasisNote}
+			/>
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, fiscalYear)}
 			/>
 
 			{showAccountsOnlyPlanLink && (

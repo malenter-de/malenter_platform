@@ -229,16 +229,43 @@ export interface ReleaseManifestFile {
 	sha256?: string;
 }
 
+export interface ReleaseManifestAssigned {
+	plan_year: number;
+	unit: {
+		slug: string;
+		level: string;
+		key: string | null;
+		name: string;
+	};
+	code: string;
+	reason: string;
+}
+
 export interface ReleaseManifest {
 	files: ReleaseManifestFile[];
+	assigned?: ReleaseManifestAssigned[];
 }
+
+let cachedManifestKey: string | null = null;
+let cachedManifestValue: ReleaseManifest | null = null;
 
 /**
  * Read `manifest.json` from the release directory beside HAUSHALT_API_DIR when
  * present, returning null for bare API-only fixtures that carry no manifest.
  */
 export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
-	const manifestPath = path.join(path.dirname(resolveApiDir()), "manifest.json");
+	const apiDir = resolveApiDir();
+	const manifestPath = path.join(path.dirname(apiDir), "manifest.json");
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = await stat(manifestPath);
+	} catch {
+		return null;
+	}
+	const cacheKey = `${manifestPath}|${info.mtimeMs}|${info.size}`;
+	if (cachedManifestKey === cacheKey) {
+		return cachedManifestValue;
+	}
 	let raw: string;
 	try {
 		raw = await readFile(manifestPath, "utf8");
@@ -265,7 +292,58 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 			});
 		}
 	}
-	return { files };
+	const assigned: ReleaseManifestAssigned[] = [];
+	const rawAssigned = (parsed as { assigned?: unknown }).assigned;
+	if (Array.isArray(rawAssigned)) {
+		for (const entry of rawAssigned) {
+			if (typeof entry !== "object" || entry === null) continue;
+			const item = entry as {
+				plan_year?: unknown;
+				unit?: unknown;
+				code?: unknown;
+				reason?: unknown;
+			};
+			if (
+				typeof item.plan_year !== "number" ||
+				typeof item.code !== "string" ||
+				typeof item.reason !== "string" ||
+				typeof item.unit !== "object" ||
+				item.unit === null
+			) {
+				continue;
+			}
+			const unit = item.unit as { slug?: unknown; level?: unknown; key?: unknown; name?: unknown };
+			if (typeof unit.slug !== "string" || typeof unit.level !== "string" || typeof unit.name !== "string") {
+				continue;
+			}
+			assigned.push({
+				plan_year: item.plan_year,
+				unit: {
+					slug: unit.slug,
+					level: unit.level,
+					key: typeof unit.key === "string" ? unit.key : null,
+					name: unit.name,
+				},
+				code: item.code,
+				reason: item.reason,
+			});
+		}
+	}
+	const result: ReleaseManifest = { files, assigned };
+	cachedManifestKey = cacheKey;
+	cachedManifestValue = result;
+	return result;
+}
+
+/**
+ * Return the reviewed product-framework assignment entry from `manifest.json`
+ * when a unit's code was assigned by the release rather than printed in the
+ * original plan, or null when the plan printed the code (or no assignment exists).
+ */
+export async function getAssignedCodeForUnit(planYear: number, slug: string): Promise<ReleaseManifestAssigned | null> {
+	const manifest = await readReleaseManifest();
+	if (!manifest?.assigned || manifest.assigned.length === 0) return null;
+	return manifest.assigned.find((entry) => entry.plan_year === planYear && entry.unit.slug === slug) ?? null;
 }
 
 const RELEASE_FILE_ORDER = [

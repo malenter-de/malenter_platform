@@ -347,12 +347,15 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		"L5: English area detail sentence must pair own income and general funds in order",
 	);
 	// Unassigned has ownIncome > expenses -> covered sentence with 0 € general funds.
+	// Single-child unassigned shows its child's name with "(im Plan ohne Zuordnung)".
 	const unNode = index2026.byId.get("unassigned");
 	const unFig = unNode.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	const unChild = index2026.childrenByParent.get("unassigned")?.[0];
+	const unDisplayLabel = unChild ? `${unChild.label} (${de.lensView.unassignedSingleNote})` : unNode.label;
 	assert.equal(
 		modelDe.rightBands.find((b) => b.id === "unassigned").detailText,
 		fill(de.flow.detailAreaCovered, {
-			label: unNode.label,
+			label: unDisplayLabel,
 			expensesShort: formatEuroShort(unFig.expenses, "de"),
 			share: formatShare(unFig.expenses / sideTotal, "de"),
 			ownIncomeShort: formatEuroShort(unFig.income, "de"),
@@ -1166,7 +1169,14 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			}
 			for (const child of fixtureChildren) {
 				const exact = formatEuroExact(child.figures[colIdx].expenses, locale);
-				const label = child.kind === "unassigned" && locale === "en" ? en.nodeKinds.unassigned : child.label;
+				const unassignedSub =
+					child.kind === "unassigned" ? fixtureTask2026.nodes.filter((n) => n.parent === child.id) : [];
+				const label =
+					child.kind === "unassigned" && unassignedSub.length === 1
+						? `${unassignedSub[0].label} (${locale === "en" ? en.lensView.unassignedSingleNote : de.lensView.unassignedSingleNote})`
+						: child.kind === "unassigned" && locale === "en"
+							? en.nodeKinds.unassigned
+							: child.label;
 				assert.ok(deskSvg.includes(label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${label}`);
 
 				// Review 3 L3: each area's own income and general-funds share must stand in static SVG <title>.

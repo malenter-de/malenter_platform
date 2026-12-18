@@ -383,7 +383,7 @@ export function prepareExplainProps(
 		const resolveChildDisp = (child: { id: string; label: string }) => {
 			const childNode = childById.get(child.id);
 			return childNode
-				? displayNodeLabel(childNode, locale)
+				? displayNodeLabel(childNode, locale, index)
 				: { label: child.label, labelLang: locale === "de" ? undefined : "de" };
 		};
 

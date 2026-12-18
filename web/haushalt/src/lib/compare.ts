@@ -57,6 +57,7 @@ import {
 	buildAncestorSummaryLinks,
 	descendantCorrectedUnits,
 	formatCorrectionDetail,
+	getDocumentCorrections,
 	nodeResultCorrections,
 	type SummaryUnitLink,
 	type TrendCorrectionNoticeRow,
@@ -236,11 +237,24 @@ export interface TrendLeadFigure {
 	correctedAlt?: string;
 }
 
+export interface TrendNewestYearNote {
+	kind:
+		| "zero-held-back"
+		| "zero-refile"
+		| "zero-printed"
+		| "missing-held-back"
+		| "missing-unreported"
+		| "missing-from"
+		| "missing-in-plan";
+	text: string;
+}
+
 export interface PreparedTrendPage {
 	meta: TrendNodeMeta;
 	trailSteps: TrailStep[];
 	newestActual: TrendLeadFigure | null;
 	newestPlan: TrendLeadFigure | null;
+	newestYearNote: TrendNewestYearNote | null;
 	newestLevelYear: number;
 	newestLevelHref: string;
 	showChart: boolean;
@@ -797,7 +811,7 @@ export function preparePartsCompare(
 					reasonText: cmp.reasons.no_year_in_release,
 				};
 
-		const childDisp = displayNodeLabel(child, locale);
+		const childDisp = displayNodeLabel(child, locale, index);
 
 		const formatCsvComparisonCols = (
 			match: FigureMatchResult | null,
@@ -991,6 +1005,172 @@ function resolveTrendYearLevelHref(
 		}
 	}
 	return yearRoute(locale, fy.fiscal_year, "default");
+}
+
+function collectNodeDescendantUnits(
+	index: LensIndex | null | undefined,
+	nodeId: string,
+): { slug: string; level: string; key: string | null; name: string }[] {
+	if (!index?.byId.has(nodeId)) return [];
+	const out: { slug: string; level: string; key: string | null; name: string }[] = [];
+	const stack = [nodeId];
+	while (stack.length > 0) {
+		const id = stack.pop();
+		if (!id) continue;
+		const node = index.byId.get(id);
+		if (!node) continue;
+		if (node.kind === "unit" && node.unit) {
+			out.push({
+				slug: node.unit.slug,
+				level: node.unit.level,
+				key: node.unit.key,
+				name: node.unit.name,
+			});
+		}
+		for (const child of index.childrenByParent.get(id) ?? []) {
+			stack.push(child.id);
+		}
+	}
+	return out;
+}
+
+/**
+ * Explain in one sentence why a trend page's newest navigable fiscal year is
+ * 0 € or absent, grounded strictly in what the frozen answers hold (Req 4).
+ * Returns null whenever the newest navigable year has a non-zero reported amount.
+ */
+function computeTrendNewestYearNote(params: {
+	meta: TrendNodeMeta;
+	navigable: readonly FiscalYear[];
+	rows: readonly TrendYearRow[];
+	plansByYear: ReadonlyMap<number, PlanSnapshot>;
+	locale: Locale;
+}): TrendNewestYearNote | null {
+	const { meta, navigable, rows, plansByYear, locale } = params;
+	if (navigable.length === 0) return null;
+	const tr = copy[locale].trend;
+	const newestFy = navigable[0];
+	const newestYear = newestFy.fiscal_year;
+	const newestRow = rows.find((r) => !r.isPlanning && r.year === newestYear) ?? null;
+
+	// Collect units that ever belonged to this node across all released plans so we can match held-back/refiled tables.
+	const knownUnits = new Map<string, { slug: string; level: string; key: string | null; name: string }>();
+	for (const snap of plansByYear.values()) {
+		for (const u of collectNodeDescendantUnits(snap.taskIndex, meta.id)) {
+			if (!knownUnits.has(u.slug)) knownUnits.set(u.slug, u);
+		}
+	}
+
+	if (newestRow !== null) {
+		const primary = newestRow.actualExpenses ?? newestRow.plannedExpenses;
+		if (primary !== 0) return null;
+
+		const sourcePlanYear =
+			newestRow.actualExpenses === 0
+				? newestFy.best.plan_year
+				: (newestFy.planned?.plan_year ?? newestFy.best.plan_year);
+		const snap = plansByYear.get(sourcePlanYear);
+		const heldBackCount = snapshotNodeHeldBack(snap, meta.id);
+		if (heldBackCount > 0) {
+			return {
+				kind: "zero-held-back",
+				text: fill(heldBackCount === 1 ? tr.newestYearZeroHeldBackOne : tr.newestYearZeroHeldBackMany, {
+					year: newestYear,
+					planYear: sourcePlanYear,
+					count: heldBackCount,
+				}),
+			};
+		}
+
+		if (snap?.document) {
+			const movedRefile = getDocumentCorrections(snap.document).find(
+				(c) =>
+					c.kind === "refile" &&
+					c.statement === "result" &&
+					c.printed_unit !== null &&
+					[...knownUnits.values()].some(
+						(u) =>
+							u.slug !== c.unit.slug &&
+							u.level === c.printed_unit?.level &&
+							(u.key !== null && c.printed_unit?.key !== null
+								? u.key === c.printed_unit.key
+								: u.name === c.printed_unit?.name),
+					),
+			);
+			if (movedRefile) {
+				return {
+					kind: "zero-refile",
+					text: fill(tr.newestYearZeroRefile, {
+						year: newestYear,
+						planYear: sourcePlanYear,
+						target: movedRefile.unit.name,
+					}),
+				};
+			}
+		}
+
+		return {
+			kind: "zero-printed",
+			text: fill(tr.newestYearZeroPrinted, {
+				year: newestYear,
+				planYear: sourcePlanYear,
+			}),
+		};
+	}
+
+	// Newest navigable fiscal year is absent from this node's trend rows.
+	const newestPlanYear = newestFy.best.plan_year;
+	const newestSnap = plansByYear.get(newestPlanYear);
+	const matchingHeldBack =
+		newestSnap?.document?.held_back_tables?.some((hb) => hb.statement === "result" && knownUnits.has(hb.unit.slug)) ??
+		false;
+	const nodeInNewestPlan = Boolean(newestSnap?.taskIndex?.byId.has(meta.id));
+
+	if (matchingHeldBack || (nodeInNewestPlan && snapshotNodeHeldBack(newestSnap, meta.id) > 0)) {
+		return {
+			kind: "missing-held-back",
+			text: fill(tr.newestYearMissingHeldBack, {
+				year: newestYear,
+				planYear: newestPlanYear,
+			}),
+		};
+	}
+
+	if (nodeInNewestPlan) {
+		return {
+			kind: "missing-unreported",
+			text: fill(tr.newestYearMissingUnreported, {
+				year: newestYear,
+				planYear: newestPlanYear,
+			}),
+		};
+	}
+
+	const lastShownRow = rows.find((r) => !r.isPlanning) ?? null;
+	if (lastShownRow) {
+		const missingYears = navigable
+			.map((fy) => fy.fiscal_year)
+			.filter((y) => y > lastShownRow.year)
+			.sort((a, b) => a - b);
+		const fromYear = missingYears[0] ?? newestYear;
+		if (fromYear < newestYear) {
+			return {
+				kind: "missing-from",
+				text: fill(tr.newestYearMissingFrom, {
+					fromYear,
+					lastYear: lastShownRow.year,
+				}),
+			};
+		}
+	}
+
+	return {
+		kind: "missing-in-plan",
+		text: fill(tr.newestYearMissingInPlan, {
+			year: newestYear,
+			planYear: newestPlanYear,
+		}),
+	};
 }
 
 /** Whether a trend page for `(nodeId, nodeKind)` emits a `#jahr-{fiscalYear}` row (rule 9 / L5). */
@@ -1701,11 +1881,20 @@ export function prepareTrendPage(
 		...sourceAccountsNames,
 	];
 
+	const newestYearNote = computeTrendNewestYearNote({
+		meta,
+		navigable,
+		rows,
+		plansByYear,
+		locale,
+	});
+
 	return {
 		meta,
 		trailSteps,
 		newestActual,
 		newestPlan,
+		newestYearNote,
 		newestLevelYear,
 		newestLevelHref,
 		showChart,
