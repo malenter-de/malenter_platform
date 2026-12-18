@@ -1,0 +1,555 @@
+"""Unit tests for ``finanzstatistik.release`` file export and orchestration."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import jsonschema
+import polars as pl
+import pytest
+import yaml
+from psycopg.pq import TransactionStatus
+
+from finanzstatistik.instance import load_instance
+from finanzstatistik.release import (
+    DATASET_ID,
+    INDICATOR_COLUMNS,
+    FinanceStatsReleaseResult,
+    SourceInfo,
+    format_release_summary,
+    release,
+    render_license_text,
+    write_release_files,
+)
+from malenter.release import DEFAULT_PROJECT_NAME, DL_DE_BY_2_0_URL, ReleaseError
+
+pytestmark = pytest.mark.unit
+
+SPEC_TABLES_DIR = Path(__file__).resolve().parents[4] / "spec" / "tables"
+
+SAMPLE_DEBT_SOURCE = SourceInfo(
+    key="musterland_core_budget_debt",
+    title="Schulden der kommunalen Kernhaushalte im Musterland (Gemeindetabelle)",
+    publisher="Statistisches Landesamt Musterland",
+    address="https://opendata.example.invalid",
+    licence="DL-DE-BY-2.0",
+)
+
+SAMPLE_WEGWEISER_SOURCE = SourceInfo(
+    key="wegweiser_finances",
+    title="Wegweiser Kommune – Finanzen",
+    publisher="Bertelsmann Stiftung",
+    address="https://www.wegweiser-kommune.de",
+    licence="CC0-1.0",
+)
+
+SAMPLE_SOURCES: tuple[SourceInfo, ...] = (SAMPLE_DEBT_SOURCE, SAMPLE_WEGWEISER_SOURCE)
+
+SAMPLE_ROWS: list[tuple[Any, ...]] = [
+    (
+        "999950028028",
+        "Musterstadt",
+        2023,
+        "grundsteuer_b_per_resident",
+        Decimal("215.50"),
+        "EUR_per_resident",
+        SAMPLE_WEGWEISER_SOURCE.key,
+        SAMPLE_WEGWEISER_SOURCE.title,
+        SAMPLE_WEGWEISER_SOURCE.publisher,
+        SAMPLE_WEGWEISER_SOURCE.licence,
+        "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
+        "b" * 64,
+    ),
+    (
+        "999950028028",
+        "Musterstadt",
+        2024,
+        "debt_core_total",
+        Decimal("16400000.00"),
+        "EUR",
+        SAMPLE_DEBT_SOURCE.key,
+        SAMPLE_DEBT_SOURCE.title,
+        SAMPLE_DEBT_SOURCE.publisher,
+        SAMPLE_DEBT_SOURCE.licence,
+        "https://stats.example.invalid/debt_2024.xlsx",
+        "a" * 64,
+    ),
+    (
+        "999950028028",
+        "Musterstadt",
+        2024,
+        "hebesatz_grundsteuer_b",
+        Decimal("444.00"),
+        "percent",
+        SAMPLE_WEGWEISER_SOURCE.key,
+        SAMPLE_WEGWEISER_SOURCE.title,
+        SAMPLE_WEGWEISER_SOURCE.publisher,
+        SAMPLE_WEGWEISER_SOURCE.licence,
+        "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
+        "b" * 64,
+    ),
+]
+
+
+def test_indicator_columns_match_published_table_spec() -> None:
+    raw = yaml.safe_load(
+        (SPEC_TABLES_DIR / "published.finanzstatistik_indicator.yaml").read_text(encoding="utf-8")
+    )
+    spec_cols = tuple(c["name"] for c in raw["columns"] if c["name"] != "release_id")
+    assert spec_cols == INDICATOR_COLUMNS
+
+
+def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest(
+    tmp_path: Path,
+) -> None:
+    released_at = datetime(2026, 12, 18, 14, 30, 0, tzinfo=UTC)
+    # Pass sources and rows in reverse order to prove deterministic sorting.
+    release_dir = write_release_files(
+        tmp_path,
+        label="2026-12-18.1",
+        released_at=released_at,
+        licence="DL-DE-BY-2.0",
+        ars="999950028028",
+        area_name="Musterstadt",
+        sources=(SAMPLE_WEGWEISER_SOURCE, SAMPLE_DEBT_SOURCE),
+        note="Initial finance statistics release",
+        indicator_rows=list(reversed(SAMPLE_ROWS)),
+        project_name="Musterstadt Open Data",
+    )
+
+    assert release_dir == tmp_path / "finanzstatistik" / "2026-12-18.1"
+    expected_files = {
+        "indicators.csv",
+        "indicators.parquet",
+        "datapackage.json",
+        "LICENSE.txt",
+        "manifest.json",
+    }
+    assert {p.name for p in release_dir.iterdir()} == expected_files
+
+    # CSV: UTF-8, LF-only, fixed-point decimals, ordered by (ars, fiscal_year, indicator, source_key).
+    csv_raw = (release_dir / "indicators.csv").read_bytes()
+    assert b"\r\n" not in csv_raw
+    assert csv_raw.endswith(b"\n")
+    with (release_dir / "indicators.csv").open("r", encoding="utf-8", newline="") as fh:
+        parsed_csv = list(csv.reader(fh))
+    assert tuple(parsed_csv[0]) == INDICATOR_COLUMNS
+    assert parsed_csv[1:] == [
+        [
+            "999950028028",
+            "Musterstadt",
+            "2023",
+            "grundsteuer_b_per_resident",
+            "215.50",
+            "EUR_per_resident",
+            SAMPLE_WEGWEISER_SOURCE.key,
+            SAMPLE_WEGWEISER_SOURCE.title,
+            SAMPLE_WEGWEISER_SOURCE.publisher,
+            "CC0-1.0",
+            "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
+            "b" * 64,
+        ],
+        [
+            "999950028028",
+            "Musterstadt",
+            "2024",
+            "debt_core_total",
+            "16400000.00",
+            "EUR",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            "DL-DE-BY-2.0",
+            "https://stats.example.invalid/debt_2024.xlsx",
+            "a" * 64,
+        ],
+        [
+            "999950028028",
+            "Musterstadt",
+            "2024",
+            "hebesatz_grundsteuer_b",
+            "444.00",
+            "percent",
+            SAMPLE_WEGWEISER_SOURCE.key,
+            SAMPLE_WEGWEISER_SOURCE.title,
+            SAMPLE_WEGWEISER_SOURCE.publisher,
+            "CC0-1.0",
+            "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
+            "b" * 64,
+        ],
+    ]
+
+    # Parquet: zstd compressed, exact declared types, matches CSV row by row and cell by cell.
+    pq_bytes = (release_dir / "indicators.parquet").read_bytes()
+    assert pq_bytes[:4] == b"PAR1"
+    assert pq_bytes[-4:] == b"PAR1"
+    assert b"\x28\xb5\x2f\xfd" in pq_bytes
+
+    df = pl.read_parquet(release_dir / "indicators.parquet")
+    assert tuple(df.columns) == INDICATOR_COLUMNS
+    assert dict(df.schema) == {
+        "ars": pl.String,
+        "area_name": pl.String,
+        "fiscal_year": pl.Int32,
+        "indicator": pl.String,
+        "value": pl.Decimal(18, 2),
+        "unit": pl.String,
+        "source_key": pl.String,
+        "source_title": pl.String,
+        "publisher": pl.String,
+        "licence": pl.String,
+        "official_url": pl.String,
+        "sha256": pl.String,
+    }
+    assert df.height == 3
+    for pq_row, csv_row in zip(df.iter_rows(), parsed_csv[1:], strict=True):
+        formatted = [format(v, "f") if isinstance(v, Decimal) else str(v) for v in pq_row]
+        assert formatted == csv_row
+
+    # Deterministic bytes across two runs.
+    release_dir_2 = write_release_files(
+        tmp_path / "second_run",
+        label="2026-12-18.1",
+        released_at=released_at,
+        licence="DL-DE-BY-2.0",
+        ars="999950028028",
+        area_name="Musterstadt",
+        sources=SAMPLE_SOURCES,
+        note="Initial finance statistics release",
+        indicator_rows=SAMPLE_ROWS,
+        project_name="Musterstadt Open Data",
+    )
+    for name in expected_files:
+        assert (release_dir / name).read_bytes() == (release_dir_2 / name).read_bytes()
+
+    # LICENSE.txt: stricter dataset licence, credits DL-DE-BY-2.0 source, names CC0-1.0 source
+    # while noting CC0 requires no credit.
+    lic = (release_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    assert "Dataset: finanzstatistik (release 2026-12-18.1)" in lic
+    assert "SPDX: DL-DE-BY-2.0" in lic
+    assert DL_DE_BY_2_0_URL in lic
+    assert SAMPLE_DEBT_SOURCE.publisher in lic
+    assert SAMPLE_DEBT_SOURCE.title in lic
+    assert SAMPLE_WEGWEISER_SOURCE.publisher in lic
+    assert SAMPLE_WEGWEISER_SOURCE.title in lic
+    assert "CC0-1.0" in lic
+    assert "no attribution required" in lic.lower()
+    assert "Musterstadt Open Data" in lic
+
+    # datapackage.json describes indicators.csv with spec/tables/ descriptions and constraints.
+    dp = json.loads((release_dir / "datapackage.json").read_text(encoding="utf-8"))
+    assert dp["profile"] == "tabular-data-package"
+    assert dp["name"] == DATASET_ID
+    assert dp["version"] == "2026-12-18.1"
+    assert dp["licenses"] == [
+        {
+            "name": "DL-DE-BY-2.0",
+            "title": "Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0)",
+            "path": DL_DE_BY_2_0_URL,
+        }
+    ]
+    assert len(dp["resources"]) == 1
+    res = dp["resources"][0]
+    assert res["name"] == "indicators"
+    assert res["path"] == "indicators.csv"
+    assert res["bytes"] == len(csv_raw)
+    assert res["hash"] == f"sha256:{hashlib.sha256(csv_raw).hexdigest()}"
+    assert res["schema"]["primaryKey"] == ["ars", "fiscal_year", "indicator", "source_key"]
+    assert [f["name"] for f in res["schema"]["fields"]] == list(INDICATOR_COLUMNS)
+    fields_by_name = {f["name"]: f for f in res["schema"]["fields"]}
+    assert fields_by_name["fiscal_year"]["type"] == "integer"
+    assert fields_by_name["value"]["type"] == "number"
+    assert fields_by_name["ars"]["constraints"] == {
+        "required": True,
+        "minLength": 12,
+        "maxLength": 12,
+    }
+    assert fields_by_name["sha256"]["constraints"] == {
+        "required": True,
+        "minLength": 64,
+        "maxLength": 64,
+    }
+    jsonschema.Draft202012Validator(
+        {"type": "object", "required": ["profile", "name", "version", "licenses", "resources"]}
+    ).validate(dp)
+
+    # manifest.json holds metadata, sorted sources and exact byte sizes + SHA-256 of every file.
+    manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["dataset"] == "finanzstatistik"
+    assert manifest["release"] == "2026-12-18.1"
+    assert manifest["licence"] == "DL-DE-BY-2.0"
+    assert manifest["area"] == {"ars": "999950028028", "name": "Musterstadt"}
+    assert manifest["note"] == "Initial finance statistics release"
+    assert manifest["sources"] == [s.to_dict() for s in SAMPLE_SOURCES]
+    assert [entry["path"] for entry in manifest["files"]] == [
+        "LICENSE.txt",
+        "datapackage.json",
+        "indicators.csv",
+        "indicators.parquet",
+    ]
+    for entry in manifest["files"]:
+        raw = (release_dir / entry["path"]).read_bytes()
+        assert entry["bytes"] == len(raw)
+        assert entry["sha256"] == hashlib.sha256(raw).hexdigest()
+
+    # Refuses to overwrite an existing release folder.
+    with pytest.raises(ReleaseError, match="already exists"):
+        write_release_files(
+            tmp_path,
+            label="2026-12-18.1",
+            released_at=released_at,
+            licence="DL-DE-BY-2.0",
+            ars="999950028028",
+            area_name="Musterstadt",
+            sources=SAMPLE_SOURCES,
+            note=None,
+            indicator_rows=SAMPLE_ROWS,
+        )
+
+
+def test_render_license_text_defaults_to_neutral_project_name() -> None:
+    text = render_license_text(
+        label="2026-12-18.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="999950028028",
+        sources=SAMPLE_SOURCES,
+    )
+    assert DEFAULT_PROJECT_NAME in text
+    assert SAMPLE_DEBT_SOURCE.publisher in text
+    assert SAMPLE_WEGWEISER_SOURCE.publisher in text
+    assert "malente" not in text.lower()
+
+
+def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    instance = load_instance(musterstadt_dir)
+    cet = timezone(timedelta(hours=1))
+    released_cet = datetime(2026, 12, 19, 0, 30, tzinfo=cet)
+
+    class _FakeCur:
+        def __init__(self, *, has_dataset: bool, loaded_rows: list[tuple[Any, ...]]) -> None:
+            self.has_dataset = has_dataset
+            self.loaded_rows = loaded_rows
+            self.statements: list[str] = []
+            self.indicator_reads = 0
+            self.inserted_rows: list[tuple[Any, ...]] = []
+            self.inserted_sources: list[tuple[Any, ...]] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCur:
+            q = " ".join(query.split())
+            self.statements.append(q)
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",) if self.has_dataset else None
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM finanzstatistik.indicator" in q:
+                self.indicator_reads += 1
+                if "WHERE a.ars = %s" in q and params:
+                    target_ars = params[0]
+                    self._all = [row for row in self.loaded_rows if row[0] == target_ars]
+                else:
+                    self._all = list(self.loaded_rows)
+            elif "FROM core.release" in q:
+                self._all = [("2026-12-19.1",)]
+            elif q.startswith("INSERT INTO core.release"):
+                self._one = (2,)
+            elif "FROM published.finanzstatistik_indicator" in q:
+                self._all = [
+                    (
+                        f"{row[1]}  ",
+                        row[2],
+                        row[3],
+                        row[4],
+                        row[5],
+                        row[6],
+                        row[7],
+                        row[8],
+                        row[9],
+                        row[10],
+                        row[11],
+                        f"{row[12]} ",
+                    )
+                    for row in self.inserted_rows
+                ]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            q = " ".join(query.split())
+            if "INSERT INTO published.finanzstatistik_indicator" in q:
+                self.inserted_rows = [tuple(row) for row in params]
+            elif "INSERT INTO published.source" in q:
+                self.inserted_sources = [tuple(row) for row in params]
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self, *, has_dataset: bool, loaded_rows: list[tuple[Any, ...]]) -> None:
+            self.cur = _FakeCur(has_dataset=has_dataset, loaded_rows=loaded_rows)
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCur:
+            return self.cur
+
+    # Rejects open transaction.
+    in_trans: Any = SimpleNamespace(
+        info=SimpleNamespace(transaction_status=TransactionStatus.INTRANS)
+    )
+    with pytest.raises(ReleaseError, match="INTRANS"):
+        release(in_trans, instance, released_by="tester")
+
+    # Missing core.dataset entry fails clearly.
+    missing_ds: Any = _FakeConn(has_dataset=False, loaded_rows=[])
+    with pytest.raises(ReleaseError, match=r"core\.dataset"):
+        release(missing_ds, instance, released_by="tester")
+    assert missing_ds.cur.statements[0] == "SET LOCAL ROLE malenter_release"
+
+    # Releasing with no loaded rows fails with a clear message and writes nothing.
+    empty_conn: Any = _FakeConn(has_dataset=True, loaded_rows=[])
+    with pytest.raises(ReleaseError, match=r"No finance-statistics rows"):
+        release(empty_conn, instance, released_by="tester", out_dir=tmp_path)
+    assert not (tmp_path / "finanzstatistik").exists()
+
+    # Happy path writes DB rows, published.source rows (both sources) and release folder,
+    # filtering out other areas and reading finanzstatistik.indicator only once.
+    source_addr_by_key = {s.key: s.address for s in SAMPLE_SOURCES}
+    other_area_row = (
+        "999950001001",
+        "Altdorf",
+        2024,
+        "debt_core_total",
+        Decimal("500000.00"),
+        "EUR",
+        SAMPLE_DEBT_SOURCE.key,
+        SAMPLE_DEBT_SOURCE.title,
+        SAMPLE_DEBT_SOURCE.publisher,
+        SAMPLE_DEBT_SOURCE.licence,
+        "https://stats.example.invalid/debt_2024.xlsx",
+        "a" * 64,
+        SAMPLE_DEBT_SOURCE.address,
+    )
+    loaded_db_rows = [
+        other_area_row,
+        *((*r, source_addr_by_key[r[6]]) for r in SAMPLE_ROWS),
+    ]
+    ok_conn: Any = _FakeConn(has_dataset=True, loaded_rows=loaded_db_rows)
+    result = release(
+        ok_conn,
+        instance,
+        out_dir=tmp_path,
+        released_by="releaser",
+        note="Second release",
+        released_at=released_cet,
+    )
+    assert ok_conn.cur.statements[0] == "SET LOCAL ROLE malenter_release"
+    assert ok_conn.cur.indicator_reads == 1
+    assert isinstance(result, FinanceStatsReleaseResult)
+    assert result.release_id == 2
+    assert result.label == "2026-12-19.2"
+    assert result.released_at == datetime(2026, 12, 18, 23, 30, tzinfo=UTC)
+    assert result.rows == 3
+    assert result.first_year == 2023
+    assert result.last_year == 2024
+    assert result.sources == SAMPLE_SOURCES
+    assert result.out_dir == tmp_path / "finanzstatistik" / "2026-12-19.2"
+    assert (result.out_dir / "indicators.parquet").is_file()
+    assert ok_conn.cur.inserted_rows == [(2, *r) for r in SAMPLE_ROWS]
+    assert ok_conn.cur.inserted_sources == [
+        (2, s.key, s.title, s.publisher, s.address, s.licence) for s in SAMPLE_SOURCES
+    ]
+    assert "2026-12-19.2" in format_release_summary(result)
+
+
+def test_release_rejects_bad_source_metadata_url_or_unknown_indicator_before_inserting(
+    musterstadt_dir: Path,
+) -> None:
+    """``release`` refuses missing licence, invalid URIs, or unknown indicators before creating a release."""
+    instance = load_instance(musterstadt_dir)
+    base = (*SAMPLE_ROWS[1], SAMPLE_DEBT_SOURCE.address)
+    bad_cases: list[tuple[tuple[Any, ...], str]] = [
+        # Missing licence on source
+        ((*base[:9], None, *base[10:]), "licence"),
+        # Non-URI source address
+        ((*base[:12], "not a uri"), "URI"),
+        # Non-URI official_url
+        ((*base[:10], "not a uri", *base[11:]), "URI"),
+        # Unknown indicator code
+        ((*base[:3], "totally_unknown_code", *base[4:]), "Unknown finance indicator"),
+        # Unit mismatch with catalogue
+        ((*base[:5], "percent", *base[6:]), "unit"),
+    ]
+
+    for bad_row, pattern in bad_cases:
+
+        class _Cur:
+            def __init__(self, row: tuple[Any, ...]) -> None:
+                self._row = row
+                self.inserted_release = False
+                self._one: Any = None
+                self._all: list[Any] = []
+
+            def __enter__(self) -> _Cur:
+                return self
+
+            def __exit__(self, *_exc: object) -> None:
+                return None
+
+            def execute(self, query: str, _params: Any = None) -> _Cur:
+                q = " ".join(query.split())
+                if q.startswith("SELECT licence FROM core.dataset"):
+                    self._one = ("DL-DE-BY-2.0",)
+                elif q.startswith("SELECT name FROM core.area"):
+                    self._one = ("Musterstadt",)
+                elif "FROM finanzstatistik.indicator" in q:
+                    self._all = [self._row]
+                elif q.startswith("INSERT INTO core.release"):
+                    self.inserted_release = True
+                    self._one = (1,)
+                return self
+
+            def fetchone(self) -> Any:
+                return self._one
+
+            def fetchall(self) -> list[Any]:
+                return self._all
+
+        class _Conn:
+            def __init__(self, row: tuple[Any, ...]) -> None:
+                self.cur = _Cur(row)
+
+            @contextmanager
+            def transaction(self) -> Any:
+                yield None
+
+            def cursor(self) -> _Cur:
+                return self.cur
+
+        conn: Any = _Conn(bad_row)
+        with pytest.raises(ReleaseError, match=pattern):
+            release(conn, instance, released_by="tester")
+        assert not conn.cur.inserted_release
