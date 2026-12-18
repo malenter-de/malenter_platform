@@ -25,9 +25,11 @@ from pdfminer.layout import LTChar, LTComponent, LTContainer, LTCurve, LTPage, L
 from pdfminer.pdfcolor import PDFColorSpace
 from pdfminer.pdfdocument import PDFDocument
 from pdfminer.pdffont import PDFFont
-from pdfminer.pdfinterp import PDFGraphicState, PDFPageInterpreter, PDFResourceManager
+from pdfminer.pdfinterp import PDFGraphicState, PDFPageInterpreter, PDFResourceManager, PDFStackT
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdfparser import PDFParser
+from pdfminer.pdftypes import dict_value, resolve1
+from pdfminer.psparser import PSLiteral, literal_name
 from pdfminer.utils import Matrix, PathSegment, apply_matrix_pt
 
 from budget_pdf.outlines import (
@@ -249,20 +251,47 @@ def _is_light_color(ncolor: object, ncs_name: str | None) -> bool:
 
 
 class _ClippingInterpreter(PDFPageInterpreter):
-    """PDF page interpreter that tracks the active rectangular clipping bounds."""
+    """PDF page interpreter tracking clipping bounds and fill opacity/blend state."""
 
     def __init__(self, rsrcmgr: PDFResourceManager, device: _VisiblePageAggregator) -> None:
         super().__init__(rsrcmgr, device)
-        self.clip_stack: list[tuple[float, float, float, float] | None] = []
+        self.state_stack: list[
+            tuple[tuple[float, float, float, float] | None, float, str | None]
+        ] = []
         self.clip_box: tuple[float, float, float, float] | None = None
+        self.fill_alpha: float = 1.0
+        self.blend_mode: str | None = None
+
+    @property
+    def opaque_fill(self) -> bool:
+        """Whether the current non-stroking fill paints opaquely over underlying content."""
+        return self.fill_alpha >= 0.99 and self.blend_mode in (None, "Normal", "Compatible")
 
     def do_q(self) -> None:
-        self.clip_stack.append(self.clip_box)
+        self.state_stack.append((self.clip_box, self.fill_alpha, self.blend_mode))
         super().do_q()
 
     def do_Q(self) -> None:
         super().do_Q()
-        self.clip_box = self.clip_stack.pop() if self.clip_stack else None
+        if self.state_stack:
+            self.clip_box, self.fill_alpha, self.blend_mode = self.state_stack.pop()
+        else:
+            self.clip_box, self.fill_alpha, self.blend_mode = None, 1.0, None
+
+    def do_gs(self, name: PDFStackT) -> None:
+        ext_gstate = dict_value(dict_value(self.resources).get("ExtGState"))
+        spec = dict_value(ext_gstate.get(literal_name(name)))
+        if spec:
+            if "ca" in spec:
+                ca = resolve1(spec["ca"])
+                if isinstance(ca, (int, float)):
+                    self.fill_alpha = float(ca)
+            if "BM" in spec:
+                bm = resolve1(spec["BM"])
+                if isinstance(bm, list) and bm:
+                    bm = bm[0]
+                self.blend_mode = literal_name(bm) if isinstance(bm, PSLiteral) else None
+        super().do_gs(name)
 
     def _update_clip(self) -> None:
         if not self.curpath:
@@ -343,7 +372,8 @@ class _VisiblePageAggregator(PDFPageAggregator):
     ) -> None:
         before = len(self.cur_item._objs) if self.cur_item is not None else 0
         super().paint_path(gstate, stroke, fill, evenodd, path)
-        if fill and self.cur_item is not None:
+        opaque = self.interpreter is None or self.interpreter.opaque_fill
+        if fill and opaque and self.cur_item is not None:
             for obj in self.cur_item._objs[before:]:
                 if (
                     isinstance(obj, LTRect)
@@ -369,8 +399,10 @@ def _extract_visible_pages(
         for index, pdf_page in enumerate(PDFPage.create_pages(document)):
             if wanted_set is not None and index not in wanted_set:
                 continue
-            interpreter.clip_stack = []
+            interpreter.state_stack = []
             interpreter.clip_box = None
+            interpreter.fill_alpha = 1.0
+            interpreter.blend_mode = None
             interpreter.process_page(pdf_page)
             layout = device.get_result()
             visible: list[LTChar] = []
