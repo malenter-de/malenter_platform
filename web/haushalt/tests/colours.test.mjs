@@ -16,9 +16,10 @@
 // - Req 6: year chart & sparklines use --hh-whole on roots and the area's slot below root
 //          and per row in "Die Teile über die Jahre"; unit chart uses unit's area slot for
 //          expenses and --hh-income for income.
-// - Req 7: every chart uses .is-actual, .is-plan, .is-planning and the three legend texts
-//          from one catalogue entry; no hatch pattern id in UnitColumnsChart; hatching only
-//          in flow shortfall/surplus bands.
+// - Req 7: every chart uses the shared .is-actual, .is-plan, and (where planning columns
+//          appear, i.e. UnitColumnsChart) .is-planning classes and legend texts from one
+//          catalogue entry; no hatch pattern id in UnitColumnsChart; hatching only in
+//          flow shortfall/surplus bands.
 // - Req 8: "Nach Amt" uses a 5-step neutral slate ramp, never slots 1–8; dark-theme
 //          --hh-corrected differs from every slot by >= 15 L or >= 60° hue (and >= 4.5:1 text).
 // - Req 9: docs/ideas/haushalt-portal.md documents rules 1–7 and the 2 % segment rule.
@@ -118,6 +119,26 @@ function gamutMapOklchToLinearRgb(L, C, hDeg) {
 
 function relativeLuminance([r, g, b]) {
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function srgbByteToLinear(u8) {
+	const c = u8 / 255;
+	return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function srgbBytesToLinearRgb([r, g, b]) {
+	return [srgbByteToLinear(r), srgbByteToLinear(g), srgbByteToLinear(b)];
+}
+
+function linearRgbToOklch([r, g, b]) {
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+	const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+	const bLab = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	const out = oklabToOklch(L, a, bLab);
+	return { L: out.L * 100, C: out.C, h: out.h };
 }
 
 function contrastRatio(rgb1, rgb2) {
@@ -253,16 +274,34 @@ test("Req 1: areaSlot and nodeColour assign stable area slots across all fixture
 		assert.equal(c.shade, 1);
 	}
 
-	// Source invariant: no file under src/ other than src/lib/colours.ts computes a slot.
+	// Source invariant (Req 1 & Review 2 F2): no file under src/ outside src/lib/colours.ts
+	// (and src/styles/chart-colours.css) may compute, index, or hard-code numeric chart slots.
 	const srcFiles = await collectFiles(srcDir);
 	const coloursFile = path.join(srcDir, "lib/colours.ts");
+	const chartColoursFile = path.join(srcDir, "styles/chart-colours.css");
+	const allowedSlotInterpolation =
+		/^[a-zA-Z0-9_.]*(?:colorSlot|expensesColorSlot)(?:\s*\?\?\s*["'](?:neutral|other)["'])?$/;
 	for (const filePath of srcFiles) {
-		if (filePath === coloursFile) continue;
-		if (!/\.(ts|js|mjs|astro|svelte)$/.test(filePath)) continue;
+		if (filePath === coloursFile || filePath === chartColoursFile) continue;
+		if (!/\.(ts|js|mjs|astro|svelte|css)$/.test(filePath)) continue;
 		const content = await readFile(filePath, "utf8");
 		const rel = path.relative(pkgRoot, filePath);
-		assert.doesNotMatch(content, /\bCHART_SLOTS\s*\[/, `${rel} must not index CHART_SLOTS directly`);
-		assert.doesNotMatch(content, /\bfunction\s+areaSlot\b/, `${rel} must not redefine areaSlot`);
+		assert.doesNotMatch(content, /\b(?:CHART_SLOTS|AREA_SLOTS)\s*\[/, `${rel} must not index slot arrays directly`);
+		assert.doesNotMatch(content, /\bfunction\s+(?:areaSlot|nodeColour)\b/, `${rel} must not redefine slot functions`);
+		assert.doesNotMatch(content, /\bslot-[1-8]\b/, `${rel} must not hard-code a numeric slot class`);
+		assert.doesNotMatch(
+			content,
+			/\bcolorSlot\s*[:=]\s*["'][1-8]["']/,
+			`${rel} must not hard-code a numeric colorSlot literal`,
+		);
+		for (const m of content.matchAll(/slot-\$\{([^}]+)\}/g)) {
+			const expr = m[1].trim();
+			assert.match(
+				expr,
+				allowedSlotInterpolation,
+				`${rel} interpolates slot-\${${expr}} from something other than a colour-slot field`,
+			);
+		}
 	}
 });
 
@@ -820,7 +859,22 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 		if(flowA2) out.flowA2=getComputedStyle(flowA2).fill;
 		if(flowMid) out.flowMid=getComputedStyle(flowMid).fill;
 		if(flowInc) out.flowInc=getComputedStyle(flowInc).fill;
-		out.corr=getComputedStyle(document.documentElement).getPropertyValue('--hh-corrected').trim();
+		if(params.get("matrix")==="1"){
+			const cv=document.createElement("canvas");
+			cv.width=1;cv.height=1;
+			const ctx=cv.getContext("2d",{willReadFrequently:true});
+			const toRgb=(c)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle="#000";ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const d=ctx.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];};
+			const measure=(cls,bg)=>{const el=document.createElement("div");if(cls) el.className=cls;el.style.backgroundColor=bg;document.body.appendChild(el);const comp=getComputedStyle(el).backgroundColor;el.remove();return toRgb(comp);};
+			out.groundRgb=measure("","var(--ground)");
+			out.surface2Rgb=measure("","var(--arbo-surface-2)");
+			out.correctedRgb=measure("","var(--hh-corrected)");
+			out.baseSlots={};
+			out.shades={};
+			for(const slot of ["1","2","3","4","5","6","7","8","other","neutral"]){
+				out.baseSlots[slot]=measure("slot-"+slot,"var(--hh-color)");
+				out.shades[slot]=[1,2,3,4,5].map((sh)=>measure("slot-"+slot+" shade-"+sh,"var(--hh-color)"));
+			}
+		}
 		document.title="PROBE "+JSON.stringify(out);
 	});</script>`;
 
@@ -859,8 +913,8 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address();
 
-		const probe = async (route, dark = false) => {
-			const url = `http://127.0.0.1:${port}${route}?probe=1${dark ? "&dark=1" : ""}`;
+		const probe = async (route, dark = false, matrix = false) => {
+			const url = `http://127.0.0.1:${port}${route}?probe=1${dark ? "&dark=1" : ""}${matrix ? "&matrix=1" : ""}`;
 			const { stdout } = await execFileAsync(
 				chromeBin,
 				["--headless", "--disable-gpu", "--no-sandbox", "--window-size=1280,900", "--dump-dom", url],
@@ -882,13 +936,56 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 		assert.notEqual(r2026.flowInc, r2026.flowMid, "flow income must differ from flow middle bar");
 
 		// On /2026/aufgabe/group-2-1/ (light & dark): adjacent shades compute to distinct colours,
-		// and outer ring highlight computes to area-2's base colour.
+		// outer ring highlight computes to area-2's base colour, AND every rendered slot x shade
+		// meets >= 3:1 WCAG contrast against rendered --ground (Review 2 F3) while dark --hh-corrected
+		// meets >= 4.5:1 against --arbo-surface-2 and stays >= 15 L or >= 60 deg hue from every slot (Req 8).
 		for (const dark of [false, true]) {
-			const rRoot = await probe("/2026/", dark);
+			const rRoot = await probe("/2026/", dark, true);
 			const rChild = await probe("/2026/aufgabe/group-2-1/", dark);
 			assert.notEqual(rChild.seg0, rChild.seg1, `dark=${dark}: adjacent shades must compute to different colours`);
 			assert.equal(rChild.fill0, rChild.seg0, `dark=${dark}: child bar-fill must match child ring shade`);
 			assert.equal(rChild.hl, rRoot.seg0, `dark=${dark}: outer ring highlight must match area-2 base colour`);
+
+			const groundLin = srgbBytesToLinearRgb(rRoot.groundRgb);
+			for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "neutral"]) {
+				const renderedShades = rRoot.shades[slot];
+				assert.equal(renderedShades.length, 5, `dark=${dark} slot-${slot}: expected 5 rendered shades`);
+				for (let i = 0; i < renderedShades.length; i++) {
+					const shadeLin = srgbBytesToLinearRgb(renderedShades[i]);
+					const ratio = contrastRatio(shadeLin, groundLin);
+					assert.ok(
+						ratio >= 3.0,
+						`Chromium dark=${dark} slot-${slot} shade-${i + 1} contrast vs --ground = ${ratio.toFixed(2)}:1 (must be >= 3:1)`,
+					);
+					if (i > 0) {
+						assert.notDeepEqual(
+							renderedShades[i],
+							renderedShades[i - 1],
+							`Chromium dark=${dark} slot-${slot} shade-${i} and shade-${i + 1} must render distinct RGB`,
+						);
+					}
+				}
+			}
+
+			if (dark) {
+				const corrLin = srgbBytesToLinearRgb(rRoot.correctedRgb);
+				const surf2Lin = srgbBytesToLinearRgb(rRoot.surface2Rgb);
+				const corrContrast = contrastRatio(corrLin, surf2Lin);
+				assert.ok(
+					corrContrast >= 4.5,
+					`Chromium dark --hh-corrected contrast vs --arbo-surface-2 = ${corrContrast.toFixed(2)}:1 (must be >= 4.5:1)`,
+				);
+				const corrOklch = linearRgbToOklch(corrLin);
+				for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other"]) {
+					const slotOklch = linearRgbToOklch(srgbBytesToLinearRgb(rRoot.baseSlots[slot]));
+					const dL = Math.abs(corrOklch.L - slotOklch.L);
+					const dh = hueDiff(corrOklch.h, slotOklch.h);
+					assert.ok(
+						dL >= 15 || dh >= 60,
+						`Chromium dark --hh-corrected too close to slot-${slot}: dL=${dL.toFixed(1)}, dh=${dh.toFixed(1)} deg`,
+					);
+				}
+			}
 		}
 	} finally {
 		if (server) await new Promise((resolve) => server.close(resolve));
