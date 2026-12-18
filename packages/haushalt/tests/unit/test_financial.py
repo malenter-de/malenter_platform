@@ -1701,3 +1701,324 @@ def test_shifted_layouts_preserve_base_result_plan_and_keep_financial_columns(
         (2025, "previous_plan"),
         (2026, "plan"),
     ]
+
+
+def test_unheaded_financing_items_below_row_36_populate_borrowing_and_repayment(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Unheaded 7-digit financing accounts below row 36 populate borrowing, repayment and kinds.
+
+    Covers both layouts seen in real municipal plans:
+    - a two-part unit whose ``part=1`` summary ends at row 36 and whose ``part=2``
+      detailed table prints financing accounts directly below row 36;
+    - a single-part unit with no loans (keeps ``None``);
+    - a parent department printing five-digit product items below row 36 (ignored,
+      not mistaken for financing accounts).
+    """
+    ars = "999990000000"
+    sha = "e" * 64
+    units = (
+        UnitRow(
+            2026, "sachbereich-9", "Sachbereich", "9", None, "Allgemeine Finanzwirtschaft", None
+        ),
+        UnitRow(
+            2026,
+            "produktbudget-900101",
+            "Produktbudget",
+            "900101",
+            "6.1.1.00",
+            "Steuern und Zuweisungen",
+            "sachbereich-9",
+        ),
+        UnitRow(
+            2026,
+            "produktbudget-900201",
+            "Produktbudget",
+            "900201",
+            "6.1.2.00",
+            "Sonstige allgemeine Finanzwirtschaft",
+            "sachbereich-9",
+        ),
+    )
+
+    cols = (
+        (4, "result", 2024),
+        (5, "plan", 2025),
+        (6, "plan", 2026),
+        (7, "commitment", None),
+        (8, "plan", 2027),
+    )
+    amounts: list[AmountRow] = []
+
+    # Minimal result plans on both leaves and the department parent.
+    for slug, inc, exp in (
+        ("sachbereich-9", 1_000_000, 100_000),
+        ("produktbudget-900101", 900_000, 50_000),
+        ("produktbudget-900201", 100_000, 50_000),
+    ):
+        amounts.extend(
+            _minimal_result_table(
+                unit_slug=slug,
+                income=inc,
+                expenses=exp,
+            )
+        )
+
+    # Department parent: financial rows 1..36 plus five-digit product items below row 36.
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="sachbereich-9",
+            base=10,
+            cols=cols,
+            include_financing=False,
+        )
+    )
+    for pos, amt_2026 in ((101, 500_000), (102, 200_000)):
+        for col_no, kind, fy in cols:
+            amounts.append(
+                _make_amount(
+                    unit_slug="sachbereich-9",
+                    part=1,
+                    position=pos,
+                    row_no=36,
+                    item_no="61200",
+                    breakdown=False,
+                    is_total=False,
+                    label="Sonstige allgemeine Finanzwirtschaft",
+                    column_no=col_no,
+                    kind=kind,
+                    fiscal_year=fy,
+                    amount_eur=amt_2026 if fy == 2026 else 0,
+                )
+            )
+
+    # Tax product (no loans): rows 1..36 only.
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produktbudget-900101",
+            base=20,
+            cols=cols,
+            include_financing=False,
+        )
+    )
+
+    # General finance product: part=1 summary (rows 1..36, no items) + part=2 detailed
+    # (rows 1..36 + financing accounts directly below row 36 with breakdown=False).
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produktbudget-900201",
+            part=1,
+            base=30,
+            cols=cols,
+            include_financing=False,
+        )
+    )
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produktbudget-900201",
+            part=2,
+            base=30,
+            cols=cols,
+            include_financing=False,
+        )
+    )
+    extra_items = (
+        (
+            "6927000",
+            "Kreditaufnahme Investitionen",
+            {4: 3_000, 5: 4_000, 6: 14_000, 7: 0, 8: 20_000},
+        ),
+        ("6937000", "Aufnahme Kassenkredite", {4: 1_500, 5: 0}),
+        ("7922000", "Tilgung Kreis/Gem.", {4: 600, 5: 700, 6: 700, 7: 0, 8: 700}),
+        ("7926000", "Tilgung sonst. oeff. Bereich", {4: 1_000, 5: 1_100, 6: 1_200, 7: 0, 8: 1_200}),
+        ("7927000", "Tilgung Kreditinstitute", {4: 9_000, 5: 9_500, 6: 15_000, 7: 0, 8: 21_000}),
+        ("7937000", "Tilgung Kassenkredite", {4: 1_500, 5: 0, 6: 0, 7: 0, 8: 0}),
+    )
+    for pos, (item_no, label, by_col) in enumerate(extra_items, start=101):
+        for col_no, kind, fy in cols:
+            if col_no not in by_col:
+                continue
+            amounts.append(
+                _make_amount(
+                    unit_slug="produktbudget-900201",
+                    part=2,
+                    position=pos,
+                    row_no=36,
+                    item_no=item_no,
+                    breakdown=False,
+                    is_total=False,
+                    label=label,
+                    column_no=col_no,
+                    kind=kind,
+                    fiscal_year=fy,
+                    amount_eur=by_col[col_no],
+                )
+            )
+
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-18.1",
+            released_at=datetime(2026, 12, 18, 9, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=10,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=7,
+                held_back=0,
+            ),
+        ),
+        units=units,
+        amounts=tuple(amounts),
+    )
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    for lens in ("task", "department"):
+        tree = get_lens(rel, ars, 2026, lens)
+        validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", tree)
+        by_id = {node["id"]: node for node in tree["nodes"]}
+
+        # General finance unit and root carry summed borrowing (692) and repayment (all 792).
+        for node_id in ("produktbudget-900201", "root"):
+            fin = by_id[node_id]["financial"]
+            fin_2026 = next(f for f in fin if f["fiscal_year"] == 2026 and f["role"] == "plan")
+            assert fin_2026["borrowing"] == 14_000
+            assert fin_2026["repayment"] == 700 + 1_200 + 15_000
+            fin_2024 = next(f for f in fin if f["fiscal_year"] == 2024 and f["role"] == "actual")
+            assert fin_2024["borrowing"] == 3_000
+            assert fin_2024["repayment"] == 600 + 1_000 + 9_000
+
+            kinds_by_row = {k["row"]: k for k in by_id[node_id]["financial_kinds"]}
+            assert kinds_by_row[37]["amounts"] == [3_000, 4_000, 14_000, 0, 20_000]
+            assert kinds_by_row[39]["amounts"] == [1_500, 0, None, None, None]
+            assert kinds_by_row[40]["amounts"] == [10_600, 11_300, 16_900, 0, 22_900]
+            assert kinds_by_row[42]["amounts"] == [1_500, 0, 0, 0, 0]
+            assert (kinds_by_row[37]["sign"], kinds_by_row[37]["feeds"]) == (1, 43)
+            assert (kinds_by_row[40]["sign"], kinds_by_row[40]["feeds"]) == (-1, 43)
+
+        # Sibling product without loans keeps None.
+        for col in by_id["produktbudget-900101"]["financial"]:
+            assert col["borrowing"] is None
+            assert col["repayment"] is None
+        assert not any(k["row"] >= 37 for k in by_id["produktbudget-900101"]["financial_kinds"])
+
+    # Department parent with five-digit product items below row 36 keeps None.
+    dept_by_id = {node["id"]: node for node in get_lens(rel, ars, 2026, "department")["nodes"]}
+    for col in dept_by_id["sachbereich-9"]["financial"]:
+        assert col["borrowing"] is None
+        assert col["repayment"] is None
+
+    # Task lens rolls up borrowing and repayment to group-6-1-2 and area-6, not group-6-1-1.
+    task_by_id = {node["id"]: node for node in get_lens(rel, ars, 2026, "task")["nodes"]}
+    for node_id in ("group-6-1-2", "area-6"):
+        fin_2026 = next(
+            f
+            for f in task_by_id[node_id]["financial"]
+            if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert fin_2026["borrowing"] == 14_000
+        assert fin_2026["repayment"] == 16_900
+    for col in task_by_id["group-6-1-1"]["financial"]:
+        assert col["borrowing"] is None
+        assert col["repayment"] is None
+
+
+def test_single_part_detailed_unheaded_financing_items_and_explicit_part2_rows() -> None:
+    """Both single-part detailed extra items (2024 layout) and explicit rows in part=2 work."""
+    ars = "999990000000"
+    sha = "f" * 64
+    cols = ((4, "result", 2024), (5, "plan", 2025), (6, "plan", 2026))
+    units = (
+        UnitRow(
+            2026, "produktbudget-61201", "Produktbudget", "61201", "6.1.2.01", "Darlehen A", None
+        ),
+        UnitRow(
+            2026, "produktbudget-61202", "Produktbudget", "61202", "6.1.2.02", "Darlehen B", None
+        ),
+    )
+
+    amounts: list[AmountRow] = []
+    for slug in ("produktbudget-61201", "produktbudget-61202"):
+        amounts.extend(_minimal_result_table(unit_slug=slug, income=100, expenses=50))
+
+    # Unit 61201: single part (part=1 detailed) with unheaded financing accounts below row 36.
+    amounts.extend(
+        _full_financial_table_amounts(unit_slug="produktbudget-61201", part=1, base=10, cols=cols)
+    )
+    for pos, item_no, val_2026 in ((101, "6927000", 5_000), (102, "7927000", 1_200)):
+        for col_no, kind, fy in cols:
+            amounts.append(
+                _make_amount(
+                    unit_slug="produktbudget-61201",
+                    part=1,
+                    position=pos,
+                    row_no=36,
+                    item_no=item_no,
+                    breakdown=False,
+                    label=f"Konto {item_no}",
+                    column_no=col_no,
+                    kind=kind,
+                    fiscal_year=fy,
+                    amount_eur=val_2026 if fy == 2026 else 100,
+                )
+            )
+
+    # Unit 61202: part=1 ends at row 36, part=2 prints explicit rows 37..43.
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produktbudget-61202", part=1, base=20, cols=cols, include_financing=False
+        )
+    )
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produktbudget-61202", part=2, base=20, cols=cols, include_financing=True
+        )
+    )
+
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-18.1",
+            released_at=datetime(2026, 12, 18, 9, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/plan_2026.pdf",
+                sha256=sha,
+                pages=4,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=5,
+                held_back=0,
+            ),
+        ),
+        units=units,
+        amounts=tuple(amounts),
+    )
+
+    by_id = {node["id"]: node for node in get_lens(rel, ars, 2026, "department")["nodes"]}
+    f1 = next(f for f in by_id["produktbudget-61201"]["financial"] if f["fiscal_year"] == 2026)
+    assert (f1["borrowing"], f1["repayment"]) == (5_000, 1_200)
+
+    f2 = next(f for f in by_id["produktbudget-61202"]["financial"] if f["fiscal_year"] == 2026)
+    assert (f2["borrowing"], f2["repayment"]) == (20 * 37 + 6, 20 * 40 + 6)
+
+    f_root = next(f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2026)
+    assert f_root["borrowing"] == 5_000 + (20 * 37 + 6)
+    assert f_root["repayment"] == 1_200 + (20 * 40 + 6)
