@@ -473,8 +473,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 								) : part.key === "unitName" ? (
 									<strong lang={dataLang}>{detail.unit.name}</strong>
 								) : part.key === "parentName" ? (
-									<span lang={displayNodeLabel(parentNode, locale).labelLang}>
-										{displayNodeLabel(parentNode, locale).label}
+									<span lang={displayNodeLabel(parentNode, locale, primaryIndex).labelLang}>
+										{displayNodeLabel(parentNode, locale, primaryIndex).label}
 									</span>
 								) : part.key === "shareOfParent" ? (
 									<strong>{formatShare(shareOfParent, locale)}</strong>
@@ -570,13 +570,11 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						{explainProps.composition.zeroOmittedNote}
 					</p>
 				)}
-				{unitKindExplorer && (
-					<DirectoryLink
-						prompt={t.directory.prompt}
-						label={t.directory.linkLabel}
-						href={directoryRoute(locale, fiscalYear)}
-					/>
-				)}
+				<DirectoryLink
+					prompt={t.directory.prompt}
+					label={t.directory.linkLabel}
+					href={directoryRoute(locale, fiscalYear)}
+				/>
 			</div>
 		</section>
 	)}
@@ -612,6 +610,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						{sameYearTaskLabel}
 					</a>
 				</p>
+				{!hasUnitPictureSection && (
+					<DirectoryLink
+						prompt={t.directory.prompt}
+						label={t.directory.linkLabel}
+						href={directoryRoute(locale, fiscalYear)}
+					/>
+				)}
 			</div>
 		</section>
 	) : (

@@ -402,7 +402,15 @@ test("Req 2 (unit): single-child unassigned defuses label and links straight to 
 					...makeFigures(2025, "previous_plan", 400_000, 400_000),
 					...makeFigures(2026, "plan", 500_000, 500_000),
 				],
-				kinds: [],
+				kinds: [
+					{
+						row: 11,
+						label: "Personalaufwendungen",
+						feeds: 17,
+						sign: 1,
+						amounts: [400_000, 500_000],
+					},
+				],
 			},
 			{
 				id: "unassigned",

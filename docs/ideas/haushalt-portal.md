@@ -68,9 +68,11 @@ first screen is simple, and nothing is hidden behind it.
    second line (`subLabel`), and leads one level down to `#bild`, as its
    segment does. Where an `unassigned` bucket ("Ohne Zuordnung" / "Nicht
    zugeordnet") holds strictly one child, the ring, the ranked list, the
-   flow band and the bucket's own page heading show that child's name
-   with *"(im Plan ohne Zuordnung)"* (*"(unassigned in plan)"*) and link
-   straight to the unit. Below every picture block stands the quiet
+   flow band, explain mover rows and the bucket's own page heading show
+   that child's name with *"(im Plan ohne Zuordnung)"* (*"(unassigned in
+   plan)"*) and link straight to the unit, while the unit's own breadcrumb
+   and parent link skip the redundant bucket. Below every picture block
+   (including unit year-chart and empty-picture blocks) stands the quiet
    prompt *"Etwas Bestimmtes suchen? Alle Aufgaben von A bis Z"*
    (*"Looking for something specific? All tasks from A to Z"*) linking
    to that year's alphabetical directory. The comparison table of parts sits below the list in a
@@ -220,8 +222,8 @@ first screen is simple, and nothing is hidden behind it.
    download). A trend page never prints *"0 €"* for a year the plan does
    not show, and whenever its newest navigable year is `0 €` or absent it
    explains why in one sentence grounded in the released answers (held-back
-   table, refiled table, explicitly printed `0 €`, unreported cell, or no
-   units in newer plans). A free period is not offered, and a
+   table, refiled table, zero figure in the plan, unreported cell, or
+   absent classification). A free period is not offered, and a
    difference is drawn only between figures of the same kind (never
    between a plan of one year and a result of another). Across plans,
    comparison and trend pages match product areas and product groups by

@@ -605,14 +605,14 @@ export const de = {
 			"Für {year} stehen hier 0 €, weil aus dem Haushaltsplan {planYear} {count} zugehörige Tabellen zurückgehalten wurden.",
 		newestYearZeroRefile:
 			"Für {year} weist der Haushaltsplan {planYear} hier 0 € aus; eine zugehörige Tabelle stand unter falscher Überschrift und wird unter „{target}“ gezeigt.",
-		newestYearZeroPrinted: "Für {year} weist der Haushaltsplan {planYear} hier ausdrücklich 0 € aus.",
+		newestYearZeroPrinted: "Für {year} ergibt der Haushaltsplan {planYear} hier 0 €.",
 		newestYearMissingHeldBack:
 			"Für {year} ist dieser Eintrag nicht ausgewiesen, weil die zugehörige Tabelle aus dem Haushaltsplan {planYear} zurückgehalten wurde.",
 		newestYearMissingUnreported: "Für {year} weist der Haushaltsplan {planYear} hier keinen Betrag aus.",
 		newestYearMissingFrom:
-			"Ab {fromYear} führt kein veröffentlichter Haushaltsplan mehr Einheiten unter dieser Einordnung (zuletzt ausgewiesen: {lastYear}).",
+			"Für die Jahre ab {fromYear} liegen hier keine Angaben vor (zuletzt ausgewiesen: {lastYear}).",
 		newestYearMissingInPlan:
-			"Im Haushaltsplan {planYear} stehen keine Einheiten unter dieser Einordnung, daher ist {year} nicht ausgewiesen.",
+			"Im Haushaltsplan {planYear} kommt diese Einordnung nicht vor, daher ist {year} nicht ausgewiesen.",
 	},
 	directory: {
 		prompt: "Etwas Bestimmtes suchen?",

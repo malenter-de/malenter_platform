@@ -200,7 +200,12 @@ export interface UnitEyebrowParts {
  * Format a unit's eyebrow in plain words only ("Produkt im Bereich Schule und Kultur"),
  * without technical key or framework code (those move to SourceNotice).
  */
-export function buildUnitEyebrow(unitLevel: string, taskTrail: readonly NodeRef[], locale: Locale): UnitEyebrowParts {
+export function buildUnitEyebrow(
+	unitLevel: string,
+	taskTrail: readonly NodeRef[],
+	locale: Locale,
+	index?: LensIndex | null,
+): UnitEyebrowParts {
 	const t = copy[locale].unitView;
 	const mappedKind = t.levelPlainNames[unitLevel];
 	const kind = mappedKind ?? unitLevel;
@@ -209,7 +214,7 @@ export function buildUnitEyebrow(unitLevel: string, taskTrail: readonly NodeRef[
 	if (!areaRef) {
 		return { kind, kindLang };
 	}
-	const areaDisp = displayNodeLabel(areaRef, locale);
+	const areaDisp = displayNodeLabel(areaRef, locale, index);
 	const [beforeKind, afterKind = ""] = t.eyebrowInArea.split("{kind}");
 	const [inAreaBeforeRaw, inAreaAfter = ""] = afterKind.split("{area}");
 	const inAreaBefore = `${beforeKind}${inAreaBeforeRaw}`;
@@ -422,8 +427,14 @@ export function buildUnitTrail(
 	for (let idx = 0; idx < trailRefs.length; idx++) {
 		const step = trailRefs[idx];
 		if (step.kind === "root") continue;
-		const disp = displayNodeLabel(step, locale);
 		const isLast = idx === trailRefs.length - 1;
+		// When an unassigned bucket holds strictly one child and that child is the next step,
+		// skip the redundant bucket so the breadcrumb and mobile parent link go straight to the
+		// real parent level instead of bouncing back to a bucket whose H1 is the unit's own name.
+		if (!isLast && getSingleUnassignedChild(index, step)?.id === trailRefs[idx + 1]?.id) {
+			continue;
+		}
+		const disp = displayNodeLabel(step, locale, index);
 		if (isLast) {
 			steps.push({
 				label: disp.label,
@@ -706,7 +717,10 @@ function buildOuterRingAndParent(
 	let parentHref: string | undefined;
 	let parentLabel: string | undefined;
 	let parentLabelLang: string | undefined;
-	const parentNode = node.parent !== null ? index.byId.get(node.parent) : undefined;
+	let parentNode = node.parent !== null ? index.byId.get(node.parent) : undefined;
+	if (parentNode && getSingleUnassignedChild(index, parentNode)?.id === node.id) {
+		parentNode = parentNode.parent !== null ? index.byId.get(parentNode.parent) : undefined;
+	}
 	if (parentNode) {
 		if (parentNode.kind === "root") {
 			parentLabel = t.nodeKinds.root;

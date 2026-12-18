@@ -558,14 +558,14 @@ export const en: Copy = {
 			"€0 is shown for {year} because {count} tables for this level from the {planYear} budget plan were held back.",
 		newestYearZeroRefile:
 			"The {planYear} budget plan shows €0 here for {year}; a related table carried a misprinted heading and is shown under “{target}”.",
-		newestYearZeroPrinted: "The {planYear} budget plan explicitly reports €0 here for {year}.",
+		newestYearZeroPrinted: "For {year}, the figures from the {planYear} budget plan total €0 here.",
 		newestYearMissingHeldBack:
 			"This entry is not shown for {year} because the corresponding table from the {planYear} budget plan was held back.",
 		newestYearMissingUnreported: "The {planYear} budget plan reports no amount here for {year}.",
 		newestYearMissingFrom:
-			"From {fromYear} onwards, no released budget plan lists any units under this classification (last reported: {lastYear}).",
+			"No figures are reported here for the years from {fromYear} onwards (last reported: {lastYear}).",
 		newestYearMissingInPlan:
-			"The {planYear} budget plan holds no units under this classification, so {year} is not shown.",
+			"This classification does not appear in the {planYear} budget plan, so {year} is not shown.",
 	},
 	directory: {
 		prompt: "Looking for something specific?",
