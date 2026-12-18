@@ -1063,13 +1063,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					assert.ok(hrefMatch, `${label}: trail link missing href`);
 					return hrefMatch[1];
 				});
-				assert.deepEqual(actualHrefs, expectedHrefs, `${label}: trail must begin with Start and year (req 11)`);
-				const lastAttrs = trailLinks[trailLinks.length - 1][1];
-				assert.match(lastAttrs, /\baria-current="page"/, `${label}: last trail step must carry aria-current="page"`);
+				// hh-web-terms Req 6: last trail entry is plain text (<span aria-current="page">), not a self-link.
+				assert.deepEqual(
+					actualHrefs,
+					expectedHrefs.slice(0, -1),
+					`${label}: trail links must cover all ancestors up to (excluding) current page`,
+				);
 				assert.match(
-					lastAttrs,
-					new RegExp(`\\bhref="${escapeRegExp(page.route)}"`),
-					`${label}: last trail step must point to the page itself`,
+					trailMatch[1],
+					/<span\b[^>]*aria-current="page"[^>]*>[\s\S]*?<\/span>/i,
+					`${label}: last trail step must be <span aria-current="page">`,
+				);
+				assert.doesNotMatch(
+					trailMatch[1],
+					/<a\b[^>]*aria-current="page"/i,
+					`${label}: last trail step must not be a self-link`,
 				);
 			}
 		}
@@ -1106,7 +1114,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					if (unitDetail.unit.code) {
 						assert.ok(sourceNotice.includes(unitDetail.unit.code), `${label}: unit code in SourceNotice`);
 					}
-					assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 2, `${label}: both lens trails`);
+					assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 1, `${label}: single primary lens trail`);
+					assert.match(html, /data-trail-secondary/, `${label}: compact secondary lens trail line`);
 					assert.match(html, /data-unit-chart/, `${label}: unit columns chart`);
 
 					// Child units listed if present.
@@ -1203,26 +1212,34 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		// 5. Data, Method, Glossary content checks in both languages.
 		for (const locale of locales) {
-			const t = locale === "de" ? de : en;
 			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
 			assert.ok(dataHtml.includes("2026-01-15.1"));
 			assert.ok(dataHtml.includes("CC-BY-4.0"));
+			const docsTableMatch = dataHtml.match(/<table\b[^>]*data-documents-table[^>]*>([\s\S]*?)<\/table>/i);
+			assert.ok(
+				docsTableMatch,
+				`Data page (${locale}) must render all official documents in one table (hh-web-terms Req 5)`,
+			);
 			for (const doc of docs.documents) {
-				assert.ok(dataHtml.includes(doc.title), `Data page (${locale}) missing document title "${doc.title}"`);
-				assert.match(
-					dataHtml,
-					new RegExp(
-						`<dt\\b[^>]*>${escapeRegExp(t.pages.data.docTablesReleased)}<\\/dt>\\s*<dd\\b[^>]*>${doc.tables}<\\/dd>`,
-					),
-					`Data page (${locale}) must pair docTablesReleased dt with dd=${doc.tables} (L4)`,
+				assert.ok(
+					docsTableMatch[1].includes(doc.title),
+					`Data page (${locale}) documents table missing title "${doc.title}"`,
 				);
-				assert.match(
-					dataHtml,
-					new RegExp(
-						`<dt\\b[^>]*>${escapeRegExp(t.pages.data.docTablesHeldBack)}<\\/dt>\\s*<dd\\b[^>]*>${doc.held_back}<\\/dd>`,
-					),
-					`Data page (${locale}) must pair docTablesHeldBack dt with dd=${doc.held_back} (L4)`,
+				const anchorId = `doc-${doc.sha256.toLowerCase()}`;
+				const rowRe = new RegExp(`<tr\\b[^>]*id="${escapeRegExp(anchorId)}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i");
+				const rowMatch = docsTableMatch[1].match(rowRe);
+				assert.ok(rowMatch, `Data page (${locale}) missing table row for ${anchorId}`);
+				const rowText = rowMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+				assert.ok(
+					rowText.includes(String(doc.tables)),
+					`Data page (${locale}) row ${anchorId} must show released tables count ${doc.tables}`,
 				);
+				if (doc.held_back > 0) {
+					assert.ok(
+						rowText.includes(String(doc.held_back)),
+						`Data page (${locale}) row ${anchorId} must show held-back count ${doc.held_back}`,
+					);
+				}
 			}
 			const expectedFrozenEndpoints = [
 				`/daten/${budgetList.release.label}/api/v1/budget.json`,

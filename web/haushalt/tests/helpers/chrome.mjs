@@ -195,6 +195,7 @@ export async function launchCdpBrowser(chromeBin) {
 	await send("Runtime.enable");
 
 	return {
+		send,
 		async setViewport(width, height) {
 			await send("Emulation.setDeviceMetricsOverride", {
 				width,

@@ -1,15 +1,25 @@
 <script lang="ts">
 // Build-time rendered explanation section ("Was steckt dahinter?" /
 // "What is behind this figure?"): expense composition, coverage, year-on-year
-// change with kind and child contributions, and the six-row result bridge.
+// change with kind and child contributions, and the result bridge as a compact
+// horizontal step chart (Treppenbild) with its six-row table in a closed
+// <details> disclosure. Inline glossary terms use native Term popovers.
 // Ships no JavaScript and imports no catalogue, locale module, or formatter.
+
+import { scaleLinear } from "d3-scale";
+import type { ChartSlot } from "../lib/colours.ts";
+import type { TermPopoverData, TermTextSegment } from "../lib/terms.ts";
+import Term from "./Term.svelte";
 
 export interface ExplainAmount {
 	short: string;
 	exact: string;
 }
 
-export type InlineSegment = { kind: "text"; value: string } | { kind: "amount"; short: string; exact: string };
+export type InlineSegment =
+	| { kind: "text"; value: string }
+	| { kind: "amount"; short: string; exact: string }
+	| { kind: "term"; term: TermPopoverData };
 
 export interface ExplainCompositionItem {
 	everydayName: string;
@@ -23,6 +33,7 @@ export interface ExplainCompositionItem {
 export interface ExplainCoverageItem {
 	everydayName: string;
 	everydayLang?: string;
+	everydaySegments?: TermTextSegment[];
 	printedLabel?: string;
 	printedLabelLang?: string;
 	amount: ExplainAmount;
@@ -55,16 +66,41 @@ export interface ExplainChildShift {
 export interface ExplainBridgeRow {
 	kind: string;
 	label: string;
+	labelSegments?: TermTextSegment[];
 	noteSegments: InlineSegment[];
 	amount: ExplainAmount;
 	isSubtotal: boolean;
 	isTotal: boolean;
 }
 
+export interface ExplainBridgeChartStep {
+	kind: "ordinary_income" | "ordinary_expenses" | "financial_result" | "internal_charges" | "result";
+	label: string;
+	amount: number;
+	amountShort: string;
+	amountExact: string;
+	start: number;
+	end: number;
+	isTotal: boolean;
+}
+
+export interface ExplainBridgeChart {
+	idPrefix: string;
+	caption: string;
+	altSentence: string;
+	legendPositive: string;
+	legendNegative: string;
+	textureClass: "is-actual" | "is-plan";
+	textureLegend: string;
+	expensesColorSlot: ChartSlot;
+	steps: ExplainBridgeChartStep[];
+}
+
 export interface ExplainChange {
 	heading: string;
 	available: boolean;
 	unavailableNote: string | null;
+	unavailableSegments?: TermTextSegment[] | null;
 	summarySegments: InlineSegment[];
 	kindsLead: string;
 	kindMovers: ExplainKindMover[];
@@ -95,18 +131,23 @@ export interface ExplainProps {
 		heading: string;
 		regionLabel: string;
 		caption: string;
+		tableSummary: string;
 		colStep: string;
 		colAmount: string;
 		totalSrPrefix: string;
+		chart: ExplainBridgeChart;
 		rows: ExplainBridgeRow[];
 		internalNote?: string;
+		internalNoteSegments?: TermTextSegment[];
 		internalGlossaryHref?: string;
 		internalGlossaryLabel?: string;
 		investmentsNote?: string;
+		investmentsNoteSegments?: TermTextSegment[];
 		investmentsHref?: string;
 		investmentsLinkLabel?: string;
 	};
 	footnoteText: string;
+	footnoteSegments?: TermTextSegment[];
 	footnoteLink: string;
 	methodHref: string;
 }
@@ -119,9 +160,99 @@ const {
 	change,
 	bridge,
 	footnoteText,
+	footnoteSegments,
 	footnoteLink,
 	methodHref,
 }: ExplainProps = $props();
+
+// Horizontal step chart geometry (matches InvestmentsSummary compact scale, 560 units wide).
+const WIDTH = 560;
+const LABEL_X = 8;
+const CHART_X = 142;
+const CHART_W = 296;
+const VALUE_X = CHART_X + CHART_W + 12;
+const ROW_H = 30;
+const BAR_H = 16;
+const RESULT_GAP = 10;
+const PAD_TOP = 20;
+const PAD_BOTTOM = 10;
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+const bridgeLayout = $derived.by(() => {
+	const steps = bridge.chart.steps;
+	let minVal = 0;
+	let maxVal = 0;
+	for (const step of steps) {
+		if (step.start < minVal) minVal = step.start;
+		if (step.end < minVal) minVal = step.end;
+		if (step.start > maxVal) maxVal = step.start;
+		if (step.end > maxVal) maxVal = step.end;
+	}
+	if (minVal === maxVal) {
+		maxVal = 1;
+	}
+	const xScale = scaleLinear()
+		.domain([minVal, maxVal])
+		.range([CHART_X, CHART_X + CHART_W]);
+	const xZero = r1(xScale(0));
+
+	let y = PAD_TOP;
+	let dividerY: number | null = null;
+	const items = steps.map((step) => {
+		if (step.isTotal) {
+			dividerY = y + RESULT_GAP / 2;
+			y += RESULT_GAP;
+		}
+		const rowY = y;
+		const barY = rowY + (ROW_H - BAR_H) / 2;
+		const textY = rowY + ROW_H / 2 + 4;
+		y += ROW_H;
+
+		const xStart = xScale(step.start);
+		const xEnd = xScale(step.end);
+		const rawW = Math.abs(xEnd - xStart);
+		const isZero = step.amount === 0;
+		const barW = isZero ? 0 : Math.max(3, rawW);
+		let barX: number;
+		if (isZero) {
+			barX = xStart;
+		} else if (xEnd >= xStart) {
+			barX = xStart;
+		} else {
+			barX = xStart - barW;
+		}
+		return {
+			step,
+			rowY,
+			barY: r1(barY),
+			barBottom: r1(barY + BAR_H),
+			textY: r1(textY),
+			xStart: r1(xStart),
+			xEnd: r1(xEnd),
+			barX: r1(barX),
+			barW: r1(barW),
+			isZero,
+		};
+	});
+
+	const connectors: { x: number; y1: number; y2: number }[] = [];
+	for (let i = 0; i < items.length - 1; i++) {
+		const cur = items[i];
+		const next = items[i + 1];
+		// Connect running balance of step i to step i+1 (for the total result bar, connect to its end value).
+		const targetX = next.step.isTotal ? next.xEnd : next.xStart;
+		if (Math.abs(cur.xEnd - targetX) <= 1.5) {
+			connectors.push({ x: cur.xEnd, y1: cur.barBottom, y2: next.barY });
+		}
+	}
+
+	const height = y + PAD_BOTTOM;
+	return { height, xZero, dividerY, items, connectors };
+});
+
+const bridgeChartTitleId = $derived(`${bridge.chart.idPrefix}-title`);
+const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 </script>
 
 {#snippet amountSpan(amt: ExplainAmount)}
@@ -130,10 +261,22 @@ const {
 	>
 {/snippet}
 
+{#snippet termSegments(segments: readonly TermTextSegment[])}
+	{#each segments as seg, idx (idx)}
+		{#if seg.kind === "text"}
+			{seg.value}
+		{:else}
+			<Term data={seg.term} />
+		{/if}
+	{/each}
+{/snippet}
+
 {#snippet inlineSegments(segments: readonly InlineSegment[])}
 	{#each segments as seg, idx (idx)}
 		{#if seg.kind === "text"}
 			{seg.value}
+		{:else if seg.kind === "term"}
+			<Term data={seg.term} />
 		{:else}
 			{@render amountSpan(seg)}
 		{/if}
@@ -189,7 +332,13 @@ const {
 						{#each coverage.items as item, idx (idx)}
 							<li class="explain-row" class:is-general-funds={item.isGeneralFunds}>
 								<span class="explain-row-label">
-									<span class="kind-name" lang={item.everydayLang}>{item.everydayName}</span>
+									<span class="kind-name" lang={item.everydayLang}>
+										{#if item.everydaySegments}
+											{@render termSegments(item.everydaySegments)}
+										{:else}
+											{item.everydayName}
+										{/if}
+									</span>
 									{#if item.printedLabel}
 										{" "}
 										<span class="kind-printed">(<span lang={item.printedLabelLang}>{item.printedLabel}</span>)</span>
@@ -207,7 +356,13 @@ const {
 			<div class="explain-part arbo-surface" data-explain-part="change">
 				<h3 class="explain-part-heading">{change.heading}</h3>
 				{#if !change.available && change.unavailableNote}
-					<p class="explain-sentence" data-explain-change-unavailable>{change.unavailableNote}</p>
+					<p class="explain-sentence" data-explain-change-unavailable>
+						{#if change.unavailableSegments}
+							{@render termSegments(change.unavailableSegments)}
+						{:else}
+							{change.unavailableNote}
+						{/if}
+					</p>
 				{:else}
 					<p class="explain-sentence" data-explain-change-summary>{@render inlineSegments(change.summarySegments)}</p>
 
@@ -282,45 +437,154 @@ const {
 
 		<div id={bridge.sectionId} class="explain-part arbo-surface explain-bridge-part" data-explain-part="bridge">
 			<h3 class="explain-part-heading">{bridge.heading}</h3>
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region so narrow viewports can scroll the table without a pointer -->
-			<section class="explain-table-wrap" tabindex="0" aria-label={bridge.regionLabel}>
-				<table class="explain-table tnum" data-explain-bridge>
-					<caption>
-						{bridge.caption}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col" class="col-step">{bridge.colStep}</th>
-							<th scope="col" class="col-num">{bridge.colAmount}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each bridge.rows as row (row.kind)}
-							<tr class:is-subtotal={row.isSubtotal} class:is-total={row.isTotal} data-bridge-row={row.kind}>
-								<th scope="row" class="cell-step">
-									{#if row.isTotal}
-										<span class="sr-only">{bridge.totalSrPrefix}: </span>
-									{/if}
-									<span class="bridge-label">{row.label}</span>
-									<span class="bridge-note">{@render inlineSegments(row.noteSegments)}</span>
-								</th>
-								<td class="col-num cell-num">{@render amountSpan(row.amount)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</section>
+
+			<figure class={`bridge-chart slot-${bridge.chart.expensesColorSlot}`} data-bridge-chart>
+				<figcaption class="bridge-chart-cap">
+					<span class="bridge-cap-title">{bridge.chart.caption}</span>
+					<span class="bridge-legend" aria-hidden="true">
+						<span class="leg-item"
+							><span class={`leg-swatch bridge-leg-pos ${bridge.chart.textureClass}`}></span>{bridge.chart
+								.legendPositive}</span
+						>
+						<span class="leg-item"
+							><span class={`leg-swatch bridge-leg-neg ${bridge.chart.textureClass}`}></span>{bridge.chart
+								.legendNegative}</span
+						>
+						<span class="leg-item"
+							><span class={`leg-swatch bridge-leg-tex ${bridge.chart.textureClass}`}></span>{bridge.chart
+								.textureLegend}</span
+						>
+					</span>
+				</figcaption>
+
+				<svg
+					class="bridge-svg"
+					viewBox={`0 0 ${WIDTH} ${bridgeLayout.height}`}
+					role="img"
+					aria-labelledby={`${bridgeChartTitleId} ${bridgeChartDescId}`}
+					data-bridge-svg
+				>
+					<title id={bridgeChartTitleId}>{bridge.chart.caption}</title>
+					<desc id={bridgeChartDescId}>{bridge.chart.altSentence}</desc>
+
+					<text class="bridge-zero-lbl tnum" x={bridgeLayout.xZero} y="12" text-anchor="middle">0</text>
+					<line
+						class="bridge-zero-axis"
+						x1={bridgeLayout.xZero}
+						x2={bridgeLayout.xZero}
+						y1={PAD_TOP - 3}
+						y2={bridgeLayout.height - PAD_BOTTOM + 2}
+					/>
+
+					{#if bridgeLayout.dividerY !== null}
+						<line
+							class="bridge-divider"
+							x1={LABEL_X}
+							x2={WIDTH - 8}
+							y1={bridgeLayout.dividerY}
+							y2={bridgeLayout.dividerY}
+						/>
+					{/if}
+
+					{#each bridgeLayout.connectors as conn, cIdx (cIdx)}
+						<line class="bridge-connector" x1={conn.x} x2={conn.x} y1={conn.y1} y2={conn.y2} />
+					{/each}
+
+					{#each bridgeLayout.items as item (item.step.kind)}
+						<g class:is-total-step={item.step.isTotal} data-bridge-step={item.step.kind}>
+							<title>{item.step.label}: {item.step.amountExact}</title>
+							<text class="bridge-step-lbl" x={LABEL_X} y={item.textY}>{item.step.label}</text>
+							<line
+								class="bridge-track"
+								x1={CHART_X}
+								x2={CHART_X + CHART_W}
+								y1={item.rowY + ROW_H / 2}
+								y2={item.rowY + ROW_H / 2}
+							/>
+							{#if item.isZero}
+								<line
+									class="bridge-zero-tick"
+									x1={item.xStart}
+									x2={item.xStart}
+									y1={item.barY + 2}
+									y2={item.barBottom - 2}
+								/>
+							{:else}
+								<rect
+									class={`bridge-bar ${item.step.amount >= 0 ? "bridge-bar-pos" : "bridge-bar-neg"} ${bridge.chart.textureClass}`}
+									x={item.barX}
+									y={item.barY}
+									width={item.barW}
+									height={BAR_H}
+									rx="2"
+								/>
+							{/if}
+							<text class="bridge-step-val tnum" x={VALUE_X} y={item.textY}>{item.step.amountShort}</text>
+						</g>
+					{/each}
+				</svg>
+			</figure>
+
+			<details class="bridge-table-details" data-bridge-table-details>
+				<summary class="bridge-table-summary">{bridge.tableSummary}</summary>
+				<div class="bridge-table-panel">
+					<p class="bridge-table-caption">{bridge.caption}</p>
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region so narrow viewports can scroll the table without a pointer -->
+					<section class="explain-table-wrap" tabindex="0" aria-label={bridge.regionLabel}>
+						<table class="explain-table tnum" data-explain-bridge>
+							<caption class="sr-only">
+								{bridge.caption}
+							</caption>
+							<thead>
+								<tr>
+									<th scope="col" class="col-step">{bridge.colStep}</th>
+									<th scope="col" class="col-num">{bridge.colAmount}</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each bridge.rows as row (row.kind)}
+									<tr class:is-subtotal={row.isSubtotal} class:is-total={row.isTotal} data-bridge-row={row.kind}>
+										<th scope="row" class="cell-step">
+											{#if row.isTotal}
+												<span class="sr-only">{bridge.totalSrPrefix}: </span>
+											{/if}
+											<span class="bridge-label">
+												{#if row.labelSegments}
+													{@render termSegments(row.labelSegments)}
+												{:else}
+													{row.label}
+												{/if}
+											</span>
+											<span class="bridge-note">{@render inlineSegments(row.noteSegments)}</span>
+										</th>
+										<td class="col-num cell-num">{@render amountSpan(row.amount)}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</section>
+				</div>
+			</details>
+
 			{#if bridge.internalNote}
 				<p class="explain-note" data-bridge-internal-note>
-					{bridge.internalNote}{#if bridge.internalGlossaryHref && bridge.internalGlossaryLabel}
+					{#if bridge.internalNoteSegments}
+						{@render termSegments(bridge.internalNoteSegments)}
+					{:else}
+						{bridge.internalNote}
+					{/if}{#if bridge.internalGlossaryHref && bridge.internalGlossaryLabel}
 						{" "}<a class="explain-inline-link" href={bridge.internalGlossaryHref}>{bridge.internalGlossaryLabel}</a>
 					{/if}
 				</p>
 			{/if}
 			{#if bridge.investmentsNote && bridge.investmentsHref && bridge.investmentsLinkLabel}
 				<p class="explain-note" data-bridge-investments-note>
-					{bridge.investmentsNote}{" "}
+					{#if bridge.investmentsNoteSegments}
+						{@render termSegments(bridge.investmentsNoteSegments)}
+					{:else}
+						{bridge.investmentsNote}
+					{/if}{" "}
 					<a class="explain-inline-link" href={bridge.investmentsHref}>{bridge.investmentsLinkLabel}</a>
 				</p>
 			{/if}
@@ -328,7 +592,12 @@ const {
 	</div>
 
 	<p class="explain-footnote" data-explain-footnote>
-		{footnoteText} <a class="explain-inline-link" href={methodHref}>{footnoteLink}</a>.
+		{#if footnoteSegments}
+			{@render termSegments(footnoteSegments)}
+		{:else}
+			{footnoteText}
+		{/if}{" "}
+		<a class="explain-inline-link" href={methodHref}>{footnoteLink}</a>.
 	</p>
 </section>
 
@@ -493,7 +762,174 @@ const {
 	overflow-wrap: anywhere;
 }
 
+/* Bridge step chart (Treppenbild) */
+.bridge-chart {
+	margin: 0;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	max-width: 44rem;
+	display: grid;
+	gap: 0.5rem;
+	min-width: 0;
+}
+
+.bridge-chart-cap {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.3rem 0.85rem;
+	font-size: 0.88rem;
+	color: var(--ink);
+}
+
+.bridge-cap-title {
+	font-weight: 600;
+}
+
+.bridge-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem 0.8rem;
+	font-size: 0.78rem;
+	color: var(--muted);
+}
+
+.leg-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.leg-swatch {
+	display: inline-block;
+	width: 0.78rem;
+	height: 0.78rem;
+	border-radius: 2px;
+	flex: none;
+}
+
+.bridge-leg-pos {
+	--hh-color: var(--hh-income);
+}
+
+.bridge-leg-tex {
+	--hh-color: var(--ink);
+}
+
+.bridge-svg {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	height: auto;
+}
+
+.bridge-zero-lbl {
+	fill: var(--muted);
+	font-family: var(--body);
+	font-size: 11px;
+}
+
+.bridge-zero-axis {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.25;
+}
+
+.bridge-divider {
+	stroke: var(--arbo-hairline);
+	stroke-width: 1;
+}
+
+.bridge-connector {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1;
+	stroke-dasharray: 3 2;
+}
+
+.bridge-track {
+	stroke: var(--arbo-hairline);
+	stroke-width: 1;
+}
+
+.bridge-zero-tick {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+
+.bridge-bar-pos {
+	--hh-color: var(--hh-income);
+}
+
+.bridge-step-lbl {
+	fill: var(--muted);
+	font-family: var(--body);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.bridge-step-val {
+	fill: var(--ink);
+	font-family: var(--body);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.is-total-step .bridge-step-lbl {
+	fill: var(--ink);
+	font-weight: 660;
+}
+
+.is-total-step .bridge-step-val {
+	font-weight: 700;
+}
+
+.bridge-table-details {
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	padding: 0.15rem 0.9rem;
+	min-width: 0;
+}
+
+.bridge-table-details[open] {
+	padding-bottom: 0.9rem;
+}
+
+.bridge-table-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: var(--arbo-target);
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.bridge-table-summary:hover {
+	color: var(--blue-hover);
+}
+
+.bridge-table-panel {
+	margin-top: 0.55rem;
+	display: grid;
+	gap: 0.5rem;
+	min-width: 0;
+}
+
+.bridge-table-caption {
+	margin: 0;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
 .explain-table-wrap {
+	position: relative;
 	max-width: 100%;
 	overflow-x: auto;
 	border: 1px solid var(--arbo-border);
@@ -505,15 +941,6 @@ const {
 	border-collapse: collapse;
 	width: 100%;
 	font-size: 0.92rem;
-}
-
-.explain-table caption {
-	text-align: left;
-	padding: 0.7rem 0.85rem;
-	font-size: 0.88rem;
-	line-height: 1.45;
-	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
 }
 
 .explain-table thead th {
@@ -598,5 +1025,11 @@ const {
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
+}
+
+@media (max-width: 47.99rem) {
+	.bridge-chart {
+		padding: 0.7rem 0.75rem;
+	}
 }
 </style>

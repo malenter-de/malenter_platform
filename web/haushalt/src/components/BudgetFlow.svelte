@@ -608,11 +608,8 @@ const mobIds = $derived(
 								</text>
 							</a>
 						{:else}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<g
 								class={`flow-band flow-band-${item.band.kind}`}
-								tabindex="0"
-								aria-label={item.band.title}
 								data-flow-band
 								data-flow-side="left"
 								data-flow-id={item.band.id}
@@ -659,11 +656,8 @@ const mobIds = $derived(
 					{/each}
 
 					<!-- Tab order 2: Middle node (ordinary expenses bar on the picture's single scale) -->
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<g
 						class="flow-node flow-node-middle"
-						tabindex="0"
-						aria-label={model.middle.title}
 						data-flow-node="middle"
 						data-flow-id="middle"
 						data-flow-detail={model.middle.detailText}
@@ -731,11 +725,8 @@ const mobIds = $derived(
 								</text>
 							</a>
 						{:else}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<g
 								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
-								tabindex="0"
-								aria-label={item.band.title}
 								data-flow-band
 								data-flow-side="right"
 								data-flow-id={item.band.id}
@@ -875,11 +866,8 @@ const mobIds = $derived(
 								{/if}
 							</a>
 						{:else}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<g
 								class={`flow-band flow-band-${item.band.kind}`}
-								tabindex="0"
-								aria-label={item.band.title}
 								data-flow-band
 								data-flow-side="left"
 								data-flow-id={item.band.id}
@@ -928,11 +916,8 @@ const mobIds = $derived(
 						{/if}
 					{/each}
 
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<g
 						class="flow-node flow-node-middle"
-						tabindex="0"
-						aria-label={model.middle.title}
 						data-flow-node="middle"
 						data-flow-id="middle"
 						data-flow-detail={model.middle.detailText}
@@ -1004,11 +989,8 @@ const mobIds = $derived(
 								{/if}
 							</a>
 						{:else}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<g
 								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
-								tabindex="0"
-								aria-label={item.band.title}
 								data-flow-band
 								data-flow-side="right"
 								data-flow-id={item.band.id}
@@ -1389,12 +1371,14 @@ const mobIds = $derived(
 
 .flow-band,
 .flow-node {
-	cursor: pointer;
 	transition: opacity 120ms ease;
 }
 
-.flow-band:focus-visible,
-.flow-node:focus-visible {
+.flow-band[data-flow-link] {
+	cursor: pointer;
+}
+
+.flow-band:focus-visible {
 	outline: var(--arbo-focus-width) solid var(--focus);
 	outline-offset: 2px;
 }

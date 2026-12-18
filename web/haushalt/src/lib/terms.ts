@@ -1,0 +1,249 @@
+// Pure glossary term resolution and first-occurrence-per-section text
+// annotation for inline Term popovers (hh-web-terms Requirement 1 & 8).
+// Keeps all catalogue lookups and regex matching out of components.
+
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { type GlossaryTermId, glossaryAnchor } from "../i18n/routes.ts";
+import { fill } from "./text.ts";
+
+export interface TermPopoverData {
+	/** Unique DOM id for the native popover element. */
+	id: string;
+	/** Stable glossary term id (anchor target on /glossar/ or /en/glossary/). */
+	termId: GlossaryTermId;
+	/** Visible surface text rendered inside the dotted-underlined trigger button. */
+	label: string;
+	/** Glossary term title shown at the top of the popover. */
+	term: string;
+	/** One-sentence definition from the glossary catalogue. */
+	definition: string;
+	/** Anchor URL targeting the term on the glossary page. */
+	href: string;
+	/** Visible link text inside the popover ("im Glossar" / "in the glossary"). */
+	linkLabel: string;
+	/** Accessible name disambiguating links to different term anchors (WCAG 2.4.4 & 2.5.3). */
+	linkAriaLabel: string;
+	/** Optional language tag on the visible trigger text. */
+	lang?: string;
+}
+
+export type TermTextSegment = { kind: "text"; value: string } | { kind: "term"; term: TermPopoverData };
+
+interface TermPattern {
+	termId: GlossaryTermId;
+	phrase: string;
+}
+
+// Surface forms per locale. Longest phrases win automatically when compiled into one alternation.
+const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
+	de: [
+		{ termId: "interne-leistungsbeziehungen", phrase: "interne Leistungsbeziehungen" },
+		{ termId: "interne-leistungsbeziehungen", phrase: "internen Leistungsbeziehungen" },
+		{ termId: "interne-leistungsbeziehungen", phrase: "interne Verrechnungen" },
+		{ termId: "interne-leistungsbeziehungen", phrase: "internen Verrechnungen" },
+		{ termId: "einwohner-amtlich", phrase: "amtlich gemeldete Einwohnerinnen und Einwohner" },
+		{ termId: "einwohner-amtlich", phrase: "amtliche Einwohnerzahlen" },
+		{ termId: "einwohner-amtlich", phrase: "amtliche Einwohnerzahl" },
+		{ termId: "verpflichtungsermaechtigung", phrase: "Verpflichtungsermächtigungen" },
+		{ termId: "verpflichtungsermaechtigung", phrase: "Verpflichtungsermächtigung" },
+		{ termId: "produktbereich-produktgruppe", phrase: "Produktbereich" },
+		{ termId: "produktbereich-produktgruppe", phrase: "Produktbereiche" },
+		{ termId: "produktbereich-produktgruppe", phrase: "Produktgruppe" },
+		{ termId: "produktbereich-produktgruppe", phrase: "Produktgruppen" },
+		{ termId: "produktbereich-produktgruppe", phrase: "Produktrahmen" },
+		{ termId: "ergebnisplan", phrase: "Teilergebnisplan" },
+		{ termId: "ergebnisplan", phrase: "Ergebnisrechnung" },
+		{ termId: "ergebnisplan", phrase: "Ergebnisplans" },
+		{ termId: "ergebnisplan", phrase: "Ergebnisplan" },
+		{ termId: "finanzplan", phrase: "Teilfinanzplan" },
+		{ termId: "finanzplan", phrase: "Finanzrechnung" },
+		{ termId: "finanzplan", phrase: "Finanzplans" },
+		{ termId: "finanzplan", phrase: "Finanzplan" },
+		{ termId: "finanzplanung", phrase: "Finanzplanungsjahre" },
+		{ termId: "finanzplanung", phrase: "Finanzplanung" },
+		{ termId: "haushaltsplan", phrase: "Haushaltsplänen" },
+		{ termId: "haushaltsplan", phrase: "Haushaltspläne" },
+		{ termId: "haushaltsplan", phrase: "Haushaltsplans" },
+		{ termId: "haushaltsplan", phrase: "Haushaltsplan" },
+		{ termId: "ist-ergebnis", phrase: "Ist-Ergebnisse" },
+		{ termId: "ist-ergebnis", phrase: "Ist-Ergebnis" },
+		{ termId: "ertraege", phrase: "Erträgen" },
+		{ termId: "ertraege", phrase: "Erträge" },
+		{ termId: "aufwendungen", phrase: "Aufwendungen" },
+		{ termId: "ergebnis", phrase: "Jahresergebnis" },
+		{ termId: "ergebnis", phrase: "Gesamtergebnis" },
+		{ termId: "ergebnis", phrase: "Ergebnis" },
+		{ termId: "ansatz", phrase: "Vorjahresansatz" },
+		{ termId: "ansatz", phrase: "Ansätzen" },
+		{ termId: "ansatz", phrase: "Ansätze" },
+		{ termId: "ansatz", phrase: "Ansatz" },
+		{ termId: "teilplan", phrase: "Teilplänen" },
+		{ termId: "teilplan", phrase: "Teilpläne" },
+		{ termId: "teilplan", phrase: "Teilplan" },
+		{ termId: "produkt", phrase: "Produktbudget" },
+		{ termId: "produkt", phrase: "Produkten" },
+		{ termId: "produkt", phrase: "Produkte" },
+		{ termId: "produkt", phrase: "Produkt" },
+	],
+	en: [
+		{ termId: "interne-leistungsbeziehungen", phrase: "internal charges between units" },
+		{ termId: "interne-leistungsbeziehungen", phrase: "internal charges" },
+		{ termId: "einwohner-amtlich", phrase: "officially registered residents" },
+		{ termId: "einwohner-amtlich", phrase: "official count of residents" },
+		{ termId: "einwohner-amtlich", phrase: "official resident count" },
+		{ termId: "verpflichtungsermaechtigung", phrase: "commitment authorisations" },
+		{ termId: "verpflichtungsermaechtigung", phrase: "commitment authorisation" },
+		{ termId: "produktbereich-produktgruppe", phrase: "product framework" },
+		{ termId: "produktbereich-produktgruppe", phrase: "product areas" },
+		{ termId: "produktbereich-produktgruppe", phrase: "product area" },
+		{ termId: "produktbereich-produktgruppe", phrase: "product groups" },
+		{ termId: "produktbereich-produktgruppe", phrase: "product group" },
+		{ termId: "ergebnisplan", phrase: "partial result plan" },
+		{ termId: "ergebnisplan", phrase: "result statement" },
+		{ termId: "ergebnisplan", phrase: "result plan" },
+		{ termId: "finanzplan", phrase: "partial financial plan" },
+		{ termId: "finanzplan", phrase: "financial statement" },
+		{ termId: "finanzplan", phrase: "financial plan" },
+		{ termId: "finanzplanung", phrase: "financial planning" },
+		{ termId: "haushaltsplan", phrase: "budget plans" },
+		{ termId: "haushaltsplan", phrase: "budget plan" },
+		{ termId: "ist-ergebnis", phrase: "actual results" },
+		{ termId: "ist-ergebnis", phrase: "actual result" },
+		{ termId: "ertraege", phrase: "ordinary income" },
+		{ termId: "aufwendungen", phrase: "ordinary expenses" },
+		{ termId: "ergebnis", phrase: "ordinary balance" },
+		{ termId: "ergebnis", phrase: "annual result" },
+		{ termId: "ergebnis", phrase: "overall result" },
+		{ termId: "ergebnis", phrase: "result" },
+		{ termId: "ansatz", phrase: "planned estimates" },
+		{ termId: "ansatz", phrase: "planned estimate" },
+		{ termId: "ansatz", phrase: "previous plan" },
+		{ termId: "teilplan", phrase: "partial plans" },
+		{ termId: "teilplan", phrase: "partial plan" },
+		{ termId: "produkt", phrase: "products" },
+		{ termId: "produkt", phrase: "product" },
+	],
+};
+
+function escapeRegExp(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+interface CompiledMatcher {
+	regex: RegExp;
+	byLowerPhrase: Map<string, GlossaryTermId>;
+}
+
+function compileMatcher(locale: Locale): CompiledMatcher {
+	const sorted = [...TERM_PHRASES[locale]].sort((a, b) => b.phrase.length - a.phrase.length);
+	const byLowerPhrase = new Map<string, GlossaryTermId>();
+	for (const entry of sorted) {
+		byLowerPhrase.set(entry.phrase.toLowerCase(), entry.termId);
+	}
+	const alternation = sorted.map((entry) => escapeRegExp(entry.phrase)).join("|");
+	const regex = new RegExp(`(?<![\\p{L}\\p{N}-])(${alternation})(?![\\p{L}\\p{N}-])`, "giu");
+	return { regex, byLowerPhrase };
+}
+
+const matchers: Record<Locale, CompiledMatcher> = {
+	de: compileMatcher("de"),
+	en: compileMatcher("en"),
+};
+
+function sanitizeIdPart(raw: string): string {
+	return raw.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "s";
+}
+
+export interface SectionTermTracker {
+	readonly locale: Locale;
+	readonly prefix: string;
+	readonly seen: Set<GlossaryTermId>;
+	nextId(termId: GlossaryTermId): string;
+}
+
+/** Create a per-section tracker so each glossary term is annotated at most once in that section. */
+export function createSectionTermTracker(locale: Locale, sectionPrefix: string): SectionTermTracker {
+	const cleanPrefix = sanitizeIdPart(sectionPrefix);
+	let seq = 0;
+	const seen = new Set<GlossaryTermId>();
+	return {
+		locale,
+		prefix: cleanPrefix,
+		seen,
+		nextId(termId: GlossaryTermId): string {
+			seq += 1;
+			return `term-${cleanPrefix}-${termId}-${seq}`;
+		},
+	};
+}
+
+/** Build TermPopoverData for a known glossary term if not yet explained in this section. */
+export function claimTermPopover(
+	termId: GlossaryTermId,
+	label: string,
+	tracker: SectionTermTracker,
+	lang?: string,
+): TermPopoverData | null {
+	if (tracker.seen.has(termId)) return null;
+	const t = copy[tracker.locale];
+	const entry = t.pages.glossary.terms.find((item) => item.id === termId);
+	if (!entry) return null;
+	tracker.seen.add(termId);
+	return {
+		id: tracker.nextId(termId),
+		termId: entry.id,
+		label,
+		term: entry.term,
+		definition: entry.definition,
+		href: glossaryAnchor(tracker.locale, entry.id),
+		linkLabel: t.ui.termPopoverGlossaryLink,
+		linkAriaLabel: fill(t.ui.termPopoverGlossaryAria, { term: entry.term }),
+		lang,
+	};
+}
+
+/**
+ * Split plain text into text and Term segments, annotating ONLY the first
+ * occurrence of each glossary term within the tracker's section.
+ * Optionally restrict matching to an allowlist of term ids.
+ */
+export function annotateTextWithTerms(
+	text: string,
+	tracker: SectionTermTracker,
+	allowedTermIds?: ReadonlySet<GlossaryTermId>,
+): TermTextSegment[] {
+	if (!text) return [];
+	const { regex, byLowerPhrase } = matchers[tracker.locale];
+	regex.lastIndex = 0;
+	const segments: TermTextSegment[] = [];
+	let cursor = 0;
+
+	for (const match of text.matchAll(regex)) {
+		const matchedText = match[0];
+		const start = match.index ?? 0;
+		const termId = byLowerPhrase.get(matchedText.toLowerCase());
+		if (!termId) continue;
+		if (allowedTermIds && !allowedTermIds.has(termId)) continue;
+		if (tracker.seen.has(termId)) continue;
+
+		const popover = claimTermPopover(termId, matchedText, tracker);
+		if (!popover) continue;
+
+		if (start > cursor) {
+			segments.push({ kind: "text", value: text.slice(cursor, start) });
+		}
+		segments.push({ kind: "term", term: popover });
+		cursor = start + matchedText.length;
+	}
+
+	if (cursor < text.length) {
+		segments.push({ kind: "text", value: text.slice(cursor) });
+	}
+	return segments;
+}
+
+/** Check whether a TermTextSegment array contains at least one interactive Term popover. */
+export function hasTermSegments(segments: readonly TermTextSegment[] | undefined): boolean {
+	return Boolean(segments?.some((seg) => seg.kind === "term"));
+}

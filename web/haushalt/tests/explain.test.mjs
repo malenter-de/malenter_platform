@@ -22,17 +22,27 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
-async function loadExplainComponent() {
-	const filePath = path.join(pkgRoot, "src/components/Explain.svelte");
+async function compileSvelteToDataUrl(filePath, extraRewrites = {}) {
 	const source = await readFile(filePath, "utf8");
 	const compiled = compile(source, { filename: filePath, generate: "server", css: "injected" });
 	let code = compiled.js.code;
-	const resolved = import.meta.resolve("svelte/internal/server");
-	code = code
-		.replaceAll("'svelte/internal/server'", JSON.stringify(resolved))
-		.replaceAll('"svelte/internal/server"', JSON.stringify(resolved));
-	const url = `data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`;
-	return (await import(url)).default;
+	const replacements = {
+		"svelte/internal/server": import.meta.resolve("svelte/internal/server"),
+		"d3-scale": import.meta.resolve("d3-scale"),
+		...extraRewrites,
+	};
+	for (const [spec, resolved] of Object.entries(replacements)) {
+		code = code.replaceAll(`'${spec}'`, JSON.stringify(resolved)).replaceAll(`"${spec}"`, JSON.stringify(resolved));
+	}
+	return `data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`;
+}
+
+async function loadExplainComponent() {
+	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
+	const explainUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Explain.svelte"), {
+		"./Term.svelte": termUrl,
+	});
+	return (await import(explainUrl)).default;
 }
 
 function makeNode(overrides = {}) {

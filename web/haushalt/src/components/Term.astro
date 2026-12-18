@@ -1,0 +1,14 @@
+---
+// Astro wrapper around Term.svelte for Astro views (LensNode, Unit, TrendNode).
+// Imports no catalogue or formatter.
+import type { TermPopoverData } from "../lib/terms.ts";
+import TermPopover from "./Term.svelte";
+
+interface Props {
+	data: TermPopoverData;
+}
+
+const { data } = Astro.props;
+---
+
+<TermPopover data={data} />

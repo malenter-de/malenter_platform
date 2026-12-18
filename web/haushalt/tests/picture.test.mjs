@@ -480,6 +480,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			if (!mainMatch) continue;
 			const body = mainMatch[1]
 				.replace(/<nav\b[^>]*data-trail[^>]*>[\s\S]*?<\/nav>/gi, "")
+				.replace(/<p\b[^>]*data-trail-secondary[^>]*>[\s\S]*?<\/p>/gi, "")
 				.replace(/<details\b[^>]*data-trail-details[^>]*>[\s\S]*?<\/details>/gi, "")
 				.replace(/<section\b[^>]*data-control-bar[^>]*>[\s\S]*?<\/section>/gi, "")
 				.replace(/<nav\b[^>]*data-basis-switch[^>]*>[\s\S]*?<\/nav>/gi, "")

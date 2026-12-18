@@ -1198,7 +1198,16 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 						/data-trend-parts/,
 						`${route}: Req 8 — group whose parts are units holds no parts list`,
 					);
-					assert.ok(html.includes(t.trend.partsUnitsNote), `${route}: Req 8 — group holds catalogue units sentence`);
+					const plainHtml = html
+						.replace(
+							/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+							"$1",
+						)
+						.replace(/<!--[\s\S]*?-->/g, "");
+					assert.ok(
+						plainHtml.includes(t.trend.partsUnitsNote),
+						`${route}: Req 8 — group holds catalogue units sentence`,
+					);
 				}
 
 				// Source line (hh-web-overview rule 7: every plan read, data page link, CSV download)

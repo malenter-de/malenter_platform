@@ -5,6 +5,11 @@ import { copy } from "../copy/index.ts";
 import { type Locale, localeInfo } from "../i18n/locales.ts";
 
 const NBSP = "\u00A0";
+const MINUS = "\u2212";
+
+function typographicMinus(text: string): string {
+	return text.replaceAll("-", MINUS);
+}
 
 export interface ShortUnits {
 	billion: string;
@@ -128,7 +133,7 @@ function formatShortImpl(amount: number, locale: Locale, signed: boolean, units:
 	const fmt = formatters[locale];
 
 	if (abs < 10_000) {
-		return signed ? fmt.signedExactEuro.format(value) : fmt.exactEuro.format(value);
+		return typographicMinus(signed ? fmt.signedExactEuro.format(value) : fmt.exactEuro.format(value));
 	}
 
 	const dec = signed ? fmt.signedShortDecimalEuro : fmt.shortDecimalEuro;
@@ -136,42 +141,42 @@ function formatShortImpl(amount: number, locale: Locale, signed: boolean, units:
 
 	// Promote near-boundary values so e.g. 999,600 scales up cleanly to the next order of magnitude.
 	if (abs >= 1_000_000_000 || Math.round(abs / 100_000) >= 10_000) {
-		return formatScaled(value / 1_000_000_000, units.billion, fmt.currencyInPrefix, dec);
+		return typographicMinus(formatScaled(value / 1_000_000_000, units.billion, fmt.currencyInPrefix, dec));
 	}
 	if (abs >= 1_000_000 || Math.round(abs / 1_000) >= 1_000) {
-		return formatScaled(value / 1_000_000, units.million, fmt.currencyInPrefix, dec);
+		return typographicMinus(formatScaled(value / 1_000_000, units.million, fmt.currencyInPrefix, dec));
 	}
-	return formatScaled(value / 1_000, units.thousand, fmt.currencyInPrefix, int);
+	return typographicMinus(formatScaled(value / 1_000, units.thousand, fmt.currencyInPrefix, int));
 }
 
 /**
  * Whole euros without the currency sign, e.g. "31.156.300" (de) or
  * "31,156,300" (en), for a table column whose unit the caption names: every
  * figure then ends on its last digit and the places stand under each other.
- * A negative amount carries a true minus sign.
+ * A negative amount carries a true minus sign (U+2212).
  */
 export function formatEuroPlain(amount: number, locale: Locale): string {
-	return formatters[locale].plainEuro.format(normalizeZero(amount)).replace(/^-/, "\u2212");
+	return typographicMinus(formatters[locale].plainEuro.format(normalizeZero(amount)));
 }
 
 /** Exact whole-euro form, e.g. "31.156.300 €" (de) or "€31,156,300" (en). */
 export function formatEuroExact(amount: number, locale: Locale): string {
-	return formatters[locale].exactEuro.format(normalizeZero(amount));
+	return typographicMinus(formatters[locale].exactEuro.format(normalizeZero(amount)));
 }
 
 /** Exact euro amount with two decimal places, e.g. "1.941,75 €" (de) or "€1,941.75" (en). */
 export function formatEuroCents(amount: number, locale: Locale): string {
-	return formatters[locale].euroCents.format(normalizeZero(amount));
+	return typographicMinus(formatters[locale].euroCents.format(normalizeZero(amount)));
 }
 
 /** Signed exact euro amount with two decimal places, e.g. "+48,54 €" (de) or "+€48.54" (en). */
 export function formatSignedEuroCents(amount: number, locale: Locale): string {
-	return formatters[locale].signedEuroCents.format(normalizeZero(amount));
+	return typographicMinus(formatters[locale].signedEuroCents.format(normalizeZero(amount)));
 }
 
 /** Whole integer with locale grouping, e.g. "10.300" (de) or "10,300" (en), for counts such as residents. */
 export function formatInteger(value: number, locale: Locale): string {
-	return formatters[locale].plainEuro.format(normalizeZero(Math.round(value)));
+	return typographicMinus(formatters[locale].plainEuro.format(normalizeZero(Math.round(value))));
 }
 
 /** Short euro form for headlines and lists, exact below 10,000. */
@@ -181,37 +186,37 @@ export function formatEuroShort(amount: number, locale: Locale, units: ShortUnit
 
 /** Share as a locale percentage from a fraction in [0, 1], e.g. 0.35 -> "35,0 %" / "35.0%". */
 export function formatShare(share: number, locale: Locale): string {
-	return formatters[locale].percent.format(normalizeZero(share));
+	return typographicMinus(formatters[locale].percent.format(normalizeZero(share)));
 }
 
 /** Whole-percent share for compact chart labels, e.g. 0.35 -> "35 %" / "35%". */
 export function formatShareRounded(share: number, locale: Locale): string {
-	return formatters[locale].percentRounded.format(normalizeZero(share));
+	return typographicMinus(formatters[locale].percentRounded.format(normalizeZero(share)));
 }
 
 /** Signed whole-percent change for compact chart labels, e.g. 0.06 -> "+6 %" / "+6%". */
 export function formatSignedShareRounded(delta: number, locale: Locale): string {
-	return formatters[locale].signedPercentRounded.format(normalizeZero(delta));
+	return typographicMinus(formatters[locale].signedPercentRounded.format(normalizeZero(delta)));
 }
 
-/** Signed change in short euro form. */
+/** Signed change in short euro form, using U+2212 for negative values. */
 export function formatSignedChange(amount: number, locale: Locale, units: ShortUnits = copy[locale].format): string {
 	return formatShortImpl(amount, locale, true, units);
 }
 
 /** Signed change in exact whole-euro form, e.g. "+500.000 €" / "+€500,000". */
 export function formatSignedChangeExact(amount: number, locale: Locale): string {
-	return formatters[locale].signedExactEuro.format(normalizeZero(amount));
+	return typographicMinus(formatters[locale].signedExactEuro.format(normalizeZero(amount)));
 }
 
 /** Signed exact amount from integer euro cents, e.g. 125 -> "+1,25 €" / "+€1.25". */
 export function formatSignedCentsExact(cents: number, locale: Locale): string {
-	return formatters[locale].signedEuroCents.format(normalizeZero(cents / 100));
+	return typographicMinus(formatters[locale].signedEuroCents.format(normalizeZero(cents / 100)));
 }
 
 /** Signed change as a locale percentage from a fraction, e.g. 0.042 -> "+4,2 %" / "+4.2%". */
 export function formatSignedShareChange(delta: number, locale: Locale): string {
-	return formatters[locale].signedPercent.format(normalizeZero(delta));
+	return typographicMinus(formatters[locale].signedPercent.format(normalizeZero(delta)));
 }
 
 /** Format an ISO 8601 date-time string as a calendar date in the given locale. */

@@ -2,6 +2,9 @@
 // Source citation block (requirement 9): document title, pages, link to
 // official_url with rel="noopener noreferrer external" and visible leaving-portal
 // notice. Never links or embeds a copy of the original document.
+import type { TermTextSegment } from "../lib/terms.ts";
+import TermText from "./TermText.astro";
+
 interface Props {
 	heading?: string;
 	ariaLabel?: string;
@@ -11,15 +14,19 @@ interface Props {
 	documentEntryLabel?: string;
 	pagesText?: string;
 	columnText?: string;
+	columnSegments?: TermTextSegment[];
 	unitMeta?: string;
 	actualCaveat?: string;
+	actualCaveatSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	leavingNotice: string;
 	methodHref: string;
 	methodLabel: string;
 	extraNote?: string;
+	extraNoteSegments?: TermTextSegment[];
 	planDiffNote?: string;
+	planDiffNoteSegments?: TermTextSegment[];
 	heldBackNote?: string;
 	heldBackHref?: string;
 	heldBackLinkLabel?: string;
@@ -37,15 +44,19 @@ const {
 	documentEntryLabel,
 	pagesText,
 	columnText,
+	columnSegments,
 	unitMeta,
 	actualCaveat,
+	actualCaveatSegments,
 	officialUrl,
 	linkLabel,
 	leavingNotice,
 	methodHref,
 	methodLabel,
 	extraNote,
+	extraNoteSegments,
 	planDiffNote,
+	planDiffNoteSegments,
 	heldBackNote,
 	heldBackHref,
 	heldBackLinkLabel,
@@ -71,7 +82,7 @@ const {
 	</p>
 	{columnText && (
 		<p class="source-column" data-source-column>
-			{columnText}
+			{columnSegments ? <TermText segments={columnSegments} /> : columnText}
 		</p>
 	)}
 	{unitMeta && (
@@ -81,7 +92,7 @@ const {
 	)}
 	{actualCaveat && (
 		<p class="source-caveat" data-source-actual-caveat>
-			{actualCaveat}
+			{actualCaveatSegments ? <TermText segments={actualCaveatSegments} /> : actualCaveat}
 		</p>
 	)}
 	<p class="source-link-row">
@@ -91,10 +102,10 @@ const {
 	<p class="source-method">
 		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
 	</p>
-	{extraNote && <p class="source-extra">{extraNote}</p>}
+	{extraNote && <p class="source-extra">{extraNoteSegments ? <TermText segments={extraNoteSegments} /> : extraNote}</p>}
 	{planDiffNote && (
 		<p class="source-extra" data-accounts-plan-diff-note>
-			{planDiffNote}
+			{planDiffNoteSegments ? <TermText segments={planDiffNoteSegments} /> : planDiffNote}
 		</p>
 	)}
 	{heldBackNote && (

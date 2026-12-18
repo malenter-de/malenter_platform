@@ -725,20 +725,31 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				);
 			}
 
-			// Req 11: every trail on a year page begins with Start (to /) and the year (to /{year}/ or /{year}/plan/).
+			// Req 11 & hh-web-terms Req 6: every trail on a year page begins with Start (to /) and the year,
+			// with the last entry rendered as plain text (<span aria-current="page">), never a self-link.
 			const desktopTrailNavs = [...html.matchAll(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/gi)];
 			assert.ok(desktopTrailNavs.length >= 1, `${route}: Req 11 — year page must hold breadcrumb trail`);
 			for (const navMatch of desktopTrailNavs) {
 				const links = parseAnchors(navMatch[1]);
-				assert.ok(links.length >= 2, `${route}: Req 11 — trail must have at least Start and year`);
+				const currentMatch = navMatch[1].match(/<span\b[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/span>/i);
+				assert.ok(currentMatch, `${route}: hh-web-terms Req 6 — last trail entry must be <span aria-current="page">`);
+				assert.ok(links.length >= 1, `${route}: Req 11 — trail must have at least Start link`);
 				assert.equal(links[0].href, expectedHome, `${route}: Req 11 — trail must begin with Start -> ${expectedHome}`);
 				assert.equal(links[0].text, locale === "de" ? "Start" : "Home");
-				assert.equal(
-					links[1].href,
-					expectedYearHref,
-					`${route}: Req 11 — second trail step must link to ${expectedYearHref}`,
-				);
-				assert.equal(links[1].text, String(fiscalYear));
+				if (links.length >= 2) {
+					assert.equal(
+						links[1].href,
+						expectedYearHref,
+						`${route}: Req 11 — second trail step must link to ${expectedYearHref}`,
+					);
+					assert.equal(links[1].text, String(fiscalYear));
+				} else {
+					assert.equal(
+						stripTags(currentMatch[1]),
+						String(fiscalYear),
+						`${route}: Req 11 — year root current trail entry must read ${fiscalYear}`,
+					);
+				}
 			}
 
 			// Req 12: before <h1>, mobile trails hold one link to parent and trails inside a closed <details>.
@@ -752,7 +763,9 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const detailsMatch = mobileBlock.match(/<details\b([^>]*)data-trail-details[^>]*>([\s\S]*?)<\/details>/i);
 			assert.ok(detailsMatch, `${route}: Req 12 — missing trail <details> before <h1>`);
 			assert.doesNotMatch(detailsMatch[1], /\bopen\b/i, `${route}: Req 12 — trail <details> must be closed`);
-			const outsideDetails = mobileBlock.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "");
+			const outsideDetails = mobileBlock
+				.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "")
+				.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "");
 			const parentLinks = parseAnchors(outsideDetails);
 			assert.equal(
 				parentLinks.length,
@@ -762,7 +775,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const primaryTrailLinks = parseAnchors(desktopTrailNavs[0][1]);
 			assert.equal(
 				parentLinks[0].href,
-				primaryTrailLinks[primaryTrailLinks.length - 2].href,
+				primaryTrailLinks[primaryTrailLinks.length - 1].href,
 				`${route}: Req 12 — parent link must target immediate parent step`,
 			);
 		}

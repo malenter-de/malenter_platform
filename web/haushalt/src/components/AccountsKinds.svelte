@@ -23,11 +23,12 @@ const { model }: Props = $props();
 		{/if}
 	</p>
 
+	<p class="ak-table-caption" data-table-caption>{model.caption}</p>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 	<section class="ak-table-wrap arbo-surface" tabindex="0" aria-label={model.regionLabel}>
 		<table class="ak-table tnum">
-			<caption>
+			<caption class="sr-only">
 				{model.caption}
 			</caption>
 			<thead>
@@ -138,12 +139,11 @@ const { model }: Props = $props();
 	font-size: 0.92rem;
 }
 
-.ak-table caption {
-	text-align: left;
-	padding: 0.85rem 1rem 0.65rem;
+.ak-table-caption {
+	margin: 0;
 	font-size: 0.88rem;
 	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
+	max-width: 68ch;
 }
 
 .ak-table th,

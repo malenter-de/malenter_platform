@@ -4,9 +4,8 @@
 // plan), every official source document from listDocuments with released and
 // held-back table counts and official links, links to the released dataset
 // files deployed beside the portal, and the six frozen API addresses.
-import PerCapitaNote from "../components/PerCapitaNote.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
-import SourceNotice from "../components/SourceNotice.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -47,7 +46,12 @@ import {
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes, collectRoleGlossaryIds, formatDocumentKindYear } from "../lib/view-helpers.ts";
+import {
+	buildTermNotes,
+	collectRoleGlossaryIds,
+	formatDocumentKindYear,
+	sortDocumentsForDisplay,
+} from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -170,25 +174,15 @@ for (const acc of accountsPayloads) {
 		}
 	}
 }
+const sortedDocuments = sortDocumentsForDisplay(docList.documents);
 const docTitleCounts = new Map<string, number>();
 const docTitleYearCounts = new Map<string, number>();
-for (const doc of docList.documents) {
+for (const doc of sortedDocuments) {
 	docTitleCounts.set(doc.title, (docTitleCounts.get(doc.title) ?? 0) + 1);
 	const key = `${doc.title}\0${doc.plan_year}`;
 	docTitleYearCounts.set(key, (docTitleYearCounts.get(key) ?? 0) + 1);
 }
-const docNoticeLabels = docList.documents.map((doc) => {
-	const key = `${doc.title}\0${doc.plan_year}`;
-	if ((docTitleYearCounts.get(key) ?? 0) > 1) {
-		return fill(t.source.docNoticeLabelUnique, {
-			title: doc.title,
-			planYear: doc.plan_year,
-			id: doc.sha256.slice(0, 8),
-		});
-	}
-	return fill(t.source.docNoticeLabel, { title: doc.title, planYear: doc.plan_year });
-});
-const docLinkLabels = docList.documents.map((doc) => {
+const docLinkLabels = sortedDocuments.map((doc) => {
 	const key = `${doc.title}\0${doc.plan_year}`;
 	const titleLabel =
 		(docTitleYearCounts.get(key) ?? 0) > 1
@@ -198,12 +192,12 @@ const docLinkLabels = docList.documents.map((doc) => {
 				: doc.title;
 	return fill(t.source.docLinkLabel, { title: titleLabel, host: urlHost(doc.official_url) });
 });
-const docUniqueLabels = docList.documents.map((doc) => {
+const docUniqueLabels = sortedDocuments.map((doc) => {
 	const key = `${doc.title}\0${doc.plan_year}`;
 	const base = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
 	return (docTitleYearCounts.get(key) ?? 0) > 1 ? `${base} (${doc.sha256.slice(0, 8)})` : base;
 });
-const docHeldBackUnits = docList.documents.map((doc) => {
+const docHeldBackUnits = sortedDocuments.map((doc) => {
 	const units: { name: string; statements: string[] }[] = [];
 	for (const held of doc.held_back_tables ?? []) {
 		let entry = units.find((u) => u.name === held.unit.name);
@@ -216,11 +210,11 @@ const docHeldBackUnits = docList.documents.map((doc) => {
 	}
 	return units;
 });
-const hasAnyRefile = docList.documents.some((doc) =>
+const hasAnyRefile = sortedDocuments.some((doc) =>
 	getDocumentCorrections(doc).some((entry) => entry.kind === "refile"),
 );
 const planSnapshots = hasAnyRefile ? await loadPlanSnapshots(selected.area.ars, budget) : null;
-const docCorrectionLines = docList.documents.map((doc, docIdx) => {
+const docCorrectionLines = sortedDocuments.map((doc, docIdx) => {
 	const snap = planSnapshots?.get(doc.plan_year);
 	const unitNodes = snap?.taskIndex ? [...snap.taskIndex.unitNodeBySlug.values()] : undefined;
 	return getDocumentCorrections(doc).map((entry) =>
@@ -231,6 +225,14 @@ const docCorrectionLines = docList.documents.map((doc, docIdx) => {
 		}),
 	);
 });
+const docsWithDetails = sortedDocuments
+	.map((doc, docIdx) => ({
+		doc,
+		uniqueLabel: docUniqueLabels[docIdx],
+		heldBackUnits: docHeldBackUnits[docIdx],
+		correctionLines: docCorrectionLines[docIdx],
+	}))
+	.filter((entry) => entry.heldBackUnits.length > 0 || entry.correctionLines.length > 0);
 
 function mediaTypeForFile(fileName: string): string {
 	if (fileName.endsWith(".csv")) return "text/csv";
@@ -386,10 +388,15 @@ if (samplePlanYear !== undefined) {
 			<h2 id="years-heading" class="display-md">
 				{t.pages.data.yearsHeading}
 			</h2>
+			<p class="table-caption" data-table-caption>
+				{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
+			</p>
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.yearsRegionLabel}>
 				<table class="years-table tnum" data-fiscal-years-table>
-					<caption>{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}</caption>
+					<caption class="sr-only">
+						{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
+					</caption>
 					<thead>
 						<tr>
 							<th scope="col">{t.pages.data.yearsColYear}</th>
@@ -489,10 +496,13 @@ if (samplePlanYear !== undefined) {
 				{t.pages.data.checksHeading}
 			</h2>
 			<p class="checks-lead">{t.pages.data.checksLead}</p>
+			<p class="table-caption" data-table-caption>
+				{t.pages.data.checksCaption}
+			</p>
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.checksRegionLabel}>
 				<table class="years-table tnum" data-accounts-checks-table>
-					<caption>{t.pages.data.checksCaption}</caption>
+					<caption class="sr-only">{t.pages.data.checksCaption}</caption>
 					<thead>
 						<tr>
 							<th scope="col">{t.pages.data.checksColYear}</th>
@@ -548,80 +558,113 @@ if (samplePlanYear !== undefined) {
 
 	<section id="documents" class="data-section" aria-labelledby="documents-heading">
 		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
-		<div class="doc-list">
-			{docList.documents.map((doc, docIdx) => (
-				<article id={documentAnchorId(doc.sha256)} class="doc-card arbo-surface" data-doc-kind={doc.kind}>
-					<p class="doc-kind mono">{formatDocumentKindYear(doc.kind, doc.plan_year, locale)}</p>
-					<h3 class="doc-title" lang={dataLang}>
-						{doc.title}
-					</h3>
-					<dl class="doc-meta tnum">
-						<div>
-							<dt>{doc.kind === "annual_accounts" ? t.pages.data.docClosingYear : t.pages.data.docPlanYear}</dt>
-							<dd>{doc.plan_year}</dd>
-						</div>
-						<div>
-							<dt>{t.pages.data.docPages}</dt>
-							<dd>{fill(t.source.pagesTotal, { pages: doc.pages })}</dd>
-						</div>
-						<div>
-							<dt>{t.pages.data.docFetched}</dt>
-							<dd>{formatDate(doc.fetched_at, locale)}</dd>
-						</div>
-						<div>
-							<dt>{t.pages.data.docTablesReleased}</dt>
-							<dd>{doc.tables}</dd>
-						</div>
-						<div>
-							<dt>{t.pages.data.docTablesHeldBack}</dt>
-							<dd>{doc.held_back}</dd>
-						</div>
-						{doc.corrections !== undefined && (
-							<div>
-								<dt>{t.corrections.docCorrectionsCount}</dt>
-								<dd>{doc.corrections.length}</dd>
+		<p class="docs-leaving-note" data-docs-leaving-note>
+			{t.source.leavingNotice}{" "}
+			<a class="source-doc-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+		</p>
+		<p class="table-caption" data-table-caption>{t.pages.data.docsCaption}</p>
+		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+		<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.docsRegionLabel}>
+			<table class="years-table docs-table tnum" data-documents-table>
+				<caption class="sr-only">
+					{t.pages.data.docsCaption}
+				</caption>
+				<thead>
+					<tr>
+						<th scope="col">{t.pages.data.docsColDocument}</th>
+						<th scope="col" class="num">{t.pages.data.docsColYear}</th>
+						<th scope="col" class="num">{t.pages.data.docsColPages}</th>
+						<th scope="col">{t.pages.data.docsColTables}</th>
+						<th scope="col">{t.pages.data.docsColLink}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{sortedDocuments.map((doc, docIdx) => {
+						const corrCount = doc.corrections?.length;
+						const countParts = [
+							fill(t.pages.data.docsTablesReleasedShort, { count: doc.tables }),
+							fill(t.pages.data.docsTablesHeldBackShort, { count: doc.held_back }),
+							...(corrCount !== undefined
+								? [
+										corrCount === 1
+											? t.pages.data.docsCorrectionsShortOne
+											: fill(t.pages.data.docsCorrectionsShortMany, { count: corrCount }),
+									]
+								: []),
+						];
+						return (
+							<tr id={documentAnchorId(doc.sha256)} data-doc-kind={doc.kind} data-doc-year={doc.plan_year} data-doc-row>
+								<th scope="row" class="doc-cell-title">
+									<span class="doc-kind mono">{formatDocumentKindYear(doc.kind, doc.plan_year, locale)}</span>
+									<span class="doc-title-text" lang={dataLang}>
+										{doc.title}
+									</span>
+									<span class="doc-fetched-meta">
+										{t.pages.data.docFetched}: {formatDate(doc.fetched_at, locale)}
+									</span>
+								</th>
+								<td class="num">{doc.plan_year}</td>
+								<td class="num">{doc.pages}</td>
+								<td class="doc-cell-counts">{countParts.join(" · ")}</td>
+								<td class="doc-cell-link">
+									<a class="source-doc-link doc-ext-link" href={doc.official_url} rel="noopener noreferrer external">
+										{docLinkLabels[docIdx]}
+									</a>
+								</td>
+							</tr>
+						);
+					})}
+				</tbody>
+			</table>
+		</section>
+
+		{docsWithDetails.length > 0 && (
+			<div class="doc-details-list" data-doc-details>
+				<h3 class="sub-heading">{t.pages.data.docsDetailsHeading}</h3>
+				{docsWithDetails.map(({ uniqueLabel, heldBackUnits, correctionLines }) => (
+					<div class="doc-detail-card arbo-surface">
+						<p class="doc-subhead">{uniqueLabel}</p>
+						{heldBackUnits.length > 0 && (
+							<div class="doc-held-back" data-doc-held-back>
+								<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
+								<ul class="doc-held-back-list">
+									{heldBackUnits.map((unit) => (
+										<li>
+											<span lang={dataLang}>{unit.name}</span>: {unit.statements.join(", ")}
+										</li>
+									))}
+								</ul>
 							</div>
 						)}
-						<div class="doc-sha">
-							<dt>{t.pages.data.docSha256}</dt>
+						{correctionLines.length > 0 && (
+							<CorrectionNotice
+								items={correctionLines}
+								heading={t.corrections.docCorrectionsListHeading}
+								scope="data-document"
+							/>
+						)}
+					</div>
+				))}
+			</div>
+		)}
+
+		{sortedDocuments.length > 0 && (
+			<details class="doc-sha-details arbo-surface" data-doc-sha-details>
+				<summary class="doc-sha-summary">
+					{fill(t.pages.data.docsShaSummary, { count: sortedDocuments.length })}
+				</summary>
+				<dl class="doc-sha-list">
+					{sortedDocuments.map((doc, docIdx) => (
+						<div class="doc-sha-item">
+							<dt>{docUniqueLabels[docIdx]}</dt>
 							<dd>
 								<code>{doc.sha256}</code>
 							</dd>
 						</div>
-					</dl>
-					{docHeldBackUnits[docIdx].length > 0 && (
-						<div class="doc-held-back" data-doc-held-back>
-							<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
-							<ul class="doc-held-back-list">
-								{docHeldBackUnits[docIdx].map((unit) => (
-									<li>
-										<span lang={dataLang}>{unit.name}</span>: {unit.statements.join(", ")}
-									</li>
-								))}
-							</ul>
-						</div>
-					)}
-					{docCorrectionLines[docIdx].length > 0 && (
-						<CorrectionNotice
-							items={docCorrectionLines[docIdx]}
-							heading={t.corrections.docCorrectionsListHeading}
-							scope="data-document"
-						/>
-					)}
-					<SourceNotice
-						ariaLabel={docNoticeLabels[docIdx]}
-						documentTitle={doc.title}
-						documentTitleLang={dataLang}
-						pagesText={fill(t.source.pagesTotal, { pages: doc.pages })}
-						officialUrl={doc.official_url}
-						linkLabel={docLinkLabels[docIdx]}
-						leavingNotice={t.source.leavingNotice}
-						methodHref={routes.method[locale]}
-						methodLabel={t.source.methodLinkLabel}
-					/>
-				</article>
-			))}
-		</div>
+					))}
+				</dl>
+			</details>
+		)}
 	</section>
 
 	<section class="data-section" aria-labelledby="downloads-heading">
@@ -783,6 +826,8 @@ if (samplePlanYear !== undefined) {
 .data-section {
 	margin-top: 2.5rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
 	gap: 1rem;
 }
 
@@ -807,7 +852,26 @@ if (samplePlanYear !== undefined) {
 	color: var(--ink);
 }
 
+.table-caption {
+	margin: 0;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.docs-leaving-note {
+	margin: 0;
+	font-size: 0.9rem;
+	line-height: 1.5;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
 .years-table-wrap {
+	position: relative;
+	width: 100%;
+	min-width: 0;
 	max-width: 100%;
 	overflow-x: auto;
 }
@@ -818,20 +882,124 @@ if (samplePlanYear !== undefined) {
 	font-size: 0.92rem;
 }
 
-.years-table caption {
-	text-align: left;
-	padding: 0.85rem 1rem 0.65rem;
-	font-size: 0.88rem;
-	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
-}
-
 .years-table th,
 .years-table td {
 	padding: 0.6rem 1rem;
 	border-top: 1px solid var(--arbo-hairline);
 	text-align: left;
 	vertical-align: middle;
+}
+
+.docs-table tbody tr {
+	scroll-margin-top: 5.5rem;
+}
+
+.docs-table tbody tr:target {
+	background: var(--area-soft);
+}
+
+.doc-cell-title {
+	display: grid;
+	gap: 0.12rem;
+	min-width: 13rem;
+}
+
+.doc-title-text {
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.doc-fetched-meta {
+	font-size: 0.78rem;
+	font-weight: 420;
+	color: var(--muted);
+}
+
+.doc-cell-counts {
+	min-width: 11rem;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.doc-cell-link {
+	min-width: 12rem;
+}
+
+.doc-ext-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 560;
+}
+
+.doc-details-list {
+	display: grid;
+	gap: 0.85rem;
+}
+
+.doc-detail-card {
+	min-width: 0;
+	padding: 1rem 1.15rem;
+	display: grid;
+	gap: 0.65rem;
+}
+
+.doc-sha-details {
+	padding: 0.15rem 1rem;
+	min-width: 0;
+}
+
+.doc-sha-details[open] {
+	padding-bottom: 0.9rem;
+}
+
+.doc-sha-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: var(--arbo-target);
+	font-size: 0.9rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.doc-sha-summary:hover {
+	color: var(--blue-hover);
+}
+
+.doc-sha-list {
+	margin: 0.4rem 0 0;
+	display: grid;
+	gap: 0.55rem;
+}
+
+.doc-sha-item {
+	display: grid;
+	gap: 0.1rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.doc-sha-item:first-child {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.doc-sha-item dt {
+	font-size: 0.84rem;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.doc-sha-item dd {
+	margin: 0;
+}
+
+.doc-sha-item code {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+	color: var(--muted);
 }
 
 .years-table thead th {

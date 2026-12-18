@@ -67,6 +67,19 @@ const glossaryTrail = [
 	scroll-margin-top: 5.5rem;
 }
 
+.glossary-entry:target {
+	background: var(--area-soft);
+	padding: 0.85rem 1rem;
+	border-radius: var(--radius);
+	border-top-color: transparent;
+}
+
+@media (max-width: 47.99rem) {
+	.glossary-entry {
+		scroll-margin-top: 3.75rem;
+	}
+}
+
 .glossary-entry dt {
 	font-size: 1.08rem;
 	font-weight: 650;

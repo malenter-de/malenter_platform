@@ -12,7 +12,9 @@ import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import Term from "../components/Term.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
@@ -63,6 +65,7 @@ import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
@@ -127,7 +130,7 @@ const deptTrailSteps =
 		? buildUnitTrail(detail.trails.department, deptIndex, locale, fiscalYear, "department", slug, ctx.view)
 		: [];
 
-const unitTrails = [
+const allUnitTrails = [
 	...(taskTrailSteps.length > 0
 		? [{ ariaLabel: t.ui.breadcrumbTask, prefixLabel: t.unitView.trailTaskPrefix, items: taskTrailSteps }]
 		: []),
@@ -135,7 +138,14 @@ const unitTrails = [
 		? [{ ariaLabel: t.ui.breadcrumbDepartment, prefixLabel: t.unitView.trailDepartmentPrefix, items: deptTrailSteps }]
 		: []),
 ];
-const primaryTrailSteps = unitTrails[0]?.items ?? [];
+const primaryTrail = allUnitTrails[0] ?? null;
+const unitTrails = primaryTrail ? [{ ariaLabel: primaryTrail.ariaLabel, items: primaryTrail.items }] : [];
+const secondaryRawItems = allUnitTrails.length > 1 ? allUnitTrails[1].items.slice(2, -1) : [];
+const secondaryTrailItems =
+	allUnitTrails.length > 1 ? (secondaryRawItems.length > 0 ? secondaryRawItems : allUnitTrails[1].items.slice(2)) : [];
+const secondaryTrail =
+	secondaryTrailItems.length > 0 ? { prefixLabel: t.unitView.trailAlsoPrefix, items: secondaryTrailItems } : null;
+const primaryTrailSteps = primaryTrail?.items ?? [];
 const unitParentStep = primaryTrailSteps[primaryTrailSteps.length - 2];
 
 // The lens by task holds leaves only; a unit with units below it (a
@@ -200,6 +210,12 @@ const activeExpenses = activeFig?.expenses ?? null;
 const activeResult = activeFig?.result ?? null;
 const hasColFigures =
 	activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null);
+const heroTermTracker = createSectionTermTracker(locale, `unit-hero-${fiscalYear}-${slug}`);
+const chartTermTracker = createSectionTermTracker(locale, `unit-chart-${fiscalYear}-${slug}`);
+const invTermTracker = createSectionTermTracker(locale, `unit-inv-${fiscalYear}-${slug}`);
+const childrenTermTracker = createSectionTermTracker(locale, `unit-chd-${fiscalYear}-${slug}`);
+const tablesTermTracker = createSectionTermTracker(locale, `unit-tbl-${fiscalYear}-${slug}`);
+
 const totalsStrip = buildTotalsStripItems({
 	income: activeIncome,
 	expenses: activeExpenses,
@@ -207,7 +223,23 @@ const totalsStrip = buildTotalsStripItems({
 	fiscalYear,
 	isActual: unitIsActual,
 	locale,
+	termTracker: heroTermTracker,
 });
+const assignedCodeNoteText = assignedCode
+	? fill(t.unitView.assignedCodeNote, { planYear: sourcePlanYear, code: assignedCode.code })
+	: null;
+const assignedCodeNoteSegments = assignedCodeNoteText
+	? annotateTextWithTerms(assignedCodeNoteText, heroTermTracker)
+	: undefined;
+const noResultPlanNoteSegments = !hasColFigures
+	? annotateTextWithTerms(t.unitView.noResultPlanNote, heroTermTracker)
+	: undefined;
+const chartCaptionLegendSegments = annotateTextWithTerms(t.unitView.chartCaptionLegend, chartTermTracker);
+const lowerInvSummarySegments = lowerInvestmentsLine
+	? annotateTextWithTerms(lowerInvestmentsLine.summaryText, invTermTracker)
+	: undefined;
+const childrenIntroSegments =
+	detail.children.length > 0 ? annotateTextWithTerms(t.unitView.childrenIntro, childrenTermTracker) : undefined;
 const unitEyebrow = buildUnitEyebrow(detail.unit.level, detail.trails.task, locale);
 const unitSourceMetaParts: string[] = [];
 if (detail.unit.key) unitSourceMetaParts.push(fill(t.unitView.eyebrowKey, { key: detail.unit.key }));
@@ -267,6 +299,7 @@ const preparedTables = detail.tables.map((table) => {
 		),
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
+		captionExplainerSegments: annotateTextWithTerms(t.statementExplainers[table.statement], tablesTermTracker),
 		captionMeta,
 		glossaryHref: glossaryAnchor(locale, glossaryId),
 		glossaryLinkLabel: fill(t.ui.glossaryTermLink, { term: glossaryTerm }),
@@ -336,17 +369,14 @@ if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine
 const unitShownCorrections = detail.tables.flatMap((tbl) =>
 	unitTableCorrections(detail.document, slug, tbl.statement, tbl.part),
 );
-const unitHeroTermNotes = buildTermNotes(
-	[...unitHeroTermIds, ...collectCorrectionGlossaryIds(unitShownCorrections)],
-	locale,
-);
 const hasTableActualColumn = detail.tables.some((tbl) => tbl.columns.some((col) => col.role === "actual"));
-const unitColumnTermNotes = buildTermNotes(
-	collectRoleGlossaryIds([
-		ctx.column.role,
-		...chartColumns.map((col) => col.role),
-		...detail.tables.flatMap((tbl) => tbl.columns.map((col) => col.role)),
-	]),
+const unitColumnTermIds = collectRoleGlossaryIds([
+	ctx.column.role,
+	...chartColumns.map((col) => col.role),
+	...detail.tables.flatMap((tbl) => tbl.columns.map((col) => col.role)),
+]);
+const allUnitTermNotes = buildTermNotes(
+	[...unitHeroTermIds, ...collectCorrectionGlossaryIds(unitShownCorrections), ...unitColumnTermIds],
 	locale,
 );
 
@@ -392,6 +422,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	sourcePlanYear,
 	year: fiscalYear,
 });
+const sourceColumnSegments = annotateTextWithTerms(sourceColumnText, tablesTermTracker);
+const sourceActualCaveat = unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined;
+const sourceActualCaveatSegments = sourceActualCaveat
+	? annotateTextWithTerms(sourceActualCaveat, tablesTermTracker)
+	: undefined;
+const sourceExtraNote = !unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined;
+const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
 ---
 
 <Layout
@@ -414,9 +451,10 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			{unitTrails.length > 0 && unitParentStep && (
 				<PageTrails
 					trails={unitTrails}
+					secondaryTrail={secondaryTrail}
 					parentStep={unitParentStep}
 					parentAriaLabel={fill(t.ui.parentLinkAria, { label: unitParentStep.label })}
-					detailsSummary={unitTrails.length > 1 ? t.ui.trailsSummary : t.ui.trailSummary}
+					detailsSummary={secondaryTrail ? t.ui.trailsSummary : t.ui.trailSummary}
 				/>
 			)}
 
@@ -459,7 +497,9 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 			{hasColFigures ? (
 				<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
 			) : (
-				<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
+				<p class="no-result-note">
+					{noResultPlanNoteSegments ? <TermText segments={noResultPlanNoteSegments} /> : t.unitView.noResultPlanNote}
+				</p>
 			)}
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
@@ -498,15 +538,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				</p>
 			)}
 
-			{assignedCode && (
+			{assignedCode && assignedCodeNoteText && (
 				<p class="assigned-code-note" data-assigned-code-note>
-					{fill(t.unitView.assignedCodeNote, { planYear: sourcePlanYear, code: assignedCode.code })}
+					{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
 				</p>
 			)}
 
 			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
-
-			<TermNotes heading={t.ui.termsHeading} items={unitHeroTermNotes} />
 		</div>
 	</section>
 
@@ -526,6 +564,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						{explainProps.composition.introSegments.map((seg) =>
 							seg.kind === "text" ? (
 								seg.value
+							) : seg.kind === "term" ? (
+								<Term data={seg.term} />
 							) : (
 								<span class="tnum" title={seg.exact}>
 									<span aria-hidden="true">{seg.short}</span>
@@ -595,6 +635,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					captionSubject={detail.unit.name}
 					captionSubjectLang={dataLang}
 					captionLegend={t.unitView.chartCaptionLegend}
+					captionLegendSegments={chartCaptionLegendSegments}
 					altSentence={chartAltSentence}
 					incomeLegend={t.unitView.chartIncomeLegend}
 					expensesLegend={t.unitView.chartExpensesLegend}
@@ -644,7 +685,8 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 		<div class="section rule-top investments-line-band" data-investments-line>
 			<div class="wrap">
 				<p class="investments-line tnum">
-					<strong>{lowerInvestmentsLine.prefix}</strong> {lowerInvestmentsLine.summaryText}{" "}
+					<strong>{lowerInvestmentsLine.prefix}</strong>{" "}
+					{lowerInvSummarySegments ? <TermText segments={lowerInvSummarySegments} /> : lowerInvestmentsLine.summaryText}{" "}
 					<a class="investments-line-link" href={lowerInvestmentsLine.linkHref}>
 						{lowerInvestmentsLine.linkLabel}
 					</a>
@@ -660,7 +702,9 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					<h2 id="unit-children-heading" class="display-md">
 						{t.unitView.childrenHeading}
 					</h2>
-					<p class="section-explainer">{t.unitView.childrenIntro}</p>
+					<p class="section-explainer">
+						{childrenIntroSegments ? <TermText segments={childrenIntroSegments} /> : t.unitView.childrenIntro}
+					</p>
 				</div>
 				<ul class="child-units">
 					{detail.children.map((child) => {
@@ -706,7 +750,6 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 		<div class="wrap unit-layout">
 			<div class="tables-intro">
 				<h2 id="unit-tables-heading" class="display-md">{t.unitView.tablesHeading}</h2>
-				<TermNotes heading={t.ui.columnTermsHeading} items={unitColumnTermNotes} />
 			</div>
 
 			<div class="tables-col">
@@ -732,6 +775,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 							id={tbl.id}
 							captionTitle={tbl.captionTitle}
 							captionExplainer={tbl.captionExplainer}
+							captionExplainerSegments={tbl.captionExplainerSegments}
 							captionMeta={tbl.captionMeta}
 							glossaryHref={tbl.glossaryHref}
 							glossaryLinkLabel={tbl.glossaryLinkLabel}
@@ -742,6 +786,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 							pageHeader={t.unitView.tablePageHeader}
 							showPageColumn={tbl.showPageColumn}
 							notSummedLabel={t.unitView.tableNotSummedTag}
+							showEmptyRowsTemplate={t.unitView.showEmptyRows}
 							columns={tbl.columns}
 							rows={tbl.rows}
 							totalSrPrefix={t.unitView.tableTotalSrPrefix}
@@ -763,14 +808,17 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					documentTitleLang={dataLang}
 					pagesText={unitPagesText}
 					columnText={sourceColumnText}
+					columnSegments={sourceColumnSegments}
 					unitMeta={unitSourceMeta}
-					actualCaveat={unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+					actualCaveat={sourceActualCaveat}
+					actualCaveatSegments={sourceActualCaveatSegments}
 					officialUrl={unitOfficialUrl}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
-					extraNote={!unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined}
+					extraNote={sourceExtraNote}
+					extraNoteSegments={sourceExtraNoteSegments}
 					heldBackNote={unitHeldBackCount > 0
 						? fill(unitHeldBackCount === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
 								count: unitHeldBackCount,
@@ -790,6 +838,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
 					)}
 				/>
+				<TermNotes heading={t.ui.termsHeading} items={allUnitTermNotes} />
 			</div>
 		</div>
 	</section>

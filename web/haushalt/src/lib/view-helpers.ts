@@ -12,9 +12,13 @@ import type {
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 
+import type { TermTextSegment } from "./terms.ts";
+import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
+
 export interface TotalsStripItem {
 	kind: "income" | "expenses" | "result";
 	label: string;
+	labelSegments?: TermTextSegment[];
 	amountShort: string | null;
 	amountExact: string | null;
 	missingLabel: string;
@@ -128,6 +132,7 @@ export function buildTotalsStripItems(params: {
 	incomePerCapita?: PerCapitaAmount | null;
 	expensesPerCapita?: PerCapitaAmount | null;
 	resultPerCapita?: PerCapitaAmount | null;
+	termTracker?: SectionTermTracker;
 }): TotalsStripModel {
 	const {
 		income,
@@ -139,6 +144,7 @@ export function buildTotalsStripItems(params: {
 		incomePerCapita,
 		expensesPerCapita,
 		resultPerCapita,
+		termTracker,
 	} = params;
 	const t = copy[locale];
 	const ts = t.totalsStrip;
@@ -148,12 +154,17 @@ export function buildTotalsStripItems(params: {
 	const resultWord =
 		result === null ? null : result > 0 ? ts.resultSurplus : result < 0 ? ts.resultDeficit : ts.resultBalanced;
 
+	const incomeLabel = fill(ts.incomeLabel, slots);
+	const expensesLabel = fill(ts.expensesLabel, slots);
+	const resultLabel = fill(ts.resultLabel, slots);
+
 	return {
 		ariaLabel: fill(ts.ariaLabel, slots),
 		items: [
 			{
 				kind: "income",
-				label: fill(ts.incomeLabel, slots),
+				label: incomeLabel,
+				labelSegments: termTracker ? annotateTextWithTerms(incomeLabel, termTracker) : undefined,
 				amountShort: income !== null ? formatEuroShort(income, locale) : null,
 				amountExact: income !== null ? formatEuroExact(income, locale) : null,
 				missingLabel: missing,
@@ -163,7 +174,8 @@ export function buildTotalsStripItems(params: {
 			},
 			{
 				kind: "expenses",
-				label: fill(ts.expensesLabel, slots),
+				label: expensesLabel,
+				labelSegments: termTracker ? annotateTextWithTerms(expensesLabel, termTracker) : undefined,
 				amountShort: expenses !== null ? formatEuroShort(expenses, locale) : null,
 				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
 				missingLabel: missing,
@@ -174,7 +186,8 @@ export function buildTotalsStripItems(params: {
 			},
 			{
 				kind: "result",
-				label: fill(ts.resultLabel, slots),
+				label: resultLabel,
+				labelSegments: termTracker ? annotateTextWithTerms(resultLabel, termTracker) : undefined,
 				amountShort: result !== null ? formatSignedChange(result, locale) : null,
 				amountExact: result !== null ? formatSignedChangeExact(result, locale) : null,
 				missingLabel: missing,
@@ -303,6 +316,29 @@ export function collectRoleGlossaryIds(roles: readonly Role[]): GlossaryTermId[]
 		}
 	}
 	return ids;
+}
+
+function documentKindSortRank(kind: string): number {
+	if (kind === "budget_plan") return 0;
+	if (kind === "supplementary_budget" || kind === "supplement") return 1;
+	if (kind === "annual_accounts") return 2;
+	return 3;
+}
+
+/**
+ * Sort official source documents for /daten/ (/en/data/):
+ * year descending, and within a year budget plan (and supplement) before annual accounts.
+ */
+export function sortDocumentsForDisplay<T extends { kind: string; plan_year: number; title: string; sha256: string }>(
+	documents: readonly T[],
+): T[] {
+	return [...documents].sort(
+		(a, b) =>
+			b.plan_year - a.plan_year ||
+			documentKindSortRank(a.kind) - documentKindSortRank(b.kind) ||
+			a.title.localeCompare(b.title, "de-DE") ||
+			a.sha256.localeCompare(b.sha256),
+	);
 }
 
 /** Resolve glossary term ids into pre-formatted TermNoteItems (one sentence + glossary anchor link). */

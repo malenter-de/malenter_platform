@@ -4,6 +4,8 @@
 
 import type {
 	ExplainAmount,
+	ExplainBridgeChart,
+	ExplainBridgeChartStep,
 	ExplainBridgeRow,
 	ExplainChange,
 	ExplainChildMover,
@@ -21,6 +23,7 @@ import { glossaryAnchor, routes, type YearViewMode } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_FINANCIAL, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, LensId, Node, ResultFigures } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
+import { type ChartSlot, nodeColour } from "./colours.ts";
 import {
 	explainNode,
 	extractInternalCharges,
@@ -37,40 +40,47 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareChange,
 } from "./format.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
-const MINUS = "\u2212";
-
-function typographicMinus(text: string): string {
-	return text.replaceAll("-", MINUS);
-}
-
 function unsignedAmount(amount: number, locale: Locale): ExplainAmount {
 	return {
-		short: typographicMinus(formatEuroShort(amount, locale)),
-		exact: typographicMinus(formatEuroExact(amount, locale)),
+		short: formatEuroShort(amount, locale),
+		exact: formatEuroExact(amount, locale),
 	};
 }
 
 function signedAmount(amount: number, locale: Locale): ExplainAmount {
 	return {
-		short: typographicMinus(formatSignedChange(amount, locale)),
-		exact: typographicMinus(formatSignedChangeExact(amount, locale)),
+		short: formatSignedChange(amount, locale),
+		exact: formatSignedChangeExact(amount, locale),
 	};
 }
 
 function formatPercent(fraction: number, locale: Locale): string {
-	return typographicMinus(formatShare(fraction, locale));
+	return formatShare(fraction, locale);
 }
 
 function formatPercentDisplay(display: PercentDisplay, locale: Locale, signed: boolean): string {
 	if (display.kind === "below_min") {
 		return copy[locale].explain.percentBelowMin;
 	}
-	return signed
-		? typographicMinus(formatSignedShareChange(display.fraction, locale))
-		: formatPercent(display.fraction, locale);
+	return signed ? formatSignedShareChange(display.fraction, locale) : formatPercent(display.fraction, locale);
+}
+
+function annotateInlineSegments(segments: readonly InlineSegment[], tracker: SectionTermTracker): InlineSegment[] {
+	const out: InlineSegment[] = [];
+	for (const seg of segments) {
+		if (seg.kind !== "text") {
+			out.push(seg);
+			continue;
+		}
+		for (const part of annotateTextWithTerms(seg.value, tracker)) {
+			out.push(part);
+		}
+	}
+	return out;
 }
 
 function renderSegments(
@@ -281,6 +291,9 @@ export function prepareExplainProps(
 		coverageSummarySegments = [...ordinarySegs, { kind: "text", value: " " }, ...resultSegs];
 	}
 
+	const coverageTracker = createSectionTermTracker(locale, `exp-cov-${fiscalYear}-${node.id}`);
+	const annotatedCoverageSummary = annotateInlineSegments(coverageSummarySegments, coverageTracker);
+
 	const coverageItems: ExplainCoverageItem[] = cov.entries.map((entry) => {
 		if (entry.kind === "income" && entry.row !== null && entry.printedLabel !== null) {
 			return {
@@ -299,6 +312,7 @@ export function prepareExplainProps(
 		if (entry.kind === "internal") {
 			return {
 				everydayName: t.coverage.internalLabel,
+				everydaySegments: annotateTextWithTerms(t.coverage.internalLabel, coverageTracker),
 				amount: signedAmount(entry.amount, locale),
 				isGeneralFunds: false,
 			};
@@ -313,6 +327,7 @@ export function prepareExplainProps(
 	// Part 3: Change against the immediately earlier same-basis column in the same plan.
 	// When no same-basis earlier column exists (no_column or different_basis), leave
 	// the change section out rather than comparing actual against planned (actual L1).
+	const changeTracker = createSectionTermTracker(locale, `exp-chg-${fiscalYear}-${node.id}`);
 	const childrenLead = isUnit ? t.change.childrenLeadUnit : t.change.childrenLead;
 	let changeSection: ExplainChange | null;
 	if (!data.change.available) {
@@ -327,6 +342,7 @@ export function prepareExplainProps(
 				heading: chgMode.heading,
 				available: false,
 				unavailableNote,
+				unavailableSegments: annotateTextWithTerms(unavailableNote, changeTracker),
 				summarySegments: [],
 				kindsLead: t.change.kindsLead,
 				kindMovers: [],
@@ -437,7 +453,9 @@ export function prepareExplainProps(
 		};
 	}
 
-	// Part 4: Bridge from income to result.
+	// Part 4: Bridge from income to result (step chart + closed exact table).
+	const bridgeVisibleTracker = createSectionTermTracker(locale, `exp-brg-${fiscalYear}-${node.id}`);
+	const bridgeTableTracker = createSectionTermTracker(locale, `exp-tbl-${fiscalYear}-${node.id}`);
 	const bridgeRows: ExplainBridgeRow[] = data.bridge.rows.map((row) => {
 		let label: string;
 		let noteSegments: InlineSegment[];
@@ -477,14 +495,101 @@ export function prepareExplainProps(
 		return {
 			kind: row.kind,
 			label,
-			noteSegments,
+			labelSegments: annotateTextWithTerms(label, bridgeTableTracker),
+			noteSegments: annotateInlineSegments(noteSegments, bridgeTableTracker),
 			amount: signedAmount(row.amount, locale),
 			isSubtotal: row.isSubtotal,
 			isTotal: row.isTotal,
 		};
 	});
 
+	const bridgeExpensesColorSlot: ChartSlot =
+		lens === "task" && index && node.kind !== "root" ? nodeColour(index, node.id).slot : "neutral";
+	const stepIncome = data.bridge.rows.find((r) => r.kind === "ordinary_income")?.amount ?? 0;
+	const stepExpenses = data.bridge.rows.find((r) => r.kind === "ordinary_expenses")?.amount ?? 0;
+	const stepFinancial = data.bridge.rows.find((r) => r.kind === "financial_result")?.amount ?? 0;
+	const stepInternal = data.bridge.rows.find((r) => r.kind === "internal_charges")?.amount ?? 0;
+	const stepResult = data.bridge.rows.find((r) => r.kind === "result")?.amount ?? 0;
+
+	const afterIncome = stepIncome;
+	const afterExpenses = afterIncome + stepExpenses;
+	const afterFinancial = afterExpenses + stepFinancial;
+	const afterInternal = afterFinancial + stepInternal;
+	const stepLabels = t.bridge.chartStepLabels;
+	const stepData: ExplainBridgeChartStep[] = [
+		{
+			kind: "ordinary_income",
+			label: stepLabels.ordinary_income,
+			amount: stepIncome,
+			amountShort: signedAmount(stepIncome, locale).short,
+			amountExact: signedAmount(stepIncome, locale).exact,
+			start: 0,
+			end: afterIncome,
+			isTotal: false,
+		},
+		{
+			kind: "ordinary_expenses",
+			label: stepLabels.ordinary_expenses,
+			amount: stepExpenses,
+			amountShort: signedAmount(stepExpenses, locale).short,
+			amountExact: signedAmount(stepExpenses, locale).exact,
+			start: afterIncome,
+			end: afterExpenses,
+			isTotal: false,
+		},
+		{
+			kind: "financial_result",
+			label: stepLabels.financial_result,
+			amount: stepFinancial,
+			amountShort: signedAmount(stepFinancial, locale).short,
+			amountExact: signedAmount(stepFinancial, locale).exact,
+			start: afterExpenses,
+			end: afterFinancial,
+			isTotal: false,
+		},
+		{
+			kind: "internal_charges",
+			label: stepLabels.internal_charges,
+			amount: stepInternal,
+			amountShort: signedAmount(stepInternal, locale).short,
+			amountExact: signedAmount(stepInternal, locale).exact,
+			start: afterFinancial,
+			end: afterInternal,
+			isTotal: false,
+		},
+		{
+			kind: "result",
+			label: stepLabels.result,
+			amount: stepResult,
+			amountShort: signedAmount(stepResult, locale).short,
+			amountExact: signedAmount(stepResult, locale).exact,
+			start: 0,
+			end: stepResult,
+			isTotal: true,
+		},
+	];
+	const bridgeChart: ExplainBridgeChart = {
+		idPrefix: `bridge-chart-${locale}-${fiscalYear}-${node.id}`,
+		caption: fill(t.bridge.chartCaption, { year: fiscalYear }),
+		altSentence: `${fill(t.bridge.chartAltPrefix, { year: fiscalYear })} ${stepData
+			.map((s) => `${s.label} ${s.amountShort}`)
+			.join(", ")}.`,
+		legendPositive: t.bridge.chartLegendPositive,
+		legendNegative: t.bridge.chartLegendNegative,
+		textureClass: actual ? "is-actual" : "is-plan",
+		textureLegend: actual ? copy[locale].chartTextures.actual : copy[locale].chartTextures.plan,
+		expensesColorSlot: bridgeExpensesColorSlot,
+		steps: stepData,
+	};
+
 	const hasInternalCharges = extractInternalCharges(node, col) !== null;
+	const internalNoteSegments = hasInternalCharges
+		? annotateTextWithTerms(t.bridge.internalNote, bridgeVisibleTracker)
+		: undefined;
+	const investmentsNoteSegments = investmentsHref
+		? annotateTextWithTerms(copy[locale].investments.bridgeNote, bridgeVisibleTracker)
+		: undefined;
+	const footnoteSegments = annotateTextWithTerms(t.footnoteText, bridgeVisibleTracker);
 
 	return {
 		headingId,
@@ -508,7 +613,7 @@ export function prepareExplainProps(
 			? null
 			: {
 					heading: covMode.heading,
-					summarySegments: coverageSummarySegments,
+					summarySegments: annotatedCoverageSummary,
 					items: coverageItems,
 				},
 		change: changeSection,
@@ -517,20 +622,25 @@ export function prepareExplainProps(
 			heading: fill(bridgeMode.heading, { year: fiscalYear }),
 			regionLabel: fill(t.bridge.regionLabel, { year: fiscalYear }),
 			caption: fill(bridgeMode.caption, { year: fiscalYear }),
+			tableSummary: t.bridge.tableSummary,
 			colStep: t.bridge.colStep,
 			colAmount: fill(bridgeMode.colAmount, { year: fiscalYear }),
 			totalSrPrefix: t.bridge.totalSrPrefix,
+			chart: bridgeChart,
 			rows: bridgeRows,
 			internalNote: hasInternalCharges ? t.bridge.internalNote : undefined,
+			internalNoteSegments,
 			internalGlossaryHref: hasInternalCharges ? glossaryAnchor(locale, "interne-leistungsbeziehungen") : undefined,
 			internalGlossaryLabel: hasInternalCharges ? t.bridge.internalGlossaryLink : undefined,
 			investmentsNote: investmentsHref ? copy[locale].investments.bridgeNote : undefined,
+			investmentsNoteSegments,
 			investmentsHref,
 			investmentsLinkLabel: investmentsHref
 				? fill(copy[locale].investments.bridgeLinkLabel, { year: fiscalYear })
 				: undefined,
 		},
 		footnoteText: t.footnoteText,
+		footnoteSegments,
 		footnoteLink: t.footnoteLink,
 		methodHref: routes.method[locale],
 	};
@@ -649,9 +759,11 @@ export function prepareAccountsExplainProps(
 	if (!props) return null;
 
 	const t = copy[locale].explain;
+	const accountsFootTracker = createSectionTermTracker(locale, `exp-acc-foot-${accounts.fiscal_year}`);
 	return {
 		...props,
 		footnoteText: t.accountsFootnoteText,
+		footnoteSegments: annotateTextWithTerms(t.accountsFootnoteText, accountsFootTracker),
 		bridge: {
 			...props.bridge,
 			colStep: t.bridge.accountsColStep,
