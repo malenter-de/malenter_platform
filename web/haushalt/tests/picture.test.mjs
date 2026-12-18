@@ -539,7 +539,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				".js": "text/javascript; charset=utf-8",
 				".svg": "image/svg+xml",
 			};
-			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;let minEff=999,parentEff=999,clipped=0;const svg=document.querySelector(".ring-svg");if(svg){const sr=svg.getBoundingClientRect();const vb=svg.viewBox.baseVal;const scale=vb&&vb.width?sr.width/vb.width:1;for(const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")){const ef=parseFloat(getComputedStyle(el).fontSize)*scale;if(ef<minEff)minEff=ef;}for(const t of svg.querySelectorAll("text[data-ring-label]")){const r=t.getBoundingClientRect();if(r.width>0&&(r.left<sr.left-2||r.right>sr.right+2||r.top<sr.top-2||r.bottom>sr.bottom+2))clipped++;}const par=document.querySelector(".rc-parent");if(par)parentEff=parseFloat(getComputedStyle(par).fontSize);}const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1,strayRing="";if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;const listText=list?list.innerText:"";const rm=listText.match(/\\b(?:Ring|Grafik|chart)\\b|Übrige|“Other”/i);strayRing=rm?rm[0]:"";}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine+" minEff="+minEff.toFixed(1)+" parEff="+parentEff.toFixed(1)+" clip="+clipped+" stray="+strayRing;});</script>`;
+			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;let minEff=999,parentEff=999,clipped=0;const svg=document.querySelector(".ring-svg");if(svg){const sr=svg.getBoundingClientRect();const vb=svg.viewBox.baseVal;const scale=vb&&vb.width?sr.width/vb.width:1;for(const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")){const ef=parseFloat(getComputedStyle(el).fontSize)*scale;if(ef<minEff)minEff=ef;}for(const t of svg.querySelectorAll("text[data-ring-label]")){const r=t.getBoundingClientRect();if(r.width>0&&(r.left<sr.left-2||r.right>sr.right+2||r.top<sr.top-2||r.bottom>sr.bottom+2))clipped++;}const par=document.querySelector(".rc-parent");if(par)parentEff=parseFloat(getComputedStyle(par).fontSize);}const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1,strayRing="";if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12&&vr.left>=tr.right-2?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;const listText=list?list.innerText:"";const rm=listText.match(/\\b(?:Ring|Grafik|chart)\\b|Übrige|“Other”/i);strayRing=rm?rm[0]:"";}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine+" minEff="+minEff.toFixed(1)+" parEff="+parentEff.toFixed(1)+" clip="+clipped+" stray="+strayRing;});</script>`;
 			const server = http.createServer(async (req, res) => {
 				try {
 					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -613,6 +613,44 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				break;
 			}
 		}
+		// 4. Review 1 (post-merge) L3: ring centre content must fit strictly inside the inner hole
+		// (zero vertical scroll overflow and all 4 corners of every visible child inside innerR) at 375 px and 320 px.
+		const checkCentre = (wLabel) => {
+			const curSvg = doc.querySelector(".ring-svg");
+			const centre = doc.querySelector(".ring-centre");
+			if (!curSvg || !centre) return;
+			const curSr = curSvg.getBoundingClientRect();
+			const curVb = curSvg.viewBox.baseVal;
+			const curScale = curVb && curVb.width ? curSr.width / curVb.width : 1;
+			const curGroup = curSvg.querySelector("g");
+			const curGr = curGroup ? curGroup.getBoundingClientRect() : curSr;
+			const curCx = curGr.left + curGr.width / 2;
+			const curCy = curGr.top + curGr.height / 2;
+			const innerR = (curSvg.closest(".ring-box-outer") ? 84 : 92) * curScale;
+			if (centre.scrollHeight > centre.clientHeight + 1) {
+				failures.push(route + "@" + wLabel + ": centre-scroll " + centre.scrollHeight + ">" + centre.clientHeight);
+			}
+			for (const child of centre.querySelectorAll(".rc-amt,.rc-lbl,.rc-parent")) {
+				const r = child.getBoundingClientRect();
+				if (r.width <= 0 || r.height <= 0) continue;
+				const maxCorner = Math.max(
+					Math.hypot(r.left - curCx, r.top - curCy),
+					Math.hypot(r.right - curCx, r.top - curCy),
+					Math.hypot(r.left - curCx, r.bottom - curCy),
+					Math.hypot(r.right - curCx, r.bottom - curCy),
+				);
+				if (maxCorner > innerR - 0.5) {
+					failures.push(
+						route + "@" + wLabel + ": centre-outside " + child.className + " (" + maxCorner.toFixed(1) + ">" + innerR.toFixed(1) + ")",
+					);
+				}
+			}
+		};
+		checkCentre("375");
+		frame.style.width = "320px";
+		void frame.contentDocument.body.offsetWidth;
+		checkCentre("320");
+		frame.style.width = "375px";
 	}
 	document.title = "AUDIT checked=" + checked + " fails=" + failures.length;
 	const pre = document.createElement("pre");
