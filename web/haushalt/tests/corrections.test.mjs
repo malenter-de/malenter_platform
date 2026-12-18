@@ -706,3 +706,53 @@ test("Requirement 6 (built older answers): release without Document.corrections 
 		await rm(distDir, { recursive: true, force: true });
 	}
 });
+
+test("Requirement 2 / L3 (built synthetic): accounts root scopes unit-level accounts amend to one summary line, not a full notice", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-accounts-amend-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(accountsApiRoot, apiDir, { recursive: true });
+		const accountsPath = path.join(apiDir, "v1/budget/999990000000/accounts/2024.json");
+		const accountsData = JSON.parse(await readFile(accountsPath, "utf8"));
+		accountsData.document.corrections = [
+			{
+				kind: "amend",
+				unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien und Verwaltung" },
+				statement: "result",
+				part: 1,
+				page: 8,
+				printed_unit: null,
+				row: 11,
+				item: null,
+				label: "Personalaufwendungen",
+				column: 3,
+				column_kind: "result",
+				fiscal_year: 2024,
+				printed_eur: 10000,
+				corrected_eur: 12000,
+				note: "Druckfehler im Jahresabschluss 2024.",
+			},
+		];
+		await writeFile(accountsPath, JSON.stringify(accountsData, null, 2), "utf8");
+
+		runAstroBuild(apiDir, distDir);
+
+		for (const route of ["/2024/", "/en/2024/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-correction-notice/,
+				`${route}: accounts root must never render a full notice list for a unit-level amend`,
+			);
+			const summary = html.match(/<p\b[^>]*data-correction-summary[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(summary.length > 0, `${route}: accounts root must render a quiet summary line for unit-level amend`);
+			assert.ok(summary.includes("Gremien und Verwaltung"), `${route}: summary line must link the corrected unit`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
