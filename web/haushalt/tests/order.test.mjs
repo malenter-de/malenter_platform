@@ -204,7 +204,15 @@ async function measureLayoutAt375(chromeBin, distDir, routes) {
 					const url = `http://127.0.0.1:${port}${route}?probe=1`;
 					const { stdout } = await execFileAsync(
 						chromeBin,
-						["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", url],
+						[
+							"--headless",
+							"--no-sandbox",
+							"--hide-scrollbars",
+							"--window-size=375,900",
+							"--virtual-time-budget=3000",
+							"--dump-dom",
+							url,
+						],
 						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
 					);
 					const m = stdout.match(/<title>LAYOUT ringTop=(-?\d+) tabs=(\d+) sh=(\d+) sw=(\d+) vw=(\d+)<\/title>/);
