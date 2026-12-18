@@ -9,6 +9,7 @@ import pytest
 
 from haushalt.instance import (
     DEFAULT_ROOT_LEVELS,
+    Amend,
     CorrectionsError,
     DatasetConfig,
     DocumentNotInStateError,
@@ -592,7 +593,8 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
             'level = "Produktgruppe"\n'
             'key = "122"\n'
             'slug = "1-12-produktgruppe-122"\n'
-            'reason = "PDF prints heading 1.1.1 on the result plan of 1.2.2"\n\n'
+            'reason = "PDF prints heading 1.1.1 on the result plan of 1.2.2"\n'
+            'note = "Seite 105 druckt die Ueberschrift 1.1.1; die Zahlen gehoeren zu 1.2.2."\n\n'
             "[[refile]]\n"
             "plan_year = 2022\n"
             "page = 230\n"
@@ -600,6 +602,40 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
             'level = "Produktgruppe"\n'
             'key = "546"\n'
             'reason = "PDF prints heading 5.3.7 on the result plan of 5.4.6"\n'
+            'note = "Seite 230 druckt die Ueberschrift 5.3.7; die Zahlen gehoeren zu 5.4.6."\n\n'
+            "[[amend]]\n"
+            "plan_year = 2020\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "546"\n'
+            "page = 235\n"
+            "row = 24\n"
+            "column = 6\n"
+            "printed = -300\n"
+            "corrected = 0\n"
+            'note = "Zeile 24 druckt versehentlich -300 EUR; die Summe ergibt sich mit 0 EUR."\n\n'
+            "[[amend]]\n"
+            "plan_year = 2020\n"
+            'statement = "financial"\n'
+            'level = "Gesamthaushalt"\n'
+            "page = 95\n"
+            "row = 45\n"
+            "column = 6\n"
+            "corrected = -1759218\n"
+            'note = "Der Anfangsbestand 2020 fehlt im Druck und entspricht dem Endbestand 2019."\n\n'
+            "[[amend]]\n"
+            "plan_year = 2020\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "612"\n'
+            'slug = "8-61-produktgruppe-612"\n'
+            "page = 300\n"
+            "row = 7\n"
+            'item = "4562000"\n'
+            "column = 6\n"
+            "printed = 0\n"
+            "corrected = 1000\n"
+            'note = "Konto 4562000 traegt 1.000 EUR."\n'
         ),
         encoding="utf-8",
     )
@@ -619,6 +655,7 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
             key="122",
             slug="1-12-produktgruppe-122",
             reason="PDF prints heading 1.1.1 on the result plan of 1.2.2",
+            note="Seite 105 druckt die Ueberschrift 1.1.1; die Zahlen gehoeren zu 1.2.2.",
         ),
         Refile(
             plan_year=2022,
@@ -628,6 +665,45 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
             key="546",
             slug=None,
             reason="PDF prints heading 5.3.7 on the result plan of 5.4.6",
+            note="Seite 230 druckt die Ueberschrift 5.3.7; die Zahlen gehoeren zu 5.4.6.",
+        ),
+        Amend(
+            plan_year=2020,
+            statement="result",
+            level="Produktgruppe",
+            key="546",
+            page=235,
+            row=24,
+            column=6,
+            printed=-300,
+            corrected=0,
+            note="Zeile 24 druckt versehentlich -300 EUR; die Summe ergibt sich mit 0 EUR.",
+        ),
+        Amend(
+            plan_year=2020,
+            statement="financial",
+            level="Gesamthaushalt",
+            key=None,
+            page=95,
+            row=45,
+            column=6,
+            printed=None,
+            corrected=-1759218,
+            note="Der Anfangsbestand 2020 fehlt im Druck und entspricht dem Endbestand 2019.",
+        ),
+        Amend(
+            plan_year=2020,
+            statement="result",
+            level="Produktgruppe",
+            key="612",
+            slug="8-61-produktgruppe-612",
+            page=300,
+            row=7,
+            item="4562000",
+            column=6,
+            printed=0,
+            corrected=1000,
+            note="Konto 4562000 traegt 1.000 EUR.",
         ),
     )
 
@@ -638,63 +714,73 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
         ('refile = "not-a-list"\n', "refile"),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nextra = 1\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\nextra = 1\n',
             "refile[0].extra",
         ),
         (
             '[[refile]]\npage = 105\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].plan_year",
         ),
         (
             '[[refile]]\nplan_year = 2022\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].page",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 0\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].page",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = true\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].page",
         ),
         (
             "[[refile]]\nplan_year = 2022\npage = 105\n"
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].statement",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "other"\n'
-            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].statement",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
-            'key = "122"\nreason = "r"\n',
+            'key = "122"\nreason = "r"\nnote = "n"\n',
             "refile[0].level",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
-            'level = "Produktgruppe"\nreason = "r"\n',
+            'level = "Produktgruppe"\nreason = "r"\nnote = "n"\n',
             "refile[0].key",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = " "\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = " "\nreason = "r"\nnote = "n"\n',
             "refile[0].key",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\n',
+            'level = "Produktgruppe"\nkey = "122"\nnote = "n"\n',
             "refile[0].reason",
         ),
         (
             '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
-            'level = "Produktgruppe"\nkey = "122"\nslug = " "\nreason = "r"\n',
+            'level = "Produktgruppe"\nkey = "122"\nslug = " "\nreason = "r"\nnote = "n"\n',
             "refile[0].slug",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].note",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "   "\n',
+            "refile[0].note",
         ),
     ],
 )
@@ -708,6 +794,152 @@ def test_load_corrections_rejects_invalid_refile_entries(
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_fragment"),
+    [
+        ('amend = "not-a-list"\n', "amend"),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\ncorrected = 0\n'
+            'note = "n"\nextra = 1\n',
+            "amend[0].extra",
+        ),
+        (
+            '[[amend]]\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].plan_year",
+        ),
+        (
+            '[[amend]]\nplan_year = true\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].plan_year",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].statement",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "other"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].statement",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].level",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = " "\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].key",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'slug = " "\npage = 235\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].slug",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].page",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 0\nrow = 24\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].page",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].row",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\nitem = " "\ncolumn = 6\ncorrected = 0\nnote = "n"\n',
+            "amend[0].item",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncorrected = 0\nnote = "n"\n',
+            "amend[0].column",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = true\ncorrected = 0\nnote = "n"\n',
+            "amend[0].printed",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\nnote = "n"\n',
+            "amend[0].corrected",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\ncorrected = -300\nnote = "n"\n',
+            "amend[0].corrected",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\ncorrected = 0\n',
+            "amend[0].note",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\ncorrected = 0\nnote = " "\n',
+            "amend[0].note",
+        ),
+    ],
+)
+def test_load_corrections_rejects_invalid_amend_entries(
+    tmp_path: Path, toml_text: str, expected_fragment: str
+) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(toml_text, encoding="utf-8")
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_fragment}'" in message
+
+
+def test_load_corrections_rejects_duplicate_amend_for_same_cell(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[amend]]\n"
+            "plan_year = 2020\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "546"\n'
+            "page = 235\n"
+            "row = 24\n"
+            "column = 6\n"
+            "printed = -300\n"
+            "corrected = 0\n"
+            'note = "Erster Eintrag."\n\n'
+            "[[amend]]\n"
+            "plan_year = 2020\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "546"\n'
+            "page = 235\n"
+            "row = 24\n"
+            "column = 6\n"
+            "printed = -300\n"
+            "corrected = 100\n"
+            'note = "Zweiter Eintrag."\n'
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert "duplicate amend" in message
+    assert "row=24" in message
+    assert "column=6" in message
 
 
 def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:

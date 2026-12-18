@@ -1,11 +1,11 @@
 """Instance, source and corrections configuration reader for budget workflows.
 
 Reads an instance's ``instance.toml`` (its area, optional framework and root
-level declarations), optional ``corrections.toml`` (reviewed hold-back entries),
-and a source's ``sources/<id>.toml`` together with its discovery state file
-``sources/<id>.state.json``. Every missing or malformed field raises
-:class:`InstanceConfigError` (or :class:`CorrectionsError`) naming both the file
-and the field.
+level declarations), optional ``corrections.toml`` (reviewed hold-back, refile
+and amend entries), and a source's ``sources/<id>.toml`` together with its
+discovery state file ``sources/<id>.state.json``. Every missing or malformed
+field raises :class:`InstanceConfigError` (or :class:`CorrectionsError`) naming
+both the file and the field.
 """
 
 from __future__ import annotations
@@ -31,8 +31,26 @@ ARS_PATTERN = re.compile(r"^\d{12}$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
 _HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
-_REFILE_FIELDS = frozenset({"plan_year", "page", "statement", "level", "key", "slug", "reason"})
-_CORRECTION_SECTIONS = frozenset({"hold_back", "refile"})
+_REFILE_FIELDS = frozenset(
+    {"plan_year", "page", "statement", "level", "key", "slug", "reason", "note"}
+)
+_AMEND_FIELDS = frozenset(
+    {
+        "plan_year",
+        "statement",
+        "level",
+        "key",
+        "slug",
+        "page",
+        "row",
+        "item",
+        "column",
+        "printed",
+        "corrected",
+        "note",
+    }
+)
+_CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend"})
 
 __all__ = [
     "ALLOWED_CORRECTION_STATEMENTS",
@@ -41,6 +59,7 @@ __all__ = [
     "DATASET_CADENCES",
     "DEFAULT_ROOT_LEVELS",
     "SPDX_LICENCE_PATTERN",
+    "Amend",
     "AreaConfig",
     "Correction",
     "CorrectionsError",
@@ -135,6 +154,7 @@ class Refile:
     level: str
     key: str
     reason: str
+    note: str
     slug: str | None = None
 
     def describe(self) -> str:
@@ -151,7 +171,42 @@ class Refile:
         return ", ".join(parts)
 
 
-type Correction = HoldBack | Refile
+@dataclass(frozen=True)
+class Amend:
+    """One reviewed ``[[amend]]`` entry from ``corrections.toml``."""
+
+    plan_year: int
+    statement: str
+    level: str
+    page: int
+    row: int
+    column: int
+    corrected: int
+    note: str
+    key: str | None = None
+    slug: str | None = None
+    item: str | None = None
+    printed: int | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        parts = [
+            f"plan_year={self.plan_year}",
+            f"statement={self.statement!r}",
+            f"level={self.level!r}",
+            f"key={self.key!r}",
+        ]
+        if self.slug is not None:
+            parts.append(f"slug={self.slug!r}")
+        parts.append(f"page={self.page}")
+        parts.append(f"row={self.row}")
+        if self.item is not None:
+            parts.append(f"item={self.item!r}")
+        parts.append(f"column={self.column}")
+        return ", ".join(parts)
+
+
+type Correction = HoldBack | Refile | Amend
 
 
 @dataclass(frozen=True)
@@ -409,15 +464,16 @@ def _corrections_error(path: Path, field: str, reason: str) -> CorrectionsError:
 def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, ...]:
     """Validate a parsed ``corrections.toml`` mapping into correction entries.
 
-    Supports ``[[hold_back]]`` (:class:`HoldBack`) and ``[[refile]]``
-    (:class:`Refile`) entries.
+    Supports ``[[hold_back]]`` (:class:`HoldBack`), ``[[refile]]``
+    (:class:`Refile`) and ``[[amend]]`` (:class:`Amend`) entries.
 
     Args:
         raw: Top-level TOML mapping parsed from ``corrections.toml``.
         path: File path used in error messages.
 
     Returns:
-        Validated tuple of :class:`HoldBack` and :class:`Refile` entries.
+        Validated tuple of :class:`HoldBack`, :class:`Refile` and :class:`Amend`
+        entries.
 
     Raises:
         CorrectionsError: If any top-level key, entry or field is invalid or unknown.
@@ -588,6 +644,13 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                 raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
             reason = reason_raw.strip()
 
+            if "note" not in entry:
+                raise _corrections_error(path, f"{prefix}.note", "is missing")
+            note_raw = entry["note"]
+            if not isinstance(note_raw, str) or not note_raw.strip():
+                raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
+            note = note_raw.strip()
+
             entries.append(
                 Refile(
                     plan_year=plan_year,
@@ -597,8 +660,173 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                     key=key_str,
                     slug=slug,
                     reason=reason,
+                    note=note,
                 )
             )
+
+    if "amend" in raw:
+        amends_raw = raw["amend"]
+        if not isinstance(amends_raw, list):
+            raise _corrections_error(path, "amend", "must be a list of tables ([[amend]])")
+        seen_amend_cells: set[
+            tuple[int, str, str, str | None, str | None, int, int, str | None, int]
+        ] = set()
+        for index, entry in enumerate(amends_raw):
+            prefix = f"amend[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
+
+            unknown_fields = sorted(set(entry) - _AMEND_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_AMEND_FIELDS))})",
+                )
+
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            plan_year = entry["plan_year"]
+            if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {plan_year!r}",
+                )
+
+            if "statement" not in entry:
+                raise _corrections_error(path, f"{prefix}.statement", "is missing")
+            stmt_raw = entry["statement"]
+            if not isinstance(stmt_raw, str) or stmt_raw not in ALLOWED_CORRECTION_STATEMENTS:
+                allowed = ", ".join(sorted(ALLOWED_CORRECTION_STATEMENTS))
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.statement",
+                    f"must be one of ({allowed}), got {stmt_raw!r}",
+                )
+
+            if "level" not in entry:
+                raise _corrections_error(path, f"{prefix}.level", "is missing")
+            level_raw = entry["level"]
+            if not isinstance(level_raw, str) or not level_raw.strip():
+                raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+            level_str = level_raw.strip()
+
+            key: str | None = None
+            if "key" in entry:
+                key_raw = entry["key"]
+                if not isinstance(key_raw, str) or not key_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+                key = key_raw.strip()
+
+            slug: str | None = None
+            if "slug" in entry:
+                slug_raw = entry["slug"]
+                if not isinstance(slug_raw, str) or not slug_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+                slug = slug_raw.strip()
+
+            if "page" not in entry:
+                raise _corrections_error(path, f"{prefix}.page", "is missing")
+            page = entry["page"]
+            if isinstance(page, bool) or not isinstance(page, int) or page <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.page",
+                    f"must be a positive integer, got {page!r}",
+                )
+
+            if "row" not in entry:
+                raise _corrections_error(path, f"{prefix}.row", "is missing")
+            row_no = entry["row"]
+            if isinstance(row_no, bool) or not isinstance(row_no, int) or row_no <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.row",
+                    f"must be a positive integer, got {row_no!r}",
+                )
+
+            item: str | None = None
+            if "item" in entry:
+                item_raw = entry["item"]
+                if not isinstance(item_raw, str) or not item_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.item", "must be a non-empty string")
+                item = item_raw.strip()
+
+            if "column" not in entry:
+                raise _corrections_error(path, f"{prefix}.column", "is missing")
+            column_no = entry["column"]
+            if isinstance(column_no, bool) or not isinstance(column_no, int) or column_no <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.column",
+                    f"must be a positive integer, got {column_no!r}",
+                )
+
+            printed: int | None = None
+            if "printed" in entry:
+                printed_raw = entry["printed"]
+                if isinstance(printed_raw, bool) or not isinstance(printed_raw, int):
+                    raise _corrections_error(
+                        path,
+                        f"{prefix}.printed",
+                        f"must be an integer, got {printed_raw!r}",
+                    )
+                printed = printed_raw
+
+            if "corrected" not in entry:
+                raise _corrections_error(path, f"{prefix}.corrected", "is missing")
+            corrected = entry["corrected"]
+            if isinstance(corrected, bool) or not isinstance(corrected, int):
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.corrected",
+                    f"must be an integer, got {corrected!r}",
+                )
+            if printed is not None and printed == corrected:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.corrected",
+                    f"must differ from printed ({printed})",
+                )
+
+            if "note" not in entry:
+                raise _corrections_error(path, f"{prefix}.note", "is missing")
+            note_raw = entry["note"]
+            if not isinstance(note_raw, str) or not note_raw.strip():
+                raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
+            note = note_raw.strip()
+
+            amend = Amend(
+                plan_year=plan_year,
+                statement=stmt_raw,
+                level=level_str,
+                key=key,
+                slug=slug,
+                page=page,
+                row=row_no,
+                item=item,
+                column=column_no,
+                printed=printed,
+                corrected=corrected,
+                note=note,
+            )
+            cell_key = (
+                plan_year,
+                stmt_raw,
+                level_str,
+                key,
+                slug,
+                page,
+                row_no,
+                item,
+                column_no,
+            )
+            if cell_key in seen_amend_cells:
+                msg = f"{path}: duplicate amend entry for same cell ({amend.describe()})"
+                raise CorrectionsError(msg)
+            seen_amend_cells.add(cell_key)
+            entries.append(amend)
 
     return tuple(entries)
 

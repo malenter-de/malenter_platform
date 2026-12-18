@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Haushalt release manifest",
-  "description": "Metadata, file integrity digests, held-back tables and applied refiles of one released haushalt dataset version.",
+  "description": "Metadata, file integrity digests, held-back tables, applied refiles and applied amends of one released haushalt dataset version.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -105,7 +105,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["plan_year", "page", "statement", "from_unit", "to_unit", "reason"],
+        "required": ["plan_year", "page", "statement", "from_unit", "to_unit", "reason", "note"],
         "properties": {
           "plan_year": {
             "type": "integer",
@@ -122,6 +122,75 @@
           "from_unit": { "$ref": "#/$defs/unit_ref" },
           "to_unit": { "$ref": "#/$defs/unit_ref" },
           "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "amended": {
+      "type": "array",
+      "description": "Reviewed [[amend]] corrections applied in this release, replacing a proven misprinted amount with the verified figure.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan_year",
+          "document",
+          "page",
+          "unit",
+          "statement",
+          "row",
+          "item",
+          "column",
+          "fiscal_year",
+          "printed",
+          "corrected",
+          "note"
+        ],
+        "properties": {
+          "plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unit": { "$ref": "#/$defs/unit_ref" },
+          "statement": {
+            "type": "string",
+            "enum": ["result", "financial"]
+          },
+          "row": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "item": {
+            "type": ["string", "null"]
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fiscal_year": {
+            "type": ["integer", "null"]
+          },
+          "printed": {
+            "type": ["integer", "null"]
+          },
+          "corrected": {
+            "type": "integer"
+          },
+          "note": {
             "type": "string",
             "minLength": 1
           }

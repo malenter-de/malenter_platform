@@ -424,6 +424,15 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert len(written) == 21
 
 
+def _without_corrections(value: Any) -> Any:
+    """Strip ``Document.corrections`` added after the pre-accounts baseline."""
+    if isinstance(value, dict):
+        return {k: _without_corrections(v) for k, v in value.items() if k != "corrections"}
+    if isinstance(value, list):
+        return [_without_corrections(v) for v in value]
+    return value
+
+
 def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     sample_release: PublishedRelease,
     haushalt_openapi_spec: Path,
@@ -440,7 +449,7 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        raw = path.read_bytes()
+        raw = _encode(_without_corrections(json.loads(path.read_bytes())))
         if rel == budget_rel:
             parsed = json.loads(raw.decode("utf-8"))
             assert all("accounts" in y and y["accounts"] is None for y in parsed["years"])
@@ -518,6 +527,8 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                     for d in combined.documents
                     for h in d.held_back_tables
                 ]
+            elif "FROM published.haushalt_correction" in q:
+                self._rows = []
             elif "FROM published.haushalt_unit" in q:
                 self._rows = [
                     (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)

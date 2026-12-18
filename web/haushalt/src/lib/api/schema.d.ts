@@ -260,6 +260,8 @@ export interface components {
 			held_back: number;
 			/** @description The tables counted in `held_back`, each with its unit and the reason, so that a reader can tell which figures they leave out: a held-back result table leaves its unit out of the totals the answers add up from units, a held-back financial table only its unit's financial plan. Answered from release 2026-12-17.7 on; older frozen answers lack it. */
 			held_back_tables?: components["schemas"]["HeldBackTable"][];
+			/** @description Applied corrections for this document: every proven misprint whose amount was amended (`amend`) and every table whose misprinted unit heading was filed under the unit it belongs to (`refile`), each with the page and a plain-language note explaining why. Answered from release 2026-12-18.4 on; older frozen answers lack it. */
+			corrections?: components["schemas"]["Correction"][];
 		};
 		HeldBackTable: {
 			unit: {
@@ -276,6 +278,56 @@ export interface components {
 			part: number;
 			/** @description Why the table was not released. */
 			reason: string;
+		};
+		/** @description One reviewed correction applied to this document during the release: either `amend` (one printed amount replaced by a proven figure) or `refile` (one table filed under the unit its amounts belong to). */
+		Correction: {
+			/**
+			 * @description `amend` for one corrected amount; `refile` for a table moved from a misprinted heading.
+			 * @enum {string}
+			 */
+			kind: "amend" | "refile";
+			/** @description The unit the figures are shown under in this release. */
+			unit: {
+				slug: string;
+				/** @description The level word as printed, `Produktgruppe`. */
+				level: string;
+				/** @description The unit's own key as printed. */
+				key: string | null;
+				/** @description Its name as printed. */
+				name: string;
+			};
+			statement: components["schemas"]["Statement"];
+			/** @description The table's part in the release, 1 unless the unit prints its statement in parts. */
+			part: number;
+			/** @description The PDF page the corrected figure or misprinted heading stands on, counted from 1. */
+			page: number;
+			/** @description For a `refile`, the heading the page prints; null for an `amend`. */
+			printed_unit: {
+				/** @description The level word the page prints. */
+				level: string;
+				/** @description The unit key the page prints. */
+				key: string | null;
+				/** @description The unit name the page prints. */
+				name: string;
+			} | null;
+			/** @description For an `amend`, the model form's row number; null for a `refile`. */
+			row: number | null;
+			/** @description For an `amend` on an item below a row, its printed number (`4562000`); null for a row itself or a `refile`. */
+			item: string | null;
+			/** @description For an `amend`, the line's printed label; null for a `refile`. */
+			label: string | null;
+			/** @description For an `amend`, the column's printed number; null for a `refile`. */
+			column: number | null;
+			/** @description For an `amend`, the year the column is for; null for a commitment column or a `refile`. */
+			fiscal_year: number | null;
+			/** @description For an `amend`, what the column holds (`result`, `plan` or `commitment`); null for a `refile`. */
+			column_kind: ("result" | "plan" | "commitment") | null;
+			/** @description For an `amend`, the amount as printed in whole euros; null where nothing was printed, and for a `refile`. */
+			printed_eur: number | null;
+			/** @description For an `amend`, the corrected amount shown in the release in whole euros; null for a `refile`. */
+			corrected_eur: number | null;
+			/** @description Plain-language note for readers saying why the correction was made. */
+			note: string;
 		};
 		Column: {
 			/** @description The column's printed number. */

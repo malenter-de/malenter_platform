@@ -10,8 +10,10 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
+from budget_pdf.checks import check as check_table
 from budget_pdf.forms import RULES
-from haushalt.instance import DEFAULT_ROOT_LEVELS, CorrectionsError, HoldBack, Refile
+from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
+from haushalt.instance import DEFAULT_ROOT_LEVELS, Amend, CorrectionsError, HoldBack, Refile
 
 RESULT_TOTAL_ROWS: tuple[int, int, int] = (10, 18, 26)
 _DIGITS_MIN_THREE = re.compile(r"^[0-9]{3,}$")
@@ -22,6 +24,13 @@ _READER_PLACEMENT_NOTE = re.compile(r"^page \d+: row \d+ (?:placed by label|prin
 _CHECK_FINDING = re.compile(
     r"^row (\d+) column (\d+): printed (-?\d+), computed (-?\d+) \((rows|items|subrows|comparison|supplement)\)$"
 )
+_VERDICT_MISSING = re.compile(
+    r"^(?:column \d+ for row \d+[a-f]?|rows \[.*\] for row \d+[a-f]?|"
+    r"comparison, plan or actual column|unknown supplementary columns)$"
+)
+_MISSING_ROW_COL_PROBLEM = re.compile(r"^row (\d+): no amount in column \[([\d,\s]+)\]$")
+_MISSING_SUBROW_COL_PROBLEM = re.compile(r"^row (\d+[a-f]): no amount in column \[([\d,\s]+)\]$")
+_AMEND_COLUMN_KINDS = frozenset({"result", "plan", "commitment"})
 
 
 @dataclass(frozen=True)
@@ -595,3 +604,398 @@ def resolve_refiled_check_status(
         has_rounding_finding = True
 
     return "rounding" if has_rounding_finding else "exact"
+
+
+@dataclass(frozen=True)
+class TableAmount:
+    """One loaded amount cell of a table (whole euros)."""
+
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+
+
+@dataclass(frozen=True)
+class TableLine:
+    """One loaded line of a table together with its loaded amounts."""
+
+    line_id: int
+    position: int
+    row_no: int
+    item_no: str | None
+    breakdown: bool | None
+    is_total: bool
+    account_groups: tuple[str, ...]
+    label: str
+    page: int
+    amounts: tuple[TableAmount, ...]
+
+
+@dataclass(frozen=True)
+class AppliedTableAmend:
+    """One validated amend resolved against its loaded line and column metadata."""
+
+    amend: Amend
+    line_id: int
+    label: str
+    column_kind: str
+    fiscal_year: int | None
+
+
+@dataclass(frozen=True)
+class AmendedTableResult:
+    """Outcome of applying amends to one table and re-checking it via ``budget_pdf.checks.check``."""
+
+    lines: tuple[TableLine, ...]
+    applied: tuple[AppliedTableAmend, ...]
+    check_status: str
+
+
+def match_amends(
+    tables: Sequence[TableRef],
+    amends: Sequence[Amend],
+) -> dict[int, tuple[Amend, ...]]:
+    """Match reviewed ``[[amend]]`` entries against loaded budget-plan tables.
+
+    Each entry matches a non-accounts plan table by ``(plan_year, statement,
+    level, key)``, optional ``slug`` for disambiguation, and ``page in pages``.
+
+    Args:
+        tables: Loaded tables across all plans considered for release (after
+            refiles have moved tables to their effective units).
+        amends: Validated :class:`Amend` entries from ``corrections.toml``.
+
+    Returns:
+        Mapping from table index (into ``tables``) to the matching
+        :class:`Amend` entries in their input order.
+
+    Raises:
+        CorrectionsError: If any entry matches no table or matches multiple
+            tables ambiguously.
+    """
+    if not amends:
+        return {}
+
+    matched_by_index: dict[int, list[Amend]] = {}
+    for entry in amends:
+        table_indices = [
+            index
+            for index, table in enumerate(tables)
+            if table.kind != "annual_accounts"
+            and table.plan_year == entry.plan_year
+            and table.statement == entry.statement
+            and table.level == entry.level
+            and table.key == entry.key
+            and (entry.slug is None or table.slug == entry.slug)
+            and entry.page in table.pages
+        ]
+        if not table_indices:
+            msg = (
+                "Unknown amend entry in corrections.toml (matches no loaded table): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        if len(table_indices) > 1:
+            slugs = ", ".join(tables[idx].slug or "<unknown>" for idx in table_indices)
+            msg = (
+                "Ambiguous amend entry in corrections.toml "
+                f"(matches multiple loaded tables: {slugs}; set 'slug' to disambiguate): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        matched_by_index.setdefault(table_indices[0], []).append(entry)
+
+    return {index: tuple(entries) for index, entries in matched_by_index.items()}
+
+
+def _unresolved_table_problems(
+    check_notes: str | None,
+    *,
+    rows: Mapping[int, Row],
+    subrows: Mapping[str, SubRow],
+    refiled: bool,
+) -> list[str]:
+    """Extract non-arithmetic reader problems that remain after refiling and amending."""
+    if not check_notes:
+        return []
+
+    problems: list[str] = []
+    for raw_part in check_notes.split(";"):
+        part = raw_part.strip()
+        if not part:
+            continue
+        if (
+            _CHECK_FINDING.fullmatch(part)
+            or _VERDICT_MISSING.fullmatch(part)
+            or _READER_PLACEMENT_NOTE.fullmatch(part)
+        ):
+            continue
+        if refiled and _DUPLICATE_TABLE_PROBLEM.fullmatch(part):
+            continue
+        row_missing = _MISSING_ROW_COL_PROBLEM.fullmatch(part)
+        if row_missing is not None:
+            row_no = int(row_missing.group(1))
+            cols = [int(tok.strip()) for tok in row_missing.group(2).split(",") if tok.strip()]
+            present = rows[row_no].amounts if row_no in rows else {}
+            still_missing = [col for col in cols if col not in present]
+            if still_missing:
+                problems.append(f"row {row_no}: no amount in column {still_missing}")
+            continue
+        sub_missing = _MISSING_SUBROW_COL_PROBLEM.fullmatch(part)
+        if sub_missing is not None:
+            sub_code = sub_missing.group(1)
+            cols = [int(tok.strip()) for tok in sub_missing.group(2).split(",") if tok.strip()]
+            present = subrows[sub_code].amounts if sub_code in subrows else {}
+            still_missing = [col for col in cols if col not in present]
+            if still_missing:
+                problems.append(f"row {sub_code}: no amount in column {still_missing}")
+            continue
+        problems.append(part)
+    return problems
+
+
+def apply_amends_to_table(
+    *,
+    statement: str,
+    plan_year: int,
+    overall: bool,
+    pages: tuple[int, ...],
+    check_notes: str | None,
+    lines: Sequence[TableLine],
+    amends: Sequence[Amend],
+    refiled: bool = False,
+) -> AmendedTableResult:
+    """Validate and apply ``[[amend]]`` entries to one table and re-check its totals.
+
+    Every entry is verified against the loaded lines, columns and reader-extracted
+    ``printed`` amount before updating the table in memory. The amended table is
+    then checked with :func:`budget_pdf.checks.check` on the whole-euro amounts;
+    if the resulting verdict is not ``exact`` or ``rounding``, raises
+    :class:`CorrectionsError` naming the entries so an amend can never release a
+    table whose sums still do not hold.
+
+    Args:
+        statement: ``"result"`` or ``"financial"``.
+        plan_year: Budget year of the plan.
+        overall: Whether the table uses overall model-form rules (``Gesamthaushalt``).
+        pages: PDF pages spanned by the table.
+        check_notes: Reader ``check_notes`` stored on ``haushalt.plan_table``.
+        lines: Complete loaded lines and amounts of the table.
+        amends: Reviewed :class:`Amend` entries targeting this table.
+        refiled: Whether this table was also refiled in the same release.
+
+    Returns:
+        :class:`AmendedTableResult` with amended lines, resolved amend records,
+        and the new check status (``"exact"`` or ``"rounding"``).
+
+    Raises:
+        CorrectionsError: If any amend targets a missing/ambiguous line or
+            unknown column, duplicates a cell, mismatches ``printed``, or leaves
+            the table failing or incomplete under :func:`budget_pdf.checks.check`.
+    """
+    columns_by_no: dict[int, tuple[str, int | None]] = {}
+    for line in lines:
+        for amt in line.amounts:
+            columns_by_no.setdefault(amt.column_no, (amt.kind, amt.fiscal_year))
+
+    amounts_by_line: dict[int, dict[int, TableAmount]] = {
+        line.line_id: {amt.column_no: amt for amt in line.amounts} for line in lines
+    }
+
+    applied: list[AppliedTableAmend] = []
+    seen_cells: set[tuple[int, int]] = set()
+    for entry in amends:
+        matching_lines = [
+            line
+            for line in lines
+            if line.row_no == entry.row and line.item_no == entry.item and line.page == entry.page
+        ]
+        if not matching_lines:
+            msg = (
+                "Invalid amend entry in corrections.toml (no matching line in table): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        if len(matching_lines) > 1:
+            msg = (
+                "Ambiguous amend entry in corrections.toml (matches multiple lines in table): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        target_line = matching_lines[0]
+
+        if entry.column not in columns_by_no:
+            msg = (
+                f"Invalid amend entry in corrections.toml (column {entry.column} does not exist "
+                f"in table): {entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        col_kind, col_year = columns_by_no[entry.column]
+        if col_kind not in _AMEND_COLUMN_KINDS:
+            msg = (
+                f"Invalid amend entry in corrections.toml (column {entry.column} has unsupported "
+                f"kind {col_kind!r}): {entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+
+        cell_key = (target_line.line_id, entry.column)
+        if cell_key in seen_cells:
+            msg = f"Duplicate amend entry in corrections.toml for same cell: {entry.describe()}"
+            raise CorrectionsError(msg)
+        seen_cells.add(cell_key)
+
+        existing = amounts_by_line[target_line.line_id].get(entry.column)
+        if entry.printed is None:
+            if existing is not None:
+                msg = (
+                    "Stale amend entry in corrections.toml "
+                    f"(expected empty cell, but reader read {existing.amount_eur} EUR): "
+                    f"{entry.describe()}"
+                )
+                raise CorrectionsError(msg)
+        else:
+            if existing is None:
+                msg = (
+                    "Stale amend entry in corrections.toml "
+                    f"(expected printed {entry.printed} EUR, but cell is empty): "
+                    f"{entry.describe()}"
+                )
+                raise CorrectionsError(msg)
+            if existing.amount_eur != entry.printed:
+                msg = (
+                    "Stale amend entry in corrections.toml "
+                    f"(expected printed {entry.printed} EUR, but reader read "
+                    f"{existing.amount_eur} EUR): {entry.describe()}"
+                )
+                raise CorrectionsError(msg)
+
+        amounts_by_line[target_line.line_id][entry.column] = TableAmount(
+            column_no=entry.column,
+            kind=col_kind,
+            fiscal_year=col_year,
+            amount_eur=entry.corrected,
+        )
+        applied.append(
+            AppliedTableAmend(
+                amend=entry,
+                line_id=target_line.line_id,
+                label=target_line.label,
+                column_kind=col_kind,
+                fiscal_year=col_year,
+            )
+        )
+
+    updated_lines = tuple(
+        TableLine(
+            line_id=line.line_id,
+            position=line.position,
+            row_no=line.row_no,
+            item_no=line.item_no,
+            breakdown=line.breakdown,
+            is_total=line.is_total,
+            account_groups=line.account_groups,
+            label=line.label,
+            page=line.page,
+            amounts=tuple(
+                amounts_by_line[line.line_id][col_no]
+                for col_no in sorted(amounts_by_line[line.line_id])
+            ),
+        )
+        for line in lines
+    )
+
+    pdf_columns = [
+        Column(col_no, kind, fy, 0.0) for col_no, (kind, fy) in sorted(columns_by_no.items())
+    ]
+    pdf_rows: dict[int, Row] = {}
+    pdf_subrows: dict[str, SubRow] = {}
+    pdf_extra: list[Item] = []
+
+    for line in updated_lines:
+        if line.item_no is None:
+            pdf_rows[line.row_no] = Row(
+                number=line.row_no,
+                page=line.page,
+                groups=list(line.account_groups),
+                words=[line.label] if line.label else [],
+                amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+            )
+    for line in updated_lines:
+        if line.item_no is None:
+            continue
+        if line.breakdown is True and line.row_no in pdf_rows:
+            pdf_rows[line.row_no].items.append(
+                Item(
+                    number=line.item_no,
+                    row=line.row_no,
+                    page=line.page,
+                    groups=list(line.account_groups),
+                    words=[line.label] if line.label else [],
+                    amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+                )
+            )
+        elif line.breakdown is False and SUBROW.fullmatch(line.item_no):
+            pdf_subrows[line.item_no] = SubRow(
+                code=line.item_no,
+                page=line.page,
+                groups=list(line.account_groups),
+                words=[line.label] if line.label else [],
+                amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+            )
+        else:
+            pdf_extra.append(
+                Item(
+                    number=line.item_no,
+                    row=line.row_no,
+                    page=line.page,
+                    groups=list(line.account_groups),
+                    words=[line.label] if line.label else [],
+                    amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+                )
+            )
+
+    unresolved_problems = _unresolved_table_problems(
+        check_notes,
+        rows=pdf_rows,
+        subrows=pdf_subrows,
+        refiled=refiled,
+    )
+    pdf_table = Table(
+        statement=statement,
+        year=plan_year,
+        unit=OVERALL_UNIT,
+        parents=[],
+        columns=pdf_columns,
+        rows=pdf_rows,
+        pages=list(pages),
+        extra=pdf_extra,
+        problems=unresolved_problems,
+        overall=overall,
+        accounts=False,
+        cents=False,
+        bare_plan=True,
+        subrows=pdf_subrows,
+    )
+    verdict = check_table(pdf_table)
+    if verdict.status not in ("exact", "rounding"):
+        details: list[str] = [*unresolved_problems, *verdict.missing]
+        details.extend(
+            f"row {finding.row} column {finding.column}: "
+            f"printed {finding.printed}, computed {finding.computed} ({finding.source})"
+            for finding in verdict.findings
+            if not finding.rounding
+        )
+        detail_str = "; ".join(details) if details else verdict.status
+        entries_str = "; ".join(entry.describe() for entry in amends)
+        msg = (
+            f"Amended table still {verdict.status} after applying amends ({detail_str}): "
+            f"{entries_str}"
+        )
+        raise CorrectionsError(msg)
+
+    return AmendedTableResult(
+        lines=updated_lines,
+        applied=tuple(applied),
+        check_status=verdict.status,
+    )

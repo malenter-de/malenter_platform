@@ -32,6 +32,7 @@ from haushalt.export import (
     write_datapackage,
 )
 from haushalt.instance import (
+    Amend,
     Correction,
     CorrectionsError,
     HoldBack,
@@ -47,12 +48,16 @@ from haushalt.structure import (
     PlanTree,
     PlanUnit,
     ResultTotals,
+    TableAmount,
+    TableLine,
     TableRef,
     UnitMismatch,
     UnitRef,
+    apply_amends_to_table,
     build_plan_tree,
     check_structure,
     derive_framework_code,
+    match_amends,
     match_hold_backs,
     match_refiles,
     plan_totals,
@@ -211,7 +216,7 @@ class HeldBackTable:
 
 @dataclass(frozen=True)
 class RefiledTable:
-    """One loaded table filed under another unit during a release, with its reason."""
+    """One loaded table filed under another unit during a release, with its reason and note."""
 
     plan_year: int
     page: int
@@ -225,6 +230,8 @@ class RefiledTable:
     to_key: str | None
     to_unit_name: str
     reason: str
+    note: str
+    part: int = 1
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied refile entry for ``manifest.json``."""
@@ -245,6 +252,53 @@ class RefiledTable:
                 "name": self.to_unit_name,
             },
             "reason": self.reason,
+            "note": self.note,
+        }
+
+
+@dataclass(frozen=True)
+class AmendedCell:
+    """One loaded amount cell corrected during a release, with its explanation."""
+
+    plan_year: int
+    document_sha256: str
+    page: int
+    unit_slug: str
+    unit_level: str
+    unit_key: str | None
+    unit_name: str
+    statement: str
+    part: int
+    row: int
+    item: str | None
+    label: str
+    column: int
+    column_kind: str
+    fiscal_year: int | None
+    printed: int | None
+    corrected: int
+    note: str
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this applied amend entry for ``manifest.json``."""
+        return {
+            "plan_year": self.plan_year,
+            "document": self.document_sha256,
+            "page": self.page,
+            "unit": {
+                "slug": self.unit_slug,
+                "level": self.unit_level,
+                "key": self.unit_key,
+                "name": self.unit_name,
+            },
+            "statement": self.statement,
+            "row": self.row,
+            "item": self.item,
+            "column": self.column,
+            "fiscal_year": self.fiscal_year,
+            "printed": self.printed,
+            "corrected": self.corrected,
+            "note": self.note,
         }
 
 
@@ -306,6 +360,7 @@ class PlanReleaseSummary:
     rejection_reason: str | None = None
     kind: str = "budget_plan"
     refiled_tables: tuple[RefiledTable, ...] = ()
+    amended_cells: tuple[AmendedCell, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -439,6 +494,8 @@ class _TableOverride:
     unit_slug: str
     part: int
     check_status: str
+    statement: str = ""
+    amended_lines: tuple[TableLine, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -538,6 +595,7 @@ def _populate_release_dir(
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
     refiled: Sequence[RefiledTable] = (),
+    amended: Sequence[AmendedCell] = (),
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
@@ -607,6 +665,21 @@ def _populate_release_dir(
             key=lambda item: (item.plan_year, item.page, item.statement),
         )
         manifest_extra["refiled"] = [item.to_manifest_dict() for item in ordered_refiled]
+    if amended:
+        ordered_amended = sorted(
+            amended,
+            key=lambda item: (
+                item.plan_year,
+                item.unit_slug,
+                item.statement,
+                item.part,
+                item.page,
+                item.row,
+                item.item or "",
+                item.column,
+            ),
+        )
+        manifest_extra["amended"] = [item.to_manifest_dict() for item in ordered_amended]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -636,6 +709,7 @@ def _stage_release_files(
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
     refiled: Sequence[RefiledTable] = (),
+    amended: Sequence[AmendedCell] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     return stage_release_dir(
@@ -656,6 +730,7 @@ def _stage_release_files(
             project_name=project_name,
             held_back=held_back,
             refiled=refiled,
+            amended=amended,
             spec_tables_dir=spec_tables_dir,
         ),
     )
@@ -676,6 +751,7 @@ def write_release_files(
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
     refiled: Sequence[RefiledTable] = (),
+    amended: Sequence[AmendedCell] = (),
     spec_tables_dir: Path | None = None,
 ) -> Path:
     """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``.
@@ -703,6 +779,7 @@ def write_release_files(
         project_name=project_name,
         held_back=held_back,
         refiled=refiled,
+        amended=amended,
         spec_tables_dir=spec_tables_dir,
     )
     try:
@@ -941,12 +1018,142 @@ def _fetch_accounts_result_figures(
     return _pack(eur_by_table), _pack(cents_by_table)
 
 
+def _fetch_table_lines(
+    cur: psycopg.Cursor[Any],
+    table_ids: Sequence[int],
+) -> dict[int, tuple[TableLine, ...]]:
+    """Fetch complete lines and whole-euro amounts for the given tables."""
+    if not table_ids:
+        return {}
+    rows = cur.execute(
+        """
+        SELECT
+            l.table_id,
+            l.id,
+            l.position,
+            l.row_no,
+            l.item_no,
+            l.breakdown,
+            l.is_total,
+            l.account_groups,
+            l.label,
+            l.page,
+            a.column_no,
+            a.kind,
+            a.fiscal_year,
+            a.amount_eur
+        FROM haushalt.line l
+        LEFT JOIN haushalt.amount a ON a.line_id = l.id
+        WHERE l.table_id = ANY(%s)
+        ORDER BY l.table_id ASC, l.position ASC, l.id ASC, a.column_no ASC
+        """,
+        (list(table_ids),),
+    ).fetchall()
+
+    by_table: dict[
+        int,
+        list[
+            tuple[
+                int,
+                int,
+                int,
+                str | None,
+                bool | None,
+                bool,
+                tuple[str, ...],
+                str,
+                int,
+                list[TableAmount],
+            ]
+        ],
+    ] = {tid: [] for tid in table_ids}
+    line_index: dict[tuple[int, int], list[TableAmount]] = {}
+    for row in rows:
+        tid = int(row[0])
+        line_id = int(row[1])
+        key = (tid, line_id)
+        if key not in line_index:
+            amounts_list: list[TableAmount] = []
+            line_index[key] = amounts_list
+            by_table.setdefault(tid, []).append(
+                (
+                    line_id,
+                    int(row[2]),
+                    int(row[3]),
+                    None if row[4] is None else str(row[4]),
+                    None if row[5] is None else bool(row[5]),
+                    bool(row[6]),
+                    tuple(str(g) for g in (row[7] or ())),
+                    str(row[8]),
+                    int(row[9]),
+                    amounts_list,
+                )
+            )
+        if row[10] is not None:
+            line_index[key].append(
+                TableAmount(
+                    column_no=int(row[10]),
+                    kind=str(row[11]),
+                    fiscal_year=None if row[12] is None else int(row[12]),
+                    amount_eur=int(row[13]),
+                )
+            )
+
+    return {
+        tid: tuple(
+            TableLine(
+                line_id=line_id,
+                position=position,
+                row_no=row_no,
+                item_no=item_no,
+                breakdown=breakdown,
+                is_total=is_total,
+                account_groups=account_groups,
+                label=label,
+                page=page,
+                amounts=tuple(amounts_list),
+            )
+            for (
+                line_id,
+                position,
+                row_no,
+                item_no,
+                breakdown,
+                is_total,
+                account_groups,
+                label,
+                page,
+                amounts_list,
+            ) in entries
+        )
+        for tid, entries in by_table.items()
+    }
+
+
+def _result_figures_from_lines(
+    lines: Sequence[TableLine],
+    *,
+    overall: bool,
+) -> dict[ColumnKey, ResultTotals]:
+    """Pack result summary rows from in-memory amended table lines."""
+    summary_rows = {10, 17, 22} if overall else {10, 18, 26}
+    by_col: dict[ColumnKey, dict[int, int]] = {}
+    for line in lines:
+        if line.item_no is not None or line.row_no not in summary_rows:
+            continue
+        for amt in line.amounts:
+            col = ColumnKey(kind=amt.kind, fiscal_year=amt.fiscal_year)
+            by_col.setdefault(col, {})[line.row_no] = amt.amount_eur
+    return {col: _pack_result_totals(by_row, overall=overall) for col, by_row in by_col.items()}
+
+
 def _evaluate_plans(
     cur: psycopg.Cursor[Any],
     plans: Sequence[_LoadedPlan],
     instance: InstanceConfig,
     hold_backs: Sequence[HoldBack],
     refiles: Sequence[Refile] = (),
+    amends: Sequence[Amend] = (),
 ) -> list[_EvaluatedPlan]:
     units_by_load: dict[int, list[_LoadedUnit]] = {}
     tables_by_load: dict[int, list[_LoadedTable]] = {}
@@ -990,10 +1197,11 @@ def _evaluate_plans(
     # Validates every refile entry against all loaded tables and units; raises CorrectionsError if invalid.
     matched_refiles = match_refiles(all_raw_refs, all_unit_refs, refiles)
 
-    # Apply refiles to tables before hold-back matching and structure checks.
+    # Apply refiles to tables before amends, hold-back matching and structure checks.
     effective_tables_by_load: dict[int, list[_LoadedTable]] = {}
     refiled_records_by_load: dict[int, list[RefiledTable]] = {}
     table_overrides_by_load: dict[int, dict[int, _TableOverride]] = {}
+    refiled_table_ids: set[int] = set()
     all_effective_refs: list[TableRef] = []
     eff_ref_index_by_table_id: dict[int, int] = {}
 
@@ -1003,7 +1211,7 @@ def _evaluate_plans(
         unit_by_id = {unit.unit_id: unit for unit in units}
         unit_by_slug = {unit.slug: unit for unit in units}
 
-        refiled_records: list[RefiledTable] = []
+        refiled_drafts: list[tuple[int, RefiledTable]] = []
         moved: list[tuple[_LoadedTable, _LoadedTable]] = []
         for table in tables:
             raw_idx = raw_ref_index_by_table_id[table.table_id]
@@ -1037,27 +1245,34 @@ def _evaluate_plans(
                 pages=table.pages,
             )
             moved.append((table, eff_table))
-            refiled_records.append(
-                RefiledTable(
-                    plan_year=plan.plan_year,
-                    page=refile_entry.page,
-                    statement=table.statement,
-                    from_unit_slug=from_unit.slug,
-                    from_level=from_unit.level,
-                    from_key=from_unit.key,
-                    from_unit_name=from_unit.name,
-                    to_unit_slug=to_unit.slug,
-                    to_level=to_unit.level,
-                    to_key=to_unit.key,
-                    to_unit_name=to_unit.name,
-                    reason=refile_entry.reason,
+            refiled_table_ids.add(table.table_id)
+            refiled_drafts.append(
+                (
+                    table.table_id,
+                    RefiledTable(
+                        plan_year=plan.plan_year,
+                        page=refile_entry.page,
+                        statement=table.statement,
+                        from_unit_slug=from_unit.slug,
+                        from_level=from_unit.level,
+                        from_key=from_unit.key,
+                        from_unit_name=from_unit.name,
+                        to_unit_slug=to_unit.slug,
+                        to_level=to_unit.level,
+                        to_key=to_unit.key,
+                        to_unit_name=to_unit.name,
+                        reason=refile_entry.reason,
+                        note=refile_entry.note,
+                        part=table.part,
+                    ),
                 )
             )
 
         # Re-number parts contiguously per (unit_id, statement) when any table moved in this load.
         overrides: dict[int, _TableOverride] = {}
         final_tables: list[_LoadedTable] = []
-        if refiled_records:
+        refiled_records: list[RefiledTable] = []
+        if refiled_drafts:
             by_unit_stmt: dict[tuple[int, str], list[tuple[_LoadedTable, _LoadedTable]]] = {}
             for orig, eff in moved:
                 by_unit_stmt.setdefault((eff.unit_id, eff.statement), []).append((orig, eff))
@@ -1096,6 +1311,25 @@ def _evaluate_plans(
                 reparted_by_id.values(),
                 key=lambda tbl: (tbl.unit_id, tbl.statement, tbl.part, tbl.table_id),
             )
+            refiled_records = [
+                RefiledTable(
+                    plan_year=rec.plan_year,
+                    page=rec.page,
+                    statement=rec.statement,
+                    from_unit_slug=rec.from_unit_slug,
+                    from_level=rec.from_level,
+                    from_key=rec.from_key,
+                    from_unit_name=rec.from_unit_name,
+                    to_unit_slug=rec.to_unit_slug,
+                    to_level=rec.to_level,
+                    to_key=rec.to_key,
+                    to_unit_name=rec.to_unit_name,
+                    reason=rec.reason,
+                    note=rec.note,
+                    part=reparted_by_id[tid].part,
+                )
+                for tid, rec in refiled_drafts
+            ]
         else:
             final_tables = [eff for _orig, eff in moved]
 
@@ -1114,11 +1348,95 @@ def _evaluate_plans(
                     statement=table.statement,
                     slug=unit.slug,
                     pages=table.pages,
+                    load_id=plan.load_id,
+                    kind=plan.kind,
                 )
             )
 
+    # Validates every amend entry against effective tables; raises CorrectionsError if invalid.
+    matched_amends = match_amends(all_effective_refs, amends)
+    amended_records_by_load: dict[int, list[AmendedCell]] = {plan.load_id: [] for plan in plans}
+    if matched_amends:
+        amended_table_ids = [
+            table.table_id
+            for plan in plans
+            for table in effective_tables_by_load[plan.load_id]
+            if eff_ref_index_by_table_id[table.table_id] in matched_amends
+        ]
+        lines_by_table_id = _fetch_table_lines(cur, amended_table_ids)
+        for plan in plans:
+            units = units_by_load[plan.load_id]
+            unit_by_id = {unit.unit_id: unit for unit in units}
+            overrides = table_overrides_by_load[plan.load_id]
+            updated_plan_tables: list[_LoadedTable] = []
+            for table in effective_tables_by_load[plan.load_id]:
+                eff_idx = eff_ref_index_by_table_id[table.table_id]
+                table_amends = matched_amends.get(eff_idx)
+                if not table_amends:
+                    updated_plan_tables.append(table)
+                    continue
+                unit = unit_by_id[table.unit_id]
+                amended_result = apply_amends_to_table(
+                    statement=table.statement,
+                    plan_year=plan.plan_year,
+                    overall=(unit.level == OVERALL_PLAN_UNIT.level),
+                    pages=table.pages,
+                    check_notes=table.check_notes,
+                    lines=lines_by_table_id.get(table.table_id, ()),
+                    amends=table_amends,
+                    refiled=(table.table_id in refiled_table_ids),
+                )
+                updated_table = _LoadedTable(
+                    table_id=table.table_id,
+                    unit_id=table.unit_id,
+                    statement=table.statement,
+                    part=table.part,
+                    check_status=amended_result.check_status,
+                    check_notes=table.check_notes,
+                    pages=table.pages,
+                )
+                updated_plan_tables.append(updated_table)
+                overrides[table.table_id] = _TableOverride(
+                    unit_slug=unit.slug,
+                    part=updated_table.part,
+                    check_status=amended_result.check_status,
+                    statement=updated_table.statement,
+                    amended_lines=amended_result.lines,
+                )
+                for app in amended_result.applied:
+                    amended_records_by_load[plan.load_id].append(
+                        AmendedCell(
+                            plan_year=plan.plan_year,
+                            document_sha256=plan.sha256,
+                            page=app.amend.page,
+                            unit_slug=unit.slug,
+                            unit_level=unit.level,
+                            unit_key=unit.key,
+                            unit_name=unit.name,
+                            statement=table.statement,
+                            part=updated_table.part,
+                            row=app.amend.row,
+                            item=app.amend.item,
+                            label=app.label,
+                            column=app.amend.column,
+                            column_kind=app.column_kind,
+                            fiscal_year=app.fiscal_year,
+                            printed=app.amend.printed,
+                            corrected=app.amend.corrected,
+                            note=app.amend.note,
+                        )
+                    )
+            effective_tables_by_load[plan.load_id] = updated_plan_tables
+
     # Validates every hold_back entry against all loaded tables; raises CorrectionsError if unknown.
     matched_hold_backs = match_hold_backs(all_effective_refs, hold_backs)
+    conflicting = sorted(set(matched_hold_backs) & set(matched_amends))
+    if conflicting:
+        details = "; ".join(
+            entry.describe() for idx in conflicting for entry in matched_amends[idx]
+        )
+        msg = f"Table matched by both hold_back and amend entries in corrections.toml: {details}"
+        raise CorrectionsError(msg)
 
     effective_root_levels = (*instance.root_levels, OVERALL_PLAN_UNIT.level)
 
@@ -1193,11 +1511,26 @@ def _evaluate_plans(
                 for unit_id, table_id in primary_result_table_by_unit.items()
                 if unit_by_id[unit_id].level == OVERALL_PLAN_UNIT.level
             )
+            plan_overrides = table_overrides_by_load[plan.load_id]
+            plain_result_ids = [
+                table_id
+                for table_id in primary_result_table_by_unit.values()
+                if (
+                    table_id not in plan_overrides or plan_overrides[table_id].amended_lines is None
+                )
+            ]
             figures_by_table = _fetch_result_figures(
                 cur,
-                list(primary_result_table_by_unit.values()),
+                plain_result_ids,
                 overall_table_ids=overall_result_table_ids,
             )
+            for table_id in primary_result_table_by_unit.values():
+                override = plan_overrides.get(table_id)
+                if override is not None and override.amended_lines is not None:
+                    figures_by_table[table_id] = _result_figures_from_lines(
+                        override.amended_lines,
+                        overall=table_id in overall_result_table_ids,
+                    )
             accounts_cents = None
 
         plan_units = [
@@ -1255,6 +1588,7 @@ def _evaluate_plans(
             rejection_reason=rejection_reason,
             kind=plan.kind,
             refiled_tables=tuple(refiled_records_by_load[plan.load_id]),
+            amended_cells=tuple(amended_records_by_load[plan.load_id]),
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -1334,6 +1668,105 @@ def _insert_published_plan(
                 )
                 for held in held_rows
             ],
+        )
+
+    correction_rows: list[tuple[Any, ...]] = []
+    ordered_refiles = sorted(
+        evaluated.summary.refiled_tables,
+        key=lambda item: (item.page, item.statement, item.to_unit_slug, item.part),
+    )
+    ordered_amends = sorted(
+        evaluated.summary.amended_cells,
+        key=lambda item: (
+            item.unit_slug,
+            item.statement,
+            item.part,
+            item.page,
+            item.row,
+            item.item or "",
+            item.column,
+        ),
+    )
+    corr_position = 0
+    for ref in ordered_refiles:
+        corr_position += 1
+        correction_rows.append(
+            (
+                release_id,
+                loaded.sha256,
+                corr_position,
+                "refile",
+                ref.to_unit_slug,
+                ref.to_level,
+                ref.to_key,
+                ref.to_unit_name,
+                ref.statement,
+                ref.part,
+                ref.page,
+                ref.from_level,
+                ref.from_key,
+                ref.from_unit_name,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                ref.note,
+            )
+        )
+    for am in ordered_amends:
+        corr_position += 1
+        correction_rows.append(
+            (
+                release_id,
+                loaded.sha256,
+                corr_position,
+                "amend",
+                am.unit_slug,
+                am.unit_level,
+                am.unit_key,
+                am.unit_name,
+                am.statement,
+                am.part,
+                am.page,
+                None,
+                None,
+                None,
+                am.row,
+                am.item,
+                am.label,
+                am.column,
+                am.fiscal_year,
+                am.column_kind,
+                am.printed,
+                am.corrected,
+                am.note,
+            )
+        )
+    if correction_rows:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_correction (
+                release_id, sha256, position, kind,
+                unit_slug, unit_level, unit_key, unit_name,
+                statement, part, page,
+                printed_level, printed_key, printed_name,
+                row_no, item_no, label, column_no, fiscal_year, column_kind,
+                printed_eur, corrected_eur, note
+            )
+            VALUES (
+                %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, %s,
+                %s, %s, %s,
+                %s, %s, %s, %s, %s, %s,
+                %s, %s, %s
+            )
+            """,
+            correction_rows,
         )
 
     unit_rows = [
@@ -1433,6 +1866,66 @@ def _insert_published_plan(
         for tid in evaluated.candidate_table_ids:
             override = evaluated.table_overrides.get(tid)
             if override is None:
+                continue
+            if override.amended_lines is not None:
+                amended_amount_rows = [
+                    (
+                        release_id,
+                        ars,
+                        loaded.plan_year,
+                        override.statement,
+                        override.unit_slug,
+                        override.part,
+                        line.position,
+                        line.row_no,
+                        line.item_no,
+                        line.breakdown,
+                        line.is_total,
+                        list(line.account_groups),
+                        line.label,
+                        amt.column_no,
+                        amt.kind,
+                        amt.fiscal_year,
+                        amt.amount_eur,
+                        override.check_status,
+                        loaded.sha256,
+                        line.page,
+                    )
+                    for line in sorted(override.amended_lines, key=lambda ln: ln.position)
+                    for amt in sorted(line.amounts, key=lambda a: a.column_no)
+                ]
+                if amended_amount_rows:
+                    cur.executemany(
+                        """
+                        INSERT INTO published.haushalt_amount (
+                            release_id,
+                            ars,
+                            plan_year,
+                            statement,
+                            unit_slug,
+                            part,
+                            position,
+                            row_no,
+                            item_no,
+                            breakdown,
+                            is_total,
+                            account_groups,
+                            label,
+                            column_no,
+                            kind,
+                            fiscal_year,
+                            amount_eur,
+                            check_status,
+                            document_sha256,
+                            page
+                        )
+                        VALUES (
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                        )
+                        """,
+                        amended_amount_rows,
+                    )
                 continue
             cur.execute(
                 """
@@ -1637,6 +2130,7 @@ def release(
     all_corrections = load_corrections(instance.root) if corrections is None else tuple(corrections)
     hold_backs = tuple(item for item in all_corrections if isinstance(item, HoldBack))
     refiles = tuple(item for item in all_corrections if isinstance(item, Refile))
+    amends = tuple(item for item in all_corrections if isinstance(item, Amend))
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
@@ -1646,7 +2140,7 @@ def release(
             licence = _fetch_dataset_licence(cur, instance.root)
             area_name = _fetch_area_name(cur, instance)
             loaded_plans = _fetch_current_plans(cur, instance.area.ars)
-            evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs, refiles)
+            evaluated = _evaluate_plans(cur, loaded_plans, instance, hold_backs, refiles, amends)
             passing = [item for item in evaluated if item.summary.released]
             summaries = tuple(item.summary for item in evaluated)
 
@@ -1715,6 +2209,9 @@ def release(
                 released_refiled = [
                     entry for item in passing for entry in item.summary.refiled_tables
                 ]
+                released_amended = [
+                    entry for item in passing for entry in item.summary.amended_cells
+                ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
                     label=label,
@@ -1729,6 +2226,7 @@ def release(
                     project_name=instance.project_name,
                     held_back=released_held_back,
                     refiled=released_refiled,
+                    amended=released_amended,
                     spec_tables_dir=spec_tables_dir,
                 )
     except Exception:
@@ -1828,6 +2326,16 @@ def format_release_summary(result: ReleaseResult) -> str:
                 lines.append(
                     f"    - page {ref.page} ({ref.statement}): "
                     f"{ref.from_unit_slug} -> {ref.to_unit_slug}: {ref.reason}"
+                )
+
+        if plan.amended_cells:
+            lines.append("  amended:")
+            for am in plan.amended_cells:
+                item_part = f" item {am.item}" if am.item is not None else ""
+                printed_part = "blank" if am.printed is None else str(am.printed)
+                lines.append(
+                    f"    - {am.unit_slug} ({am.statement} p.{am.page} row {am.row}{item_part} "
+                    f"col {am.column}): {printed_part} -> {am.corrected}: {am.note}"
                 )
 
         if plan.held_back_tables:

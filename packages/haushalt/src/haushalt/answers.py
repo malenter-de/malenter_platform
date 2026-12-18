@@ -104,6 +104,32 @@ class HeldBackRow:
 
 
 @dataclass(frozen=True)
+class CorrectionRow:
+    """One row of ``published.haushalt_correction``: an applied amend or refile."""
+
+    kind: str
+    unit_slug: str
+    unit_level: str
+    unit_key: str | None
+    unit_name: str
+    statement: str
+    part: int
+    page: int
+    printed_level: str | None
+    printed_key: str | None
+    printed_name: str | None
+    row_no: int | None
+    item_no: str | None
+    label: str | None
+    column_no: int | None
+    fiscal_year: int | None
+    column_kind: str | None
+    printed_eur: int | None
+    corrected_eur: int | None
+    note: str
+
+
+@dataclass(frozen=True)
 class DocumentRow:
     """One row of ``published.haushalt_document``."""
 
@@ -117,6 +143,7 @@ class DocumentRow:
     tables: int
     held_back: int
     held_back_tables: tuple[HeldBackRow, ...] = ()
+    corrections: tuple[CorrectionRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -377,6 +404,46 @@ def _load_release_scoped(
                     reason=str(h[7]),
                 )
             )
+        corr_rows = cur.execute(
+            """
+            SELECT sha256, kind,
+                   unit_slug, unit_level, unit_key, unit_name,
+                   statement, part, page,
+                   printed_level, printed_key, printed_name,
+                   row_no, item_no, label, column_no, fiscal_year, column_kind,
+                   printed_eur, corrected_eur, note
+            FROM published.haushalt_correction
+            WHERE release_id = %s
+            ORDER BY sha256 ASC, position ASC
+            """,
+            (release_obj.release_id,),
+        ).fetchall()
+        corr_by_sha: dict[str, list[CorrectionRow]] = {}
+        for c in corr_rows:
+            corr_by_sha.setdefault(str(c[0]).strip(), []).append(
+                CorrectionRow(
+                    kind=str(c[1]),
+                    unit_slug=str(c[2]),
+                    unit_level=str(c[3]),
+                    unit_key=None if c[4] is None else str(c[4]),
+                    unit_name=str(c[5]),
+                    statement=str(c[6]),
+                    part=int(c[7]),
+                    page=int(c[8]),
+                    printed_level=None if c[9] is None else str(c[9]),
+                    printed_key=None if c[10] is None else str(c[10]),
+                    printed_name=None if c[11] is None else str(c[11]),
+                    row_no=None if c[12] is None else int(c[12]),
+                    item_no=None if c[13] is None else str(c[13]),
+                    label=None if c[14] is None else str(c[14]),
+                    column_no=None if c[15] is None else int(c[15]),
+                    fiscal_year=None if c[16] is None else int(c[16]),
+                    column_kind=None if c[17] is None else str(c[17]),
+                    printed_eur=None if c[18] is None else int(c[18]),
+                    corrected_eur=None if c[19] is None else int(c[19]),
+                    note=str(c[20]),
+                )
+            )
         documents = tuple(
             DocumentRow(
                 plan_year=int(r[0]),
@@ -389,6 +456,7 @@ def _load_release_scoped(
                 tables=int(r[7]),
                 held_back=int(r[8]),
                 held_back_tables=tuple(held_by_sha.get(str(r[4]).strip(), ())),
+                corrections=tuple(corr_by_sha.get(str(r[4]).strip(), ())),
             )
             for r in doc_rows
         )
@@ -621,6 +689,39 @@ def _area_dict(rel: ReleaseRow) -> dict[str, Any]:
     return area_dict(rel.ars, rel.area_name)
 
 
+def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
+    return {
+        "kind": corr.kind,
+        "unit": {
+            "slug": corr.unit_slug,
+            "level": corr.unit_level,
+            "key": corr.unit_key,
+            "name": corr.unit_name,
+        },
+        "statement": corr.statement,
+        "part": corr.part,
+        "page": corr.page,
+        "printed_unit": (
+            {
+                "level": corr.printed_level,
+                "key": corr.printed_key,
+                "name": corr.printed_name,
+            }
+            if corr.kind == "refile"
+            else None
+        ),
+        "row": corr.row_no,
+        "item": corr.item_no,
+        "label": corr.label,
+        "column": corr.column_no,
+        "fiscal_year": corr.fiscal_year,
+        "column_kind": corr.column_kind,
+        "printed_eur": corr.printed_eur,
+        "corrected_eur": corr.corrected_eur,
+        "note": corr.note,
+    }
+
+
 def _document_dict(doc: DocumentRow) -> dict[str, Any]:
     return {
         "plan_year": doc.plan_year,
@@ -646,6 +747,7 @@ def _document_dict(doc: DocumentRow) -> dict[str, Any]:
             }
             for held in doc.held_back_tables
         ],
+        "corrections": [_correction_dict(corr) for corr in doc.corrections],
     }
 
 

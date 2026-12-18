@@ -30,9 +30,12 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
 - **`manifest.json`** follows [`manifest.schema.json`](manifest.schema.json):
   it lists every file with its byte size and SHA-256, `held_back` (every table
   left out because its check did not pass or a reviewed `[[hold_back]]` entry
-  named it), and, when any reviewed `[[refile]]` entry moved a misprinted table
-  to another unit in this release, `refiled` (each with `plan_year`, `page`,
-  `statement`, `from_unit`, `to_unit`, and `reason`).
+  named it), when any reviewed `[[refile]]` entry moved a misprinted table to
+  another unit in this release, `refiled` (each with `plan_year`, `page`,
+  `statement`, `from_unit`, `to_unit`, `reason`, and reader `note`), and, when
+  any reviewed `[[amend]]` entry corrected a proven misprint, `amended` (each
+  with `plan_year`, `document`, `page`, `unit`, `statement`, `row`, `item`,
+  `column`, `fiscal_year`, `printed`, `corrected`, and reader `note`).
 - **Annual accounts (`annual_accounts`):** released alongside budget plans in
   the same files, with unchanged columns:
   - In `documents.csv`, each annual accounts PDF is a row with
