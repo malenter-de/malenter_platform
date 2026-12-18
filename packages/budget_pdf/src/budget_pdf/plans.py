@@ -636,6 +636,16 @@ def _parse_left(word: Word, layout: Grid, parsed: Parsed) -> None:
             and not parsed.words
         ):
             parsed.operator = word.text
+    elif (
+        layout.cents
+        and (parsed.row is not None or parsed.subrow is not None)
+        and not parsed.words
+        and word.text.isdigit()
+        and len(word.text) == 1
+    ):
+        # Annual accounts print superscript footnote digits (such as `5` on row 22
+        # in 2019–2023) that land on the row line before the label words.
+        return
     else:
         parsed.words.append(word.text)
 
