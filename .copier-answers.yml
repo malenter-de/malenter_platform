@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v9.0.0
+_commit: v9.0.2
 _src_path: /home/kyellsen/code/_templates/copier_repo
 description: 'The open data platform behind malenter.de: sources, loader, API and
     MCP for the budget, council, calendar, elections and environment of Malente'
