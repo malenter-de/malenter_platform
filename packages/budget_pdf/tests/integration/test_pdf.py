@@ -193,3 +193,43 @@ def test_invisible_clipped_and_covered_text_is_skipped(tmp_path) -> None:
     [page] = list(read_pages(path))
 
     assert [line.text for line in page.lines] == ["Visible", "InsideClip", "OverBox"]
+
+
+def test_translucent_fill_rectangle_does_not_hide_text(tmp_path) -> None:
+    """A translucent (/ca < 1) or non-normal blend highlight over text keeps the text visible."""
+    stream = (
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 750 Tm (Highlighted) Tj ET\n"
+        b"q /GS1 gs 1 1 0 rg 105 745 80 15 re f Q\n"
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 720 Tm (Multiplied) Tj ET\n"
+        b"q /GS2 gs 1 1 0 rg 105 715 80 15 re f Q\n"
+        b"0 g BT /F1 8 Tf 1 0 0 1 110 690 Tm (OpaqueCovered) Tj ET\n"
+        b"1 g 105 685 80 15 re f\n"
+    )
+    objects = [
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+        b"<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R"
+        b" /Resources << /Font << /F1 1 0 R >>"
+        b" /ExtGState << /GS1 << /Type /ExtGState /ca 0.3 >>"
+        b" /GS2 << /Type /ExtGState /BM /Multiply >> >> >> >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Catalog /Pages 4 0 R >>",
+    ]
+    out = b"%PDF-1.7\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 5 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    path = tmp_path / "translucent.pdf"
+    path.write_bytes(out)
+
+    [page] = list(read_pages(path))
+
+    assert [line.text for line in page.lines] == ["Highlighted", "Multiplied"]
