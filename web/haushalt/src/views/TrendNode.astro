@@ -193,6 +193,12 @@ const distributionLink = {
 					)}
 				</p>
 			)}
+
+			{trend.newestYearNote && (
+				<p class="trend-newest-note" data-trend-newest-note={trend.newestYearNote.kind}>
+					{trend.newestYearNote.text}
+				</p>
+			)}
 		</div>
 	</section>
 
@@ -698,6 +704,13 @@ const distributionLink = {
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
+}
+
+.trend-newest-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .section-stack {

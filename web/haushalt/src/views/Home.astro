@@ -10,6 +10,7 @@
 // linking to /verlauf/aufgabe/) -> further pages, source line with CSV,
 // per-resident attribution note and a closed glossary fold.
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import OverviewUnitScript from "../components/OverviewUnitScript.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
@@ -20,6 +21,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
+	directoryRoute,
 	externalLinks,
 	glossaryAnchor,
 	type GlossaryTermId,
@@ -679,6 +681,12 @@ const onwardLinks = [
 				expensesBasisSummary={featuredExplorer.expensesBasisSummary}
 				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				lensExplainer={ov.areasExplainer}
+			/>
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, featuredYear.fiscal_year)}
 			/>
 		</div>
 	</section>

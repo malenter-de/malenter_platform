@@ -6,6 +6,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	directoryRoute,
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
@@ -1000,5 +1001,33 @@ export function buildInvestmentsContext(budget: Budget, ctx: YearContext, locale
 	return {
 		planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
 		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, defaultBasis, locale),
+	};
+}
+
+/** Header year navigation and basis note for the alphabetical A–Z directory page (/{year}/verzeichnis/ and /en/{year}/index/). */
+export function buildDirectoryContext(budget: Budget, ctx: YearContext, locale: Locale): YearPageContext {
+	const navigable = getNavigableYears(budget);
+	const planningItems = buildPlanningMenuItems(budget, locale);
+	const currentHref = directoryRoute(locale, ctx.fiscalYear);
+	const currentBasis = resolvePageBasis(ctx.entry, "default", false, true);
+
+	const items: YearMenuItem[] = navigable.map((entry) => {
+		const isCurrent = entry.fiscal_year === ctx.fiscalYear;
+		const href = directoryRoute(locale, entry.fiscal_year);
+		const targetBasis = resolvePageBasis(entry, "default", false, true);
+		return buildMenuItem(entry.fiscal_year, targetBasis, href, isCurrent, false, null, locale);
+	});
+
+	const otherTarget: ResolvedPlaceTarget | null = ctx.hasBothViews
+		? {
+				href: yearRoute(locale, ctx.fiscalYear, "plan"),
+				isFallback: true,
+				fallbackTargetLabel: null,
+			}
+		: null;
+
+	return {
+		planHeader: assemblePlanHeader(ctx.fiscalYear, "default", currentBasis, items, planningItems, locale),
+		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, currentBasis, locale),
 	};
 }

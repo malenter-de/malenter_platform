@@ -1,0 +1,476 @@
+---
+// Shared alphabetical A–Z directory view per navigable fiscal year:
+// /{year}/verzeichnis/ (de) and /en/{year}/index/ (en).
+// Lists every node and unit of the year alphabetically without JavaScript,
+// carrying each row's area colour swatch from `nodeColour`, kind, amount and link,
+// plus A–Z jump marks and a closed glossary fold.
+import ControlBar, { type ControlBarNote } from "../components/ControlBar.astro";
+import PageTrails from "../components/PageTrails.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	directoryAlternates,
+	directoryRoute,
+	frozenApiUrl,
+	type GlossaryTermId,
+	routes,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
+import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
+import { prepareDirectory } from "../lib/directory.ts";
+import { buildDirectoryContext } from "../lib/plan-header.ts";
+import { fill } from "../lib/text.ts";
+import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	fiscalYear: number;
+}
+
+const { locale, fiscalYear } = Astro.props;
+const t = copy[locale];
+const dirCopy = t.directory;
+
+const selected = await resolveMunicipality();
+const budget = await getBudget(selected.area.ars);
+const ctx = resolveYearContext(budget, fiscalYear, "default");
+const sourcePlanYear = ctx.source.plan_year;
+const plan = await getPlan(selected.area.ars, sourcePlanYear);
+
+const [taskTree, deptTree] = await Promise.all([
+	plan.lenses.includes("task") ? getLens(selected.area.ars, sourcePlanYear, "task") : Promise.resolve(null),
+	plan.lenses.includes("department") ? getLens(selected.area.ars, sourcePlanYear, "department") : Promise.resolve(null),
+]);
+
+const taskIndex = taskTree ? indexLensTree(taskTree) : null;
+const deptIndex = deptTree ? indexLensTree(deptTree) : null;
+
+const { planHeader, basisControl } = buildDirectoryContext(budget, ctx, locale);
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
+const statusTag = planHeader.basisLabel ?? (ctx.isPartsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+const dataLang = locale === "en" ? "de" : undefined;
+const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
+	sourcePlanYear,
+	year: fiscalYear,
+});
+
+const directory = prepareDirectory({
+	taskIndex,
+	deptIndex,
+	col: ctx.column,
+	fiscalYear,
+	locale,
+});
+
+const alternates = directoryAlternates(fiscalYear);
+const pageTitle = fill(dirCopy.metaTitle, { year: fiscalYear, status: statusTag });
+const description = fill(dirCopy.metaDescription, {
+	year: fiscalYear,
+	municipality: plan.area.name,
+});
+
+const trailSteps: TrailStep[] = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: String(fiscalYear), href: yearRoute(locale, fiscalYear, "default") },
+	{ label: dirCopy.breadcrumb, href: directoryRoute(locale, fiscalYear) },
+];
+const parentStep = trailSteps[trailSteps.length - 2];
+
+const termIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"ist-ergebnis",
+	"ansatz",
+	"produktbereich-produktgruppe",
+	"produkt",
+	"teilplan",
+];
+const termNotes = buildTermNotes(termIds, locale);
+---
+
+<Layout
+	locale={locale}
+	navCurrent="directory"
+	alternates={alternates}
+	planHeader={planHeader}
+	title={pageTitle}
+	description={description}
+	municipality={plan.area.name}
+	release={plan.release}
+	bleed={true}
+	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+>
+	<section class="section hero" id="dir-top" data-directory-head>
+		<div class="wrap hero-stack">
+			<PageTrails
+				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
+				parentStep={parentStep}
+				parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+				detailsSummary={t.ui.trailSummary}
+			/>
+
+			<p class="eyebrow mono">{fill(dirCopy.eyebrow, { year: fiscalYear })}</p>
+
+			<h1 class="display-lg">{fill(dirCopy.heading, { year: fiscalYear })}</h1>
+
+			{controlBarNote && <ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} />}
+
+			<p class="lead" data-directory-lead>
+				{fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag })}
+			</p>
+
+			{directory.areaLegend.length > 0 && (
+				<ul class="dir-legend" aria-label={dirCopy.areaLegendLabel} data-directory-legend>
+					{directory.areaLegend.map((item) => (
+						<li class="dir-legend-item" data-legend-slot={item.colorSlot}>
+							<span class={`dir-swatch slot-${item.colorSlot}`} aria-hidden="true"></span>
+							<span lang={item.labelLang}>{item.label}</span>
+						</li>
+					))}
+				</ul>
+			)}
+
+			<nav class="alpha-nav" aria-label={dirCopy.alphaNavLabel} data-directory-alpha>
+				<ol class="alpha-list">
+					{directory.alphaLinks.map((item) => (
+						<li>
+							{item.hasEntries ? (
+								<a
+									class="alpha-link"
+									href={`#${item.anchorId}`}
+									aria-label={fill(dirCopy.alphaJumpTo, { letter: item.letter })}
+									data-alpha-letter={item.letter}
+								>
+									{item.letter}
+								</a>
+							) : (
+								<span class="alpha-empty" aria-hidden="true" data-alpha-empty={item.letter}>
+									{item.letter}
+								</span>
+							)}
+						</li>
+					))}
+				</ol>
+			</nav>
+		</div>
+	</section>
+
+	<section class="section rule-top" data-directory-sections>
+		<div class="wrap dir-groups">
+			{directory.groups.map((group) => (
+				<section
+					id={group.anchorId}
+					class="dir-group"
+					aria-labelledby={`${group.anchorId}-heading`}
+					data-dir-group={group.letter}
+				>
+					<div class="dir-group-head">
+						<h2 id={`${group.anchorId}-heading`} class="dir-letter display-md">
+							{group.letter}
+						</h2>
+						<span class="dir-group-count">
+							{group.entries.length === 1
+								? dirCopy.listCountOne
+								: fill(dirCopy.listCountMany, { count: group.entries.length })}
+						</span>
+					</div>
+
+					<ul class="dir-list">
+						{group.entries.map((entry) => (
+							<li class="dir-row" data-directory-row data-slot={entry.colorSlot}>
+								<span class={`dir-swatch slot-${entry.colorSlot}`} aria-hidden="true"></span>
+								<div class="dir-main">
+									<a
+										class="dir-link"
+										href={entry.href}
+										lang={entry.labelLang}
+										aria-label={entry.ariaLabel}
+										data-directory-entry-link
+									>
+										{entry.label}
+									</a>
+									{entry.note && <span class="dir-note"> ({entry.note})</span>}
+								</div>
+								<span class="dir-kind" lang={entry.kindLang} data-directory-kind>
+									{entry.kind}
+								</span>
+								<span class="dir-amount tnum" data-directory-amount>
+									{entry.amountShort && entry.amountExact ? (
+										<span title={entry.amountExact}>
+											<span aria-hidden="true">{entry.amountShort}</span>
+											<span class="sr-only">{entry.amountExact}</span>
+										</span>
+									) : (
+										<span class="dir-amount-missing">{entry.notReportedLabel}</span>
+									)}
+								</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			))}
+
+			<SourceNotice
+				heading={t.source.heading}
+				documentTitle={plan.document.title}
+				documentTitleLang={dataLang}
+				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
+				columnText={sourceColumnText}
+				actualCaveat={ctx.isPartsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+				officialUrl={plan.document.official_url}
+				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
+				leavingNotice={t.source.leavingNotice}
+				methodHref={routes.method[locale]}
+				methodLabel={t.source.methodLinkLabel}
+				apiLabel={t.source.apiLabel}
+				apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+			/>
+
+			<TermNotes heading={t.ui.termsHeading} items={termNotes} />
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero-stack {
+	display: grid;
+	gap: 1.05rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.lead {
+	margin: 0;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.dir-legend {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem 1.05rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.dir-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.dir-swatch {
+	flex: none;
+	display: inline-block;
+	width: 0.85rem;
+	height: 0.85rem;
+	border-radius: 3px;
+	background: var(--hh-color);
+}
+
+.alpha-nav {
+	margin-top: 0.25rem;
+}
+
+.alpha-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.alpha-link,
+.alpha-empty {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding-inline: 0.4rem;
+	border-radius: var(--radius);
+	font-size: 0.9rem;
+	font-weight: 620;
+	text-decoration: none;
+}
+
+.alpha-link {
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--blue);
+}
+
+.alpha-link:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.alpha-empty {
+	border: 1px solid var(--arbo-hairline);
+	background: transparent;
+	color: var(--muted);
+	opacity: 0.55;
+}
+
+.dir-groups {
+	display: grid;
+	gap: 2.25rem;
+}
+
+.dir-group {
+	display: grid;
+	gap: 0.65rem;
+	scroll-margin-top: 5.5rem;
+}
+
+.dir-group-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.4rem 0.85rem;
+	border-bottom: 2px solid var(--arbo-hairline-strong);
+	padding-bottom: 0.35rem;
+}
+
+.dir-letter {
+	margin: 0;
+}
+
+.dir-group-count {
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.dir-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dir-row {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	grid-template-areas: "swatch main kind amount";
+	align-items: center;
+	gap: 0.3rem 0.85rem;
+	padding: 0.45rem 0.5rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.dir-row:hover {
+	background: var(--surface-2);
+}
+
+.dir-row:has(.dir-link:focus-visible) {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: -2px;
+	border-radius: var(--radius);
+}
+
+.dir-row > .dir-swatch {
+	grid-area: swatch;
+}
+
+.dir-main {
+	grid-area: main;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.dir-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+.dir-link::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.dir-link:hover {
+	color: var(--blue-hover);
+}
+
+.dir-note {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.dir-kind {
+	grid-area: kind;
+	font-size: 0.84rem;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.dir-amount {
+	grid-area: amount;
+	font-weight: 600;
+	color: var(--ink);
+	text-align: right;
+	white-space: nowrap;
+	min-width: 6.5rem;
+}
+
+.dir-amount-missing {
+	color: var(--muted);
+	font-weight: 500;
+	font-style: italic;
+}
+
+@media (max-width: 47.99rem) {
+	.dir-group {
+		scroll-margin-top: 3.75rem;
+	}
+
+	.dir-row {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			"swatch main main"
+			"swatch kind amount";
+		gap: 0.15rem 0.65rem;
+		padding: 0.5rem 0.35rem;
+	}
+
+	.dir-row > .dir-swatch {
+		align-self: start;
+		margin-top: 0.85rem;
+	}
+
+	.dir-kind {
+		white-space: normal;
+	}
+
+	.dir-amount {
+		min-width: 0;
+	}
+}
+</style>

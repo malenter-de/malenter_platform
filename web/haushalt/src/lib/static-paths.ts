@@ -250,3 +250,15 @@ export async function getInvestmentsPaths(view: YearViewMode = "default") {
 		},
 	}));
 }
+
+/** Static paths for per-year alphabetical A–Z directory pages: /{year}/verzeichnis/ and /en/{year}/index/. */
+export async function getDirectoryPaths() {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	return collectViewEntries(budget, "default").map((entry) => ({
+		params: { year: String(entry.fiscalYear) },
+		props: {
+			fiscalYear: entry.fiscalYear,
+		},
+	}));
+}

@@ -1,0 +1,11 @@
+---
+// English per-year alphabetical A–Z directory at /en/{year}/index/.
+import { getDirectoryPaths } from "../../../../lib/static-paths.ts";
+import Directory from "../../../../views/Directory.astro";
+
+export const getStaticPaths = () => getDirectoryPaths();
+
+const { fiscalYear } = Astro.props;
+---
+
+<Directory locale="en" fiscalYear={fiscalYear} />

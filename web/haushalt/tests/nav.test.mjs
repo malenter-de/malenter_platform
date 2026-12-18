@@ -11,7 +11,14 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { dataDocumentsRoute, datasetFileRoute, externalLinks, lensRoute, routes } from "../src/i18n/routes.ts";
+import {
+	dataDocumentsRoute,
+	datasetFileRoute,
+	directoryRoute,
+	externalLinks,
+	lensRoute,
+	routes,
+} from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -373,6 +380,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const yearMatch = route.match(/^\/(?:en\/)?(\d{4})(\/plan)?\//);
 			const routeView = yearMatch?.[2] === "/plan" ? "plan" : "default";
 			const expectedHomeHref = routes.home[locale];
+			const expectedDirectoryYear = yearMatch ? Number.parseInt(yearMatch[1], 10) : 2026;
+			const expectedDirectoryHref = directoryRoute(locale, expectedDirectoryYear);
 
 			// Requirement 10: two skip links in exact order, second targeting footer-nav with tabindex="-1".
 			const skipLinks = [...html.matchAll(/<a\b[^>]*class="skip"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
@@ -418,9 +427,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			assert.deepEqual(
 				phoneMenuLinks.map((a) => a.text),
 				locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Method"],
-				`${label}: phone menu must hold the 4 desktop links plus Method`,
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"],
+				`${label}: phone menu must hold the 4 desktop links plus Method and Directory`,
 			);
 
 			// Requirement 1: no header link reads Erkunden, Explore, Glossar or Glossary.
@@ -482,6 +491,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Haushalt verstehen",
 								links: [
 									{ text: "Start", href: expectedHomeHref },
+									{ text: "Alle Aufgaben von A bis Z", href: expectedDirectoryHref },
 									{ text: "Glossar: Begriffe in einem Satz", href: routes.glossary.de },
 									{ text: "Methode: wie die Zahlen gelesen und geprüft werden", href: routes.method.de },
 								],
@@ -512,6 +522,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Understanding the budget",
 								links: [
 									{ text: "Home", href: expectedHomeHref },
+									{ text: "All tasks from A to Z", href: expectedDirectoryHref },
 									{ text: "Glossary: terms in one sentence", href: routes.glossary.en },
 									{ text: "Method: how the figures are read and checked", href: routes.method.en },
 								],

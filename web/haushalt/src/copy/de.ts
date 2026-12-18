@@ -110,6 +110,7 @@ export const de = {
 		glossary: "Begriffe",
 		data: "Quellen und Daten",
 		method: "Methode",
+		directory: "Alle Aufgaben von A bis Z",
 	},
 	prototype: {
 		label: "Prototyp",
@@ -193,6 +194,7 @@ export const de = {
 			project: "Projekt und Rechtliches",
 		},
 		links: {
+			directory: "Alle Aufgaben von A bis Z",
 			glossary: "Glossar: Begriffe in einem Satz",
 			method: "Methode: wie die Zahlen gelesen und geprüft werden",
 			data: "Daten und Downloads",
@@ -597,6 +599,40 @@ export const de = {
 		planningRowTag: "Finanzplanung, nicht beschlossen",
 		tableColPlanning: "Finanzplanung",
 		csvColPlanning: "Finanzplanung (EUR)",
+		newestYearZeroHeldBackOne:
+			"Für {year} stehen hier 0 €, weil aus dem Haushaltsplan {planYear} 1 zugehörige Tabelle zurückgehalten wurde.",
+		newestYearZeroHeldBackMany:
+			"Für {year} stehen hier 0 €, weil aus dem Haushaltsplan {planYear} {count} zugehörige Tabellen zurückgehalten wurden.",
+		newestYearZeroRefile:
+			"Für {year} weist der Haushaltsplan {planYear} hier 0 € aus; eine zugehörige Tabelle stand unter falscher Überschrift und wird unter „{target}“ gezeigt.",
+		newestYearZeroPrinted: "Für {year} weist der Haushaltsplan {planYear} hier ausdrücklich 0 € aus.",
+		newestYearMissingHeldBack:
+			"Für {year} ist dieser Eintrag nicht ausgewiesen, weil die zugehörige Tabelle aus dem Haushaltsplan {planYear} zurückgehalten wurde.",
+		newestYearMissingUnreported: "Für {year} weist der Haushaltsplan {planYear} hier keinen Betrag aus.",
+		newestYearMissingFrom:
+			"Ab {fromYear} führt kein veröffentlichter Haushaltsplan mehr Einheiten unter dieser Einordnung (zuletzt ausgewiesen: {lastYear}).",
+		newestYearMissingInPlan:
+			"Im Haushaltsplan {planYear} stehen keine Einheiten unter dieser Einordnung, daher ist {year} nicht ausgewiesen.",
+	},
+	directory: {
+		prompt: "Etwas Bestimmtes suchen?",
+		linkLabel: "Alle Aufgaben von A bis Z",
+		breadcrumb: "Alle Aufgaben von A bis Z",
+		eyebrow: "Namensverzeichnis {year}",
+		metaTitle: "Alle Aufgaben {year} von A bis Z ({status})",
+		metaDescription:
+			"Alle Aufgabenbereiche, Produktgruppen, Zuständigkeiten und Einheiten im Haushalt {year} von {municipality} von A bis Z.",
+		heading: "Alle Aufgaben {year} von A bis Z",
+		lead: "{count} Einträge im Haushalt {year} ({status}), alphabetisch nach Name geordnet.",
+		alphaNavLabel: "Sprungmarken von A bis Z",
+		alphaJumpTo: "Zu Buchstabe {letter} springen",
+		alphaGroupOther: "0–9",
+		areaLegendLabel: "Farben der Aufgabenbereiche",
+		areaLegendDepartment: "Nach Zuständigkeit",
+		areaLegendUnassigned: "Im Plan ohne Zuordnung",
+		listCountOne: "1 Eintrag",
+		listCountMany: "{count} Einträge",
+		backToTop: "Nach oben",
 	},
 	investments: {
 		sectionId: "investitionen",
@@ -848,6 +884,7 @@ export const de = {
 		eyebrowWithCode: "{kind} {code}",
 		eyebrowPlain: "{kind}",
 		notReported: "nicht ausgewiesen",
+		unassignedSingleNote: "im Plan ohne Zuordnung",
 		unitDetailLink: "Zum Teilplan dieser Einheit ({unitName})",
 		ringOrdinaryExpensesNote:
 			"Darstellung und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
@@ -877,6 +914,8 @@ export const de = {
 		eyebrowKey: "Schlüssel {key}",
 		eyebrowCode: "Produktrahmen {code}",
 		eyebrowInArea: "{kind} im Bereich {area}",
+		assignedCodeNote:
+			"Zuordnung: Der Haushaltsplan {planYear} druckt hier keinen Produktrahmen-Schlüssel; anhand der Planangaben unter {code} eingeordnet.",
 		levelPlainNames: {
 			Produktbudget: "Produkt",
 			Produkt: "Produkt",

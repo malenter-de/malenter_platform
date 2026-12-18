@@ -6,6 +6,7 @@
 // with unit provenance, PDF pages, unit-row gap note (Req 5), and whole-budget
 // difference note when other units also book the same income kind.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -14,6 +15,7 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	directoryRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
 	incomeKindAlternates,
@@ -322,6 +324,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				otherNote={explorer.otherNote}
 				ringNote={explorer.ringNote}
 				expensesBasisSummary={explorer.expensesBasisSummary}
+			/>
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, fiscalYear)}
 			/>
 
 			{unitGapNote && (

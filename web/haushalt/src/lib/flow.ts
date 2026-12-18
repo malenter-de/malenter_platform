@@ -552,7 +552,7 @@ export function prepareFlowModel(
 	}
 
 	const rightBands: FlowBandView[] = d.rightAreaItems.map((item) => {
-		const disp = displayNodeLabel(item.node, locale);
+		const disp = displayNodeLabel(item.node, locale, index);
 		const amountShort = formatEuroShort(item.amount, locale);
 		const amountExact = formatEuroExact(item.amount, locale);
 		const share = item.amount / sideTotal;
@@ -630,7 +630,7 @@ export function prepareFlowModel(
 	}));
 
 	const zeroAreaRows: FlowZeroRowView[] = d.zeroAreaItems.map((item) => {
-		const disp = displayNodeLabel(item.node, locale);
+		const disp = displayNodeLabel(item.node, locale, index);
 		return {
 			label: disp.label,
 			labelLang: disp.labelLang,
@@ -648,7 +648,7 @@ export function prepareFlowModel(
 	}));
 
 	const unreportedAreaRows: FlowUnreportedRowView[] = d.unreportedAreaItems.map((item) => {
-		const disp = displayNodeLabel(item.node, locale);
+		const disp = displayNodeLabel(item.node, locale, index);
 		return {
 			label: disp.label,
 			labelLang: disp.labelLang,

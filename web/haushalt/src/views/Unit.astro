@@ -6,6 +6,7 @@ import BudgetTable from "../components/BudgetTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -19,6 +20,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentsRoute,
+	directoryRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
@@ -33,12 +35,13 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
+import { getAssignedCodeForUnit, getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
 import {
 	canonicalInvestmentsView,
 	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
+	getSingleUnassignedChild,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveYearContext,
@@ -93,9 +96,10 @@ const unitIsActual = ctx.isPartsActual;
 const mode: FigureMode = unitIsActual ? "actual" : "planned";
 const unitCopy = t.unitView.modes[mode];
 
-const [plan, detail] = await Promise.all([
+const [plan, detail, assignedCode] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getUnit(selected.area.ars, sourcePlanYear, slug),
+	getAssignedCodeForUnit(sourcePlanYear, slug),
 ]);
 const { planHeader, basisControl } = await buildUnitContext(
 	selected.area.ars,
@@ -212,6 +216,8 @@ const unitSourceMeta = unitSourceMetaParts.length > 0 ? unitSourceMetaParts.join
 
 const rootExpenses = primaryIndex ? getColumnExpenses(primaryIndex.root, ctx.column) : 0;
 const parentNode = unitNode?.parent && primaryIndex ? primaryIndex.byId.get(unitNode.parent) : null;
+const parentIsSingleUnassigned =
+	parentNode != null && primaryIndex !== null && getSingleUnassignedChild(primaryIndex, parentNode) !== null;
 const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
 const shareOfWhole = rootExpenses > 0 && activeExpenses !== null ? activeExpenses / rootExpenses : 0;
 const shareOfParent = parentExpenses > 0 && activeExpenses !== null ? activeExpenses / parentExpenses : 0;
@@ -460,7 +466,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 
 			{hasColFigures && rootExpenses > 0 && activeExpenses !== null && (
 				<p class="share-sentence tnum">
-					{parentNode && parentNode.kind !== "root"
+					{parentNode && parentNode.kind !== "root" && !parentIsSingleUnassigned
 						? tokenize(unitCopy.shareNestedSentence).map((part) =>
 								part.kind === "text" ? (
 									part.value
@@ -489,6 +495,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 									fiscalYear
 								) : null,
 							)}
+				</p>
+			)}
+
+			{assignedCode && (
+				<p class="assigned-code-note" data-assigned-code-note>
+					{fill(t.unitView.assignedCodeNote, { planYear: sourcePlanYear, code: assignedCode.code })}
 				</p>
 			)}
 
@@ -557,6 +569,13 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 					<p class="unit-zero-note" data-explain-zero-note>
 						{explainProps.composition.zeroOmittedNote}
 					</p>
+				)}
+				{unitKindExplorer && (
+					<DirectoryLink
+						prompt={t.directory.prompt}
+						label={t.directory.linkLabel}
+						href={directoryRoute(locale, fiscalYear)}
+					/>
 				)}
 			</div>
 		</section>
@@ -785,6 +804,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 }
 
 .share-sentence,
+.assigned-code-note,
 .no-result-note,
 .section-explainer,
 .unit-picture-intro,
@@ -796,6 +816,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	max-width: 68ch;
 }
 
+.assigned-code-note,
 .unit-zero-note {
 	font-size: 0.88rem;
 }

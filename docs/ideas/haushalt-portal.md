@@ -66,7 +66,14 @@ first screen is simple, and nothing is hidden behind it.
    area (one tab stop) carrying the name, the amount, the share, a bar
    of that share, and same-year plan and previous-year deviations as a
    second line (`subLabel`), and leads one level down to `#bild`, as its
-   segment does. The comparison table of parts sits below the list in a
+   segment does. Where an `unassigned` bucket ("Ohne Zuordnung" / "Nicht
+   zugeordnet") holds strictly one child, the ring, the ranked list, the
+   flow band and the bucket's own page heading show that child's name
+   with *"(im Plan ohne Zuordnung)"* (*"(unassigned in plan)"*) and link
+   straight to the unit. Below every picture block stands the quiet
+   prompt *"Etwas Bestimmtes suchen? Alle Aufgaben von A bis Z"*
+   (*"Looking for something specific? All tasks from A to Z"*) linking
+   to that year's alphabetical directory. The comparison table of parts sits below the list in a
    closed `<details>` disclosure with short amount and percent per cell
    (exact figures and held-back notes in its CSV download), followed by
    the plan-deviation and previous-year lines (`LeadCompare`) before the
@@ -210,7 +217,11 @@ first screen is simple, and nothing is hidden behind it.
    investments and loans across all years (two-panel chart using
    `--hh-income` and `--hh-whole` with `.is-actual` / `.is-plan` /
    `.is-planning` textures and a closed `<details>` exact table with CSV
-   download). A free period is not offered, and a
+   download). A trend page never prints *"0 €"* for a year the plan does
+   not show, and whenever its newest navigable year is `0 €` or absent it
+   explains why in one sentence grounded in the released answers (held-back
+   table, refiled table, explicitly printed `0 €`, unreported cell, or no
+   units in newer plans). A free period is not offered, and a
    difference is drawn only between figures of the same kind (never
    between a plan of one year and a result of another). Across plans,
    comparison and trend pages match product areas and product groups by
@@ -258,7 +269,9 @@ first screen is simple, and nothing is hidden behind it.
    units) mark the affected years with a text alternative — trend pages
    also list one quiet linking line per affected year above the table —
    and `/daten/` lists every correction of a document beside its
-   held-back tables.
+   held-back tables. Where the release assigned a unit's product-framework
+   code (`manifest.json` `assigned[]`) rather than reading it printed in
+   the plan, that unit's page states this in one quiet line.
 10. **The download is next to the figure,** the same data as CSV, and
     the page names the address of the API that answers the same
     question.
@@ -298,9 +311,13 @@ first screen is simple, and nothing is hidden behind it.
     Its main navigation from 48 rem carries four entries in order:
     *Start · Über die Jahre · Begriffe · Quellen und Daten* (English:
     *Home · Over the years · Terms · Sources and data*); *Methode* stays
-    in the phone menu, the footer and the source blocks. Below 48 rem,
+    in the phone menu, the footer and the source blocks, and the A–Z
+    directory (*Alle Aufgaben von A bis Z* / *All tasks from A to Z*)
+    stands below every picture block, in the phone menu, on `/404.html`
+    and in the footer — never in the desktop or year header. Below 48 rem,
     the brand row holds the brand, a `<details>` *Menü* (*Menu*) with
-    the same four links plus *Methode* (*Method*) — closing on Escape
+    the same four links plus *Methode* (*Method*) and *Alle Aufgaben von
+    A bis Z* (*All tasks from A to Z*) — closing on Escape
     and on a click outside — the other language and the theme button,
     and scrolls away with the page while `.header-context` (the year
     menu and status word, at most 48 px tall) stays sticky at `top: 0`
@@ -315,7 +332,7 @@ first screen is simple, and nothing is hidden behind it.
     order). One
     footer navigation, directly reachable via a second skip link,
     arranges the rest in three groups: understanding the budget (start,
-    glossary, method), using the data (data and downloads, source
+    A–Z directory, glossary, method), using the data (data and downloads, source
     documents, data licence, source code), and project and legal
     (project site, legal notice and contact, privacy statement).
 15. **One node in the middle for where the money comes from and where it
@@ -411,12 +428,13 @@ finance.
 | **Investments and loans** | `/{year}/investitionen/` (and `/{year}/plan/investitionen/` where it differs, otherwise a redirect; English `investments`) | Dedicated per-year page for investing payments in, investing payments out, investing balance, new borrowing and loan repayment (verbatim from annual accounts `accounts.financial` or root `financial`, never summed across nodes, never passing planned figures off as actual when accounts omit the financial statement): basis switch where distinct, chart (`--hh-income` and `--hh-whole`), closed `<details>` exact table with CSV download, closed `<details>` breakdown by printed payment kinds (`financial_kinds`) where present, links back to `/{year}/` and to `/verlauf/aufgabe/#investitionen`, source block and glossary fold | 1 |
 | **Income** | `/{year}/einnahmen/`, `/{year}/einnahmen/{kind}/` (and `/{year}/plan/einnahmen/[{kind}/]` where it differs, otherwise a redirect; English `income`, `taxes` / `transfers`) | Where the money comes from, using the same ring/bars picture (`LevelExplorer`) in shades of `--hh-income` (never task-area slots): ordinary income kinds sorted descending with *"sonstige Erträge"* last, drilling down into printed accounts from units located strictly by product-framework code under `6.1.1` (taxes & general transfers) and `6.1.2` (general financial management) for the active column (null cells never shown as `0 €`; accounts-only annual-accounts years never pass off planned accounts as actual and link to the planned view instead). Every account sum is checked against its unit's printed row total (naming any gap) and against the whole-budget row when other units also book that kind, with unit links and PDF page numbers. Below the income overview picture stands one short section *"Was an Kreis und Land geht"* (*"What goes to the district and the state"*) listing transfer-expense accounts (row 15) in `6.1.1` / `6.1.2` with amount and share of the year's taxes (row 1) plus interest (row 21) of `6.1.2`, omitted silently when a plan holds none | 1 |
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture, headed *"Woraus besteht „{name}“?"* below root (on `/…/amt/`, lens label *Nach Zuständigkeit* and H1 *"Welcher Sachbereich verantwortet {year} wie viel?"*, the control bar holds *Gliederung* on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage); after "Was steckt dahinter?" one compact line shows the level's own investing and loan figures verbatim and links to `/{year}/investitionen/` | 1 |
-| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Plain-language eyebrow (*"Produkt im Bereich …"*, with key and framework code moved to the source block); the same totals strip (*Einnahmen*, *Ausgaben*, *Ergebnis* with its word, without per-resident figures); the ring/bars picture block broken down by kind of ordinary expense; "Was steckt dahinter?" with internal charges in the bridge *Von den Einnahmen zum Ergebnis* (linking to `/{year}/investitionen/`); one compact line with the unit's own investing and loan figures linking to `/{year}/investitionen/`; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source block with key, framework code, page and column; the check's verdict | 1 |
-| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, planning years in a column of their own and as dashed outlines in the chart without links, per resident with planning-year `*` mark, same-year difference, plans read, explanatory sentence on financial planning), with *Verteilung {year}* linked at the picture's caption, parts over at most ten years and CSV download; on the root trend page, an additional section (`#investitionen` / `#investments`) shows whole-budget investments and loans across all years (including planning years) as a two-panel chart and a closed `<details>` exact table with CSV download | 1 for areas and groups, 2 for units |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Plain-language eyebrow (*"Produkt im Bereich …"*, with key and framework code moved to the source block); the same totals strip (*Einnahmen*, *Ausgaben*, *Ergebnis* with its word, without per-resident figures); a quiet one-line notice where `manifest.json` `assigned[]` records that its product-framework code was assigned rather than printed; the ring/bars picture block broken down by kind of ordinary expense (with the A–Z directory prompt below); "Was steckt dahinter?" with internal charges in the bridge *Von den Einnahmen zum Ergebnis* (linking to `/{year}/investitionen/`); one compact line with the unit's own investing and loan figures linking to `/{year}/investitionen/`; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source block with key, framework code, page and column; the check's verdict | 1 |
+| **Directory A–Z** | `/{year}/verzeichnis/` (`/en/{year}/index/`) | Every node and unit of the fiscal year across both lenses (deduplicated by slug) in alphabetical order without JavaScript: area colour swatch (`nodeColour`), name (`lang="de"` on English pages), plain-language kind, amount (or *nicht ausgewiesen*), link, A–Z jump marks and area colour legend; linked below every picture block, in the phone menu, on `/404.html` and in the footer (not in the desktop or year header) | 1 |
+| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, planning years in a column of their own and as dashed outlines in the chart without links, per resident with planning-year `*` mark, same-year difference, plans read, explanatory sentence on financial planning, plus a one-sentence explanation whenever the newest navigable year is `0 €` or absent — never `0 €` for an absent year), with *Verteilung {year}* linked at the picture's caption, parts over at most ten years and CSV download; on the root trend page, an additional section (`#investitionen` / `#investments`) shows whole-budget investments and loans across all years (including planning years) as a two-panel chart and a closed `<details>` exact table with CSV download | 1 for areas and groups, 2 for units |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind with held-back tables and applied corrections, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time, plus how non-binding financial planning years are kept distinct), how investments and loans are shown separately from running operations (result plan vs financial plan), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), where single taxes, transfers, district/state levies and interest come from (and why whole-budget totals can be larger or annual accounts omit individual accounts), what is missing, what was corrected | 1 |
 | **Glossary** | `/glossar/` (`/en/glossary/`) | Trail *Start › Begriffe* (*Home › Terms*) and every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*) | 1, grows |
-| **Not found** | `/404.html` (served via `.htaccess` and verified in the deploy workflow) | Shared header with the year menu, one sentence, and the four main links | 1 |
+| **Not found** | `/404.html` (served via `.htaccess` and verified in the deploy workflow) | Shared header with the year menu, one sentence, and the main links including *Alle Aufgaben von A bis Z* | 1 |
 
 ## What keeps it free of Malente
 

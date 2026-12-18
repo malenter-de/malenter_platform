@@ -38,6 +38,11 @@ export const investmentsPathSegment = {
 	en: "investments",
 } as const satisfies Record<Locale, string>;
 
+export const directoryPathSegment = {
+	de: "verzeichnis",
+	en: "index",
+} as const satisfies Record<Locale, string>;
+
 export const trendPathSegment = {
 	de: "verlauf",
 	en: "trend",
@@ -191,6 +196,19 @@ export function investmentsAlternates(fiscalYear: number, view: YearViewMode = "
 	return {
 		de: investmentsRoute("de", fiscalYear, view),
 		en: investmentsRoute("en", fiscalYear, view),
+	};
+}
+
+/** Address of a fiscal year's alphabetical A–Z directory: /{year}/verzeichnis/ (de) or /en/{year}/index/ (en). */
+export function directoryRoute(locale: Locale, fiscalYear: number): string {
+	return `${yearPrefix(locale, fiscalYear, "default")}/${directoryPathSegment[locale]}/`;
+}
+
+/** Alternate addresses in all locales for a fiscal year's alphabetical A–Z directory. */
+export function directoryAlternates(fiscalYear: number): Record<Locale, string> {
+	return {
+		de: directoryRoute("de", fiscalYear),
+		en: directoryRoute("en", fiscalYear),
 	};
 }
 

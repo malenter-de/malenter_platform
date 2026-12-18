@@ -667,7 +667,8 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 			"/en/2023/",
 		];
 		const slotsByAreaLabel = new Map();
-		const normalizeAreaLabel = (lbl) => (lbl === "Not assigned" ? "Ohne Zuordnung" : lbl);
+		const normalizeAreaLabel = (lbl) =>
+			lbl === "Not assigned" || lbl === "Allgemeine Finanzwirtschaft" ? "Ohne Zuordnung" : lbl;
 
 		for (const route of rootRoutes) {
 			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
@@ -739,10 +740,13 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 				const seg = ringBySeg.get(row.segKey);
 				const hrefMatch = html.match(
 					new RegExp(
-						`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(area-\\d+|unassigned)/(?:#bild)?"`,
+						`<li\\b[^>]*data-seg="${row.segKey}"[^>]*>[\\s\\S]*?href="[^"]*/(area-\\d+|unassigned|produktbudget-90001)/(?:#bild)?"`,
 					),
 				);
-				if (hrefMatch) slotById.set(hrefMatch[1], seg.slot);
+				if (hrefMatch) {
+					const nodeId = hrefMatch[1] === "produktbudget-90001" ? "unassigned" : hrefMatch[1];
+					slotById.set(nodeId, seg.slot);
+				}
 			}
 			assert.ok(slotById.size >= 2, `${route}: expected area ring ids`);
 			for (const [nodeId, ringSlot] of slotById) {
@@ -996,7 +1000,9 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 			}
 
 			// Unassigned (15 %) is NOT in Übrige; it keeps its own slot-other segment.
-			const unassignedRow = rows.find((r) => r.label === "Ohne Zuordnung" || r.label === "Not assigned");
+			const unassignedRow = rows.find(
+				(r) => r.label === "Ohne Zuordnung" || r.label === "Not assigned" || r.label === "Allgemeine Finanzwirtschaft",
+			);
 			assert.ok(unassignedRow, `${route}: missing list row for unassigned`);
 			assert.notEqual(unassignedRow.segKey, "other", `${route}: unassigned (15 %) keeps its own ring segment`);
 			assert.equal(unassignedRow.row.slot, "other");

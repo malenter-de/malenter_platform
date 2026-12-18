@@ -1,0 +1,44 @@
+---
+// Quiet prompt below every picture block linking to the fiscal year's A–Z directory.
+// Pure presentation: imports no copy catalogue or formatter.
+interface Props {
+	prompt: string;
+	label: string;
+	href: string;
+}
+
+const { prompt, label, href } = Astro.props;
+---
+
+<p class="directory-prompt" data-directory-prompt>
+	<span>{prompt}</span>{" "}
+	<a class="directory-link" href={href} data-directory-link>
+		{label}
+	</a>
+</p>
+
+<style>
+.directory-prompt {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.45rem;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.directory-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.directory-link:hover {
+	color: var(--blue-hover);
+}
+</style>

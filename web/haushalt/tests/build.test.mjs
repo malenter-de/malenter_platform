@@ -339,8 +339,12 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.equal([...deIndex.matchAll(/data-bar-row\b/g)].length, 3, "German start page must render 3 bar rows");
 	assert.ok(
 		deIndex.indexOf("Schule und Kultur") < deIndex.indexOf("Innere Verwaltung") &&
-			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf("Ohne Zuordnung"),
-		"German start page bar rows must be ranked descending",
+			deIndex.indexOf("Innere Verwaltung") < deIndex.indexOf("Allgemeine Finanzwirtschaft"),
+		"German start page bar rows must be ranked descending (single-child unassigned shows its child name)",
+	);
+	assert.ok(
+		deIndex.includes(de.lensView.unassignedSingleNote),
+		"German start page must show single-child unassigned note",
 	);
 
 	// Start page content checks (English).
@@ -350,17 +354,16 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.ok(enIndex.includes(`€20.5${NBSP}million`), "English start page must show planned income in en-GB");
 	assert.ok(enIndex.includes(`+€500${NBSP}thousand`), "English start page must show planned result in en-GB");
 	assert.equal([...enIndex.matchAll(/data-bar-row\b/g)].length, 3, "English start page must render 3 bar rows");
-	for (const label of ["Schule und Kultur", "Innere Verwaltung"]) {
+	for (const label of ["Schule und Kultur", "Innere Verwaltung", "Allgemeine Finanzwirtschaft"]) {
 		assert.match(
 			enIndex,
 			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${label}<\\/a>`),
 			`English start page must mark "${label}" with lang="de"`,
 		);
 	}
-	assert.match(
-		enIndex,
-		/<a\b[^>]*class="bar-link[^"]*"[^>]*>Not assigned<\/a>/,
-		'English start page must translate unassigned node to "Not assigned" without lang="de"',
+	assert.ok(
+		enIndex.includes(en.lensView.unassignedSingleNote),
+		'English start page must note single-child unassigned as "(unassigned in plan)"',
 	);
 	assert.equal(enIndex.includes("Ohne Zuordnung"), false, 'English start page must not leak "Ohne Zuordnung"');
 	assert.match(
