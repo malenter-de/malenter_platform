@@ -387,14 +387,16 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			const finNotice = html.match(/<div\b[^>]*data-correction-scope="financial-1"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 			assert.ok(resultNotice.length > 0, `${route}: missing result-1 correction notice`);
 			assert.ok(finNotice.length > 0, `${route}: missing financial-1 correction notice`);
-			// Directly above each affected BudgetTable.
-			assert.ok(
-				html.indexOf('data-correction-scope="result-1"') < html.indexOf('id="table-result-1"'),
-				`${route}: result-1 notice must stand directly above table-result-1`,
+			// Directly above each affected BudgetTable as an immediate DOM sibling (no element in between).
+			assert.match(
+				html,
+				/<div\b[^>]*data-correction-scope="result-1"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<div\b[^>]*class="table-block[^>]*\bid="table-result-1"/i,
+				`${route}: result-1 notice must stand immediately above table-result-1`,
 			);
-			assert.ok(
-				html.indexOf('data-correction-scope="financial-1"') < html.indexOf('id="table-financial-1"'),
-				`${route}: financial-1 notice must stand directly above table-financial-1`,
+			assert.match(
+				html,
+				/<div\b[^>]*data-correction-scope="financial-1"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<div\b[^>]*class="table-block[^>]*\bid="table-financial-1"/i,
+				`${route}: financial-1 notice must stand immediately above table-financial-1`,
 			);
 			assert.ok(resultNotice.includes("#page=38"), `${route}: result notice must link to #page=38`);
 			assert.ok(finNotice.includes("#page=13"), `${route}: financial notice must link to #page=13`);
@@ -454,9 +456,10 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const notices = [...html.matchAll(/data-correction-notice/g)];
 			assert.equal(notices.length, 1, `${route}: several corrections must render as one notice box, not several`);
-			assert.ok(
-				html.indexOf("data-correction-notice") < html.indexOf('class="fig-strip'),
-				`${route}: notice must stand directly above figure block`,
+			assert.match(
+				html,
+				/<div\b[^>]*data-correction-notice[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*class="fig-strip/i,
+				`${route}: notice must stand immediately above figure block`,
 			);
 			const noticeBlock = html.match(/<div\b[^>]*data-correction-notice[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 			assert.equal(
@@ -484,9 +487,10 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			assert.ok(summary.includes("Gremien und Verwaltung"), `${route}: ancestor summary must link 11101`);
 			assert.ok(summary.includes("Bürgerbüro und Wahlen"), `${route}: ancestor summary must link 11201`);
-			assert.ok(
-				html.indexOf("data-correction-summary") < html.indexOf('class="fig-strip'),
-				`${route}: ancestor summary must stand directly above figure block`,
+			assert.match(
+				html,
+				/<p\b[^>]*data-correction-summary[^>]*>[\s\S]*?<\/p>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*class="fig-strip/i,
+				`${route}: ancestor summary must stand immediately above figure block`,
 			);
 		}
 
@@ -513,9 +517,10 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 		]) {
 			const html = await readFile(routeToDistFile(distDir, affectedRoute), "utf8");
 			assert.match(html, /data-trend-corrections/, `${affectedRoute}: missing notice above trend table`);
-			assert.ok(
-				html.indexOf("data-trend-corrections") < html.indexOf("data-trend-years-table"),
-				`${affectedRoute}: trend corrections notice must stand directly above the trend table`,
+			assert.match(
+				html,
+				/<div\b[^>]*data-trend-corrections[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<section\b[^>]*class="years-table-wrap/i,
+				`${affectedRoute}: trend corrections summary must stand immediately above the trend table`,
 			);
 			const row2026 = html.match(/<tr\b[^>]*data-trend-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			const row2025 = html.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
@@ -587,10 +592,10 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			}
 		}
 
-		// 8. Method page: explains printing-error corrections and no longer claims plan 2020 is missing.
-		for (const [locale, route] of [
-			["de", "/methode/"],
-			["en", "/en/method/"],
+		// 8. Method page: explains printing-error corrections and its "what is missing" section no longer names plan 2020.
+		for (const [locale, route, catalogue] of [
+			["de", "/methode/", de],
+			["en", "/en/method/", en],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const plain = stripTags(html);
@@ -600,15 +605,12 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			assert.ok(!plain.includes("Haushaltsplan 2020"), `${route}: must not list plan 2020 as missing`);
 			assert.ok(!plain.includes("budget plan 2020"), `${route}: must not list budget plan 2020 as missing`);
+			const missingSection = catalogue.pages.method.sections.find((s) => s.id === "missing");
+			assert.ok(missingSection, `${locale}: missing section expected in method catalogue`);
+			assert.doesNotMatch(missingSection.body, /\b2020\b/, `${locale}: method "missing" section must not name 2020`);
 		}
 
-		// 9. Verify no copy catalogue file claims 2020 is missing.
-		for (const file of ["src/copy/de.ts", "src/copy/en.ts"]) {
-			const src = await readFile(path.join(pkgRoot, file), "utf8");
-			assert.doesNotMatch(src, /2020/, `${file}: must no longer name plan 2020 as missing`);
-		}
-
-		// 10. CSS overflow safety at 375 px width across built CSS (both external stylesheets and Astro-inlined styles).
+		// 9. CSS overflow safety at 375 px width across built CSS (including grid track shrinking minmax(0, 1fr)).
 		const allFiles = await collectFiles(distDir);
 		const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
 		const samplePages = [
@@ -629,6 +631,21 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			assert.match(body, /min-width\s*:\s*0/i, `${cls}: must allow shrinking below intrinsic width (375px safe)`);
 			assert.match(body, /overflow-wrap\s*:\s*(?:break-word|anywhere)/i, `${cls}: must wrap long tokens at 375px`);
 			assert.doesNotMatch(body, /white-space\s*:\s*nowrap/i, `${cls}: must not prevent wrapping at 375px`);
+		}
+		for (const gridCls of [
+			".correction-notice",
+			".correction-list",
+			".correction-trend-notice",
+			".correction-trend-list",
+		]) {
+			const escaped = gridCls.replace(".", "\\.");
+			const ruleMatch = allCss.match(new RegExp(`${escaped}[^{]*\\{([^}]*)\\}`, "i"));
+			assert.ok(ruleMatch, `Expected built CSS rule for ${gridCls}`);
+			assert.match(
+				ruleMatch[1],
+				/grid-template-columns\s*:\s*minmax\(\s*0\s*,\s*1fr\s*\)/i,
+				`${gridCls}: CSS grid container must constrain its track with minmax(0, 1fr) so long German words cannot widen past 375px`,
+			);
 		}
 
 		// 11. Concept doc updated.
@@ -691,6 +708,8 @@ test("Requirement 6 (built older answers): release without Document.corrections 
 	try {
 		runAstroBuild(accountsApiRoot, distDir);
 		for (const route of [
+			"/",
+			"/en/",
 			"/daten/",
 			"/en/data/",
 			"/2026/",
@@ -706,7 +725,20 @@ test("Requirement 6 (built older answers): release without Document.corrections 
 			);
 			assert.doesNotMatch(html, /data-trend-corrections/, `${route}: legacy release must render no trend corrections`);
 			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: legacy release must render no correction marks`);
+			assert.doesNotMatch(html, /data-corrected="true"/, `${route}: legacy release must not flag corrected rows`);
 		}
+		// Legacy data page omits the corrections count row while keeping normal document metadata intact.
+		const legacyDataDe = await readFile(routeToDistFile(distDir, "/daten/"), "utf8");
+		assert.match(legacyDataDe, /Zurückgehaltene Tabellen/, "/daten/: legacy document metadata must stay intact");
+		assert.doesNotMatch(
+			legacyDataDe,
+			new RegExp(`<dt[^>]*>${de.corrections.docCorrectionsCount}</dt>`),
+			"/daten/: legacy documents without corrections field must omit the corrections count",
+		);
+		const legacyHomeDe = await readFile(routeToDistFile(distDir, "/"), "utf8");
+		assert.match(legacyHomeDe, /data-overview-years-table/, "/: legacy overview table must render intact");
+		const legacyUnitDe = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-11101/"), "utf8");
+		assert.match(legacyUnitDe, /id="table-result-1"/, "legacy unit page must render its budget table intact");
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
 	}
