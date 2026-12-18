@@ -204,11 +204,11 @@ def test_read_debt_workbook_thousands_scales_to_euros_and_allows_independent_rou
 
 
 @pytest.mark.unit
-def test_read_debt_workbook_refuses_non_public_only_layout(
+def test_read_debt_workbook_non_public_only_yields_matching_indicators_without_overall_total(
     tmp_path: Path,
     build_debt_workbook: Any,
 ) -> None:
-    """A workbook without overall ``Insgesamt`` (like 2021 non-public-only) is refused."""
+    """A non-public-only workbook (like 2021) loads matching non-public indicators only (M2)."""
     wb_path = build_debt_workbook(
         tmp_path / "debt_2021_nonpublic.xlsx",
         year=2021,
@@ -216,12 +216,42 @@ def test_read_debt_workbook_refuses_non_public_only_layout(
         non_public_only=True,
         title_text="Schulden der kommunalen Kernhaushalte beim nicht-öffentlichen Bereich in Musterland 2021",
         rows=[
-            ("05502849", "Beispielgemeinde", 10881, 15649, 36.6, 11149, 4500, 1438),
+            ("99502849", "Beispielgemeinde", 12000, 8400, 12.5, 6100, 2300, 700),
+            ("99502949", "Schuldenfrei", 2500, "-", "x", "-", "-", "-"),
         ],
     )
 
-    with pytest.raises(DebtWorkbookError, match=r"Insgesamt|nicht-öffentlichen"):
-        read_debt_workbook(wb_path)
+    result = read_debt_workbook(wb_path)
+    assert result.reference_date == date(2021, 12, 31)
+    assert result.fiscal_year == 2021
+    assert result.unit_multiplier == 1000
+    assert len(result.records) == 2
+
+    rec = result.records[0]
+    assert rec.total_eur is None
+    assert rec.per_resident_eur is None
+    assert rec.yoy_change_pct is None
+    assert rec.public_sector_total_eur is None
+    assert rec.non_public_total_eur == Decimal("8400000")
+    assert rec.investment_credits_eur == Decimal("6100000")
+    assert rec.cash_credits_eur == Decimal("2300000")
+    assert dict(rec.to_indicator_values()) == {
+        "debt_non_public_total": Decimal("8400000"),
+        "debt_investment_credits": Decimal("6100000"),
+        "debt_cash_credits": Decimal("2300000"),
+    }
+    assert result.records[1].non_public_total_eur == Decimal("0")
+
+    bad_nonpub = build_debt_workbook(
+        tmp_path / "debt_2021_bad_sum.xlsx",
+        year=2021,
+        unit_label="1 000 Euro",
+        non_public_only=True,
+        title_text="Schulden der kommunalen Kernhaushalte beim nicht-öffentlichen Bereich in Musterland 2021",
+        rows=[("99502849", "Beispielgemeinde", 12000, 8400, 12.5, 6100, 2305, 700)],
+    )
+    with pytest.raises(DebtWorkbookError, match=r"99502849.*6100000.*2305000.*8400000"):
+        read_debt_workbook(bad_nonpub)
 
 
 @pytest.mark.unit

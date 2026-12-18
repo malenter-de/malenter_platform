@@ -16,7 +16,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from finanzstatistik.debt_reader import DebtWorkbookError, read_debt_workbook
+from finanzstatistik.debt_reader import read_debt_workbook
 from finanzstatistik.instance import ars_to_ags, load_instance, load_source
 from finanzstatistik.load import match_debt_record, prepare_files
 from finanzstatistik.wegweiser_reader import read_wegweiser_csv
@@ -66,17 +66,26 @@ def _archive_wegweiser_csv(archive_root: Path) -> Path:
 def test_archive_files_parse_and_find_expected_2024_debt_figures(
     finanzstatistik_archive: Path,
 ) -> None:
-    """2022-2024 debt workbooks and Wegweiser CSV parse cleanly; 2021 non-public-only is refused."""
+    """2021-2024 debt workbooks and Wegweiser CSV parse cleanly; 2021 yields non-public indicators only."""
     debt_files, debt_2021 = _archive_debt_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
-
-    with pytest.raises(DebtWorkbookError, match=r"nicht-öffentlichen"):
-        read_debt_workbook(debt_2021)
 
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
     instance = load_instance(instance_dir)
     debt_source = load_source(instance_dir, "core_budget_debt")
     ww_source = load_source(instance_dir, "wegweiser_finances")
+
+    wb_2021 = read_debt_workbook(debt_2021)
+    assert wb_2021.fiscal_year == 2021
+    assert len(wb_2021.records) > 1000
+    rec_2021 = match_debt_record(wb_2021, ars=instance.area.ars, filename=debt_2021.name)
+    assert rec_2021.total_eur is None
+    assert rec_2021.per_resident_eur is None
+    assert {code for code, _ in rec_2021.to_indicator_values()} == {
+        "debt_non_public_total",
+        "debt_investment_credits",
+        "debt_cash_credits",
+    }
 
     debt_2024_rec = None
     for path in debt_files:
@@ -88,13 +97,14 @@ def test_archive_files_parse_and_find_expected_2024_debt_figures(
 
     assert debt_2024_rec is not None
     assert debt_2024_rec.total_eur == EXPECTED_2024_DEBT_TOTAL_EUR
+    assert debt_2024_rec.per_resident_eur is not None
     assert (
         debt_2024_rec.per_resident_eur.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         == EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
     )
 
-    prepared_debt = prepare_files(debt_files, instance=instance, source=debt_source)
-    assert [p.years[0].fiscal_year for p in prepared_debt] == [2022, 2023, 2024]
+    prepared_debt = prepare_files([debt_2021, *debt_files], instance=instance, source=debt_source)
+    assert [p.years[0].fiscal_year for p in prepared_debt] == [2021, 2022, 2023, 2024]
 
     ww_export = read_wegweiser_csv(ww_csv)
     assert 2024 in ww_export.years
@@ -117,9 +127,9 @@ def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
     database_url: str,
     cli_database_env: dict[str, str],
 ) -> None:
-    """Requirement 9: load 2022-2024 debt files and Wegweiser export and verify the 2024 figures."""
+    """Requirement 9 + M2: load 2021-2024 debt files and Wegweiser export and verify the 2024 figures."""
     db.upgrade(database_url, "head")
-    debt_files, _ = _archive_debt_files(finanzstatistik_archive)
+    debt_files, debt_2021 = _archive_debt_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
 
@@ -134,13 +144,14 @@ def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
         "core_budget_debt",
         "--fetched-at",
         "2026-12-18",
+        str(debt_2021),
         *(str(p) for p in debt_files),
     ]
     debt_run = subprocess.run(
         debt_cmd, env=cli_database_env, capture_output=True, text=True, check=False
     )
     assert debt_run.returncode == 0, debt_run.stderr
-    assert len(debt_run.stdout.strip().splitlines()) == 3
+    assert len(debt_run.stdout.strip().splitlines()) == 4
 
     ww_cmd = [
         sys.executable,
@@ -214,7 +225,23 @@ def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
                 """
             ).fetchall()
         ]
-        assert years_loaded == [2022, 2023, 2024]
+        assert years_loaded == [2021, 2022, 2023, 2024]
+
+        indicators_2021 = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT indicator
+                FROM finanzstatistik.indicator
+                WHERE source_id = 'sh_core_budget_debt' AND fiscal_year = 2021
+                """
+            ).fetchall()
+        }
+        assert indicators_2021 == {
+            "debt_non_public_total",
+            "debt_investment_credits",
+            "debt_cash_credits",
+        }
 
     # Second run of both commands changes nothing.
     debt_run_2 = subprocess.run(

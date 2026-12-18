@@ -123,7 +123,7 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
         assert inst.area.ars
         assert src.format == "debt_xlsx"
         assert src.licence == "DL-DE-BY-2.0"
-        assert {2022, 2023, 2024}.issubset(src.year_urls)
+        assert {2021, 2022, 2023, 2024}.issubset(src.year_urls)
 
     for toml_path in ww_sources:
         inst_dir = toml_path.parents[1]
