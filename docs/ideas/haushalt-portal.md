@@ -119,10 +119,12 @@ first screen is simple, and nothing is hidden behind it.
    (`Document.corrections`, `amend` or `refile`), a calm inline notice
    stands directly above the affected table or figure block naming the
    linked PDF page, the printed figure, the shown figure and why; levels
-   above it carry one quiet linking line, trend pages mark the affected
-   years with a text alternative and show the notice above the table, and
-   `/daten/` lists every correction of a document beside its held-back
-   tables.
+   above it carry one quiet linking line, the start page and trend pages
+   (which cover whole budget, product areas and product groups above
+   units) mark the affected years with a text alternative — trend pages
+   also list one quiet linking line per affected year above the table —
+   and `/daten/` lists every correction of a document beside its
+   held-back tables.
 10. **The download is next to the figure,** the same data as CSV, and
     the page names the address of the API that answers the same
     question.
