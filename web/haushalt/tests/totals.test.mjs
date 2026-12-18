@@ -199,16 +199,74 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 
 		// Req 1 & 2: Level page HTML order: H1 < strip < control bar < #bild < list < LeadCompare < flow < explain.
 		for (const spec of [
-			{ route: "/2024/", locale: "de", expectFlow: true, resultWord: "Überschuss" },
-			{ route: "/2025/", locale: "de", expectFlow: true, resultWord: "Fehlbetrag" },
-			{ route: "/2026/", locale: "de", expectFlow: true, resultWord: "Überschuss" },
-			{ route: "/2026/aufgabe/area-2/", locale: "de", expectFlow: false, resultWord: "Fehlbetrag" },
-			{ route: "/2026/amt/", locale: "de", expectFlow: false, resultWord: "Überschuss" },
-			{ route: "/en/2024/", locale: "en", expectFlow: true, resultWord: "Surplus" },
-			{ route: "/en/2025/", locale: "en", expectFlow: true, resultWord: "Deficit" },
-			{ route: "/en/2026/", locale: "en", expectFlow: true, resultWord: "Surplus" },
-			{ route: "/en/2026/task/area-2/", locale: "en", expectFlow: false, resultWord: "Deficit" },
-			{ route: "/en/2026/department/", locale: "en", expectFlow: false, resultWord: "Surplus" },
+			{
+				route: "/2024/",
+				locale: "de",
+				year: 2024,
+				basisWord: "tatsächlich",
+				expectFlow: true,
+				resultWord: "Überschuss",
+			},
+			{
+				route: "/2025/",
+				locale: "de",
+				year: 2025,
+				basisWord: "tatsächlich",
+				expectFlow: true,
+				resultWord: "Fehlbetrag",
+			},
+			{
+				route: "/2025/plan/",
+				locale: "de",
+				year: 2025,
+				basisWord: "geplant",
+				expectFlow: true,
+				resultWord: "Fehlbetrag",
+			},
+			{ route: "/2026/", locale: "de", year: 2026, basisWord: "geplant", expectFlow: true, resultWord: "Überschuss" },
+			{
+				route: "/2026/aufgabe/area-2/",
+				locale: "de",
+				year: 2026,
+				basisWord: "geplant",
+				expectFlow: false,
+				resultWord: "Fehlbetrag",
+			},
+			{
+				route: "/2026/amt/",
+				locale: "de",
+				year: 2026,
+				basisWord: "geplant",
+				expectFlow: false,
+				resultWord: "Überschuss",
+			},
+			{ route: "/en/2024/", locale: "en", year: 2024, basisWord: "actual", expectFlow: true, resultWord: "Surplus" },
+			{ route: "/en/2025/", locale: "en", year: 2025, basisWord: "actual", expectFlow: true, resultWord: "Deficit" },
+			{
+				route: "/en/2025/plan/",
+				locale: "en",
+				year: 2025,
+				basisWord: "planned",
+				expectFlow: true,
+				resultWord: "Deficit",
+			},
+			{ route: "/en/2026/", locale: "en", year: 2026, basisWord: "planned", expectFlow: true, resultWord: "Surplus" },
+			{
+				route: "/en/2026/task/area-2/",
+				locale: "en",
+				year: 2026,
+				basisWord: "planned",
+				expectFlow: false,
+				resultWord: "Deficit",
+			},
+			{
+				route: "/en/2026/department/",
+				locale: "en",
+				year: 2026,
+				basisWord: "planned",
+				expectFlow: false,
+				resultWord: "Surplus",
+			},
 		]) {
 			const html = await readFile(routeToDistFile(distAccounts, spec.route), "utf8");
 			const idxH1 = html.indexOf("<h1");
@@ -246,8 +304,21 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				assert.ok(idxExplain > idxBild, `${spec.route}: Req 1 — explain must follow #bild`);
 			}
 
-			// Strip carries Einnahmen/Ausgaben/Ergebnis, exact amount in title, result word, and per-resident line.
-			const stripHtml = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			// Strip carries Einnahmen/Ausgaben/Ergebnis, year + basis (Review 1 F1), exact amount in title, result word, and per-resident line.
+			const stripMatch = html.match(/<dl\b([^>]*data-totals-strip[^>]*)>([\s\S]*?)<\/dl>/i);
+			assert.ok(stripMatch, `${spec.route}: missing totals strip <dl>`);
+			const stripAttrs = stripMatch[1];
+			const stripHtml = stripMatch[2];
+			const stripText = stripTags(stripHtml);
+			assert.ok(
+				stripText.includes(String(spec.year)) && stripText.toLowerCase().includes(spec.basisWord),
+				`${spec.route}: F1 — strip text must name year ${spec.year} and basis "${spec.basisWord}" (got "${stripText}")`,
+			);
+			const stripAria = stripAttrs.match(/\baria-label="([^"]+)"/i)?.[1] ?? "";
+			assert.ok(
+				stripAria.includes(String(spec.year)) && stripAria.toLowerCase().includes(spec.basisWord),
+				`${spec.route}: F1 — strip aria-label must name year ${spec.year} and basis "${spec.basisWord}" (got "${stripAria}")`,
+			);
 			assert.match(stripHtml, /data-totals-item="income"/, `${spec.route}: strip missing income`);
 			assert.match(stripHtml, /data-totals-item="expenses"/, `${spec.route}: strip missing expenses`);
 			assert.match(stripHtml, /data-totals-item="result"/, `${spec.route}: strip missing result`);
@@ -365,7 +436,15 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				bridgePart.includes("#interne-leistungsbeziehungen"),
 				`${route}: Req 3 bridge links internal charges glossary term`,
 			);
-			const stripHtml = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			const stripMatch = html.match(/<dl\b([^>]*data-totals-strip[^>]*)>([\s\S]*?)<\/dl>/i);
+			assert.ok(stripMatch, `${route}: missing unit totals strip`);
+			const stripHtml = stripMatch[2];
+			const stripText = stripTags(stripHtml);
+			const expectedBasisWord = locale === "de" ? "geplant" : "planned";
+			assert.ok(
+				stripText.includes("2026") && stripText.toLowerCase().includes(expectedBasisWord),
+				`${route}: F1 — unit strip must name year 2026 and basis "${expectedBasisWord}" (got "${stripText}")`,
+			);
 			if (locale === "de") {
 				assert.ok(stripHtml.includes("Einnahmen (ordentliche Erträge)"));
 				assert.ok(stripHtml.includes("Ausgaben (ordentliche Aufwendungen)"));
