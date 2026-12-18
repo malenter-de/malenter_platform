@@ -598,6 +598,19 @@ def match_assigns(
         return {}
 
     valid_areas = framework_area_codes()
+    printed_group_names: dict[str, set[str]] = {}
+    for unit in units:
+        if unit.kind == "annual_accounts":
+            continue
+        eff_code = derive_framework_code(
+            level=unit.level,
+            key=unit.key,
+            printed_code=unit.code,
+            key_levels=key_levels,
+        )
+        if eff_code and len(eff_code.split(".")) == 3 and unit.name.strip():
+            printed_group_names.setdefault(eff_code, set()).add(unit.name.strip())
+
     matched: dict[int, Assign] = {}
     for entry in assigns:
         if not FRAMEWORK_CODE_PATTERN.fullmatch(entry.code):
@@ -677,6 +690,19 @@ def match_assigns(
                 f"from its key): {entry.describe()}"
             )
             raise CorrectionsError(msg)
+
+        if len(entry.code.split(".")) == 3:
+            existing_names = printed_group_names.get(entry.code)
+            if existing_names and target.name.strip() not in existing_names:
+                names_str = ", ".join(repr(name) for name in sorted(existing_names))
+                msg = (
+                    "Invalid assign entry in corrections.toml "
+                    f"(assigning 3-part group code {entry.code!r} to unit {target.slug!r} "
+                    f"named {target.name!r} would conflict with printed framework group name "
+                    f"{names_str}; assign a 4-part product code such as '{entry.code}.00' "
+                    f"instead): {entry.describe()}"
+                )
+                raise CorrectionsError(msg)
 
         matched[unit_index] = entry
 

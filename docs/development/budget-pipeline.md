@@ -130,10 +130,13 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 An `[[assign]]` entry whose unit does not exist in that plan's load, matches
 multiple units ambiguously, duplicates another assignment for the same unit,
 has no released tables, is not a leaf (has published child units), already
-prints a framework code, already derives a code from `key_levels`, or names an
-invalid code or unknown product area aborts the release naming the entry.
-Annual accounts are never assigned. Leave units whose framework code cannot be
-proven with confidence unassigned rather than guessing.
+prints a framework code, already derives a code from `key_levels`, names an
+invalid code or unknown product area, or assigns a 3-part group code whose
+unit name conflicts with a printed product group of the same code aborts the
+release naming the entry (assign a 4-part product code such as `"1.2.6.00"` so
+the product group keeps its framework name). Annual accounts are never
+assigned. Leave units whose framework code cannot be proven with confidence
+unassigned rather than guessing.
 
 ## Step by step
 
