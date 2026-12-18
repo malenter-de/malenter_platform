@@ -515,8 +515,11 @@ export const de = {
 		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
 			"Der Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Amt; die Aufteilung unten zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
-		accountsPlanDiffNote:
-			"Die Aufteilung nach Aufgaben beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
+		accountsPlanDiffNote: {
+			task: "Die Aufteilung nach Aufgaben beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
+			department:
+				"Die Aufteilung nach Ämtern beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
+		} satisfies Record<LensId, string>,
 		modes: {
 			planned: {
 				nodeHeading: "Wohin fließt {year} das Geld für „{nodeName}“?",

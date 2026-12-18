@@ -104,7 +104,11 @@ if (!currentNode) {
 	throw new Error(`Node "${nodeId ?? "root"}" not found in ${lens} lens for ${fiscalYear} (plan ${sourcePlanYear}).`);
 }
 const isRoot = currentNode.kind === "root";
-const useAccountsAtHero = isRoot && lens === "task" && ctx.hasAccounts && ctx.entry.accounts != null;
+// Whole-budget root shows annual accounts whenever released: on the task lens
+// always, and on the department lens when a plan actual column exists for its
+// parts (accounts-only years keep department root planned with a note to root).
+const useAccountsAtHero =
+	isRoot && ctx.hasAccounts && ctx.entry.accounts != null && (lens === "task" || ctx.isPartsActual);
 const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccountsAtHero ? (ctx.entry.accounts ?? null) : null;
 
@@ -171,13 +175,13 @@ const explorer = prepareLevelExplorer(
 	partsIsActual,
 );
 const flowModel =
-	useAccountsAtHero && accounts && accountsSummary
-		? prepareAccountsFlowModel(accounts, accountsSummary, locale)
-		: isRoot && lens === "task"
-			? prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale)
-			: null;
+	isRoot && lens === "task"
+		? useAccountsAtHero && accounts && accountsSummary
+			? prepareAccountsFlowModel(accounts, accountsSummary, locale)
+			: prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale)
+		: null;
 const accountsKindsModel =
-	useAccountsAtHero && accounts && accountsSummary
+	isRoot && lens === "task" && useAccountsAtHero && accounts && accountsSummary
 		? prepareAccountsKindsModel(accounts, accountsSummary, locale)
 		: null;
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
@@ -287,7 +291,7 @@ const partsInternalCharges =
 const nodeHeldBackCount = useAccountsAtHero ? 0 : nodeResultHeldBackCount(plan.document, index, currentNode.id);
 const accountsPlanDiffNote =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
-		? fill(t.lensView.accountsPlanDiffNote, {
+		? fill(t.lensView.accountsPlanDiffNote[lens], {
 				year: fiscalYear,
 				sourcePlanYear,
 				planExact: formatEuroExact(rootExpenses, locale),

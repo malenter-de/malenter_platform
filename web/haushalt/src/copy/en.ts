@@ -489,8 +489,11 @@ export const en: Copy = {
 		accountsShareRootSuffix: ").",
 		accountsPlanOnlyNote:
 			"The {year} annual accounts break the year down by kind only, not by task or department; the breakdown below therefore shows budget plan {sourcePlanYear} (planned).",
-		accountsPlanDiffNote:
-			"The breakdown by task rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
+		accountsPlanDiffNote: {
+			task: "The breakdown by task rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
+			department:
+				"The breakdown by department rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
+		},
 		modes: {
 			planned: {
 				nodeHeading: "Where does the {year} budget for “{nodeName}” go?",
