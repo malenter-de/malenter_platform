@@ -852,7 +852,7 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 		);
 
 		// Hole & container query geometry: container-type: inline-size, cqi fluid sizes.
-		assert.match(rendered.body, /viewBox="0 0 560 560"/, `${name}: viewBox must be 560x560`);
+		assert.match(rendered.body, /viewBox="0 0 480 480"/, `${name}: viewBox must be 480x480`);
 		const css = rendered.head;
 		assert.match(
 			css,

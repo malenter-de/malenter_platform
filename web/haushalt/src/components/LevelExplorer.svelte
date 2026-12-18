@@ -117,7 +117,7 @@ const {
 	compareJumpLabel,
 }: Props = $props();
 
-const RING_SIZE = 560;
+const RING_SIZE = 480;
 const RING_CX = RING_SIZE / 2;
 const RING_CY = RING_SIZE / 2;
 // 5.6 % share (~0.3519 rad): segments at or above this carry short name + percentage; smaller ones carry a number.
@@ -125,7 +125,7 @@ const MIN_LABEL_SHARE = 0.056;
 const MIN_LABEL_ANGLE = MIN_LABEL_SHARE * Math.PI * 2;
 
 /** Split a short ring label into at most two balanced word-boundary lines when wider than `maxLineChars`. */
-function wrapRingLabel(text: string, maxLineChars = 16): string[] {
+function wrapRingLabel(text: string, maxLineChars = 15): string[] {
 	const trimmed = text.trim();
 	if (trimmed.length <= maxLineChars || !trimmed.includes(" ")) return [trimmed];
 	const words = trimmed.split(/\s+/);
@@ -143,8 +143,8 @@ function wrapRingLabel(text: string, maxLineChars = 16): string[] {
 	return [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
 }
 
-const innerRadius = $derived(outerRing ? 104 : 112);
-const outerRadius = $derived(outerRing ? 136 : 148);
+const innerRadius = $derived(outerRing ? 78 : 86);
+const outerRadius = $derived(outerRing ? 98 : 108);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
@@ -156,7 +156,7 @@ const ringData = $derived.by(() => {
 		.outerRadius(outerRadius)
 		.padAngle(0.014);
 
-	const edgeR = outerRing ? 154 : 148;
+	const edgeR = outerRing ? 110 : 108;
 	let nextSmallNum = 1;
 	const smallNumberBySegKey = new Map<string, number>();
 
@@ -173,20 +173,31 @@ const ringData = $derived.by(() => {
 		let smallNumber: number | undefined;
 
 		if (showFullLabel) {
-			if (sin > 0.35) {
+			if (sin > 0.5) {
 				textAnchor = "start";
-				labelX = RING_CX + sin * (edgeR + 8);
+				labelX = RING_CX + sin * (edgeR + 6);
 				labelY = RING_CY - cos * (edgeR + 14);
-			} else if (sin < -0.35) {
+			} else if (sin < -0.5) {
 				textAnchor = "end";
-				labelX = RING_CX + sin * (edgeR + 8);
+				labelX = RING_CX + sin * (edgeR + 6);
 				labelY = RING_CY - cos * (edgeR + 14);
 			} else {
 				textAnchor = "middle";
-				labelX = RING_CX + sin * (edgeR + 14);
-				labelY = RING_CY - cos * (edgeR + 20);
+				labelX = RING_CX + sin * (edgeR + 12);
+				labelY = RING_CY - cos * (edgeR + 24);
 			}
-			labelY = Math.min(RING_SIZE - 24, Math.max(24, labelY));
+			const lines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel) : [datum.data.shareDirectLabel];
+			const longestChars = Math.max(...lines.map((l) => l.length), datum.data.shareDirectLabel.length);
+			const estW = longestChars * 8.4;
+			const padX = 4;
+			if (textAnchor === "start") {
+				labelX = Math.max(padX, Math.min(labelX, RING_SIZE - padX - estW));
+			} else if (textAnchor === "end") {
+				labelX = Math.min(RING_SIZE - padX, Math.max(labelX, padX + estW));
+			} else {
+				labelX = Math.min(RING_SIZE - padX - estW / 2, Math.max(padX + estW / 2, labelX));
+			}
+			labelY = Math.min(RING_SIZE - 30, Math.max(30, labelY));
 		} else {
 			smallNumber = nextSmallNum;
 			nextSmallNum += 1;
@@ -207,7 +218,7 @@ const ringData = $derived.by(() => {
 		};
 	});
 
-	// Separate adjacent small-segment numbers slightly if very thin slices place them closer than 15 px.
+	// Separate adjacent small-segment numbers slightly if very thin slices place them closer than 17 px.
 	const smallArcs = arcs.filter((a) => !a.showFullLabel);
 	for (let i = 1; i < smallArcs.length; i++) {
 		const prev = smallArcs[i - 1];
@@ -215,10 +226,10 @@ const ringData = $derived.by(() => {
 		const dx = curr.labelX - prev.labelX;
 		const dy = curr.labelY - prev.labelY;
 		const dist = Math.hypot(dx, dy);
-		if (dist < 15) {
+		if (dist < 17) {
 			const tx = Math.cos(curr.midAngle);
 			const ty = Math.sin(curr.midAngle);
-			const push = 15 - dist;
+			const push = 17 - dist;
 			curr.labelX = Math.round((curr.labelX + tx * push) * 10) / 10;
 			curr.labelY = Math.round((curr.labelY + ty * push) * 10) / 10;
 		}
@@ -229,8 +240,8 @@ const ringData = $derived.by(() => {
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(144).outerRadius(150).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(142).outerRadius(154);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(103).outerRadius(107).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(102).outerRadius(110);
 	return {
 		muted: outerRing.slices.map((s) => ({
 			path: mutedGen(s) ?? "",
@@ -597,7 +608,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 .ring-box {
 	position: relative;
 	container-type: inline-size;
-	width: min(100%, 490px);
+	width: min(100%, 480px);
 	margin-inline: auto;
 }
 
@@ -633,50 +644,50 @@ a.ring-rest-slice:hover .ring-rest {
 
 .ring-label {
 	fill: var(--ink);
-	font-size: 12px;
+	font-size: 15.5px;
 	font-weight: 600;
 	font-family: var(--body);
 	paint-order: stroke;
 	stroke: var(--ground);
-	stroke-width: 3px;
+	stroke-width: 3.5px;
 	stroke-linejoin: round;
 }
 
 .ring-label-name {
-	font-size: 11px;
+	font-size: 15px;
 	font-weight: 560;
 }
 
 .ring-label-pct {
-	font-size: 12px;
+	font-size: 15.5px;
 	font-weight: 650;
 }
 
 .ring-label-num {
-	font-size: 12px;
+	font-size: 15.5px;
 	font-weight: 700;
 }
 
 .ring-centre {
 	position: absolute;
-	inset: 36% 36%;
+	inset: 37.5% 37.5%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 0.12rem;
+	gap: 0.1rem;
 	pointer-events: none;
 }
 
 .ring-box-outer .ring-centre {
-	inset: 37% 37%;
+	inset: 38.6% 38.6%;
 }
 
 .rc-amt {
-	font-size: clamp(0.74rem, 3.6cqi, 1.08rem);
+	font-size: clamp(0.74rem, 3.5cqi, 1.04rem);
 	font-weight: 650;
-	line-height: 1.15;
+	line-height: 1.12;
 	letter-spacing: -0.02em;
 	color: var(--ink);
 	max-width: 100%;
@@ -684,8 +695,8 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .rc-lbl {
-	font-size: clamp(0.58rem, 2.5cqi, 0.74rem);
-	line-height: 1.18;
+	font-size: clamp(0.62rem, 2.5cqi, 0.76rem);
+	line-height: 1.15;
 	color: var(--muted);
 	max-width: 100%;
 	overflow-wrap: anywhere;
@@ -697,11 +708,11 @@ a.ring-rest-slice:hover .ring-rest {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 1.5rem;
-	padding: 0.1rem 0.25rem;
-	margin-top: 0.08rem;
-	font-size: clamp(0.58rem, 2.4cqi, 0.72rem);
-	line-height: 1.18;
+	min-height: 1.45rem;
+	padding: 0.08rem 0.2rem;
+	margin-top: 0.06rem;
+	font-size: clamp(0.65rem, 2.5cqi, 0.78rem);
+	line-height: 1.15;
 	font-weight: 600;
 	color: var(--blue);
 	text-decoration: underline;
