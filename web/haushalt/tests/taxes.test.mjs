@@ -38,6 +38,7 @@ import {
 	extractRowAccounts,
 	findGeneralFinanceUnits,
 	isCodeUnderPrefix,
+	prepareIncomeKindExplorer,
 	resolveIncomeKindLabel,
 } from "../src/lib/income.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -219,7 +220,85 @@ test("Requirements 1, 3, 4, 5 & colours (unit): framework-code unit matching, ac
 		{ fiscalYear: 2023, role: "actual" },
 	);
 	assert.equal(row1Actual2023.accounts.length, 0, "null accounts in 2023 actual must not become 0 EUR");
-	assert.ok(row1Actual2023.unreportedCount > 0);
+	assert.equal(
+		row1Actual2023.unreportedCount,
+		4,
+		"all 4 tax accounts in 2023 actual are null and counted as unreported",
+	);
+
+	// Multi-table unit: pickRowResultTable chooses the detailed result table with item lines over a summary table.
+	const multiTableUnit = {
+		...detail61100_2026,
+		tables: [
+			{
+				...detail61100_2026.tables[0],
+				detailed: false,
+				lines: detail61100_2026.tables[0].lines.filter((l) => l.item === null),
+			},
+			detail61100_2026.tables[0],
+		],
+	};
+	const multiExtracted = extractRowAccounts(
+		found2026.taxTransferUnits,
+		new Map([["produktbudget-61100", multiTableUnit]]),
+		1,
+		{ fiscalYear: 2026, role: "plan" },
+	);
+	assert.equal(multiExtracted.accounts.length, 9, "must select detailed result table over summary table");
+
+	// Negative-amount account (e.g. tax refund): excluded from ring segments, kept in list and sum, ringNote shown.
+	const negExplorer = prepareIncomeKindExplorer({
+		row: 1,
+		kindLabel: "Steuern und ähnliche Abgaben",
+		extracted: {
+			row: 1,
+			rowLabel: "Steuern und ähnliche Abgaben",
+			accounts: [
+				{
+					unitSlug: "produktbudget-61100",
+					unitCode: "6.1.1.00",
+					unitName: "Steuern",
+					row: 1,
+					item: "4021000",
+					label: "Einkommensteuer",
+					amount: 5_000_000,
+					page: 95,
+				},
+				{
+					unitSlug: "produktbudget-61100",
+					unitCode: "6.1.1.00",
+					unitName: "Steuern",
+					row: 1,
+					item: "4099000",
+					label: "Steuererstattungen",
+					amount: -50_000,
+					page: 95,
+				},
+			],
+			accountsSum: 4_950_000,
+			printedUnitsRowSum: 4_950_000,
+			unitRowGap: 0,
+			unreportedCount: 0,
+			sources: [{ slug: "produktbudget-61100", code: "6.1.1.00", name: "Steuern", pages: [95] }],
+		},
+		parentIncomeKinds: {
+			items: [{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 4_950_000 }],
+			positiveItems: [{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 4_950_000 }],
+			zeroItems: [],
+			unreportedItems: [],
+			totalReported: 4_950_000,
+			printedTotal: 4_950_000,
+		},
+		drilldownRows: new Set([1]),
+		locale: "de",
+		fiscalYear: 2026,
+		rootView: "default",
+		subpageView: "default",
+	});
+	assert.equal(negExplorer.segments.length, 1, "negative account must not create a ring segment");
+	assert.equal(negExplorer.rows.length, 2, "negative account must remain listed");
+	assert.equal(negExplorer.rows[1].segmentKey, "negative");
+	assert.ok(negExplorer.ringNote, "negative account must trigger ringNote explanation");
 
 	// Req 3: District & state levies (row 15 in 6.1.1/6.1.2) with share of year's taxes (row 1) + interest (row 21) of 6.1.2.
 	const levies2026 = extractDistrictStateLevies(
@@ -253,7 +332,7 @@ test("Requirements 1, 3, 4, 5 & colours (unit): framework-code unit matching, ac
 	assert.equal(levies2023, null, "when row 15 and row 21 accounts are unreported in a column, levies must be null");
 });
 
-test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-down, ControlBar Zeige, flow links, levies, shades, graceful absence, gap naming, method & concept doc", async () => {
+test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-down, ControlBar Zeige, flow links, levies, shades, graceful absence, gap naming, method & concept doc", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-taxes-"));
@@ -266,214 +345,252 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 		runAstroBuild(taxesApiRoot, distTaxes, popFixtureApiRoot);
 		runAstroBuild(plainApiRoot, distPlain, popFixtureApiRoot);
 
-		// 1. Entry points on year root (/2026/, /en/2026/, /2024/, /2025/):
-		//    - ControlBar has group "Zeige" / "Show" with Ausgaben (current, not link) | Einnahmen (link to income page)
-		//    - Flow picture income bands link to matching part of income page (drill-down when accounts exist, anchor otherwise)
-		//    - Flow picture does NOT contain "Was an Kreis und Land geht" or account boxes (Req 2 dropped)
-		for (const [locale, route, incomeHref, taxHref, transferHref] of [
-			["de", "/2026/", "/2026/einnahmen/", "/2026/einnahmen/steuern/#bild", "/2026/einnahmen/zuwendungen/#bild"],
-			["en", "/en/2026/", "/en/2026/income/", "/en/2026/income/taxes/#bild", "/en/2026/income/transfers/#bild"],
-			["de", "/2024/", "/2024/einnahmen/", "/2024/einnahmen/steuern/#bild", "/2024/einnahmen/zuwendungen/#bild"],
-			[
-				"de",
-				"/2025/plan/",
-				"/2025/plan/einnahmen/",
-				"/2025/plan/einnahmen/steuern/#bild",
-				"/2025/plan/einnahmen/zuwendungen/#bild",
-			],
-		]) {
-			const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
-			const showGroup = html.match(/<fieldset\b[^>]*data-control-group="show"[^>]*>([\s\S]*?)<\/fieldset>/i)?.[1];
-			assert.ok(showGroup, `${route}: ControlBar must contain data-control-group="show"`);
+		await t.test("entry points: ControlBar Zeige group and clickable flow income bands", async () => {
+			for (const [locale, route, incomeHref, taxHref, transferHref] of [
+				["de", "/2026/", "/2026/einnahmen/", "/2026/einnahmen/steuern/#bild", "/2026/einnahmen/zuwendungen/#bild"],
+				["en", "/en/2026/", "/en/2026/income/", "/en/2026/income/taxes/#bild", "/en/2026/income/transfers/#bild"],
+				["de", "/2024/", "/2024/einnahmen/", "/2024/einnahmen/steuern/#bild", "/2024/einnahmen/zuwendungen/#bild"],
+				[
+					"de",
+					"/2025/plan/",
+					"/2025/plan/einnahmen/",
+					"/2025/plan/einnahmen/steuern/#bild",
+					"/2025/plan/einnahmen/zuwendungen/#bild",
+				],
+			]) {
+				const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
+				const showGroup = html.match(/<fieldset\b[^>]*data-control-group="show"[^>]*>([\s\S]*?)<\/fieldset>/i)?.[1];
+				assert.ok(showGroup, `${route}: ControlBar must contain data-control-group="show"`);
+				assert.match(
+					showGroup,
+					locale === "de" ? /<legend[^>]*>\s*Zeige\s*<\/legend>/i : /<legend[^>]*>\s*Show\s*<\/legend>/i,
+				);
+				assert.match(showGroup, /<span\b[^>]*aria-current="true"[^>]*data-control-option="expenses"/i);
+				assert.ok(showGroup.includes(`href="${incomeHref}"`), `${route}: Zeige must link to ${incomeHref}`);
+
+				const flowSection = html.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.ok(flowSection.includes(`href="${taxHref}"`), `${route}: flow tax band must link to ${taxHref}`);
+				assert.ok(
+					flowSection.includes(`href="${transferHref}"`),
+					`${route}: flow transfers band must link to ${transferHref}`,
+				);
+				assert.doesNotMatch(
+					flowSection,
+					/Was an Kreis und Land geht|What goes to the district and the state/i,
+					`${route}: levies belong on the income page, not in the flow table`,
+				);
+			}
+		});
+
+		await t.test("income overview pages: --hh-income shades, descending order, and district/state levies", async () => {
+			for (const [locale, route, expensesHref, taxHref, leviesHeading] of [
+				["de", "/2026/einnahmen/", "/2026/", "/2026/einnahmen/steuern/#bild", "Was an Kreis und Land geht"],
+				[
+					"en",
+					"/en/2026/income/",
+					"/en/2026/",
+					"/en/2026/income/taxes/#bild",
+					"What goes to the district and the state",
+				],
+			]) {
+				const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
+				const showGroup = html.match(/<fieldset\b[^>]*data-control-group="show"[^>]*>([\s\S]*?)<\/fieldset>/i)?.[1];
+				assert.ok(showGroup, `${route}: ControlBar must contain data-control-group="show"`);
+				assert.match(showGroup, /<span\b[^>]*aria-current="true"[^>]*data-control-option="income"/i);
+				assert.ok(showGroup.includes(`href="${expensesHref}"`), `${route}: Zeige must link back to ${expensesHref}`);
+
+				const explorerSection =
+					html.match(/<section\b[^>]*data-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.match(explorerSection, /\bslot-8\b/, `${route}: income picture must use slot-8 (--hh-income)`);
+				assert.match(explorerSection, /\bshade-[1-5]\b/, `${route}: income picture must use shade steps`);
+				assert.doesNotMatch(
+					explorerSection,
+					/\bslot-[1-6]\b/,
+					`${route}: income picture must never use task area slots 1–6`,
+				);
+				assert.ok(explorerSection.includes(`href="${taxHref}"`), `${route}: Taxes row must link to ${taxHref}`);
+
+				const rowLabels = [...explorerSection.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)].map((m) =>
+					stripTags(m[1]),
+				);
+				assert.ok(rowLabels.length >= 6, `${route}: expected >= 6 income kind rows`);
+				assert.match(rowLabels[0], /Steuern und ähnliche Abgaben/);
+				assert.match(rowLabels[rowLabels.length - 1], /Sonstige ordentliche Erträge/);
+
+				const picIdx = html.indexOf("data-picture-section");
+				const leviesIdx = html.indexOf("data-levies-section");
+				const srcIdx = html.indexOf("data-source-section");
+				assert.ok(picIdx > 0 && leviesIdx > picIdx && srcIdx > leviesIdx, `${route}: picture < levies < source`);
+
+				const leviesSection = html.slice(leviesIdx, srcIdx);
+				assert.ok(leviesSection.includes(leviesHeading), `${route}: missing heading "${leviesHeading}"`);
+				assert.ok(leviesSection.includes("Kreisumlage"), `${route}: levies must list Kreisumlage`);
+				assert.ok(leviesSection.includes("Gewerbesteuerumlage"), `${route}: levies must list Gewerbesteuerumlage`);
+				assert.ok(
+					leviesSection.includes("Finanzausgleichsumlage"),
+					`${route}: levies must list Finanzausgleichsumlage`,
+				);
+				assert.ok(leviesSection.includes("Zinsen an Kreditinstitute"), `${route}: levies must list 6.1.2 interest`);
+				assert.ok(leviesSection.includes("6.1.1"), `${route}: levies must cite 6.1.1`);
+				assert.ok(leviesSection.includes("6.1.2"), `${route}: levies must cite 6.1.2`);
+				assert.match(
+					leviesSection,
+					locale === "de" ? /17,1\s*%/ : /17\.1%/,
+					`${route}: Kreisumlage share of row 1 taxes must be 17.1%`,
+				);
+			}
+		});
+
+		await t.test("income-kind account drill-down pages (taxes, transfers, and 2024 plan vs actual)", async () => {
+			for (const [locale, route] of [
+				["de", "/2026/einnahmen/steuern/"],
+				["en", "/en/2026/income/taxes/"],
+			]) {
+				const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
+				const explorerSection =
+					html.match(/<section\b[^>]*data-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.match(explorerSection, /\bslot-8\b/, `${route}: tax accounts must use slot-8 (--hh-income)`);
+				assert.doesNotMatch(explorerSection, /\bslot-[1-6]\b/, `${route}: must never use task slots 1–6`);
+				assert.ok(explorerSection.includes("Gemeindeanteil an der Einkommensteuer"));
+				assert.ok(explorerSection.includes("Grundsteuer B"));
+				assert.ok(explorerSection.includes("Gewerbesteuer"));
+				assert.ok(explorerSection.includes("Grundsteuer A"));
+				assert.ok(explorerSection.includes("Sonstige Gemeindesteuern"));
+				assert.match(explorerSection, /4012000/, `${route}: account number must be shown`);
+				assert.match(explorerSection, /6\.1\.1/, `${route}: provenance must name product 6.1.1`);
+				assert.match(explorerSection, /data-ring-parent/, `${route}: ring centre must link back up to income root`);
+				assert.match(
+					explorerSection,
+					locale === "de" ? /Übrige \(3\)/ : /Other \(3\)/,
+					`${route}: accounts below 2% must fold into Other (3) in ring while keeping all 9 list rows`,
+				);
+				const rows = [...explorerSection.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>/gi)];
+				assert.equal(rows.length, 9, `${route}: list must show all 9 tax accounts`);
+			}
+
+			// Row 2 drill-down (/2026/einnahmen/zuwendungen/): whole-budget row 2 (6.1M) > 6.1.1.00 row 2 (4.7M) -> difference named!
+			const zuwHtml = await readFile(routeToDistFile(distTaxes, "/2026/einnahmen/zuwendungen/"), "utf8");
+			assert.ok(zuwHtml.includes("Schlüsselzuweisungen"));
 			assert.match(
-				showGroup,
-				locale === "de" ? /<legend[^>]*>\s*Zeige\s*<\/legend>/i : /<legend[^>]*>\s*Show\s*<\/legend>/i,
+				zuwHtml,
+				/data-income-other-units-note/,
+				"/2026/einnahmen/zuwendungen/: must name that the whole budget holds more than 6.1.1 accounts when other units also book grants",
 			);
-			assert.match(showGroup, /<span\b[^>]*aria-current="true"[^>]*data-control-option="expenses"/i);
-			assert.ok(showGroup.includes(`href="${incomeHref}"`), `${route}: Zeige must link to ${incomeHref}`);
+			assert.match(zuwHtml, /6\.100\.000|6,1\s*Mio\./, "must state whole-budget row 2 amount");
+			assert.match(zuwHtml, /1\.400\.000|1,4\s*Mio\./, "must state difference booked in other units");
 
-			const flowSection = html.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-			assert.ok(flowSection.includes(`href="${taxHref}"`), `${route}: flow tax band must link to ${taxHref}`);
-			assert.ok(
-				flowSection.includes(`href="${transferHref}"`),
-				`${route}: flow transfers band must link to ${transferHref}`,
+			// 2024 has both actual (/2024/einnahmen/steuern/) and distinct planned (/2024/plan/einnahmen/steuern/) tax drill-downs.
+			const actual2024Tax = await readFile(routeToDistFile(distTaxes, "/2024/einnahmen/steuern/"), "utf8");
+			const plan2024Tax = await readFile(routeToDistFile(distTaxes, "/2024/plan/einnahmen/steuern/"), "utf8");
+			const plan2024TaxEn = await readFile(routeToDistFile(distTaxes, "/en/2024/plan/income/taxes/"), "utf8");
+			assert.match(actual2024Tax, /<main\b[^>]*data-basis="Ergebnis \(vorläufig\)"/);
+			assert.match(plan2024Tax, /<main\b[^>]*data-basis="Plan"/);
+			assert.match(plan2024TaxEn, /<main\b[^>]*data-basis="Plan"/);
+			assert.match(actual2024Tax, /11\.500\.000/, "/2024/einnahmen/steuern/ must show 2024 actual tax sum (11.5M)");
+			assert.match(plan2024Tax, /9\.500\.000/, "/2024/plan/einnahmen/steuern/ must show 2024 planned tax sum (9.5M)");
+		});
+
+		await t.test("partial-column nulls (2023) and accounts-only actual year (2025)", async () => {
+			assert.equal(
+				await fileExists(routeToDistFile(distTaxes, "/2023/einnahmen/steuern/")),
+				false,
+				"2023 has null accounts so no tax drill-down page may be built",
 			);
-			assert.doesNotMatch(
-				flowSection,
-				/Was an Kreis und Land geht|What goes to the district and the state/i,
-				`${route}: levies belong on the income page, not in the flow table`,
+			const inc2023Html = await readFile(routeToDistFile(distTaxes, "/2023/einnahmen/"), "utf8");
+			assert.doesNotMatch(inc2023Html, /data-levies-section/, "2023 has null levy accounts so levies must not show");
+			assert.equal(
+				await fileExists(routeToDistFile(distTaxes, "/2025/einnahmen/steuern/")),
+				false,
+				"2025 accounts-only actual must not pass off planned accounts as actual",
 			);
-		}
-
-		// 2. Income root pages (/2026/einnahmen/, /en/2026/income/):
-		//    - ControlBar has "Zeige" with Einnahmen current and Ausgaben linked to year root
-		//    - Ring & BarRow use slot-8 (--hh-income) shades, NEVER slot-1..6
-		//    - Income kinds sorted by amount descending with "Sonstige ordentliche Erträge" last
-		//    - "Was an Kreis und Land geht" / "What goes to the district and the state" stands below picture
-		//      with Kreisumlage, Gewerbesteuerumlage, Finanzausgleichsumlage (with share of row 1 taxes) and Zinsen of 6.1.2
-		for (const [locale, route, expensesHref, taxHref, leviesHeading] of [
-			["de", "/2026/einnahmen/", "/2026/", "/2026/einnahmen/steuern/#bild", "Was an Kreis und Land geht"],
-			["en", "/en/2026/income/", "/en/2026/", "/en/2026/income/taxes/#bild", "What goes to the district and the state"],
-		]) {
-			const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
-			const showGroup = html.match(/<fieldset\b[^>]*data-control-group="show"[^>]*>([\s\S]*?)<\/fieldset>/i)?.[1];
-			assert.ok(showGroup, `${route}: ControlBar must contain data-control-group="show"`);
-			assert.match(showGroup, /<span\b[^>]*aria-current="true"[^>]*data-control-option="income"/i);
-			assert.ok(showGroup.includes(`href="${expensesHref}"`), `${route}: Zeige must link back to ${expensesHref}`);
-
-			// Every ring segment and bar row uses slot-8 (or slot-other for combined rest), NEVER slot-1..6!
-			const explorerSection = html.match(/<section\b[^>]*data-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-			assert.match(explorerSection, /\bslot-8\b/, `${route}: income picture must use slot-8 (--hh-income)`);
-			assert.match(explorerSection, /\bshade-[1-5]\b/, `${route}: income picture must use shade steps`);
-			assert.doesNotMatch(
-				explorerSection,
-				/\bslot-[1-6]\b/,
-				`${route}: income picture must never use task area slots 1–6`,
+			assert.equal(
+				await fileExists(routeToDistFile(distTaxes, "/2025/plan/einnahmen/steuern/")),
+				true,
+				"2025 plan view must build its planned tax drill-down page",
 			);
-			assert.ok(explorerSection.includes(`href="${taxHref}"`), `${route}: Taxes row must link to ${taxHref}`);
+			const inc2025Html = await readFile(routeToDistFile(distTaxes, "/2025/einnahmen/"), "utf8");
+			assert.match(inc2025Html, /data-income-accounts-only-note/);
+			assert.ok(inc2025Html.includes('href="/2025/plan/einnahmen/"'));
+		});
 
-			// Order: Steuern first, Sonstige ordentliche Erträge last.
-			const rowLabels = [...explorerSection.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)].map((m) =>
-				stripTags(m[1]),
+		await t.test("graceful absence on plain fixture without 6.1.1/6.1.2 units", async () => {
+			assert.equal(
+				await fileExists(routeToDistFile(distPlain, "/2026/einnahmen/")),
+				true,
+				"plain fixture still builds income kinds page",
 			);
-			assert.ok(rowLabels.length >= 6, `${route}: expected >= 6 income kind rows`);
-			assert.match(rowLabels[0], /Steuern und ähnliche Abgaben/);
-			assert.match(rowLabels[rowLabels.length - 1], /Sonstige ordentliche Erträge/);
+			assert.equal(
+				await fileExists(routeToDistFile(distPlain, "/2026/einnahmen/steuern/")),
+				false,
+				"plain fixture has no 6.1.1 units so no tax drill-down page",
+			);
+			const plainInc2026 = await readFile(routeToDistFile(distPlain, "/2026/einnahmen/"), "utf8");
+			assert.doesNotMatch(plainInc2026, /data-levies-section/, "plain fixture must show no levies section");
+		});
 
-			// Levies section stands AFTER picture section and BEFORE source section.
-			const picIdx = html.indexOf("data-picture-section");
-			const leviesIdx = html.indexOf("data-levies-section");
-			const srcIdx = html.indexOf("data-source-section");
-			assert.ok(picIdx > 0 && leviesIdx > picIdx && srcIdx > leviesIdx, `${route}: picture < levies < source`);
+		await t.test("exactness gap & unreported-account notes on tax drill-down AND district/state levies", async () => {
+			await cp(taxesApiRoot, apiGap, { recursive: true });
+			const u61100Path = path.join(apiGap, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+			const u61100 = JSON.parse(await readFile(u61100Path, "utf8"));
+			// Row 1 gap: printed row total (12,350,000) exceeds accounts sum (12,300,000) by 50,000.
+			u61100.tables[0].lines.find((l) => l.row === 1 && l.item === null).amounts[2] = 12_350_000;
+			// Row 15 levy gap + unreported account: drop 5373000 (200,000) to null in 2026 plan column ->
+			// reported accounts sum to 2,510,000 vs printed row 15 total 2,710,000 (gap 200,000, 1 unreported).
+			u61100.tables[0].lines.find((l) => l.row === 15 && l.item === "5373000").amounts[2] = null;
+			await writeFile(u61100Path, JSON.stringify(u61100, null, "\t"));
+			runAstroBuild(apiGap, distGap);
 
-			const leviesSection = html.slice(leviesIdx, srcIdx);
-			assert.ok(leviesSection.includes(leviesHeading), `${route}: missing heading "${leviesHeading}"`);
-			assert.ok(leviesSection.includes("Kreisumlage"), `${route}: levies must list Kreisumlage`);
-			assert.ok(leviesSection.includes("Gewerbesteuerumlage"), `${route}: levies must list Gewerbesteuerumlage`);
-			assert.ok(leviesSection.includes("Finanzausgleichsumlage"), `${route}: levies must list Finanzausgleichsumlage`);
-			assert.ok(leviesSection.includes("Zinsen an Kreditinstitute"), `${route}: levies must list 6.1.2 interest`);
-			assert.ok(leviesSection.includes("6.1.1"), `${route}: levies must cite 6.1.1`);
-			assert.ok(leviesSection.includes("6.1.2"), `${route}: levies must cite 6.1.2`);
-			// Share of year's taxes (2,100,000 / 12,300,000 = 17.1%).
+			const gapHtml = await readFile(routeToDistFile(distGap, "/2026/einnahmen/steuern/"), "utf8");
+			assert.match(gapHtml, /data-income-unit-gap-note/, "must explicitly name gap when accounts sum != printed row");
+			assert.match(gapHtml, /50\.000/, "must print exact row 1 gap amount (50.000 EUR)");
+
+			const levyGapHtml = await readFile(routeToDistFile(distGap, "/2026/einnahmen/"), "utf8");
+			const leviesSection = levyGapHtml.slice(
+				levyGapHtml.indexOf("data-levies-section"),
+				levyGapHtml.indexOf("data-source-section"),
+			);
 			assert.match(
 				leviesSection,
-				locale === "de" ? /17,1\s*%/ : /17\.1%/,
-				`${route}: Kreisumlage share of row 1 taxes must be 17.1%`,
+				/data-levies-gap-note="transfers"/,
+				"levy section must explicitly name gap when reported row-15 accounts != printed row 15 total",
 			);
-		}
-
-		// 3. Income drill-down pages (/2026/einnahmen/steuern/, /en/2026/income/taxes/, /2026/einnahmen/zuwendungen/):
-		for (const [locale, route] of [
-			["de", "/2026/einnahmen/steuern/"],
-			["en", "/en/2026/income/taxes/"],
-		]) {
-			const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
-			const explorerSection = html.match(/<section\b[^>]*data-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-			assert.match(explorerSection, /\bslot-8\b/, `${route}: tax accounts must use slot-8 (--hh-income)`);
-			assert.doesNotMatch(explorerSection, /\bslot-[1-6]\b/, `${route}: must never use task slots 1–6`);
-			assert.ok(explorerSection.includes("Gemeindeanteil an der Einkommensteuer"));
-			assert.ok(explorerSection.includes("Grundsteuer B"));
-			assert.ok(explorerSection.includes("Gewerbesteuer"));
-			assert.ok(explorerSection.includes("Grundsteuer A"));
-			assert.ok(explorerSection.includes("Sonstige Gemeindesteuern"));
-			assert.match(explorerSection, /4012000/, `${route}: account number must be shown`);
-			assert.match(explorerSection, /6\.1\.1/, `${route}: provenance must name product 6.1.1`);
-			assert.match(explorerSection, /data-ring-parent/, `${route}: ring centre must link back up to income root`);
-			// 9 accounts -> 6 individual ring segments (>= 2%) + 1 combined "Übrige (3)" / "Other (3)" segment.
+			assert.match(leviesSection, /200\.000/, "levy gap note must state exact 200.000 EUR gap");
 			assert.match(
-				explorerSection,
-				locale === "de" ? /Übrige \(3\)/ : /Other \(3\)/,
-				`${route}: accounts below 2% must fold into Other (3) in ring while keeping all 9 list rows`,
+				leviesSection,
+				/data-levies-unreported-note="transfers"/,
+				"levy section must state when a transfer account is unreported (null) in the active column",
 			);
-			const rows = [...explorerSection.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>/gi)];
-			assert.equal(rows.length, 9, `${route}: list must show all 9 tax accounts`);
-		}
-
-		// Row 2 drill-down (/2026/einnahmen/zuwendungen/): whole-budget row 2 (6.1M) > 6.1.1.00 row 2 (4.7M) -> difference named!
-		const zuwHtml = await readFile(routeToDistFile(distTaxes, "/2026/einnahmen/zuwendungen/"), "utf8");
-		assert.ok(zuwHtml.includes("Schlüsselzuweisungen"));
-		assert.match(
-			zuwHtml,
-			/data-income-other-units-note/,
-			"/2026/einnahmen/zuwendungen/: must name that the whole budget holds more than 6.1.1 accounts when other units also book grants",
-		);
-		assert.match(zuwHtml, /6\.100\.000|6,1\s*Mio\./, "must state whole-budget row 2 amount");
-		assert.match(zuwHtml, /1\.400\.000|1,4\s*Mio\./, "must state difference booked in other units");
-
-		// 4. Partial-column & accounts-only checks (Req 4):
-		//    - 2023 actual in plan 2025 has null accounts -> NO /2023/einnahmen/steuern/, NO levies section on /2023/einnahmen/!
-		assert.equal(
-			await fileExists(routeToDistFile(distTaxes, "/2023/einnahmen/steuern/")),
-			false,
-			"2023 has null accounts so no tax drill-down page may be built",
-		);
-		const inc2023Html = await readFile(routeToDistFile(distTaxes, "/2023/einnahmen/"), "utf8");
-		assert.doesNotMatch(inc2023Html, /data-levies-section/, "2023 has null levy accounts so levies must not show");
-		//    - 2025 default is accounts-only actual (no plan actual column) -> NO /2025/einnahmen/steuern/,
-		//      while /2025/plan/einnahmen/steuern/ DOES exist!
-		assert.equal(
-			await fileExists(routeToDistFile(distTaxes, "/2025/einnahmen/steuern/")),
-			false,
-			"2025 accounts-only actual must not pass off planned accounts as actual",
-		);
-		assert.equal(
-			await fileExists(routeToDistFile(distTaxes, "/2025/plan/einnahmen/steuern/")),
-			true,
-			"2025 plan view must build its planned tax drill-down page",
-		);
-
-		// 5. Graceful absence on plain fixture (no 6.1.1 / 6.1.2 units, Req 1):
-		assert.equal(
-			await fileExists(routeToDistFile(distPlain, "/2026/einnahmen/")),
-			true,
-			"plain fixture still builds income kinds page",
-		);
-		assert.equal(
-			await fileExists(routeToDistFile(distPlain, "/2026/einnahmen/steuern/")),
-			false,
-			"plain fixture has no 6.1.1 units so no tax drill-down page",
-		);
-		const plainInc2026 = await readFile(routeToDistFile(distPlain, "/2026/einnahmen/"), "utf8");
-		assert.doesNotMatch(plainInc2026, /data-levies-section/, "plain fixture must show no levies section");
-
-		// 6. Gap naming test (Req 5): alter unit 61100 row 1 total so accounts sum !== printed row -> gap named!
-		await cp(taxesApiRoot, apiGap, { recursive: true });
-		const u61100Path = path.join(apiGap, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
-		const u61100 = JSON.parse(await readFile(u61100Path, "utf8"));
-		u61100.tables[0].lines.find((l) => l.row === 1 && l.item === null).amounts[2] = 12_350_000;
-		await writeFile(u61100Path, JSON.stringify(u61100, null, "\t"));
-		runAstroBuild(apiGap, distGap);
-		const gapHtml = await readFile(routeToDistFile(distGap, "/2026/einnahmen/steuern/"), "utf8");
-		assert.match(gapHtml, /data-income-unit-gap-note/, "must explicitly name gap when accounts sum != printed row");
-		assert.match(gapHtml, /50\.000/, "must print exact gap amount (50.000 EUR)");
-
-		// 7. Method page (DE & EN) & concept doc updated.
-		for (const rel of ["/methode/", "/en/method/"]) {
-			const methodHtml = await readFile(routeToDistFile(distTaxes, rel), "utf8");
-			assert.match(
-				methodHtml,
-				/data-method-section="income-accounts"/,
-				`${rel}: method page must explain income accounts in plain words`,
+			assert.doesNotMatch(
+				leviesSection,
+				/data-levy-row="5373000"/,
+				"unreported null levy account must not be rendered as a 0 EUR row",
 			);
-		}
-		const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-		assert.match(ideaDoc, /\/\{year\}\/einnahmen\//);
-		assert.match(ideaDoc, /Was an Kreis und Land geht/);
+		});
 
-		// 8. Year menu consistency on every non-redirect page in distTaxes.
-		const allHtml = await collectHtmlFiles(distTaxes);
-		const htmlByRel = new Map();
-		for (const rel of allHtml) {
-			htmlByRel.set(rel, await readFile(path.join(distTaxes, rel), "utf8"));
-		}
-		for (const [rel, html] of htmlByRel) {
-			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
-			if (!rel.includes("einnahmen") && !rel.includes("income")) continue;
-			const mainBasis = html.match(/<main\b[^>]*\bdata-basis="([^"]+)"/i)?.[1] ?? null;
-			const headerBasis = stripTags(html.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "");
-			assert.ok(mainBasis, `${rel}: income page must set <main data-basis>`);
-			assert.equal(headerBasis, mainBasis, `${rel}: header basis must match <main data-basis>`);
-		}
+		await t.test("method page, concept doc, and year-menu basis consistency across all income pages", async () => {
+			for (const rel of ["/methode/", "/en/method/"]) {
+				const methodHtml = await readFile(routeToDistFile(distTaxes, rel), "utf8");
+				assert.match(
+					methodHtml,
+					/data-method-section="income-accounts"/,
+					`${rel}: method page must explain income accounts in plain words`,
+				);
+			}
+			const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+			assert.match(ideaDoc, /\/\{year\}\/einnahmen\//);
+			assert.match(ideaDoc, /Was an Kreis und Land geht/);
+
+			const allHtml = await collectHtmlFiles(distTaxes);
+			for (const rel of allHtml) {
+				if (!rel.includes("einnahmen") && !rel.includes("income")) continue;
+				const html = await readFile(path.join(distTaxes, rel), "utf8");
+				if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+				const mainBasis = html.match(/<main\b[^>]*\bdata-basis="([^"]+)"/i)?.[1] ?? null;
+				const headerBasis = stripTags(html.match(/<span\b[^>]*data-header-basis[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "");
+				assert.ok(mainBasis, `${rel}: income page must set <main data-basis>`);
+				assert.equal(headerBasis, mainBasis, `${rel}: header basis must match <main data-basis>`);
+			}
+		});
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
