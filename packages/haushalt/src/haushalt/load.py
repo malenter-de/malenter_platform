@@ -222,6 +222,9 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
             "the loader does not load one yet"
         )
         raise LoadError(msg)
+    if not reading.tables:
+        msg = f"{path}: reader read no tables ({reading.pages} pages); refusing to load"
+        raise LoadError(msg)
     return reading, digest, file_bytes
 
 
@@ -808,6 +811,9 @@ def load_reading(
         raise LoadError(msg)
     if not filename or not filename.strip():
         msg = "filename must be a non-empty string"
+        raise LoadError(msg)
+    if not reading.tables:
+        msg = f"{filename}: reader read no tables ({reading.pages} pages); refusing to load"
         raise LoadError(msg)
 
     fetched_dt = parse_fetched_at(fetched_at)

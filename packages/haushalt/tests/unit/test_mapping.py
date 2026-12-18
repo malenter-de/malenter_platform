@@ -462,6 +462,43 @@ def test_read_pdf_refuses_a_supplementary_budget(tmp_path, monkeypatch) -> None:
         load.read_pdf(pdf)
 
 
+def test_read_pdf_refuses_an_empty_read(tmp_path, monkeypatch) -> None:
+    """A document from which the reader read no table must not be loaded."""
+    from haushalt import load
+
+    pdf = tmp_path / "empty.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n")
+    monkeypatch.setattr(load, "read_pages", lambda _path: [])
+    monkeypatch.setattr(load, "read_tables", lambda _pages: Reading(pages=3))
+
+    with pytest.raises(load.LoadError, match="no tables"):
+        load.read_pdf(pdf)
+
+
+def test_load_reading_refuses_an_empty_read(musterstadt_dir) -> None:
+    """Direct callers of load_reading cannot commit a load with zero tables."""
+    from typing import Any, cast
+
+    from haushalt.instance import load_instance, load_source
+    from haushalt.load import load_reading
+
+    instance = load_instance(musterstadt_dir)
+    source = load_source(musterstadt_dir, "budget_documents")
+
+    with pytest.raises(LoadError, match="no tables"):
+        load_reading(
+            cast(Any, None),
+            Reading(pages=5),
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="a" * 64,
+            file_bytes=123,
+            fetched_at="2026-12-16",
+        )
+
+
 def test_round_cents_half_away_from_zero() -> None:
     from haushalt.load import round_cents_half_away_from_zero
 
