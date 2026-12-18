@@ -1,0 +1,64 @@
+{
+	"release": {
+		"label": "2026-01-20.1",
+		"released_at": "2026-01-20T10:00:00Z",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"source": {
+		"title": "Bevölkerung der Gemeinden in Musterland",
+		"publisher": "Statistisches Landesamt Musterland",
+		"address": "https://example.invalid/musterland/bevoelkerung",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"figures": [
+		{
+			"reference_date": "2021-12-31",
+			"residents": 9850,
+			"male": 4820,
+			"female": 5030,
+			"basis": "Zensus 2011",
+			"official_url": "https://example.invalid/musterland/bevoelkerung-2021.xlsx",
+			"sha256": "1000000000000000000000000000000000000000000000000000000000000001"
+		},
+		{
+			"reference_date": "2022-12-31",
+			"residents": 9900,
+			"male": 4845,
+			"female": 5055,
+			"basis": "Zensus 2022",
+			"official_url": "https://example.invalid/musterland/bevoelkerung-2022.xlsx",
+			"sha256": "1000000000000000000000000000000000000000000000000000000000000002"
+		},
+		{
+			"reference_date": "2023-12-31",
+			"residents": 10000,
+			"male": 4900,
+			"female": 5100,
+			"basis": "Zensus 2022",
+			"official_url": "https://example.invalid/musterland/bevoelkerung-2023.xlsx",
+			"sha256": "1000000000000000000000000000000000000000000000000000000000000003"
+		},
+		{
+			"reference_date": "2024-12-31",
+			"residents": 10200,
+			"male": 5000,
+			"female": 5200,
+			"basis": "Zensus 2022",
+			"official_url": "https://example.invalid/musterland/bevoelkerung-2024.xlsx",
+			"sha256": "1000000000000000000000000000000000000000000000000000000000000004"
+		},
+		{
+			"reference_date": "2025-12-31",
+			"residents": 10300,
+			"male": 5050,
+			"female": 5250,
+			"basis": "Zensus 2022",
+			"official_url": "https://example.invalid/musterland/bevoelkerung-2025.xlsx",
+			"sha256": "1000000000000000000000000000000000000000000000000000000000000005"
+		}
+	]
+}

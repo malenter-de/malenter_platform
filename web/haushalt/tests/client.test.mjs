@@ -11,14 +11,18 @@ import {
 	getBudget,
 	getLens,
 	getPlan,
+	getPopulation,
+	getPopulationReleaseFileList,
 	getUnit,
 	listBudgets,
 	listDocuments,
+	listPopulationAreas,
 	resolveMunicipality,
 } from "../src/lib/api/index.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
+const populationFixtureRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const srcRoot = path.join(pkgRoot, "src");
@@ -211,6 +215,7 @@ test("only src/lib/api/ may import fs/process, call fetch, or read env variables
 		{ name: "import.meta.env access", pattern: /\bimport\.meta\.env\b/ },
 		{ name: "HAUSHALT_API_DIR reference", pattern: /\bHAUSHALT_API_DIR\b/ },
 		{ name: "HAUSHALT_ARS reference", pattern: /\bHAUSHALT_ARS\b/ },
+		{ name: "BEVOELKERUNG_API_DIR reference", pattern: /\bBEVOELKERUNG_API_DIR\b/ },
 	];
 
 	for (const filePath of sourceFiles) {
@@ -223,4 +228,51 @@ test("only src/lib/api/ may import fs/process, call fetch, or read env variables
 			assert.equal(rule.pattern.test(content), false, `Forbidden ${rule.name} in ${rel}`);
 		}
 	}
+});
+
+test("population client reads BEVOELKERUNG_API_DIR, returns null when unset, and fails naming missing area", async () => {
+	// Unset BEVOELKERUNG_API_DIR -> null and empty file list.
+	await withEnv({ BEVOELKERUNG_API_DIR: undefined }, async () => {
+		assert.equal(await listPopulationAreas(), null);
+		assert.equal(await getPopulation("999990000000", "Musterstadt"), null);
+		assert.deepEqual(await getPopulationReleaseFileList(), []);
+	});
+	await withEnv({ BEVOELKERUNG_API_DIR: "   " }, async () => {
+		assert.equal(await listPopulationAreas(), null);
+		assert.equal(await getPopulation("999990000000", "Musterstadt"), null);
+	});
+
+	// Set BEVOELKERUNG_API_DIR -> reads areas, area figures, and manifest file list.
+	await withEnv({ BEVOELKERUNG_API_DIR: populationFixtureRoot }, async () => {
+		const list = await listPopulationAreas();
+		assert.ok(list, "expected PopulationAreaList");
+		assert.equal(list.release.label, "2026-01-20.1");
+		assert.equal(list.release.licence, "DL-DE-BY-2.0");
+		assert.equal(list.areas[0].ars, "999990000000");
+
+		const pop = await getPopulation("999990000000", "Musterstadt");
+		assert.ok(pop, "expected Population");
+		assert.equal(pop.area.name, "Musterstadt");
+		assert.equal(pop.figures.length, 5);
+		assert.equal(pop.figures[0].reference_date, "2021-12-31");
+		assert.equal(pop.figures[4].reference_date, "2025-12-31");
+
+		const files = await getPopulationReleaseFileList();
+		assert.deepEqual(files, ["population.csv", "datapackage.json", "manifest.json", "LICENSE.txt"]);
+
+		// Missing area -> error naming requested ARS and area name.
+		await assert.rejects(
+			() => getPopulation("999990000999", "Fehlstadt"),
+			(err) => {
+				assert.ok(err instanceof Error);
+				assert.match(err.message, /999990000999/);
+				assert.match(err.message, /Fehlstadt/);
+				assert.match(err.message, /999990000000/);
+				return true;
+			},
+		);
+
+		// Invalid ARS rejected before reading filesystem.
+		await assert.rejects(() => getPopulation("../etc"), /Invalid ARS/);
+	});
 });

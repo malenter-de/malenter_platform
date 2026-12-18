@@ -1,0 +1,3 @@
+Synthetic fixture population release for Musterstadt (999990000000).
+Licence: DL-DE-BY-2.0.
+Source: Statistisches Landesamt Musterland — Bevölkerung der Gemeinden in Musterland.

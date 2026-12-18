@@ -111,6 +111,14 @@ const { rows, heldBackShortAlt, heldBackDiffAlt } = Astro.props;
 					</span>
 				</>
 			))}
+			{row.fallbackDateNote && (
+				<>
+					{" · "}
+					<span class="fallback-date-note" data-fallback-date-note>
+						{row.fallbackDateNote}
+					</span>
+				</>
+			)}
 		</td>
 	</tr>
 ))}

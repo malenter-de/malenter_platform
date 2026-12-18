@@ -1,0 +1,46 @@
+---
+// Progressive enhancement for the overview "total | per resident" choice:
+// CSS :target already switches views without script; this activates per-capita
+// mode for bare ?je=einwohner / ?per=resident URLs (without hash) and keeps
+// the address and aria-current in sync on click without reloading. No deps.
+---
+
+<script is:inline>
+(() => {
+	for (const wrap of document.querySelectorAll("[data-overview-years-wrap]")) {
+		const param = wrap.dataset.perCapitaParam;
+		const val = wrap.dataset.perCapitaValue;
+		const hash = wrap.dataset.perCapitaHash;
+		const base = wrap.dataset.perCapitaBase || "/";
+		if (!param || !val || !hash) continue;
+		const links = [...wrap.querySelectorAll("[data-per-capita-choice]")];
+		const apply = (mode, updateUrl) => {
+			wrap.dataset.unitActive = mode;
+			for (const a of links) {
+				if (a.dataset.perCapitaChoice === mode) a.setAttribute("aria-current", "page");
+				else a.removeAttribute("aria-current");
+			}
+			if (updateUrl && typeof history.replaceState === "function") {
+				history.replaceState(null, "", mode === "per-capita" ? `${base}?${param}=${val}#${hash}` : base);
+			}
+			if (updateUrl && typeof wrap.querySelector === "function") {
+				const activeLink = wrap.querySelector(`[data-unit-switch-state="${mode}"] [data-per-capita-choice="${mode}"]`);
+				if (activeLink && typeof activeLink.focus === "function") activeLink.focus();
+			}
+		};
+		const fromLoc = () => {
+			const qs = new URLSearchParams(location.search);
+			return qs.get(param) === val || location.hash === `#${hash}` ? "per-capita" : "total";
+		};
+		apply(fromLoc(), false);
+		for (const a of links) {
+			a.addEventListener("click", (ev) => {
+				ev.preventDefault();
+				apply(a.dataset.perCapitaChoice === "per-capita" ? "per-capita" : "total", true);
+			});
+		}
+		window.addEventListener("hashchange", () => apply(fromLoc(), false));
+		window.addEventListener("popstate", () => apply(fromLoc(), false));
+	}
+})();
+</script>

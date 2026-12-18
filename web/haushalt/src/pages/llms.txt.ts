@@ -4,13 +4,24 @@
 
 import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
-import { datasetFileRoute, frozenApiUrl } from "../i18n/routes.ts";
-import { getBudget, getReleaseFileList, resolveMunicipality } from "../lib/api/index.ts";
+import { datasetFileRoute, frozenApiUrl, populationDatasetFileRoute, populationFrozenApiUrl } from "../i18n/routes.ts";
+import {
+	getBudget,
+	getPopulation,
+	getPopulationReleaseFileList,
+	getReleaseFileList,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import { fill } from "../lib/text.ts";
 
 export const GET: APIRoute = async ({ site }) => {
 	const selected = await resolveMunicipality();
-	const [budget, releaseFiles] = await Promise.all([getBudget(selected.area.ars), getReleaseFileList()]);
+	const [budget, releaseFiles, population, populationFiles] = await Promise.all([
+		getBudget(selected.area.ars),
+		getReleaseFileList(),
+		getPopulation(selected.area.ars, selected.area.name),
+		getPopulationReleaseFileList(),
+	]);
 	const t = copy.en.llms;
 
 	const abs = (pathname: string) => (site ? new URL(pathname, site).href : pathname);
@@ -22,6 +33,37 @@ export const GET: APIRoute = async ({ site }) => {
 
 	const fileLines = releaseFiles.map((fileName) => `- ${fileName}: ${abs(datasetFileRoute(release.label, fileName))}`);
 
+	const populationSection: string[] = [];
+	if (population) {
+		const popLabel = population.release.label;
+		const firstDate = population.figures[0]?.reference_date ?? "";
+		const lastDate = population.figures[population.figures.length - 1]?.reference_date ?? "";
+		const popFileLines = populationFiles.map(
+			(fileName) => `- ${fileName}: ${abs(populationDatasetFileRoute(popLabel, fileName))}`,
+		);
+		const popApiAreasUrl = populationFrozenApiUrl(site, popLabel, "/v1/population");
+		const popApiAreaUrl = populationFrozenApiUrl(site, popLabel, `/v1/population/${selected.area.ars}`);
+		populationSection.push(
+			`## ${t.populationHeading}`,
+			"",
+			t.populationSummary,
+			"",
+			`- ${t.releaseLabel}: ${popLabel}`,
+			`- ${t.releasedAtLabel}: ${population.release.released_at}`,
+			`- ${t.licenceLabel}: ${population.release.licence}`,
+			`- ${t.populationPublisherLabel}: ${population.source.publisher}`,
+			`- ${t.populationSourceUrlLabel}: ${population.source.address}`,
+			...(firstDate && lastDate
+				? [`- ${t.populationDatesLabel}: ${fill(t.populationDateRange, { first: firstDate, last: lastDate })}`]
+				: []),
+			`- ${t.populationApiAreasLabel}: ${popApiAreasUrl}`,
+			`- ${t.populationApiAreaLabel}: ${popApiAreaUrl}`,
+			...(popFileLines.length > 0 ? ["", `### ${t.populationFilesHeading}`, "", ...popFileLines] : []),
+			"",
+		);
+	}
+
+	const fiscalYearsSummary = (budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ");
 	const lines = [
 		`# ${fill(t.title, { municipality: selected.area.name })}`,
 		"",
@@ -37,7 +79,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.releasedAtLabel}: ${release.released_at}`,
 		`- ${t.licenceLabel}: ${release.licence}`,
 		`- ${t.planYearsLabel}: ${planYears.join(", ")}`,
-		`- ${t.fiscalYearsLabel}: ${(budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ")}`,
+		`- ${t.fiscalYearsLabel}: ${fiscalYearsSummary}`,
 		"",
 		`## ${t.filesHeading}`,
 		"",
@@ -53,6 +95,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
 		`- ${t.openApiLabel}: ${openApiUrl}`,
 		"",
+		...populationSection,
 	];
 
 	return new Response(lines.join("\n"), {

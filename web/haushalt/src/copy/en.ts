@@ -71,6 +71,42 @@ export const en: Copy = {
 		million: "million",
 		thousand: "thousand",
 	},
+	perCapita: {
+		amountLine: "{amount} per resident",
+		unitSwitchLabel: "Show amounts total or per resident",
+		choiceTotal: "total",
+		choicePerCapita: "per resident",
+		tableColPerCapita: "per resident",
+		dataTableColExpensesPerCapita: "Expenses per resident",
+		tableColResidents: "Residents (reference date)",
+		sourceSentenceExact:
+			"Per-resident figures are based on {residents} officially registered residents on {date} (source: {publisher}, licence: {licence}).",
+		sourceSentenceFallback:
+			"Per-resident figures are based on the latest earlier official count of {date} with {residents} residents (source: {publisher}, licence: {licence}).",
+		sourceSentenceMultiYear:
+			"Each year is divided by the official count of residents on 31 December of the year before, most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		sourceSentenceMultiYearFallback:
+			"Each year is divided by the official count of residents on 31 December of the year before – or the latest earlier count where that day is absent; most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		fallbackDateTag: "as of {date}",
+		noPopulationForYear: "no official resident count before the start of this year",
+		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
+		planningMarkLegend:
+			"* Years in financial planning use the newest official resident count of {date} ({residents} residents).",
+		residentsWithDate: "{residents} ({date})",
+		overviewChartCaptionTitle: "Expenses per resident by fiscal year (not adjusted for inflation)",
+		overviewChartAltPrefix: "Column chart of expenses per resident by fiscal year, not adjusted for inflation:",
+		overviewTableRegionLabel: "Fiscal years table per resident",
+		overviewTableCaption:
+			"Expenses per resident by fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
+		overviewTableDecadeCaption: "Fiscal years of the {decade}s per resident",
+		trendCellTitle: "{exact} ({basis}, as of {date})",
+		trendCellPlannedTag: "planned",
+		csvColActualPerCapita: "Actual per resident (EUR)",
+		csvColPlannedPerCapita: "Planned per resident (EUR)",
+		csvColBestPerCapita: "Per resident (EUR)",
+		csvColResidents: "Residents",
+		csvColReferenceDate: "Population reference date",
+	},
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		yearHomeTitle: {
@@ -668,6 +704,35 @@ export const en: Copy = {
 				lens: "Returns the full tree of one budget plan sorted by a lens (task or department).",
 				unit: "Returns one budget unit with both trails, child units and every line of its tables.",
 			},
+			population: {
+				heading: "Population dataset (standalone release)",
+				lead: "Official resident counts are released as a dataset of their own and joined with the budget only when building the portal pages.",
+				sourceLabel: "Official source",
+				publisherLabel: "Publisher",
+				coverageLabel: "Reference dates in dataset",
+				coverageRange: "{firstDate} to {lastDate} ({count} reference dates)",
+				sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+				downloadsHeading: "Population dataset downloads",
+				downloadsIntro: "The complete files of this population release are available to download (licence: {licence}).",
+				fileLinkAriaLabel: "{fileName} (population dataset)",
+				datasetFiles: {
+					"population.csv":
+						"Every released official resident count as a flat CSV table by reference date (licence: {licence}).",
+					"population.parquet":
+						"Every released official resident count in columnar Parquet format (licence: {licence}).",
+					"datapackage.json":
+						"Frictionless Data package descriptor for the population dataset with column types (licence: {licence}).",
+					"manifest.json":
+						"Machine-readable metadata of the population release with timestamp, licence, file list and checksums (licence: {licence}).",
+					"LICENSE.txt":
+						"Licence notice ({licence}) for the population dataset with attribution guidance for the publisher.",
+				} as Record<string, string>,
+				apiHeading: "Frozen population read API answers",
+				apiEndpointDescriptions: {
+					areas: "Lists every area in this population release with its earliest and latest reference date.",
+					area: "Returns every released official resident count of this municipality by reference date together with census basis and official source links.",
+				},
+			},
 		},
 		method: {
 			heading: "Method",
@@ -693,6 +758,15 @@ export const en: Copy = {
 					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes every figure exactly as the document prints it. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts:
 					"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), figures per resident, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+				missingWithoutAccountsAndPerCapita:
+					"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+			},
+			missingWithoutPerCapita:
+				"Not included yet are the budget plan 2020 (some of its sums do not add up in the document itself; we are working out how to show it), the annual accounts, an overview of investments and loans, and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+			perCapitaSection: {
+				id: "per-capita",
+				heading: "Figures per resident",
+				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Figures from 2022 onward are continued from the 2022 census, earlier ones from the 2011 census. Values before and from 2022 therefore do not form one unbroken series; a jump between them can come from the census alone. A spa town with many second homes has more people staying in it than registered residents. A figure per resident therefore reads higher than the amount spread over everyone in town.",
 			},
 			sections: [
 				{
@@ -829,6 +903,13 @@ export const en: Copy = {
 					germanTerm: "Verpflichtungsermächtigung",
 					definition: "Permission to enter into contracts today that will only result in payments in later years.",
 				},
+				{
+					id: "einwohner-amtlich",
+					term: "Residents (official)",
+					germanTerm: "Einwohnerinnen und Einwohner (amtlich)",
+					definition:
+						"The official count of people with their main home in the municipality on a reference date, continued by the statistical office from the latest census. Second homes and visitors are not counted.",
+				},
 			] satisfies GlossaryEntry[],
 		},
 	},
@@ -853,5 +934,15 @@ export const en: Copy = {
 		apiEntryLabel: "Frozen API entry point",
 		apiBudgetLabel: "Municipality budget summary",
 		openApiLabel: "OpenAPI specification",
+		populationHeading: "Population dataset (standalone release)",
+		populationSummary:
+			"Official resident counts by reference date (separate dataset joined by regional key and reference date).",
+		populationPublisherLabel: "Publisher",
+		populationSourceUrlLabel: "Source page",
+		populationDatesLabel: "Reference dates",
+		populationDateRange: "{first} to {last}",
+		populationFilesHeading: "Population dataset files",
+		populationApiAreasLabel: "Frozen population API area list",
+		populationApiAreaLabel: "Frozen population figures for municipality",
 	},
 };

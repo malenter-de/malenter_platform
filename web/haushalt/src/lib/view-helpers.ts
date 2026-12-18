@@ -33,7 +33,18 @@ import {
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
-import type { Budget, Column, FiscalYear, LensId, Node, NodeKind, NodeRef, Role, Table } from "./api/index.ts";
+import type {
+	Budget,
+	Column,
+	FiscalYear,
+	LensId,
+	Node,
+	NodeKind,
+	NodeRef,
+	Population,
+	Role,
+	Table,
+} from "./api/index.ts";
 import {
 	type ColumnRef,
 	type CsvHeaders,
@@ -50,6 +61,7 @@ import {
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import {
+	formatDate,
 	formatEuroExact,
 	formatEuroShort,
 	formatShare,
@@ -59,6 +71,13 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { wholeResultHeldBackCount } from "./held-back.ts";
+import {
+	buildPerCapitaMultiYearNote,
+	computePerCapitaAmount,
+	type PerCapitaNoteProps,
+	type ResolvedDenominator,
+	resolvePopulationDenominator,
+} from "./population.ts";
 import { fill } from "./text.ts";
 
 /**
@@ -457,6 +476,7 @@ export interface OverviewYearTableRow {
 	diffHeldBack: boolean;
 	hasHeldBack: boolean;
 	sources: OverviewSourceEntry[];
+	fallbackDateNote?: string | null;
 }
 
 export interface OverviewDecadeGroup {
@@ -464,6 +484,15 @@ export interface OverviewDecadeGroup {
 	summary: string;
 	caption: string;
 	rows: OverviewYearTableRow[];
+}
+
+export interface PreparedOverviewPerCapita {
+	slots: OverviewChartSlot[];
+	chartAltSentence: string;
+	allRows: OverviewYearTableRow[];
+	openRows: OverviewYearTableRow[];
+	decadeGroups: OverviewDecadeGroup[];
+	note: PerCapitaNoteProps;
 }
 
 export interface PreparedOverviewYears {
@@ -474,6 +503,7 @@ export interface PreparedOverviewYears {
 	allRows: OverviewYearTableRow[];
 	openRows: OverviewYearTableRow[];
 	decadeGroups: OverviewDecadeGroup[];
+	perCapita: PreparedOverviewPerCapita | null;
 	csvHref: string;
 	csvFileName: string;
 	sourcePlanNames: string[];
@@ -501,15 +531,22 @@ export function formatHeldBackDetail(planYear: number, count: number, locale: Lo
  * chart, years table (with decade folding above 8 years), held-back flags,
  * source plan list, and RFC 4180 CSV download.
  */
-export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOverviewYears {
+export function prepareOverviewYears(
+	budget: Budget,
+	locale: Locale,
+	population: Population | null = null,
+): PreparedOverviewYears {
 	const t = copy[locale];
 	const ov = t.overview;
+	const pc = t.perCapita;
 	const navigable = getNavigableYears(budget);
 	const heldBackByPlanYear = new Map<number, number>(
 		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
 	);
 
 	const heldBackCountFor = (planYear: number): number => heldBackByPlanYear.get(planYear) ?? 0;
+
+	const usedDenominators: ResolvedDenominator[] = [];
 
 	const buildRowAndSlotData = (fy: FiscalYear) => {
 		const accountsActual = hasAccountsResult(fy);
@@ -593,6 +630,37 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 			sources,
 		};
 
+		const denom = resolvePopulationDenominator(population, fy.fiscal_year, fy.status);
+		if (denom) usedDenominators.push(denom);
+		const pcActual = computePerCapitaAmount(actualVal, denom, locale, false);
+		const pcPlanned = computePerCapitaAmount(plannedVal, denom, locale, false);
+		const pcDiff = computePerCapitaAmount(diffVal, denom, locale, true);
+		const fallbackDateNote = denom?.isFallbackDate
+			? fill(pc.fallbackDateTag, { date: formatDate(denom.referenceDate, locale) })
+			: null;
+
+		const pcRow: OverviewYearTableRow = {
+			year: fy.fiscal_year,
+			href: yearRoute(locale, fy.fiscal_year, "default"),
+			status: isActual ? "actual" : "plan",
+			actualShort: pcActual ? pcActual.roundedFormatted : null,
+			actualExact: pcActual ? pcActual.exactFormatted : null,
+			actualAbsentLabel: !denom ? pc.noPopulationForYear : isActual ? t.lensView.notReported : ov.planYearNoResultYet,
+			actualHeldBack: pcActual !== null && actualHeldBack,
+			plannedShort: pcPlanned ? pcPlanned.roundedFormatted : null,
+			plannedExact: pcPlanned ? pcPlanned.exactFormatted : null,
+			plannedAbsentLabel: !denom ? pc.noPopulationForYear : t.lensView.notReported,
+			plannedHeldBack: pcPlanned !== null && plannedHeldBack,
+			diffShort: pcDiff ? (diffVal === 0 ? t.compare.diffSame : pcDiff.roundedFormatted) : null,
+			diffExact: pcDiff ? pcDiff.exactFormatted : null,
+			diffPct: pcDiff ? diffPct : null,
+			diffAbsentLabel: !denom ? pc.noPopulationForYear : isActual ? t.lensView.notReported : ov.planYearNoDiffYet,
+			diffHeldBack: pcDiff !== null && diffHeldBack,
+			hasHeldBack: (pcActual !== null || pcPlanned !== null) && hasHeldBack,
+			sources,
+			fallbackDateNote,
+		};
+
 		const diffPctCsv =
 			diffVal !== null && !diffHeldBack && plannedVal !== null && plannedVal > 0
 				? String(Math.round((diffVal / plannedVal) * 1000) / 10)
@@ -605,6 +673,14 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 			diffEur: diffVal,
 			diffPct: diffPctCsv,
 			sources: sources.map((s) => (s.heldBackDetail ? `${s.label} (${s.heldBackDetail})` : s.label)).join(" · "),
+			extraValues: population
+				? [
+						pcActual ? pcActual.roundedEur : null,
+						pcPlanned ? pcPlanned.roundedEur : null,
+						denom ? denom.residents : null,
+						denom ? denom.referenceDate : null,
+					]
+				: undefined,
 		};
 
 		const markParts: string[] = [];
@@ -630,25 +706,51 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
 		};
 
-		return { row, csvRow, slot };
+		const pcMarkParts: string[] = [];
+		if (pcActual) {
+			pcMarkParts.push(fill(ov.chartPointActual, { amount: pcActual.roundedFormatted }));
+		}
+		if (pcPlanned) {
+			pcMarkParts.push(fill(ov.chartPointPlanned, { amount: pcPlanned.roundedFormatted }));
+		}
+		if (heldBackText && (pcActual || pcPlanned)) {
+			pcMarkParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
+		}
+		const pcSlot: OverviewChartSlot = {
+			year: fy.fiscal_year,
+			present: pcActual !== null || pcPlanned !== null,
+			actualExpenses: pcActual ? pcActual.quotient : null,
+			actualShort: pcActual ? pcActual.roundedFormatted : null,
+			plannedExpenses: pcPlanned ? pcPlanned.quotient : null,
+			plannedShort: pcPlanned ? pcPlanned.roundedFormatted : null,
+			hasHeldBack: (pcActual !== null || pcPlanned !== null) && hasHeldBack,
+			heldBackText: pcActual !== null || pcPlanned !== null ? heldBackText : null,
+			markAlt:
+				pcMarkParts.length > 0
+					? `${fy.fiscal_year}: ${pcMarkParts.join(", ")}`
+					: `${fy.fiscal_year}: ${pc.noPopulationForYear}`,
+		};
+
+		return { row, pcRow, csvRow, slot, pcSlot };
 	};
 
 	const built = navigable.map(buildRowAndSlotData);
 	const allRows = built.map((b) => b.row);
+	const pcAllRows = built.map((b) => b.pcRow);
 	const csvRows = built.map((b) => b.csvRow);
 	const slotByYear = new Map(built.map((b) => [b.slot.year, b.slot]));
+	const pcSlotByYear = new Map(built.map((b) => [b.pcSlot.year, b.pcSlot]));
 
 	const showChart = navigable.length >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlot[] = [];
+	const pcSlots: OverviewChartSlot[] = [];
 	if (navigable.length > 0) {
 		const minYear = Math.min(...navigable.map((y) => y.fiscal_year));
 		const maxYear = Math.max(...navigable.map((y) => y.fiscal_year));
 		for (let year = minYear; year <= maxYear; year++) {
 			const existing = slotByYear.get(year);
-			if (existing) {
-				slots.push(existing);
-			} else {
-				slots.push({
+			slots.push(
+				existing ?? {
 					year,
 					present: false,
 					actualExpenses: null,
@@ -658,8 +760,22 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 					hasHeldBack: false,
 					heldBackText: null,
 					markAlt: String(year),
-				});
-			}
+				},
+			);
+			const pcExisting = pcSlotByYear.get(year);
+			pcSlots.push(
+				pcExisting ?? {
+					year,
+					present: false,
+					actualExpenses: null,
+					actualShort: null,
+					plannedExpenses: null,
+					plannedShort: null,
+					hasHeldBack: false,
+					heldBackText: null,
+					markAlt: String(year),
+				},
+			);
 		}
 	}
 
@@ -668,26 +784,45 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 		.map((s) => s.markAlt)
 		.join("; ")}.`;
 
-	const foldTable = allRows.length > OVERVIEW_TABLE_FOLD_THRESHOLD;
-	const openRows = foldTable ? allRows.slice(0, OVERVIEW_TABLE_OPEN_COUNT) : allRows;
-	const decadeGroups: OverviewDecadeGroup[] = [];
-	if (foldTable) {
+	const buildDecades = (rowsList: OverviewYearTableRow[], captionTemplate: string): OverviewDecadeGroup[] => {
+		const groups: OverviewDecadeGroup[] = [];
 		const byDecade = new Map<number, OverviewYearTableRow[]>();
-		for (const row of allRows.slice(OVERVIEW_TABLE_OPEN_COUNT)) {
+		for (const row of rowsList.slice(OVERVIEW_TABLE_OPEN_COUNT)) {
 			const decade = Math.floor(row.year / 10) * 10;
 			const list = byDecade.get(decade) ?? [];
 			list.push(row);
 			byDecade.set(decade, list);
 		}
 		for (const [decade, rows] of byDecade) {
-			decadeGroups.push({
+			groups.push({
 				decade,
 				summary: fill(ov.tableDecadeSummary, { decade, count: rows.length }),
-				caption: fill(ov.tableDecadeCaption, { decade }),
+				caption: fill(captionTemplate, { decade }),
 				rows,
 			});
 		}
-	}
+		return groups;
+	};
+
+	const foldTable = allRows.length > OVERVIEW_TABLE_FOLD_THRESHOLD;
+	const openRows = foldTable ? allRows.slice(0, OVERVIEW_TABLE_OPEN_COUNT) : allRows;
+	const decadeGroups = foldTable ? buildDecades(allRows, ov.tableDecadeCaption) : [];
+
+	const pcNote = population ? buildPerCapitaMultiYearNote(population, usedDenominators, locale) : null;
+	const perCapita: PreparedOverviewPerCapita | null =
+		population && pcNote
+			? {
+					slots: pcSlots,
+					chartAltSentence: `${pc.overviewChartAltPrefix} ${pcSlots
+						.filter((s) => s.present)
+						.map((s) => s.markAlt)
+						.join("; ")}.`,
+					allRows: pcAllRows,
+					openRows: foldTable ? pcAllRows.slice(0, OVERVIEW_TABLE_OPEN_COUNT) : pcAllRows,
+					decadeGroups: foldTable ? buildDecades(pcAllRows, pc.overviewTableDecadeCaption) : [],
+					note: pcNote,
+				}
+			: null;
 
 	const csvText = serializeOverviewYearsCsv(csvRows, {
 		year: ov.csvColYear,
@@ -696,6 +831,9 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
 		sources: ov.csvColSources,
+		extraColumns: population
+			? [pc.csvColActualPerCapita, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
+			: undefined,
 	});
 
 	const sourceAccountsNames = navigable
@@ -717,6 +855,7 @@ export function prepareOverviewYears(budget: Budget, locale: Locale): PreparedOv
 		allRows,
 		openRows,
 		decadeGroups,
+		perCapita,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: overviewYearsCsvFileName(locale),
 		sourcePlanNames,
