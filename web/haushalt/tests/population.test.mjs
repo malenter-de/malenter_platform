@@ -2,9 +2,14 @@
 // and exact quotient formatting, planning-year marks, and census-break detection.
 
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { formatDate, formatEuroCents, formatInteger, formatSignedEuroCents } from "../src/lib/format.ts";
 import { computePerCapitaAmount, hasCensusBreak, resolvePopulationDenominator } from "../src/lib/population.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const NBSP = "\u00A0";
 
@@ -174,4 +179,32 @@ test("format helpers format resident counts, euro cents, and ISO calendar dates"
 	assert.equal(formatSignedEuroCents(-48.5436, "en"), "-€48.54");
 	assert.equal(formatDate("2025-12-31", "de"), "31. Dezember 2025");
 	assert.equal(formatDate("2025-12-31", "en"), "31 December 2025");
+});
+
+test("every exported function in src/lib/population.ts is used in src/ (L4)", async () => {
+	const popPath = path.join(pkgRoot, "src/lib/population.ts");
+	const popSrc = await readFile(popPath, "utf8");
+	const exportedFns = [...popSrc.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1]);
+	assert.ok(exportedFns.length > 0, "src/lib/population.ts must export functions");
+
+	const srcRoot = path.join(pkgRoot, "src");
+	const otherSources = [];
+	const walk = async (dir) => {
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) await walk(full);
+			else if (full !== popPath && /\.(ts|astro|svelte|mjs)$/.test(entry.name)) {
+				otherSources.push(await readFile(full, "utf8"));
+			}
+		}
+	};
+	await walk(srcRoot);
+	const combined = otherSources.join("\n");
+	for (const fn of exportedFns) {
+		assert.match(
+			combined,
+			new RegExp(`\\b${fn}\\b`),
+			`exported function ${fn} in src/lib/population.ts is unused in src/`,
+		);
+	}
 });
