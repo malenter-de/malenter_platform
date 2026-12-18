@@ -940,3 +940,194 @@ def test_migration_comments_match_every_declared_table_and_column(
             fqcol = f"{table}.{col['name']}"
             expected_col = " ".join(col["description"].split())
             assert col_comments.get(fqcol) == expected_col, f"{fqcol}: COMMENT ON COLUMN mismatch"
+
+
+@pytest.mark.unit
+def test_annual_accounts_migration_adds_carryover_cents_and_checks_table(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0007 specs and replayed privileges declare carryover, cents, and checks table."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+
+    haushalt_amount_cols = {c["name"]: c for c in specs_by_table["haushalt.amount"]["columns"]}
+    assert "carryover" in haushalt_amount_cols["kind"]["codes"]
+    assert haushalt_amount_cols["amount_cents"]["type"] == "bigint"
+    assert haushalt_amount_cols["amount_cents"]["nullable"] is True
+
+    published_amount_cols = {
+        c["name"]: c for c in specs_by_table["published.haushalt_amount"]["columns"]
+    }
+    assert "carryover" in published_amount_cols["kind"]["codes"]
+    assert "published.haushalt_accounts_check" in specs_by_table
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["published.haushalt_accounts_check"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+
+
+@pytest.mark.unit
+def test_migration_0007_downgrade_switches_owner_and_deletes_carryover_before_narrowing() -> None:
+    """Revision 0007 downgrade runs under malenter_owner and purges carryover rows before CHECK."""
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0007:0006", sql=True)
+
+    stmts = [
+        " ".join(
+            line.strip()
+            for line in raw.splitlines()
+            if line.strip() and not line.lstrip().startswith("--")
+        )
+        for raw in _split_sql_statements(downgrade_buf.getvalue())
+    ]
+    body = [
+        s for s in stmts if s and not s.startswith(("BEGIN", "COMMIT", "UPDATE alembic_version"))
+    ]
+
+    assert body[0].upper() == "SET LOCAL ROLE MALENTER_OWNER"
+    assert body[-1].upper() == "RESET ROLE"
+
+    del_pub = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "DELETE FROM published.haushalt_amount" in s and "'carryover'" in s
+        ),
+        None,
+    )
+    add_pub = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "ALTER TABLE published.haushalt_amount ADD CONSTRAINT ck_haushalt_amount_kind" in s
+        ),
+        None,
+    )
+    assert del_pub is not None and add_pub is not None and del_pub < add_pub
+
+    del_int = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "DELETE FROM haushalt.amount" in s and "'carryover'" in s
+        ),
+        None,
+    )
+    add_int = next(
+        (
+            i
+            for i, s in enumerate(body)
+            if "ALTER TABLE haushalt.amount ADD CONSTRAINT ck_amount_kind" in s
+        ),
+        None,
+    )
+    assert del_int is not None and add_int is not None and del_int < add_int
+
+
+@pytest.mark.unit
+def test_database_system_test_probes_cover_every_declared_code_column(
+    spec_tables_dir: Path,
+) -> None:
+    """Every ``codes`` column in ``spec/tables/`` has a CHECK probe in ``test_database.py``."""
+    import ast
+
+    declared = {
+        (spec["table"], col["name"])
+        for _, spec in _load_specs(spec_tables_dir)
+        for col in spec["columns"]
+        if "codes" in col
+    }
+    sys_test = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
+    tree = ast.parse(sys_test.read_text(encoding="utf-8"))
+    probe_keys: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.FunctionDef)
+            and node.name == "test_codes_columns_accept_declared_values_and_refuse_invalid"
+        ):
+            for child in ast.walk(node):
+                if (
+                    isinstance(child, ast.AnnAssign)
+                    and isinstance(child.target, ast.Name)
+                    and child.target.id == "probes"
+                    and isinstance(child.value, ast.Dict)
+                ):
+                    for key_node in child.value.keys:
+                        if (
+                            isinstance(key_node, ast.Tuple)
+                            and len(key_node.elts) == 2
+                            and all(
+                                isinstance(e, ast.Constant) and isinstance(e.value, str)
+                                for e in key_node.elts
+                            )
+                        ):
+                            t_node, c_node = key_node.elts
+                            assert isinstance(t_node, ast.Constant)
+                            assert isinstance(c_node, ast.Constant)
+                            probe_keys.add((str(t_node.value), str(c_node.value)))
+
+    assert probe_keys == declared, f"Probe coverage mismatch: {probe_keys ^ declared}"
+
+
+@pytest.mark.unit
+def test_owner_switch_probe_migration_chains_cleanly_from_current_head(tmp_path: Path) -> None:
+    """The owner-switch DB probe revision must derive a fresh id above current ``head``."""
+    import importlib.util
+    import shutil
+    import warnings
+
+    from alembic import command
+    from alembic.script import ScriptDirectory
+
+    real_head = ScriptDirectory(str(db.migrations_dir())).get_current_head()
+    assert real_head is not None
+
+    sys_test_path = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
+    source_text = sys_test_path.read_text(encoding="utf-8")
+    # Must never hardcode the already-occupied revision id as the throwaway probe.
+    assert f"{real_head}_probe_owner_switch.py" not in source_text
+
+    spec = importlib.util.spec_from_file_location("_sys_test_database", sys_test_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    migrations_copy = tmp_path / "migrations"
+    shutil.copytree(db.migrations_dir(), migrations_copy)
+    head_rev, next_rev, probe_table = mod._write_owner_switch_probe_migration(migrations_copy)
+    assert head_rev == real_head
+    assert next_rev == f"{int(real_head) + 1:04d}"
+    assert probe_table == f"_probe_{next_rev}"
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        script = ScriptDirectory(str(migrations_copy))
+        heads = script.get_heads()
+        rev = script.get_revision(next_rev)
+    assert not [w for w in caught if "present more than once" in str(w.message)]
+    assert heads == [next_rev]
+    assert rev is not None and rev.down_revision == real_head
+
+    # Offline upgrade and one-step downgrade from the probe head must both succeed cleanly.
+    cfg = db.alembic_config("postgresql://user:pass@127.0.0.1:5433/malenter")
+    cfg.set_main_option("script_location", str(migrations_copy))
+    up_buf = io.StringIO()
+    with contextlib.redirect_stdout(up_buf):
+        command.upgrade(cfg, f"{real_head}:{next_rev}", sql=True)
+    assert f"CREATE TABLE published.{probe_table}" in up_buf.getvalue()
+
+    down_buf = io.StringIO()
+    with contextlib.redirect_stdout(down_buf):
+        command.downgrade(cfg, f"{next_rev}:{real_head}", sql=True)
+    assert f"DROP TABLE IF EXISTS published.{probe_table}" in down_buf.getvalue()

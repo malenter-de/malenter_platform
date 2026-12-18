@@ -117,6 +117,9 @@ export const en: Copy = {
 		plan: "Estimate (planned)",
 		planning: "Financial planning",
 		commitment: "Commitment authorisation",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Updated plan",
+		carryover: "Carried-over authorisations",
 	},
 	rolesHead: {
 		actual: "Actual result (actual)",
@@ -124,6 +127,9 @@ export const en: Copy = {
 		plan: "Estimate (planned)",
 		planning: "Financial planning (planned)",
 		commitment: "Commitment authorisation",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Updated plan",
+		carryover: "Carried-over authorisations",
 	},
 	rolesShort: {
 		actual: "Actual",
@@ -131,6 +137,9 @@ export const en: Copy = {
 		plan: "Plan",
 		planning: "Planning",
 		commitment: "Commitment",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Updated plan",
+		carryover: "Carryover",
 	},
 	columnRolePrefix: {
 		actual: "Actual",
@@ -138,6 +147,9 @@ export const en: Copy = {
 		plan: "Plan",
 		planning: "Planning",
 		commitment: "Commitment",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Updated plan",
+		carryover: "Carryover",
 	},
 	statements: {
 		result: "Partial result plan",
@@ -331,6 +343,9 @@ export const en: Copy = {
 			plan: "Budget plan {sourcePlanYear}, column Plan {year}",
 			planning: "Budget plan {sourcePlanYear}, column Financial planning {year}",
 			commitment: "Budget plan {sourcePlanYear}, column Commitment authorisation",
+			// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+			updated_plan: "Annual accounts {sourcePlanYear}, column Updated plan {year}",
+			carryover: "Annual accounts {sourcePlanYear}, column Carried-over authorisations {year}",
 		},
 		noAuditedAccount: "no audited annual account",
 		actualCaveat: "This is the actual result as a later budget plan prints it – no audited annual account.",

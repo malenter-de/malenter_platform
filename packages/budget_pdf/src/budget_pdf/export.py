@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from budget_pdf.checks import Verdict
-from budget_pdf.plans import Item, Row, Table
+from budget_pdf.plans import SUBROW, Item, Row, SubRow, Table
 
 TABLE_FIELDS = [
     "table",
@@ -37,6 +37,7 @@ TABLE_FIELDS = [
     "supplement",
     "overall",
     "notes",
+    "kind",
 ]
 AMOUNT_FIELDS = [
     "table",
@@ -53,6 +54,15 @@ AMOUNT_FIELDS = [
     "part",
 ]
 OUTLINED_FIELDS = ["document_sha256", "page"]
+
+
+def _format_amount(value: int, *, cents: bool) -> int | str:
+    """Format an amount for CSV: whole euros as int, or cents as decimal EUR string."""
+    if not cents:
+        return value
+    euros, rem = divmod(abs(value), 100)
+    sign = "-" if value < 0 else ""
+    return f"{sign}{euros}.{rem:02d}"
 
 
 def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[str, object]:
@@ -80,14 +90,15 @@ def table_line(index: int, sha256: str, table: Table, verdict: Verdict) -> dict[
         "supplement": "" if table.supplement is None else table.supplement,
         "overall": "yes" if table.overall else "no",
         "notes": "; ".join(table.notes),
+        "kind": table.document_kind,
     }
 
 
 def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
-    """Return the amounts of one table, rows first, each followed by its items."""
+    """Return the amounts of one table, rows first, each followed by its items and sub-rows."""
     lines: list[dict[str, object]] = []
 
-    def add(entry: Row | Item, row: int, item: str, breakdown: str) -> None:
+    def add(entry: Row | Item | SubRow, row: int | str, item: str, breakdown: str) -> None:
         for column in table.columns:
             if column.number not in entry.amounts:
                 continue
@@ -102,16 +113,31 @@ def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
                     "column": column.number,
                     "kind": column.kind or "",
                     "year": column.year or "",
-                    "amount": entry.amounts[column.number],
+                    "amount": _format_amount(entry.amounts[column.number], cents=table.cents),
                     "page": entry.page,
                     "part": column.part or "",
                 }
             )
 
+    subrows_by_row: dict[int, list[SubRow]] = {}
+    for code in sorted(table.subrows):
+        subrow = table.subrows[code]
+        match = SUBROW.fullmatch(code)
+        parent_no = int(match.group(1)) if match else 0
+        subrows_by_row.setdefault(parent_no, []).append(subrow)
+
     for row in table.rows.values():
+        for parent_no in sorted(k for k in subrows_by_row if k < row.number):
+            for subrow in subrows_by_row.pop(parent_no):
+                add(subrow, subrow.code, "", "")
         add(row, row.number, "", "")
         for item in row.items:
             add(item, row.number, item.number, "yes")
+        for subrow in subrows_by_row.pop(row.number, ()):
+            add(subrow, subrow.code, "", "")
+    for parent_no in sorted(subrows_by_row):
+        for subrow in subrows_by_row[parent_no]:
+            add(subrow, subrow.code, "", "")
     for item in table.extra:
         add(item, item.row, item.number, "no")
     return lines

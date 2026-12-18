@@ -166,6 +166,7 @@ def test_fiscal_years_year_with_actual_and_own_plan() -> None:
                 "role": "plan",
                 "totals": _fig(2023, "plan", 500, 480, 20),
             },
+            "accounts": None,
         }
     ]
 
@@ -196,6 +197,7 @@ def test_fiscal_years_previous_plan_when_own_plan_not_released() -> None:
                 "role": "previous_plan",
                 "totals": _fig(2020, "previous_plan", 205, 215, -10),
             },
+            "accounts": None,
         }
     ]
     assert years[0]["planned"] == years[0]["best"]
@@ -225,6 +227,7 @@ def test_fiscal_years_previous_plan_when_own_plan_not_released() -> None:
                 "role": "previous_plan",
                 "totals": _fig(2022, "previous_plan", 300, 310, -10),
             },
+            "accounts": None,
         }
     ]
 
@@ -251,6 +254,7 @@ def test_fiscal_years_planning_only_has_null_planned_and_newest_plan_wins() -> N
                 "totals": _fig(2027, "planning", 710, 740, -30),
             },
             "planned": None,
+            "accounts": None,
         }
     ]
 
@@ -279,6 +283,7 @@ def test_fiscal_years_two_plans_with_actual_result_newer_wins() -> None:
                     "totals": _fig(2022, "actual", 405, 395, 10),
                 },
                 "planned": None,
+                "accounts": None,
             }
         ]
 
@@ -706,6 +711,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
                     "result": None,
                 },
             },
+            "accounts": None,
         }
     ]
     validator = load_contract_validator(haushalt_openapi_spec)

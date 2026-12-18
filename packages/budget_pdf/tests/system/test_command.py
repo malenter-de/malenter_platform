@@ -118,6 +118,27 @@ SUPPLEMENT_2026_PARTIAL_11179_FIGURES = {
     (5, "new"): 167_400,
 }
 
+# Annual accounts (Jahresabschluss 2019..2025): pinned row 22 annual results in EUR
+# and expected non-table outlined pages per file.
+ACCOUNTS_EXPECTED_RESULTS = {
+    2019: "-380378.34",
+    2020: "-522679.35",
+    2021: "-1359059.66",
+    2022: "986577.64",
+    2023: "347894.95",
+    2024: "-2001170.43",
+    2025: "2532719.63",
+}
+ACCOUNTS_OUTLINED = {
+    2019: [],
+    2020: [],
+    2021: [],
+    2022: [],
+    2023: [],
+    2024: [39, 40, 41, 42],
+    2025: [],
+}
+
 # Tables the source itself gets wrong, which the reader reports instead of
 # guessing: none at present.
 KNOWN: set[tuple[str, str, str]] = set()
@@ -247,3 +268,66 @@ def test_archived_supplementary_budgets_read_and_check(tmp_path, archive) -> Non
                 assert overall_amounts[key] == expected, key
             for key, expected in SUPPLEMENT_2026_PARTIAL_11179_FIGURES.items():
                 assert partial_11179_amounts[key] == expected, key
+
+
+@pytest.mark.timeout(600)
+def test_archived_annual_accounts_read_check_and_chain(tmp_path, archive) -> None:
+    folder = archive / "Finanzen"
+    years = sorted(ACCOUNTS_EXPECTED_RESULTS)
+    runs = [
+        (
+            year,
+            command(
+                str(folder / f"Jahresabschluss_{year}_ohne_Teilrechnungen.pdf"),
+                "--out",
+                str(tmp_path),
+            ),
+        )
+        for year in years
+    ]
+    for year, run in runs:
+        out, err = run.communicate(timeout=600)
+        assert run.returncode == 0, (year, out, err)
+        assert "skipped page" not in out, (year, out)
+        assert "annual_accounts" in out, (year, out)
+        assert str(year) in out, (year, out)
+
+    actual_by_year: dict[int, str] = {}
+    prev_by_year: dict[int, str] = {}
+    for year in years:
+        stem = f"Jahresabschluss_{year}_ohne_Teilrechnungen"
+        with (tmp_path / f"{stem}.tables.csv").open(encoding="utf-8") as handle:
+            tables = list(csv.DictReader(handle))
+        assert len(tables) == 3, year
+        assert all(t["status"] == "exact" for t in tables), (year, tables)
+        assert all(t["kind"] == "annual_accounts" for t in tables), (year, tables)
+        assert [t["statement"] for t in tables] == ["result", "result", "financial"], year
+        with (tmp_path / f"{stem}.outlined.csv").open(encoding="utf-8") as handle:
+            outlined = [int(row["page"]) for row in csv.DictReader(handle)]
+        assert outlined == ACCOUNTS_OUTLINED[year], year
+
+        with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
+            amounts = list(csv.DictReader(handle))
+        # Summary result table is table 1; detailed result table is table 2.
+        for tbl_idx in ("1", "2"):
+            labels_by_row = {
+                a["row"]: a["label"] for a in amounts if a["table"] == tbl_idx and a["item"] == ""
+            }
+            assert labels_by_row["10"] == "Erträge", (year, tbl_idx)
+            assert labels_by_row["17"] == "Aufwendungen", (year, tbl_idx)
+            assert labels_by_row["22"] == "Jahresergebnis (= Zeilen 18 und 21)", (year, tbl_idx)
+        summary_row22 = [
+            a
+            for a in amounts
+            if a["table"] == "1" and a["row"] == "22" and a["item"] == "" and a["kind"] == "result"
+        ]
+        actual = next(a["amount"] for a in summary_row22 if a["year"] == str(year))
+        assert actual == ACCOUNTS_EXPECTED_RESULTS[year], year
+        actual_by_year[year] = actual
+        if year > 2019:
+            prev = next(a["amount"] for a in summary_row22 if a["year"] == str(year - 1))
+            prev_by_year[year] = prev
+
+    # Each year's previous-year column matches the prior year's annual result to the cent.
+    for year in years[1:]:
+        assert prev_by_year[year] == actual_by_year[year - 1], year

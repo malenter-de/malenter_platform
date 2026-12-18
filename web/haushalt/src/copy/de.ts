@@ -126,6 +126,9 @@ export const de = {
 		plan: "Ansatz (geplant)",
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungsermächtigung",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Fortgeschriebener Ansatz",
+		carryover: "Übertragene Ermächtigungen",
 	} satisfies Record<Role, string>,
 	// Column heads of a table: the same words with soft hyphens, so a narrow
 	// column breaks a long word at its joint and not where the room ends.
@@ -135,6 +138,9 @@ export const de = {
 		plan: "Ansatz (geplant)",
 		planning: "Finanz\u00ADplanung (geplant)",
 		commitment: "Verpflichtungs\u00ADermächtigung",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Fortge\u00ADschriebener Ansatz",
+		carryover: "Übertragene Er\u00ADmächtigungen",
 	} satisfies Record<Role, string>,
 	rolesShort: {
 		actual: "Ist-Ergebnis",
@@ -142,6 +148,9 @@ export const de = {
 		plan: "Ansatz",
 		planning: "Finanzplanung",
 		commitment: "Verpflichtungserm.",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Fortg. Ansatz",
+		carryover: "Übertragungen",
 	} satisfies Record<Role, string>,
 	columnRolePrefix: {
 		actual: "Ist",
@@ -149,6 +158,9 @@ export const de = {
 		plan: "Plan",
 		planning: "Planung",
 		commitment: "VE",
+		// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+		updated_plan: "Fortg. Plan",
+		carryover: "Übertr.",
 	} satisfies Record<Role, string>,
 	statements: {
 		result: "Teilergebnisplan",
@@ -357,6 +369,9 @@ export const de = {
 			plan: "Haushaltsplan {sourcePlanYear}, Spalte Ansatz {year}",
 			planning: "Haushaltsplan {sourcePlanYear}, Spalte Finanzplanung {year}",
 			commitment: "Haushaltsplan {sourcePlanYear}, Spalte Verpflichtungsermächtigung",
+			// Unreviewed placeholders for exhaustive Record<Role, string> until the portal renders getAccounts.
+			updated_plan: "Jahresabschluss {sourcePlanYear}, Spalte Fortgeschriebener Ansatz {year}",
+			carryover: "Jahresabschluss {sourcePlanYear}, Spalte Übertragene Ermächtigungen {year}",
 		} satisfies Record<Role, string>,
 		noAuditedAccount: "kein geprüfter Jahresabschluss",
 		actualCaveat:

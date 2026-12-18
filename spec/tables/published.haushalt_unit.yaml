@@ -1,5 +1,5 @@
 table: published.haushalt_unit
-description: The budget units of each released plan, with their place in its structure.
+description: The budget units of each released plan or annual accounts document, with their place in its structure.
 primary_key: [release_id, plan_year, slug]
 columns:
   - name: release_id
@@ -8,7 +8,7 @@ columns:
     references: core.release.id
   - name: plan_year
     type: integer
-    description: The budget year of the plan.
+    description: The fiscal year of the plan or annual accounts document.
   - name: slug
     type: text
     description: "Level and key in a form for addresses (`haushalt.unit.slug`)."

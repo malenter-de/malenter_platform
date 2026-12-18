@@ -24,7 +24,8 @@ from typing import Any
 
 import psycopg
 
-from haushalt.kinds import attach_kinds, resolve_statement_leaves
+from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
+from haushalt.kinds import attach_kinds, form_kinds, resolve_statement_leaves
 from haushalt.years import fiscal_years
 from malenter.freeze import (
     ProblemError,
@@ -41,6 +42,15 @@ LENSES: tuple[str, ...] = ("task", "department")
 RESULT_INCOME_ROW = 10
 RESULT_EXPENSES_ROW = 18
 RESULT_TOTAL_ROW = 26
+ACCOUNTS_RESULT_EXPENSES_ROW = 17
+ACCOUNTS_RESULT_TOTAL_ROW = 22
+ACCOUNTS_UNIT_SLUG = "jahresabschluss"
+# Rows printed with a leading minus sign in annual accounts whose API views
+# normalise them to positive outflow magnitudes (matching `sign: -1` / `repayment`).
+_ACCOUNTS_NEGATED_ROWS: Mapping[str, frozenset[int]] = {
+    "result": frozenset({20}),
+    "financial": frozenset({40, 41, 42}),
+}
 
 FINANCIAL_OPERATING_IN_ROW = 9
 FINANCIAL_OPERATING_OUT_ROW = 16
@@ -148,6 +158,20 @@ class AmountRow:
 
 
 @dataclass(frozen=True)
+class AccountsCheckRow:
+    """One row of ``published.haushalt_accounts_check``."""
+
+    fiscal_year: int
+    check_kind: str
+    other_year: int
+    other_sha256: str
+    income_diff: int
+    expenses_diff: int
+    result_diff: int
+    unit: str
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -155,6 +179,7 @@ class PublishedRelease:
     documents: tuple[DocumentRow, ...]
     units: tuple[UnitRow, ...]
     amounts: tuple[AmountRow, ...]
+    accounts_checks: tuple[AccountsCheckRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -445,11 +470,38 @@ def _load_release_scoped(
                 for r in amount_rows
             )
 
+        accounts_checks: tuple[AccountsCheckRow, ...] = ()
+        if any(doc.kind == "annual_accounts" for doc in documents):
+            check_rows = cur.execute(
+                """
+                SELECT fiscal_year, check_kind, other_year, other_sha256,
+                       income_diff, expenses_diff, result_diff, unit
+                FROM published.haushalt_accounts_check
+                WHERE release_id = %s
+                ORDER BY fiscal_year DESC, check_kind ASC, other_year DESC, other_sha256 ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            accounts_checks = tuple(
+                AccountsCheckRow(
+                    fiscal_year=int(r[0]),
+                    check_kind=str(r[1]),
+                    other_year=int(r[2]),
+                    other_sha256=str(r[3]).strip(),
+                    income_diff=int(r[4]),
+                    expenses_diff=int(r[5]),
+                    result_diff=int(r[6]),
+                    unit=str(r[7]),
+                )
+                for r in check_rows
+            )
+
     return PublishedRelease(
         release=release_obj,
         documents=documents,
         units=units,
         amounts=amounts,
+        accounts_checks=accounts_checks,
     )
 
 
@@ -490,16 +542,18 @@ def column_role(kind: str, fiscal_year: int | None, plan_year: int) -> str:
     """Map a table column's ``(kind, fiscal_year)`` to the contract's ``Role``.
 
     Args:
-        kind: One of ``"result"``, ``"plan"``, ``"commitment"``.
+        kind: One of ``"result"``, ``"plan"``, ``"commitment"``, ``"carryover"``.
         fiscal_year: Year the column applies to, or ``None`` for commitments.
         plan_year: Budget year of the plan.
 
     Returns:
         One of ``"actual"``, ``"previous_plan"``, ``"plan"``, ``"planning"``,
-        ``"commitment"``.
+        ``"commitment"``, ``"carryover"``.
     """
     if kind == "commitment":
         return "commitment"
+    if kind == "carryover":
+        return "carryover"
     if kind == "result":
         return "actual"
     if kind == "plan":
@@ -512,6 +566,27 @@ def column_role(kind: str, fiscal_year: int | None, plan_year: int) -> str:
             return "plan"
         return "planning"
     msg = f"Unsupported column kind {kind!r}"
+    raise ValueError(msg)
+
+
+def accounts_column_role(kind: str, fiscal_year: int | None, closing_year: int) -> str:
+    """Map an annual accounts column's ``(kind, fiscal_year)`` to its contract ``Role``."""
+    if kind == "result":
+        return "actual"
+    if kind == "plan":
+        if fiscal_year is None:
+            msg = "Updated plan column is missing a fiscal_year"
+            raise ValueError(msg)
+        return (
+            "updated_plan"
+            if fiscal_year == closing_year
+            else column_role(kind, fiscal_year, closing_year)
+        )
+    if kind == "carryover":
+        return "carryover"
+    if kind == "commitment":
+        return "commitment"
+    msg = f"Unsupported annual accounts column kind {kind!r}"
     raise ValueError(msg)
 
 
@@ -603,8 +678,24 @@ def _require_area(data: PublishedRelease, ars: str) -> None:
 
 
 def _available_plan_years(data: PublishedRelease) -> tuple[int, ...]:
-    years = {doc.plan_year for doc in data.documents}
+    years = {doc.plan_year for doc in data.documents if doc.kind != "annual_accounts"}
     return tuple(sorted(years, reverse=True))
+
+
+def _available_accounts_years(data: PublishedRelease) -> tuple[int, ...]:
+    years = {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"}
+    return tuple(sorted(years, reverse=True))
+
+
+def _require_accounts_year(data: PublishedRelease, fiscal_year: int) -> None:
+    years = _available_accounts_years(data)
+    if fiscal_year not in years:
+        raise ProblemError(
+            code="unknown_accounts_year",
+            title="Unknown fiscal year",
+            detail=f"No annual accounts of {fiscal_year} are released for this municipality.",
+            allowed=tuple(str(year) for year in years),
+        )
 
 
 def _require_plan_year(data: PublishedRelease, plan_year: int) -> None:
@@ -960,7 +1051,9 @@ def _sibling_sort_key(
 
 
 def _select_plan_document(documents: Sequence[DocumentRow], plan_year: int) -> DocumentRow:
-    candidates = [doc for doc in documents if doc.plan_year == plan_year]
+    candidates = [
+        doc for doc in documents if doc.plan_year == plan_year and doc.kind != "annual_accounts"
+    ]
     if not candidates:
         msg = f"No document found for plan year {plan_year}"
         raise ValueError(msg)
@@ -971,6 +1064,17 @@ def _select_plan_document(documents: Sequence[DocumentRow], plan_year: int) -> D
             doc.sha256,
         )
     )
+    return candidates[0]
+
+
+def _select_accounts_document(documents: Sequence[DocumentRow], fiscal_year: int) -> DocumentRow:
+    candidates = [
+        doc for doc in documents if doc.plan_year == fiscal_year and doc.kind == "annual_accounts"
+    ]
+    if not candidates:
+        msg = f"No annual accounts document found for fiscal year {fiscal_year}"
+        raise ValueError(msg)
+    candidates.sort(key=lambda doc: (-_sort_timestamp(doc.fetched_at), doc.sha256))
     return candidates[0]
 
 
@@ -996,7 +1100,9 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     plan_doc = _select_plan_document(data.documents, plan_year)
     documents_by_sha = index.documents_by_sha
 
-    plan_units = index.units_by_year.get(plan_year, ())
+    plan_units = tuple(
+        unit for unit in index.units_by_year.get(plan_year, ()) if unit.slug != ACCOUNTS_UNIT_SLUG
+    )
     units_by_slug = {unit.slug: unit for unit in plan_units}
 
     children_map: dict[str | None, list[UnitRow]] = defaultdict(list)
@@ -1010,7 +1116,13 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         children_map[unit.parent_slug].append(unit)
     children_by_parent = {parent: tuple(children) for parent, children in children_map.items()}
 
-    amounts_by_unit = index.amounts_by_year_unit.get(plan_year, {})
+    accounts_shas = {doc.sha256 for doc in data.documents if doc.kind == "annual_accounts"}
+    raw_amounts_by_unit = index.amounts_by_year_unit.get(plan_year, {})
+    amounts_by_unit = {
+        slug: tuple(row for row in rows if row.document_sha256 not in accounts_shas)
+        for slug, rows in raw_amounts_by_unit.items()
+        if slug != ACCOUNTS_UNIT_SLUG
+    }
 
     # Extract each unit's first result and financial tables (smallest part) and collect columns.
     first_result_by_unit: dict[str, tuple[AmountRow, ...]] = {}
@@ -1424,6 +1536,230 @@ def _build_unit_tables(
     return tables
 
 
+def _extract_accounts_columns(
+    rows: Sequence[AmountRow],
+    closing_year: int,
+) -> tuple[_ColumnSpec, ...]:
+    by_col: dict[int, tuple[str, int | None]] = {}
+    for row in rows:
+        existing = by_col.get(row.column_no)
+        pair = (row.kind, row.fiscal_year)
+        if existing is None:
+            by_col[row.column_no] = pair
+        elif existing != pair:
+            msg = (
+                f"Inconsistent column {row.column_no} metadata in accounts table "
+                f"{row.statement}/{row.part}: {existing} vs {pair}"
+            )
+            raise ValueError(msg)
+    return tuple(
+        _ColumnSpec(
+            column_no=col_no,
+            kind=kind,
+            fiscal_year=fiscal_year,
+            role=accounts_column_role(kind, fiscal_year, closing_year),
+        )
+        for col_no, (kind, fiscal_year) in sorted(by_col.items())
+    )
+
+
+def _accounts_first_statement_rows(
+    data: PublishedRelease,
+    doc: DocumentRow,
+    statement: str,
+) -> tuple[AmountRow, ...]:
+    ars = data.release.ars
+    by_part: dict[int, list[AmountRow]] = defaultdict(list)
+    for row in data.amounts:
+        if (
+            row.ars == ars
+            and row.document_sha256 == doc.sha256
+            and row.statement == statement
+            and row.item_no is None
+        ):
+            by_part[row.part].append(row)
+    if not by_part:
+        return ()
+    return tuple(by_part[min(by_part)])
+
+
+def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[str, Any]:
+    closing_year = doc.plan_year
+    res_rows = _accounts_first_statement_rows(data, doc, "result")
+    res_by_key: dict[tuple[str, int | None, int], int] = {
+        (row.kind, row.fiscal_year, row.row_no): row.amount_eur for row in res_rows
+    }
+
+    def _result_figures(kind: str, role: str) -> dict[str, Any]:
+        return {
+            "fiscal_year": closing_year,
+            "role": role,
+            "income": res_by_key.get((kind, closing_year, RESULT_INCOME_ROW)),
+            "expenses": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_EXPENSES_ROW)),
+            "result": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_TOTAL_ROW)),
+        }
+
+    fin_rows = _accounts_first_statement_rows(data, doc, "financial")
+    financial_summary: dict[str, Any] | None = None
+    if fin_rows:
+        fin_by_key = {(row.kind, row.fiscal_year, row.row_no): row.amount_eur for row in fin_rows}
+        raw_repayment = fin_by_key.get(("result", closing_year, FINANCIAL_REPAYMENT_ROW))
+        financial_summary = {
+            "fiscal_year": closing_year,
+            "role": "actual",
+            "operating_in": fin_by_key.get(("result", closing_year, FINANCIAL_OPERATING_IN_ROW)),
+            "operating_out": fin_by_key.get(("result", closing_year, FINANCIAL_OPERATING_OUT_ROW)),
+            "operating": fin_by_key.get(("result", closing_year, FINANCIAL_OPERATING_ROW)),
+            "investing_in": fin_by_key.get(("result", closing_year, FINANCIAL_INVESTING_IN_ROW)),
+            "investing_out": fin_by_key.get(("result", closing_year, FINANCIAL_INVESTING_OUT_ROW)),
+            "investing": fin_by_key.get(("result", closing_year, FINANCIAL_INVESTING_ROW)),
+            "balance": fin_by_key.get(("result", closing_year, FINANCIAL_BALANCE_ROW)),
+            "borrowing": fin_by_key.get(("result", closing_year, FINANCIAL_BORROWING_ROW)),
+            "repayment": None if raw_repayment is None else -raw_repayment,
+        }
+
+    return {
+        "sha256": doc.sha256,
+        "totals": _result_figures("result", "actual"),
+        "updated_plan": _result_figures("plan", "plan"),
+        "financial": financial_summary,
+    }
+
+
+def _accounts_summaries_by_year(data: PublishedRelease) -> dict[int, dict[str, Any]]:
+    summaries: dict[int, dict[str, Any]] = {}
+    for fy in _available_accounts_years(data):
+        doc = _select_accounts_document(data.documents, fy)
+        summaries[fy] = _accounts_summary_for_doc(data, doc)
+    return summaries
+
+
+def _accounts_kinds_for_statement(
+    rows: Sequence[AmountRow],
+    *,
+    statement: str,
+    closing_year: int,
+    target_columns: Sequence[_ColumnSpec],
+) -> list[dict[str, Any]]:
+    if not rows or not target_columns:
+        return []
+    specs = form_kinds(
+        OVERALL_RESULT_BASE if statement == "result" else RULES["financial"],
+        statement="result" if statement == "result" else "financial",
+    )
+    specs_by_row = {spec.row: spec for spec in specs}
+    negated_rows = _ACCOUNTS_NEGATED_ROWS.get(statement, frozenset())
+
+    amounts_by_row: dict[int, dict[tuple[int | None, str], int]] = defaultdict(dict)
+    label_by_row: dict[int, str] = {}
+    for row in sorted(rows, key=lambda r: (r.position, r.column_no)):
+        if row.row_no not in specs_by_row:
+            continue
+        role = accounts_column_role(row.kind, row.fiscal_year, closing_year)
+        val = -row.amount_eur if row.row_no in negated_rows else row.amount_eur
+        amounts_by_row[row.row_no][(row.fiscal_year, role)] = val
+        label_by_row.setdefault(row.row_no, row.label)
+
+    target_keys = [(col.fiscal_year, col.role) for col in target_columns]
+    kinds: list[dict[str, Any]] = []
+    for spec in specs:
+        col_amounts = amounts_by_row.get(spec.row)
+        if col_amounts is None:
+            continue
+        kinds.append(
+            {
+                "row": spec.row,
+                "label": label_by_row[spec.row],
+                "sign": spec.sign,
+                "feeds": spec.feeds,
+                "amounts": [col_amounts.get(key) for key in target_keys],
+            }
+        )
+    return kinds
+
+
+def get_accounts(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    fiscal_year: int,
+    *,
+    release: str = "latest",
+) -> dict[str, Any]:
+    """Answer ``getAccounts`` (``GET /v1/budget/{ars}/accounts/{fiscal_year}``)."""
+    data = _resolve_release(source, release, include_units=False, plan_year=fiscal_year)
+    _require_area(data, ars)
+    _require_accounts_year(data, fiscal_year)
+
+    doc = _select_accounts_document(data.documents, fiscal_year)
+    res_rows = _accounts_first_statement_rows(data, doc, "result")
+    fin_rows = _accounts_first_statement_rows(data, doc, "financial")
+
+    table_columns: list[tuple[_ColumnSpec, ...]] = []
+    if res_rows:
+        table_columns.append(_extract_accounts_columns(res_rows, fiscal_year))
+    if fin_rows:
+        table_columns.append(_extract_accounts_columns(fin_rows, fiscal_year))
+    unified_columns = _collect_statement_columns(table_columns, by_key_max=True)
+
+    result_kinds = _accounts_kinds_for_statement(
+        res_rows,
+        statement="result",
+        closing_year=fiscal_year,
+        target_columns=unified_columns,
+    )
+    financial_kinds = _accounts_kinds_for_statement(
+        fin_rows,
+        statement="financial",
+        closing_year=fiscal_year,
+        target_columns=unified_columns,
+    )
+
+    year_checks = [c for c in data.accounts_checks if c.fiscal_year == fiscal_year]
+    prev_row = next((c for c in year_checks if c.check_kind == "previous_year"), None)
+    previous_year_check: dict[str, Any] | None = None
+    if prev_row is not None:
+        previous_year_check = {
+            "prior_year": prev_row.other_year,
+            "prior_sha256": prev_row.other_sha256,
+            "matches": (
+                prev_row.income_diff == 0
+                and prev_row.expenses_diff == 0
+                and prev_row.result_diff == 0
+            ),
+            "income_diff_cents": prev_row.income_diff,
+            "expenses_diff_cents": prev_row.expenses_diff,
+            "result_diff_cents": prev_row.result_diff,
+        }
+    plan_cmp_rows = sorted(
+        (c for c in year_checks if c.check_kind == "plan_comparison"),
+        key=lambda c: (-c.other_year, c.other_sha256),
+    )
+    plan_comparisons = [
+        {
+            "plan_year": row.other_year,
+            "plan_sha256": row.other_sha256,
+            "income_diff_eur": row.income_diff,
+            "expenses_diff_eur": row.expenses_diff,
+            "result_diff_eur": row.result_diff,
+        }
+        for row in plan_cmp_rows
+    ]
+
+    return {
+        "release": _release_dict(data.release),
+        "area": _area_dict(data.release),
+        "fiscal_year": fiscal_year,
+        "document": _document_dict(doc),
+        "columns": [col.to_dict() for col in unified_columns],
+        "result": result_kinds,
+        "financial": financial_kinds,
+        "checks": {
+            "previous_year": previous_year_check,
+            "plan_comparisons": plan_comparisons,
+        },
+    }
+
+
 def list_budgets(
     source: PublishedRelease | psycopg.Connection[Any],
     *,
@@ -1470,7 +1806,7 @@ def get_budget(
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plans": plans,
-        "years": fiscal_years(plans),
+        "years": fiscal_years(plans, accounts=_accounts_summaries_by_year(data)),
     }
 
 
@@ -1560,10 +1896,16 @@ def get_lens(
         leaf_units=ctx.financial_leaves,
         extra_leaves=extra_fin_leaves,
     )
-    nodes = attach_kinds(nodes, data.amounts, ars=data.release.ars, plan_year=plan_year)
+    plan_amounts = tuple(
+        row
+        for row in data.amounts
+        if row.unit_slug != ACCOUNTS_UNIT_SLUG
+        and ctx.documents_by_sha.get(row.document_sha256, ctx.document).kind != "annual_accounts"
+    )
+    nodes = attach_kinds(nodes, plan_amounts, ars=data.release.ars, plan_year=plan_year)
     nodes = attach_kinds(
         nodes,
-        data.amounts,
+        plan_amounts,
         ars=data.release.ars,
         plan_year=plan_year,
         statement="financial",

@@ -11,13 +11,18 @@ columns:
     description: "The column's printed number."
   - name: kind
     type: text
-    description: "What the column holds: an actual result, a planned amount (the budget year, the year before or a planning year), or a commitment authorisation."
-    codes: [result, plan, commitment]
+    description: "What the column holds: an actual result, a planned amount (the budget year, the year before, a planning year or an updated plan), a commitment authorisation, or carried-over authorisations."
+    codes: [result, plan, commitment, carryover]
   - name: fiscal_year
     type: integer
     nullable: true
     description: The year the amount is for; null for a commitment column.
   - name: amount_eur
     type: bigint
-    description: "The amount in whole euros, as printed."
+    description: "The amount in whole euros (as printed for plans; rounded half away from zero from cents for annual accounts)."
     unit: EUR
+  - name: amount_cents
+    type: bigint
+    nullable: true
+    description: "The printed amount in cents for annual accounts; null for whole-euro plans."
+    unit: EUR_CENT

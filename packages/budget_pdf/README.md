@@ -1,12 +1,13 @@
 # budget_pdf
 
 Reads the partial plans of a German municipal budget PDF (Teilergebnisplan
-and Teilfinanzplan, in the model forms of Schleswig-Holstein) and the tables
+and Teilfinanzplan, in the model forms of Schleswig-Holstein), the tables
 of a supplementary budget (Nachtragshaushalt, both overall and partial plans),
-and checks every printed total against its rows. It knows no municipality:
-what it reads is configured nowhere, and a page it cannot place is reported,
-not guessed. Why the platform parses instead of transcribing, and what the
-plans look like, is in
+and the statements of annual accounts (Jahresabschluss: Ergebnisrechnung and
+Finanzrechnung), and checks every printed total against its rows. It knows no
+municipality: what it reads is configured nowhere, and a page it cannot place
+is reported, not guessed. Why the platform parses instead of transcribing, and
+what the plans look like, is in
 [`docs/research/budget-2026-12.md`](../../docs/research/budget-2026-12.md),
 "Measured on the plans".
 
@@ -28,8 +29,8 @@ It writes three files per document:
 
 | File | One line per | Holds |
 |---|---|---|
-| `<name>.tables.csv` | table | the document's SHA-256, statement, year, the budget unit and the units above it, pages, the check's status, its differences and problems, `supplement`, `overall`, `notes` |
-| `<name>.amounts.csv` | amount | table, row, item, account groups, label, column with kind and year, the amount in whole euros, page, `part` |
+| `<name>.tables.csv` | table | the document's SHA-256, statement, year, the budget unit and the units above it, pages, the check's status, its differences and problems, `supplement`, `overall`, `notes`, `kind` |
+| `<name>.amounts.csv` | amount | table, row, item, account groups, label, column with kind and year, the amount (whole euros for plans; decimal EUR strings for annual accounts), page, `part` |
 | `<name>.outlined.csv` | outlined page | the document's SHA-256 and page number of every page drawn as vector curves without a usable text layer |
 
 An item is a number of five digits or more that opens a label below a row:
@@ -89,6 +90,31 @@ Overall supplementary plans (`Ergebnisplan` and `Finanzplan` with a
 empty unit `Unit("", None, None, "")`, and are checked against the overall
 model forms of Schleswig-Holstein (Muster 1 and 2). Yearly overall plans stay
 unread.
+
+## Annual accounts
+
+An annual accounts PDF (Jahresabschluss, "ohne Teilrechnungen") closes a fiscal
+year to the cent. The reader recognises `Ergebnisrechnung <year>` and
+`Finanzrechnung <year>` as overall tables (`accounts=True`, `cents=True`,
+`kind="annual_accounts"`) and passes over other chapters (balance sheet, notes,
+management report) as well as memo (`Nachrichtlich:`) and footnote pages.
+
+- **Columns:** previous year's result (`result`, `year - 1`, omitted on 2019's
+  four-column summary), updated plan (`plan`, `year`), year's actual result
+  (`result`, `year`), and carried-over authorisations (`carryover`, `year + 1`,
+  where `-` on income/inflow rows produces no amount and counts as zero). The
+  comparison column (`Vergleich Ansatz / Ist`) is checked (`plan - actual` on
+  `Ergebnisrechnung`, `actual - plan` on `Finanzrechnung`) and never emitted as
+  amounts.
+- **Exact cent checks:** every total row (including sub-rows `35a`/`35b`/`35c`
+  in `Finanzrechnung`), every item breakdown (including negated outflow row 20
+  whose items are printed positive), and every comparison cell is checked with
+  zero tolerance in cents. Omitted zero-only component rows in `Finanzrechnung`
+  count as zero when the total row holds.
+- **Output:** `python -m budget_pdf` names the document kind and closing year
+  in its summary line (`[annual_accounts <year>]`), `<name>.tables.csv` records
+  `kind`, and `<name>.amounts.csv` writes cent amounts as decimal EUR strings
+  (`-380378.34`).
 
 ### Outlined pages and what is not read
 

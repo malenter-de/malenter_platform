@@ -18,7 +18,7 @@ columns:
     references: core.area.id
   - name: plan_year
     type: integer
-    description: The budget year the document plans.
+    description: The fiscal year the document plans or closes.
   - name: loaded_at
     type: timestamptz
     description: "When it was loaded (`default now()`)."

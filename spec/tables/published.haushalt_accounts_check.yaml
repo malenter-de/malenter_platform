@@ -1,0 +1,44 @@
+table: published.haushalt_accounts_check
+description: >-
+  Cross-document checks computed for each released annual accounts document
+  during a release: previous-year chain in cents against earlier accounts, and
+  differences in whole euros against plans printing that year's previous-year
+  result.
+primary_key: [release_id, fiscal_year, check_kind, other_year, other_sha256]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the checked annual accounts close.
+  - name: check_kind
+    type: text
+    description: "Which cross-document check: `previous_year` or `plan_comparison`."
+    codes: [previous_year, plan_comparison]
+  - name: other_year
+    type: integer
+    description: The fiscal year of the compared document (the prior closing year or the plan year).
+  - name: other_sha256
+    type: char(64)
+    description: "SHA-256 of the compared document, as in `published.haushalt_document`."
+  - name: income_diff
+    type: bigint
+    description: >-
+      Signed difference in ordinary income (other minus accounts, or accounts
+      previous-year column minus earlier accounts).
+  - name: expenses_diff
+    type: bigint
+    description: >-
+      Signed difference in ordinary expenses (other minus accounts, or accounts
+      previous-year column minus earlier accounts).
+  - name: result_diff
+    type: bigint
+    description: >-
+      Signed difference in annual result (other minus accounts, or accounts
+      previous-year column minus earlier accounts).
+  - name: unit
+    type: text
+    description: "Unit of the stored differences: `cents` for previous-year checks, `eur` for plan comparisons."
+    codes: [cents, eur]

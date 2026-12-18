@@ -263,3 +263,14 @@ def test_partial_result_plan_27_row_variant_subtracts_row_18(four_column_rows) -
     verdict = check(four_column_table("result", rows, overall=False))
     assert verdict.status == "failed"
     assert any(f.row == 19 and f.column == 7 and f.source == "rows" for f in verdict.findings)
+
+
+def test_missing_total_and_component_row_lists_both_rows(table_rows) -> None:
+    rows = table_rows("result")
+    del rows[3]
+    del rows[10]
+
+    verdict = check(table("result", rows))
+
+    assert verdict.status == "incomplete"
+    assert "rows [10, 3] for row 10" in verdict.missing

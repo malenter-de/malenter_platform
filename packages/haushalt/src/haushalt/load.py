@@ -23,15 +23,28 @@ import psycopg
 
 from budget_pdf.checks import Verdict, check
 from budget_pdf.forms import totals
-from budget_pdf.plans import Item, Reading, Row, Table, Unit, read_tables
+from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
-ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment"})
+ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
 CHECK_STATUSES = ("exact", "rounding", "failed", "incomplete")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# German statutory label for the single overall unit of an annual accounts document
+# (avoids colliding with plan unit slugs such as `gesamtbudget` in published tables).
+ACCOUNTS_UNIT = Unit("Jahresabschluss", None, None, "Jahresabschluss")
+
+
+def round_cents_half_away_from_zero(cents: int) -> int:
+    """Round an exact cent amount to whole euros, half away from zero.
+
+    Examples: ``150 -> 2``, ``149 -> 1``, ``-150 -> -2``, ``-149 -> -1``.
+    """
+    if cents >= 0:
+        return (cents + 50) // 100
+    return -((-cents + 50) // 100)
 
 
 class LoadError(ValueError):
@@ -58,6 +71,7 @@ class MappedAmount:
     kind: str
     fiscal_year: int | None
     amount_eur: int
+    amount_cents: int | None = None
 
 
 @dataclass(frozen=True)
@@ -329,12 +343,14 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
         msg = f"Unsupported table statement {table.statement!r}; expected one of ({allowed})"
         raise LoadError(msg)
 
-    form_totals = totals(table.statement)
+    form_totals = totals(
+        table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
+    )
     lines: list[MappedLine] = []
     unknown_kind_columns: set[int] = set()
 
     def build_line(
-        entry: Row | Item,
+        entry: Row | Item | SubRow,
         *,
         row_no: int,
         item_no: str | None,
@@ -354,12 +370,20 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     f"row {row_no}: column {column.number} has unsupported kind {column.kind!r}"
                 )
                 raise LoadError(msg)
+            raw_value = entry.amounts[column.number]
+            if table.cents:
+                amount_eur = round_cents_half_away_from_zero(raw_value)
+                amount_cents: int | None = raw_value
+            else:
+                amount_eur = raw_value
+                amount_cents = None
             amounts.append(
                 MappedAmount(
                     column_no=column.number,
                     kind=column.kind,
                     fiscal_year=column.year,
-                    amount_eur=entry.amounts[column.number],
+                    amount_eur=amount_eur,
+                    amount_cents=amount_cents,
                 )
             )
         return MappedLine(
@@ -374,7 +398,28 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
             amounts=tuple(amounts),
         )
 
+    subrows_by_row: dict[int, list[SubRow]] = {}
+    for code in sorted(table.subrows):
+        subrow = table.subrows[code]
+        match = SUBROW.fullmatch(code)
+        parent_no = int(match.group(1)) if match else 0
+        subrows_by_row.setdefault(parent_no, []).append(subrow)
+
+    def append_subrows(parent_no: int, subrows: Sequence[SubRow]) -> None:
+        for subrow in subrows:
+            lines.append(
+                build_line(
+                    subrow,
+                    row_no=parent_no,
+                    item_no=subrow.code,
+                    breakdown=False,
+                    is_total=subrow.code == "35c" or subrow.operator == "=",
+                )
+            )
+
     for row in table.rows.values():
+        for parent_no in sorted(k for k in subrows_by_row if k < row.number):
+            append_subrows(parent_no, subrows_by_row.pop(parent_no))
         lines.append(
             build_line(
                 row,
@@ -394,6 +439,10 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     is_total=False,
                 )
             )
+        if row.number in subrows_by_row:
+            append_subrows(row.number, subrows_by_row.pop(row.number))
+    for parent_no in sorted(subrows_by_row):
+        append_subrows(parent_no, subrows_by_row[parent_no])
     for item in table.extra:
         lines.append(
             build_line(
@@ -424,8 +473,13 @@ def map_reading(reading: Reading) -> MappedReading:
     unit_paths: list[tuple[Unit, ...]] = []
     unit_index_by_path: dict[tuple[Unit, ...], int] = {}
 
+    def _unit_chain(table: Table) -> tuple[Unit, ...]:
+        if table.accounts:
+            return (ACCOUNTS_UNIT,)
+        return (*table.parents, table.unit)
+
     for table in reading.tables:
-        chain = (*table.parents, table.unit)
+        chain = _unit_chain(table)
         for length in range(1, len(chain) + 1):
             prefix = chain[:length]
             if prefix not in unit_index_by_path:
@@ -448,7 +502,7 @@ def map_reading(reading: Reading) -> MappedReading:
     # Number each unit's tables of a given statement in page order.
     tables_by_key: dict[tuple[int, str], list[int]] = defaultdict(list)
     for table_idx, table in enumerate(reading.tables):
-        unit_idx = unit_index_by_path[(*table.parents, table.unit)]
+        unit_idx = unit_index_by_path[_unit_chain(table)]
         tables_by_key[(unit_idx, table.statement)].append(table_idx)
 
     part_by_table_idx: dict[int, int] = {}
@@ -465,9 +519,10 @@ def map_reading(reading: Reading) -> MappedReading:
 
     mapped_tables: list[MappedTable] = []
     for table_idx, table in enumerate(reading.tables):
-        unit_idx = unit_index_by_path[(*table.parents, table.unit)]
-        lines, unknown_kind_columns = _map_table_lines(table)
+        unit_idx = unit_index_by_path[_unit_chain(table)]
+        # Check exact cent arithmetic BEFORE rounding to whole euros in _map_table_lines.
         verdict = check(table)
+        lines, unknown_kind_columns = _map_table_lines(table)
         extra_notes = [
             f"column {col_no}: unknown kind (amounts skipped)" for col_no in unknown_kind_columns
         ]
@@ -677,7 +732,14 @@ def _insert_amounts(
     inserted_lines: Sequence[tuple[int, MappedLine]],
 ) -> None:
     amount_params = [
-        (line_id, amount.column_no, amount.kind, amount.fiscal_year, amount.amount_eur)
+        (
+            line_id,
+            amount.column_no,
+            amount.kind,
+            amount.fiscal_year,
+            amount.amount_eur,
+            amount.amount_cents,
+        )
         for line_id, line in inserted_lines
         for amount in line.amounts
     ]
@@ -685,8 +747,9 @@ def _insert_amounts(
         return
     cur.executemany(
         """
-        INSERT INTO haushalt.amount (line_id, column_no, kind, fiscal_year, amount_eur)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO haushalt.amount
+            (line_id, column_no, kind, fiscal_year, amount_eur, amount_cents)
+        VALUES (%s, %s, %s, %s, %s, %s)
         """,
         amount_params,
     )
@@ -749,6 +812,25 @@ def load_reading(
 
     fetched_dt = parse_fetched_at(fetched_at)
     state_doc = source.find_document(filename, file_bytes=file_bytes)
+    if reading.document_kind == "annual_accounts":
+        if state_doc.kind != "annual_accounts":
+            msg = (
+                f"{filename} reads as annual_accounts, but source state declares kind "
+                f"{state_doc.kind!r}"
+            )
+            raise LoadError(msg)
+        if reading.year is not None and reading.year != plan_year:
+            msg = (
+                f"{filename} closes fiscal year {reading.year}, but --plan-year/--fiscal-year "
+                f"was {plan_year}"
+            )
+            raise LoadError(msg)
+    elif state_doc.kind == "annual_accounts" and reading.document_kind is not None:
+        msg = (
+            f"source state declares {filename} as annual_accounts, but it read as "
+            f"{reading.document_kind!r}"
+        )
+        raise LoadError(msg)
     version = budget_pdf_version() if parser_version is None else parser_version
     mapped = map_reading(reading)
 

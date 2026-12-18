@@ -72,18 +72,21 @@ export function displayNodeLabel(
 	return { label: node.label, labelLang: locale === "de" ? undefined : "de" };
 }
 
-/** Map a budget column role to its corresponding glossary term id. */
-export function roleToGlossaryId(role: Role): GlossaryTermId {
+/** Map a budget column role to its corresponding glossary term id, or null if none applies. */
+export function roleToGlossaryId(role: Role): GlossaryTermId | null {
 	switch (role) {
 		case "actual":
 			return "ist-ergebnis";
 		case "previous_plan":
 		case "plan":
+		case "updated_plan":
 			return "ansatz";
 		case "planning":
 			return "finanzplanung";
 		case "commitment":
 			return "verpflichtungsermaechtigung";
+		case "carryover":
+			return null;
 	}
 }
 
@@ -93,7 +96,7 @@ export function collectRoleGlossaryIds(roles: readonly Role[]): GlossaryTermId[]
 	const ids: GlossaryTermId[] = [];
 	for (const role of roles) {
 		const id = roleToGlossaryId(role);
-		if (!seen.has(id)) {
+		if (id !== null && !seen.has(id)) {
 			seen.add(id);
 			ids.push(id);
 		}

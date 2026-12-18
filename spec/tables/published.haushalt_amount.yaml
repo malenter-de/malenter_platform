@@ -14,10 +14,10 @@ columns:
     description: "The municipality's regional key."
   - name: plan_year
     type: integer
-    description: The budget year of the plan the amount is printed in.
+    description: The fiscal year of the plan or annual accounts document the amount is printed in.
   - name: statement
     type: text
-    description: Result plan or financial plan.
+    description: Result or financial statement.
     codes: [result, financial]
   - name: unit_slug
     type: text
@@ -53,15 +53,15 @@ columns:
     description: "The column's printed number."
   - name: kind
     type: text
-    description: "Actual result, planned amount or commitment authorisation."
-    codes: [result, plan, commitment]
+    description: "Actual result, planned amount, commitment authorisation or carried-over authorisations."
+    codes: [result, plan, commitment, carryover]
   - name: fiscal_year
     type: integer
     nullable: true
     description: The year the amount is for.
   - name: amount_eur
     type: bigint
-    description: "The amount in whole euros, as printed."
+    description: "The amount in whole euros (as printed for plans; rounded half away from zero from cents for annual accounts)."
     unit: EUR
   - name: check_status
     type: text

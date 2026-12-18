@@ -101,10 +101,50 @@ OVERALL_FINANCIAL = (
 )
 
 
+# The overall annual accounts statements (Jahresabschluss: Ergebnisrechnung and
+# Finanzrechnung). Outflow rows printed with a leading `-` carry a trailing
+# minus sign in the PDF (result row 20; financial rows 35b, 40, 41, 42, 46), so
+# their totals add the signed row values.
+ACCOUNTS_RESULT_BASE = (
+    Rule(10, span(1, 9)),
+    Rule(17, span(11, 16)),
+    Rule(18, (10,), (17,)),
+    Rule(21, (19, 20)),
+    Rule(22, (18, 21)),
+)
+ACCOUNTS_FINANCIAL = (
+    Rule(9, span(1, 8)),
+    Rule(16, span(10, 15)),
+    Rule(17, (9,), (16,)),
+    Rule(26, span(18, 25)),
+    Rule(34, span(27, 33)),
+    Rule(35, (26,), (34,)),
+    Rule(36, (17, 35)),
+    Rule(43, (37, 38, 39, 40, 41, 42), optional=True),
+    Rule(44, (36, 43), optional=True),
+    Rule(48, (44, 45, 46, 47), optional=True),
+)
+
+
 def rules(
-    statement: str, *, overall: bool = False, rows: Collection[int] | None = None
+    statement: str,
+    *,
+    overall: bool = False,
+    accounts: bool = False,
+    rows: Collection[int] | None = None,
 ) -> tuple[Rule, ...]:
-    """Return the total rules for a partial or overall plan."""
+    """Return the total rules for a partial, overall or annual-accounts statement."""
+    if accounts:
+        if statement == "financial":
+            return ACCOUNTS_FINANCIAL
+        if statement == "result":
+            closing = (
+                Rule(25, (22, 24), (23,))
+                if rows is not None and 25 in rows
+                else Rule(24, (22, 23), optional=True)
+            )
+            return (*ACCOUNTS_RESULT_BASE, closing)
+        raise KeyError(statement)
     if not overall:
         if statement == "result" and rows is not None and 27 in rows:
             return PARTIAL_RESULT_27
@@ -122,7 +162,11 @@ def rules(
 
 
 def totals(
-    statement: str, *, overall: bool = False, rows: Collection[int] | None = None
+    statement: str,
+    *,
+    overall: bool = False,
+    accounts: bool = False,
+    rows: Collection[int] | None = None,
 ) -> set[int]:
     """Return the numbers of the total rows of a statement's form."""
-    return {rule.total for rule in rules(statement, overall=overall, rows=rows)}
+    return {rule.total for rule in rules(statement, overall=overall, accounts=accounts, rows=rows)}

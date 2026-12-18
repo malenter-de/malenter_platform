@@ -29,6 +29,14 @@ def german(amount: int) -> str:
     return f"{amount:,}".replace(",", ".")
 
 
+def german_cents(cents: int) -> str:
+    """Format a cent amount as annual accounts print it: 1.234.567,89 or 800,50-."""
+    negative = cents < 0
+    euros, rem = divmod(abs(cents), 100)
+    text = f"{euros:,}".replace(",", ".") + f",{rem:02d}"
+    return f"{text}-" if negative else text
+
+
 def complete(statement: str, base: int = 100) -> dict[int, list[int]]:
     """Return a table's rows with invented amounts and totals that hold.
 
@@ -902,6 +910,379 @@ def six_column_sheet() -> type[SixColumnSheet]:
 def six_column_rows() -> Callable[..., dict[int, list[int]]]:
     """Invented six-column supplementary financial rows whose totals hold."""
     return complete_six_column
+
+
+def complete_accounts(
+    statement: str,
+    *,
+    has_prev: bool = True,
+    variant: int = 24,
+    base_cents: int = 10_013,
+    omit_zero_rows: bool = False,
+) -> tuple[dict[int, list[int | str | None]], dict[str, list[int | str | None]]]:
+    """Return invented rows (and subrows) of an annual accounts statement in cents.
+
+    Columns are `[prev, plan, actual, comparison, carryover]` when `has_prev` is true,
+    or `[plan, actual, comparison, carryover]` when false (the 2019 summary layout).
+    Carryover is `"-"` on income/inflow rows and `None` (blank) on financial rows 45..48.
+    Outflow rows with a leading `-` (result row 20; financial rows 35b, 40, 41, 42, 46)
+    are negative as printed in annual accounts.
+    """
+    subrows: dict[str, list[int | str | None]] = {}
+    if statement == "result":
+        closing_row = 24 if variant == 24 else 22
+        income_rows = set(range(1, 10)) | {19}
+        expense_rows = set(range(11, 17)) | {20}
+        prev: dict[int, int] = {}
+        plan: dict[int, int] = {}
+        actual: dict[int, int] = {}
+        carry: dict[int, int | str | None] = {}
+        for n in range(1, closing_row + 1):
+            if n in (10, 17, 18, 21, 22, 24):
+                continue
+            if n == 23:
+                prev[n] = plan[n] = actual[n] = 0
+                carry[n] = "-"
+            elif n == 20:
+                prev[n] = -(base_cents * 2 + 17)
+                plan[n] = -(base_cents * 2 + 50)
+                actual[n] = -(base_cents * 2 + 23)
+                carry[n] = 0
+            elif n in income_rows:
+                prev[n] = base_cents * n + 11
+                plan[n] = base_cents * n + 100
+                actual[n] = base_cents * n + 37
+                carry[n] = "-"
+            elif n in expense_rows:
+                prev[n] = base_cents * (n - 5) + 19
+                plan[n] = base_cents * (n - 5) + 200
+                actual[n] = base_cents * (n - 5) + 41
+                carry[n] = 1_250 if n == 13 else 0
+
+        def cval(v: int | str | None) -> int:
+            return v if isinstance(v, int) else 0
+
+        prev[10] = sum(prev[n] for n in range(1, 10))
+        plan[10] = sum(plan[n] for n in range(1, 10))
+        actual[10] = sum(actual[n] for n in range(1, 10))
+        carry[10] = "-"
+        prev[17] = sum(prev[n] for n in range(11, 17))
+        plan[17] = sum(plan[n] for n in range(11, 17))
+        actual[17] = sum(actual[n] for n in range(11, 17))
+        carry[17] = sum(cval(carry[n]) for n in range(11, 17))
+        prev[18] = prev[10] - prev[17]
+        plan[18] = plan[10] - plan[17]
+        actual[18] = actual[10] - actual[17]
+        carry[18] = cval(carry[10]) - cval(carry[17])
+        prev[21] = prev[19] + prev[20]
+        plan[21] = plan[19] + plan[20]
+        actual[21] = actual[19] + actual[20]
+        carry[21] = cval(carry[19]) + cval(carry[20])
+        prev[22] = prev[18] + prev[21]
+        plan[22] = plan[18] + plan[21]
+        actual[22] = actual[18] + actual[21]
+        carry[22] = cval(carry[18]) + cval(carry[21])
+        if variant == 24:
+            prev[24] = prev[22] + prev[23]
+            plan[24] = plan[22] + plan[23]
+            actual[24] = actual[22] + actual[23]
+            carry[24] = cval(carry[22]) + cval(carry[23])
+        rows: dict[int, list[int | str | None]] = {}
+        for n in range(1, closing_row + 1):
+            comp = plan[n] - actual[n]
+            cols: list[int | str | None] = [plan[n], actual[n], comp, carry[n]]
+            if has_prev:
+                cols.insert(0, prev[n])
+            rows[n] = cols
+        return rows, subrows
+
+    # Financial statement (`Finanzrechnung`), rows 1..48 + subrows 35a..35c.
+    inflow_rows = set(range(1, 9)) | set(range(18, 26)) | {37, 38, 39}
+    neg_outflow_rows = {40, 41, 42, 46}
+    omitted = {21, 22, 23, 24, 25, 30, 32, 33, 38, 41, 46, 47} if omit_zero_rows else set()
+    prev_f: dict[int, int] = {}
+    plan_f: dict[int, int] = {}
+    actual_f: dict[int, int] = {}
+    carry_f: dict[int, int | str | None] = {}
+    total_f = {9, 16, 17, 26, 34, 35, 36, 43, 44, 48}
+    for n in range(1, 49):
+        if n in total_f:
+            continue
+        if n in omitted:
+            prev_f[n] = plan_f[n] = actual_f[n] = 0
+            carry_f[n] = "-" if n in inflow_rows else (None if n >= 45 else 0)
+            continue
+        if n in neg_outflow_rows:
+            prev_f[n] = -(base_cents + n * 7) if n != 46 else 0
+            plan_f[n] = -(base_cents + n * 13) if n != 46 else 0
+            actual_f[n] = -(base_cents + n * 11) if n != 46 else 0
+            carry_f[n] = None if n >= 45 else 0
+        elif n in (45, 47):
+            prev_f[n] = 500_000 if n == 45 else 0
+            plan_f[n] = 0
+            actual_f[n] = 600_000 if n == 45 else 0
+            carry_f[n] = None
+        elif n in inflow_rows:
+            prev_f[n] = base_cents * 2 + n * 17
+            plan_f[n] = base_cents * 2 + n * 23
+            actual_f[n] = base_cents * 2 + n * 19
+            carry_f[n] = "-"
+        else:
+            prev_f[n] = base_cents + n * 13
+            plan_f[n] = base_cents + n * 29
+            actual_f[n] = base_cents + n * 21
+            carry_f[n] = 3_500 if n == 29 else 0
+
+    def cval_f(v: int | str | None) -> int:
+        return v if isinstance(v, int) else 0
+
+    # Subrows 35a, 35b (negative), 35c = 35a + 35b
+    s35a = (12_000, 0, 15_000, 0)
+    s35b = (-10_000, 0, -18_000, 0)
+    s35c = tuple(a + b for a, b in zip(s35a, s35b, strict=True))
+    for code, vals in (("35a", s35a), ("35b", s35b), ("35c", s35c)):
+        p_v, pl_v, ac_v, ca_v = vals
+        comp_v = ac_v - pl_v
+        cols_s: list[int | str | None] = [pl_v, ac_v, comp_v, ca_v]
+        if has_prev:
+            cols_s.insert(0, p_v)
+        subrows[code] = cols_s
+
+    prev_f[9] = sum(prev_f[n] for n in range(1, 9))
+    plan_f[9] = sum(plan_f[n] for n in range(1, 9))
+    actual_f[9] = sum(actual_f[n] for n in range(1, 9))
+    carry_f[9] = "-"
+    prev_f[16] = sum(prev_f[n] for n in range(10, 16))
+    plan_f[16] = sum(plan_f[n] for n in range(10, 16))
+    actual_f[16] = sum(actual_f[n] for n in range(10, 16))
+    carry_f[16] = sum(cval_f(carry_f[n]) for n in range(10, 16))
+    prev_f[17] = prev_f[9] - prev_f[16]
+    plan_f[17] = plan_f[9] - plan_f[16]
+    actual_f[17] = actual_f[9] - actual_f[16]
+    carry_f[17] = cval_f(carry_f[9]) - cval_f(carry_f[16])
+    prev_f[26] = sum(prev_f[n] for n in range(18, 26))
+    plan_f[26] = sum(plan_f[n] for n in range(18, 26))
+    actual_f[26] = sum(actual_f[n] for n in range(18, 26))
+    carry_f[26] = "-"
+    prev_f[34] = sum(prev_f[n] for n in range(27, 34))
+    plan_f[34] = sum(plan_f[n] for n in range(27, 34))
+    actual_f[34] = sum(actual_f[n] for n in range(27, 34))
+    carry_f[34] = sum(cval_f(carry_f[n]) for n in range(27, 34))
+    prev_f[35] = prev_f[26] - prev_f[34]
+    plan_f[35] = plan_f[26] - plan_f[34]
+    actual_f[35] = actual_f[26] - actual_f[34]
+    carry_f[35] = cval_f(carry_f[26]) - cval_f(carry_f[34])
+    prev_f[36] = prev_f[17] + prev_f[35] + s35c[0]
+    plan_f[36] = plan_f[17] + plan_f[35] + s35c[1]
+    actual_f[36] = actual_f[17] + actual_f[35] + s35c[2]
+    carry_f[36] = cval_f(carry_f[17]) + cval_f(carry_f[35]) + s35c[3]
+    prev_f[43] = sum(prev_f[n] for n in range(37, 43))
+    plan_f[43] = sum(plan_f[n] for n in range(37, 43))
+    actual_f[43] = sum(actual_f[n] for n in range(37, 43))
+    carry_f[43] = sum(cval_f(carry_f[n]) for n in range(37, 43))
+    prev_f[44] = prev_f[36] + prev_f[43]
+    plan_f[44] = plan_f[36] + plan_f[43]
+    actual_f[44] = actual_f[36] + actual_f[43]
+    carry_f[44] = cval_f(carry_f[36]) + cval_f(carry_f[43])
+    prev_f[48] = prev_f[44] + prev_f[45] + prev_f[46] + prev_f[47]
+    plan_f[48] = plan_f[44] + plan_f[45] + plan_f[46] + plan_f[47]
+    actual_f[48] = actual_f[44] + actual_f[45] + actual_f[46] + actual_f[47]
+    carry_f[48] = None
+
+    fin_rows: dict[int, list[int | str | None]] = {}
+    for n in range(1, 49):
+        if n in omitted:
+            continue
+        comp_f: int | None = None if n >= 45 else actual_f[n] - plan_f[n]
+        cols_f: list[int | str | None] = [plan_f[n], actual_f[n], comp_f, carry_f[n]]
+        if has_prev:
+            cols_f.insert(0, prev_f[n])
+        fin_rows[n] = cols_f
+    return fin_rows, subrows
+
+
+class AccountsSheet:
+    """Builds synthetic annual accounts pages (`Ergebnisrechnung` / `Finanzrechnung`)."""
+
+    def __init__(
+        self,
+        statement: str = "result",
+        year: int = 2024,
+        *,
+        has_prev: bool = True,
+        footnote_digits: bool = True,
+    ) -> None:
+        self.statement = statement
+        self.year = year
+        self.has_prev = has_prev
+        self.footnote_digits = footnote_digits
+        self.num_amount_cols = 5 if has_prev else 4
+        self.first = 266.0 if has_prev else 326.0
+        self.col_spacing = 60.0
+        self.body: list[tuple[float, list[Word]]] = []
+        self.y = 660.0
+
+    def centre(self, column: int) -> float:
+        """Return the horizontal centre of printed column 1..8 (or 1..7)."""
+        return {1: 39.0, 2: 57.0, 3: 119.0}.get(
+            column, self.first + self.col_spacing * (column - 4)
+        )
+
+    @staticmethod
+    def word(x0: float, text: str, y: float) -> Word:
+        """Return a word starting at x0 on the line at y."""
+        return Word(text, x0, x0 + WIDTH * len(text), y, y + HEIGHT)
+
+    def words(self, x0: float, text: str, y: float) -> list[Word]:
+        """Return words set from x0 with single spaces."""
+        result = []
+        for part in text.split():
+            result.append(self.word(x0, part, y))
+            x0 += WIDTH * (len(part) + 1)
+        return result
+
+    def amounts(self, values: list[int | str | None], y: float) -> list[Word]:
+        """Return right-aligned cent amounts (or `-` dashes); None leaves cell blank."""
+        result = []
+        for index, value in enumerate(values):
+            if value is None:
+                continue
+            text = value if isinstance(value, str) else german_cents(value)
+            right = self.centre(4 + index) + 28.0
+            result.append(Word(text, right - WIDTH * len(text), right, y, y + HEIGHT))
+        return result
+
+    def line(self, words: list[Word], gap: float = 14.0) -> AccountsSheet:
+        """Add a line of words below the last one."""
+        self.y -= gap
+        for word in words:
+            word.y0, word.y1 = self.y, self.y + HEIGHT
+        self.body.append((self.y, words))
+        return self
+
+    def row(
+        self,
+        number: int | str,
+        label: str,
+        values: list[int | str | None] | None,
+        *,
+        operator: str = "+",
+        groups: tuple[str, ...] = (),
+    ) -> AccountsSheet:
+        """Add a numbered row (or subrow like `35a`) with optional amounts."""
+        num_text = str(number)
+        words = [self.word(30, groups[0], 0)] if groups else []
+        words += [self.word(57 - WIDTH * len(num_text) + 2, num_text, 0)]
+        words += [self.word(66, operator, 0), *self.words(74, label, 0)]
+        if values is not None:
+            words += self.amounts(values, 0)
+        return self.line(words)
+
+    def item(
+        self,
+        number: str,
+        label: str,
+        values: list[int | str | None],
+        *,
+        group: str = "40",
+    ) -> AccountsSheet:
+        """Add an account line below a row."""
+        words = [self.word(30, group, 0)]
+        words += self.words(74, f"{number} {label}", 0)
+        words += self.amounts(values, 0)
+        return self.line(words)
+
+    def wrap(self, text: str, x0: float = 74) -> AccountsSheet:
+        """Add a close continuation line below the last line."""
+        return self.line(self.words(x0, text, 0), gap=7.0)
+
+    def rows(
+        self,
+        rows: dict[int, list[int | str | None]],
+        subrows: dict[str, list[int | str | None]] | None = None,
+    ) -> AccountsSheet:
+        """Add every row (and financial subrows 35a..35c right after row 35)."""
+        neg_ops = {20} if self.statement == "result" else {40, 41, 42, 46}
+        eq_ops = (
+            {10, 17, 18, 21, 22, 24}
+            if self.statement == "result"
+            else {9, 16, 17, 26, 34, 35, 36, 43, 44, 48}
+        )
+        for number, values in rows.items():
+            op = "-" if number in neg_ops else ("=" if number in eq_ops else "+")
+            self.row(number, f"Zeile {number}", values, operator=op)
+            if number == 35 and subrows:
+                for code, s_op in (("35a", "+"), ("35b", "-"), ("35c", "=")):
+                    if code in subrows:
+                        self.row(code, f"Zeile {code}", subrows[code], operator=s_op)
+        return self
+
+    def header(self) -> list[Line]:
+        """Return annual accounts title, column headings, `in EUR`, and column numbers."""
+        title_word = "Ergebnisrechnung" if self.statement == "result" else "Finanzrechnung"
+        lines = [
+            Line(self.words(38, f"{title_word} {self.year}", 778)),
+            Line(self.words(38, "Monate: 1 bis 13", 764)),
+        ]
+        head_specs = [
+            ("Ergebnis", "des", "Vorjahres"),
+            ("Fortge-", "schriebener", "Ansatz"),
+            ("Ist-", "Ergebnis", "des"),
+            ("Vergleich", "Ansatz /", "Ist (Spalte"),
+            ("übertrage-", "ne Er-", "mächtigungen"),
+        ]
+        if not self.has_prev:
+            head_specs = head_specs[1:]
+        for row_idx, y in enumerate((734.0, 722.0, 710.0)):
+            row_words: list[Word] = []
+            for col_idx, parts in enumerate(head_specs):
+                centre = self.centre(4 + col_idx)
+                text = parts[row_idx]
+                row_words += self.words(centre - WIDTH * len(text) / 2, text, y)
+            lines.append(Line(row_words))
+        eur_words: list[Word] = []
+        for col_idx in range(self.num_amount_cols):
+            centre = self.centre(4 + col_idx)
+            eur_words += self.words(centre - WIDTH * 3, "in EUR", 696.0)
+        lines.append(Line(eur_words))
+        if self.footnote_digits:
+            col_words = [
+                self.word(self.centre(1) - 4, "13" if self.has_prev else "12", 682.0),
+                self.word(self.centre(2) - 2, "2", 682.0),
+                self.word(self.centre(2) + 8, "4" if self.has_prev else "3", 682.0),
+                self.word(self.centre(3) - 2, "3", 682.0),
+            ]
+        else:
+            col_words = [
+                self.word(self.centre(1) - 2, "1", 682.0),
+                self.word(self.centre(2) - 2, "2", 682.0),
+                self.word(self.centre(3) - 2, "3", 682.0),
+            ]
+        for col_idx in range(self.num_amount_cols):
+            num = str(4 + col_idx)
+            col_words.append(self.word(self.centre(4 + col_idx) - 2, num, 682.0))
+        lines.append(Line(col_words))
+        return lines
+
+    def page(self, number: int = 1) -> Page:
+        """Return a page of everything added since the last page, and start afresh."""
+        body = [Line(words) for _, words in self.body]
+        self.body, self.y = [], 660.0
+        return Page(number=number, lines=self.header() + body)
+
+
+@pytest.fixture
+def accounts_sheet() -> type[AccountsSheet]:
+    """The synthetic annual accounts page builder."""
+    return AccountsSheet
+
+
+@pytest.fixture
+def accounts_rows() -> Callable[
+    ..., tuple[dict[int, list[int | str | None]], dict[str, list[int | str | None]]]
+]:
+    """Invented annual accounts rows and subrows in cents whose totals hold."""
+    return complete_accounts
 
 
 def _hamming_codewords(n_bits: int = 10, min_dist: int = 3) -> list[int]:

@@ -204,8 +204,49 @@ class HeldBackTable:
 
 
 @dataclass(frozen=True)
+class PreviousYearCheck:
+    """Exact-cent comparison of an annual accounts' previous-year column against prior accounts."""
+
+    fiscal_year: int
+    prior_year: int
+    prior_sha256: str
+    income_diff_cents: int
+    expenses_diff_cents: int
+    result_diff_cents: int
+
+    @property
+    def matches(self) -> bool:
+        """Whether every difference is zero to the cent."""
+        return (
+            self.income_diff_cents == 0
+            and self.expenses_diff_cents == 0
+            and self.result_diff_cents == 0
+        )
+
+
+@dataclass(frozen=True)
+class PlanComparisonCheck:
+    """Whole-euro comparison of a plan's previous-year result column against annual accounts."""
+
+    fiscal_year: int
+    plan_year: int
+    plan_sha256: str
+    income_diff_eur: int
+    expenses_diff_eur: int
+    result_diff_eur: int
+
+
+@dataclass(frozen=True)
+class AccountsReleaseChecks:
+    """Cross-document checks computed during a release for all released annual accounts."""
+
+    previous_year: tuple[PreviousYearCheck, ...] = ()
+    plan_comparisons: tuple[PlanComparisonCheck, ...] = ()
+
+
+@dataclass(frozen=True)
 class PlanReleaseSummary:
-    """Outcome of checking and (if valid) releasing one loaded budget plan."""
+    """Outcome of checking and (if valid) releasing one loaded budget plan or annual accounts."""
 
     plan_year: int
     load_id: int
@@ -218,6 +259,7 @@ class PlanReleaseSummary:
     totals: Mapping[ColumnKey, ResultTotals]
     plan_year_totals: ResultTotals | None
     rejection_reason: str | None = None
+    kind: str = "budget_plan"
 
 
 @dataclass(frozen=True)
@@ -233,6 +275,81 @@ class ReleaseResult:
     note: str | None
     out_dir: Path | None
     plans: tuple[PlanReleaseSummary, ...]
+    accounts_checks: AccountsReleaseChecks = AccountsReleaseChecks()
+
+
+def compute_accounts_checks(
+    accounts_by_year: Mapping[
+        int,
+        tuple[str, Mapping[ColumnKey, ResultTotals], Mapping[ColumnKey, ResultTotals]],
+    ],
+    plans: Sequence[PlanReleaseSummary],
+) -> AccountsReleaseChecks:
+    """Compute non-blocking cross-document checks for released annual accounts.
+
+    Args:
+        accounts_by_year: Mapping from closing fiscal year to
+            ``(document_sha256, eur_totals_by_column, cents_totals_by_column)``
+            for every released annual accounts document with a passing result table.
+        plans: Released budget plan summaries (non-accounts).
+
+    Returns:
+        :class:`AccountsReleaseChecks` containing exact-cent previous-year checks
+        against earlier accounts and whole-euro comparisons against every released
+        plan that prints a previous-year result column for a closed year.
+    """
+    prev_checks: list[PreviousYearCheck] = []
+    plan_checks: list[PlanComparisonCheck] = []
+    released_plans = sorted(
+        (plan for plan in plans if plan.released and plan.kind != "annual_accounts"),
+        key=lambda plan: plan.plan_year,
+        reverse=True,
+    )
+
+    for fiscal_year in sorted(accounts_by_year):
+        _sha, eur_totals, cents_totals = accounts_by_year[fiscal_year]
+
+        # 1. Previous-year chain against earlier released annual accounts (in cents).
+        prior_entry = accounts_by_year.get(fiscal_year - 1)
+        if prior_entry is not None:
+            prior_sha, _prior_eur, prior_cents = prior_entry
+            cur_prev = cents_totals.get(ColumnKey(kind="result", fiscal_year=fiscal_year - 1))
+            prior_actual = prior_cents.get(ColumnKey(kind="result", fiscal_year=fiscal_year - 1))
+            if cur_prev is not None and prior_actual is not None:
+                prev_checks.append(
+                    PreviousYearCheck(
+                        fiscal_year=fiscal_year,
+                        prior_year=fiscal_year - 1,
+                        prior_sha256=prior_sha,
+                        income_diff_cents=cur_prev.income - prior_actual.income,
+                        expenses_diff_cents=cur_prev.expenses - prior_actual.expenses,
+                        result_diff_cents=cur_prev.result - prior_actual.result,
+                    )
+                )
+
+        # 2. Plan previous-year result columns against this year's accounts (in whole euros).
+        acc_actual = eur_totals.get(ColumnKey(kind="result", fiscal_year=fiscal_year))
+        if acc_actual is None:
+            continue
+        for plan in released_plans:
+            plan_actual = plan.totals.get(ColumnKey(kind="result", fiscal_year=fiscal_year))
+            if plan_actual is None:
+                continue
+            plan_checks.append(
+                PlanComparisonCheck(
+                    fiscal_year=fiscal_year,
+                    plan_year=plan.plan_year,
+                    plan_sha256=plan.document_sha256,
+                    income_diff_eur=plan_actual.income - acc_actual.income,
+                    expenses_diff_eur=plan_actual.expenses - acc_actual.expenses,
+                    result_diff_eur=plan_actual.result - acc_actual.result,
+                )
+            )
+
+    return AccountsReleaseChecks(
+        previous_year=tuple(prev_checks),
+        plan_comparisons=tuple(plan_checks),
+    )
 
 
 @dataclass(frozen=True)
@@ -277,6 +394,7 @@ class _EvaluatedPlan:
     published_unit_slugs: frozenset[str]
     candidate_table_ids: tuple[int, ...]
     summary: PlanReleaseSummary
+    accounts_cents_totals: Mapping[ColumnKey, ResultTotals] | None = None
 
 
 def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
@@ -546,7 +664,7 @@ def _fetch_area_name(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> str:
 def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan]:
     rows = cur.execute(
         """
-        SELECT DISTINCT ON (cl.plan_year)
+        SELECT DISTINCT ON (cl.plan_year, (d.kind = 'annual_accounts'))
             cl.id,
             cl.document_id,
             cl.area_id,
@@ -561,7 +679,11 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
         WHERE a.ars = %s
-        ORDER BY cl.plan_year ASC, cl.loaded_at DESC, cl.id DESC
+        ORDER BY
+            cl.plan_year ASC,
+            (d.kind = 'annual_accounts') ASC,
+            cl.loaded_at DESC,
+            cl.id DESC
         """,
         (ars,),
     ).fetchall()
@@ -671,6 +793,55 @@ def _fetch_result_figures(
     }
 
 
+def _fetch_accounts_result_figures(
+    cur: psycopg.Cursor[Any],
+    table_ids: Sequence[int],
+) -> tuple[dict[int, dict[ColumnKey, ResultTotals]], dict[int, dict[ColumnKey, ResultTotals]]]:
+    """Fetch annual accounts result totals (rows 10, 17, 22) in whole euros and exact cents."""
+    if not table_ids:
+        return {}, {}
+    rows = cur.execute(
+        """
+        SELECT l.table_id, l.row_no, a.kind, a.fiscal_year, a.amount_eur, a.amount_cents
+        FROM haushalt.line l
+        JOIN haushalt.amount a ON a.line_id = l.id
+        WHERE l.table_id = ANY(%s)
+          AND l.item_no IS NULL
+          AND l.row_no IN (10, 17, 22)
+        ORDER BY l.table_id ASC, a.column_no ASC, l.row_no ASC
+        """,
+        (list(table_ids),),
+    ).fetchall()
+
+    eur_by_table: dict[int, dict[ColumnKey, dict[int, int]]] = {tid: {} for tid in table_ids}
+    cents_by_table: dict[int, dict[ColumnKey, dict[int, int]]] = {tid: {} for tid in table_ids}
+    for table_id, row_no, kind, fiscal_year, amount_eur, amount_cents in rows:
+        col = ColumnKey(
+            kind=str(kind),
+            fiscal_year=None if fiscal_year is None else int(fiscal_year),
+        )
+        eur_by_table[int(table_id)].setdefault(col, {})[int(row_no)] = int(amount_eur)
+        if amount_cents is not None:
+            cents_by_table[int(table_id)].setdefault(col, {})[int(row_no)] = int(amount_cents)
+
+    def _pack(
+        raw: dict[int, dict[ColumnKey, dict[int, int]]],
+    ) -> dict[int, dict[ColumnKey, ResultTotals]]:
+        return {
+            table_id: {
+                col: ResultTotals(
+                    income=by_row.get(10, 0),
+                    expenses=by_row.get(17, 0),
+                    result=by_row.get(22, 0),
+                )
+                for col, by_row in cols.items()
+            }
+            for table_id, cols in raw.items()
+        }
+
+    return _pack(eur_by_table), _pack(cents_by_table)
+
+
 def _evaluate_plans(
     cur: psycopg.Cursor[Any],
     plans: Sequence[_LoadedPlan],
@@ -754,13 +925,27 @@ def _evaluate_plans(
                 continue
             candidate_tables.append(table)
 
-        # First candidate result table (lowest part) per unit provides rows 10, 18, 26.
+        # First candidate result table (lowest part) per unit provides headline totals.
         primary_result_table_by_unit: dict[int, int] = {}
         for table in candidate_tables:
             if table.statement == "result" and table.unit_id not in primary_result_table_by_unit:
                 primary_result_table_by_unit[table.unit_id] = table.table_id
 
-        figures_by_table = _fetch_result_figures(cur, list(primary_result_table_by_unit.values()))
+        if plan.kind == "annual_accounts":
+            eur_by_table, cents_by_table = _fetch_accounts_result_figures(
+                cur, list(primary_result_table_by_unit.values())
+            )
+            figures_by_table = eur_by_table
+            primary_tid = next(iter(primary_result_table_by_unit.values()), None)
+            accounts_cents: Mapping[ColumnKey, ResultTotals] | None = (
+                cents_by_table.get(primary_tid, {}) if primary_tid is not None else None
+            )
+        else:
+            figures_by_table = _fetch_result_figures(
+                cur, list(primary_result_table_by_unit.values())
+            )
+            accounts_cents = None
+
         plan_units = [
             PlanUnit(
                 slug=unit.slug,
@@ -777,16 +962,25 @@ def _evaluate_plans(
         ]
 
         tree = build_plan_tree(plan_units, root_levels=instance.root_levels)
-        mismatches = check_structure(tree, plan.plan_year)
-        totals = plan_totals(tree)
-        plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
+        if plan.kind == "annual_accounts":
+            mismatches: tuple[UnitMismatch, ...] = ()
+            totals = (
+                figures_by_table.get(next(iter(primary_result_table_by_unit.values())), {})
+                if primary_result_table_by_unit
+                else {}
+            )
+            plan_year_total = totals.get(ColumnKey(kind="result", fiscal_year=plan.plan_year))
+        else:
+            mismatches = check_structure(tree, plan.plan_year)
+            totals = plan_totals(tree)
+            plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
         released_table_unit_slugs = {slug_by_id[table.unit_id] for table in candidate_tables}
         published_slugs = _published_unit_slugs(tree, released_table_unit_slugs)
 
         if not candidate_tables:
             plan_released = False
             rejection_reason: str | None = "no releasable tables"
-        elif blocks_release(mismatches, plan.plan_year):
+        elif plan.kind != "annual_accounts" and blocks_release(mismatches, plan.plan_year):
             plan_released = False
             rejection_reason = "structure check failed"
         else:
@@ -805,6 +999,7 @@ def _evaluate_plans(
             totals=totals,
             plan_year_totals=plan_year_total,
             rejection_reason=rejection_reason,
+            kind=plan.kind,
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -813,6 +1008,7 @@ def _evaluate_plans(
                 published_unit_slugs=published_slugs,
                 candidate_table_ids=tuple(table.table_id for table in candidate_tables),
                 summary=summary,
+                accounts_cents_totals=accounts_cents,
             )
         )
 
@@ -976,6 +1172,54 @@ def _insert_published_plan(
         )
 
 
+def _insert_accounts_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: AccountsReleaseChecks,
+) -> None:
+    rows: list[tuple[Any, ...]] = [
+        (
+            release_id,
+            chk.fiscal_year,
+            "previous_year",
+            chk.prior_year,
+            chk.prior_sha256,
+            chk.income_diff_cents,
+            chk.expenses_diff_cents,
+            chk.result_diff_cents,
+            "cents",
+        )
+        for chk in checks.previous_year
+    ]
+    rows.extend(
+        (
+            release_id,
+            chk.fiscal_year,
+            "plan_comparison",
+            chk.plan_year,
+            chk.plan_sha256,
+            chk.income_diff_eur,
+            chk.expenses_diff_eur,
+            chk.result_diff_eur,
+            "eur",
+        )
+        for chk in checks.plan_comparisons
+    )
+    if not rows:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_accounts_check (
+            release_id, fiscal_year, check_kind, other_year, other_sha256,
+            income_diff, expenses_diff, result_diff, unit
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        rows,
+    )
+
+
 def _fetch_published_export_rows(
     cur: psycopg.Cursor[Any],
     release_id: int,
@@ -1118,6 +1362,21 @@ def release(
                     evaluated=item,
                 )
 
+            accounts_by_year = {
+                item.loaded.plan_year: (
+                    item.loaded.sha256,
+                    item.summary.totals,
+                    item.accounts_cents_totals or {},
+                )
+                for item in passing
+                if item.loaded.kind == "annual_accounts"
+            }
+            accounts_checks = compute_accounts_checks(
+                accounts_by_year,
+                [item.summary for item in passing if item.loaded.kind != "annual_accounts"],
+            )
+            _insert_accounts_checks(cur, release_id=release_id, checks=accounts_checks)
+
             if out_dir is not None:
                 amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(
                     cur, release_id
@@ -1164,6 +1423,7 @@ def release(
         note=note,
         out_dir=written_dir,
         plans=summaries,
+        accounts_checks=accounts_checks,
     )
 
 
@@ -1204,15 +1464,23 @@ def format_release_summary(result: ReleaseResult) -> str:
 
     for plan in result.plans:
         status = "released" if plan.released else f"not released ({plan.rejection_reason})"
-        blocking, other_year = _split_structure_mismatches(
-            plan.structure_mismatches, plan.plan_year
-        )
-        verdict = "ok" if not blocking else f"failed ({len(blocking)} unit(s) off)"
-        lines.append(
-            f"plan {plan.plan_year} [{status}]: {plan.units} units, "
-            f"{plan.tables_released} tables released, {len(plan.held_back_tables)} held back, "
-            f"structure check: {verdict}"
-        )
+        blocking: tuple[UnitMismatch, ...] = ()
+        other_year: tuple[UnitMismatch, ...] = ()
+        if plan.kind == "annual_accounts":
+            lines.append(
+                f"accounts {plan.plan_year} [{status}]: "
+                f"{plan.tables_released} tables released, {len(plan.held_back_tables)} held back"
+            )
+        else:
+            blocking, other_year = _split_structure_mismatches(
+                plan.structure_mismatches, plan.plan_year
+            )
+            verdict = "ok" if not blocking else f"failed ({len(blocking)} unit(s) off)"
+            lines.append(
+                f"plan {plan.plan_year} [{status}]: {plan.units} units, "
+                f"{plan.tables_released} tables released, {len(plan.held_back_tables)} held back, "
+                f"structure check: {verdict}"
+            )
         if plan.plan_year_totals is not None:
             totals = plan.plan_year_totals
             lines.append(
@@ -1231,15 +1499,40 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"{held.reason}"
                 )
 
-        if blocking:
-            lines.append(f"  blocking structure mismatches ({len(blocking)} unit(s)):")
-            lines.extend(_format_mismatch_lines(blocking))
+        if plan.kind != "annual_accounts":
+            if blocking:
+                lines.append(f"  blocking structure mismatches ({len(blocking)} unit(s)):")
+                lines.extend(_format_mismatch_lines(blocking))
 
-        if other_year:
-            lines.append(
-                f"  other-year structure differences ({len(other_year)} unit(s), not blocking):"
+            if other_year:
+                lines.append(
+                    f"  other-year structure differences ({len(other_year)} unit(s), not blocking):"
+                )
+                lines.extend(_format_mismatch_lines(other_year))
+
+    if result.accounts_checks.previous_year or result.accounts_checks.plan_comparisons:
+        lines.append("accounts cross-document checks:")
+        for prev_chk in result.accounts_checks.previous_year:
+            verdict = (
+                "ok (0 cents)"
+                if prev_chk.matches
+                else (
+                    f"mismatch (income {prev_chk.income_diff_cents:+d} ct, "
+                    f"expenses {prev_chk.expenses_diff_cents:+d} ct, "
+                    f"result {prev_chk.result_diff_cents:+d} ct)"
+                )
             )
-            lines.extend(_format_mismatch_lines(other_year))
+            lines.append(
+                f"  - accounts {prev_chk.fiscal_year} vs {prev_chk.prior_year} "
+                f"previous-year chain: {verdict}"
+            )
+        for cmp_chk in result.accounts_checks.plan_comparisons:
+            lines.append(
+                f"  - accounts {cmp_chk.fiscal_year} vs plan {cmp_chk.plan_year} "
+                f"(plan - accounts): income {cmp_chk.income_diff_eur:+d} EUR, "
+                f"expenses {cmp_chk.expenses_diff_eur:+d} EUR, "
+                f"result {cmp_chk.result_diff_eur:+d} EUR"
+            )
 
     return "\n".join(lines)
 

@@ -9,7 +9,7 @@ import pytest
 
 from budget_pdf.export import amount_lines
 from budget_pdf.forms import RULES, totals
-from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
+from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.load import (
     LoadError,
     assign_slugs,
@@ -460,3 +460,262 @@ def test_read_pdf_refuses_a_supplementary_budget(tmp_path, monkeypatch) -> None:
 
     with pytest.raises(load.LoadError, match="supplementary budget"):
         load.read_pdf(pdf)
+
+
+def test_round_cents_half_away_from_zero() -> None:
+    from haushalt.load import round_cents_half_away_from_zero
+
+    assert round_cents_half_away_from_zero(0) == 0
+    assert round_cents_half_away_from_zero(49) == 0
+    assert round_cents_half_away_from_zero(50) == 1
+    assert round_cents_half_away_from_zero(150) == 2
+    assert round_cents_half_away_from_zero(250) == 3
+    assert round_cents_half_away_from_zero(-49) == 0
+    assert round_cents_half_away_from_zero(-50) == -1
+    assert round_cents_half_away_from_zero(-150) == -2
+    assert round_cents_half_away_from_zero(-250) == -3
+    assert round_cents_half_away_from_zero(-135_905_966) == -1_359_060
+    assert round_cents_half_away_from_zero(98_657_764) == 986_578
+
+
+def test_map_reading_maps_annual_accounts_checks_cents_and_rounds_to_eur() -> None:
+    cols = [
+        Column(4, "result", 2023, 266.0),
+        Column(5, "plan", 2024, 326.0),
+        Column(6, "result", 2024, 386.0),
+        Column(8, "carryover", 2025, 506.0),
+    ]
+    rows: dict[int, Row] = {}
+    for n in range(1, 10):
+        rows[n] = Row(
+            n,
+            75,
+            words=[f"Income {n}"],
+            amounts={4: 100_50, 5: 100_00, 6: 100_50},
+            comparison=-50,
+            dashes={8},
+        )
+    rows[10] = Row(
+        10,
+        75,
+        words=["Erträge"],
+        amounts={4: 904_50, 5: 900_00, 6: 904_50},
+        operator="=",
+        comparison=-450,
+        dashes={8},
+    )
+    for n in range(11, 17):
+        rows[n] = Row(
+            n,
+            75,
+            words=[f"Expense {n}"],
+            amounts={4: 50_25, 5: 50_00, 6: 50_25, 8: 10_50 if n == 13 else 0},
+            comparison=-25,
+        )
+    rows[17] = Row(
+        17,
+        75,
+        words=["Aufwendungen"],
+        amounts={4: 301_50, 5: 300_00, 6: 301_50, 8: 10_50},
+        operator="=",
+        comparison=-150,
+    )
+    rows[18] = Row(
+        18,
+        75,
+        words=["Ergebnis laufend"],
+        amounts={4: 603_00, 5: 600_00, 6: 603_00, 8: -10_50},
+        operator="=",
+        comparison=-300,
+    )
+    rows[19] = Row(
+        19, 75, words=["Finanzerträge"], amounts={4: 0, 5: 0, 6: 0}, comparison=0, dashes={8}
+    )
+    rows[20] = Row(
+        20,
+        75,
+        words=["Finanzaufwendungen"],
+        amounts={4: -10_50, 5: -10_00, 6: -10_50, 8: 0},
+        operator="-",
+        comparison=50,
+    )
+    rows[21] = Row(
+        21,
+        75,
+        words=["Finanzergebnis"],
+        amounts={4: -10_50, 5: -10_00, 6: -10_50, 8: 0},
+        operator="=",
+        comparison=50,
+    )
+    rows[22] = Row(
+        22,
+        75,
+        words=["Jahresergebnis"],
+        amounts={4: 592_50, 5: 590_00, 6: 592_50, 8: -10_50},
+        operator="=",
+        comparison=-250,
+    )
+    table = Table(
+        statement="result",
+        year=2024,
+        unit=Unit("", None, None, ""),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        pages=[75],
+        overall=True,
+        accounts=True,
+        cents=True,
+        comparison_column=7,
+    )
+
+    mapped = map_reading(Reading(tables=[table], pages=95))
+
+    assert len(mapped.units) == 1
+    assert mapped.units[0].slug == "jahresabschluss"
+    assert mapped.units[0].level == "Jahresabschluss"
+    assert mapped.units[0].parent_index is None
+
+    [mapped_table] = mapped.tables
+    assert mapped_table.check_status == "exact"
+    assert mapped_table.statement == "result"
+    assert mapped_table.part == 1
+
+    lines_by_row = {line.row_no: line for line in mapped_table.lines if line.item_no is None}
+    assert lines_by_row[10].is_total is True
+    assert lines_by_row[17].is_total is True
+    assert lines_by_row[18].is_total is True
+    assert lines_by_row[21].is_total is True
+    assert lines_by_row[22].is_total is True
+    assert lines_by_row[1].is_total is False
+    assert lines_by_row[20].is_total is False
+
+    # Row 20: -10.50 EUR -> -11 EUR (half away from zero) with exact -1050 cents preserved.
+    r20_actual = next(a for a in lines_by_row[20].amounts if a.column_no == 6)
+    assert (
+        r20_actual.kind,
+        r20_actual.fiscal_year,
+        r20_actual.amount_eur,
+        r20_actual.amount_cents,
+    ) == (
+        "result",
+        2024,
+        -11,
+        -1050,
+    )
+    # Row 13 carryover: 10.50 EUR -> 11 EUR, kind == "carryover", fiscal_year == 2025.
+    r13_carry = next(a for a in lines_by_row[13].amounts if a.column_no == 8)
+    assert (
+        r13_carry.kind,
+        r13_carry.fiscal_year,
+        r13_carry.amount_eur,
+        r13_carry.amount_cents,
+    ) == ("carryover", 2025, 11, 1050)
+
+
+def test_map_reading_emits_financial_subrows_35a_to_35c() -> None:
+    """Financial accounts sub-rows 35a-35c are mapped right after row 35 with exact cents."""
+    cols = [
+        Column(4, "result", 2024, 266.0),
+        Column(5, "plan", 2025, 326.0),
+        Column(6, "result", 2025, 386.0),
+        Column(8, "carryover", 2026, 506.0),
+    ]
+    rows: dict[int, Row] = {}
+    for n in (1, 9, 10, 16, 17, 18, 26, 27, 34, 35, 36):
+        val = 10_000 if n in (1, 9, 17) else (0 if n in (10, 16, 18, 26, 27, 34, 35) else 7_000)
+        rows[n] = Row(
+            n,
+            88,
+            words=[f"Row {n}"],
+            amounts={4: val, 5: val, 6: val, 8: 0},
+            comparison=0,
+        )
+    subrows = {
+        "35a": SubRow(
+            "35a",
+            88,
+            words=["Einzahlungen", "fremde", "Mittel"],
+            amounts={4: 2_000, 5: 2_000, 6: 2_000, 8: 0},
+            operator="+",
+            comparison=0,
+        ),
+        "35b": SubRow(
+            "35b",
+            88,
+            words=["Auszahlungen", "fremde", "Mittel"],
+            amounts={4: -5_000, 5: -5_000, 6: -5_000, 8: 0},
+            operator="-",
+            comparison=0,
+        ),
+        "35c": SubRow(
+            "35c",
+            88,
+            words=["Saldo", "fremde", "Mittel"],
+            amounts={4: -3_000, 5: -3_000, 6: -3_000, 8: 0},
+            operator="=",
+            comparison=0,
+        ),
+    }
+    table = Table(
+        statement="financial",
+        year=2025,
+        unit=Unit("", None, None, ""),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        subrows=subrows,
+        pages=[88],
+        overall=True,
+        accounts=True,
+        cents=True,
+        comparison_column=7,
+    )
+
+    mapped = map_reading(Reading(tables=[table], pages=90))
+    [mapped_table] = mapped.tables
+    assert mapped_table.check_status == "exact"
+
+    sub_lines = [line for line in mapped_table.lines if line.item_no in ("35a", "35b", "35c")]
+    assert [(line.row_no, line.item_no, line.breakdown, line.is_total) for line in sub_lines] == [
+        (35, "35a", False, False),
+        (35, "35b", False, False),
+        (35, "35c", False, True),
+    ]
+    pos_35 = next(
+        line.position for line in mapped_table.lines if line.row_no == 35 and line.item_no is None
+    )
+    assert [line.position for line in sub_lines] == [pos_35 + 1, pos_35 + 2, pos_35 + 3]
+    actual_35c = next(a for a in sub_lines[2].amounts if a.column_no == 6)
+    assert (actual_35c.amount_eur, actual_35c.amount_cents) == (-30, -3_000)
+
+
+def test_map_reading_marks_27_row_partial_result_totals() -> None:
+    """A 27-row partial result plan uses PARTIAL_RESULT_27 total rows (10, 19, 20, 23, 24, 27)."""
+    cols = [Column(4, "plan", 2026, 266.0)]
+    values: dict[int, int] = dict.fromkeys(range(1, 28), 0)
+    values[1] = 100
+    values[10] = 100
+    values[11] = 60
+    values[18] = 5  # extra subtracted row in the 27-row variant
+    values[19] = 55  # 11..17 - 18
+    values[20] = 45  # 10 - 19
+    values[24] = 45  # 20 + 23
+    values[27] = 45  # 24 + 25 - 26
+    rows = {n: Row(n, 1, words=[f"Row {n}"], amounts={4: val}) for n, val in values.items()}
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produktbudget", "100", "1.1.1", "Test"),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        pages=[1],
+        overall=False,
+    )
+
+    mapped = map_reading(Reading(tables=[table], pages=1))
+    [mapped_table] = mapped.tables
+    assert mapped_table.check_status == "exact"
+    total_rows = sorted(line.row_no for line in mapped_table.lines if line.is_total)
+    assert total_rows == [10, 19, 20, 23, 24, 27]
