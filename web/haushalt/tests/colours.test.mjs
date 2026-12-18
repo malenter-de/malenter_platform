@@ -496,6 +496,76 @@ test("Req 10 (unit): segment cutoff requires first 7 AND >= 2 %, rest is 'Übrig
 	}
 });
 
+test("Review 2 F1 (Req 3 & Req 5): top-level task areas folded into Übrige keep their fixed area slot on list rows and bars", () => {
+	const makeRootTree = (fiscalYear, amounts) => {
+		const total = amounts.reduce((s, a) => s + a, 0);
+		const col = { fiscal_year: fiscalYear, role: "plan", income: 0, expenses: total, result: -total };
+		return indexLensTree({
+			release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			plan_year: fiscalYear,
+			lens: "task",
+			nodes: [
+				{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [col] },
+				...amounts.map((exp, idx) => ({
+					id: `area-${idx + 1}`,
+					parent: "root",
+					kind: "area",
+					label: `Bereich ${idx + 1}`,
+					code: String(idx + 1),
+					unit: null,
+					figures: [{ fiscal_year: fiscalYear, role: "plan", income: 0, expenses: exp, result: -exp }],
+				})),
+			],
+		});
+	};
+
+	// Year 2025: all four areas >= 2% -> each gets an individual ring segment and its fixed code slot.
+	const idx2025 = makeRootTree(2025, [500, 300, 100, 100]);
+	const g2025 = groupLevelChildren(idx2025.childrenByParent.get("root"), idx2025, "de", 2025, "task", "Übrige", {
+		fiscalYear: 2025,
+		role: "plan",
+	});
+	// Year 2026: area-3 and area-4 drop to 1.5% each -> combined into one "Übrige (2)" ring segment,
+	// yet their own list rows and bars must keep slot "3" and slot "4" (matching flow bands and 2025).
+	const idx2026 = makeRootTree(2026, [700, 270, 15, 15]);
+	const g2026 = groupLevelChildren(idx2026.childrenByParent.get("root"), idx2026, "de", 2026, "task", "Übrige", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
+
+	assert.equal(g2026.segments.length, 3, "2 individual segments + 1 Übrige (2) segment");
+	assert.equal(g2026.otherCount, 2);
+	assert.equal(g2026.segments[2].isOther, true);
+	assert.equal(g2026.segments[2].colorSlot, "other", "combined Übrige ring segment stays slot-other");
+
+	const byId2025 = new Map(g2025.rows.map((r) => [r.node.id, r]));
+	const byId2026 = new Map(g2026.rows.map((r) => [r.node.id, r]));
+
+	assert.equal(byId2026.get("area-3").segmentKey, "other", "area-3 is folded into the ring Übrige segment");
+	assert.equal(byId2026.get("area-4").segmentKey, "other", "area-4 is folded into the ring Übrige segment");
+
+	for (const [id, expectedSlot] of [
+		["area-1", "1"],
+		["area-2", "2"],
+		["area-3", "3"],
+		["area-4", "4"],
+	]) {
+		assert.equal(byId2025.get(id).colorSlot, expectedSlot, `2025 ${id} keeps slot ${expectedSlot}`);
+		assert.equal(
+			byId2026.get(id).colorSlot,
+			expectedSlot,
+			`2026 ${id} must keep slot ${expectedSlot} even when folded into Übrige`,
+		);
+		assert.equal(byId2026.get(id).colorShade, undefined, `top-level ${id} has no shade step`);
+		assert.equal(
+			byId2026.get(id).colorSlot,
+			nodeColour(idx2026, id).slot,
+			`2026 ${id} list/bar slot must match nodeColour (and flow band slot)`,
+		);
+	}
+});
+
 test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consistent slots, shades, flow parity, trends, units, neutral department lens, unified textures", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
