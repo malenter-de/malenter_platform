@@ -702,3 +702,20 @@ test("Req 4 (combined accounts + population): Method removes both from missing a
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("docs/ideas/haushalt-portal.md documents per-resident rules in rule 7 and views table", async () => {
+	const repoRoot = path.resolve(pkgRoot, "../..");
+	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+	const norm = (s) => s.replace(/\s+/g, " ");
+
+	const rule7 = norm(doc.split("\n7. ")[1]?.split("\n8. ")[0] ?? "");
+	assert.match(rule7, /31 December of the year before/i, "rule 7 must name 31 December of the year before");
+	assert.match(rule7, /\?je=einwohner/, "rule 7 must name ?je=einwohner");
+	assert.match(rule7, /\?per=resident/, "rule 7 must name ?per=resident");
+	assert.match(rule7, /DL-DE-BY-2\.0/, "rule 7 must name DL-DE-BY-2.0");
+	assert.match(rule7, /unit pages/i, "rule 7 must state per-resident is omitted on unit pages");
+
+	const views = doc.split("## The views")[1]?.split("## ")[0] ?? "";
+	assert.match(views, /bevoelkerung|population/i, "views table must mention population release on Data");
+	assert.match(views, /\?je=einwohner/, "views table must mention overview per-resident switch");
+});

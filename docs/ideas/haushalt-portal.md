@@ -2,8 +2,9 @@
 
 > **Status: AS-IS / TO-BE (2026-12-18).** Built and live as a prototype
 > at [`haushalt.malenter.de`](https://haushalt.malenter.de) in
-> [`web/haushalt/`](../../web/haushalt/) (budget plans and annual
-> accounts; German and English; dataset downloads, frozen API answers,
+> [`web/haushalt/`](../../web/haushalt/) (budget plans, annual accounts,
+> and figures per resident from the standalone `bevoelkerung` release;
+> German and English; dataset downloads, frozen API answers,
 > `/openapi.yaml` and `/llms.txt`). Still the plan: the plan 2020,
 > overall plans, and a running API and MCP server. Its order of
 > work is in
@@ -108,7 +109,24 @@ first screen is simple, and nothing is hidden behind it.
    the data.
 7. **Figures a person can hold:** euros per resident beside every large
    amount, and amounts written out ("31,2 Mio. €"), with the exact
-   figure in the table.
+   figure in the table. When the standalone `bevoelkerung` answers are
+   given at build time (`BEVOELKERUNG_API_DIR`), the portal joins them
+   by regional key and reference date (2026-12-17, 2026-12-18): the
+   denominator is the official resident count on 31 December of the year
+   before (the number the year began with), or the newest earlier
+   official count naming the day used where 31 December is absent;
+   planning years (`planning`) use the newest official count and mark
+   it; a figure from after the year's start or a computed estimate is
+   never used. Per-resident amounts appear rounded to whole euros (exact
+   quotient in `title`) as a second line beside income, expenses and
+   result on every year and level page, as a choice `"gesamt | je
+   Einwohnerin und Einwohner"` / `"total | per resident"` on the
+   overview's chart and table (`?je=einwohner` / `?per=resident`,
+   working without script), and as a column on Over the years — never on
+   unit pages below a group and never for single rows. Wherever
+   per-resident figures stand, one attribution sentence names the
+   reference date, the resident count, the publisher and its licence
+   (`DL-DE-BY-2.0`).
 8. **A term is explained where it stands,** in one sentence
    ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet und
    einbringt"), and again in a glossary.
@@ -199,14 +217,14 @@ finance.
 
 | View | Address (German; English under `/en/`) | Shows | Milestone |
 |---|---|---|---|
-| **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight), the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
-| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/`), with the anatomy of a level page and lens switch to by department where the plan names more than one lens | 1 |
-| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…`; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
-| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
-| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
-| **Data** | `/daten/` (`/en/data/`) | Downloads of every release, the table of fiscal years (best figure and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind, the API, the licence, how to cite | 1 |
-| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, what is missing, what was corrected | 1 |
-| **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence | 1, grows |
+| **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight) with a `"gesamt \| je Einwohnerin und Einwohner"` / `"total \| per resident"` choice (`?je=einwohner` / `?per=resident`) when population answers are present, the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
+| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/`), with the anatomy of a level page (including per-resident figures beside income, expenses and result when population answers are present) and lens switch to by department where the plan names more than one lens | 1 |
+| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…`; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with per-resident figures beside the level's totals, trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
+| **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/`; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
+| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
+| **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind, the API, the licence, how to cite | 1 |
+| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), what is missing, what was corrected | 1 |
+| **Glossary** | `/glossar/` (`/en/glossary/`) | Every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*) | 1, grows |
 
 ## What keeps it free of Malente
 
