@@ -477,7 +477,43 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 				assert.ok(csvMatch, `${spec.route}: Req 4 — CompareTable fold includes CSV data URI`);
 				const csvText = decodeURIComponent(csvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
 				assert.ok(csvText.startsWith("\uFEFF"), `${spec.route}: Req 4 — compare CSV starts with UTF-8 BOM`);
-				assert.ok(csvText.split(/\r?\n/).length >= 3, `${spec.route}: Req 4 — compare CSV holds header + data rows`);
+				const csvLines = csvText
+					.replace(/^\uFEFF/, "")
+					.trimEnd()
+					.split(/\r?\n/);
+				assert.ok(csvLines.length >= 3, `${spec.route}: Req 4 — compare CSV holds header + data rows`);
+				// Review 2 M2: comparison CSV must carry a trailing note column marking every held-back row
+				// with "unvollständig" / "incomplete" (never leaving held-back figures unmarked).
+				const cmpHeader = parseCsvLine(csvLines[0]);
+				const expectedNoteCol = spec.locale === "de" ? "Hinweis" : "Note";
+				assert.equal(
+					cmpHeader[cmpHeader.length - 1],
+					expectedNoteCol,
+					`${spec.route}: Review 2 M2 — compare CSV must include trailing "${expectedNoteCol}" column`,
+				);
+				const cmpTableRows = [
+					...cmpDetails[2].matchAll(/<tr\b[^>]*data-compare-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/gi),
+				];
+				assert.equal(csvLines.length - 1, cmpTableRows.length, `${spec.route}: compare CSV row count matches table`);
+				const heldBackWord = spec.locale === "de" ? "unvollständig" : "incomplete";
+				for (let rIdx = 0; rIdx < cmpTableRows.length; rIdx++) {
+					const rowHtml = cmpTableRows[rIdx][2];
+					const cells = parseCsvLine(csvLines[rIdx + 1]);
+					const noteCell = cells[cells.length - 1] ?? "";
+					const hasHeldBack = /data-held-back-mark/.test(rowHtml);
+					if (hasHeldBack) {
+						assert.ok(
+							noteCell.includes(heldBackWord),
+							`${spec.route}: Review 2 M2 — held-back row "${cells[0]}" must be marked "${heldBackWord}" in CSV note (got "${noteCell}")`,
+						);
+					} else {
+						assert.equal(
+							noteCell,
+							"",
+							`${spec.route}: Review 2 M2 — clean row "${cells[0]}" should have empty CSV note (got "${noteCell}")`,
+						);
+					}
+				}
 			}
 
 			// Req 6 (German pages): technical bracketed terms appear at most once each across the page.
