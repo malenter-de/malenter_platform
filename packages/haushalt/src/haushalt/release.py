@@ -967,6 +967,8 @@ def _evaluate_plans(
                     level=unit.level,
                     key=unit.key,
                     slug=unit.slug,
+                    load_id=plan.load_id,
+                    kind=plan.kind,
                 )
             )
         for table in tables:
@@ -980,6 +982,8 @@ def _evaluate_plans(
                     statement=table.statement,
                     slug=unit.slug,
                     pages=table.pages,
+                    load_id=plan.load_id,
+                    kind=plan.kind,
                 )
             )
 

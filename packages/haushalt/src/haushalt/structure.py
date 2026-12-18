@@ -107,6 +107,8 @@ class TableRef:
     statement: str
     slug: str | None = None
     pages: tuple[int, ...] = ()
+    load_id: int | None = None
+    kind: str = "budget_plan"
 
 
 @dataclass(frozen=True)
@@ -117,6 +119,8 @@ class UnitRef:
     level: str
     key: str | None
     slug: str
+    load_id: int | None = None
+    kind: str = "budget_plan"
 
 
 def _resolve_root_slug(units: Sequence[PlanUnit], root_levels: Collection[str]) -> str | None:
@@ -464,9 +468,10 @@ def match_refiles(
 ) -> dict[int, tuple[Refile, str]]:
     """Match reviewed ``[[refile]]`` entries against loaded plan tables and target units.
 
-    Each entry matches a loaded table by ``(plan_year, statement, pages[0] == page)``
-    and resolves its target unit in the same ``plan_year`` by ``(level, key)``
-    (and ``slug`` when provided).
+    Each entry matches a budget plan's table by ``(plan_year, statement,
+    pages[0] == page)`` and resolves its target unit in the same load by
+    ``(level, key)`` (and ``slug`` when provided). Annual accounts are never
+    refiled: a refile corrects a plan's misprinted unit heading.
 
     Args:
         tables: Loaded tables across all plans considered for release.
@@ -489,7 +494,8 @@ def match_refiles(
         table_indices = [
             index
             for index, table in enumerate(tables)
-            if table.plan_year == entry.plan_year
+            if table.kind == "budget_plan"
+            and table.plan_year == entry.plan_year
             and table.statement == entry.statement
             and bool(table.pages)
             and table.pages[0] == entry.page
@@ -511,10 +517,13 @@ def match_refiles(
             msg = f"Duplicate refile entry in corrections.toml for same table: {entry.describe()}"
             raise CorrectionsError(msg)
 
+        table_load = tables[table_index].load_id
         target_units = [
             unit
             for unit in units
-            if unit.plan_year == entry.plan_year
+            if unit.kind == "budget_plan"
+            and unit.load_id == table_load
+            and unit.plan_year == entry.plan_year
             and unit.level == entry.level
             and unit.key == entry.key
             and (entry.slug is None or unit.slug == entry.slug)
