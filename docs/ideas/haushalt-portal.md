@@ -91,7 +91,8 @@ first screen is simple, and nothing is hidden behind it.
    from the annual accounts) and otherwise stay labelled as planned with
    one sentence saying so. Held-back table marks (`⚠`) appear only on
    figures actually fed by a table named in `Document.held_back_tables`,
-   never on figures read from annual accounts.
+   never on figures read from annual accounts; a document whose answer
+   predates that field still marks every figure it feeds.
    **Comparison on the page, and the course over all years on a page of
    its own:** a level names the same year's other basis and the year
    before on the same basis, both for itself and for its parts; the
