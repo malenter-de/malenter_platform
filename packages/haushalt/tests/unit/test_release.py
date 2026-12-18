@@ -2835,3 +2835,405 @@ def test_fetch_current_plans_partitions_only_by_accounts_flag() -> None:
     # `budget_statute` and `budget_plan` for the same year collapse to the latest load.
     assert "DISTINCT ON (cl.plan_year, (d.kind = 'annual_accounts'))" in sql
     assert "ORDER BY cl.plan_year ASC, (d.kind = 'annual_accounts') ASC" in sql
+
+
+def test_release_applies_refile_before_structure_check_and_records_manifest(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """Refiling moves a duplicate-flagged table to its target unit before structure check and logs it in manifest.json."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import Refile, load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    sha = "c" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self.refiled_inserts: list[tuple[Any, ...]] = []
+            self.bulk_amount_table_ids: list[int] = []
+            self.unit_rows: list[tuple[Any, ...]] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            elif q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2022,
+                        "budget_plan",
+                        "Haushaltsplan 2022",
+                        "https://example.invalid/2022.pdf",
+                        sha,
+                        290,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+                    (2, "sachbereich-1", "Sachbereich", "1", None, "Hauptamt", None),
+                    (3, "1-11-produktgruppe-111", "Produktgruppe", "111", "1.1.1", "Verwaltung", 2),
+                    (4, "1-12-produktgruppe-122", "Produktgruppe", "122", "1.2.2", "Ordnung", 2),
+                    (5, "sachbereich-3", "Sachbereich", "3", None, "Buergerservice", None),
+                    (6, "3-12-produktgruppe-122", "Produktgruppe", "122", "1.2.2", "Ordnung 3", 5),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (100, 1, "result", 1, "exact", None, [91]),
+                    (101, 2, "result", 1, "exact", None, [99]),
+                    (102, 3, "result", 1, "exact", None, [102]),
+                    (
+                        103,
+                        3,
+                        "result",
+                        2,
+                        "incomplete",
+                        "page 105: duplicate result table for Produktgruppe 111 (already on page 102); "
+                        "page 105: row 18 placed by label; "
+                        "row 18 column 4: printed 150, computed 149 (rows)",
+                        [105],
+                    ),
+                    (104, 4, "financial", 1, "exact", None, [106, 107]),
+                ]
+            elif "amount_cents IS NOT NULL" in q:
+                self._one = None
+            elif "FROM haushalt.line" in q:
+                table_ids = set(params[0])
+                rows: list[tuple[Any, ...]] = []
+                if 100 in table_ids:
+                    # Overall Muster 1 result table: rows 10, 17 (expenses), 18 (operating), 22 (result).
+                    rows.extend(
+                        [
+                            (100, 10, "plan", 2022, 500),
+                            (100, 17, "plan", 2022, 400),
+                            (100, 18, "plan", 2022, 100),
+                            (100, 22, "plan", 2022, 100),
+                        ]
+                    )
+                if 101 in table_ids:
+                    rows.extend(
+                        [
+                            (101, 10, "plan", 2022, 500),
+                            (101, 18, "plan", 2022, 400),
+                            (101, 26, "plan", 2022, 100),
+                        ]
+                    )
+                if 102 in table_ids:
+                    rows.extend(
+                        [
+                            (102, 10, "plan", 2022, 300),
+                            (102, 18, "plan", 2022, 250),
+                            (102, 26, "plan", 2022, 50),
+                        ]
+                    )
+                if 103 in table_ids:
+                    rows.extend(
+                        [
+                            (103, 10, "plan", 2022, 200),
+                            (103, 18, "plan", 2022, 150),
+                            (103, 26, "plan", 2022, 50),
+                        ]
+                    )
+                self._all = rows
+            elif q.startswith("INSERT INTO published.haushalt_amount"):
+                if "WHERE pt.id = ANY(%s)" in q:
+                    self.bulk_amount_table_ids = list(params[-1])
+                else:
+                    self.refiled_inserts.append(tuple(params))
+            elif "FROM core.release" in q:
+                self._all = []
+            elif "FROM published.haushalt_amount" in q:
+                self._all = [
+                    (
+                        "999990000000",
+                        2022,
+                        "result",
+                        "1-12-produktgruppe-122",
+                        1,
+                        1,
+                        10,
+                        None,
+                        None,
+                        True,
+                        [],
+                        "Ertraege",
+                        6,
+                        "plan",
+                        2022,
+                        200,
+                        "rounding",
+                        sha,
+                        105,
+                    )
+                ]
+            elif "FROM published.haushalt_unit" in q:
+                self._all = [
+                    (2022, "gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+                    (2022, "sachbereich-1", "Sachbereich", "1", None, "Hauptamt", "gesamthaushalt"),
+                    (
+                        2022,
+                        "1-12-produktgruppe-122",
+                        "Produktgruppe",
+                        "122",
+                        "1.2.2",
+                        "Ordnung",
+                        "sachbereich-1",
+                    ),
+                ]
+            elif "FROM published.haushalt_document" in q:
+                self._all = [
+                    (
+                        2022,
+                        "budget_plan",
+                        "Haushaltsplan 2022",
+                        "https://example.invalid/2022.pdf",
+                        sha,
+                        290,
+                        fetched,
+                        5,
+                        0,
+                    )
+                ]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "published.haushalt_unit" in query:
+                self.unit_rows = list(params)
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.cur = _FakeCursor()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return self.cur
+
+    refile = Refile(
+        plan_year=2022,
+        page=105,
+        statement="result",
+        level="Produktgruppe",
+        key="122",
+        slug="1-12-produktgruppe-122",
+        reason="Printed heading 1.1.1 belongs to 1.2.2",
+    )
+    conn: Any = _FakeConn()
+    res = release_mod.release(
+        conn,
+        instance,
+        out_dir=tmp_path,
+        released_by="tester",
+        released_at=released,
+        corrections=(refile,),
+    )
+
+    assert res.released is True
+    plan_summary = res.plans[0]
+    assert plan_summary.released is True
+    assert plan_summary.structure_mismatches == ()
+    assert plan_summary.held_back_tables == ()
+    assert plan_summary.tables_released == 5
+    assert plan_summary.plan_year_totals == ResultTotals(income=500, expenses=400, result=100)
+    assert len(plan_summary.refiled_tables) == 1
+    assert plan_summary.refiled_tables[0].to_manifest_dict() == {
+        "plan_year": 2022,
+        "page": 105,
+        "statement": "result",
+        "from_unit": {
+            "slug": "1-11-produktgruppe-111",
+            "level": "Produktgruppe",
+            "key": "111",
+            "name": "Verwaltung",
+        },
+        "to_unit": {
+            "slug": "1-12-produktgruppe-122",
+            "level": "Produktgruppe",
+            "key": "122",
+            "name": "Ordnung",
+        },
+        "reason": "Printed heading 1.1.1 belongs to 1.2.2",
+    }
+
+    # Refiled table 103 was inserted with overridden target slug, part=1, and check_status='rounding'.
+    assert 103 not in conn.cur.bulk_amount_table_ids
+    assert sorted(conn.cur.bulk_amount_table_ids) == [100, 101, 102, 104]
+    assert len(conn.cur.refiled_inserts) == 1
+    assert "1-12-produktgruppe-122" in conn.cur.refiled_inserts[0]
+    assert "rounding" in conn.cur.refiled_inserts[0]
+    assert conn.cur.refiled_inserts[0][-1] == 103
+
+    # Manifest records the applied refile and validates against the spec JSON schema.
+    assert res.out_dir is not None
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["refiled"] == [plan_summary.refiled_tables[0].to_manifest_dict()]
+    schema_path = (
+        Path(__file__).resolve().parents[4]
+        / "spec"
+        / "release"
+        / "haushalt"
+        / "manifest.schema.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.validate(instance=manifest, schema=schema)
+
+    summary_text = format_release_summary(res)
+    assert "refiled:" in summary_text
+    assert "page 105" in summary_text
+    assert "1-12-produktgruppe-122" in summary_text
+
+
+def test_release_still_holds_back_refiled_table_when_own_sums_fail(
+    musterstadt_dir: Path,
+) -> None:
+    """A refiled table whose own arithmetic fails stays held back and blocks the structure check."""
+    from contextlib import contextmanager
+
+    from haushalt.instance import Refile, load_instance
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    sha = "d" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2022,
+                        "budget_plan",
+                        "Plan 2022",
+                        "https://example.invalid/22.pdf",
+                        sha,
+                        10,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "sachbereich-1", "Sachbereich", "1", None, "Hauptamt", None),
+                    (2, "produktgruppe-111", "Produktgruppe", "111", "1.1.1", "Verwaltung", 1),
+                    (3, "produktgruppe-122", "Produktgruppe", "122", "1.2.2", "Ordnung", 1),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (101, 1, "result", 1, "exact", None, [99]),
+                    (102, 2, "result", 1, "exact", None, [102]),
+                    (
+                        103,
+                        2,
+                        "result",
+                        2,
+                        "incomplete",
+                        "page 105: duplicate result table for Produktgruppe 111 (already on page 102); "
+                        "row 19 column 6: printed 50, computed 999 (rows)",
+                        [105],
+                    ),
+                ]
+            elif "amount_cents IS NOT NULL" in q:
+                self._one = None
+            elif "FROM haushalt.line" in q:
+                table_ids = set(params[0])
+                rows: list[tuple[Any, ...]] = []
+                if 101 in table_ids:
+                    rows.extend(
+                        [
+                            (101, 10, "plan", 2022, 500),
+                            (101, 18, "plan", 2022, 400),
+                            (101, 26, "plan", 2022, 100),
+                        ]
+                    )
+                if 102 in table_ids:
+                    rows.extend(
+                        [
+                            (102, 10, "plan", 2022, 300),
+                            (102, 18, "plan", 2022, 250),
+                            (102, 26, "plan", 2022, 50),
+                        ]
+                    )
+                self._all = rows
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.cur = _FakeCursor()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _FakeCursor:
+            return self.cur
+
+    refile = Refile(
+        plan_year=2022,
+        page=105,
+        statement="result",
+        level="Produktgruppe",
+        key="122",
+        reason="Printed heading 1.1.1 belongs to 1.2.2",
+    )
+    res = release_mod.release(
+        _FakeConn(),  # type: ignore[arg-type]
+        instance,
+        released_by="tester",
+        released_at=released,
+        corrections=(refile,),
+    )
+    assert res.released is False
+    assert res.plans[0].rejection_reason == "structure check failed"
+    assert len(res.plans[0].held_back_tables) == 1
+    assert res.plans[0].held_back_tables[0].unit_slug == "produktgruppe-122"
