@@ -1078,3 +1078,56 @@ def test_database_system_test_probes_cover_every_declared_code_column(
                             probe_keys.add((str(t_node.value), str(c_node.value)))
 
     assert probe_keys == declared, f"Probe coverage mismatch: {probe_keys ^ declared}"
+
+
+@pytest.mark.unit
+def test_owner_switch_probe_migration_chains_cleanly_from_current_head(tmp_path: Path) -> None:
+    """The owner-switch DB probe revision must derive a fresh id above current ``head``."""
+    import importlib.util
+    import shutil
+    import warnings
+
+    from alembic import command
+    from alembic.script import ScriptDirectory
+
+    real_head = ScriptDirectory(str(db.migrations_dir())).get_current_head()
+    assert real_head is not None
+
+    sys_test_path = Path(__file__).resolve().parents[1] / "system" / "test_database.py"
+    source_text = sys_test_path.read_text(encoding="utf-8")
+    # Must never hardcode the already-occupied revision id as the throwaway probe.
+    assert f"{real_head}_probe_owner_switch.py" not in source_text
+
+    spec = importlib.util.spec_from_file_location("_sys_test_database", sys_test_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    migrations_copy = tmp_path / "migrations"
+    shutil.copytree(db.migrations_dir(), migrations_copy)
+    head_rev, next_rev, probe_table = mod._write_owner_switch_probe_migration(migrations_copy)
+    assert head_rev == real_head
+    assert next_rev == f"{int(real_head) + 1:04d}"
+    assert probe_table == f"_probe_{next_rev}"
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        script = ScriptDirectory(str(migrations_copy))
+        heads = script.get_heads()
+        rev = script.get_revision(next_rev)
+    assert not [w for w in caught if "present more than once" in str(w.message)]
+    assert heads == [next_rev]
+    assert rev is not None and rev.down_revision == real_head
+
+    # Offline upgrade and one-step downgrade from the probe head must both succeed cleanly.
+    cfg = db.alembic_config("postgresql://user:pass@127.0.0.1:5433/malenter")
+    cfg.set_main_option("script_location", str(migrations_copy))
+    up_buf = io.StringIO()
+    with contextlib.redirect_stdout(up_buf):
+        command.upgrade(cfg, f"{real_head}:{next_rev}", sql=True)
+    assert f"CREATE TABLE published.{probe_table}" in up_buf.getvalue()
+
+    down_buf = io.StringIO()
+    with contextlib.redirect_stdout(down_buf):
+        command.downgrade(cfg, f"{next_rev}:{real_head}", sql=True)
+    assert f"DROP TABLE IF EXISTS published.{probe_table}" in down_buf.getvalue()
