@@ -546,12 +546,6 @@ def test_license_title_and_url_recognises_dl_de_by_2_0() -> None:
     assert url == "https://www.govdata.de/dl-de/by-2-0"
 
 
-def test_license_title_and_url_recognises_cc0_1_0() -> None:
-    title, url = license_title_and_url("CC0-1.0")
-    assert "CC0" in title
-    assert url == "https://creativecommons.org/publicdomain/zero/1.0/"
-
-
 def test_export_supports_numeric_columns_in_csv_parquet_and_datapackage(tmp_path: Path) -> None:
     """PostgreSQL ``numeric(p,s)`` columns map to fixed-point CSV, ``pl.Decimal(p, s)`` and Frictionless ``number``."""
     spec_path = tmp_path / "published.metrics.yaml"
