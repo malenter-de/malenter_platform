@@ -21,6 +21,7 @@ from haushalt.instance import (
     CorrectionsError,
     HoldBack,
     Refile,
+    framework_area_codes,
 )
 
 RESULT_TOTAL_ROWS: tuple[int, int, int] = (10, 18, 26)
@@ -596,6 +597,7 @@ def match_assigns(
     if not assigns:
         return {}
 
+    valid_areas = framework_area_codes()
     matched: dict[int, Assign] = {}
     for entry in assigns:
         if not FRAMEWORK_CODE_PATTERN.fullmatch(entry.code):
@@ -603,6 +605,15 @@ def match_assigns(
                 "Invalid assign entry in corrections.toml "
                 f"(code {entry.code!r} is not a valid product framework code): "
                 f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        area = entry.code.split(".", 1)[0]
+        if valid_areas and area not in valid_areas:
+            allowed_areas = ", ".join(sorted(valid_areas))
+            msg = (
+                "Invalid assign entry in corrections.toml "
+                f"(code {entry.code!r} names unknown product area {area!r}; "
+                f"allowed: {allowed_areas}): {entry.describe()}"
             )
             raise CorrectionsError(msg)
 

@@ -15,6 +15,8 @@ import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
+from importlib import resources
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -76,6 +78,7 @@ __all__ = [
     "Refile",
     "SourceConfig",
     "StateDocument",
+    "framework_area_codes",
     "load_corrections",
     "load_instance",
     "load_source",
@@ -301,6 +304,25 @@ class SourceConfig:
             )
             raise DocumentNotInStateError(msg)
         return matches[0]
+
+
+@cache
+def framework_area_codes() -> frozenset[str]:
+    """Return the valid product-area digits declared in ``frameworks/product_areas.toml``."""
+    raw_text = (
+        resources.files("haushalt")
+        .joinpath("frameworks", "product_areas.toml")
+        .read_text(encoding="utf-8")
+    )
+    parsed = tomllib.loads(raw_text)
+    areas = parsed.get("areas", parsed)
+    if not isinstance(areas, Mapping):
+        return frozenset()
+    return frozenset(
+        key.strip()
+        for key, value in areas.items()
+        if isinstance(key, str) and key.strip() and isinstance(value, str) and value.strip()
+    )
 
 
 def _field_error(path: Path, field: str, reason: str) -> InstanceConfigError:
@@ -919,6 +941,15 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                     path,
                     f"{prefix}.code",
                     f"must be a dot-separated product framework code (e.g. '1.2.6'), got {code!r}",
+                )
+            valid_areas = framework_area_codes()
+            area = code.split(".", 1)[0]
+            if valid_areas and area not in valid_areas:
+                allowed_areas = ", ".join(sorted(valid_areas))
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.code",
+                    f"names unknown product area {area!r} (allowed: {allowed_areas})",
                 )
 
             if "reason" not in entry:

@@ -124,7 +124,7 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 | `slug` | unless `level` is set | Unit slug (e.g. `"produktbudget-810101"`) to target a unit directly or disambiguate when two units share `level` and `key`. |
 | `level` | unless `slug` is set | Printed unit level word (e.g. `"Produktbudget"`, `"Budgetgruppe"`). |
 | `key` | no | Printed unit key; omit (without `slug`) to match a unit that prints no key. |
-| `code` | yes | Dot-separated product-framework code (`1` to 4 numeric parts starting with `1`–`9`, e.g. `"1.2.6"` or `"1.2.6.00"`). |
+| `code` | yes | Dot-separated product-framework code (`1` to 4 numeric parts whose first digit is a known product area from `frameworks/product_areas.toml`, e.g. `"1.2.6.00"`). |
 | `reason` | yes | Human-readable evidence (framework name, the unit's code in another plan, the products it contains) shown in the release summary and `manifest.json`. |
 
 An `[[assign]]` entry whose unit does not exist in that plan's load, matches
