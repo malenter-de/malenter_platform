@@ -750,3 +750,59 @@ def test_bare_plan_without_haushaltsjahr_heading_is_skipped_not_guessed(
     reading = read_tables([page])
     assert reading.tables == []
     assert reading.skipped == [(99, "no plan year")]
+
+
+def test_product_group_shares_level_and_key_across_standard_and_older_layouts(
+    sheet, cent_plan_sheet, pivot_plan_sheet, table_rows
+) -> None:
+    """The same product group yields the same (level, key) across 2021, 2020 and 2022 layouts."""
+    std_page = (
+        sheet(
+            "result",
+            year=2021,
+            units=[
+                ("Sachbereichs- / Sonderbudget", "1", "Hauptamt"),
+                ("Produktgruppe", "111", "Verwaltungssteuerung und -service"),
+            ],
+        )
+        .rows(table_rows("result"))
+        .page(101)
+    )
+    cent_plan = cent_plan_sheet(
+        "result",
+        2020,
+        units=(
+            "1 Sachbereich Hauptamt",
+            "1.1. Innere Verwaltung",
+            "1.1.1. Verwaltungssteuerung und -service",
+        ),
+    )
+    cent_plan.row(1, "Steuern", [0] * 5, groups=("40",))
+    pivot_plan = pivot_plan_sheet(
+        "result",
+        2022,
+        units=(
+            "1 Sachbereich Hauptamt",
+            "1.1 Innere Verwaltung",
+            "1.1.1 Verwaltungssteuerung und -service",
+        ),
+    )
+    pivot_plan.row(1, "Steuern", [None] * 6, group="40")
+
+    [std_table] = read_tables([std_page]).tables
+    [cent_table] = read_tables([cent_plan.page(101)]).tables
+    [pivot_table] = read_tables([pivot_plan.page(102)]).tables
+
+    assert (std_table.unit.level, std_table.unit.key) == ("Produktgruppe", "111")
+    assert (cent_table.unit.level, cent_table.unit.key) == (
+        std_table.unit.level,
+        std_table.unit.key,
+    )
+    assert (pivot_table.unit.level, pivot_table.unit.key) == (
+        std_table.unit.level,
+        std_table.unit.key,
+    )
+    assert cent_table.unit.code == "1.1.1"
+    assert pivot_table.unit.code == "1.1.1"
+    assert cent_table.parents[-1] == Unit("Produktbereich", "11", "1.1", "Innere Verwaltung")
+    assert pivot_table.parents[-1] == Unit("Produktbereich", "11", "1.1", "Innere Verwaltung")
