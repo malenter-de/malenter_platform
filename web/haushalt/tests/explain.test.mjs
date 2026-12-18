@@ -500,14 +500,22 @@ test("prepareExplainProps falls back to printed label for unknown row numbers an
 	const index = indexLensTree(tree);
 
 	for (const locale of ["de", "en"]) {
-		// On a year's root, Explain omits composition and coverage (hh-web-order Req 3): h2 + change + bridge.
+		// On the task lens root (where the flow picture and statement table stand above Explain),
+		// Explain omits composition and coverage (hh-web-order Req 3): h2 + change + bridge.
 		const rootProps = prepareExplainProps(root, index, locale, 2026, "task");
 		assert.ok(rootProps);
-		assert.equal(rootProps.composition, null, `${locale}: root Explain omits composition`);
-		assert.equal(rootProps.coverage, null, `${locale}: root Explain omits coverage`);
+		assert.equal(rootProps.composition, null, `${locale}: task root Explain omits composition`);
+		assert.equal(rootProps.coverage, null, `${locale}: task root Explain omits coverage`);
 		const { body: rootBody } = render(Explain, { props: rootProps });
 		const rootHeadings = [...rootBody.matchAll(/<(h[1-6])\b[^>]*>/gi)].map((m) => m[1].toLowerCase());
-		assert.deepEqual(rootHeadings, ["h2", "h3", "h3"], `${locale}: root expected h2 then two h3 headings`);
+		assert.deepEqual(rootHeadings, ["h2", "h3", "h3"], `${locale}: task root expected h2 then two h3 headings`);
+
+		// Review 1 L1: on the department lens root (which has no flow picture or statement table),
+		// Explain keeps composition and coverage so the by-kind breakdown is not lost.
+		const deptRootProps = prepareExplainProps(root, index, locale, 2026, "department");
+		assert.ok(deptRootProps);
+		assert.ok(deptRootProps.composition !== null, `${locale}: department root Explain must keep composition`);
+		assert.ok(deptRootProps.coverage !== null, `${locale}: department root Explain must keep coverage`);
 
 		// On a non-root node, Explain renders all four parts: h2 followed by four h3s.
 		const props = prepareExplainProps(area, index, locale, 2026, "task");
