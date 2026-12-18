@@ -36,7 +36,31 @@
 				menu.open = false;
 			}
 		}
-		if (!element || typeof element.closest !== "function" || !element.closest(".theme-toggle")) return;
+		if (!element || typeof element.closest !== "function") return;
+		const optionButton = element.closest('[data-control-kind="buttons"] button.control-option[aria-pressed]');
+		if (optionButton) {
+			const groupEl = optionButton.closest('[data-control-kind="buttons"]');
+			if (groupEl) {
+				for (const btn of groupEl.querySelectorAll("button.control-option[aria-pressed]")) {
+					const isSelected = btn === optionButton;
+					btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+					btn.classList.toggle("is-current", isSelected);
+				}
+				if (typeof CustomEvent === "function") {
+					groupEl.dispatchEvent(
+						new CustomEvent("control-bar-change", {
+							bubbles: true,
+							detail: {
+								group: groupEl.getAttribute("data-control-group") || "",
+								value: optionButton.getAttribute("data-control-option") || "",
+							},
+						}),
+					);
+				}
+			}
+			return;
+		}
+		if (!element.closest(".theme-toggle")) return;
 		const next = root.dataset.theme === "dark" ? "light" : "dark";
 		try {
 			// Light is the default and needs no memory; only dark is stored.

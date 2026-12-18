@@ -55,8 +55,9 @@ first screen is simple, and nothing is hidden behind it.
    2026-12-18): on level pages, one unified control bar holds labelled
    `fieldset` groups (*Zahlen*, *Gliederung*, and future groups such as
    *Zeige* and *Form*) where the current choice of a link group is plain
-   text with `aria-current` (not a self-link) and view-shape toggles
-   (*Form*) sit in the same bar rather than as link pills. The course
+   text with `aria-current` (not a self-link) and any view-shape toggle
+   (*Form*) will sit as a segmented button group in the same bar rather
+   than as link pills. The course
    over the years (*Über die Jahre*, rule 6) is a plain link at the
    picture's caption, and *Verteilung {year}* stands in the same place
    on trend pages. Ranked bars alone are no picture of their own: beside
@@ -223,7 +224,12 @@ first screen is simple, and nothing is hidden behind it.
     and on a click outside — the other language and the theme button,
     and scrolls away with the page while `.header-context` (the year
     menu and status word, at most 48 px tall) stays sticky at `top: 0`
-    with matching `scroll-margin-top` on `#bild` and headings. One
+    with matching `scroll-margin-top` on `#bild` and headings; in DOM
+    order `.header-context` stands before `.nav-tools` so keyboard
+    readers reach the year menu within 5 tab stops on a phone (language
+    and theme follow immediately after it, trading row-1 visual order
+    below 48 rem for direct year access while matching desktop left-to-right
+    order). One
     footer navigation, directly reachable via a second skip link,
     arranges the rest in three groups: understanding the budget (start,
     glossary, method), using the data (data and downloads, source
