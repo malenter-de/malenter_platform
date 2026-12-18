@@ -35,7 +35,10 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   `statement`, `from_unit`, `to_unit`, `reason`, and reader `note`), and, when
   any reviewed `[[amend]]` entry corrected a proven misprint, `amended` (each
   with `plan_year`, `document`, `page`, `unit`, `statement`, `row`, `item`,
-  `column`, `fiscal_year`, `printed`, `corrected`, and reader `note`).
+  `column`, `fiscal_year`, `printed`, `corrected`, and reader `note`), and,
+  when any reviewed `[[assign]]` entry gave a product-framework code to a unit
+  whose plan prints none, `assigned` (each with `plan_year`, `unit`, `code`,
+  and `reason`).
 - **Annual accounts (`annual_accounts`):** released alongside budget plans in
   the same files, with unchanged columns:
   - In `documents.csv`, each annual accounts PDF is a row with

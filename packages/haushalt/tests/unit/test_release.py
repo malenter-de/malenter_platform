@@ -3806,3 +3806,850 @@ def test_release_uses_amended_parent_summary_totals_in_structure_check(
     assert evaluated[0].summary.structure_mismatches == ()
     assert evaluated[0].summary.held_back_tables == ()
     assert len(evaluated[0].summary.amended_cells) == 2
+
+
+def test_release_applies_assign_writes_unit_code_and_records_manifest(
+    musterstadt_dir: Path,
+    tmp_path: Path,
+) -> None:
+    """An [[assign]] entry populates published.haushalt_unit.code, manifest.assigned and task lens."""
+    from contextlib import contextmanager
+
+    from haushalt.answers import (
+        AmountRow,
+        DocumentRow,
+        PublishedRelease,
+        UnitRow,
+        get_lens,
+        get_unit,
+    )
+    from haushalt.instance import Assign, CorrectionsError, load_instance
+    from malenter.freeze import ReleaseRow
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    released = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    sha = "a" * 64
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+            self.unit_rows: list[tuple[Any, ...]] = []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Any = None) -> _FakeCursor:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("CC-BY-4.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM haushalt.current_load" in q:
+                self._all = [
+                    (
+                        10,
+                        1,
+                        1,
+                        2026,
+                        "budget_plan",
+                        "Haushaltsplan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        100,
+                        fetched,
+                    )
+                ]
+            elif "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "sonderbudget-9", "Sonderbudget", "9", None, "Sonderaufgabe", None),
+                    (2, "produktbudget-910101", "Produktbudget", "910101", None, "Schutz", 1),
+                    (3, "produktbudget-999", "Produktbudget", "999", None, "Unveroeffentlicht", 1),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (101, 1, "result", 1, "exact", None, [50]),
+                    (102, 2, "result", 1, "exact", None, [51]),
+                    (103, 3, "result", 1, "failed", "row 26 column 6: mismatch", [52]),
+                ]
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+                tids = set(params[0])
+                out: list[tuple[Any, ...]] = []
+                for tid in (101, 102):
+                    if tid in tids:
+                        out.extend(
+                            [
+                                (tid, 10, "plan", 2026, 50_000),
+                                (tid, 18, "plan", 2026, 900_000),
+                                (tid, 26, "plan", 2026, -850_000),
+                            ]
+                        )
+                self._all = out
+            elif q.startswith("SELECT label FROM core.release"):
+                self._all = []
+            elif "INSERT INTO core.release" in q:
+                self._one = (11,)
+            elif (
+                "FROM core.document d JOIN core.source" in q
+                or "FROM published.haushalt_amount" in q
+            ):
+                self._all = []
+            elif "FROM published.haushalt_unit" in q:
+                self._all = [row[1:] for row in self.unit_rows]
+            elif "FROM published.haushalt_document" in q:
+                self._all = [
+                    (
+                        2026,
+                        "budget_plan",
+                        "Haushaltsplan 2026",
+                        "https://example.invalid/2026.pdf",
+                        sha,
+                        100,
+                        fetched,
+                        2,
+                        1,
+                    )
+                ]
+            return self
+
+        def executemany(self, query: str, params_seq: Any) -> None:
+            if "INSERT INTO published.haushalt_unit" in " ".join(query.split()):
+                self.unit_rows = list(params_seq)
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return list(self._all)
+
+    class _FakeConn:
+        def __init__(self, cur: _FakeCursor) -> None:
+            self._cur = cur
+            self.info = type("_Info", (), {"transaction_status": 0})()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield
+
+        def cursor(self) -> _FakeCursor:
+            return self._cur
+
+    assign = Assign(
+        plan_year=2026,
+        slug="produktbudget-910101",
+        code="1.2.6",
+        reason="Product group 1.2.6 per prior plan and overview.",
+    )
+    cursor = _FakeCursor()
+    result = release_mod.release(
+        _FakeConn(cursor),  # type: ignore[arg-type]
+        instance,
+        released_by="Test Operator",
+        out_dir=tmp_path,
+        released_at=released,
+        corrections=(assign,),
+    )
+    assert result.released is True
+    assert result.out_dir is not None
+
+    # Assigned code landed on published.haushalt_unit, while parent stays codeless.
+    by_slug = {row[2]: row[5] for row in cursor.unit_rows}
+    assert by_slug == {
+        "sonderbudget-9": None,
+        "produktbudget-910101": "1.2.6",
+    }
+
+    # Manifest lists assigned entry and validates against manifest.schema.json.
+    manifest = json.loads((result.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    schema = json.loads(
+        (
+            Path(__file__).resolve().parents[4]
+            / "spec"
+            / "release"
+            / "haushalt"
+            / "manifest.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    jsonschema.Draft202012Validator(schema).validate(manifest)
+    assert manifest["assigned"] == [
+        {
+            "plan_year": 2026,
+            "unit": {
+                "slug": "produktbudget-910101",
+                "level": "Produktbudget",
+                "key": "910101",
+                "name": "Schutz",
+            },
+            "code": "1.2.6",
+            "reason": "Product group 1.2.6 per prior plan and overview.",
+        }
+    ]
+
+    # Operator summary renders the applied assignment visibly.
+    summary_text = format_release_summary(result)
+    assert "assigned:" in summary_text
+    assert "produktbudget-910101 -> 1.2.6" in summary_text
+
+    # Answers task lens and get_unit place the leaf under group-1-2-6 with no unassigned node.
+    published = PublishedRelease(
+        release=ReleaseRow(
+            release_id=11,
+            dataset_id="haushalt",
+            label="2026-12-18.1",
+            released_at=released,
+            licence="CC-BY-4.0",
+            ars=instance.area.ars,
+            area_name="Musterstadt",
+            note=None,
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Haushaltsplan 2026",
+                official_url="https://example.invalid/2026.pdf",
+                sha256=sha,
+                pages=100,
+                fetched_at=fetched,
+                tables=2,
+                held_back=1,
+            ),
+        ),
+        units=tuple(
+            UnitRow(
+                plan_year=int(r[1]),
+                slug=str(r[2]),
+                level=str(r[3]),
+                key=r[4],
+                code=r[5],
+                name=str(r[6]),
+                parent_slug=r[7],
+            )
+            for r in cursor.unit_rows
+        ),
+        amounts=(
+            AmountRow(
+                ars=instance.area.ars,
+                plan_year=2026,
+                statement="result",
+                unit_slug="produktbudget-910101",
+                part=1,
+                position=1,
+                row_no=10,
+                item_no=None,
+                breakdown=None,
+                is_total=True,
+                account_groups=(),
+                label="Ertraege",
+                column_no=6,
+                kind="plan",
+                fiscal_year=2026,
+                amount_eur=50_000,
+                check_status="exact",
+                document_sha256=sha,
+                page=51,
+            ),
+            AmountRow(
+                ars=instance.area.ars,
+                plan_year=2026,
+                statement="result",
+                unit_slug="produktbudget-910101",
+                part=1,
+                position=2,
+                row_no=18,
+                item_no=None,
+                breakdown=None,
+                is_total=True,
+                account_groups=(),
+                label="Aufwendungen",
+                column_no=6,
+                kind="plan",
+                fiscal_year=2026,
+                amount_eur=900_000,
+                check_status="exact",
+                document_sha256=sha,
+                page=51,
+            ),
+            AmountRow(
+                ars=instance.area.ars,
+                plan_year=2026,
+                statement="result",
+                unit_slug="produktbudget-910101",
+                part=1,
+                position=3,
+                row_no=26,
+                item_no=None,
+                breakdown=None,
+                is_total=True,
+                account_groups=(),
+                label="Ergebnis",
+                column_no=6,
+                kind="plan",
+                fiscal_year=2026,
+                amount_eur=-850_000,
+                check_status="exact",
+                document_sha256=sha,
+                page=51,
+            ),
+        ),
+    )
+    lens = get_lens(published, instance.area.ars, 2026, "task")
+    node_ids = {n["id"] for n in lens["nodes"]}
+    assert "unassigned" not in node_ids
+    assert "group-1-2-6" in node_ids
+    by_id = {n["id"]: n for n in lens["nodes"]}
+    assert by_id["produktbudget-910101"]["parent"] == "group-1-2-6"
+    assert by_id["group-1-2-6"]["figures"][0]["expenses"] == 900_000
+
+    unit_detail = get_unit(published, instance.area.ars, 2026, "produktbudget-910101")
+    assert [step["id"] for step in unit_detail["trails"]["task"]] == [
+        "root",
+        "area-1",
+        "group-1-2-6",
+        "produktbudget-910101",
+    ]
+
+    # Assigning a code to a unit whose tables are all held back / failed aborts naming the entry.
+    unpub_assign = Assign(
+        plan_year=2026,
+        slug="produktbudget-999",
+        code="1.2.8",
+        reason="Should fail because unit has no released table.",
+    )
+    with pytest.raises(CorrectionsError) as exc_unpub:
+        release_mod.release(
+            _FakeConn(_FakeCursor()),  # type: ignore[arg-type]
+            instance,
+            released_by="Test Operator",
+            released_at=released,
+            corrections=(unpub_assign,),
+        )
+    assert unpub_assign.describe() in str(exc_unpub.value)
+    assert "no released tables" in str(exc_unpub.value)
+
+    # Assigning a code to a non-leaf parent unit (with published children) aborts naming the entry.
+    parent_assign = Assign(
+        plan_year=2026,
+        slug="sonderbudget-9",
+        code="1.2.6.00",
+        reason="Should fail because sonderbudget-9 is a container above produktbudget-910101.",
+    )
+    with pytest.raises(CorrectionsError) as exc_parent:
+        release_mod.release(
+            _FakeConn(_FakeCursor()),  # type: ignore[arg-type]
+            instance,
+            released_by="Test Operator",
+            released_at=released,
+            corrections=(parent_assign,),
+        )
+    assert parent_assign.describe() in str(exc_parent.value)
+    assert "not a leaf" in str(exc_parent.value)
+
+
+def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3part_code(
+    musterstadt_dir: Path,
+) -> None:
+    """A 3-part [[assign]] cannot overwrite a printed group label; 4-part codes keep the group name."""
+    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
+    from haushalt.instance import Assign, CorrectionsError, load_instance
+    from haushalt.release import _evaluate_plans, _LoadedPlan, resolve_unit_code
+    from malenter.freeze import ReleaseRow
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+
+    class _TwoPlanCursor:
+        def __init__(self) -> None:
+            self._all: list[Any] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _TwoPlanCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                load_id = int(params[0])
+                if load_id == 1:
+                    self._all = [
+                        (
+                            1,
+                            "budgetgruppe-3103",
+                            "Budgetgruppe",
+                            "3103",
+                            "1.2.6",
+                            "Brandschutz",
+                            None,
+                        ),
+                        (2, "sonderbudget-8", "Sonderbudget", "8", None, "Feuerwehr", None),
+                    ]
+                else:
+                    self._all = [
+                        (
+                            3,
+                            "produktbudget-810101",
+                            "Produktbudget",
+                            "810101",
+                            None,
+                            "Brandschutz und Katastrophenschutz",
+                            None,
+                        ),
+                    ]
+            elif "FROM haushalt.plan_table" in q:
+                load_id = int(params[0])
+                if load_id == 1:
+                    self._all = [
+                        (101, 1, "result", 1, "exact", None, [10]),
+                        (102, 2, "result", 1, "exact", None, [20]),
+                    ]
+                else:
+                    self._all = [(201, 3, "result", 1, "exact", None, [30])]
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+                tids = set(params[0])
+                out: list[tuple[Any, ...]] = []
+                if 101 in tids:
+                    out.extend(
+                        [
+                            (101, 10, "plan", 2024, 0),
+                            (101, 18, "plan", 2024, 0),
+                            (101, 26, "plan", 2024, 0),
+                        ]
+                    )
+                if 102 in tids:
+                    out.extend(
+                        [
+                            (102, 10, "plan", 2024, 1000),
+                            (102, 18, "plan", 2024, 5000),
+                            (102, 26, "plan", 2024, -4000),
+                        ]
+                    )
+                if 201 in tids:
+                    out.extend(
+                        [
+                            (201, 10, "plan", 2026, 1200),
+                            (201, 18, "plan", 2026, 6000),
+                            (201, 26, "plan", 2026, -4800),
+                        ]
+                    )
+                self._all = out
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return list(self._all)
+
+    plans = [
+        _LoadedPlan(
+            1,
+            1,
+            1,
+            2024,
+            "budget_plan",
+            "Plan 2024",
+            "https://example.invalid/24.pdf",
+            "a" * 64,
+            50,
+            fetched,
+        ),
+        _LoadedPlan(
+            2,
+            2,
+            1,
+            2026,
+            "budget_plan",
+            "Plan 2026",
+            "https://example.invalid/26.pdf",
+            "b" * 64,
+            50,
+            fetched,
+        ),
+    ]
+
+    # Same-plan conflict: assigning 3-part "1.2.6" to "Feuerwehr" beside printed "1.2.6" "Brandschutz".
+    bad_same_plan = Assign(
+        plan_year=2024, slug="sonderbudget-8", code="1.2.6", reason="3-part conflict"
+    )
+    with pytest.raises(CorrectionsError) as exc_same:
+        _evaluate_plans(_TwoPlanCursor(), plans, instance, (), assigns=(bad_same_plan,))  # type: ignore[arg-type]
+    assert bad_same_plan.describe() in str(exc_same.value)
+    assert "Brandschutz" in str(exc_same.value)
+
+    # Cross-plan conflict: assigning 3-part "1.2.6" in 2026 conflicts with 2024's printed "1.2.6" "Brandschutz".
+    bad_cross_plan = Assign(
+        plan_year=2026,
+        slug="produktbudget-810101",
+        code="1.2.6",
+        reason="cross-plan 3-part conflict",
+    )
+    with pytest.raises(CorrectionsError) as exc_cross:
+        _evaluate_plans(_TwoPlanCursor(), plans, instance, (), assigns=(bad_cross_plan,))  # type: ignore[arg-type]
+    assert bad_cross_plan.describe() in str(exc_cross.value)
+    assert "Brandschutz" in str(exc_cross.value)
+
+    # Assigning 4-part product code "1.2.6.00" succeeds and keeps "Brandschutz" as group-1-2-6's label in both plans.
+    good_assigns = (
+        Assign(plan_year=2024, slug="sonderbudget-8", code="1.2.6.00", reason="product code 2024"),
+        Assign(
+            plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="product code 2026"
+        ),
+    )
+    evaluated = _evaluate_plans(_TwoPlanCursor(), plans, instance, (), assigns=good_assigns)  # type: ignore[arg-type]
+    assert all(ev.summary.released for ev in evaluated)
+
+    units: list[UnitRow] = []
+    for ev in evaluated:
+        for u in ev.tree.units.values():
+            if u.slug not in ev.published_unit_slugs:
+                continue
+            code = resolve_unit_code(u, instance, ev.assigned_codes_by_slug)
+            units.append(
+                UnitRow(
+                    plan_year=ev.loaded.plan_year,
+                    slug=u.slug,
+                    level=u.level,
+                    key=u.key,
+                    code=code,
+                    name=u.name,
+                    parent_slug=ev.tree.parent[u.slug],
+                )
+            )
+    amounts = (
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "budgetgruppe-3103",
+            1,
+            1,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            6,
+            "plan",
+            2024,
+            0,
+            "exact",
+            "a" * 64,
+            10,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-8",
+            1,
+            1,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            6,
+            "plan",
+            2024,
+            5000,
+            "exact",
+            "a" * 64,
+            20,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2026,
+            "result",
+            "produktbudget-810101",
+            1,
+            1,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            6,
+            "plan",
+            2026,
+            6000,
+            "exact",
+            "b" * 64,
+            30,
+        ),
+    )
+    published = PublishedRelease(
+        release=ReleaseRow(
+            1,
+            "haushalt",
+            "2026-12-18.1",
+            fetched,
+            "CC-BY-4.0",
+            instance.area.ars,
+            "Musterstadt",
+            None,
+        ),
+        documents=(
+            DocumentRow(
+                2024,
+                "budget_plan",
+                "Plan 2024",
+                "https://example.invalid/24.pdf",
+                "a" * 64,
+                50,
+                fetched,
+                2,
+                0,
+            ),
+            DocumentRow(
+                2026,
+                "budget_plan",
+                "Plan 2026",
+                "https://example.invalid/26.pdf",
+                "b" * 64,
+                50,
+                fetched,
+                1,
+                0,
+            ),
+        ),
+        units=tuple(units),
+        amounts=amounts,
+    )
+    lens_2024 = {n["id"]: n for n in get_lens(published, instance.area.ars, 2024, "task")["nodes"]}
+    lens_2026 = {n["id"]: n for n in get_lens(published, instance.area.ars, 2026, "task")["nodes"]}
+    assert lens_2024["group-1-2-6"]["label"] == "Brandschutz"
+    assert lens_2026["group-1-2-6"]["label"] == "Brandschutz"
+    assert lens_2024["sonderbudget-8"]["label"] == "Feuerwehr"
+    assert lens_2026["produktbudget-810101"]["label"] == "Brandschutz und Katastrophenschutz"
+
+
+def test_release_assign_follows_task_lens_leaf_rule_with_financial_only_child(
+    musterstadt_dir: Path,
+) -> None:
+    """Task-lens leaf rule: result unit with financial-only child is assignable; financial-only child is not."""
+    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
+    from haushalt.instance import Assign, CorrectionsError, load_instance
+    from haushalt.release import _evaluate_plans, _LoadedPlan, resolve_unit_code
+    from malenter.freeze import ReleaseRow
+
+    instance = load_instance(musterstadt_dir)
+    fetched = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    plans = [
+        _LoadedPlan(
+            load_id=1,
+            document_id=1,
+            area_id=1,
+            plan_year=2024,
+            kind="budget_plan",
+            title="Plan 2024",
+            official_url="https://example.invalid/24.pdf",
+            sha256="c" * 64,
+            pages=60,
+            fetched_at=fetched,
+        )
+    ]
+
+    class _FinChildCursor:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FinChildCursor:
+            sql = " ".join(query.split())
+            if "FROM haushalt.unit" in sql:
+                self._rows = [
+                    (1, "sonderbudget-9", "Sonderbudget", "9", None, "Sonderbereich", None),
+                    (2, "budgetgruppe-9101", "Budgetgruppe", "9101", None, "Investitionen", 1),
+                ]
+            elif "FROM haushalt.plan_table" in sql:
+                self._rows = [
+                    (101, 1, "result", 1, "exact", None, [40]),
+                    (102, 2, "financial", 1, "exact", None, [41]),
+                ]
+            elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+                tids = set(params[0])
+                self._rows = (
+                    [
+                        (101, 10, "plan", 2024, 1_000),
+                        (101, 18, "plan", 2024, 5_000),
+                        (101, 26, "plan", 2024, -4_000),
+                    ]
+                    if 101 in tids
+                    else []
+                )
+            else:
+                msg = f"Unexpected query: {sql}"
+                raise AssertionError(msg)
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._rows[0] if self._rows else None
+
+    # Half 1: parent with released result table and only a financial-only child IS a task-lens leaf.
+    parent_assign = Assign(
+        plan_year=2024,
+        slug="sonderbudget-9",
+        code="1.2.6.00",
+        reason="Parent holds the result plan; child only prints a financial plan.",
+    )
+    evaluated = _evaluate_plans(
+        _FinChildCursor(),  # type: ignore[arg-type]
+        plans,
+        instance,
+        (),
+        assigns=(parent_assign,),
+    )
+    assert len(evaluated) == 1
+    ev = evaluated[0]
+    assert ev.summary.released is True
+    assert ev.assigned_codes_by_slug == {"sonderbudget-9": "1.2.6.00"}
+
+    units = tuple(
+        UnitRow(
+            plan_year=2024,
+            slug=u.slug,
+            level=u.level,
+            key=u.key,
+            code=resolve_unit_code(u, instance, ev.assigned_codes_by_slug),
+            name=u.name,
+            parent_slug=ev.tree.parent[u.slug],
+        )
+        for u in ev.tree.units.values()
+        if u.slug in ev.published_unit_slugs
+    )
+    amounts = (
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-9",
+            1,
+            1,
+            10,
+            None,
+            None,
+            True,
+            (),
+            "Ertraege",
+            1,
+            "plan",
+            2024,
+            1_000,
+            "exact",
+            "c" * 64,
+            40,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-9",
+            1,
+            2,
+            18,
+            None,
+            None,
+            True,
+            (),
+            "Aufwendungen",
+            1,
+            "plan",
+            2024,
+            5_000,
+            "exact",
+            "c" * 64,
+            40,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "result",
+            "sonderbudget-9",
+            1,
+            3,
+            26,
+            None,
+            None,
+            True,
+            (),
+            "Ergebnis",
+            1,
+            "plan",
+            2024,
+            -4_000,
+            "exact",
+            "c" * 64,
+            40,
+        ),
+        AmountRow(
+            instance.area.ars,
+            2024,
+            "financial",
+            "budgetgruppe-9101",
+            1,
+            1,
+            34,
+            None,
+            None,
+            True,
+            (),
+            "Investitionen",
+            1,
+            "plan",
+            2024,
+            2_000,
+            "exact",
+            "c" * 64,
+            41,
+        ),
+    )
+    published = PublishedRelease(
+        release=ReleaseRow(
+            1,
+            "haushalt",
+            "2026-12-18.1",
+            fetched,
+            "CC-BY-4.0",
+            instance.area.ars,
+            "Musterstadt",
+            None,
+        ),
+        documents=(
+            DocumentRow(
+                2024,
+                "budget_plan",
+                "Plan 2024",
+                "https://example.invalid/24.pdf",
+                "c" * 64,
+                60,
+                fetched,
+                2,
+                0,
+            ),
+        ),
+        units=units,
+        amounts=amounts,
+    )
+    lens = {n["id"]: n for n in get_lens(published, instance.area.ars, 2024, "task")["nodes"]}
+    assert "unassigned" not in lens
+    assert lens["sonderbudget-9"]["parent"] == "group-1-2-6"
+
+    # Half 2: financial-only child has no released result table and is NOT a task-lens leaf.
+    child_assign = Assign(
+        plan_year=2024,
+        slug="budgetgruppe-9101",
+        code="1.2.6.00",
+        reason="Should fail because child has no released result table.",
+    )
+    with pytest.raises(CorrectionsError) as exc_child:
+        _evaluate_plans(
+            _FinChildCursor(),  # type: ignore[arg-type]
+            plans,
+            instance,
+            (),
+            assigns=(child_assign,),
+        )
+    assert child_assign.describe() in str(exc_child.value)
+    assert "result table" in str(exc_child.value)

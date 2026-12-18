@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from haushalt.instance import Amend, CorrectionsError, HoldBack, Refile
+from haushalt.instance import Amend, Assign, CorrectionsError, HoldBack, Refile
 from haushalt.structure import (
     ColumnKey,
     PlanUnit,
@@ -18,6 +18,7 @@ from haushalt.structure import (
     check_structure,
     derive_framework_code,
     match_amends,
+    match_assigns,
     match_hold_backs,
     match_refiles,
     plan_totals,
@@ -1124,3 +1125,113 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
     )
     assert item_res.check_status == "exact"
     assert item_res.applied[0].label == "Konto 4562000"
+
+
+def test_match_assigns_resolves_and_validates_strictly() -> None:
+    units = (
+        UnitRef(2026, "Produktbudget", "910101", "produktbudget-910101", load_id=1, code=None),
+        UnitRef(2025, "Budgetgruppe", "9101", "budgetgruppe-9101", load_id=2, code=None),
+        UnitRef(2024, "Sonderbudget", None, "sonderbudget", load_id=3, code=None),
+        UnitRef(2026, "Budgetgruppe", "100", "1-budgetgruppe-100", load_id=1, code=None),
+        UnitRef(2026, "Budgetgruppe", "100", "2-budgetgruppe-100", load_id=1, code=None),
+        UnitRef(2026, "Produktbudget", "120101", "produktbudget-120101", load_id=1, code="1.1.1"),
+        UnitRef(2023, "Produktgruppe", "126", "produktgruppe-126", load_id=4, code=None),
+        UnitRef(
+            2025,
+            "Jahresabschluss",
+            None,
+            "jahresabschluss",
+            load_id=5,
+            kind="annual_accounts",
+            code=None,
+        ),
+    )
+
+    by_slug = Assign(plan_year=2026, slug="produktbudget-910101", code="1.2.6", reason="by slug")
+    by_level_key = Assign(
+        plan_year=2025, level="Budgetgruppe", key="9101", code="1.2.6", reason="by level+key"
+    )
+    by_keyless = Assign(plan_year=2024, level="Sonderbudget", code="1.2", reason="keyless")
+    disambiguated = Assign(
+        plan_year=2026,
+        level="Budgetgruppe",
+        key="100",
+        slug="2-budgetgruppe-100",
+        code="1.1.1",
+        reason="disambiguated",
+    )
+
+    matched = match_assigns(
+        units,
+        (by_slug, by_level_key, by_keyless, disambiguated),
+        key_levels=("Produktgruppe",),
+    )
+    assert matched == {
+        0: by_slug,
+        1: by_level_key,
+        2: by_keyless,
+        4: disambiguated,
+    }
+    assert match_assigns(units, ()) == {}
+
+    # Unknown unit fails naming the entry.
+    missing = Assign(plan_year=2026, slug="no-such-unit", code="1.2.6", reason="missing")
+    with pytest.raises(CorrectionsError) as exc_missing:
+        match_assigns(units, (missing,))
+    assert missing.describe() in str(exc_missing.value)
+    assert "matches no loaded unit" in str(exc_missing.value)
+
+    # Annual accounts unit is never matched.
+    accounts_entry = Assign(plan_year=2025, slug="jahresabschluss", code="1.1.1", reason="accounts")
+    with pytest.raises(CorrectionsError) as exc_acc:
+        match_assigns(units, (accounts_entry,))
+    assert accounts_entry.describe() in str(exc_acc.value)
+
+    # Ambiguous (level, key) fails listing both slugs and naming the entry.
+    ambiguous = Assign(plan_year=2026, level="Budgetgruppe", key="100", code="1.1.1", reason="amb")
+    with pytest.raises(CorrectionsError) as exc_amb:
+        match_assigns(units, (ambiguous,))
+    assert "1-budgetgruppe-100" in str(exc_amb.value)
+    assert "2-budgetgruppe-100" in str(exc_amb.value)
+    assert ambiguous.describe() in str(exc_amb.value)
+
+    # Unit that already prints a code fails naming the entry and existing code.
+    already_printed = Assign(
+        plan_year=2026, slug="produktbudget-120101", code="1.2.6", reason="override"
+    )
+    with pytest.raises(CorrectionsError) as exc_printed:
+        match_assigns(units, (already_printed,))
+    assert "already prints framework code '1.1.1'" in str(exc_printed.value)
+    assert already_printed.describe() in str(exc_printed.value)
+
+    # Unit that already derives a code from key_levels fails naming the entry and derived code.
+    already_derived = Assign(
+        plan_year=2023, level="Produktgruppe", key="126", code="1.2.6", reason="derived"
+    )
+    with pytest.raises(CorrectionsError) as exc_derived:
+        match_assigns(units, (already_derived,), key_levels=("Produktgruppe",))
+    assert "already derives framework code '1.2.6'" in str(exc_derived.value)
+    assert already_derived.describe() in str(exc_derived.value)
+
+    # Two entries resolving to the same unit via different selectors fail naming the entry.
+    dup_by_lk = Assign(
+        plan_year=2026, level="Produktbudget", key="910101", code="1.2.8", reason="dup"
+    )
+    with pytest.raises(CorrectionsError) as exc_dup:
+        match_assigns(units, (by_slug, dup_by_lk))
+    assert "Duplicate assign" in str(exc_dup.value)
+    assert dup_by_lk.describe() in str(exc_dup.value)
+
+    # Programmatically constructed invalid code fails naming the entry.
+    bad_code = Assign(plan_year=2026, slug="produktbudget-910101", code="bad", reason="invalid")
+    with pytest.raises(CorrectionsError) as exc_code:
+        match_assigns(units, (bad_code,))
+    assert "not a valid product framework code" in str(exc_code.value)
+    assert bad_code.describe() in str(exc_code.value)
+
+    # Programmatically constructed unknown framework area fails naming the entry.
+    bad_area = Assign(plan_year=2026, slug="produktbudget-910101", code="9.9.9", reason="area 9")
+    with pytest.raises(CorrectionsError) as exc_area:
+        match_assigns(units, (bad_area,))
+    assert "unknown product area" in str(exc_area.value)
+    assert bad_area.describe() in str(exc_area.value)

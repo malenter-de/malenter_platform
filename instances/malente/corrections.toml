@@ -1,13 +1,16 @@
-# What the documents themselves get wrong, applied visibly:
+# What the documents themselves get wrong or omit, applied visibly:
 # - [[hold_back]] omits a table whose printed figures are wrong and cannot be
 #   proven from the document or another published document;
 # - [[refile]] files a table whose printed unit heading is wrong under the unit
 #   its figures belong to, before the structure check;
 # - [[amend]] replaces one proven misprinted amount (or supplies one omitted
-#   cell) before the table's own totals and the structure check are evaluated.
+#   cell) before the table's own totals and the structure check are evaluated;
+# - [[assign]] gives a unit its product-framework code when the plan prints
+#   none and the evidence proves which code it belongs to.
 #
-# The release manifest and published.haushalt_correction record every applied
-# entry. Every entry is to be reviewed by a person.
+# The release manifest records every applied entry (and
+# published.haushalt_correction records amends and refiles). Every entry is to
+# be reviewed by a person.
 # The `note` field on [[refile]] and [[amend]] is German because the portal
 # shows it directly to readers. The 2025 entries below were found and entered
 # by an agent session on 2026-12-17 and are waiting for Kyell's review.
@@ -540,3 +543,83 @@ column = 7
 printed = 19785000
 corrected = -19785000
 note = "Folgekorrektur aus Zeile 44 (Spalte 7): Der ausgewiesene Endbestand in der Verpflichtungsermächtigungsspalte übernimmt den Saldo von -19.785.000 EUR."
+
+# Plan 2024 (Haushaltsplan_2024.pdf): Sachbereichs- / Sonderbudget 8 Feuerwehr
+# (result plan PDF p. 302, financial plan pp. 303-304) prints no product-framework
+# code, placing the fire brigade under "Nicht zugeordnet" in the task lens.
+# Under Schleswig-Holstein's VV-Produktrahmen, product 1.2.6.00 (in product group
+# 1.2.6 Brandschutz, product area 1 Zentrale Verwaltung) is Brandschutz. Plan
+# 2024's own overview (PDF p. 78) breaks Budget 8 (-859,600 EUR in 2024) into
+# products 810101 1.2.6.00 Brandschutz (-858,300 EUR, 99.85%) and 810101
+# 1.2.8.10 Katastrophenschutz (-1,300 EUR, 0.15%), and Teilfinanzplan B (PDF
+# p. 305) heads the unit "Budgetgruppe 8101 1.2.6. Brandschutz". Its 2023
+# comparison column (income 59,500 EUR, expenses 859,500 EUR, result
+# -825,000 EUR) equals to the euro the sum of Plan 2023's 8101-produktgruppe-126
+# (1.2.6 Brandschutz / 1.2.6.00 Brandschutz: 59,500 / 858,800 / -824,300 EUR,
+# 99.92%) and 8101-produktgruppe-128 (1.2.8 Katastrophenschutz: 0 / 700 /
+# -700 EUR, 0.08%; Plan 2023 pp. 90, 359, 363). Budgetgruppe 3103 (1.2.6
+# Brandschutz, p. 159) prints only 2022 actuals and 0 EUR for 2023-2027, while
+# Sonderbudget 8 prints 0 EUR for 2022 and the 2023-2027 figures, so both
+# combine under group 1.2.6 without overlap while keeping the group's framework
+# label "Brandschutz". Note that the minor 1.2.8.10 Katastrophenschutz share
+# (~0.15%) is bundled inside this single partial plan. Verified against the
+# archived PDFs on 2026-12-18; waiting for Kyell's review.
+[[assign]]
+plan_year = 2024
+slug = "sachbereichs-sonderbudget-8"
+level = "Sachbereichs- / Sonderbudget"
+key = "8"
+code = "1.2.6.00"
+reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2024 p. 78 breaks Budget 8 into 1.2.6.00 Brandschutz (99.85%) and 1.2.8.10 Katastrophenschutz (0.15%), p. 305 heads Budgetgruppe 8101 as '1.2.6. Brandschutz', and the 2023 column (59,500 / 859,500 / -825,000 EUR) equals Plan 2023's 8101/126 + 8101/128 to the euro"
+
+# Plan 2025 (Haushaltsplan_2025.pdf): Budgetgruppe 8101 Feuerwehr (result plan PDF
+# p. 375, financial plan pp. 378-379, under parent Sachbereichs- / Sonderbudget 8
+# Feuerwehr) prints no product-framework code. Under Schleswig-Holstein's
+# VV-Produktrahmen, product 1.2.6.00 (in product group 1.2.6 Brandschutz, product
+# area 1 Zentrale Verwaltung) is Brandschutz. Its 2024 comparison column (income
+# 63,700 EUR, expenses 910,400 EUR, result -859,600 EUR) matches Plan 2024's
+# Sonderbudget 8 (p. 302) to the euro. In Plan 2023, Budgetgruppe 8101 held
+# 1.2.6 Brandschutz (99.92% of expenses) and 1.2.8 Katastrophenschutz (0.08%);
+# in Plan 2024 (p. 305) Budgetgruppe 8101 was headed "1.2.6. Brandschutz"; in
+# Plan 2025 (pp. 37-38, 92) the fire brigade's vehicle and equipment investments
+# carry product code 1.2.6.00 Brandschutz (while fire-station building
+# investments stand separately under Sachbereich 4 / 1.1.1.82 Gebaeude
+# Feuerwehren). Budgetgruppen 3103 (1.2.6) and 3104 (1.2.8) are held back above
+# because Plan 2025 erroneously printed whole-budget totals under them while
+# their real figures are 0; all fire-brigade operating and equipment spending
+# stands here in Budgetgruppe 8101. Verified against the archived PDFs on
+# 2026-12-18; waiting for Kyell's review.
+[[assign]]
+plan_year = 2025
+slug = "budgetgruppe-8101"
+level = "Budgetgruppe"
+key = "8101"
+code = "1.2.6.00"
+reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2025's 2024 column (63,700 / 910,400 / -859,600 EUR) matches Plan 2024's Budget 8 (99.85% 1.2.6.00 Brandschutz, 0.15% 1.2.8.10 Katastrophenschutz), Plan 2024 p. 305 heads 8101 as '1.2.6. Brandschutz', Plan 2025 pp. 37-38 and 92 code fire-brigade vehicle and equipment investments under 1.2.6.00 (buildings sit separately under 1.1.1.82), and 3103/3104 are held back above with real figures of 0"
+
+# Plan 2026 (Haushaltsplan_2026.pdf): Produktbudget 810101 "Brandschutz und
+# Katastrophenschutz" (result plan PDF p. 567, financial plan pp. 570-571, under
+# parent Sachbereichs- / Sonderbudget 8 Feuerwehr) prints no product-framework
+# code, leaving product group 1.2.6 absent from the 2026 task lens. Under
+# Schleswig-Holstein's VV-Produktrahmen, product 1.2.6.00 (in product group 1.2.6
+# Brandschutz, product area 1 Zentrale Verwaltung) is Brandschutz. Its 2025
+# comparison column (income 55,600 EUR, expenses 919,400 EUR, result
+# -893,200 EUR) matches Plan 2025's Budgetgruppe 8101 (p. 375) to the euro. Plan
+# 2026's Vorbericht (pp. 26 and 28) explicitly lists Budget 8 Feuerwehr as
+# containing 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz, and its investment
+# schedules (pp. 94-95) code the fire brigade's vehicle and equipment investments
+# under 1.2.6.00 Brandschutz (while fire-station building investments stand
+# separately under Sachbereich 4 / 1.1.1.82 Gebaeude Feuerwehren). Because Plan
+# 2026 combines 1.2.6.00 Brandschutz (99.85% in Plan 2024 p. 78) and 1.2.8.10
+# Katastrophenschutz (0.15%) into one partial plan without a separate 1.2.8
+# table, 1.2.6.00 is its primary product code (matching every other Produktbudget
+# in Plan 2026, which carries a 4-part code, and keeping group 1.2.6 labelled
+# "Brandschutz"). Verified against the archived PDFs on 2026-12-18; waiting for
+# Kyell's review.
+[[assign]]
+plan_year = 2026
+slug = "produktbudget-810101"
+level = "Produktbudget"
+key = "810101"
+code = "1.2.6.00"
+reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2026 Vorbericht pp. 26 and 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr, pp. 94-95 code fire-brigade vehicle and equipment investments under 1.2.6.00 Brandschutz (buildings sit separately under 1.1.1.82), Plan 2024 p. 78 shows 810101 is 99.85% 1.2.6.00 and 0.15% 1.2.8.10, and the 2025 column (55,600 / 919,400 / -893,200 EUR) matches Plan 2025's Budgetgruppe 8101 to the euro"
