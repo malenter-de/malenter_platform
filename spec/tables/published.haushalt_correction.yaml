@@ -1,0 +1,94 @@
+table: published.haushalt_correction
+description: >-
+  Applied amends and refiles of a released document, one row per amended cell
+  or refiled table, copied when the release is written so that read-API
+  answers can name every correction without reading anything but `published`.
+primary_key: [release_id, sha256, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of the document the correction applies to.
+  - name: position
+    type: integer
+    description: Deterministic 1-based order of the correction within the document.
+  - name: kind
+    type: text
+    codes: [amend, refile]
+    description: >-
+      Kind of correction applied: `amend` (one printed amount corrected) or
+      `refile` (one table filed under another unit).
+  - name: unit_slug
+    type: text
+    description: "The unit's slug in the release (the unit the figures are shown under)."
+  - name: unit_level
+    type: text
+    description: "The unit's level word as printed."
+  - name: unit_key
+    type: text
+    nullable: true
+    description: "The unit's own key as printed; null where it prints none."
+  - name: unit_name
+    type: text
+    description: "The unit's name as printed."
+  - name: statement
+    type: text
+    codes: [result, financial]
+    description: "Which statement the table is: `result` or `financial`."
+  - name: part
+    type: integer
+    description: "The table's part in the release, 1 unless the unit prints its statement in parts."
+  - name: page
+    type: integer
+    description: PDF page the corrected figure or misprinted heading stands on, counted from 1.
+  - name: printed_level
+    type: text
+    nullable: true
+    description: "For a `refile`, the level word the page prints; null for an `amend`."
+  - name: printed_key
+    type: text
+    nullable: true
+    description: "For a `refile`, the unit key the page prints; null where it prints none or for an `amend`."
+  - name: printed_name
+    type: text
+    nullable: true
+    description: "For a `refile`, the unit name the page prints; null for an `amend`."
+  - name: row_no
+    type: integer
+    nullable: true
+    description: "For an `amend`, the model form's row number; null for a `refile`."
+  - name: item_no
+    type: text
+    nullable: true
+    description: "For an `amend` on an item below a row, its printed number; null for a row itself or a `refile`."
+  - name: label
+    type: text
+    nullable: true
+    description: "For an `amend`, the line's printed label; null for a `refile`."
+  - name: column_no
+    type: integer
+    nullable: true
+    description: "For an `amend`, the column's printed number; null for a `refile`."
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: "For an `amend`, the fiscal year the column is for; null for a commitment column or a `refile`."
+  - name: column_kind
+    type: text
+    nullable: true
+    codes: [result, plan, commitment]
+    description: "For an `amend`, what the column holds (`result`, `plan` or `commitment`); null for a `refile`."
+  - name: printed_eur
+    type: bigint
+    nullable: true
+    description: "For an `amend`, the amount as printed in whole euros; null where the cell is blank or for a `refile`."
+  - name: corrected_eur
+    type: bigint
+    nullable: true
+    description: "For an `amend`, the corrected amount shown in the release in whole euros; null for a `refile`."
+  - name: note
+    type: text
+    description: Plain-language explanation for readers saying why the correction was made.

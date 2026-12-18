@@ -977,6 +977,37 @@ def test_annual_accounts_migration_adds_carryover_cents_and_checks_table(
 
 
 @pytest.mark.unit
+def test_corrections_migration_adds_published_haushalt_correction_with_expected_privileges(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0008 declares published.haushalt_correction with release write and API read."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "published.haushalt_correction" in specs_by_table
+    cols = {c["name"]: c for c in specs_by_table["published.haushalt_correction"]["columns"]}
+    assert cols["kind"]["codes"] == ["amend", "refile"]
+    assert cols["statement"]["codes"] == ["result", "financial"]
+    assert cols["column_kind"]["codes"] == ["result", "plan", "commitment"]
+    assert cols["column_kind"]["nullable"] is True
+    assert cols["printed_eur"]["nullable"] is True
+    assert cols["corrected_eur"]["nullable"] is True
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["published.haushalt_correction"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+
+
+@pytest.mark.unit
 def test_migration_0007_downgrade_switches_owner_and_deletes_carryover_before_narrowing() -> None:
     """Revision 0007 downgrade runs under malenter_owner and purges carryover rows before CHECK."""
     downgrade_buf = io.StringIO()

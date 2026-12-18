@@ -532,6 +532,53 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_correction", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_correction (
+                        release_id, sha256, position, kind,
+                        unit_slug, unit_level, unit_name, statement, part, page, note
+                    ) VALUES (
+                        %s, %s, 1, %s,
+                        'unit-1', 'Produktgruppe', 'Unit 1', 'result', 1, 10, 'Hinweis'
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_correction", "statement"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_correction (
+                        release_id, sha256, position, kind,
+                        unit_slug, unit_level, unit_name, statement, part, page, note
+                    ) VALUES (
+                        %s, %s, 1, 'refile',
+                        'unit-1', 'Produktgruppe', 'Unit 1', %s, 1, 10, 'Hinweis'
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_correction", "column_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_correction (
+                        release_id, sha256, position, kind,
+                        unit_slug, unit_level, unit_name, statement, part, page,
+                        row_no, label, column_no, column_kind, corrected_eur, note
+                    ) VALUES (
+                        %s, %s, 1, 'amend',
+                        'unit-1', 'Produktgruppe', 'Unit 1', 'result', 1, 10,
+                        1, 'Zeile 1', 6, %s, 100, 'Hinweis'
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (
