@@ -664,7 +664,7 @@ def _fetch_area_name(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> str:
 def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan]:
     rows = cur.execute(
         """
-        SELECT DISTINCT ON (cl.plan_year, d.kind)
+        SELECT DISTINCT ON (cl.plan_year, (d.kind = 'annual_accounts'))
             cl.id,
             cl.document_id,
             cl.area_id,
@@ -679,7 +679,11 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
         WHERE a.ars = %s
-        ORDER BY cl.plan_year ASC, d.kind ASC, cl.loaded_at DESC, cl.id DESC
+        ORDER BY
+            cl.plan_year ASC,
+            (d.kind = 'annual_accounts') ASC,
+            cl.loaded_at DESC,
+            cl.id DESC
         """,
         (ars,),
     ).fetchall()
