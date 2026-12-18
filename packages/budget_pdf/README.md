@@ -37,8 +37,13 @@ It writes three files per document:
 An item is a number of five digits or more that opens a label below a row:
 the accounts a detailed plan breaks a row into, or the products of a
 department's plan. `breakdown` says whether the row is the sum of its
-items (`yes`) or the items merely follow a total row (`no`, the loans and
-repayments of the general finance product).
+items (`yes`) or the items merely follow a total row (`no`, for example
+when a detailed partial financial plan omits numbered rows 37 to 43 and
+prints the financing accounts `692xxxx`–`793xxxx` directly below row 36;
+`forms.FINANCING_ACCOUNT_GROUPS` maps those statutory Schleswig-Holstein
+account groups back to rows 37 to 42). When rows 37 to 43 are printed on
+the page, they are read as normal rows with their items under them and
+checked by row 43's rule.
 
 A row number the page misprints is placed only where the page leaves no
 other reading: a row printed with the number of the row right above it, or

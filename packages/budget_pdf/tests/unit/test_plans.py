@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from budget_pdf.checks import check
+from budget_pdf.forms import FINANCING_ROW_LABELS, financing_row_for_account
 from budget_pdf.plans import Unit, read_tables
 from budget_pdf.text import UNKNOWN
 
@@ -255,6 +256,54 @@ def test_a_repeated_row_number_with_no_row_below_it_on_the_page_is_reported(
     assert table.problems == ["page 304: row number 38 again after 38"]
     assert table.notes == []
     assert check(table).status == "incomplete"
+
+
+def test_financing_rows_37_to_43_and_their_items_are_read_and_checked(sheet, table_rows) -> None:
+    rows = financing_rows(table_rows("financial"))
+    plan = sheet("financial")
+    for number, values in rows.items():
+        plan.row(number, f"Zeile {number}", list(values))
+        if number == 37:
+            plan.item("6927000", "Kreditaufnahme Kreditinstitute", list(values))
+        if number == 40:
+            part_a = [700] * 7
+            part_b = [118_800 if v >= 119_500 else 0 for v in values]
+            part_c = [v - a - b for v, a, b in zip(values, part_a, part_b, strict=True)]
+            plan.item("7922000", "Tilgung Kreis/Gem.", part_a)
+            plan.item("7926000", "Tilgung sonst. öff. Bereich", part_b)
+            plan.item("7927000", "Tilgung Kreditinstitute", part_c)
+    [table] = read_tables([plan.page(373)]).tables
+
+    assert table.problems == []
+    assert table.extra == []
+    assert [item.number for item in table.rows[37].items] == ["6927000"]
+    assert [item.number for item in table.rows[40].items] == ["7922000", "7926000", "7927000"]
+    assert all(item.row == 40 for item in table.rows[40].items)
+    assert check(table).status == "exact"
+
+    # A wrong row 43 total fails the form check.
+    table.rows[43].amounts[6] += 100
+    verdict = check(table)
+    assert verdict.status == "failed"
+    assert [(f.row, f.column, f.source) for f in verdict.findings] == [(43, 6, "rows")]
+
+
+def test_financing_row_for_account_maps_statutory_account_groups() -> None:
+    assert financing_row_for_account("6927000") == 37
+    assert financing_row_for_account("6950000") == 38
+    assert financing_row_for_account("6937000") == 39
+    assert financing_row_for_account("7922000") == 40
+    assert financing_row_for_account("7926000") == 40
+    assert financing_row_for_account("7927000") == 40
+    assert financing_row_for_account("7950000") == 41
+    assert financing_row_for_account("7937000") == 42
+    # Five-digit product numbers and non-financing accounts are not mapped.
+    assert financing_row_for_account("61200") is None
+    assert financing_row_for_account("69200") is None
+    assert financing_row_for_account("4011000") is None
+    assert financing_row_for_account("7851000") is None
+    assert financing_row_for_account(None) is None
+    assert set(FINANCING_ROW_LABELS) == {37, 38, 39, 40, 41, 42}
 
 
 def test_a_page_footer_is_no_row(sheet, table_rows) -> None:
