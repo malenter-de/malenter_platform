@@ -293,6 +293,127 @@ test("ThemeScript is light by default whatever the device asks, toggles to dark 
 	assert.equal(blocked.root.dataset.theme, "dark");
 });
 
+test("ThemeScript closes open .year-picker on Escape (restoring focus to summary when inside) and on click outside (M6)", async () => {
+	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
+	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
+	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
+	const scriptCode = scriptMatch[1];
+
+	const docListeners = new Map();
+	const root = { dataset: {} };
+	let summaryFocusCount = 0;
+
+	const summary = {
+		focus() {
+			summaryFocusCount += 1;
+		},
+		closest(selector) {
+			return selector === "details.year-picker" ? picker : null;
+		},
+	};
+	const menuLink = {
+		closest(selector) {
+			return selector === "details.year-picker" ? picker : null;
+		},
+	};
+	const menuTextNode = {
+		nodeType: 3,
+		parentElement: menuLink,
+	};
+	const outsideEl = {
+		closest() {
+			return null;
+		},
+	};
+	const themeButton = {
+		dataset: { labelDark: "Switch to dark view", labelLight: "Switch to light view" },
+		attributes: {},
+		setAttribute(name, value) {
+			this.attributes[name] = value;
+		},
+		closest(selector) {
+			return selector === ".theme-toggle" ? this : null;
+		},
+	};
+	const picker = {
+		open: true,
+		querySelector(selector) {
+			return selector === "summary" ? summary : null;
+		},
+		contains(el) {
+			return el === picker || el === summary || el === menuLink;
+		},
+	};
+
+	const document = {
+		documentElement: root,
+		activeElement: menuLink,
+		querySelectorAll(selector) {
+			if (selector === ".theme-toggle") return [themeButton];
+			if (selector === "details.year-picker[open]") return picker.open ? [picker] : [];
+			return [];
+		},
+		addEventListener(type, fn) {
+			const list = docListeners.get(type) ?? [];
+			list.push(fn);
+			docListeners.set(type, list);
+		},
+	};
+	const localStorage = {
+		getItem: () => null,
+		setItem() {},
+		removeItem() {},
+	};
+
+	vm.runInNewContext(scriptCode, { window: { document, localStorage }, document, localStorage });
+
+	const click = (target) => {
+		for (const fn of docListeners.get("click") ?? []) fn({ target });
+	};
+	const keydown = (key) => {
+		for (const fn of docListeners.get("keydown") ?? []) fn({ key });
+	};
+
+	// Click inside the picker (summary, menu link, or text node inside menu link) keeps it open.
+	picker.open = true;
+	click(summary);
+	assert.equal(picker.open, true, "click on summary must not be intercepted");
+	click(menuLink);
+	assert.equal(picker.open, true, "click on menu link must not prematurely close picker");
+	click(menuTextNode);
+	assert.equal(picker.open, true, "click on text node inside menu must not close picker");
+
+	// Click outside closes the picker.
+	click(outsideEl);
+	assert.equal(picker.open, false, "click outside must close open .year-picker");
+
+	// Click on .theme-toggle closes an open picker AND still toggles the theme.
+	picker.open = true;
+	click(themeButton);
+	assert.equal(picker.open, false, "click on theme toggle must close open .year-picker");
+	assert.equal(root.dataset.theme, "dark", "click on theme toggle must still toggle theme");
+
+	// Non-Escape key does not close the picker.
+	picker.open = true;
+	keydown("ArrowDown");
+	assert.equal(picker.open, true, "non-Escape key must not close .year-picker");
+
+	// Escape closes the picker and returns focus to <summary> when focus was inside.
+	document.activeElement = menuLink;
+	summaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(picker.open, false, "Escape must close open .year-picker");
+	assert.equal(summaryFocusCount, 1, "Escape must return focus to <summary> when focus was inside");
+
+	// Escape closes the picker without stealing focus when focus was outside.
+	picker.open = true;
+	document.activeElement = outsideEl;
+	summaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(picker.open, false, "Escape must close open .year-picker even when focus is outside");
+	assert.equal(summaryFocusCount, 0, "Escape must not steal focus when focus was outside the picker");
+});
+
 test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {
 	const themeCss = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
 	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");

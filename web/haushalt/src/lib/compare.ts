@@ -32,6 +32,7 @@ import {
 	resolveApiDir,
 } from "./api/index.ts";
 import {
+	canonicalYearView,
 	computeSparklineGeometry,
 	getChildTargetHref,
 	getColumnExpenses,
@@ -722,7 +723,7 @@ export function preparePartsCompare(
 			id: child.id,
 			label: childDisp.label,
 			labelLang: childDisp.labelLang,
-			href: getChildTargetHref(child, index, locale, ctx.fiscalYear, lens, ctx.view),
+			href: getChildTargetHref(child, index, locale, ctx.fiscalYear, lens, ctx.subpageView ?? ctx.view),
 			currentAmountShort: partExpenses !== null ? formatEuroShort(partExpenses, locale) : null,
 			currentAmountExact: partExpenses !== null ? formatEuroExact(partExpenses, locale) : null,
 			currentHeldBack,
@@ -834,7 +835,8 @@ function resolveTrendYearLevelHref(
 	if (fy.planned) {
 		const planIndex = plansByYear.get(fy.planned.plan_year)?.taskIndex;
 		if (planIndex?.byId.has(nodeId) && (nodeId === "root" || hasChildren(planIndex, nodeId))) {
-			return lensRoute(locale, fy.fiscal_year, "task", nodeId === "root" ? undefined : nodeId, "plan");
+			const planView = canonicalYearView(fy, "plan", nodeId === "root" ? "root" : "subpage");
+			return lensRoute(locale, fy.fiscal_year, "task", nodeId === "root" ? undefined : nodeId, planView);
 		}
 	}
 	return yearRoute(locale, fy.fiscal_year, "default");

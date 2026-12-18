@@ -1,15 +1,22 @@
 ---
-// "/{year}/plan/": root level under the task lens in German (planned view).
+// "/{year}/plan/": root level under the task lens in German (planned view),
+// or a redirect to "/{year}/" when the standard address already shows the same plan.
 import { getYearPaths } from "../../../lib/static-paths.ts";
 import LensNode from "../../../views/LensNode.astro";
+import RedirectPage from "../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getYearPaths("plan");
 
 interface Props {
 	fiscalYear: number;
+	isDistinct: boolean;
 }
 
-const { fiscalYear } = Astro.props;
+const { fiscalYear, isDistinct } = Astro.props;
 ---
 
-<LensNode locale="de" fiscalYear={fiscalYear} lens="task" view="plan" />
+{isDistinct ? (
+	<LensNode locale="de" fiscalYear={fiscalYear} lens="task" view="plan" />
+) : (
+	<RedirectPage locale="de" fiscalYear={fiscalYear} view="default" />
+)}

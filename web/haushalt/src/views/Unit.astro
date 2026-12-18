@@ -31,6 +31,7 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
 import {
+	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
 	indexLensTree,
@@ -132,9 +133,10 @@ const leadCompareEntries = prepareLeadCompare(unitNode, ctx, budget, snapshots, 
 	currentBasisOverride: unitIsActual ? "actual" : "plan",
 	pageIndex: primaryIndex,
 });
-const sameYearTaskHref = yearRoute(locale, fiscalYear, ctx.view);
+const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
+const sameYearTaskHref = yearRoute(locale, fiscalYear, sameYearTaskView);
 const sameYearTaskLabel = fill(
-	ctx.view === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
+	sameYearTaskView === "plan" ? t.compare.sameYearByTaskLinkPlanned : t.compare.sameYearByTaskLink,
 	{ year: fiscalYear },
 );
 const explainProps = prepareExplainProps(
@@ -145,7 +147,7 @@ const explainProps = prepareExplainProps(
 	primaryLens,
 	"explain-heading",
 	ctx.column,
-	ctx.view,
+	ctx.subpageView,
 	unitIsActual,
 );
 const nodeFigures = unitNode?.figures ?? [];
@@ -534,7 +536,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 						const childExp = childNode ? (getColumnFigure(childNode.figures, ctx.column)?.expenses ?? null) : null;
 						return (
 							<li class="child-unit-item arbo-surface">
-								<a href={unitRoute(locale, fiscalYear, child.slug, ctx.view)} lang={dataLang}>
+								<a href={unitRoute(locale, fiscalYear, child.slug, ctx.subpageView)} lang={dataLang}>
 									{child.name}
 								</a>
 								<span class="child-meta mono">

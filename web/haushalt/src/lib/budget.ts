@@ -35,6 +35,8 @@ export interface YearContext {
 	fiscalYear: number;
 	entry: FiscalYear;
 	view: YearViewMode;
+	/** Canonical view for subpage links (`"plan"` only when the year's `/plan/` subpages differ from default). */
+	subpageView: YearViewMode;
 	source: YearSource;
 	column: ColumnRef;
 	/** Whether the year's default view carries an actual result (either from annual accounts or a plan's actual column). */
@@ -112,9 +114,55 @@ export function hasBothYearViews(entry: FiscalYear): boolean {
 	return entry.status === "actual" && entry.planned !== null;
 }
 
-/** Whether a fiscal year gets permanent `/{year}/plan/…` routes (every year with non-null `planned`). */
+/** Whether a fiscal year gets `/{year}/plan/…` routes (content or redirect; every year with non-null `planned`). */
 export function hasPlanView(entry: FiscalYear): boolean {
 	return entry.planned !== null;
+}
+
+/**
+ * Whether a fiscal year's explicit `/plan/` root (`/{year}/plan/`) shows
+ * different content from its default root (`/{year}/`). True when `planned`
+ * exists and the default root reads either annual accounts or another plan/column.
+ */
+export function hasDistinctPlanRoot(entry: FiscalYear): boolean {
+	if (entry.planned === null) return false;
+	if (hasAccountsResult(entry)) return true;
+	return entry.best.plan_year !== entry.planned.plan_year || entry.best.role !== entry.planned.role;
+}
+
+/**
+ * Whether a fiscal year's explicit `/plan/` subpages (department root, non-root
+ * lens nodes, and unit pages) show different content from their default addresses.
+ */
+export function hasDistinctPlanSubpages(entry: FiscalYear): boolean {
+	if (entry.planned === null) return false;
+	return entry.best.plan_year !== entry.planned.plan_year || entry.best.role !== entry.planned.role;
+}
+
+/** Canonical view (`"plan"` or `"default"`) for a fiscal year's task root or subpage so no link targets a redirect. */
+export function canonicalYearView(
+	entry: FiscalYear,
+	wantedView: YearViewMode,
+	targetKind: "root" | "subpage",
+): YearViewMode {
+	if (wantedView !== "plan") return "default";
+	const distinct = targetKind === "root" ? hasDistinctPlanRoot(entry) : hasDistinctPlanSubpages(entry);
+	return distinct ? "plan" : "default";
+}
+
+/** Whether a linked page for `entry` in `view` displays actual figures (`true`) or planned figures (`false`). */
+export function targetPageIsActual(entry: FiscalYear, view: YearViewMode, targetKind: "root" | "subpage"): boolean {
+	if (view === "plan") return false;
+	return targetKind === "root" ? entry.status === "actual" : hasPlanActualColumn(entry);
+}
+
+/** Whether a resolved internal `href` for `entry` displays actual figures (`true`) or planned figures (`false`). */
+export function targetPageIsActualForHref(entry: FiscalYear, href: string, locale: Locale): boolean {
+	const defaultRoot = yearRoute(locale, entry.fiscal_year, "default");
+	const planRoot = yearRoute(locale, entry.fiscal_year, "plan");
+	const isRoot = href === defaultRoot || href === planRoot;
+	const isPlan = href === planRoot || href.startsWith(planRoot);
+	return targetPageIsActual(entry, isPlan ? "plan" : "default", isRoot ? "root" : "subpage");
 }
 
 export interface OverviewHighlights {
@@ -157,6 +205,7 @@ export function resolveYearContext(budget: Budget, fiscalYear?: number, view: Ye
 			fiscalYear: entry.fiscal_year,
 			entry,
 			view: "plan",
+			subpageView: canonicalYearView(entry, "plan", "subpage"),
 			source: entry.planned,
 			column: { fiscalYear: entry.fiscal_year, role: entry.planned.role },
 			isActual: false,
@@ -172,6 +221,7 @@ export function resolveYearContext(budget: Budget, fiscalYear?: number, view: Ye
 		fiscalYear: entry.fiscal_year,
 		entry,
 		view: "default",
+		subpageView: "default",
 		source: entry.best,
 		column: { fiscalYear: entry.fiscal_year, role: entry.best.role },
 		isActual: entry.status === "actual",
@@ -354,6 +404,7 @@ function resolveTaskAncestorFallback(
 	locale: Locale,
 	targetYear: number,
 	targetView: YearViewMode,
+	targetSubpageView: YearViewMode = targetView,
 ): ResolvedPlaceTarget {
 	if (targetTaskIndex) {
 		for (const ancestor of taskAncestorsNearestFirst) {
@@ -362,14 +413,14 @@ function resolveTaskAncestorFallback(
 			if (!match || match.kind === "root") continue;
 			if (hasChildren(targetTaskIndex, match.id)) {
 				return {
-					href: lensRoute(locale, targetYear, "task", match.id, targetView),
+					href: lensRoute(locale, targetYear, "task", match.id, targetSubpageView),
 					isFallback: true,
 					fallbackTargetLabel: match.label,
 				};
 			}
 			if (match.kind === "unit" && match.unit) {
 				return {
-					href: unitRoute(locale, targetYear, match.unit.slug, targetView),
+					href: unitRoute(locale, targetYear, match.unit.slug, targetSubpageView),
 					isFallback: true,
 					fallbackTargetLabel: match.label,
 				};
@@ -401,11 +452,13 @@ export function resolveLensTarget(
 	targetYear: number,
 	targetView: YearViewMode = "default",
 	targetUnitSlugs?: ReadonlySet<string>,
+	targetSubpageView: YearViewMode = targetView,
 ): ResolvedPlaceTarget {
 	if (currentNode.kind === "root") {
 		if (targetLensIndex) {
+			const rootOrDeptView = lens === "task" ? targetView : targetSubpageView;
 			return {
-				href: lensRoute(locale, targetYear, lens, undefined, targetView),
+				href: lensRoute(locale, targetYear, lens, undefined, rootOrDeptView),
 				isFallback: false,
 				fallbackTargetLabel: null,
 			};
@@ -418,7 +471,7 @@ export function resolveLensTarget(
 	}
 	if (targetLensIndex?.byId.has(currentNode.id) && hasChildren(targetLensIndex, currentNode.id)) {
 		return {
-			href: lensRoute(locale, targetYear, lens, currentNode.id, targetView),
+			href: lensRoute(locale, targetYear, lens, currentNode.id, targetSubpageView),
 			isFallback: false,
 			fallbackTargetLabel: null,
 		};
@@ -431,7 +484,7 @@ export function resolveLensTarget(
 				: Boolean(targetLensIndex?.unitNodeBySlug.has(slug) || targetTaskIndex?.unitNodeBySlug.has(slug));
 		if (targetHoldsUnit) {
 			return {
-				href: unitRoute(locale, targetYear, slug, targetView),
+				href: unitRoute(locale, targetYear, slug, targetSubpageView),
 				isFallback: false,
 				fallbackTargetLabel: null,
 			};
@@ -440,7 +493,14 @@ export function resolveLensTarget(
 	const ancestorsNearestFirst = currentTaskTrail
 		.filter((step) => step.id !== currentNode.id && step.id !== "root")
 		.reverse();
-	return resolveTaskAncestorFallback(ancestorsNearestFirst, targetTaskIndex, locale, targetYear, targetView);
+	return resolveTaskAncestorFallback(
+		ancestorsNearestFirst,
+		targetTaskIndex,
+		locale,
+		targetYear,
+		targetView,
+		targetSubpageView,
+	);
 }
 
 /**
@@ -457,16 +517,24 @@ export function resolveUnitTarget(
 	locale: Locale,
 	targetYear: number,
 	targetView: YearViewMode = "default",
+	targetSubpageView: YearViewMode = targetView,
 ): ResolvedPlaceTarget {
 	if (targetHasUnit) {
 		return {
-			href: unitRoute(locale, targetYear, slug, targetView),
+			href: unitRoute(locale, targetYear, slug, targetSubpageView),
 			isFallback: false,
 			fallbackTargetLabel: null,
 		};
 	}
 	const ancestorsNearestFirst = unitTaskTrail.slice(0, -1).reverse();
-	return resolveTaskAncestorFallback(ancestorsNearestFirst, targetTaskIndex, locale, targetYear, targetView);
+	return resolveTaskAncestorFallback(
+		ancestorsNearestFirst,
+		targetTaskIndex,
+		locale,
+		targetYear,
+		targetView,
+		targetSubpageView,
+	);
 }
 
 export interface RankedChildItem {

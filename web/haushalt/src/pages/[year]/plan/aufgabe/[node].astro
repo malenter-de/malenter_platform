@@ -1,16 +1,24 @@
 ---
-// "/{year}/plan/aufgabe/{node}/": non-root branch node under the task lens in German (planned view).
+// "/{year}/plan/aufgabe/{node}/": non-root branch node under the task lens in German (planned view),
+// or a redirect to "/{year}/aufgabe/{node}/" when the standard address already shows the same plan.
+import { lensRoute } from "../../../../i18n/routes.ts";
 import { getLensNodePaths } from "../../../../lib/static-paths.ts";
 import LensNode from "../../../../views/LensNode.astro";
+import RedirectPage from "../../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getLensNodePaths("task", "plan");
 
 interface Props {
 	fiscalYear: number;
 	nodeId: string;
+	isDistinct: boolean;
 }
 
-const { fiscalYear, nodeId } = Astro.props;
+const { fiscalYear, nodeId, isDistinct } = Astro.props;
 ---
 
-<LensNode locale="de" fiscalYear={fiscalYear} lens="task" nodeId={nodeId} view="plan" />
+{isDistinct ? (
+	<LensNode locale="de" fiscalYear={fiscalYear} lens="task" nodeId={nodeId} view="plan" />
+) : (
+	<RedirectPage locale="de" fiscalYear={fiscalYear} target={lensRoute("de", fiscalYear, "task", nodeId, "default")} />
+)}
