@@ -88,8 +88,11 @@ export function computePerCapitaAmount(
 		return null;
 	}
 	const quotient = amountEur / denominator.residents;
-	const rawRounded = Math.round(quotient);
-	const roundedEur = Object.is(rawRounded, -0) ? 0 : rawRounded;
+	const roundedAbs =
+		Number.isInteger(amountEur) && Number.isInteger(denominator.residents)
+			? Math.floor((Math.abs(amountEur) * 2 + denominator.residents) / (denominator.residents * 2))
+			: Math.floor(Math.abs(quotient) + 0.5);
+	const roundedEur = roundedAbs === 0 ? 0 : amountEur < 0 ? -roundedAbs : roundedAbs;
 	const roundedFormatted = signed ? formatSignedChangeExact(roundedEur, locale) : formatEuroExact(roundedEur, locale);
 	const exactFormatted = signed ? formatSignedEuroCents(quotient, locale) : formatEuroCents(quotient, locale);
 	const pc = copy[locale].perCapita;
