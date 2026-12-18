@@ -638,9 +638,13 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				`${label}: Req 6 — no basis control in header`,
 			);
 
-			// Requirement 7: first element after <h1> is either 2-link <nav> or p[data-basis-note].
-			const firstAfterH1 = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<([a-z0-9-]+)\b([^>]*)>([\s\S]*?)<\/\1>/i);
-			assert.ok(firstAfterH1, `${label}: Req 7 — missing element immediately after <h1>`);
+			// Requirement 7 + hh-web-order Req 1: basis control sits in the page head after <h1>
+			// (directly after <h1> on unit pages, or directly after the one-sentence lead inside
+			// .level-controls on level pages): either 2-link <nav> or p[data-basis-note].
+			const firstAfterH1 = html.match(
+				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<([a-z0-9-]+)\b([^>]*)>([\s\S]*?)<\/\1>/i,
+			);
+			assert.ok(firstAfterH1, `${label}: Req 7 — missing basis element in head after <h1>`);
 			const [, tagName, tagAttrs, tagBody] = firstAfterH1;
 			const hasBothBases = fyEntry.status === "actual" && fyEntry.planned !== null;
 			if (!hasBothBases) {
@@ -750,8 +754,8 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			const html = await readFile(routeToDistFile(distDir, switchRoute), "utf8");
 			assert.match(
 				html,
-				/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<nav\b[^>]*data-basis-switch/i,
-				`Req 7: ${switchRoute} must render two-link basis <nav> immediately after <h1>`,
+				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<nav\b[^>]*data-basis-switch/i,
+				`Req 7: ${switchRoute} must render two-link basis <nav> in page head after <h1>`,
 			);
 		}
 		for (const [fallbackRoute, expectedHref, forbiddenKeyClaim, expectedText] of [
@@ -793,8 +797,10 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, fallbackRoute), "utf8");
-			const m = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i);
-			assert.ok(m, `Req 7: ${fallbackRoute} must render fallback p[data-basis-note] immediately after <h1>`);
+			const m = html.match(
+				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
+			);
+			assert.ok(m, `Req 7: ${fallbackRoute} must render fallback p[data-basis-note] in page head after <h1>`);
 			const links = parseAnchors(m[1]);
 			assert.equal(links.length, 1, `Req 7: ${fallbackRoute} fallback note must hold exactly one link`);
 			assert.equal(links[0].href, expectedHref, `Req 7: ${fallbackRoute} fallback link target`);
@@ -1090,9 +1096,9 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				`L2 (missing department lens): ${route} prev neighbour 2023 must fall back to ${expectedPrev2023}`,
 			);
 			const noteMatch = html.match(
-				/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
+				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i,
 			);
-			assert.ok(noteMatch, `M1/L2: ${route} must render fallback basis note after <h1>`);
+			assert.ok(noteMatch, `M1/L2: ${route} must render fallback basis note in head after <h1>`);
 			const links = parseAnchors(noteMatch[1]);
 			assert.equal(links.length, 1, `M1/L2: ${route} fallback note has one link`);
 			assert.equal(links[0].href, expectedPlanFallbackHref, `M1/L2: ${route} fallback note target`);
@@ -1144,8 +1150,10 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				new RegExp(`href="${expectedPrev2023.replaceAll("/", "\\/")}"[^>]*data-year-fallback`),
 				`M1: ${route} prev neighbour 2023 must not mark data-year-fallback`,
 			);
-			const swMatch = html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>/i);
-			assert.ok(swMatch, `M1: ${route} must render two-link basis switch <nav> after <h1>`);
+			const swMatch = html.match(
+				/<h1\b[^>]*>[\s\S]*?<\/h1>(?:\s*<p\b[^>]*data-lead-sentence[^>]*>[\s\S]*?<\/p>)?(?:\s*<div\b[^>]*class="level-controls[^"]*"[^>]*>)?\s*<nav\b[^>]*data-basis-switch[^>]*>([\s\S]*?)<\/nav>/i,
+			);
+			assert.ok(swMatch, `M1: ${route} must render two-link basis switch <nav> in head after <h1>`);
 			const swLinks = parseAnchors(swMatch[1]);
 			assert.equal(swLinks.length, 2, `M1: ${route} basis switch must hold two links`);
 			assert.equal(swLinks[1].href, expectedPlanHref, `M1: ${route} planned link must point to ${expectedPlanHref}`);

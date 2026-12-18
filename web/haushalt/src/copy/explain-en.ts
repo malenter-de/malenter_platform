@@ -46,8 +46,8 @@ export const explainEn: ExplainCopy = {
 		modes: {
 			planned: {
 				heading: "What are the planned {year} expenses made of?",
-				intro: "The planned expenses (ordinary expenses) of {total} break down into these kinds:",
-				empty: "No operating expenses (ordinary expenses) are planned here for {year}.",
+				intro: "The planned expenses of {total} break down into these kinds:",
+				empty: "No operating expenses are planned here for {year}.",
 				zeroOmittedOne: "1 other kind is planned at €0 and is left out.",
 				zeroOmittedMany: "{count} other kinds are planned at €0 and are left out.",
 				zeroOnlyOne: "1 kind is planned at €0 and is left out.",
@@ -55,8 +55,8 @@ export const explainEn: ExplainCopy = {
 			},
 			actual: {
 				heading: "What were the actual {year} expenses made of?",
-				intro: "The actual expenses (ordinary expenses) of {total} broke down into these kinds:",
-				empty: "No operating expenses (ordinary expenses) occurred here in {year}.",
+				intro: "The actual expenses of {total} broke down into these kinds:",
+				empty: "No operating expenses occurred here in {year}.",
 				zeroOmittedOne: "1 other kind is reported at €0 and is left out.",
 				zeroOmittedMany: "{count} other kinds are reported at €0 and are left out.",
 				zeroOnlyOne: "1 kind is reported at €0 and is left out.",
@@ -196,7 +196,7 @@ export const explainEn: ExplainCopy = {
 				colAmount: "Amount {year} (planned)",
 				rows: {
 					ordinary_income: {
-						label: "Operating income (ordinary income)",
+						label: "Operating income",
 						note: "What day-to-day operations are planned to bring in.",
 					},
 					ordinary_expenses: {
@@ -229,7 +229,7 @@ export const explainEn: ExplainCopy = {
 				colAmount: "Amount {year} (actual)",
 				rows: {
 					ordinary_income: {
-						label: "Operating income (ordinary income)",
+						label: "Operating income",
 						note: "What day-to-day operations brought in.",
 					},
 					ordinary_expenses: {

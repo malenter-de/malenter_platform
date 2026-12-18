@@ -13,7 +13,13 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
+import {
+	ACCOUNTS_FEEDS_EXPENSES,
+	ACCOUNTS_FEEDS_INCOME,
+	type PreparedAccountsKinds,
+	prepareAccountsKindsModel,
+	preparePlanKindsModel,
+} from "./accounts-kinds.ts";
 import type { AccountsSummary, AnnualAccounts, Node } from "./api/index.ts";
 import {
 	type ColumnRef,
@@ -261,6 +267,8 @@ export type PreparedFlowSection =
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
 			unavailableSentence: string;
+			tableSummary: string;
+			statementTable: PreparedAccountsKinds | null;
 	  }
 	| {
 			available: true;
@@ -298,6 +306,8 @@ export type PreparedFlowSection =
 			tableColAmount: string;
 			tableColShare: string;
 			tableTotalLabel: string;
+			tableSummary: string;
+			statementTable: PreparedAccountsKinds | null;
 			footnote: FlowFootnoteModel;
 	  };
 
@@ -416,6 +426,7 @@ export function prepareFlowModel(
 	const dataLang = locale === "de" ? undefined : "de";
 	const heldBackDetail = heldBackCount > 0 ? formatHeldBackDetail(sourcePlanYear, heldBackCount, locale) : null;
 
+	const statementTable = preparePlanKindsModel(index.root, ctx.column, ctx.fiscalYear, locale);
 	const extracted = extractFlowData(index, ctx.column);
 	if (!extracted.ok) {
 		const unavailableSentence =
@@ -431,6 +442,8 @@ export function prepareFlowModel(
 			heldBackShortAlt: ov.heldBackShortAlt,
 			heldBackDetail,
 			unavailableSentence,
+			tableSummary: fl.tableSummary,
+			statementTable,
 		};
 	}
 
@@ -639,6 +652,8 @@ export function prepareFlowModel(
 		tableColAmount: fl.tableColAmount,
 		tableColShare: fl.tableColShare,
 		tableTotalLabel: fl.tableTotalLabel,
+		tableSummary: fl.tableSummary,
+		statementTable,
 		footnote: buildFootnote(d.rootResult, locale),
 	};
 }
@@ -801,6 +816,7 @@ export function prepareAccountsFlowModel(
 	const ov = t.overview;
 	const dataLang = locale === "de" ? undefined : "de";
 
+	const statementTable = prepareAccountsKindsModel(accounts, summary, locale);
 	const extracted = extractAccountsFlowData(accounts, summary);
 	if (!extracted.ok) {
 		const unavailableSentence =
@@ -816,6 +832,8 @@ export function prepareAccountsFlowModel(
 			heldBackShortAlt: ov.heldBackShortAlt,
 			heldBackDetail: null,
 			unavailableSentence,
+			tableSummary: fl.tableSummary,
+			statementTable,
 		};
 	}
 
@@ -1028,6 +1046,8 @@ export function prepareAccountsFlowModel(
 		tableColAmount: fl.tableColAmount,
 		tableColShare: fl.tableColShare,
 		tableTotalLabel: fl.tableTotalLabel,
+		tableSummary: fl.tableSummary,
+		statementTable,
 		footnote: buildFootnote(d.rootResult, locale, true),
 	};
 }

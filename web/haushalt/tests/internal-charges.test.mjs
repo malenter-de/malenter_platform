@@ -129,39 +129,67 @@ describe("Internal charges in built site (Requirement 14)", () => {
 		}
 	});
 
-	it("shows exact internal charges, explanation, glossary link and ring legend note on level pages with feeds 26", async () => {
+	it("omits InternalChargesNote from level heads, keeps internal charges in Explain bridge, and folds ring basis note below the list", async () => {
 		const checks = [
-			{ file: "2026/index.html", locale: "de", charged: 60000, others: 140000, copy: de },
-			{ file: "en/2026/index.html", locale: "en", charged: 60000, others: 140000, copy: en },
-			{ file: "2026/aufgabe/area-2/index.html", locale: "de", charged: 40000, others: 40000, copy: de },
-			{ file: "en/2026/task/area-2/index.html", locale: "en", charged: 40000, others: 40000, copy: en },
-			{ file: "2026/amt/index.html", locale: "de", charged: 60000, others: 140000, copy: de },
+			{ file: "2026/index.html", locale: "de", net: 80000, copy: de },
+			{ file: "en/2026/index.html", locale: "en", net: 80000, copy: en },
+			{ file: "2026/aufgabe/area-2/index.html", locale: "de", net: 0, copy: de },
+			{ file: "en/2026/task/area-2/index.html", locale: "en", net: 0, copy: en },
+			{ file: "2026/amt/index.html", locale: "de", net: 80000, copy: de },
 		];
 
 		for (const c of checks) {
 			const html = await readFile(path.join(distDir, c.file), "utf8");
-			const chargedMatch = html.match(/data-internal-charged[^>]*>([^<]+)</);
-			const othersMatch = html.match(/data-internal-charged-others[^>]*>([^<]+)</);
-			assert.ok(chargedMatch, `${c.file}: must render data-internal-charged`);
-			assert.ok(othersMatch, `${c.file}: must render data-internal-charged-others`);
-			assert.equal(
-				normalizeSpaces(chargedMatch[1]),
-				normalizeSpaces(c.charged === null ? c.copy.lensView.notReported : formatEuroExact(c.charged, c.locale)),
-				`${c.file}: exact internally charged amount`,
-			);
-			assert.equal(
-				normalizeSpaces(othersMatch[1]),
-				normalizeSpaces(c.others === null ? c.copy.lensView.notReported : formatEuroExact(c.others, c.locale)),
-				`${c.file}: exact charged-to-others amount`,
-			);
-			assert.ok(html.includes(c.copy.lensView.internalChargesSentence), `${c.file}: must include explanatory sentence`);
+			// hh-web-order Req 2: no standalone InternalChargesNote in the level head.
+			assert.doesNotMatch(html, /data-internal-charges/, `${c.file}: level page must not render InternalChargesNote`);
+			assert.doesNotMatch(html, /data-internal-charged/, `${c.file}: level page must not render head internal charges`);
+			// Amounts stand in Explain's bridge table — and nowhere else on the level page (M1).
+			const bridgeTableRe = /<table\b[^>]*data-explain-bridge[^>]*>[\s\S]*?<\/table>/i;
+			const bridgeTable = html.match(bridgeTableRe);
+			assert.ok(bridgeTable, `${c.file}: Explain bridge table must exist`);
+			const bridgeRow = bridgeTable[0].match(/<tr\b[^>]*data-bridge-row="internal_charges"[^>]*>([\s\S]*?)<\/tr>/i);
+			assert.ok(bridgeRow, `${c.file}: Explain bridge table must hold internal_charges row`);
+			if (c.net !== 0) {
+				assert.ok(
+					normalizeSpaces(bridgeRow[1]).includes(normalizeSpaces(formatEuroExact(c.net, c.locale))),
+					`${c.file}: bridge row must carry net internal charges ${c.net}`,
+				);
+			}
+			if (c.file === "2026/index.html" || c.file === "en/2026/index.html") {
+				const outsideBridge = normalizeSpaces(html.replace(bridgeTableRe, ""));
+				for (const forbidden of [
+					formatEuroExact(140_000, c.locale),
+					formatEuroExact(60_000, c.locale),
+					"140.000",
+					"140,000",
+					"60.000",
+					"60,000",
+				]) {
+					assert.equal(
+						outsideBridge.includes(normalizeSpaces(forbidden)),
+						false,
+						`${c.file}: internal-charges amount "${forbidden}" must stand only in the Explain bridge table`,
+					);
+				}
+				assert.doesNotMatch(
+					outsideBridge,
+					/data-accounts-group="internal"/,
+					`${c.file}: flow statement table must not repeat an internal-charges group`,
+				);
+			}
+			// hh-web-order Req 5: ring note sits in a closed "Was zählt hier mit?" fold below the list.
+			const basisFold = html.match(/<details\b([^>]*data-ring-basis-details[^>]*)>([\s\S]*?)<\/details>/i);
+			assert.ok(basisFold, `${c.file}: ring basis note must sit in closed <details> fold`);
+			assert.doesNotMatch(basisFold[1], /\bopen\b/i, `${c.file}: ring basis fold must start closed`);
 			assert.ok(
-				html.includes("#interne-leistungsbeziehungen"),
-				`${c.file}: must link #interne-leistungsbeziehungen glossary entry`,
+				basisFold[2].includes(c.copy.explorer.ringBasisSummary) &&
+					basisFold[2].includes("data-ring-basis-note") &&
+					basisFold[2].includes(c.copy.lensView.ringOrdinaryExpensesNote),
+				`${c.file}: ring basis fold must carry summary and ordinary expenses basis note`,
 			);
 			assert.ok(
-				html.includes("data-ring-basis-note") && html.includes(c.copy.lensView.ringOrdinaryExpensesNote),
-				`${c.file}: ring legend must state ordinary expenses basis`,
+				html.indexOf("data-ring-basis-details") > html.indexOf('class="rank-sum'),
+				`${c.file}: ring basis fold must stand below the list`,
 			);
 		}
 	});

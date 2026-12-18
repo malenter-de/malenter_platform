@@ -49,8 +49,8 @@ export const explainDe = {
 		modes: {
 			planned: {
 				heading: "Woraus bestehen die geplanten Ausgaben {year}?",
-				intro: "Die geplanten Ausgaben (ordentliche Aufwendungen) von {total} verteilen sich auf diese Arten:",
-				empty: "Für {year} sind hier keine laufenden Ausgaben (ordentliche Aufwendungen) eingeplant.",
+				intro: "Die geplanten Ausgaben von {total} verteilen sich auf diese Arten:",
+				empty: "Für {year} sind hier keine laufenden Ausgaben eingeplant.",
 				zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 				zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 				zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
@@ -58,8 +58,8 @@ export const explainDe = {
 			},
 			actual: {
 				heading: "Woraus bestanden die tatsächlichen Ausgaben {year}?",
-				intro: "Die tatsächlichen Ausgaben (ordentliche Aufwendungen) von {total} verteilten sich auf diese Arten:",
-				empty: "Für {year} fielen hier keine laufenden Ausgaben (ordentliche Aufwendungen) an.",
+				intro: "Die tatsächlichen Ausgaben von {total} verteilten sich auf diese Arten:",
+				empty: "Für {year} fielen hier keine laufenden Ausgaben an.",
 				zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 				zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 				zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
@@ -88,11 +88,11 @@ export const explainDe = {
 			planned: {
 				heading: "Wovon wird das bezahlt? (geplant)",
 				rootOrdinarySurplus:
-					"Im Haushalt {year} übersteigen die geplanten Einnahmen (Erträge: {income}) die Ausgaben ({expenses}).",
+					"Im Haushalt {year} übersteigen die geplanten Einnahmen ({income}) die Ausgaben ({expenses}).",
 				rootOrdinaryDeficit:
-					"Im Haushalt {year} bleiben die geplanten Einnahmen (Erträge: {income}) unter den Ausgaben ({expenses}).",
+					"Im Haushalt {year} bleiben die geplanten Einnahmen ({income}) unter den Ausgaben ({expenses}).",
 				rootOrdinaryBalanced:
-					"Im Haushalt {year} sind geplante Einnahmen (Erträge: {income}) und Ausgaben ({expenses}) gleich hoch.",
+					"Im Haushalt {year} sind geplante Einnahmen ({income}) und Ausgaben ({expenses}) gleich hoch.",
 				rootResultSurplus: "Es bleibt ein geplanter Überschuss von {surplus}.",
 				rootResultDeficit: "Es entsteht ein geplanter Fehlbetrag von {deficit}.",
 				rootResultBalanced: "Der Gesamthaushalt ist damit ausgeglichen.",
@@ -102,16 +102,14 @@ export const explainDe = {
 					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) entsteht ein Fehlbetrag von {deficit}.",
 				rootResultBalancedAdjusted:
 					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) ist der Haushalt ausgeglichen.",
-				unitEmpty: "Für {year} sind hier weder eigene Einnahmen (Erträge) noch Ausgaben eingeplant.",
-				unitOrdinarySurplus:
-					"Die eigenen Einnahmen (Erträge: {income}) sind höher als die laufenden Ausgaben ({expenses}).",
+				unitEmpty: "Für {year} sind hier weder eigene Einnahmen noch Ausgaben eingeplant.",
+				unitOrdinarySurplus: "Die eigenen Einnahmen ({income}) sind höher als die laufenden Ausgaben ({expenses}).",
 				unitOrdinaryBalanced:
-					"Die eigenen Einnahmen (Erträge: {income}) decken die laufenden Ausgaben ({expenses}) vollständig.",
-				unitOrdinaryDeficit: "Eigene Einnahmen (Erträge: {income}) decken {share} der laufenden Ausgaben ({expenses}).",
-				unitOrdinaryNoIncome: "Dieser Bereich hat keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
-				unitOrdinaryNoIncomeUnit: "Diese Einheit hat keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
-				unitOrdinaryNegativeIncome:
-					"Die eigenen Einnahmen (Erträge: {income}) sind negativ bei Ausgaben von {expenses}.",
+					"Die eigenen Einnahmen ({income}) decken die laufenden Ausgaben ({expenses}) vollständig.",
+				unitOrdinaryDeficit: "Eigene Einnahmen ({income}) decken {share} der laufenden Ausgaben ({expenses}).",
+				unitOrdinaryNoIncome: "Dieser Bereich hat keine eigenen Einnahmen für die Ausgaben ({expenses}).",
+				unitOrdinaryNoIncomeUnit: "Diese Einheit hat keine eigenen Einnahmen für die Ausgaben ({expenses}).",
+				unitOrdinaryNegativeIncome: "Die eigenen Einnahmen ({income}) sind negativ bei Ausgaben von {expenses}.",
 				unitResultSurplus: "Dieser Bereich bringt mehr ein, als er kostet, und steuert {surplus} zum Haushalt bei.",
 				unitResultSurplusUnit: "Diese Einheit bringt mehr ein, als sie kostet, und steuert {surplus} zum Haushalt bei.",
 				unitResultDeficit: "Aus allgemeinen Mitteln (Steuern und allgemeine Zuweisungen) kommen {generalFunds}.",
@@ -130,11 +128,11 @@ export const explainDe = {
 			actual: {
 				heading: "Wovon wurde das bezahlt? (tatsächlich)",
 				rootOrdinarySurplus:
-					"Im Haushalt {year} überstiegen die tatsächlichen Einnahmen (Erträge: {income}) die Ausgaben ({expenses}).",
+					"Im Haushalt {year} überstiegen die tatsächlichen Einnahmen ({income}) die Ausgaben ({expenses}).",
 				rootOrdinaryDeficit:
-					"Im Haushalt {year} blieben die tatsächlichen Einnahmen (Erträge: {income}) unter den Ausgaben ({expenses}).",
+					"Im Haushalt {year} blieben die tatsächlichen Einnahmen ({income}) unter den Ausgaben ({expenses}).",
 				rootOrdinaryBalanced:
-					"Im Haushalt {year} waren tatsächliche Einnahmen (Erträge: {income}) und Ausgaben ({expenses}) gleich hoch.",
+					"Im Haushalt {year} waren tatsächliche Einnahmen ({income}) und Ausgaben ({expenses}) gleich hoch.",
 				rootResultSurplus: "Es blieb ein tatsächlicher Überschuss von {surplus}.",
 				rootResultDeficit: "Es entstand ein tatsächlicher Fehlbetrag von {deficit}.",
 				rootResultBalanced: "Der Gesamthaushalt war damit ausgeglichen.",
@@ -144,18 +142,14 @@ export const explainDe = {
 					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) entstand ein Fehlbetrag von {deficit}.",
 				rootResultBalancedAdjusted:
 					"Nach Zinsen und internen Verrechnungen ({nonOrdinary}) war der Haushalt ausgeglichen.",
-				unitEmpty: "Für {year} fielen hier weder eigene Einnahmen (Erträge) noch Ausgaben an.",
-				unitOrdinarySurplus:
-					"Die eigenen Einnahmen (Erträge: {income}) waren höher als die laufenden Ausgaben ({expenses}).",
+				unitEmpty: "Für {year} fielen hier weder eigene Einnahmen noch Ausgaben an.",
+				unitOrdinarySurplus: "Die eigenen Einnahmen ({income}) waren höher als die laufenden Ausgaben ({expenses}).",
 				unitOrdinaryBalanced:
-					"Die eigenen Einnahmen (Erträge: {income}) deckten die laufenden Ausgaben ({expenses}) vollständig.",
-				unitOrdinaryDeficit:
-					"Eigene Einnahmen (Erträge: {income}) deckten {share} der laufenden Ausgaben ({expenses}).",
-				unitOrdinaryNoIncome: "Dieser Bereich hatte keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
-				unitOrdinaryNoIncomeUnit:
-					"Diese Einheit hatte keine eigenen Einnahmen (Erträge) für die Ausgaben ({expenses}).",
-				unitOrdinaryNegativeIncome:
-					"Die eigenen Einnahmen (Erträge: {income}) waren negativ bei Ausgaben von {expenses}.",
+					"Die eigenen Einnahmen ({income}) deckten die laufenden Ausgaben ({expenses}) vollständig.",
+				unitOrdinaryDeficit: "Eigene Einnahmen ({income}) deckten {share} der laufenden Ausgaben ({expenses}).",
+				unitOrdinaryNoIncome: "Dieser Bereich hatte keine eigenen Einnahmen für die Ausgaben ({expenses}).",
+				unitOrdinaryNoIncomeUnit: "Diese Einheit hatte keine eigenen Einnahmen für die Ausgaben ({expenses}).",
+				unitOrdinaryNegativeIncome: "Die eigenen Einnahmen ({income}) waren negativ bei Ausgaben von {expenses}.",
 				unitResultSurplus: "Dieser Bereich brachte mehr ein, als er kostete, und steuerte {surplus} zum Haushalt bei.",
 				unitResultSurplusUnit:
 					"Diese Einheit brachte mehr ein, als sie kostete, und steuerte {surplus} zum Haushalt bei.",
@@ -209,7 +203,7 @@ export const explainDe = {
 		unavailable:
 			"Der Haushaltsplan nennt hier keinen Wert für das Vorjahr ({prevYear}). Eine Veränderung lässt sich deshalb nicht berechnen.",
 		unavailableTarget:
-			"Für {year} weist der Haushaltsplan hier keine Aufwendungen aus. Eine Veränderung lässt sich deshalb nicht berechnen.",
+			"Für {year} weist der Haushaltsplan hier keine Ausgaben aus. Eine Veränderung lässt sich deshalb nicht berechnen.",
 		kindsLead: "Welche Arten bewegen die Veränderung?",
 		otherKindsLabel: "übrige Arten zusammen",
 		childrenLead: "Bereiche mit der größten Veränderung:",
@@ -282,7 +276,7 @@ export const explainDe = {
 				colAmount: "Betrag {year} (geplant)",
 				rows: {
 					ordinary_income: {
-						label: "Laufende Einnahmen (ordentliche Erträge)",
+						label: "Laufende Einnahmen",
 						note: "Was der laufende Betrieb im Planjahr voraussichtlich einbringt.",
 					},
 					ordinary_expenses: {
@@ -315,7 +309,7 @@ export const explainDe = {
 				colAmount: "Betrag {year} (tatsächlich)",
 				rows: {
 					ordinary_income: {
-						label: "Laufende Einnahmen (ordentliche Erträge)",
+						label: "Laufende Einnahmen",
 						note: "Was der laufende Betrieb im Jahr {year} eingebracht hat.",
 					},
 					ordinary_expenses: {

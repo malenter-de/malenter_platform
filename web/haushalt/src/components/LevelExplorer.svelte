@@ -67,11 +67,13 @@ interface Props {
 	outerRing?: OuterRingProps | null;
 	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
-	/** Optional legend note stating that ring and shares show ordinary expenses without internal charges. */
+	/** Optional disclosure summary and note explaining that ring and shares exclude internal charges. */
+	expensesBasisSummary?: string;
 	expensesBasisNote?: string;
-	/** Optional jump link directly above the ranked list leading to the parts comparison section (rule 4). */
-	compareJumpHref?: string;
-	compareJumpLabel?: string;
+	/** Optional plain-language lens explanation and glossary link shown in the closed fold below the list. */
+	lensExplainer?: string;
+	lensGlossaryHref?: string;
+	lensGlossaryLabel?: string;
 }
 
 const {
@@ -86,9 +88,11 @@ const {
 	segments,
 	outerRing = null,
 	otherNote,
+	expensesBasisSummary,
 	expensesBasisNote,
-	compareJumpHref,
-	compareJumpLabel,
+	lensExplainer,
+	lensGlossaryHref,
+	lensGlossaryLabel,
 }: Props = $props();
 
 const RING_SIZE = 400;
@@ -228,18 +232,10 @@ const outerPaths = $derived.by(() => {
 						<span>{otherNote}</span>
 					</p>
 				{/if}
-				{#if expensesBasisNote}
-					<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
-				{/if}
 			</div>
 		</div>
 
 		<div class="explorer-list">
-			{#if compareJumpHref && compareJumpLabel}
-				<p class="compare-jump" data-compare-jump>
-					<a href={compareJumpHref}>{compareJumpLabel}</a>
-				</p>
-			{/if}
 			<ol class="ranked-list">
 				{#each rows as row (row.id)}
 					<li data-seg={row.segmentKey}>
@@ -262,6 +258,21 @@ const outerPaths = $derived.by(() => {
 				<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
 				<span class="rank-sum-detail">{sumSummaryDetail}</span>
 			</p>
+			{#if expensesBasisSummary && (expensesBasisNote || lensExplainer)}
+				<details class="ring-basis-details" data-ring-basis-details>
+					<summary class="ring-basis-summary">{expensesBasisSummary}</summary>
+					{#if expensesBasisNote}
+						<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
+					{/if}
+					{#if lensExplainer}
+						<p class="ring-basis-note" data-lens-explainer>
+							{lensExplainer}{#if lensGlossaryHref && lensGlossaryLabel}
+								{" "}<a class="ring-basis-link" href={lensGlossaryHref}>{lensGlossaryLabel}</a>
+							{/if}
+						</p>
+					{/if}
+				</details>
+			{/if}
 		</div>
 	</div>
 </div>
@@ -401,25 +412,6 @@ const outerPaths = $derived.by(() => {
 	min-width: 0;
 }
 
-.compare-jump {
-	margin: 0 0 0.55rem;
-}
-
-.compare-jump a {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 600;
-	font-size: 0.92rem;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.compare-jump a:hover {
-	color: var(--blue-hover);
-}
-
 .ranked-list {
 	list-style: none;
 	margin: 0;
@@ -440,13 +432,45 @@ const outerPaths = $derived.by(() => {
 	color: var(--ink);
 }
 
+.ring-basis-details {
+	margin-top: 0.75rem;
+	max-width: 68ch;
+}
+
+.ring-basis-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.88rem;
+	font-weight: 560;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.ring-basis-summary:hover {
+	color: var(--blue-hover);
+}
+
 .ring-basis-note {
-	margin: 0.55rem auto 0;
-	font-size: 0.84rem;
-	line-height: 1.45;
+	margin: 0.25rem 0 0;
+	font-size: 0.86rem;
+	line-height: 1.48;
 	color: var(--muted);
-	text-align: center;
-	max-width: 38ch;
+	max-width: 64ch;
+}
+
+.ring-basis-note + .ring-basis-note {
+	margin-top: 0.45rem;
+}
+
+.ring-basis-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.ring-basis-link:hover {
+	color: var(--blue-hover);
 }
 
 .slot-1 {

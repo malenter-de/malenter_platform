@@ -37,8 +37,15 @@ first screen is simple, and nothing is hidden behind it.
    it shows the level one is in as parts of a whole, with
    the total in its centre; the ranked list
    beside it is its legend, its table and the way deeper: a row carries
-   the name, the amount, the share and a bar of that share, and leads
-   one level down, as its segment does. Going deeper keeps the whole in
+   the name, the amount, the share, a bar of that share, and same-year
+   plan and previous-year deviations as a second line (`subLabel`), and
+   leads one level down, as its segment does. The comparison table of
+   parts sits below the list in a closed `<details>` disclosure with
+   short amount and percent per cell (exact figures and held-back notes in
+   its CSV download), and the closed "Was zählt hier mit?" disclosure
+   below the list explains that internal charges are excluded from the
+   ring and, on multi-lens roots, how the current lens groups the budget
+   with its glossary link. Going deeper keeps the whole in
    view: a thin outer ring still shows the whole budget and marks where
    one is. The list reads without JavaScript, on a phone and with a
    screen reader, and it is the table the accessibility rules ask for;
@@ -86,14 +93,16 @@ first screen is simple, and nothing is hidden behind it.
    year is reached from the header. Where released annual accounts exist
    for a fiscal year, the whole budget's actual result comes from them
    ("laut Jahresabschluss {year}", linked to its entry on `/daten/`) and
-   the year's root page shows their income and expenses by kind; where
+   the year's root page shows their income and expenses by kind in the
+   flow picture and its single closed statement table below; where
    no annual accounts are released for a year, the result comes from a
    later budget plan's provisional result column ("laut Haushaltsplan
    {year}, vorläufig"). Below the root (tasks, departments and units),
    annual accounts give no breakdown: those levels keep the plan's
-   provisional result column where one exists (naming any difference
-   from the annual accounts) and otherwise stay labelled as planned with
-   one sentence saying so. Held-back table marks (`⚠`) appear only on
+   provisional result column where one exists (naming any difference from
+   the annual accounts above 0.1 % of the total beside the breakdown, and
+   smaller differences in the source block) and otherwise stay labelled
+   as planned with one sentence saying so. Held-back table marks (`⚠`) appear only on
    figures actually fed by a table named in `Document.held_back_tables`,
    never on figures read from annual accounts; a document whose answer
    predates that field still marks every figure it feeds.
@@ -129,7 +138,11 @@ first screen is simple, and nothing is hidden behind it.
    unit pages below a group and never for single rows. Wherever
    per-resident figures stand, one attribution sentence names the
    reference date, the resident count, the publisher and its licence
-   (`DL-DE-BY-2.0`).
+   (`DL-DE-BY-2.0`); where a multi-year per-resident series crosses a
+   census break (`PopulationFigure.basis` changes), the chart or table
+   states this in one short line. The denominator note names missing
+   31 December days only when a non-planning year actually lacked one,
+   never solely for a planning year already explained by the `*` legend.
 8. **A term is explained where it stands,** in one sentence
    ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet und
    einbringt"), and again in a glossary.
@@ -206,8 +219,13 @@ first screen is simple, and nothing is hidden behind it.
     by task area on the right (or, where a year's root shows annual
     accounts, ordinary expenses by kind on the right with one sentence
     saying that annual accounts give no task breakdown), with a
-    shortfall or surplus band keeping both sides equal and its full
-    table below. Every band enters or leaves the single middle node — no
+    shortfall or surplus band keeping both sides equal and one closed
+    `<details>` disclosure below holding the full statement by kind as
+    one table with its CSV download (no separate by-kind section; on a
+    year's task root, "Was steckt dahinter?" omits expense composition and
+    coverage, which the flow picture already shows, and each task area's
+    own-income / general-funds split stays on its band's accessible name,
+    `<title>` and focus/tap tooltip rather than a second open table). Every band enters or leaves the single middle node — no
     band runs directly from a kind of income to a task — because general
     municipal income (taxes, general grants) is not tied to a single
     task (*Gesamtdeckungsprinzip*).
@@ -234,8 +252,8 @@ finance.
 | View | Address (German; English under `/en/`) | Shows | Milestone |
 |---|---|---|---|
 | **Overview** | `/` | Stands above the years: two cards (newest budget year planned first, newest actual result beside it with same-year plan comparison), all fiscal years as chart and table (older years folded per decade above eight) with a `"gesamt \| je Einwohnerin und Einwohner"` / `"total \| per resident"` choice (`?je=einwohner` / `?per=resident`) when population answers are present, the first level by task of the newest plan year as ring and ranked list, links to data, method and glossary, and a source line naming every plan read with CSV download | 1, per resident with 2 |
-| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), with the anatomy of a level page (including per-resident figures beside income, expenses and result when population answers are present) and lens switch to by department where the plan names more than one lens | 1 |
-| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Ring and list one level at a time, with per-resident figures beside the level's totals, trail, explanation block and the switch between actual and planned where a year has both, each named in words (lens switch at root only) | 1 |
+| **A year** | `/{year}/`, `/{year}/plan/` | The root level under the lens by task (the best figure known without `/plan/`, planned figures under `/plan/` where they differ from `/{year}/`, otherwise a redirect to `/{year}/`), following the fixed level-page anatomy: trail, H1 and one sentence with the one number, plus compact head controls (basis switch, lens switch to by department, view switch) → ring and ranked list (plan/previous-year deviations in `subLabel`, closed "Was zählt hier mit?" fold, and closed comparison table with CSV) → key figures (income, expenses, result, per-resident second line, plan/previous-year comparison, correction notices directly above what they changed; internal charges only in the bridge table) → flow picture with one closed full-statement table (excluding internal charges) and CSV → "Was steckt dahinter?" (change and bridge only on the task root) → source → one closed glossary fold; everyday words (*Einnahmen*/*Ausgaben*) throughout with technical terms once in brackets at first place | 1 |
+| **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture (on `/…/amt/`, head controls hold the lens switch on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage) | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Its income, spending and result for the view's column (without per-resident figures); the rows of its plans with every column the source plan prints (marking the view's column in tables and chart); the source page and column; the check's verdict | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, per resident, same-year difference, plans read), with parts over at most ten years and CSV download | 1 for areas and groups, 2 for units |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, every document by kind with held-back tables and applied corrections, the API, the licence, how to cite | 1 |

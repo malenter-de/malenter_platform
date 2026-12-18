@@ -1,24 +1,43 @@
 ---
 // One-sentence attribution wherever per-resident figures stand: names the
 // reference day, resident count, official publisher (with lang="de" on English
-// pages) and licence. Imports no catalogue or formatter.
+// pages) and licence, plus an optional one-line census-break notice when a
+// multi-year series crosses a change in PopulationFigure.basis.
+// Imports no catalogue or formatter.
+import type { PerCapitaCensusBreakProps } from "../lib/population.ts";
 
 interface Props {
 	beforePublisher: string;
 	publisher: string;
 	publisherLang?: string;
 	afterPublisher: string;
+	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
-const { beforePublisher, publisher, publisherLang, afterPublisher } = Astro.props;
+const { beforePublisher, publisher, publisherLang, afterPublisher, censusBreak } = Astro.props;
 ---
 
-<p class="per-capita-note tnum" data-per-capita-note>
-	{beforePublisher}{publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher}{afterPublisher}
-</p>
+<div class="per-capita-notes">
+	{censusBreak && (
+		<p class="per-capita-census-break" data-census-break-note>
+			{censusBreak.beforeBases}
+			{censusBreak.basesLang ? <span lang={censusBreak.basesLang}>{censusBreak.bases}</span> : censusBreak.bases}
+			{censusBreak.afterBases}
+		</p>
+	)}
+	<p class="per-capita-note tnum" data-per-capita-note>
+		{beforePublisher}{publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher}{afterPublisher}
+	</p>
+</div>
 
 <style>
-.per-capita-note {
+.per-capita-notes {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.per-capita-note,
+.per-capita-census-break {
 	margin: 0;
 	font-size: 0.88rem;
 	color: var(--muted);

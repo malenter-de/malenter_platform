@@ -14,11 +14,13 @@ const { model }: Props = $props();
 
 <div class="ak-stack" data-accounts-kinds>
 	<p class="ak-intro">
-		{model.intro}{" "}
-		<span class="ak-source">
-			{model.sourcePrefix}{" "}
-			<a class="ak-source-link" href={model.sourceLinkHref}>{model.sourceLinkLabel}</a>
-		</span>
+		{model.intro}{#if model.sourcePrefix && model.sourceLinkHref && model.sourceLinkLabel}
+			{" "}
+			<span class="ak-source">
+				{model.sourcePrefix}{" "}
+				<a class="ak-source-link" href={model.sourceLinkHref}>{model.sourceLinkLabel}</a>
+			</span>
+		{/if}
 	</p>
 
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

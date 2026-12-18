@@ -18,6 +18,7 @@ interface Props {
 	methodHref: string;
 	methodLabel: string;
 	extraNote?: string;
+	planDiffNote?: string;
 	heldBackNote?: string;
 	heldBackHref?: string;
 	heldBackLinkLabel?: string;
@@ -42,6 +43,7 @@ const {
 	methodHref,
 	methodLabel,
 	extraNote,
+	planDiffNote,
 	heldBackNote,
 	heldBackHref,
 	heldBackLinkLabel,
@@ -83,6 +85,11 @@ const {
 		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
 	</p>
 	{extraNote && <p class="source-extra">{extraNote}</p>}
+	{planDiffNote && (
+		<p class="source-extra" data-accounts-plan-diff-note>
+			{planDiffNote}
+		</p>
+	)}
 	{heldBackNote && (
 		<p class="source-held-back" data-source-held-back>
 			{heldBackNote}
