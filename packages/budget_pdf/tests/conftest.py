@@ -1885,7 +1885,7 @@ class PivotPlanSheet:
                 (0, "vorl.", "Ergebnis", str(self.year - 2)),
                 (1, "Planung", "", str(self.year - 1)),
                 (2, "Haushalts-", "jahr", str(self.year)),
-                (3, "Verpflichtungs-", "ermächigung", ""),
+                (3, "Verpflichtungs-", "ermächtigung", ""),
                 (4, "Planung", "", str(self.year + 1)),
                 (5, "Planung", "", str(self.year + 2)),
                 (6, "Planung", "", str(self.year + 3)),

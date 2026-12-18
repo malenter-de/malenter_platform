@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from budget_pdf.checks import check
-from budget_pdf.plans import OVERALL_UNIT, Unit, read_tables
-from budget_pdf.text import Line, Page
+from budget_pdf.plans import OVERALL_UNIT, Unit, read_tables, units
+from budget_pdf.text import Line, Page, Word
 
 pytestmark = pytest.mark.unit
 
@@ -713,3 +713,40 @@ def test_duplicate_bare_result_table_is_flagged_as_problem(pivot_plan_sheet) -> 
     assert first.problems == []
     assert any("duplicate" in problem and "102" in problem for problem in repeat.problems)
     assert check(repeat).status == "incomplete"
+
+
+def test_parenthesised_filter_lines_are_skipped_in_bare_units() -> None:
+    """Standalone parenthesised filter lines like `(Alle)` and `(Mehrere Elemente)` are skipped."""
+
+    def _line(y: float, *texts: str) -> Line:
+        x = 100.0
+        words = []
+        for text in texts:
+            words.append(Word(text, x, x + 6.0 * len(text), y, y + 8.0))
+            x += 6.0 * len(text) + 4.0
+        return Line(words)
+
+    for filter_words in (("(Alle)",), ("(Mehrere", "Elemente)"), ("(All)",)):
+        lines = [
+            _line(700.0, "1", "Sachbereich", "Hauptamt"),
+            _line(690.0, *filter_words),
+            _line(670.0, "Ansatz", "des"),
+        ]
+        assert units(lines, bare=True) == [Unit("Sachbereich", "1", None, "Hauptamt")], filter_words
+
+
+def test_bare_plan_without_haushaltsjahr_heading_is_skipped_not_guessed(
+    pivot_plan_sheet,
+) -> None:
+    """A bare-title plan without a `Haushaltsjahr` column heading is skipped, not guessed."""
+    plan = pivot_plan_sheet("result", 2022, units=("1 Sachbereich Hauptamt",))
+    plan.row(1, "Steuern", [100] * 6, group="40")
+    page = plan.page(99)
+    for line in page.lines:
+        for word in line.words:
+            if word.text == "Haushalts-jahr":
+                word.text = "Planung"
+
+    reading = read_tables([page])
+    assert reading.tables == []
+    assert reading.skipped == [(99, "no plan year")]
