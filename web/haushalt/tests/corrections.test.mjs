@@ -129,7 +129,7 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	const enYear = formatCorrectionLine(amendYear, sampleDoc2020, "en");
 	assert.equal(
 		renderLinePlain(enYear),
-		"Corrected: On page 235 (example.invalid), Budget plan 2020 prints \u2212€300 in row 24 “Erträge aus internen Leistungsbeziehungen” for 2020. We show €0. Das gedruckte Ergebnis bestätigt 0 EUR.",
+		"Corrected: On page 235 (example.invalid), budget plan 2020 prints \u2212€300 in row 24 “Erträge aus internen Leistungsbeziehungen” for 2020. We show €0. Das gedruckte Ergebnis bestätigt 0 EUR.",
 	);
 	assert.equal(enYear.quotedLang, "de");
 	assert.equal(enYear.noteLang, "de");
@@ -223,7 +223,7 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	const enRefile = formatCorrectionLine(refile, sampleDoc2022, "en");
 	assert.equal(
 		renderLinePlain(enRefile),
-		"In Budget plan 2022, these figures stand on page 105 (example.invalid) under the heading “1.1.1 Verwaltungssteuerung und -service”. Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
+		"In budget plan 2022, these figures stand on page 105 (example.invalid) under the heading “1.1.1 Verwaltungssteuerung und -service”. Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
 	);
 	assert.equal(enRefile.quotedLang, "de");
 	assert.equal(enRefile.noteLang, "de");
@@ -410,6 +410,11 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				html,
 				/data-refile-moved/,
 				`${route}: 11101 kept its own result plan and must not show a moved-away refile line`,
+			);
+			assert.doesNotMatch(
+				resultNotice,
+				/class="correction-leaving/,
+				`${route}: notice stays compact without a redundant extra leaving-notice paragraph`,
 			);
 			if (locale === "en") {
 				assert.match(
