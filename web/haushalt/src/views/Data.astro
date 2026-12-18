@@ -4,6 +4,7 @@
 // plan), every official source document from listDocuments with released and
 // held-back table counts and official links, links to the released dataset
 // files deployed beside the portal, and the six frozen API addresses.
+import CorrectionNotice from "../components/CorrectionNotice.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
@@ -30,6 +31,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
+import { collectCorrectionGlossaryIds, formatCorrectionLine, getDocumentCorrections } from "../lib/corrections.ts";
 import { formatDate, formatSignedCentsExact, formatSignedChangeExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, collectRoleGlossaryIds, formatDocumentKindYear } from "../lib/view-helpers.ts";
@@ -56,12 +58,15 @@ const accountsPayloads: AnnualAccounts[] = (
 	await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)))
 ).sort((a, b) => b.fiscal_year - a.fiscal_year);
 const hasAccounts = accountsPayloads.length > 0;
+const allDocCorrections = docList.documents.flatMap((doc) => getDocumentCorrections(doc));
+const allDocHeldBack = docList.documents.flatMap((doc) => doc.held_back_tables ?? []);
 const dataTermNotes = buildTermNotes(
 	[
 		"haushaltsplan",
 		...collectRoleGlossaryIds([
 			...fiscalYears.map((fy) => (hasAccountsResult(fy) ? ("actual" as const) : fy.best.role)),
 		]),
+		...collectCorrectionGlossaryIds(allDocCorrections, allDocHeldBack),
 	],
 	locale,
 );
@@ -152,6 +157,32 @@ const docLinkLabels = docList.documents.map((doc) => {
 				: doc.title;
 	return fill(t.source.docLinkLabel, { title: titleLabel, host: urlHost(doc.official_url) });
 });
+const docUniqueLabels = docList.documents.map((doc) => {
+	const key = `${doc.title}\0${doc.plan_year}`;
+	const base = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
+	return (docTitleYearCounts.get(key) ?? 0) > 1 ? `${base} (${doc.sha256.slice(0, 8)})` : base;
+});
+const docHeldBackUnits = docList.documents.map((doc) => {
+	const units: { name: string; statements: string[] }[] = [];
+	for (const held of doc.held_back_tables ?? []) {
+		let entry = units.find((u) => u.name === held.unit.name);
+		if (!entry) {
+			entry = { name: held.unit.name, statements: [] };
+			units.push(entry);
+		}
+		const word = t.statements[held.statement];
+		if (!entry.statements.includes(word)) entry.statements.push(word);
+	}
+	return units;
+});
+const docCorrectionLines = docList.documents.map((doc, docIdx) =>
+	getDocumentCorrections(doc).map((entry) =>
+		formatCorrectionLine(entry, doc, locale, {
+			includeUnitContext: true,
+			docUniqueLabel: docUniqueLabels[docIdx],
+		}),
+	),
+);
 
 function mediaTypeForFile(fileName: string): string {
 	if (fileName.endsWith(".csv")) return "text/csv";
@@ -398,6 +429,12 @@ if (samplePlanYear !== undefined) {
 							<dt>{t.pages.data.docTablesHeldBack}</dt>
 							<dd>{doc.held_back}</dd>
 						</div>
+						{doc.corrections !== undefined && (
+							<div>
+								<dt>{t.corrections.docCorrectionsCount}</dt>
+								<dd>{doc.corrections.length}</dd>
+							</div>
+						)}
 						<div class="doc-sha">
 							<dt>{t.pages.data.docSha256}</dt>
 							<dd>
@@ -405,6 +442,26 @@ if (samplePlanYear !== undefined) {
 							</dd>
 						</div>
 					</dl>
+					{docHeldBackUnits[docIdx].length > 0 && (
+						<div class="doc-held-back" data-doc-held-back>
+							<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
+							<ul class="doc-held-back-list">
+								{docHeldBackUnits[docIdx].map((unit) => (
+									<li>
+										<span lang={dataLang}>{unit.name}</span>: {unit.statements.join(", ")}
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
+					{docCorrectionLines[docIdx].length > 0 && (
+						<CorrectionNotice
+							items={docCorrectionLines[docIdx]}
+							heading={t.corrections.docCorrectionsListHeading}
+							leavingNotice={t.corrections.leavingNotice}
+							scope="data-document"
+						/>
+					)}
 					<SourceNotice
 						ariaLabel={docNoticeLabels[docIdx]}
 						documentTitle={doc.title}
@@ -592,10 +649,33 @@ if (samplePlanYear !== undefined) {
 }
 
 .doc-card {
+	min-width: 0;
 	padding: 1.25rem 1.35rem;
 	display: grid;
 	gap: 1rem;
 	scroll-margin-top: 4rem;
+}
+
+.doc-held-back {
+	min-width: 0;
+	display: grid;
+	gap: 0.35rem;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.doc-subhead {
+	margin: 0;
+	font-size: 0.86rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.doc-held-back-list {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.25rem;
 }
 
 .doc-card:target {

@@ -15,6 +15,8 @@ export interface OverviewChartSlotInput {
 	plannedShort: string | null;
 	hasHeldBack: boolean;
 	heldBackText: string | null;
+	hasCorrected?: boolean;
+	correctedText?: string | null;
 	markAlt: string;
 }
 
@@ -26,6 +28,8 @@ interface Props {
 	legendPlanned: string;
 	legendHeldBack: string;
 	hasAnyHeldBack: boolean;
+	legendCorrected?: string;
+	hasAnyCorrected?: boolean;
 	slots: readonly OverviewChartSlotInput[];
 }
 
@@ -37,6 +41,8 @@ const {
 	legendPlanned,
 	legendHeldBack,
 	hasAnyHeldBack,
+	legendCorrected,
+	hasAnyCorrected = false,
 	slots,
 }: Props = $props();
 
@@ -140,6 +146,9 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#if hasAnyHeldBack}
 				<span class="leg-item"><span class="leg-warn" aria-hidden="true">⚠</span>{legendHeldBack}</span>
 			{/if}
+			{#if hasAnyCorrected && legendCorrected}
+				<span class="leg-item"><span class="leg-corrected" aria-hidden="true">*</span>{legendCorrected}</span>
+			{/if}
 		</span>
 	</figcaption>
 
@@ -158,6 +167,7 @@ const descId = $derived(`${idPrefix}-desc`);
 					data-year-slot={item.slot.year}
 					data-year-present={item.slot.present ? "true" : "false"}
 					data-held-back={item.slot.hasHeldBack ? "true" : undefined}
+					data-corrected={item.slot.hasCorrected ? "true" : undefined}
 				>
 					{#if item.slot.present}
 						<title>{item.slot.markAlt}</title>
@@ -187,7 +197,27 @@ const descId = $derived(`${idPrefix}-desc`);
 					{#if item.slot.hasHeldBack && item.slot.heldBackText}
 						<g data-held-back-mark>
 							<title>{item.slot.heldBackText}</title>
-							<text class="year-warn" x={item.centerX} y={item.warnY} text-anchor="middle">⚠</text>
+							<text
+								class="year-warn"
+								x={item.slot.hasCorrected && item.slot.correctedText ? item.centerX - 7 : item.centerX}
+								y={item.warnY}
+								text-anchor="middle"
+							>
+								⚠
+							</text>
+						</g>
+					{/if}
+					{#if item.slot.hasCorrected && item.slot.correctedText}
+						<g data-corrected-mark>
+							<title>{item.slot.correctedText}</title>
+							<text
+								class="year-corrected"
+								x={item.slot.hasHeldBack && item.slot.heldBackText ? item.centerX + 8 : item.centerX}
+								y={item.warnY}
+								text-anchor="middle"
+							>
+								*
+							</text>
 						</g>
 					{/if}
 					{#if item.showTick}
@@ -261,6 +291,11 @@ const descId = $derived(`${idPrefix}-desc`);
 	font-weight: 700;
 }
 
+.leg-corrected {
+	color: var(--arbo-info-text);
+	font-weight: 700;
+}
+
 .chart-scroll {
 	max-width: 100%;
 	overflow-x: auto;
@@ -291,6 +326,13 @@ const descId = $derived(`${idPrefix}-desc`);
 .year-warn {
 	fill: var(--arbo-warning-text);
 	font-size: 13px;
+	font-weight: 700;
+	font-family: var(--body);
+}
+
+.year-corrected {
+	fill: var(--arbo-info-text);
+	font-size: 15px;
 	font-weight: 700;
 	font-family: var(--body);
 }

@@ -7,6 +7,8 @@ import BasisControl from "../components/BasisControl.astro";
 import BudgetFlow from "../components/BudgetFlow.svelte";
 import BudgetFlowScript from "../components/BudgetFlowScript.astro";
 import CompareTable from "../components/CompareTable.svelte";
+import CorrectionNotice from "../components/CorrectionNotice.astro";
+import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
 import InternalChargesNote from "../components/InternalChargesNote.astro";
 import LeadCompare from "../components/LeadCompare.astro";
@@ -51,6 +53,16 @@ import {
 	prepareLeadCompare,
 	preparePartsCompare,
 } from "../lib/compare.ts";
+import {
+	buildAncestorSummaryLinks,
+	collectCorrectionGlossaryIds,
+	descendantCorrectedUnits,
+	formatCorrectionLine,
+	formatMovedRefileLine,
+	getDocumentCorrections,
+	unitMovedAwayRefiles,
+	unitResultCorrectionsForColumn,
+} from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
 import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
@@ -289,6 +301,27 @@ const internalCharges = !useAccountsAtHero && nodeExpenses !== null ? rawInterna
 const partsInternalCharges =
 	getColumnFigure(currentNode.figures, ctx.column)?.expenses !== null ? rawInternalCharges : null;
 const nodeHeldBackCount = useAccountsAtHero ? 0 : nodeResultHeldBackCount(plan.document, index, currentNode.id);
+// Full notice for a unit's own lens node; quiet one-line summary for nodes above corrected units (Req 2).
+const directRawHeroCorrections =
+	useAccountsAtHero && accounts
+		? getDocumentCorrections(accounts.document).filter((entry) => entry.statement === "result")
+		: currentNode.kind === "unit" && currentNode.unit
+			? unitResultCorrectionsForColumn(plan.document, currentNode.unit.slug, ctx.column)
+			: [];
+const directHeroCorrections =
+	useAccountsAtHero && accounts
+		? directRawHeroCorrections.map((entry) => formatCorrectionLine(entry, accounts.document, locale))
+		: directRawHeroCorrections.map((entry) => formatCorrectionLine(entry, plan.document, locale));
+const movedRefilesHero =
+	!hasColFigures && currentNode.kind === "unit" && currentNode.unit
+		? unitMovedAwayRefiles(plan.document, currentNode.unit, new Set()).map((entry) =>
+				formatMovedRefileLine(entry, plan.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
+			)
+		: [];
+const planDescendantUnits = descendantCorrectedUnits(plan.document, index, currentNode.id, ctx.column);
+const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view);
+const heroAncestorSummaryLinks = useAccountsAtHero ? [] : ancestorSummaryLinks;
+const breakdownAncestorSummaryLinks = useAccountsAtHero ? ancestorSummaryLinks : [];
 const accountsPlanDiffNote =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
 		? fill(t.lensView.accountsPlanDiffNote[lens], {
@@ -314,7 +347,10 @@ if (isRoot || unitDetailHref) {
 if (rawInternalCharges !== null || explainProps !== null) {
 	heroTermIds.push("interne-leistungsbeziehungen");
 }
-const heroTermNotes = buildTermNotes(heroTermIds, locale);
+const heroTermNotes = buildTermNotes(
+	[...heroTermIds, ...collectCorrectionGlossaryIds(directRawHeroCorrections)],
+	locale,
+);
 
 const explorerFigures =
 	currentNode.figures.length > 0
@@ -391,8 +427,22 @@ const primaryApiPath =
 
 			<BasisControl {...basisControl} />
 
+			{movedRefilesHero.length > 0 && (
+				<CorrectionSummaryLine movedRefiles={movedRefilesHero} leavingNotice={t.corrections.leavingNotice} />
+			)}
+
 			{hasColFigures ? (
 				<>
+					{directHeroCorrections.length > 0 && (
+						<CorrectionNotice
+							items={directHeroCorrections}
+							leavingNotice={t.corrections.leavingNotice}
+							scope="lens-unit"
+						/>
+					)}
+					{heroAncestorSummaryLinks.length > 0 && (
+						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
+					)}
 					<dl class="fig-strip tnum">
 						<div class="fig-card arbo-surface">
 							<dt>{fill(lensCopy.incomeLabel, { year: fiscalYear })}</dt>
@@ -594,6 +644,10 @@ const primaryApiPath =
 			)}
 
 			{viewSwitchItems && <ViewSwitch ariaLabel={t.compare.viewSwitchLabel} items={viewSwitchItems} />}
+
+			{breakdownAncestorSummaryLinks.length > 0 && (
+				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={breakdownAncestorSummaryLinks} />
+			)}
 
 			<LevelExplorer
 				centreAmountShort={explorer.centreAmountShort}

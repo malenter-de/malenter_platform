@@ -15,6 +15,7 @@ export type Budget = operations["getBudget"]["responses"]["200"]["content"]["app
 export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"]["application/json"];
 export type Check = components["schemas"]["Check"];
 export type Column = components["schemas"]["Column"];
+export type Correction = components["schemas"]["Correction"];
 export type Document = components["schemas"]["Document"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
 export type FinancialFigures = components["schemas"]["FinancialFigures"];

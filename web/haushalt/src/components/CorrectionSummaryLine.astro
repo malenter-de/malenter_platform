@@ -1,0 +1,176 @@
+---
+// Quiet single-line notice for ancestor lens nodes summing a corrected unit
+// ("Enthält korrigierte Zahlen aus dem Originaldokument: ..."), trend-page
+// year notices above the trend table, and moved-away refile notices on a unit
+// page that lost figures (Requirement 2). Imports no catalogue or formatter.
+
+import type { MovedRefileLine, SummaryUnitLink, TrendCorrectionNoticeRow } from "../lib/corrections.ts";
+
+interface Props {
+	prefix?: string;
+	links?: readonly SummaryUnitLink[];
+	trendRows?: readonly TrendCorrectionNoticeRow[];
+	movedRefiles?: readonly MovedRefileLine[];
+	leavingNotice?: string;
+}
+
+const { prefix, links = [], trendRows = [], movedRefiles = [], leavingNotice } = Astro.props;
+---
+
+{prefix && links.length > 0 && (
+	<p class="correction-summary" data-correction-summary>
+		{prefix}{" "}
+		{links.map((link, idx) => (
+			<>
+				{idx > 0 && ", "}
+				<a class="correction-summary-link" href={link.href} lang={link.labelLang} aria-label={link.ariaLabel}>
+					{link.label}
+				</a>
+			</>
+		))}
+	</p>
+)}
+
+{trendRows.length > 0 && (
+	<div class="correction-trend-notice" role="note" data-trend-corrections>
+		{trendRows.length === 1 ? (
+			<p class="correction-trend-line">
+				<strong class="tnum">{trendRows[0].year}:</strong> {trendRows[0].prefix}{" "}
+				{trendRows[0].links.map((link, idx) => (
+					<>
+						{idx > 0 && ", "}
+						<a class="correction-summary-link" href={link.href} lang={link.labelLang} aria-label={link.ariaLabel}>
+							{link.label}
+						</a>
+					</>
+				))}
+			</p>
+		) : (
+			<ul class="correction-trend-list">
+				{trendRows.map((row) => (
+					<li class="correction-trend-line">
+						<strong class="tnum">{row.year}:</strong> {row.prefix}{" "}
+						{row.links.map((link, idx) => (
+							<>
+								{idx > 0 && ", "}
+								<a class="correction-summary-link" href={link.href} lang={link.labelLang} aria-label={link.ariaLabel}>
+									{link.label}
+								</a>
+							</>
+						))}
+					</li>
+				))}
+			</ul>
+		)}
+	</div>
+)}
+
+{movedRefiles.length > 0 && (
+	<div class="correction-trend-notice" role="note" data-refile-moved>
+		{movedRefiles.length === 1 ? (
+			<p class="correction-trend-line">
+				{movedRefiles[0].beforePage}
+				<a
+					class="correction-summary-link"
+					href={movedRefiles[0].pageHref}
+					rel="noopener noreferrer external"
+					aria-label={movedRefiles[0].pageAriaLabel}
+				>
+					{movedRefiles[0].pageLabel}
+				</a>
+				{movedRefiles[0].betweenPageAndUnit}
+				<a class="correction-summary-link" href={movedRefiles[0].unitHref} lang={movedRefiles[0].unitLabelLang}>
+					{movedRefiles[0].unitLabel}
+				</a>
+				{movedRefiles[0].afterUnit}
+			</p>
+		) : (
+			<ul class="correction-trend-list">
+				{movedRefiles.map((entry) => (
+					<li class="correction-trend-line">
+						{entry.beforePage}
+						<a
+							class="correction-summary-link"
+							href={entry.pageHref}
+							rel="noopener noreferrer external"
+							aria-label={entry.pageAriaLabel}
+						>
+							{entry.pageLabel}
+						</a>
+						{entry.betweenPageAndUnit}
+						<a class="correction-summary-link" href={entry.unitHref} lang={entry.unitLabelLang}>
+							{entry.unitLabel}
+						</a>
+						{entry.afterUnit}
+					</li>
+				))}
+			</ul>
+		)}
+		{leavingNotice && <p class="correction-leaving">{leavingNotice}</p>}
+	</div>
+)}
+
+<style>
+.correction-summary {
+	margin: 0;
+	min-width: 0;
+	max-width: 78ch;
+	font-size: 0.88rem;
+	line-height: 1.5;
+	color: var(--muted);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.correction-trend-notice {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 0.7rem 1rem;
+	display: grid;
+	gap: 0.4rem;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.88rem;
+	line-height: 1.5;
+	color: var(--muted);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.correction-trend-line {
+	margin: 0;
+	max-width: 78ch;
+}
+
+.correction-trend-line strong {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.correction-trend-list {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.35rem;
+}
+
+.correction-summary-link {
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.correction-summary-link:hover {
+	color: var(--blue-hover);
+}
+
+.correction-leaving {
+	margin: 0;
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+</style>

@@ -2,6 +2,7 @@
 // Shared trend view across all released fiscal years for a task-lens node of
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
+import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import PageTrails from "../components/PageTrails.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TrendPartsList from "../components/TrendPartsList.svelte";
@@ -147,6 +148,13 @@ const viewSwitchItems = [
 										<span class="sr-only"> {newestActual.heldBackAlt}</span>
 									</span>
 								)}
+								{newestActual.corrected && newestActual.correctedAlt && (
+									<span class="corrected-mark" data-corrected-mark>
+										{" "}
+										<span aria-hidden="true">*</span>
+										<span class="sr-only"> {newestActual.correctedAlt}</span>
+									</span>
+								)}
 							</>
 						) : part.key === "planYear" && newestPlan ? (
 							newestPlan.year
@@ -161,6 +169,13 @@ const viewSwitchItems = [
 										{" "}
 										<span aria-hidden="true">⚠</span>
 										<span class="sr-only"> {newestPlan.heldBackAlt}</span>
+									</span>
+								)}
+								{newestPlan.corrected && newestPlan.correctedAlt && (
+									<span class="corrected-mark" data-corrected-mark>
+										{" "}
+										<span aria-hidden="true">*</span>
+										<span class="sr-only"> {newestPlan.correctedAlt}</span>
 									</span>
 								)}
 							</>
@@ -186,9 +201,13 @@ const viewSwitchItems = [
 					legendPlanned={ov.chartLegendPlanned}
 					legendHeldBack={ov.chartLegendHeldBack}
 					hasAnyHeldBack={trend.hasAnyHeldBack}
+					legendCorrected={t.corrections.chartLegend}
+					hasAnyCorrected={trend.hasAnyCorrected}
 					slots={trend.slots}
 				/>
 			)}
+
+			{trend.correctionRows.length > 0 && <CorrectionSummaryLine trendRows={trend.correctionRows} />}
 
 			{trend.rows.length > 0 ? (
 				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
@@ -228,6 +247,7 @@ const viewSwitchItems = [
 									id={`jahr-${row.year}`}
 									data-trend-year={row.year}
 									data-held-back={row.hasHeldBack ? "true" : undefined}
+									data-corrected={row.hasCorrected ? "true" : undefined}
 								>
 									<th scope="row">
 										<a class="year-link" href={row.href}>
@@ -255,6 +275,13 @@ const viewSwitchItems = [
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
 										)}
+										{row.actualCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
+											</span>
+										)}
 									</td>
 									<td class="num">
 										{row.plannedShort && row.plannedExact ? (
@@ -277,6 +304,13 @@ const viewSwitchItems = [
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
 										)}
+										{row.plannedCorrected && (
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {t.corrections.markAlt}</span>
+											</span>
+										)}
 									</td>
 									<td class="num" data-trend-diff>
 										{row.diffShort ? (
@@ -295,6 +329,13 @@ const viewSwitchItems = [
 														{" "}
 														<span aria-hidden="true">⚠</span>
 														<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+													</span>
+												)}
+												{row.diffCorrected && (
+													<span class="corrected-mark" data-corrected-mark>
+														{" "}
+														<span aria-hidden="true">*</span>
+														<span class="sr-only"> {t.corrections.markAlt}</span>
 													</span>
 												)}
 											</>
@@ -324,6 +365,13 @@ const viewSwitchItems = [
 															{" "}
 															<span aria-hidden="true">⚠</span>
 															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+														</span>
+													)}
+													{src.correctedDetail && (
+														<span class="corrected-detail" data-corrected-mark>
+															{" "}
+															<span aria-hidden="true">*</span>
+															<span class="sr-only"> {t.corrections.markAlt}:</span> {src.correctedDetail}
 														</span>
 													)}
 												</span>
@@ -463,6 +511,12 @@ const viewSwitchItems = [
 .held-back-mark,
 .held-back-detail {
 	color: var(--arbo-warning-text);
+	font-weight: 600;
+}
+
+.corrected-mark,
+.corrected-detail {
+	color: var(--arbo-info-text);
 	font-weight: 600;
 }
 

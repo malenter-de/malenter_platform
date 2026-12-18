@@ -436,6 +436,8 @@ export interface OverviewSourceEntry {
 	href?: string;
 	heldBackCount: number;
 	heldBackDetail: string | null;
+	correctedCount?: number;
+	correctedDetail?: string | null;
 }
 
 export interface OverviewYearTableRow {

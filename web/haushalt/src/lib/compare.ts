@@ -41,6 +41,7 @@ import {
 	hasAccountsResult,
 	hasChildren,
 	hasPlanActualColumn,
+	hasPlanView,
 	indexLensTree,
 	type LensIndex,
 	type OverviewYearCsvRow,
@@ -48,6 +49,14 @@ import {
 	sortChildrenByExpenses,
 	type YearContext,
 } from "./budget.ts";
+import {
+	buildAncestorSummaryLinks,
+	descendantCorrectedUnits,
+	formatCorrectionDetail,
+	nodeResultCorrections,
+	type SummaryUnitLink,
+	type TrendCorrectionNoticeRow,
+} from "./corrections.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -169,15 +178,19 @@ export interface TrendYearRow {
 	actualShort: string | null;
 	actualExact: string | null;
 	actualHeldBack: boolean;
+	actualCorrected: boolean;
 	plannedExpenses: number | null;
 	plannedShort: string | null;
 	plannedExact: string | null;
 	plannedHeldBack: boolean;
+	plannedCorrected: boolean;
 	diffShort: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
 	diffHeldBack: boolean;
+	diffCorrected: boolean;
 	hasHeldBack: boolean;
+	hasCorrected: boolean;
 	sources: OverviewSourceEntry[];
 }
 
@@ -187,6 +200,8 @@ export interface TrendLeadFigure {
 	amountExact: string;
 	heldBack: boolean;
 	heldBackAlt: string;
+	corrected?: boolean;
+	correctedAlt?: string;
 }
 
 export interface PreparedTrendPage {
@@ -198,6 +213,8 @@ export interface PreparedTrendPage {
 	newestLevelHref: string;
 	showChart: boolean;
 	hasAnyHeldBack: boolean;
+	hasAnyCorrected: boolean;
+	correctionRows: TrendCorrectionNoticeRow[];
 	slots: OverviewChartSlotInput[];
 	chartAltSentence: string;
 	rows: TrendYearRow[];
@@ -888,6 +905,7 @@ export function prepareTrendPage(
 		snapshotNodeHeldBack(plansByYear.get(planYear), targetNodeId);
 
 	const rows: TrendYearRow[] = [];
+	const correctionRows: TrendCorrectionNoticeRow[] = [];
 	const csvRows: OverviewYearCsvRow[] = [];
 	const slotByYear = new Map<number, OverviewChartSlotInput>();
 
@@ -916,8 +934,24 @@ export function prepareTrendPage(
 		const plannedHeldBack = plannedHeldBackCount > 0;
 		const hasHeldBack = actualHeldBack || plannedHeldBack;
 
+		const actualSnap = actualPlanYear !== null ? plansByYear.get(actualPlanYear) : undefined;
+		const plannedSnap = plannedPlanYear !== null ? plansByYear.get(plannedPlanYear) : undefined;
+		const actualCol = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+		const plannedCol = fy.planned ? { fiscalYear: fy.fiscal_year, role: fy.planned.role } : null;
+		const actualCorr = actualSnap?.document
+			? nodeResultCorrections(actualSnap.document, actualSnap.taskIndex, meta.id, actualCol)
+			: [];
+		const plannedCorr =
+			plannedSnap?.document && plannedCol
+				? nodeResultCorrections(plannedSnap.document, plannedSnap.taskIndex, meta.id, plannedCol)
+				: [];
+		const actualCorrected = actualCorr.length > 0;
+		const plannedCorrected = plannedCorr.length > 0;
+		const hasCorrected = actualCorrected || plannedCorrected;
+
 		const diffVal = actualExpenses !== null && plannedExpenses !== null ? actualExpenses - plannedExpenses : null;
 		const diffHeldBack = diffVal !== null && hasHeldBack;
+		const diffCorrected = diffVal !== null && hasCorrected;
 		const diffIsZero = diffVal === 0;
 		const diffPct =
 			diffVal !== null && !diffIsZero && !diffHeldBack && plannedExpenses !== null && plannedExpenses > 0
@@ -936,27 +970,88 @@ export function prepareTrendPage(
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlans.add(actualPlanYear);
+			const corrCount = actualCorr.length;
 			sources.push({
 				planYear: actualPlanYear,
 				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
 				heldBackCount: actualHeldBackCount,
 				heldBackDetail:
 					actualHeldBackCount > 0 ? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale) : null,
+				correctedCount: corrCount,
+				correctedDetail:
+					corrCount > 0 && actualSnap?.document ? formatCorrectionDetail(actualSnap.document, corrCount, locale) : null,
 			});
 		}
 		if (plannedPlanYear !== null && !seenPlans.has(plannedPlanYear)) {
 			seenPlans.add(plannedPlanYear);
+			const corrCount = plannedCorr.length;
 			sources.push({
 				planYear: plannedPlanYear,
 				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
 					plannedHeldBackCount > 0 ? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale) : null,
+				correctedCount: corrCount,
+				correctedDetail:
+					corrCount > 0 && plannedSnap?.document
+						? formatCorrectionDetail(plannedSnap.document, corrCount, locale)
+						: null,
 			});
+		}
+
+		if (hasCorrected) {
+			const seenUnitSlugs = new Set<string>();
+			const yearLinks: SummaryUnitLink[] = [];
+			if (actualCorrected && actualSnap?.document && actualSnap.taskIndex) {
+				const units = descendantCorrectedUnits(actualSnap.document, actualSnap.taskIndex, meta.id, actualCol);
+				const links = buildAncestorSummaryLinks(
+					units,
+					actualSnap.taskIndex,
+					locale,
+					fy.fiscal_year,
+					"task",
+					"default",
+					{ includeYearInAria: true },
+				);
+				for (let idx = 0; idx < units.length; idx++) {
+					const slug = units[idx].unit?.slug ?? units[idx].id;
+					if (seenUnitSlugs.has(slug)) continue;
+					seenUnitSlugs.add(slug);
+					yearLinks.push(links[idx]);
+				}
+			}
+			if (plannedCorrected && plannedSnap?.document && plannedSnap.taskIndex && plannedCol) {
+				const units = descendantCorrectedUnits(plannedSnap.document, plannedSnap.taskIndex, meta.id, plannedCol);
+				const viewForPlanned = hasPlanView(fy) ? "plan" : "default";
+				const links = buildAncestorSummaryLinks(
+					units,
+					plannedSnap.taskIndex,
+					locale,
+					fy.fiscal_year,
+					"task",
+					viewForPlanned,
+					{ includeYearInAria: true },
+				);
+				for (let idx = 0; idx < units.length; idx++) {
+					const slug = units[idx].unit?.slug ?? units[idx].id;
+					if (seenUnitSlugs.has(slug)) continue;
+					seenUnitSlugs.add(slug);
+					yearLinks.push(links[idx]);
+				}
+			}
+			if (yearLinks.length > 0) {
+				correctionRows.push({
+					year: fy.fiscal_year,
+					prefix: t.corrections.ancestorPrefix,
+					links: yearLinks,
+				});
+			}
 		}
 
 		const heldBackDetails = sources.map((s) => s.heldBackDetail).filter((d): d is string => d !== null);
 		const heldBackText = heldBackDetails.length > 0 ? heldBackDetails.join("; ") : null;
+		const correctedDetails = sources.map((s) => s.correctedDetail ?? null).filter((d): d is string => d !== null);
+		const correctedText = correctedDetails.length > 0 ? correctedDetails.join("; ") : null;
 
 		rows.push({
 			year: fy.fiscal_year,
@@ -965,15 +1060,19 @@ export function prepareTrendPage(
 			actualShort: actualExpenses !== null ? formatEuroShort(actualExpenses, locale) : null,
 			actualExact: actualExpenses !== null ? formatEuroExact(actualExpenses, locale) : null,
 			actualHeldBack,
+			actualCorrected,
 			plannedExpenses,
 			plannedShort: plannedExpenses !== null ? formatEuroShort(plannedExpenses, locale) : null,
 			plannedExact: plannedExpenses !== null ? formatEuroExact(plannedExpenses, locale) : null,
 			plannedHeldBack,
+			plannedCorrected,
 			diffShort: diffVal === null ? null : diffIsZero ? t.compare.diffSame : formatSignedChange(diffVal, locale),
 			diffExact: diffVal === null || diffIsZero ? null : formatSignedChangeExact(diffVal, locale),
 			diffPct,
 			diffHeldBack,
+			diffCorrected,
 			hasHeldBack,
+			hasCorrected,
 			sources,
 		});
 
@@ -1001,6 +1100,9 @@ export function prepareTrendPage(
 		if (heldBackText) {
 			markParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
 		}
+		if (correctedText) {
+			markParts.push(`${t.corrections.markAlt} (${correctedText})`);
+		}
 
 		slotByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
@@ -1011,6 +1113,8 @@ export function prepareTrendPage(
 			plannedShort: plannedExpenses !== null ? formatEuroShort(plannedExpenses, locale) : null,
 			hasHeldBack,
 			heldBackText,
+			hasCorrected,
+			correctedText,
 			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
 		});
 	}
@@ -1055,6 +1159,8 @@ export function prepareTrendPage(
 					amountExact: newestActualRow.actualExact,
 					heldBack: newestActualRow.actualHeldBack,
 					heldBackAlt: ov.heldBackShortAlt,
+					corrected: newestActualRow.actualCorrected,
+					correctedAlt: t.corrections.markAlt,
 				}
 			: null;
 	const newestPlan: TrendLeadFigure | null =
@@ -1065,6 +1171,8 @@ export function prepareTrendPage(
 					amountExact: newestPlanRow.plannedExact,
 					heldBack: newestPlanRow.plannedHeldBack,
 					heldBackAlt: ov.heldBackShortAlt,
+					corrected: newestPlanRow.plannedCorrected,
+					correctedAlt: t.corrections.markAlt,
 				}
 			: null;
 
@@ -1263,6 +1371,8 @@ export function prepareTrendPage(
 		newestLevelHref,
 		showChart,
 		hasAnyHeldBack: rows.some((r) => r.hasHeldBack),
+		hasAnyCorrected: rows.some((r) => r.hasCorrected),
+		correctionRows,
 		slots,
 		chartAltSentence,
 		rows,
