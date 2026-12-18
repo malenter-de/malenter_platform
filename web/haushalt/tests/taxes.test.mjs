@@ -480,6 +480,74 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 	}
 });
 
+test("Finding 1 (built site): levy section on accounts+plan year (2024) keeps numerator and denominator on the same plan basis and discloses the provisional plan source", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-taxes-f1-"));
+	const apiMixed = path.join(tmpBase, "api-mixed");
+	const distMixed = path.join(tmpBase, "dist-mixed");
+
+	try {
+		await cp(taxesApiRoot, apiMixed, { recursive: true });
+		// Make 2024 annual accounts row 1 taxes (10,000,000) visibly differ from plan 2026's
+		// provisional 2024 actual row 1 taxes (11,500,000), so mixed-basis math (1,980,000 / 10,000,000 = 19.8%)
+		// is unmistakably separated from same-basis plan math (1,980,000 / 11,500,000 = 17.2%).
+		const acc2024Path = path.join(apiMixed, "v1/budget/999990000000/accounts/2024.json");
+		const acc2024 = JSON.parse(await readFile(acc2024Path, "utf8"));
+		const acc2024ColIdx = acc2024.columns.findIndex((c) => c.fiscal_year === 2024 && c.role === "actual");
+		assert.notEqual(acc2024ColIdx, -1, "accounts/2024.json must have 2024 actual column");
+		acc2024.result.find((r) => r.row === 1).amounts[acc2024ColIdx] = 10_000_000;
+		await writeFile(acc2024Path, JSON.stringify(acc2024, null, "\t"));
+
+		runAstroBuild(apiMixed, distMixed, popFixtureApiRoot);
+
+		for (const [locale, route] of [
+			["de", "/2024/einnahmen/"],
+			["en", "/en/2024/income/"],
+		]) {
+			const html = await readFile(routeToDistFile(distMixed, route), "utf8");
+			const leviesIdx = html.indexOf("data-levies-section");
+			const srcIdx = html.indexOf("data-source-section");
+			assert.ok(leviesIdx > 0 && srcIdx > leviesIdx, `${route}: levies section must exist before source section`);
+			const leviesSection = html.slice(leviesIdx, srcIdx);
+
+			// Must disclose that levies come from the provisional result column of plan 2026 (not annual accounts 2024).
+			assert.match(
+				leviesSection,
+				/data-levies-basis-note/,
+				`${route}: levies section must carry a basis disclosure when hero comes from annual accounts`,
+			);
+			assert.match(
+				leviesSection,
+				locale === "de" ? /Haushaltsplan 2026/ : /2026 budget plan/i,
+				`${route}: levies section must name its source plan (2026)`,
+			);
+			assert.match(
+				leviesSection,
+				locale === "de" ? /vorläufig/i : /provisional/i,
+				`${route}: levies section must state that its figures are provisional`,
+			);
+
+			// Must compute Kreisumlage share (1,980,000) against plan 2026's 2024 taxes (11,500,000 -> 17.2%),
+			// never mixing plan numerator with annual-accounts denominator (10,000,000 -> 19.8%).
+			const kreisRow = leviesSection.match(/<tr\b[^>]*data-levy-row="5372000"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.ok(kreisRow.length > 0, `${route}: Kreisumlage row must exist`);
+			assert.match(
+				kreisRow,
+				locale === "de" ? /17,2\s*%/ : /17\.2%/,
+				`${route}: Kreisumlage share must use plan 2026 row 1 taxes (17.2%), not annual accounts (19.8%)`,
+			);
+			assert.doesNotMatch(
+				kreisRow,
+				locale === "de" ? /19,8\s*%/ : /19\.8%/,
+				`${route}: Kreisumlage share must never mix plan numerator with annual-accounts denominator`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
 test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar height <= 100/150 px with Zeige, strip & ring bounds, zero horizontal scroll, --hh-income shades", async (t) => {
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
