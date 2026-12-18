@@ -4130,3 +4130,21 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
         )
     assert unpub_assign.describe() in str(exc_unpub.value)
     assert "no released tables" in str(exc_unpub.value)
+
+    # Assigning a code to a non-leaf parent unit (with published children) aborts naming the entry.
+    parent_assign = Assign(
+        plan_year=2026,
+        slug="sonderbudget-9",
+        code="1.2.6.00",
+        reason="Should fail because sonderbudget-9 is a container above produktbudget-910101.",
+    )
+    with pytest.raises(CorrectionsError) as exc_parent:
+        release_mod.release(
+            _FakeConn(_FakeCursor()),  # type: ignore[arg-type]
+            instance,
+            released_by="Test Operator",
+            released_at=released,
+            corrections=(parent_assign,),
+        )
+    assert parent_assign.describe() in str(exc_parent.value)
+    assert "not a leaf" in str(exc_parent.value)
