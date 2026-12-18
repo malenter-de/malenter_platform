@@ -143,13 +143,38 @@ describe("Internal charges in built site (Requirement 14)", () => {
 			// hh-web-order Req 2: no standalone InternalChargesNote in the level head.
 			assert.doesNotMatch(html, /data-internal-charges/, `${c.file}: level page must not render InternalChargesNote`);
 			assert.doesNotMatch(html, /data-internal-charged/, `${c.file}: level page must not render head internal charges`);
-			// Amounts stand in Explain's bridge table.
-			const bridgeRow = html.match(/<tr\b[^>]*data-bridge-row="internal_charges"[^>]*>([\s\S]*?)<\/tr>/i);
+			// Amounts stand in Explain's bridge table — and nowhere else on the level page (M1).
+			const bridgeTableRe = /<table\b[^>]*data-explain-bridge[^>]*>[\s\S]*?<\/table>/i;
+			const bridgeTable = html.match(bridgeTableRe);
+			assert.ok(bridgeTable, `${c.file}: Explain bridge table must exist`);
+			const bridgeRow = bridgeTable[0].match(/<tr\b[^>]*data-bridge-row="internal_charges"[^>]*>([\s\S]*?)<\/tr>/i);
 			assert.ok(bridgeRow, `${c.file}: Explain bridge table must hold internal_charges row`);
 			if (c.net !== 0) {
 				assert.ok(
 					normalizeSpaces(bridgeRow[1]).includes(normalizeSpaces(formatEuroExact(c.net, c.locale))),
 					`${c.file}: bridge row must carry net internal charges ${c.net}`,
+				);
+			}
+			if (c.file === "2026/index.html" || c.file === "en/2026/index.html") {
+				const outsideBridge = normalizeSpaces(html.replace(bridgeTableRe, ""));
+				for (const forbidden of [
+					formatEuroExact(140_000, c.locale),
+					formatEuroExact(60_000, c.locale),
+					"140.000",
+					"140,000",
+					"60.000",
+					"60,000",
+				]) {
+					assert.equal(
+						outsideBridge.includes(normalizeSpaces(forbidden)),
+						false,
+						`${c.file}: internal-charges amount "${forbidden}" must stand only in the Explain bridge table`,
+					);
+				}
+				assert.doesNotMatch(
+					outsideBridge,
+					/data-accounts-group="internal"/,
+					`${c.file}: flow statement table must not repeat an internal-charges group`,
 				);
 			}
 			// hh-web-order Req 5: ring note sits in a closed "Was zählt hier mit?" fold below the list.
