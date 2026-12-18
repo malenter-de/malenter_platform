@@ -454,7 +454,8 @@ export const de = {
 	income: {
 		breadcrumb: "Einnahmen",
 		eyebrowRoot: "Einnahmen",
-		eyebrowKind: "Einnahmenart · Konten",
+		eyebrowKind: "Einnahmenart · Einzelposten",
+		kindFallbackLabel: "Einnahmenart {row}",
 		metaTitleRoot: {
 			actual: "Einnahmen {year} (tatsächlich)",
 			planned: "Einnahmen {year} (geplant)",
@@ -484,52 +485,51 @@ export const de = {
 		} satisfies Record<FigureMode, string>,
 		ringParentLabel: "Einnahmen {year}",
 		outerRingNote: ": {share} der laufenden Einnahmen (äußerer Ring, hervorgehoben).",
-		accountSubLabel: "Konto {item}",
-		accountWithUnitSubLabel: "Konto {item} · Produkt {code}",
+		accountSubLabel: "Posten {item}",
+		accountWithUnitSubLabel: "Posten {item} · Produkt {code}",
 		provenanceSingle: "Laut Produkt {unit} ({pages}).",
 		provenanceMultiple: "Laut Produkten {units} ({pages}).",
 		unitDetailLink: "Zum Teilplan ({unit})",
 		otherUnitsMoreNote:
-			"Der gesamte Haushalt weist in Zeile {row} {wholeExact} aus – {diffExact} mehr als die aufgeführten Konten, weil weitere Einheiten diese Einnahmenart buchen.",
+			"Der gesamte Haushalt weist hier {wholeExact} aus – {diffExact} mehr als die aufgeführten Posten, weil weitere Bereiche diese Einnahmenart verbuchen.",
 		otherUnitsDiffNote:
-			"Der gesamte Haushalt weist in Zeile {row} {wholeExact} aus (Differenz zu den aufgeführten Konten: {diffExact}).",
+			"Der gesamte Haushalt weist hier {wholeExact} aus (Abweichung zu den aufgeführten Posten: {diffExact}).",
 		otherUnitsGeneralNote:
-			"Hinweis: Die Gesamtsumme dieser Einnahmenart kann größer sein als die aufgeführten Konten, wenn weitere Einheiten dieselbe Art buchen.",
+			"Hinweis: Die Gesamtsumme dieser Einnahmenart kann größer sein als die aufgeführten Posten, wenn weitere Bereiche dieselbe Art verbuchen.",
 		unitGapNote:
-			"Hinweis zur Genauigkeit: Die aufgeführten Konten ergeben {accountsExact}; Zeile {row} weist in den genannten Produkten {unitRowExact} aus (Differenz: {gapExact}).",
-		unreportedAccountsOne: "1 weiteres Konto ist in dieser Spalte nicht ausgewiesen.",
-		unreportedAccountsMany: "{count} weitere Konten sind in dieser Spalte nicht ausgewiesen.",
+			"Hinweis zur Genauigkeit: Die aufgeführten Posten ergeben {accountsExact}; die gedruckte Summe in den genannten Bereichen beträgt {unitRowExact} (Abweichung: {gapExact}).",
+		unreportedAccountsOne: "1 weiterer Posten ist in dieser Spalte nicht ausgewiesen.",
+		unreportedAccountsMany: "{count} weitere Posten sind in dieser Spalte nicht ausgewiesen.",
 		accountsOnlyNote:
-			"Der Jahresabschluss {year} nennt nur die Summen je Einnahmenart, keine einzelnen Konten. Die geplanten Konten stehen im Haushaltsplan:",
+			"Der Jahresabschluss {year} nennt nur die Summen je Einnahmenart, keine einzelnen Posten. Die geplanten Posten stehen im Haushaltsplan:",
 		accountsOnlyPlanLink: "Geplante Einnahmen {year} ansehen",
 		accountsPlanDiffNote:
-			"Die einzelnen Konten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
+			"Die einzelnen Posten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
 		basisNoteAccountsOnly:
-			"Die einzelnen Konten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
+			"Die einzelnen Posten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
 		negativeAccountRingNote:
-			"Der Ring zeigt die positiven Konten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe enthalten.",
+			"Der Ring zeigt die positiven Posten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe enthalten.",
 		ringOrdinaryIncomeNote:
 			"Darstellung und Anteile zeigen die laufenden Einnahmen (ordentliche Erträge) ohne Zinserträge und interne Verrechnungen.",
 		levies: {
 			sectionId: "kreis-und-land",
 			heading: "Was an Kreis und Land geht",
 			intro:
-				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen an Kreis und Land sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuern des Jahres (Zeile 1: {taxesShort}).",
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Abgaben an Kreis und Land sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
 			introNoTaxes:
-				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen an Kreis und Land sowie Zinsen für Kredite.",
-			transfersHeading: "Umlagen und Zuweisungen (Zeile 15)",
-			interestHeading: "Zinsen (Zeile 21, Produkt 6.1.2)",
-			tableRegionLabel: "Umlagen an Kreis und Land sowie Zinsen {year}",
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Abgaben an Kreis und Land sowie Zinsen für Kredite.",
+			transfersHeading: "Abgaben an Kreis und Land",
+			interestHeading: "Zinsen für Kredite",
+			tableRegionLabel: "Abgaben an Kreis und Land sowie Zinsen {year}",
 			colPosition: "Position",
 			colAmount: "Betrag",
 			colTaxShare: "Anteil an Steuern",
-			totalTransfers: "Summe Umlagen (Zeile 15)",
-			totalInterest: "Summe Zinsen (Zeile 21)",
+			totalTransfers: "Summe Abgaben an Kreis und Land",
+			totalInterest: "Summe Zinsen",
 			sourcePrefix: "Quelle:",
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
 			provisionalPlanNote:
 				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
-			rowLineFallback: "Zeile {row}: {label}",
 		},
 	},
 	accountsKinds: {
@@ -1028,8 +1028,8 @@ export const de = {
 				explainMethodDe,
 				{
 					id: "income-accounts",
-					heading: "Einzelne Steuern, Zuweisungen und Umlagen",
-					body: "Auf der Einnahmenseite zeigen wir einzelne Steuern, Zuweisungen, Umlagen an Kreis und Land sowie Zinsen. Sie stammen aus den allgemeinen Finanzprodukten des jeweiligen Haushaltsplans, soweit der Plan sie dort einzeln aufführt. Andere Aufgabenbereiche können ebenfalls Zuweisungen oder Steuern buchen; die Summe für den ganzen Haushalt kann daher größer sein als die einzelnen Konten dort. Ein Jahresabschluss nennt nur die Gesamtsummen je Einnahmenart, keine einzelnen Konten.",
+					heading: "Woher die einzelnen Steuern und Abgaben kommen",
+					body: "Auf der Einnahmenseite schlüsseln wir Steuern, Gelder von Land und Bund, Abgaben an Kreis und Land sowie Zinsen einzeln auf. Diese Beträge stehen im Haushaltsplan bei den allgemeinen Finanzen der Gemeinde, soweit der Plan sie dort einzeln abdruckt. Auch andere Bereiche der Gemeinde können Steuern oder Fördergelder einnehmen. Deshalb kann die Gesamtsumme im ganzen Haushalt größer sein als die einzeln aufgeführten Posten. Ein Jahresabschluss nennt nur die Summen je Einnahmenart und keine einzelnen Posten.",
 				},
 				{
 					id: "missing",

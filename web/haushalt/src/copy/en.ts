@@ -410,7 +410,8 @@ export const en: Copy = {
 	income: {
 		breadcrumb: "Income",
 		eyebrowRoot: "Income",
-		eyebrowKind: "Income kind · accounts",
+		eyebrowKind: "Income kind · items",
+		kindFallbackLabel: "Income kind {row}",
 		metaTitleRoot: {
 			actual: "Income {year} (actual)",
 			planned: "Income {year} (planned)",
@@ -440,52 +441,50 @@ export const en: Copy = {
 		},
 		ringParentLabel: "Income {year}",
 		outerRingNote: ": {share} of operating income (outer ring, highlighted).",
-		accountSubLabel: "Account {item}",
-		accountWithUnitSubLabel: "Account {item} · Product {code}",
+		accountSubLabel: "Item {item}",
+		accountWithUnitSubLabel: "Item {item} · Product {code}",
 		provenanceSingle: "According to product {unit} ({pages}).",
 		provenanceMultiple: "According to products {units} ({pages}).",
 		unitDetailLink: "View partial plan ({unit})",
 		otherUnitsMoreNote:
-			"The whole budget reports {wholeExact} in row {row} — {diffExact} more than the accounts listed here, because other units also book this kind of income.",
-		otherUnitsDiffNote:
-			"The whole budget reports {wholeExact} in row {row} (difference from the listed accounts: {diffExact}).",
+			"The whole budget reports {wholeExact} here — {diffExact} more than the items listed, because other areas also record this kind of income.",
+		otherUnitsDiffNote: "The whole budget reports {wholeExact} here (difference from the items listed: {diffExact}).",
 		otherUnitsGeneralNote:
-			"Note: The whole-budget total for this kind can be larger than the listed accounts where other units book the same kind.",
+			"Note: The whole-budget total for this kind can be larger than the items listed where other areas record the same kind.",
 		unitGapNote:
-			"Exactness note: The listed accounts add up to {accountsExact}; row {row} prints {unitRowExact} in the products named (difference: {gapExact}).",
-		unreportedAccountsOne: "1 other account is not reported in this column.",
-		unreportedAccountsMany: "{count} other accounts are not reported in this column.",
+			"Accuracy note: The items listed add up to {accountsExact}; the printed total in the areas named is {unitRowExact} (difference: {gapExact}).",
+		unreportedAccountsOne: "1 other item is not reported in this column.",
+		unreportedAccountsMany: "{count} other items are not reported in this column.",
 		accountsOnlyNote:
-			"The {year} annual accounts report totals per income kind only, without individual accounts. Planned accounts are shown in the budget plan:",
+			"The {year} annual accounts report totals per income kind only, without individual items. Planned items are shown in the budget plan:",
 		accountsOnlyPlanLink: "View planned income {year}",
 		accountsPlanDiffNote:
-			"The individual accounts rest on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} for this income kind (difference: {diffExact}).",
+			"The individual items rest on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} for this income kind (difference: {diffExact}).",
 		basisNoteAccountsOnly:
-			"The individual accounts come from the budget plan; the {year} annual accounts break income down by kind only.",
+			"The individual items come from the budget plan; the {year} annual accounts break income down by kind only.",
 		negativeAccountRingNote:
-			"The ring shows positive accounts; negative amounts (for example refunds) appear in the list and are included in the total.",
+			"The ring shows positive items; negative amounts (for example refunds) appear in the list and are included in the total.",
 		ringOrdinaryIncomeNote:
 			"Display and shares show operating income (ordinary income) without interest income and internal charges.",
 		levies: {
 			sectionId: "district-and-state",
 			heading: "What goes to the district and the state",
 			intro:
-				"From its operating income, the municipality pays levies to the district and the state as well as interest on loans. Shares are measured against the year's taxes (row 1: {taxesShort}).",
+				"From its operating income, the municipality pays contributions to the district and the state as well as interest on loans. Shares are measured against the year's tax income ({taxesShort}).",
 			introNoTaxes:
-				"From its operating income, the municipality pays levies to the district and the state as well as interest on loans.",
-			transfersHeading: "Levies and transfers (row 15)",
-			interestHeading: "Interest (row 21, product 6.1.2)",
-			tableRegionLabel: "Levies to district and state and interest {year}",
+				"From its operating income, the municipality pays contributions to the district and the state as well as interest on loans.",
+			transfersHeading: "Payments to the district and the state",
+			interestHeading: "Interest on loans",
+			tableRegionLabel: "Payments to district and state and interest {year}",
 			colPosition: "Item",
 			colAmount: "Amount",
 			colTaxShare: "Share of taxes",
-			totalTransfers: "Total levies (row 15)",
-			totalInterest: "Total interest (row 21)",
+			totalTransfers: "Total payments to district and state",
+			totalInterest: "Total interest",
 			sourcePrefix: "Source:",
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
 				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the {year} annual accounts do not list individual items.",
-			rowLineFallback: "Row {row}: {label}",
 		},
 	},
 	accountsKinds: {
@@ -967,8 +966,8 @@ export const en: Copy = {
 				explainMethodEn,
 				{
 					id: "income-accounts",
-					heading: "Single taxes, grants and levies",
-					body: "On the income pages we show individual taxes, general grants, levies paid to the district and the state, and interest. They come from the general finance products of the budget plan wherever the plan prints individual lines for them. Other task areas can also book grants or taxes, so the whole-budget total for a kind can be larger than the lines listed there. Annual accounts report totals per kind only and do not list individual accounts.",
+					heading: "Where individual taxes and payments come from",
+					body: "On the income page, we break down taxes, funding from the state and federal government, payments to the district and the state, and interest. These figures come from the general finance section of the budget plan, wherever the plan prints them individually. Other parts of the municipality can also receive taxes or grants. The whole budget's total can therefore be larger than the individual items shown. Annual accounts list only totals by income type, not individual items.",
 				},
 				{
 					id: "missing",

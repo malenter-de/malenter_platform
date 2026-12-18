@@ -1106,4 +1106,25 @@ export function prepareDistrictStateLeviesView(params: {
 	};
 }
 
+/**
+ * Resolve the display label (and optional `lang` tag) for an income-kind drill-down page.
+ * Official printed German labels stay German (`lang="de"` on English pages); the fallback
+ * when neither root kind nor unit row prints a label comes strictly from the locale catalogue.
+ */
+export function resolveIncomeKindLabel(
+	kindEntry: Pick<IncomeKindEntry, "label"> | undefined,
+	extracted: Pick<ExtractedRowAccounts, "rowLabel">,
+	row: number,
+	locale: Locale,
+): { label: string; labelLang?: string } {
+	const printed = kindEntry?.label ?? extracted.rowLabel;
+	if (printed) {
+		return { label: printed, labelLang: locale === "de" ? undefined : "de" };
+	}
+	return {
+		label: fill(copy[locale].income.kindFallbackLabel, { row }),
+		labelLang: undefined,
+	};
+}
+
 export { isOtherIncomeKind };

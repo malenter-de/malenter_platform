@@ -44,6 +44,7 @@ import {
 	getRootKindAmount,
 	loadGeneralFinanceUnitDetails,
 	prepareIncomeKindExplorer,
+	resolveIncomeKindLabel,
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -84,7 +85,7 @@ if (extracted.accounts.length === 0) {
 }
 
 const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
-const kindLabel = kindEntry?.label ?? extracted.rowLabel ?? `Zeile ${row}`;
+const { label: kindLabel, labelLang: kindLabelLang } = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
 const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column));
 
 const isActual = ctx.isPartsActual;
@@ -178,7 +179,7 @@ const trailSteps: TrailStep[] = [
 	{ label: t.nav.home, href: routes.home[locale] },
 	{ label: String(fiscalYear), href: expensesHref },
 	{ label: inc.breadcrumb, ariaLabel: `${inc.breadcrumb} (${fiscalYear})`, href: incomeOverviewHref },
-	{ label: kindLabel, labelLang: dataLang, href: currentHref },
+	{ label: kindLabel, labelLang: kindLabelLang, href: currentHref },
 ];
 const parentStep = trailSteps[trailSteps.length - 2];
 
@@ -264,8 +265,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					) : part.key === "year" ? (
 						fiscalYear
 					) : part.key === "kindName" ? (
-						dataLang ? (
-							<span lang={dataLang}>{kindLabel}</span>
+						kindLabelLang ? (
+							<span lang={kindLabelLang}>{kindLabel}</span>
 						) : (
 							kindLabel
 						)
@@ -284,8 +285,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					part.kind === "text" ? (
 						part.value
 					) : part.key === "kindName" ? (
-						dataLang ? (
-							<span lang={dataLang}>{kindLabel}</span>
+						kindLabelLang ? (
+							<span lang={kindLabelLang}>{kindLabel}</span>
 						) : (
 							kindLabel
 						)

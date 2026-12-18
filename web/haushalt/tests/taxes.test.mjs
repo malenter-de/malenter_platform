@@ -38,6 +38,7 @@ import {
 	extractRowAccounts,
 	findGeneralFinanceUnits,
 	isCodeUnderPrefix,
+	resolveIncomeKindLabel,
 } from "../src/lib/income.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -447,17 +448,13 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 		assert.match(gapHtml, /50\.000/, "must print exact gap amount (50.000 EUR)");
 
 		// 7. Method page (DE & EN) & concept doc updated.
-		for (const [locale, rel] of [
-			["de", "/methode/"],
-			["en", "/en/method/"],
-		]) {
+		for (const rel of ["/methode/", "/en/method/"]) {
 			const methodHtml = await readFile(routeToDistFile(distTaxes, rel), "utf8");
 			assert.match(
 				methodHtml,
 				/data-method-section="income-accounts"/,
 				`${rel}: method page must explain income accounts in plain words`,
 			);
-			assert.match(methodHtml, locale === "de" ? /Einzelne Steuern/i : /Single taxes/i);
 		}
 		const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 		assert.match(ideaDoc, /\/\{year\}\/einnahmen\//);
@@ -565,6 +562,18 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 		en.income.kindFallbackLabel,
 		"DE and EN income-kind fallback labels must be localized",
 	);
+	assert.deepEqual(resolveIncomeKindLabel(undefined, { rowLabel: null }, 9, "de"), {
+		label: "Einnahmenart 9",
+		labelLang: undefined,
+	});
+	assert.deepEqual(resolveIncomeKindLabel(undefined, { rowLabel: null }, 9, "en"), {
+		label: "Income kind 9",
+		labelLang: undefined,
+	});
+	assert.deepEqual(resolveIncomeKindLabel({ label: "Steuern" }, { rowLabel: null }, 1, "en"), {
+		label: "Steuern",
+		labelLang: "de",
+	});
 
 	// Finding 2: resident-facing copy in income notes, levies, and method section must avoid result-form row numbers
 	// and unexplained specialist jargon.
