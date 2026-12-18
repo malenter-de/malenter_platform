@@ -88,3 +88,18 @@ def test_every_indicator_code_is_documented_in_pipeline_guide() -> None:
         assert f"`{ind.code}`" in guide_text, (
             f"Indicator {ind.code!r} is missing from {guide_path.name}"
         )
+
+
+@pytest.mark.unit
+def test_debt_table_and_wegweiser_indicator_codes_are_disjoint() -> None:
+    """Debt-table indicators and Wegweiser indicators must not share a code (L2)."""
+    debt_codes = set(DEBT_INDICATOR_CODES)
+    wegweiser_codes = {ind.code for ind in WEGWEISER_LABEL_TO_INDICATOR.values()}
+    assert debt_codes.isdisjoint(wegweiser_codes), (
+        f"Debt and Wegweiser indicators must not share codes: "
+        f"{sorted(debt_codes & wegweiser_codes)}"
+    )
+    assert (
+        lookup_wegweiser_indicator("Verschuldung im Kernhaushalt (Euro je Einwohner:in)").code
+        == "wegweiser_debt_core_per_resident"
+    )
