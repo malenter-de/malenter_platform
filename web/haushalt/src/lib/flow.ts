@@ -81,9 +81,11 @@ export interface FlowExtractedData {
 
 export type FlowExtractionResult = { ok: true; data: FlowExtractedData } | { ok: false; reason: FlowUnavailableReason };
 
-/** Whether an income kind row is the catch-all "sonstige (ordentliche) Erträge" line. */
+/** Whether an income kind row is a catch-all other-income line ("sonstige/übrige (ordentliche) Erträge", "other (ordinary) income"). */
 export function isOtherIncomeKind(item: { label: string }): boolean {
-	return /^sonstige(?:\s+ordentliche)?\s+ertr[äa]ge\b/i.test(item.label.trim());
+	return /^(?:(?:sonstige|übrige|uebrige)(?:\s+ordentliche)?\s+ertr[äa]ge|other(?:\s+ordinary)?\s+income)\b/i.test(
+		item.label.trim(),
+	);
 }
 
 /** Sort positive income kinds by amount descending, always placing "sonstige Erträge" last. */
