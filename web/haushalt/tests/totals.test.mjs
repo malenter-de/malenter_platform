@@ -103,7 +103,23 @@ test("Requirement 5 & 6 (unit): plain unit eyebrow helper and flow income kind s
 	// Flow income kind sorting: descending by amount, "sonstige (ordentliche) Erträge" ALWAYS last.
 	assert.equal(isOtherIncomeKind({ label: "Sonstige ordentliche Erträge" }), true);
 	assert.equal(isOtherIncomeKind({ label: "Sonstige Erträge" }), true);
+	assert.equal(isOtherIncomeKind({ label: "Übrige ordentliche Erträge" }), true);
+	assert.equal(isOtherIncomeKind({ label: "Übrige Erträge" }), true);
+	assert.equal(isOtherIncomeKind({ label: "Other ordinary income" }), true);
+	assert.equal(isOtherIncomeKind({ label: "Other income" }), true);
 	assert.equal(isOtherIncomeKind({ label: "Sonstige Transfererträge" }), false);
+
+	// Review 1 F6: alternate catch-all wording ("Übrige ordentliche Erträge") also sorts last even when larger.
+	const altOtherSorted = sortIncomeKinds([
+		{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 5_000_000 },
+		{ row: 6, label: "Kostenerstattungen", amount: 100_000 },
+		{ row: 7, label: "Übrige ordentliche Erträge", amount: 500_000 },
+	]);
+	assert.deepEqual(
+		altOtherSorted.map((i) => i.row),
+		[1, 6, 7],
+		"F6: 'Übrige ordentliche Erträge' must sort last even when larger than another row",
+	);
 
 	const unsorted = [
 		{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 10_800_000 },
