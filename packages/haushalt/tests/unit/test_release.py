@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import re
 import shutil
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -2461,8 +2460,7 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
             elif q.startswith("INSERT INTO published.haushalt_document"):
                 self.doc_rows.append(tuple(params))
             elif "FROM haushalt.current_load" in q:
-                # Apply the query's DISTINCT ON columns to a rowset where 2024 has both kinds.
-                raw_rows = [
+                self._all = [
                     (
                         1,
                         10,
@@ -2512,20 +2510,6 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                         fetched,
                     ),
                 ]
-                m = re.search(r"DISTINCT ON \(([^)]+)\)", q, re.IGNORECASE)
-                if m is not None:
-                    cols = [c.strip().split(".")[-1] for c in m.group(1).split(",")]
-                    col_idx = {"plan_year": 3, "kind": 4}
-                    seen_keys: set[tuple[Any, ...]] = set()
-                    filtered: list[Any] = []
-                    for row in raw_rows:
-                        key = tuple(row[col_idx[c]] for c in cols if c in col_idx)
-                        if key not in seen_keys:
-                            seen_keys.add(key)
-                            filtered.append(row)
-                    self._all = filtered
-                else:
-                    self._all = raw_rows
             elif "FROM haushalt.unit" in q:
                 load_id = params[0]
                 if load_id in (1, 2):
@@ -2809,3 +2793,25 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
     for name in ("LICENSE.txt", "amounts.csv", "amounts.parquet", "documents.csv", "units.csv"):
         assert files_curr[name] == files_base[name]
     assert files_curr["datapackage.json"]["sha256"] != files_base["datapackage.json"]["sha256"]
+
+
+def test_fetch_current_plans_partitions_only_by_accounts_flag() -> None:
+    """``_fetch_current_plans`` keeps non-accounts kinds in one partition per year."""
+    captured: list[str] = []
+
+    class _CaptureCursor:
+        def execute(self, query: str, _params: Any = None) -> _CaptureCursor:
+            captured.append(" ".join(query.split()))
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return []
+
+    cur: Any = _CaptureCursor()
+    release_mod._fetch_current_plans(cur, "999990000000")
+    assert len(captured) == 1
+    sql = captured[0]
+    # Must partition by `(cl.plan_year, (d.kind = 'annual_accounts'))` so e.g.
+    # `budget_statute` and `budget_plan` for the same year collapse to the latest load.
+    assert "DISTINCT ON (cl.plan_year, (d.kind = 'annual_accounts'))" in sql
+    assert "ORDER BY cl.plan_year ASC, (d.kind = 'annual_accounts') ASC" in sql
