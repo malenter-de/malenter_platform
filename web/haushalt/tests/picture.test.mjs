@@ -499,6 +499,16 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					let content = await readFile(filePath);
 					if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
 						content = Buffer.from(content.toString("utf8").replace("</body>", `${PROBE}</body>`), "utf8");
+					} else if (ext === ".html" && urlObj.searchParams.get("probe") === "nojs") {
+						// Review 2 L1: strip every built <script> (ThemeScript) so only pure CSS :has() can drive bars mode.
+						const stripped = content
+							.toString("utf8")
+							.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+							.replace(
+								"</body>",
+								`<script>addEventListener("load",()=>{const r=document.querySelector('input[type="radio"][value="bars"]');r.click();const pics=getComputedStyle(document.querySelector(".pics")).display;const barH=Math.round(document.querySelector(".bar-track-wrap").getBoundingClientRect().height);const sc=getComputedStyle(document.querySelector(".bar-fill-scaled")).display;const sh=getComputedStyle(document.querySelector(".bar-fill-share")).display;document.title="NOJS attr="+(document.documentElement.dataset.picture||"none")+" pics="+pics+" barH="+barH+" sc="+sc+" sh="+sh;});</script></body>`,
+							);
+						content = Buffer.from(stripped, "utf8");
 					} else if (ext === ".html" && urlObj.searchParams.get("probe") === "prepaint") {
 						// Seed localStorage before ThemeScript runs, then measure .pics display inline
 						// before DOMContentLoaded fires to verify zero pre-paint flash of ring mode (L2).
@@ -577,6 +587,23 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						assert.equal(clipped, 0, `${route}: Review 2 M1: ${clipped} ring labels clipped outside SVG viewBox`);
 					}
 				}
+
+				// Review 2 L1 (Chromium): strip ThemeScript completely so only CSS :has() switches to bars mode.
+				const noJsUrl = `http://127.0.0.1:${port}/2026/aufgabe/group-2-1/?probe=nojs`;
+				const { stdout: noJsOut } = await execFileAsync(
+					chromeBin,
+					["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", noJsUrl],
+					{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
+				);
+				const noJsMatch = noJsOut.match(
+					/<title>NOJS attr=([^ ]*) pics=([^ ]*) barH=(\d+) sc=([^ ]*) sh=([^<]*)<\/title>/,
+				);
+				assert.ok(noJsMatch, "no-JS Chromium probe did not report metrics");
+				assert.equal(noJsMatch[1], "none", `L1: no-JS probe must not set html[data-picture], got "${noJsMatch[1]}"`);
+				assert.equal(noJsMatch[2], "none", `L1: CSS :has() without JS must hide .pics, got "${noJsMatch[2]}"`);
+				assert.ok(Number(noJsMatch[3]) >= 16, `L1: CSS :has() bar height must be >= 16 px, got ${noJsMatch[3]} px`);
+				assert.notEqual(noJsMatch[4], "none", `L1: CSS :has() must show .bar-fill-scaled, got "${noJsMatch[4]}"`);
+				assert.equal(noJsMatch[5], "none", `L1: CSS :has() must hide .bar-fill-share, got "${noJsMatch[5]}"`);
 
 				// Review 1 L2 (Chromium): with stored picture=bars, .pics must already be display:none
 				// during parsing BEFORE DOMContentLoaded fires (zero flash of ring mode).
