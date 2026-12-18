@@ -174,7 +174,8 @@ const nodeIncome = useAccountsAtHero && accountsSummary ? accountsSummary.totals
 const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (nodeFigures?.result ?? null);
 const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
 
-const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const popDenom =
+	currentNode.kind !== "unit" ? resolvePopulationDenominator(population, fiscalYear, ctx.entry.status) : null;
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
