@@ -617,8 +617,10 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				break;
 			}
 		}
-		// 4. Review 1 (post-merge) L3: ring centre content must fit strictly inside the inner hole
-		// (zero vertical scroll overflow and all 4 corners of every visible child inside innerR) at 375 px and 320 px.
+		// 4. Review 1 (post-merge) L3 & Review 2 Findings 1-2:
+		// - ring centre content must fit strictly inside the inner hole at 375 px and 320 px;
+		// - .rc-parent and .rc-lbl must NEVER be truncated (scrollWidth/scrollHeight <= clientWidth/clientHeight + 1);
+		// - at 375 px, .rc-lbl font size >= 10 px and rendered ring diameter >= 48% of SVG width.
 		const checkCentre = (wLabel) => {
 			const curSvg = doc.querySelector(".ring-svg");
 			const centre = doc.querySelector(".ring-centre");
@@ -630,13 +632,45 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			const curGr = curGroup ? curGroup.getBoundingClientRect() : curSr;
 			const curCx = curGr.left + curGr.width / 2;
 			const curCy = curGr.top + curGr.height / 2;
-			const innerR = (curSvg.closest(".ring-box-outer") ? 84 : 92) * curScale;
+			const innerRUnits = Number(curSvg.dataset.innerR) || (curSvg.closest(".ring-box-outer") ? 84 : 92);
+			const innerR = innerRUnits * curScale;
+			if (wLabel === "375") {
+				const ringDiamRatio = curSr.width > 0 ? curGr.width / curSr.width : 0;
+				if (ringDiamRatio < 0.48) {
+					failures.push(route + "@375: ring-small ratio=" + ringDiamRatio.toFixed(2) + " (<0.48)");
+				}
+				const lbl = centre.querySelector(".rc-lbl");
+				if (lbl) {
+					const lblFs = parseFloat(win.getComputedStyle(lbl).fontSize);
+					if (lblFs < 10) {
+						failures.push(route + "@375: small-centre-lbl " + lblFs.toFixed(1) + "px");
+					}
+				}
+			}
 			if (centre.scrollHeight > centre.clientHeight + 1) {
 				failures.push(route + "@" + wLabel + ": centre-scroll " + centre.scrollHeight + ">" + centre.clientHeight);
 			}
 			for (const child of centre.querySelectorAll(".rc-amt,.rc-lbl,.rc-parent")) {
 				const r = child.getBoundingClientRect();
 				if (r.width <= 0 || r.height <= 0) continue;
+				if (child.scrollWidth > child.clientWidth + 1 || child.scrollHeight > child.clientHeight + 1) {
+					failures.push(
+						route +
+							"@" +
+							wLabel +
+							": centre-truncated " +
+							child.className +
+							" (" +
+							child.scrollWidth +
+							"x" +
+							child.scrollHeight +
+							" > " +
+							child.clientWidth +
+							"x" +
+							child.clientHeight +
+							")",
+					);
+				}
 				const maxCorner = Math.max(
 					Math.hypot(r.left - curCx, r.top - curCy),
 					Math.hypot(r.right - curCx, r.top - curCy),
