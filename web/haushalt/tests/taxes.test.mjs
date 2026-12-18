@@ -22,6 +22,8 @@ import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
 import {
 	incomeAlternates,
 	incomeKindAlternates,
@@ -545,6 +547,64 @@ test("Finding 1 (built site): levy section on accounts+plan year (2024) keeps nu
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-number field names and localized fallback label in IncomeKind", async () => {
+	// Finding 3: IncomeKind.astro must never fall back to a hard-coded German string; fallback must live in both catalogues.
+	const incomeKindSrc = await readFile(path.join(pkgRoot, "src/views/IncomeKind.astro"), "utf8");
+	assert.doesNotMatch(
+		incomeKindSrc,
+		/`Zeile \$\{/,
+		"IncomeKind.astro must not hard-code a German Zeile fallback outside the catalogues",
+	);
+	assert.equal(typeof de.income.kindFallbackLabel, "string", "de.income.kindFallbackLabel must exist in catalogue");
+	assert.equal(typeof en.income.kindFallbackLabel, "string", "en.income.kindFallbackLabel must exist in catalogue");
+	assert.notEqual(
+		de.income.kindFallbackLabel,
+		en.income.kindFallbackLabel,
+		"DE and EN income-kind fallback labels must be localized",
+	);
+
+	// Finding 2: resident-facing copy in income notes, levies, and method section must avoid result-form row numbers
+	// and unexplained specialist jargon.
+	for (const [locale, cat] of [
+		["de", de],
+		["en", en],
+	]) {
+		const leviesStrings = Object.values(cat.income.levies).filter((v) => typeof v === "string");
+		for (const str of [
+			...leviesStrings,
+			cat.income.otherUnitsMoreNote,
+			cat.income.otherUnitsDiffNote,
+			cat.income.unitGapNote,
+		]) {
+			assert.doesNotMatch(
+				str,
+				/\b(?:Zeile|row)\s+(?:\d|\{row\})/i,
+				`${locale}: resident-facing copy must not print result-form row numbers ("${str}")`,
+			);
+			assert.doesNotMatch(
+				str,
+				/\b(?:Produkt|Product)\s+\d/i,
+				`${locale}: levy/note copy must not hard-code product numbers ("${str}")`,
+			);
+		}
+		const methodIncome = cat.pages.method.sections.find((s) => s.id === "income-accounts");
+		assert.ok(methodIncome, `${locale}: method page must have income-accounts section`);
+		const methodText = `${methodIncome.heading} ${methodIncome.body}`;
+		assert.doesNotMatch(
+			methodText,
+			/\b(?:Zeile|row)\s+\d/i,
+			`${locale}: method income-accounts section must not print row numbers`,
+		);
+		if (locale === "de") {
+			assert.doesNotMatch(
+				methodText,
+				/Finanzprodukt|Konten|Zuweisungen|Umlagen/i,
+				"de: method income-accounts section must explain in plain words without specialist terms",
+			);
+		}
 	}
 });
 
