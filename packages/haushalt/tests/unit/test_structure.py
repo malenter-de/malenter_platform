@@ -660,3 +660,57 @@ def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check(
         == "failed"
     )
     assert resolve_refiled_check_status("result", "exact", None) == "exact"
+
+
+def test_match_refiles_considers_budget_plans_only_and_resolves_target_in_same_load() -> None:
+    """An annual accounts load of the same year neither matches nor supplies a target."""
+    refile = Refile(
+        plan_year=2022,
+        page=105,
+        statement="result",
+        level="Produktgruppe",
+        key="122",
+        reason="Printed heading 1.1.1 belongs to 1.2.2",
+    )
+    plan_table = TableRef(
+        plan_year=2022,
+        level="Produktgruppe",
+        key="111",
+        statement="result",
+        slug="produktgruppe-111",
+        pages=(105,),
+        load_id=18,
+    )
+    accounts_table = TableRef(
+        plan_year=2022,
+        level="Gesamthaushalt",
+        key=None,
+        statement="result",
+        slug="gesamthaushalt",
+        pages=(105,),
+        load_id=13,
+        kind="annual_accounts",
+    )
+    plan_unit = UnitRef(
+        plan_year=2022, level="Produktgruppe", key="122", slug="produktgruppe-122", load_id=18
+    )
+    accounts_unit = UnitRef(
+        plan_year=2022,
+        level="Produktgruppe",
+        key="122",
+        slug="accounts-122",
+        load_id=13,
+        kind="annual_accounts",
+    )
+
+    # Same page in the accounts load: no ambiguity, the plan's table matches.
+    matched = match_refiles([accounts_table, plan_table], [accounts_unit, plan_unit], (refile,))
+    assert matched == {1: (refile, "produktgruppe-122")}
+
+    # Only the accounts table is on that page: the entry matches nothing.
+    with pytest.raises(CorrectionsError, match="matches no loaded table"):
+        match_refiles([accounts_table], [accounts_unit, plan_unit], (refile,))
+
+    # The target exists only in another load: the entry names itself, no KeyError.
+    with pytest.raises(CorrectionsError, match="target unit does not exist"):
+        match_refiles([plan_table], [accounts_unit], (refile,))
