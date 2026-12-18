@@ -446,6 +446,35 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			assert.doesNotMatch(cleanHtml, /data-corrected-mark/, `${cleanRoute}: unrelated trend must have no mark`);
 		}
 
+		// 6b. Home page (M1): marks corrected 2026 totals on the plan card, years chart, years table, and featured areas.
+		for (const [locale, route] of [
+			["de", "/"],
+			["en", "/en/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(planCard.length > 0, `${route}: missing plan overview card`);
+			assert.match(planCard, /data-corrected-mark/, `${route}: plan card must mark corrected 2026 totals`);
+			assert.ok(
+				planCard.includes(locale === "de" ? de.corrections.markAlt : en.corrections.markAlt),
+				`${route}: plan card mark must carry text alternative`,
+			);
+			const row2026 = html.match(/<tr\b[^>]*data-overview-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const row2025 = html.match(/<tr\b[^>]*data-overview-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.match(row2026, /data-corrected-mark/, `${route}: 2026 overview table row must mark corrected totals`);
+			assert.doesNotMatch(row2025, /data-corrected-mark/, `${route}: 2025 overview table row must not be marked`);
+			assert.match(
+				html,
+				/data-overview-year="2026"[^>]*data-corrected="true"/,
+				`${route}: 2026 overview row must carry data-corrected="true"`,
+			);
+			assert.match(
+				html,
+				/data-correction-summary/,
+				`${route}: featured areas section must carry a quiet correction summary line`,
+			);
+		}
+
 		// 7. Data page: lists every correction of plan 2026 beside its held-back tables.
 		for (const [locale, route] of [
 			["de", "/daten/"],
