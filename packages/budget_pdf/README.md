@@ -105,12 +105,13 @@ The plans 2020 and 2022 use bare titles (`Teilergebnisplan`, `Teilfinanzplan`,
 `Finanzplan <year>` in 2022) and differ from the 2021/2023–2026 layout in
 several ways handled from the page's own structure:
 
-- **Columns and amounts:** the plan year is inferred from the `Haushaltsjahr`
-  column heading. The 2020 layout carries no prior-year result column (columns
-  `5` to `9` on result plans, `5` to `10` with `Verpflichtungsermächtigung` in
-  column `7` on financial plans) and prints amounts to the cent (`41.100,00`),
-  checked with zero tolerance in cents. The 2022 pivot-table layout swaps
-  columns `1` (row number) and `2` (account groups), inserts an unnumbered
+- **Columns and amounts:** the plan year is read solely from the `Haushaltsjahr`
+  column heading (a bare-title page without one is skipped with `"no plan year"`).
+  The 2020 layout carries no prior-year result column (columns `5` to `9` on
+  result plans, `5` to `10` with `Verpflichtungsermächtigung` in column `7` on
+  financial plans) and prints amounts to the cent (`41.100,00`), checked with
+  zero tolerance in cents. The 2022 pivot-table layout swaps columns `1` (row
+  number) and `2` (account groups), inserts an unnumbered
   `Verpflichtungsermächtigung` column between printed column numbers `6` and
   `7` on `Teilfinanzplan`, prints whole euros, leaves all-zero rows blank, and
   omits row numbers on `= ...` total rows (placed by label and position and
@@ -121,14 +122,21 @@ several ways handled from the page's own structure:
   model form's arithmetic expects. A `Verpflichtungsermächtigung` column is
   flipped only when its own outflow rows are printed negative.
 - **Hidden PDF text:** white/near-white characters, characters outside the
-  active PDF clipping path, and characters painted over by a subsequent opaque
-  fill (such as hidden Excel header/filter cells) are skipped during text
-  extraction.
+  active PDF clipping path, and characters painted over by a subsequent opaque,
+  normal-blend fill (`/ca >= 0.99`, `/BM` normal or compatible, such as hidden
+  Excel header/filter cells) are skipped during text extraction; translucent
+  highlights leave underlying text visible.
+- **Duplicate unit headers:** a bare-title plan does not repeat a summary or
+  detailed table for the same unit and statement; if the source PDF misprints a
+  unit header so that a second table repeats an already-seen unit, the repeat
+  is flagged as a problem (`incomplete`, naming both pages) instead of being
+  silently accepted.
 - **Unit levels and mapping:** instead of explicit level prefixes
   (`Produktbudget`, `Budgetgruppe`, ...), these plans print the hierarchy as
-  lines of the state's product framework above the table. Filter lines such as
-  `(Mehrere Elemente)` or `(Alle)` are skipped, and each remaining line maps to
-  a `Unit(level, key, code, name)` in top-down order (`parents` then `unit`):
+  lines of the state's product framework above the table. Standalone
+  parenthesised filter lines such as `(Mehrere Elemente)` or `(Alle)` are
+  skipped, and each remaining line maps to a `Unit(level, key, code, name)` in
+  top-down order (`parents` then `unit`):
 
   | Printed header | `level` | `key` | `code` | `name` |
   |---|---|---|---|---|
