@@ -113,15 +113,17 @@ just finance-stats-load \
 
 ## Finance indicator catalogue
 
-Every row written to `finanzstatistik.indicator` carries one of the 36 codes
-declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py`. Both
-sources share `debt_core_per_resident`, distinguished in the database by
-`source_id`.
+Every row written to `finanzstatistik.indicator` carries one of the 37 codes
+declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py` (7
+from the statistical office's core-budget debt table and 30 from Wegweiser
+Kommune; the two sources use separate codes — `debt_core_per_resident` and
+`wegweiser_debt_core_per_resident` — because their methodologies and population
+denominators differ).
 
 | Code | Unit | English label | German label | Source wording |
 |---|---|---|---|---|
 | `debt_core_total` | `EUR` | Core budget debt (total) | Verschuldung im Kernhaushalt insgesamt | Insgesamt – volle Euro / 1 000 Euro (Statistisches Amt) |
-| `debt_core_per_resident` | `EUR_per_resident` | Core budget debt per resident | Verschuldung im Kernhaushalt je Einwohnerin und Einwohner | Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt); Verschuldung im Kernhaushalt (Euro je Einwohner:in) (Wegweiser Kommune) |
+| `debt_core_per_resident` | `EUR_per_resident` | Core budget debt per resident | Verschuldung im Kernhaushalt je Einwohnerin und Einwohner | Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt) |
 | `debt_core_yoy_pct` | `percent` | Core budget debt year-on-year change | Veränderung der Verschuldung im Kernhaushalt gegenüber Vorjahr | Insgesamt – Veränd. gegenüber Vorjahr in % (Statistisches Amt) |
 | `debt_non_public_total` | `EUR` | Debt to non-public sector (total) | Schulden beim nicht-öffentlichen Bereich insgesamt | davon beim nicht-öffentlichen Bereich – insgesamt (Statistisches Amt) |
 | `debt_investment_credits` | `EUR` | Investment credits (non-public sector) | Investitionskredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Investitions-kredite (Statistisches Amt) |
@@ -142,6 +144,7 @@ sources share `debt_core_per_resident`, distinguished in the database by
 | `asset_balance_per_resident` | `EUR_per_resident` | Asset transaction balance (memo item) per resident | Vermögenssaldo (nachrichtlich) je Einwohnerin und Einwohner | nachrichtlich: Vermögenssaldo (Euro je Einwohner:in) |
 | `debt_cash_credits_per_resident` | `EUR_per_resident` | Cash / liquidity credits per resident | Liquiditätskredite je Einwohnerin und Einwohner | Liquiditätskredite (Euro je Einwohner:in) |
 | `debt_cash_credits_yoy_pct` | `percent` | Cash / liquidity credits year-on-year change | Veränderung der Liquiditätskredite gegenüber Vorjahr | Liquiditätskredite % zum Vorjahr (%) |
+| `wegweiser_debt_core_per_resident` | `EUR_per_resident` | Core budget debt per resident (Wegweiser Kommune) | Verschuldung im Kernhaushalt je Einwohnerin und Einwohner (Wegweiser Kommune) | Verschuldung im Kernhaushalt (Euro je Einwohner:in) |
 | `grundsteuer_b_per_resident` | `EUR_per_resident` | Property tax B revenue per resident | Grundsteuer B je Einwohnerin und Einwohner | Grundsteuer B (Euro je Einwohner:in) |
 | `hebesatz_grundsteuer_b` | `percent` | Property tax B assessment rate | Hebesatz Grundsteuer B | Hebesatz Grundsteuer B (v.H.) |
 | `gewerbesteuer_net_per_resident` | `EUR_per_resident` | Trade tax (net) revenue per resident | Gewerbesteuer (netto) je Einwohnerin und Einwohner | Gewerbesteuer (netto) (Euro je Einwohner:in) |

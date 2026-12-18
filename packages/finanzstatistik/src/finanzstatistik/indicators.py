@@ -53,11 +53,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         unit="EUR_per_resident",
         label_de="Verschuldung im Kernhaushalt je Einwohnerin und Einwohner",
         label_en="Core budget debt per resident",
-        source_wording=(
-            "Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt); "
-            "Verschuldung im Kernhaushalt (Euro je Einwohner:in) (Wegweiser Kommune)"
-        ),
-        wegweiser_label="Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
+        source_wording="Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt)",
     ),
     FinanceIndicator(
         code="debt_core_yoy_pct",
@@ -218,6 +214,14 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Cash / liquidity credits year-on-year change",
         source_wording="Liquiditätskredite % zum Vorjahr (%)",
         wegweiser_label="Liquiditätskredite % zum Vorjahr (%)",
+    ),
+    FinanceIndicator(
+        code="wegweiser_debt_core_per_resident",
+        unit="EUR_per_resident",
+        label_de="Verschuldung im Kernhaushalt je Einwohnerin und Einwohner (Wegweiser Kommune)",
+        label_en="Core budget debt per resident (Wegweiser Kommune)",
+        source_wording="Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
+        wegweiser_label="Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
     ),
     FinanceIndicator(
         code="grundsteuer_b_per_resident",

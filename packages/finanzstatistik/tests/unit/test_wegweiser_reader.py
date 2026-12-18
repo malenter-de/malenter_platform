@@ -60,7 +60,7 @@ def test_read_wegweiser_csv_parses_header_years_german_numbers_and_ka(
         fiscal_year=2024,
         value=Decimal("425"),
     )
-    assert by_key[("debt_core_per_resident", 2024)].value == Decimal("1803")
+    assert by_key[("wegweiser_debt_core_per_resident", 2024)].value == Decimal("1803")
 
 
 @pytest.mark.unit

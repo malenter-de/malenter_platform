@@ -101,7 +101,7 @@ def test_archive_files_parse_and_find_expected_2024_debt_figures(
     ww_2024_debt = [
         obs
         for obs in ww_export.records
-        if obs.fiscal_year == 2024 and obs.indicator == "debt_core_per_resident"
+        if obs.fiscal_year == 2024 and obs.indicator == "wegweiser_debt_core_per_resident"
     ]
     assert len(ww_2024_debt) == 1
     assert ww_2024_debt[0].value == EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
@@ -198,7 +198,7 @@ def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
             FROM finanzstatistik.indicator
             WHERE source_id = 'wegweiser_finances'
               AND fiscal_year = 2024
-              AND indicator = 'debt_core_per_resident'
+              AND indicator = 'wegweiser_debt_core_per_resident'
             """
         ).fetchone()
         assert debt_per_res_ww == (EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR,)

@@ -198,7 +198,7 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
         ).fetchone()
         assert loaded_at_after_same == loaded_at_2024_v1
 
-    # 3. Load Wegweiser v1 (coexists on shared indicator debt_core_per_resident for 2024).
+    # 3. Load Wegweiser v1 (coexists cleanly with debt source in the same year 2024).
     with psycopg.connect(database_url) as conn:
         res_ww_1 = load_files(
             conn,
@@ -212,15 +212,16 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
     with psycopg.connect(database_url) as conn:
         per_res_rows = conn.execute(
             """
-            SELECT source_id, value
+            SELECT source_id, indicator, value
             FROM finanzstatistik.indicator
-            WHERE fiscal_year = 2024 AND indicator = 'debt_core_per_resident'
+            WHERE fiscal_year = 2024
+              AND indicator IN ('debt_core_per_resident', 'wegweiser_debt_core_per_resident')
             ORDER BY source_id
             """
         ).fetchall()
         assert per_res_rows == [
-            ("musterland_core_budget_debt", Decimal("1600.00")),
-            ("wegweiser_finances", Decimal("1600.00")),
+            ("musterland_core_budget_debt", "debt_core_per_resident", Decimal("1600.00")),
+            ("wegweiser_finances", "wegweiser_debt_core_per_resident", Decimal("1600.00")),
         ]
 
     # 4. Replace debt 2024 with v2 (leaves 2022 and Wegweiser untouched).
@@ -279,8 +280,8 @@ def test_load_debt_and_wegweiser_end_to_end_idempotent_and_replaceable(
             """
         ).fetchall()
         assert ww_2024 == [
-            ("debt_core_per_resident", Decimal("1610.00")),
             ("grundsteuer_b_per_resident", Decimal("170.00")),
+            ("wegweiser_debt_core_per_resident", Decimal("1610.00")),
         ]
 
 
