@@ -311,10 +311,11 @@ const ringData = $derived.by(() => {
 	}
 
 	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
-	const centreHalf = outerRing ? 55.8 : 62;
+	const centreHalfW = outerRing ? 59 : 64;
+	const centreHalfH = outerRing ? 55 : 61;
 	const centreStyle =
 		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
-			? `top:${(((ringCy - centreHalf) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalf) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalf) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalf) / svgWidth) * 100).toFixed(2)}%`
+			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
 			: undefined;
 
 	return { arcs, smallNumberBySegKey, svgWidth, svgHeight, ringCx, ringCy, centreStyle };
@@ -782,55 +783,59 @@ a.ring-rest-slice:hover .ring-rest {
 
 .ring-centre {
 	position: absolute;
-	inset: 30% 37.5%;
+	inset: 30.3% 37.2%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 0.1rem;
+	gap: 0.04rem;
 	pointer-events: none;
 }
 
 .ring-box-outer .ring-centre {
-	inset: 32% 38.8%;
+	inset: 32.3% 38.2%;
 }
 
 .rc-amt {
-	font-size: clamp(0.74rem, 3.5cqi, 1.04rem);
+	font-size: clamp(0.68rem, 3.3cqi, 1.04rem);
 	font-weight: 650;
-	line-height: 1.12;
+	line-height: 1.08;
 	letter-spacing: -0.02em;
 	color: var(--ink);
 	max-width: 100%;
-	overflow-wrap: break-word;
+	white-space: nowrap;
 }
 
 .rc-lbl {
-	font-size: clamp(0.62rem, 2.5cqi, 0.76rem);
-	line-height: 1.15;
+	font-size: clamp(0.54rem, 2.25cqi, 0.76rem);
+	line-height: 1.1;
 	color: var(--muted);
 	max-width: 100%;
 	overflow-wrap: anywhere;
 	hyphens: auto;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
 }
 
 .rc-parent {
 	pointer-events: auto;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-height: 1.45rem;
-	padding: 0.08rem 0.2rem;
-	margin-top: 0.06rem;
-	font-size: clamp(0.65rem, 2.5cqi, 0.78rem);
-	line-height: 1.15;
+	padding: 0.04rem 0.14rem;
+	margin-top: 0.02rem;
+	font-size: clamp(0.56rem, 3.05cqi, 0.78rem);
+	line-height: 1.08;
 	font-weight: 600;
 	color: var(--blue);
 	text-decoration: underline;
-	text-underline-offset: 0.16em;
+	text-underline-offset: 0.14em;
 	max-width: 100%;
 	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
 }
 
 .rc-parent:hover {
