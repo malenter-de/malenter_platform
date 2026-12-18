@@ -468,9 +468,13 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 			);
 		}
 
-		// Req 7 (live headless Chromium measurement at 375 px):
-		const chromeBin = findHeadlessChrome();
-		if (chromeBin) {
+		// Req 7 (live headless Chromium measurement at true 375 px viewport; explicit skip when no browser):
+		await t.test("Requirement 7 (live 375 px Chromium layout targets)", async (sub) => {
+			const chromeBin = findHeadlessChrome();
+			if (!chromeBin) {
+				sub.skip("headless Chromium not installed");
+				return;
+			}
 			const targetRoutes = [
 				"/2024/",
 				"/2026/",
@@ -481,11 +485,16 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 			];
 			const measurements = await measureLayoutAt375(chromeBin, distAccounts, targetRoutes);
 			for (const m of measurements) {
-				t.diagnostic(
+				sub.diagnostic(
 					`375px ${m.route}: ringTop=${m.ringTop}px tabs=${m.tabs} height=${m.scrollHeight}px overflow=${m.scrollWidth}/${m.viewportWidth}`,
 				);
 			}
 			for (const m of measurements) {
+				assert.equal(
+					m.viewportWidth,
+					375,
+					`${m.route}: Req 7 (L2) — Chromium viewport clientWidth must be 375 px, got ${m.viewportWidth}`,
+				);
 				assert.ok(
 					m.scrollWidth <= m.viewportWidth,
 					`${m.route}: Req 7 — horizontal overflow at 375 px (scrollWidth=${m.scrollWidth} > viewportWidth=${m.viewportWidth})`,
@@ -505,7 +514,7 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 					);
 				}
 			}
-		}
+		});
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
