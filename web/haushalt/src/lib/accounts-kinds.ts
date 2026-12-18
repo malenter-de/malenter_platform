@@ -139,8 +139,8 @@ export function prepareAccountsKindsModel(
 			notReportedLabel: notReported,
 		});
 	}
+	let finBalance: number | null = null;
 	if (financialRaw.length > 0) {
-		let finBalance: number | null = null;
 		let allFinPresent = true;
 		let finSum = 0;
 		for (const row of financialRaw) {
@@ -169,40 +169,33 @@ export function prepareAccountsKindsModel(
 
 	const csvHeader = [ak.csvColGroup, ak.csvColRow, ak.csvColLabel, ak.csvColAmount].map(escapeCsvCell).join(",");
 	const csvLines: string[] = [csvHeader];
-	const appendCsvGroup = (groupHeading: string, rawRows: readonly KindFigures[]) => {
+	const appendCsvGroup = (
+		groupHeading: string,
+		rawRows: readonly KindFigures[],
+		totalLabel: string,
+		totalValue: number | null,
+	) => {
 		for (const kind of [...rawRows].sort((a, b) => a.row - b.row)) {
 			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 			csvLines.push(
 				[groupHeading, String(kind.row), kind.label, amt === null ? "" : String(amt)].map(escapeCsvCell).join(","),
 			);
 		}
+		csvLines.push(
+			[groupHeading, "", totalLabel, totalValue === null ? "" : String(totalValue)].map(escapeCsvCell).join(","),
+		);
 	};
 	if (incomeRaw.length > 0) {
-		appendCsvGroup(ak.groupIncome, incomeRaw);
-		csvLines.push(
-			[ak.groupIncome, "10", ak.totalIncome, summary.totals.income === null ? "" : String(summary.totals.income)]
-				.map(escapeCsvCell)
-				.join(","),
-		);
+		appendCsvGroup(ak.groupIncome, incomeRaw, ak.totalIncome, summary.totals.income);
 	}
 	if (expenseRaw.length > 0) {
-		appendCsvGroup(ak.groupExpenses, expenseRaw);
-		csvLines.push(
-			[
-				ak.groupExpenses,
-				"17",
-				ak.totalExpenses,
-				summary.totals.expenses === null ? "" : String(summary.totals.expenses),
-			]
-				.map(escapeCsvCell)
-				.join(","),
-		);
+		appendCsvGroup(ak.groupExpenses, expenseRaw, ak.totalExpenses, summary.totals.expenses);
 	}
 	if (financialRaw.length > 0) {
-		appendCsvGroup(ak.groupFinancial, financialRaw);
+		appendCsvGroup(ak.groupFinancial, financialRaw, ak.groupFinancial, finBalance);
 	}
 	csvLines.push(
-		[ak.totalResult, "22", ak.totalResult, summary.totals.result === null ? "" : String(summary.totals.result)]
+		[ak.totalResult, "", ak.totalResult, summary.totals.result === null ? "" : String(summary.totals.result)]
 			.map(escapeCsvCell)
 			.join(","),
 	);
@@ -325,35 +318,33 @@ export function preparePlanKindsModel(
 
 	const csvHeader = [ak.csvColGroup, ak.csvColRow, ak.csvColLabel, ak.csvColAmount].map(escapeCsvCell).join(",");
 	const csvLines: string[] = [csvHeader];
-	const appendCsvGroup = (groupHeading: string, rawRows: readonly KindFigures[]) => {
+	const appendCsvGroup = (
+		groupHeading: string,
+		rawRows: readonly KindFigures[],
+		totalLabel: string,
+		totalValue: number | null,
+	) => {
 		for (const kind of [...rawRows].sort((a, b) => a.row - b.row)) {
 			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 			csvLines.push(
 				[groupHeading, String(kind.row), kind.label, amt === null ? "" : String(amt)].map(escapeCsvCell).join(","),
 			);
 		}
+		csvLines.push(
+			[groupHeading, "", totalLabel, totalValue === null ? "" : String(totalValue)].map(escapeCsvCell).join(","),
+		);
 	};
 	if (incomeRaw.length > 0) {
-		appendCsvGroup(ak.groupIncome, incomeRaw);
-		csvLines.push(
-			[ak.groupIncome, "10", ak.totalIncome, rootFig.income === null ? "" : String(rootFig.income)]
-				.map(escapeCsvCell)
-				.join(","),
-		);
+		appendCsvGroup(ak.groupIncome, incomeRaw, ak.totalIncome, rootFig.income);
 	}
 	if (expenseRaw.length > 0) {
-		appendCsvGroup(ak.groupExpenses, expenseRaw);
-		csvLines.push(
-			[ak.groupExpenses, "18", ak.totalExpenses, rootFig.expenses === null ? "" : String(rootFig.expenses)]
-				.map(escapeCsvCell)
-				.join(","),
-		);
+		appendCsvGroup(ak.groupExpenses, expenseRaw, ak.totalExpenses, rootFig.expenses);
 	}
 	if (financialRaw.length > 0) {
-		appendCsvGroup(ak.groupFinancial, financialRaw);
+		appendCsvGroup(ak.groupFinancial, financialRaw, ak.groupFinancial, finBalance);
 	}
 	csvLines.push(
-		[resultLabel, "27", resultLabel, resultValue === null ? "" : String(resultValue)].map(escapeCsvCell).join(","),
+		[resultLabel, "", resultLabel, resultValue === null ? "" : String(resultValue)].map(escapeCsvCell).join(","),
 	);
 	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
 
