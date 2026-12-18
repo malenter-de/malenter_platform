@@ -756,3 +756,82 @@ def test_map_reading_marks_27_row_partial_result_totals() -> None:
     assert mapped_table.check_status == "exact"
     total_rows = sorted(line.row_no for line in mapped_table.lines if line.is_total)
     assert total_rows == [10, 19, 20, 23, 24, 27]
+
+
+def test_map_reading_handles_older_cent_plan_overall_unit_and_framework_tree() -> None:
+    """An older cent plan maps overall tables to `gesamthaushalt`, rounds cents to whole EUR, and builds the unit tree."""
+    cols = [
+        Column(5, "plan", 2019, 360.0),
+        Column(6, "plan", 2020, 415.0),
+    ]
+    # Overall result plan (Muster 1: rows 1..22) in cents with half-euro rounding.
+    ov_vals: dict[int, int] = dict.fromkeys(range(1, 23), 0)
+    ov_vals[1] = 100_50  # 100.50 EUR -> 101 EUR
+    ov_vals[10] = 100_50
+    ov_vals[11] = 40_50  # 40.50 EUR -> 41 EUR
+    ov_vals[17] = 40_50
+    ov_vals[18] = 60_00
+    ov_vals[22] = 60_00
+    ov_rows = {n: Row(n, 92, words=[f"Row {n}"], amounts={5: v, 6: v}) for n, v in ov_vals.items()}
+    overall_table = Table(
+        statement="result",
+        year=2020,
+        unit=Unit("", None, None, ""),
+        parents=[],
+        columns=cols,
+        rows=ov_rows,
+        pages=[92],
+        overall=True,
+        cents=True,
+        bare_plan=True,
+    )
+
+    # Partial result plan under Sachbereich -> Produktbereich -> Produktgruppe.
+    sb = Unit("Sachbereich", "1", None, "Hauptamt")
+    pb = Unit("Produktbereich", "1.1", "1.1", "Innere Verwaltung")
+    pg = Unit("Produktgruppe", "1.1.1", "1.1.1", "Verwaltungssteuerung und -Service")
+    part_vals: dict[int, int] = dict.fromkeys(range(1, 27), 0)
+    part_vals[1] = 100_50
+    part_vals[10] = 100_50
+    part_vals[11] = 40_50
+    part_vals[18] = 40_50
+    part_vals[19] = 60_00
+    part_vals[23] = 60_00
+    part_vals[26] = 60_00
+    part_rows = {
+        n: Row(n, 101, words=[f"Row {n}"], amounts={5: v, 6: v}) for n, v in part_vals.items()
+    }
+    part_table = Table(
+        statement="result",
+        year=2020,
+        unit=pg,
+        parents=[sb, pb],
+        columns=cols,
+        rows=part_rows,
+        pages=[101],
+        overall=False,
+        cents=True,
+        bare_plan=True,
+    )
+
+    mapped = map_reading(Reading(tables=[overall_table, part_table], pages=101))
+
+    by_slug = {u.slug: (idx, u) for idx, u in enumerate(mapped.units)}
+    assert set(by_slug) == {
+        "gesamthaushalt",
+        "sachbereich-1",
+        "produktbereich-1-1",
+        "produktgruppe-1-1-1",
+    }
+    assert by_slug["gesamthaushalt"][1].level == "Gesamthaushalt"
+    assert by_slug["gesamthaushalt"][1].parent_index is None
+    assert by_slug["sachbereich-1"][1].parent_index is None
+    assert by_slug["produktbereich-1-1"][1].parent_index == by_slug["sachbereich-1"][0]
+    assert by_slug["produktgruppe-1-1-1"][1].parent_index == by_slug["produktbereich-1-1"][0]
+
+    ov_mapped, part_mapped = mapped.tables
+    assert ov_mapped.check_status == "exact"
+    assert part_mapped.check_status == "exact"
+    r10 = next(line for line in ov_mapped.lines if line.row_no == 10 and line.item_no is None)
+    amt_2020 = next(a for a in r10.amounts if a.fiscal_year == 2020)
+    assert (amt_2020.amount_eur, amt_2020.amount_cents) == (101, 100_50)

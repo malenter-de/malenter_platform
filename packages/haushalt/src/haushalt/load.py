@@ -35,6 +35,9 @@ ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # German statutory label for the single overall unit of an annual accounts document
 # (avoids colliding with plan unit slugs such as `gesamtbudget` in published tables).
 ACCOUNTS_UNIT = Unit("Jahresabschluss", None, None, "Jahresabschluss")
+# German statutory label for an overall budget plan table (Ergebnisplan / Finanzplan)
+# whose unit on the page is empty.
+OVERALL_PLAN_UNIT = Unit("Gesamthaushalt", None, None, "Gesamthaushalt")
 
 
 def round_cents_half_away_from_zero(cents: int) -> int:
@@ -479,6 +482,8 @@ def map_reading(reading: Reading) -> MappedReading:
     def _unit_chain(table: Table) -> tuple[Unit, ...]:
         if table.accounts:
             return (ACCOUNTS_UNIT,)
+        if table.overall and not table.unit.level and not table.unit.name:
+            return (OVERALL_PLAN_UNIT,)
         return (*table.parents, table.unit)
 
     for table in reading.tables:
