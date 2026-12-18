@@ -277,34 +277,134 @@ export function buildUnitTrail(
 	return steps;
 }
 
-const RING_SHORT_LABEL_MAX_CHARS = 14;
+const RING_SHORT_LABEL_MAX_CHARS = 26;
 const TYPO_MINUS = "\u2212";
+const TRAILING_STOP_WORDS = new Set([
+	"und",
+	"and",
+	"oder",
+	"or",
+	"&",
+	"im",
+	"in",
+	"für",
+	"for",
+	"von",
+	"of",
+	"der",
+	"die",
+	"das",
+]);
+
+function stripTrailingParen(label: string): string {
+	const trimmed = label.trim();
+	return trimmed.replace(/\s*\([^)]*\)\s*$/, "").trim() || trimmed;
+}
+
+function trimTrailingStopTokens(words: string[]): string[] {
+	const out = [...words];
+	while (out.length > 1) {
+		const last = out[out.length - 1];
+		const plain = last.replace(/[,;:–—]+$/, "");
+		if (plain.endsWith("-") || TRAILING_STOP_WORDS.has(plain.toLowerCase())) {
+			out.pop();
+		} else {
+			break;
+		}
+	}
+	if (out.length > 0) {
+		out[out.length - 1] = out[out.length - 1].replace(/[,;:–—]+$/, "");
+	}
+	return out;
+}
 
 /**
- * Derive a short label (~14 characters) for a ring segment direct label (M7):
- * drops trailing parenthetical explanations, prefers the clause before "und"/"and"/","
- * when it is a full word, and truncates cleanly with an ellipsis otherwise.
+ * Derive a short label for a ring segment direct label (M7):
+ * drops trailing parenthetical explanations, keeps labels up to 26 characters
+ * intact, and truncates longer names strictly at a word boundary with " …"
+ * so no word is ever cut mid-word.
  */
 export function shortenRingLabel(label: string, maxChars = RING_SHORT_LABEL_MAX_CHARS): string {
-	const trimmed = label.trim();
-	const withoutParen = trimmed.replace(/\s*\([^)]*\)\s*$/, "").trim() || trimmed;
-	if (withoutParen.length <= maxChars) return withoutParen;
+	const base = stripTrailingParen(label);
+	if (base.length <= maxChars) return base;
 
-	for (const sep of [" und ", " and ", " & ", ", "]) {
-		const idx = withoutParen.indexOf(sep);
-		if (idx >= 4 && idx <= maxChars) {
-			const head = withoutParen.slice(0, idx).trim();
-			if (head.length >= 4 && !head.endsWith("-")) {
-				return head;
+	const words = base.split(/\s+/).filter(Boolean);
+	const budget = Math.max(1, maxChars - 2); // reserve space for " …"
+	const kept: string[] = [];
+	for (const word of words) {
+		const candidate = kept.length === 0 ? word : `${kept.join(" ")} ${word}`;
+		if (candidate.length <= budget || kept.length === 0) {
+			kept.push(word);
+		} else {
+			break;
+		}
+	}
+	const cleaned = trimTrailingStopTokens(kept);
+	const head = cleaned.join(" ");
+	return head.length < base.length ? `${head} …` : base;
+}
+
+/**
+ * Derive pairwise-distinct whole-word short labels for all segments of one ring.
+ * When two distinct source labels shorten to the same text, disambiguate them
+ * using their differing trailing words without cutting inside any word.
+ */
+export function assignRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
+	const result = labels.map((label) => shortenRingLabel(label, maxChars));
+	const groups = new Map<string, number[]>();
+	for (let i = 0; i < result.length; i++) {
+		const list = groups.get(result[i]) ?? [];
+		list.push(i);
+		groups.set(result[i], list);
+	}
+
+	for (const indices of groups.values()) {
+		if (indices.length < 2) continue;
+		const bases = indices.map((idx) => stripTrailingParen(labels[idx]));
+		// If every item in the collision group genuinely has the exact same source text, leave as-is.
+		if (new Set(bases).size < 2) continue;
+
+		const wordLists = bases.map((b) => b.split(/\s+/).filter(Boolean));
+		let sharedPrefix = 0;
+		const minLen = Math.min(...wordLists.map((w) => w.length));
+		while (
+			sharedPrefix < minLen &&
+			wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
+		) {
+			sharedPrefix += 1;
+		}
+
+		for (let k = 0; k < indices.length; k++) {
+			const idx = indices[k];
+			const words = wordLists[k];
+			const tail = words.slice(sharedPrefix).join(" ");
+			if (!tail) {
+				result[idx] = bases[k];
+				continue;
+			}
+			const prefixWords = trimTrailingStopTokens(words.slice(0, Math.min(2, sharedPrefix)));
+			const prefix = prefixWords.join(" ");
+			const candidate = prefix ? `${prefix} … ${tail}` : tail;
+			result[idx] = candidate.length <= bases[k].length ? candidate : bases[k];
+		}
+
+		// Final fallback if shortened forms still collide (e.g. only parentheticals differed).
+		const seen = new Set<string>();
+		let stillCollides = false;
+		for (const idx of indices) {
+			if (seen.has(result[idx])) {
+				stillCollides = true;
+				break;
+			}
+			seen.add(result[idx]);
+		}
+		if (stillCollides) {
+			for (const idx of indices) {
+				result[idx] = labels[idx].trim();
 			}
 		}
 	}
-
-	const cut = withoutParen
-		.slice(0, Math.max(1, maxChars - 1))
-		.replace(/[\s,;:–—-]+$/, "")
-		.trim();
-	return `${cut || withoutParen.slice(0, Math.max(1, maxChars - 1))}…`;
+	return result;
 }
 
 export interface PreparedLevelExplorer {
@@ -467,17 +567,23 @@ export function prepareLevelExplorer(
 		};
 	});
 
-	const segments: ExplorerSegment[] = grouped.segments.map((seg) => {
+	const segmentShortSources = grouped.segments.map((seg) => {
+		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
+		const disp = segNode ? displayNodeLabel(segNode, locale) : null;
+		return seg.isOther ? t.explorer.otherSegment : (disp?.label ?? seg.label);
+	});
+	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
+
+	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
 		const disp = segNode ? displayNodeLabel(segNode, locale) : null;
 		const label = seg.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
 			: (disp?.label ?? seg.label);
-		const shortSource = seg.isOther ? t.explorer.otherSegment : (disp?.label ?? seg.label);
 		return {
 			key: seg.key,
 			label,
-			shortLabel: shortenRingLabel(shortSource),
+			shortLabel: segmentShortLabels[segIdx],
 			labelLang: seg.isOther ? undefined : disp ? disp.labelLang : dataLang,
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
@@ -642,15 +748,19 @@ export function prepareUnitKindExplorer(
 
 	const positiveRows = rawRows.filter((r) => r.item.amount > 0);
 	const hasNegativeKind = items.some((item) => item.amount < 0);
-	const segments: ExplorerSegment[] = [];
 	const headCount = overflow ? MAX_INDIVIDUAL_SEGMENTS : positiveRows.length;
+	const unitShortSources = positiveRows.slice(0, headCount).map((r) => r.label);
+	if (overflow) unitShortSources.push(t.explorer.otherSegment);
+	const unitShortLabels = assignRingShortLabels(unitShortSources);
+
+	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const r = positiveRows[i];
 		const displayShare = r.item.shareRounded ?? r.share;
 		segments.push({
 			key: String(i),
 			label: r.label,
-			shortLabel: shortenRingLabel(r.label),
+			shortLabel: unitShortLabels[i],
 			labelLang: r.labelLang,
 			isOther: false,
 			amountShort: r.amountShort,
@@ -672,7 +782,7 @@ export function prepareUnitKindExplorer(
 		segments.push({
 			key: "other",
 			label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
-			shortLabel: shortenRingLabel(t.explorer.otherSegment),
+			shortLabel: unitShortLabels[headCount],
 			labelLang: undefined,
 			isOther: true,
 			amountShort: formatAmtShort(tailExpenses),

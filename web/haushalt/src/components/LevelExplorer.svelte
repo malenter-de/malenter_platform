@@ -124,6 +124,25 @@ const RING_CY = RING_SIZE / 2;
 const MIN_LABEL_SHARE = 0.056;
 const MIN_LABEL_ANGLE = MIN_LABEL_SHARE * Math.PI * 2;
 
+/** Split a short ring label into at most two balanced word-boundary lines when wider than `maxLineChars`. */
+function wrapRingLabel(text: string, maxLineChars = 16): string[] {
+	const trimmed = text.trim();
+	if (trimmed.length <= maxLineChars || !trimmed.includes(" ")) return [trimmed];
+	const words = trimmed.split(/\s+/);
+	let bestSplit = 1;
+	let bestScore = Number.POSITIVE_INFINITY;
+	for (let i = 1; i < words.length; i++) {
+		const first = words.slice(0, i).join(" ");
+		const second = words.slice(i).join(" ");
+		const score = Math.max(first.length, second.length) * 2 + Math.abs(first.length - second.length);
+		if (score < bestScore) {
+			bestScore = score;
+			bestSplit = i;
+		}
+	}
+	return [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
+}
+
 const innerRadius = $derived(outerRing ? 104 : 112);
 const outerRadius = $derived(outerRing ? 136 : 148);
 
@@ -316,9 +335,17 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									data-ring-label="full"
 								>
 									{#if item.segment.shortLabel}
-										<tspan class="ring-label-name" x={item.labelX} dy="-0.55em" lang={item.segment.labelLang}>
-											{item.segment.shortLabel}
-										</tspan>
+										{@const nameLines = wrapRingLabel(item.segment.shortLabel)}
+										{#each nameLines as line, lineIdx (lineIdx)}
+											<tspan
+												class="ring-label-name"
+												x={item.labelX}
+												dy={lineIdx === 0 ? (nameLines.length > 1 ? "-1.05em" : "-0.55em") : "1.15em"}
+												lang={item.segment.labelLang}
+											>
+												{line}
+											</tspan>
+										{/each}
 										<tspan class="ring-label-pct" x={item.labelX} dy="1.2em">
 											{item.segment.shareDirectLabel}
 										</tspan>

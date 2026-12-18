@@ -21,6 +21,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -119,10 +120,9 @@ test("Requirement 6 & Review 1 L1 (unit): ring short labels preserve whole words
 		id: "root",
 		kind: "root",
 		code: null,
-		name: "Musterstadt",
-		parent_id: null,
+		label: "Musterstadt",
+		parent: null,
 		figures: [{ fiscal_year: 2026, role: "plan", expenses: 1_000_000, income: 1_000_000, result: 0 }],
-		children: siblingChildren.map((c) => c.id),
 	};
 	const nodes = [
 		parentNode,
@@ -130,17 +130,19 @@ test("Requirement 6 & Review 1 L1 (unit): ring short labels preserve whole words
 			id: c.id,
 			kind: c.kind,
 			code: c.code,
-			name: c.name,
-			parent_id: "root",
+			label: c.name,
+			parent: "root",
 			figures: [{ fiscal_year: 2026, role: "plan", expenses: c.expenses, income: 0, result: -c.expenses }],
-			children: [],
 		})),
 	];
-	const index = {
-		byId: new Map(nodes.map((n) => [n.id, n])),
-		root: parentNode,
-	};
-	const prepared = prepareLevelExplorer(index, parentNode, "de", 2026, "task", { fiscal_year: 2026, role: "plan" });
+	const index = indexLensTree({
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		columns: [{ fiscal_year: 2026, role: "plan" }],
+		nodes,
+	});
+	const prepared = prepareLevelExplorer(index, parentNode, "de", 2026, "task", { fiscalYear: 2026, role: "plan" });
 	const shortNames = prepared.segments.map((s) => s.shortLabel);
 	assert.equal(
 		new Set(shortNames).size,
