@@ -572,8 +572,15 @@ test("Req 4, 5, 6: Data page lists population release & planning mark, llms.txt 
 		]) {
 			const html = await readFile(routeToDistFile(distWith, route), "utf8");
 
-			// Req 5: Planning year 2027 in fiscal-years table uses newest official number (10,300 -> 2,019 EUR) with a mark.
+			// Req 5 & Review 1 L6: Planning year 2027 in fiscal-years table uses newest official number (10,300 -> 2,019 EUR)
+			// with a mark, and the column header explicitly states that expenses are divided.
 			const fyTable = html.match(/<table\b[^>]*data-fiscal-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const fyThead = fyTable.match(/<thead[^>]*>([\s\S]*?)<\/thead>/i)?.[1] ?? "";
+			const expectedColHeader = locale === "de" ? "Aufwendungen je Einwohnerin und Einwohner" : "Expenses per resident";
+			assert.ok(
+				stripTags(fyThead).includes(expectedColHeader),
+				`${route}: fiscal-years table header must say "${expectedColHeader}" (got: ${stripTags(fyThead)})`,
+			);
 			const row2027 = fyTable.match(/<tr\b[^>]*data-fiscal-year="2027"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			assert.ok(row2027.length > 0, `${route}: missing 2027 planning row in fiscal-years table`);
 			assert.ok(
