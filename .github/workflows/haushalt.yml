@@ -134,6 +134,8 @@ jobs:
             test -f "$target/api/v1/population.json"
           fi
           test -f web/haushalt/dist/index.html
+          test -f web/haushalt/dist/404.html
+          test -f web/haushalt/dist/.htaccess
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
       - name: Upload dist/
         env:
@@ -205,3 +207,6 @@ jobs:
             answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/bevoelkerung/$POPULATION_LABEL/api/v1/population.json")"
             grep -q "$POPULATION_LABEL" <<<"$answer"
           fi
+          status="$(curl -sS --max-time 30 -o "$RUNNER_TEMP/404.html" -w '%{http_code}' "https://haushalt.malenter.de/diesen-pfad-gibt-es-nicht/")"
+          test "$status" = "404"
+          grep -q 'plan-years' "$RUNNER_TEMP/404.html"

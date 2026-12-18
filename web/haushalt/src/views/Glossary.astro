@@ -2,8 +2,10 @@
 // Shared glossary page view rendered for every supported locale (requirement 10).
 // Every term has a stable anchor id; English entries keep the official German
 // term in brackets with lang="de".
+import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
+import { routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
 import { fill } from "../lib/text.ts";
@@ -15,6 +17,10 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
+const glossaryTrail = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: t.nav.glossary, href: routes.glossary[locale] },
+];
 ---
 
 <Layout
@@ -25,6 +31,7 @@ const selected = await resolveMunicipality();
 	municipality={selected.area.name}
 	release={selected.release}
 >
+	<Trail items={glossaryTrail} ariaLabel={t.ui.breadcrumb} />
 	<h1>{t.pages.glossary.heading}</h1>
 	<p class="lead">{t.pages.glossary.lead}</p>
 

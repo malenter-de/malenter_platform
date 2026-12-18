@@ -12,10 +12,8 @@
 
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -32,6 +30,7 @@ import {
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
 } from "../src/lib/corrections.ts";
+import { findHeadlessChrome } from "./helpers/chromium.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -41,35 +40,6 @@ const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const NBSP = "\u00A0";
 
 const execFileAsync = promisify(execFile);
-
-/** Locate a headless Chromium binary (env, PATH, or Playwright cache) for live 375 px layout checks. */
-function findHeadlessChrome() {
-	if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
-		return process.env.CHROME_PATH;
-	}
-	for (const cmd of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]) {
-		const which = spawnSync("which", [cmd], { encoding: "utf8" });
-		if (which.status === 0) {
-			const bin = which.stdout.trim();
-			if (bin && existsSync(bin)) return bin;
-		}
-	}
-	const pwCache = path.join(os.homedir(), ".cache/ms-playwright");
-	if (existsSync(pwCache)) {
-		const dirs = readdirSync(pwCache)
-			.filter((name) => name.startsWith("chromium_headless_shell-"))
-			.sort()
-			.reverse();
-		for (const dir of dirs) {
-			const base = path.join(pwCache, dir);
-			for (const sub of readdirSync(base)) {
-				const candidate = path.join(base, sub, "chrome-headless-shell");
-				if (existsSync(candidate)) return candidate;
-			}
-		}
-	}
-	return null;
-}
 
 const MIME_TYPES = {
 	".html": "text/html; charset=utf-8",

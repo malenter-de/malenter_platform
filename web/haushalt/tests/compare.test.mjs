@@ -878,20 +878,16 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				);
 			}
 
-			// Req 9 + hh-web-order Req 1: view switch stands in the head controls before the picture section,
-			// with two links: current aria-current="page" + "Über die Jahre"/"Over the years" -> #jahr-2024.
-			const vsMatch = html.match(/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>/i);
-			assert.ok(vsMatch, `${route}: Req 9 — missing view switch`);
-			assert.ok(
-				html.indexOf("data-view-switch") < html.indexOf("data-level-explorer"),
-				`${route}: Req 9 — view switch must stand before picture`,
+			// Req 9 + hh-web-yearnav Req 7: "Über die Jahre" / "Over the years" is a link at the picture's caption
+			// linking to #jahr-2024 (replaces the old ViewSwitch pill bar).
+			const trendLinkMatch = html.match(/<a\b([^>]*data-picture-trend-link[^>]*)>([\s\S]*?)<\/a>/i);
+			assert.ok(trendLinkMatch, `${route}: Req 9 — missing picture caption link to Over the years`);
+			const trendLinkHref = trendLinkMatch[1].match(/\bhref="([^"]+)"/i)?.[1];
+			assert.equal(
+				stripTags(trendLinkMatch[2]).replace(/\s*→$/, ""),
+				locale === "de" ? "Über die Jahre" : "Over the years",
 			);
-			const vsLinks = parseAnchors(vsMatch[1]);
-			assert.equal(vsLinks.length, 2, `${route}: Req 9 — view switch has 2 links`);
-			assert.equal(vsLinks[0].ariaCurrent, "page", `${route}: Req 9 — current view has aria-current="page"`);
-			assert.equal(vsLinks[0].href, route);
-			assert.equal(vsLinks[1].text, locale === "de" ? "Über die Jahre" : "Over the years");
-			assert.equal(vsLinks[1].href, `${trendRoute(locale)}#jahr-2024`);
+			assert.equal(trendLinkHref, `${trendRoute(locale)}#jahr-2024`);
 		}
 
 		// 2) /2025/ (plan only, source plan 2025 held_back=0 -> NO other-basis col, clean year-before 2024 WITH % and NO ⚠!)
@@ -919,10 +915,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			assert.equal(tableMatch[1].includes("⚠"), false, `${route}: Req 6 — clean 2025 comparison table has no ⚠`);
 		}
 
-		// 3) /2024/plan/ (Rule 2: year before 2023 has ONLY actual -> shown with word "tatsächlich"/"actual" and NO difference!)
-		for (const [route, actualWord] of [
-			["/2024/plan/", "tatsächlich"],
-			["/en/2024/plan/", "actual"],
+		// 3) /2024/plan/ (Rule 2: year before 2023 has ONLY actual -> shown with basis word and NO difference!)
+		for (const [route, actualWord, cellBasisWord] of [
+			["/2024/plan/", "tatsächlich", "Ergebnis"],
+			["/en/2024/plan/", "actual", "Result"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const prevEntry = html.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i);
@@ -940,10 +936,7 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			const prevCells = [...html.matchAll(/<td\b[^>]*data-compare-cell="prev-year"[^>]*>([\s\S]*?)<\/td>/gi)];
 			assert.ok(prevCells.length >= 2, `${route}: Req 2 — expected prev-year cells`);
 			for (const cell of prevCells) {
-				assert.ok(
-					cell[1].toLowerCase().includes(actualWord),
-					`${route}: Req 2 — prev-year cell must carry "${actualWord}"`,
-				);
+				assert.ok(cell[1].includes(cellBasisWord), `${route}: Req 2 — prev-year cell must carry "${cellBasisWord}"`);
 				assert.doesNotMatch(cell[1], /data-compare-diff/, `${route}: Req 2 — prev-year cell must show NO difference`);
 			}
 		}
@@ -1005,7 +998,11 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			["/en/2024/plan/department/", "/en/2024/plan/", en.compare.departmentUnlinkedNote],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			assert.doesNotMatch(html, /data-view-switch/, `${route}: Req 9 — department page has no trend view switch`);
+			assert.doesNotMatch(
+				html,
+				/data-picture-trend-link|data-view-switch/,
+				`${route}: Req 9 — department page has no trend view link`,
+			);
 			const noteMatch = html.match(/<p\b[^>]*data-years-unlinked-note[^>]*>([\s\S]*?)<\/p>/i);
 			assert.ok(noteMatch, `${route}: Req 10 — department page must hold unlinked-years note`);
 			assert.ok(noteMatch[1].includes(expectedNote), `${route}: Req 10 — must include catalogue sentence`);
@@ -1022,7 +1019,11 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			"/en/2026/task/unassigned/",
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			assert.doesNotMatch(html, /data-view-switch/, `${route}: Req 9 — unassigned/unit level has no trend view switch`);
+			assert.doesNotMatch(
+				html,
+				/data-picture-trend-link|data-view-switch/,
+				`${route}: Req 9 — unassigned/unit level has no trend view link`,
+			);
 		}
 		for (const forbidden of [
 			"/verlauf/aufgabe/unassigned/",
@@ -1107,11 +1108,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 					`${route}: Req 8 — lead must hold NO difference between newest result and newest plan: "${leadText}"`,
 				);
 
-				// Req 9: view switch counterpart ("Über die Jahre"/"Over the years" current, link to newest year level).
-				const vsMatch = html.match(/<nav\b[^>]*data-view-switch[^>]*>([\s\S]*?)<\/nav>/i);
-				assert.ok(vsMatch, `${route}: Req 9 — trend page missing view switch`);
-				const vsLinks = parseAnchors(vsMatch[1]);
-				assert.equal(vsLinks.length, 2, `${route}: Req 9 — trend view switch has 2 links`);
+				// Req 9 + hh-web-yearnav Req 7: trend page carries "Verteilung {year}" / "Distribution {year}" link at the picture's caption.
+				const distLinkMatch = html.match(/<a\b([^>]*data-picture-distribution-link[^>]*)>([\s\S]*?)<\/a>/i);
+				assert.ok(distLinkMatch, `${route}: Req 9 — trend page missing distribution link at picture caption`);
+				const distLinkHref = distLinkMatch[1].match(/\bhref="([^"]+)"/i)?.[1];
 				const expectedLevelHref =
 					spec.id === "root"
 						? locale === "de"
@@ -1120,11 +1120,12 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 						: locale === "de"
 							? `/2026/aufgabe/${spec.id}/`
 							: `/en/2026/task/${spec.id}/`;
-				assert.equal(vsLinks[0].href, expectedLevelHref, `${route}: Req 9 — links to node level in newest year`);
-				assert.equal(vsLinks[0].ariaCurrent, null);
-				assert.equal(vsLinks[1].href, route);
-				assert.equal(vsLinks[1].ariaCurrent, "page");
-				assert.equal(vsLinks[1].text, locale === "de" ? "Über die Jahre" : "Over the years");
+				assert.equal(distLinkHref, expectedLevelHref, `${route}: Req 9 — links to node level in newest year`);
+				assert.equal(
+					stripTags(distLinkMatch[2]).replace(/\s*→$/, ""),
+					locale === "de" ? "Verteilung 2026" : "Distribution 2026",
+					`${route}: Req 9 — distribution link text`,
+				);
 
 				// Figure as in hh-web-overview rule 3
 				const figMatch = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i);
@@ -1460,9 +1461,13 @@ test("Requirement 12: docs/ideas/haushalt-portal.md updates rule 3, rule 6 and v
 	const norm = (s) => s.replace(/\s+/g, " ");
 
 	const rule3 = norm(doc.split("\n3. ")[1]?.split("\n4. ")[0] ?? "");
-	assert.match(rule3, /distribution of a year/i, "Req 12: rule 3 must name distribution of a year");
-	assert.match(rule3, /view over the years/i, "Req 12: rule 3 must name view over the years");
-	assert.match(rule3, /each with an address/i, "Req 12: rule 3 must state each has an address");
+	assert.match(rule3, /Verteilung/i, "Req 12: rule 3 must name Verteilung");
+	assert.match(rule3, /Über die Jahre/i, "Req 12: rule 3 must name Über die Jahre");
+	assert.match(
+		rule3,
+		/one unified control bar|picture's caption/i,
+		"Req 12: rule 3 describes control bar and caption link",
+	);
 
 	const rule6 = norm(doc.split("\n6. ")[1]?.split("\n7. ")[0] ?? "");
 	assert.doesNotMatch(rule6, /period the reader chooses/i, "Req 12: rule 6 must replace chosen-period paragraph");

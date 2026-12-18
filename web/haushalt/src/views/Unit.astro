@@ -2,8 +2,8 @@
 // Shared view for a single budget unit in both the default (`best`) and
 // explicit `/plan/` views: /{year}/einheit/{slug}/, /{year}/plan/einheit/{slug}/
 // and their English counterparts under /en/.
-import BasisControl from "../components/BasisControl.astro";
 import BudgetTable from "../components/BudgetTable.svelte";
+import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import Explain from "../components/Explain.svelte";
@@ -303,7 +303,24 @@ const unitColumnTermNotes = buildTermNotes(
 );
 
 const alternates = unitAlternates(fiscalYear, slug, ctx.view);
-const statusTag = unitIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned;
+const statusTag = planHeader.basisLabel ?? (unitIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const controlBarGroups: ControlBarGroup[] =
+	basisControl.kind === "switch"
+		? [
+				{
+					id: "basis",
+					label: t.ui.controlGroupBasis,
+					options: basisControl.items.map((item) => ({
+						value: item.kind,
+						label: item.label,
+						href: item.href,
+						isCurrent: item.isCurrent,
+						ariaLabel: item.isCurrent ? undefined : `${item.label} (${fiscalYear})`,
+					})),
+				},
+			]
+		: [];
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 const unitHeldBackCount =
 	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
 const description = fill(t.meta.unitDescription, {
@@ -381,7 +398,7 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 				)}
 			</h1>
 
-			<BasisControl {...basisControl} />
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
 
 			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
 			{orphanHeroCorrections.length > 0 && <CorrectionNotice items={orphanHeroCorrections} scope="unit-hero" />}

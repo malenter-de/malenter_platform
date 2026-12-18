@@ -361,17 +361,18 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
 			assert.ok(mainHtml.length > 0, `${route}: missing <main>`);
 
-			// Req 2: no <select>, no <input>, no year <nav>, no basis/lens/view switch.
+			// Req 2 + hh-web-yearnav Req 1: no <select>, no <input>, no basis/lens/view switch on /;
+			// the header holds the neutral year menu ("Jahr wählen" / "Choose a year") on every page.
 			assert.doesNotMatch(html, /<select\b/i, `${route}: Req 2 — must hold no <select>`);
 			assert.doesNotMatch(html, /<input\b/i, `${route}: Req 2 — must hold no <input>`);
-			assert.doesNotMatch(
+			assert.match(
 				html,
 				new RegExp(`aria-label="${t.ui.planYears}"`),
-				`${route}: Req 2 — must hold no year nav`,
+				`${route}: hh-web-yearnav Req 1 — every page holds the year menu`,
 			);
 			assert.doesNotMatch(
 				html,
-				/data-basis-switch|data-basis-note|data-lens-switch|data-pic-choice/i,
+				/data-control-bar|data-basis-switch|data-basis-note|data-lens-switch|data-pic-choice/i,
 				`${route}: Req 2 — must hold no basis, lens or view switch`,
 			);
 
@@ -699,9 +700,13 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 
 			// Req 9: lens links exist on /{year}/, /{year}/amt/ and /plan/ forms (fixture has 2 lenses), and on NO level below.
 			if (isRootPage) {
-				assert.match(html, /data-lens-switch/, `${route}: Req 9 — root level page must hold lens switch`);
+				assert.match(html, /data-control-group="lens"/, `${route}: Req 9 — root level page must hold lens group`);
 			} else {
-				assert.doesNotMatch(html, /data-lens-switch/, `${route}: Req 9 — non-root page must hold no lens switch`);
+				assert.doesNotMatch(
+					html,
+					/data-control-group="lens"/,
+					`${route}: Req 9 — non-root page must hold no lens group`,
+				);
 			}
 
 			// Req 11: every trail on a year page begins with Start (to /) and the year (to /{year}/ or /{year}/plan/).
@@ -795,7 +800,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			const html = await readFile(routeToDistFile(out2, rootRoute), "utf8");
 			assert.doesNotMatch(
 				html,
-				/data-lens-switch/,
+				/data-control-group="lens"|data-lens-switch/,
 				`${rootRoute}: Req 9 — single-lens plan must render no lens switch`,
 			);
 		}

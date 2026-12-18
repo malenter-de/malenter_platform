@@ -149,15 +149,14 @@ test("selectTargetYearView, resolveLensTarget and resolveUnitTarget follow rule 
 		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/budget/999990000000.json"), "utf8"),
 	);
 	const byYear = new Map(budget.years.map((y) => [y.fiscal_year, y]));
-	// Planned page -> actual year with planned keeps planned basis (/plan/).
-	assert.equal(selectTargetYearView(false, byYear.get(2024)).view, "plan");
-	// Planned page -> actual year without planned falls back to default (actual).
-	assert.equal(selectTargetYearView(false, byYear.get(2023)).view, "default");
-	// Planned page -> plan-only year keeps default (planned).
-	assert.equal(selectTargetYearView(false, byYear.get(2025)).view, "default");
-	// Actual page -> actual year keeps default (actual); plan-only year falls back to default (plan).
+	// From a /plan/ page of a year with both views (stayInPlanView=true): keep /plan/ for years with both views, else default.
+	assert.equal(selectTargetYearView(true, byYear.get(2024)).view, "plan");
 	assert.equal(selectTargetYearView(true, byYear.get(2023)).view, "default");
 	assert.equal(selectTargetYearView(true, byYear.get(2025)).view, "default");
+	// From any default page (including plan-only 2026) or neutral page (stayInPlanView=false): always target.best ("default").
+	assert.equal(selectTargetYearView(false, byYear.get(2024)).view, "default");
+	assert.equal(selectTargetYearView(false, byYear.get(2023)).view, "default");
+	assert.equal(selectTargetYearView(false, byYear.get(2025)).view, "default");
 
 	const task2026 = indexLensTree(await loadJson("lenses/task.json"));
 	const task2025 = indexLensTree(

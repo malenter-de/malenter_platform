@@ -308,17 +308,40 @@ test("ThemeScript closes open .year-picker on Escape (restoring focus to summary
 			summaryFocusCount += 1;
 		},
 		closest(selector) {
-			return selector === "details.year-picker" ? picker : null;
+			return selector === "details.year-picker" || selector === "details" ? picker : null;
 		},
 	};
 	const menuLink = {
 		closest(selector) {
-			return selector === "details.year-picker" ? picker : null;
+			return selector === "details.year-picker" || selector === "details" ? picker : null;
 		},
 	};
 	const menuTextNode = {
 		nodeType: 3,
 		parentElement: menuLink,
+	};
+	let phoneSummaryFocusCount = 0;
+	const phoneSummary = {
+		focus() {
+			phoneSummaryFocusCount += 1;
+		},
+		closest(selector) {
+			return selector === "details.phone-menu" || selector === "details" ? phoneMenu : null;
+		},
+	};
+	const phoneLink = {
+		closest(selector) {
+			return selector === "details.phone-menu" || selector === "details" ? phoneMenu : null;
+		},
+	};
+	const phoneMenu = {
+		open: false,
+		querySelector(selector) {
+			return selector === "summary" ? phoneSummary : null;
+		},
+		contains(el) {
+			return el === phoneMenu || el === phoneSummary || el === phoneLink;
+		},
 	};
 	const outsideEl = {
 		closest() {
@@ -350,7 +373,12 @@ test("ThemeScript closes open .year-picker on Escape (restoring focus to summary
 		activeElement: menuLink,
 		querySelectorAll(selector) {
 			if (selector === ".theme-toggle") return [themeButton];
-			if (selector === "details.year-picker[open]") return picker.open ? [picker] : [];
+			if (selector.includes("details.year-picker[open]") || selector.includes("details.phone-menu[open]")) {
+				const openMenus = [];
+				if (selector.includes("details.year-picker[open]") && picker.open) openMenus.push(picker);
+				if (selector.includes("details.phone-menu[open]") && phoneMenu.open) openMenus.push(phoneMenu);
+				return openMenus;
+			}
 			return [];
 		},
 		addEventListener(type, fn) {
@@ -412,6 +440,29 @@ test("ThemeScript closes open .year-picker on Escape (restoring focus to summary
 	keydown("Escape");
 	assert.equal(picker.open, false, "Escape must close open .year-picker even when focus is outside");
 	assert.equal(summaryFocusCount, 0, "Escape must not steal focus when focus was outside the picker");
+
+	// Phone menu (.phone-menu) shares the same Escape and click-outside dismissal (hh-web-yearnav Req 8).
+	phoneMenu.open = true;
+	click(phoneSummary);
+	assert.equal(phoneMenu.open, true, "click on phone-menu summary must not be intercepted");
+	click(phoneLink);
+	assert.equal(phoneMenu.open, true, "click on phone-menu link must not prematurely close menu");
+	click(outsideEl);
+	assert.equal(phoneMenu.open, false, "click outside must close open .phone-menu");
+
+	phoneMenu.open = true;
+	document.activeElement = phoneLink;
+	phoneSummaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(phoneMenu.open, false, "Escape must close open .phone-menu");
+	assert.equal(phoneSummaryFocusCount, 1, "Escape must return focus to phone-menu <summary> when focus was inside");
+
+	phoneMenu.open = true;
+	document.activeElement = outsideEl;
+	phoneSummaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(phoneMenu.open, false, "Escape must close open .phone-menu even when focus is outside");
+	assert.equal(phoneSummaryFocusCount, 0, "Escape must not steal focus when focus was outside .phone-menu");
 });
 
 test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {

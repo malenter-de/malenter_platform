@@ -1,14 +1,20 @@
 ---
-// Fiscal-year navigation in the header: at most two neighbour links
-// (fiscal_year - 1 and fiscal_year + 1) flanking a closed <details> holding
-// every navigable year (newest first, grouped under one heading per decade
-// above 12 years). Works without JavaScript; all texts and URLs come from
-// the caller (no catalogue or formatter imports).
+// Fiscal-year navigation in the header on every page: on year pages, at most
+// two neighbour links (fiscal_year - 1 and fiscal_year + 1) flanking a closed
+// <details> holding every navigable year (newest first, grouped under one
+// heading per decade above 12 years); on pages without a current year, no
+// neighbour links and a "Jahr wählen" / "Choose a year" summary.
+// Works without JavaScript; all texts and URLs come from the caller (no
+// catalogue or formatter imports).
+import type { FallbackParts } from "../lib/plan-header.ts";
+
 interface NeighborLink {
 	year: number;
 	href: string;
 	isFallback: boolean;
-	ariaLabel?: string;
+	statusLabel: string;
+	fallbackText?: string;
+	ariaLabel: string;
 }
 
 interface MenuItem {
@@ -18,6 +24,8 @@ interface MenuItem {
 	href: string;
 	isCurrent: boolean;
 	isFallback: boolean;
+	fallbackText?: string;
+	fallbackParts?: FallbackParts;
 	ariaLabel?: string;
 }
 
@@ -29,29 +37,17 @@ interface DecadeGroup {
 
 interface Props {
 	label: string;
-	currentYear: number;
+	currentYear: number | null;
+	chooseYearLabel: string;
 	allYearsHeading: string;
-	fallbackLegend: string;
 	prevNeighbor: NeighborLink | null;
 	nextNeighbor: NeighborLink | null;
 	items: readonly MenuItem[];
 	decadeGroups: readonly DecadeGroup[];
-	hasNeighborFallback: boolean;
-	hasMenuFallback: boolean;
 }
 
-const {
-	label,
-	currentYear,
-	allYearsHeading,
-	fallbackLegend,
-	prevNeighbor,
-	nextNeighbor,
-	items,
-	decadeGroups,
-	hasNeighborFallback,
-	hasMenuFallback,
-} = Astro.props;
+const { label, currentYear, chooseYearLabel, allYearsHeading, prevNeighbor, nextNeighbor, items, decadeGroups } =
+	Astro.props;
 ---
 
 <nav class="plan-years" aria-label={label}>
@@ -62,6 +58,7 @@ const {
 			data-year-neighbor="prev"
 			data-year-fallback={prevNeighbor.isFallback ? "" : undefined}
 			aria-label={prevNeighbor.ariaLabel}
+			title={prevNeighbor.fallbackText}
 		>
 			{prevNeighbor.year}
 			{prevNeighbor.isFallback && (
@@ -73,7 +70,9 @@ const {
 	)}
 
 	<details class="year-picker">
-		<summary class="year-picker-summary tnum">{currentYear}</summary>
+		<summary class={`year-picker-summary${currentYear !== null ? " tnum" : ""}`}>
+			{currentYear !== null ? currentYear : chooseYearLabel}
+		</summary>
 		<div class="year-menu" data-year-menu>
 			<p class="year-menu-title">{allYearsHeading}</p>
 			{decadeGroups.length > 0 ? (
@@ -93,19 +92,28 @@ const {
 										data-year-status={item.status}
 										data-year-fallback={item.isFallback ? "" : undefined}
 									>
-										<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
-										<span class="year-num">{item.year}</span>{" "}
-										{item.isCurrent && (
-											<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
-												✓
+										<span class="year-menu-main">
+											<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
+											<span class="year-num">{item.year}</span>
+											{item.isCurrent && (
+												<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
+													✓
+												</span>
+											)}
+											<span class="year-status-word">{item.statusLabel}</span>
+										</span>
+										{item.isFallback && item.fallbackParts && (
+											<span class="year-fallback-note" data-year-fallback-target>
+												<span class="year-fallback-mark" aria-hidden="true">
+													↑
+												</span>{" "}
+												{item.fallbackParts.before}
+												{item.fallbackParts.target && (
+													<span lang={item.fallbackParts.targetLang}>{item.fallbackParts.target}</span>
+												)}
+												{item.fallbackParts.after}
 											</span>
 										)}
-										{item.isFallback && (
-											<span class="year-fallback-mark" aria-hidden="true">
-												↑
-											</span>
-										)}
-										<span class="year-status-word">{item.statusLabel}</span>
 									</a>
 								</li>
 							))}
@@ -124,28 +132,32 @@ const {
 								data-year-status={item.status}
 								data-year-fallback={item.isFallback ? "" : undefined}
 							>
-								<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
-								<span class="year-num">{item.year}</span>{" "}
-								{item.isCurrent && (
-									<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
-										✓
+								<span class="year-menu-main">
+									<span class={`year-mark is-${item.status}`} aria-hidden="true"></span>
+									<span class="year-num">{item.year}</span>
+									{item.isCurrent && (
+										<span class="year-current-mark" aria-hidden="true" data-year-current-mark>
+											✓
+										</span>
+									)}
+									<span class="year-status-word">{item.statusLabel}</span>
+								</span>
+								{item.isFallback && item.fallbackParts && (
+									<span class="year-fallback-note" data-year-fallback-target>
+										<span class="year-fallback-mark" aria-hidden="true">
+											↑
+										</span>{" "}
+										{item.fallbackParts.before}
+										{item.fallbackParts.target && (
+											<span lang={item.fallbackParts.targetLang}>{item.fallbackParts.target}</span>
+										)}
+										{item.fallbackParts.after}
 									</span>
 								)}
-								{item.isFallback && (
-									<span class="year-fallback-mark" aria-hidden="true">
-										↑
-									</span>
-								)}
-								<span class="year-status-word">{item.statusLabel}</span>
 							</a>
 						</li>
 					))}
 				</ul>
-			)}
-			{hasMenuFallback && (
-				<p class="year-menu-legend">
-					<span aria-hidden="true">↑</span> {fallbackLegend}
-				</p>
 			)}
 		</div>
 	</details>
@@ -157,6 +169,7 @@ const {
 			data-year-neighbor="next"
 			data-year-fallback={nextNeighbor.isFallback ? "" : undefined}
 			aria-label={nextNeighbor.ariaLabel}
+			title={nextNeighbor.fallbackText}
 		>
 			{nextNeighbor.year}
 			{nextNeighbor.isFallback && (
@@ -166,12 +179,6 @@ const {
 			)}
 		</a>
 	)}
-
-	{hasNeighborFallback && (
-		<span class="year-fallback-legend" data-year-fallback-legend>
-			<span aria-hidden="true">↑</span> {fallbackLegend}
-		</span>
-	)}
 </nav>
 
 <style>
@@ -179,22 +186,23 @@ const {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem 0.35rem;
+	gap: 0.2rem 0.3rem;
 }
 
 .year-neighbor {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 0.2rem;
+	gap: 0.15rem;
 	min-height: var(--arbo-target);
 	min-width: var(--arbo-target);
-	padding: 0 0.6rem;
+	padding: 0 0.5rem;
 	border-radius: var(--radius);
 	color: var(--muted);
 	text-decoration: none;
-	font-size: 0.9rem;
+	font-size: 0.88rem;
 	font-weight: 540;
+	white-space: nowrap;
 }
 
 .year-neighbor:hover {
@@ -208,8 +216,8 @@ const {
 .year-neighbor-next::after {
 	content: "";
 	display: inline-block;
-	width: 0.42em;
-	height: 0.42em;
+	width: 0.4em;
+	height: 0.4em;
 	border-right: 1.5px solid currentColor;
 	border-bottom: 1.5px solid currentColor;
 	flex: none;
@@ -217,12 +225,12 @@ const {
 
 .year-neighbor-prev::before {
 	transform: rotate(135deg);
-	margin-right: 0.15rem;
+	margin-right: 0.12rem;
 }
 
 .year-neighbor-next::after {
 	transform: rotate(-45deg);
-	margin-left: 0.15rem;
+	margin-left: 0.12rem;
 }
 
 .year-picker {
@@ -233,16 +241,17 @@ const {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 0.4rem;
+	gap: 0.35rem;
 	min-height: var(--arbo-target);
 	min-width: var(--arbo-target);
-	padding: 0 0.75rem;
+	padding: 0 0.7rem;
 	border: 1px solid var(--arbo-border-strong);
 	border-radius: var(--radius);
 	background: var(--surface);
 	color: var(--ink);
-	font-size: 0.92rem;
+	font-size: 0.9rem;
 	font-weight: 650;
+	white-space: nowrap;
 	cursor: pointer;
 	list-style: none;
 }
@@ -258,8 +267,8 @@ const {
 .year-picker-summary::after {
 	content: "";
 	display: inline-block;
-	width: 0.42em;
-	height: 0.42em;
+	width: 0.4em;
+	height: 0.4em;
 	border-right: 1.5px solid currentColor;
 	border-bottom: 1.5px solid currentColor;
 	transform: translateY(-0.12em) rotate(45deg);
@@ -271,9 +280,7 @@ const {
 	transform: translateY(0.12em) rotate(-135deg);
 }
 
-/* Below 48 rem the open panel stays in normal document flow and never overlays content. */
 .year-menu {
-	margin-top: 0.4rem;
 	padding: 0.55rem 0.65rem;
 	border: 1px solid var(--arbo-border-strong);
 	border-radius: var(--radius-box);
@@ -317,16 +324,22 @@ const {
 }
 
 .year-menu-link {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
+	display: grid;
+	gap: 0.1rem;
 	min-height: var(--arbo-target);
-	padding: 0 0.65rem;
+	align-content: center;
+	padding: 0.3rem 0.65rem;
 	border-radius: var(--radius);
 	color: var(--ink);
 	text-decoration: none;
 	font-size: 0.9rem;
 	font-weight: 560;
+}
+
+.year-menu-main {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
 }
 
 .year-menu-link:hover {
@@ -358,9 +371,10 @@ const {
 
 .year-status-word {
 	margin-left: auto;
-	font-size: 0.8rem;
+	font-size: 0.78rem;
 	font-weight: 500;
 	color: var(--muted);
+	text-align: end;
 }
 
 .year-menu-link[aria-current] .year-status-word {
@@ -372,64 +386,44 @@ const {
 	font-weight: 650;
 }
 
-.year-fallback-legend,
-.year-menu-legend {
-	margin: 0;
-	font-size: 0.78rem;
+.year-fallback-note {
+	font-size: 0.76rem;
+	font-weight: 480;
 	color: var(--muted);
-}
-
-.year-menu-legend {
-	padding: 0.35rem 0.35rem 0.1rem;
-	border-top: 1px solid var(--arbo-hairline);
+	padding-inline-start: 0.95rem;
 }
 
 @media (max-width: 47.99rem) {
-	/* On a phone the row is a grid of three places. The disclosure spans all
-	   of them, with its summary centred in the middle one, so the year that
-	   was tapped stays where it is and its list opens below the row, in
-	   flow, across the whole width. */
 	.plan-years {
-		width: 100%;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 5.5rem minmax(0, 1fr);
-		align-items: start;
+		flex-wrap: nowrap;
+		gap: 0.1rem;
+		flex: 0 0 auto;
 	}
 
 	.year-neighbor {
-		position: relative;
-		z-index: 1;
-		grid-row: 1;
-	}
-
-	.year-neighbor-prev {
-		grid-column: 1;
-		justify-self: end;
-	}
-
-	.year-neighbor-next {
-		grid-column: 3;
-		justify-self: start;
-	}
-
-	.year-picker {
-		display: block;
-		grid-column: 1 / -1;
-		grid-row: 1;
-		text-align: center;
+		padding: 0 0.3rem;
+		font-size: 0.84rem;
 	}
 
 	.year-picker-summary {
-		min-width: 5.5rem;
+		padding: 0 0.55rem;
+		font-size: 0.86rem;
 	}
 
+	/* Opens directly beneath the sticky .header-context bar across the viewport width. */
 	.year-menu {
-		text-align: start;
-	}
-
-	.year-fallback-legend {
-		grid-column: 1 / -1;
-		text-align: center;
+		position: absolute;
+		top: 100%;
+		left: 0;
+		right: 0;
+		z-index: 55;
+		margin-top: 0;
+		border-inline: 0;
+		border-top: 0;
+		border-radius: 0 0 var(--radius-box) var(--radius-box);
+		max-height: min(24rem, 70dvh);
+		overflow-y: auto;
+		box-shadow: var(--arbo-shadow-soft);
 	}
 }
 
@@ -441,10 +435,10 @@ const {
 	.year-menu {
 		position: absolute;
 		top: calc(100% + 0.35rem);
-		right: 0;
+		left: 0;
 		z-index: 50;
 		margin-top: 0;
-		min-width: 14rem;
+		min-width: 18rem;
 		max-height: min(24rem, 70vh);
 		overflow-y: auto;
 		box-shadow: var(--arbo-shadow-soft);

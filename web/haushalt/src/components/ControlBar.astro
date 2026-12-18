@@ -1,0 +1,263 @@
+---
+// Unified control bar for level and unit pages (hh-web-yearnav Req 7 & 10):
+// renders labelled fieldset-like control groups ("Zahlen", "Gliederung", and
+// future groups such as "Zeige" or "Form") where the current choice of a link
+// group is plain text with aria-current="true" (never a self-link) and button
+// groups render segmented toggle buttons (never styled like link pills), plus
+// an optional explanatory basis note when only one basis exists.
+// Imports no catalogue or formatter; all texts and URLs come from the caller.
+
+export interface ControlBarOption {
+	value: string;
+	label: string;
+	href?: string;
+	isCurrent: boolean;
+	ariaLabel?: string;
+}
+
+export interface ControlBarGroup {
+	id: string;
+	label: string;
+	/** "links" (default): active item is text with aria-current, others are <a>. "buttons": segmented toggle buttons (e.g. Form). */
+	kind?: "links" | "buttons";
+	options: readonly ControlBarOption[];
+}
+
+export interface ControlBarNoteLink {
+	href: string;
+	label: string;
+	labelLang?: string;
+	suffix: string;
+}
+
+export interface ControlBarNote {
+	reason: "plan-only" | "actual-only" | "fallback";
+	textBefore: string;
+	link?: ControlBarNoteLink;
+	textAfter?: string;
+}
+
+interface Props {
+	ariaLabel: string;
+	groups?: readonly ControlBarGroup[];
+	note?: ControlBarNote | null;
+}
+
+const { ariaLabel, groups = [], note = null } = Astro.props;
+const link = note?.link;
+const href = link?.href ?? "";
+const label = link?.label ?? "";
+const lang = link?.labelLang;
+const suffix = link?.suffix ?? "";
+---
+
+{(groups.length > 0 || note) && (
+	<div class="control-bar-wrap" data-control-bar-wrap>
+		{groups.length > 0 && (
+			<section class="control-bar" aria-label={ariaLabel} data-control-bar>
+				{groups.map((group) => {
+					const groupKind = group.kind ?? "links";
+					return (
+						<fieldset class="control-group" data-control-group={group.id} data-control-kind={groupKind}>
+							<legend class="control-group-label" data-control-group-label>
+								{group.label}
+							</legend>
+							<div class="control-options">
+								{group.options.map((opt) =>
+									groupKind === "buttons" ? (
+										<button
+											type="button"
+											class={`control-option${opt.isCurrent ? " is-current" : ""}`}
+											aria-pressed={opt.isCurrent ? "true" : "false"}
+											aria-label={opt.ariaLabel}
+											data-control-option={opt.value}
+										>
+											{opt.label}
+										</button>
+									) : opt.isCurrent || !opt.href ? (
+										<span class="control-option is-current" aria-current="true" data-control-option={opt.value}>
+											{opt.label}
+										</span>
+									) : (
+										<a
+											class="control-option"
+											href={opt.href}
+											aria-label={opt.ariaLabel}
+											data-control-option={opt.value}
+										>
+											{opt.label}
+										</a>
+									),
+								)}
+							</div>
+						</fieldset>
+					);
+				})}
+			</section>
+		)}
+
+		{note &&
+			(link && lang ? (
+				<p class="basis-note" data-basis-note={note.reason}>
+					{[
+						note.textBefore,
+						// biome-ignore format: single-line <a> prevents Astro from emitting an underlined trailing space before punctuation
+						<a class="basis-note-link" href={href}>{[<span lang={lang}>{label}</span>, suffix]}</a>,
+						note.textAfter ?? null,
+					]}
+				</p>
+			) : link ? (
+				<p class="basis-note" data-basis-note={note.reason}>
+					{[note.textBefore, <a class="basis-note-link" href={href}>{`${label}${suffix}`}</a>, note.textAfter ?? null]}
+				</p>
+			) : (
+				<p class="basis-note" data-basis-note={note.reason}>
+					{note.textBefore}
+				</p>
+			))}
+	</div>
+)}
+
+<style>
+.control-bar-wrap {
+	display: grid;
+	gap: 0.55rem;
+}
+
+.control-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 0.45rem 0.75rem;
+}
+
+.control-group {
+	margin: 0;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	padding: 0.25rem 0.45rem 0.3rem;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface);
+	max-width: 100%;
+}
+
+.control-group-label {
+	float: left;
+	width: 100%;
+	padding: 0 0.15rem;
+	font-size: 0.75rem;
+	font-weight: 620;
+	line-height: 1.15;
+	letter-spacing: 0.01em;
+	color: var(--muted);
+}
+
+.control-options {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 0.2rem;
+	padding: 0.12rem;
+	border-radius: calc(var(--radius) - 2px);
+	background: var(--surface-2);
+}
+
+.control-option {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0.2rem 0.75rem;
+	border: 1px solid transparent;
+	border-radius: calc(var(--radius) - 3px);
+	background: transparent;
+	color: var(--ink);
+	text-decoration: none;
+	font-family: inherit;
+	font-size: 0.88rem;
+	font-weight: 540;
+	line-height: 1.2;
+	cursor: pointer;
+}
+
+a.control-option:hover,
+button.control-option:hover {
+	background: var(--surface);
+	border-color: var(--arbo-hairline);
+}
+
+a.control-option {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.18em;
+}
+
+a.control-option:hover {
+	color: var(--blue-hover);
+}
+
+.control-option.is-current {
+	background: var(--surface);
+	border-color: var(--arbo-border-strong);
+	color: var(--ink);
+	font-weight: 650;
+	cursor: default;
+	text-decoration: none;
+}
+
+.control-option.is-current::before {
+	content: "✓ ";
+	white-space: pre;
+	color: var(--area-text);
+}
+
+.basis-note {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.basis-note-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.basis-note-link:hover {
+	color: var(--blue-hover);
+}
+
+@media (max-width: 47.99rem) {
+	.control-bar {
+		gap: 0.35rem 0.5rem;
+	}
+
+	.control-group {
+		padding: 0.18rem 0.35rem 0.22rem;
+		gap: 0.12rem;
+	}
+
+	.control-group-label {
+		font-size: 0.72rem;
+		line-height: 1.1;
+	}
+
+	.control-options {
+		padding: 0.08rem;
+		gap: 0.15rem;
+	}
+
+	.control-option {
+		padding: 0.1rem 0.6rem;
+		font-size: 0.84rem;
+	}
+}
+</style>

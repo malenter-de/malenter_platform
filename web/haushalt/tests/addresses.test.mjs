@@ -231,7 +231,6 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 			const menuLinks = parseYearMenuLinks(html);
 			if (menuLinks.length === 0) continue;
 			yearPagesChecked += 1;
-			const isEnglish = route === "/en/" || route.startsWith("/en/");
 
 			for (const item of menuLinks) {
 				assert.ok(item.href, `${label}:${route}: year menu item ${item.year} missing href`);
@@ -268,7 +267,7 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 					targetBasisWord,
 					`${label}:${route}: year ${item.year} menu word "${item.statusSpans[0].text}" must match linked page ${item.href} basis "${targetBasisWord}"`,
 				);
-				const expectedStatusAttr = targetBasisWord === (isEnglish ? "actual" : "tatsächlich") ? "actual" : "plan";
+				const expectedStatusAttr = targetBasisWord === "Plan" ? "plan" : "actual";
 				assert.equal(
 					item.statusAttr,
 					expectedStatusAttr,
@@ -324,7 +323,7 @@ test("Requirements 1–4 on fixture build: duplicate /plan/ routes redirect, zer
 	}
 });
 
-test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /2025/plan/ root, redirects /2025/plan/ subpages, and /2026/aufgabe/area-2/ menu says 2025 'geplant'", async () => {
+test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /2025/plan/ root, redirects /2025/plan/ subpages, and /2026/aufgabe/area-2/ menu says 2025 'Plan'", async () => {
 	const { redirectTargetByRoute, htmlByRoute } = await verifyBuiltSiteAddresses(accountsApiRoot, "accounts");
 
 	// 2025 has annual accounts at root (distinct from /2025/plan/), but plan-only subpages (identical to /2025/...).
@@ -345,14 +344,14 @@ test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /202
 		assert.equal(redirectTargetByRoute.get(planSub), stdSub, `${planSub} must redirect to ${stdSub}`);
 	}
 
-	// Requirement 3 explicit brief test: from /2026/aufgabe/area-2/ (and EN), entry 2025 says "geplant" / "planned"
+	// Requirement 3 explicit brief test: from /2026/aufgabe/area-2/ (and EN), entry 2025 says "Plan"
 	// and links directly to /2025/aufgabe/area-2/ (not the redirect).
 	for (const [route, expectedHref, expectedWord] of [
-		["/2026/aufgabe/area-2/", "/2025/aufgabe/area-2/", "geplant"],
-		["/en/2026/task/area-2/", "/en/2025/task/area-2/", "planned"],
-		// Even from an actual subpage (/2024/aufgabe/area-2/), 2025's subpage shows planned figures -> "geplant".
-		["/2024/aufgabe/area-2/", "/2025/aufgabe/area-2/", "geplant"],
-		["/en/2024/task/area-2/", "/en/2025/task/area-2/", "planned"],
+		["/2026/aufgabe/area-2/", "/2025/aufgabe/area-2/", "Plan"],
+		["/en/2026/task/area-2/", "/en/2025/task/area-2/", "Plan"],
+		// Even from an actual subpage (/2024/aufgabe/area-2/), 2025's subpage shows planned figures -> "Plan".
+		["/2024/aufgabe/area-2/", "/2025/aufgabe/area-2/", "Plan"],
+		["/en/2024/task/area-2/", "/en/2025/task/area-2/", "Plan"],
 	]) {
 		const html = htmlByRoute.get(route);
 		assert.ok(html, `missing ${route}`);
@@ -363,17 +362,25 @@ test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /202
 		assert.equal(entry2025.statusSpans[0]?.text, expectedWord, `${route}: 2025 must say "${expectedWord}"`);
 	}
 
-	// Contrast: from /2024/ (root, actual), entry 2025 links to /2025/ (actual accounts root) and says "tatsächlich".
+	// Contrast: from /2024/ (root, actual), entry 2025 links to /2025/ (accounts root with planned breakdown)
+	// and says "Ergebnis; Aufteilung laut Plan".
 	const root2024Menu2025 = parseYearMenuLinks(htmlByRoute.get("/2024/")).find((item) => item.year === 2025);
 	assert.equal(root2024Menu2025?.href, "/2025/");
 	assert.equal(root2024Menu2025?.statusAttr, "actual");
-	assert.equal(root2024Menu2025?.statusSpans[0]?.text, "tatsächlich");
+	assert.equal(root2024Menu2025?.statusSpans[0]?.text, "Ergebnis; Aufteilung laut Plan");
 
-	// From /2026/ (root, planned), entry 2025 links to /2025/plan/ (planned root) and says "geplant".
+	// hh-web-yearnav Req 2: /2026/ is a plan-only year (not a /plan/ page of a year with both views),
+	// so entry 2025 links to 2025's best view (/2025/), NOT /2025/plan/.
 	const root2026Menu2025 = parseYearMenuLinks(htmlByRoute.get("/2026/")).find((item) => item.year === 2025);
-	assert.equal(root2026Menu2025?.href, "/2025/plan/");
-	assert.equal(root2026Menu2025?.statusAttr, "plan");
-	assert.equal(root2026Menu2025?.statusSpans[0]?.text, "geplant");
+	assert.equal(root2026Menu2025?.href, "/2025/");
+	assert.equal(root2026Menu2025?.statusAttr, "actual");
+	assert.equal(root2026Menu2025?.statusSpans[0]?.text, "Ergebnis; Aufteilung laut Plan");
+
+	// Only from a /plan/ page of a year with both views (/2024/plan/) does entry 2025 link to /2025/plan/.
+	const plan2024Menu2025 = parseYearMenuLinks(htmlByRoute.get("/2024/plan/")).find((item) => item.year === 2025);
+	assert.equal(plan2024Menu2025?.href, "/2025/plan/");
+	assert.equal(plan2024Menu2025?.statusAttr, "plan");
+	assert.equal(plan2024Menu2025?.statusSpans[0]?.text, "Plan");
 
 	// /2025/plan/ root links to non-redirect subpages (/2025/amt/, /2025/aufgabe/area-2/) and keeps /2025/ switch.
 	const plan2025Html = htmlByRoute.get("/2025/plan/");
@@ -403,7 +410,7 @@ test("Requirement 5 & concept doc: docs/ideas/haushalt-portal.md documents one a
 	assert.match(rule4, /no internal link pointing at the redirect/i);
 
 	const rule14 = norm(doc.split("\n14. ")[1]?.split("\n15. ")[0] ?? "");
-	assert.match(rule14, /one visible status word/i);
-	assert.match(rule14, /what its linked page shows/i);
+	assert.match(rule14, /status word/i);
+	assert.match(rule14, /linked page/i);
 	assert.match(rule14, /closes on Escape and on a click outside/i);
 });

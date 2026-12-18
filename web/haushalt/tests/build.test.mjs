@@ -111,24 +111,26 @@ function escapeRegExp(str) {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
-	if (typeof deNode === "string" && typeof enNode === "string") {
-		const deTrim = deNode.trim();
-		const enTrim = enNode.trim();
-		if (deTrim && enTrim && deTrim !== enTrim && !deTrim.includes("{") && !enTrim.includes("{")) {
-			out.deOnly.add(deTrim);
-			out.enOnly.add(enTrim);
-		}
+function collectAllLeaves(node, out = new Set()) {
+	if (typeof node === "string") {
+		const trimmed = node.trim();
+		if (trimmed && !trimmed.includes("{")) out.add(trimmed);
 		return out;
 	}
-	if (deNode && enNode && typeof deNode === "object" && typeof enNode === "object") {
-		for (const key of Object.keys(deNode)) {
-			if (key in enNode) {
-				collectDifferingLeaves(deNode[key], enNode[key], out);
-			}
+	if (node && typeof node === "object") {
+		for (const value of Object.values(node)) {
+			collectAllLeaves(value, out);
 		}
 	}
 	return out;
+}
+
+function collectDifferingLeaves(deNode, enNode) {
+	const deAll = collectAllLeaves(deNode);
+	const enAll = collectAllLeaves(enNode);
+	const deOnly = new Set([...deAll].filter((value) => !enAll.has(value)));
+	const enOnly = new Set([...enAll].filter((value) => !deAll.has(value)));
+	return { deOnly, enOnly };
 }
 
 function extractCataloguePhrases(obj) {

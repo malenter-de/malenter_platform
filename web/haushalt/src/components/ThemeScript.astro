@@ -1,10 +1,10 @@
 ---
 // Inline script placed in <head> so the active theme is applied before the
-// first paint, and so an open header year menu closes on Escape or on a click
-// outside. The portal is light unless a reader chose dark (Kyell, 2026-12-17):
-// the page is rendered with the light theme, this script turns it dark where
-// that choice is stored, and clicking .theme-toggle switches and remembers. It
-// does not follow the device's colour scheme.
+// first paint, and so an open header year menu or phone navigation menu closes
+// on Escape or on a click outside. The portal is light unless a reader chose
+// dark (Kyell, 2026-12-17): the page is rendered with the light theme, this
+// script turns it dark where that choice is stored, and clicking .theme-toggle
+// switches and remembers. It does not follow the device's colour scheme.
 ---
 
 <script is:inline>
@@ -31,9 +31,9 @@
 	document.addEventListener("click", (event) => {
 		const rawTarget = event.target;
 		const element = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget;
-		for (const picker of document.querySelectorAll("details.year-picker[open]")) {
-			if (!element || typeof element.closest !== "function" || element.closest("details.year-picker") !== picker) {
-				picker.open = false;
+		for (const menu of document.querySelectorAll("details.year-picker[open], details.phone-menu[open]")) {
+			if (!element || typeof element.closest !== "function" || element.closest("details") !== menu) {
+				menu.open = false;
 			}
 		}
 		if (!element || typeof element.closest !== "function" || !element.closest(".theme-toggle")) return;
@@ -51,11 +51,11 @@
 	});
 	document.addEventListener("keydown", (event) => {
 		if (event.key !== "Escape") return;
-		for (const picker of document.querySelectorAll("details.year-picker[open]")) {
-			const hadFocus = typeof picker.contains === "function" && picker.contains(document.activeElement);
-			picker.open = false;
-			if (hadFocus && typeof picker.querySelector === "function") {
-				const summary = picker.querySelector("summary");
+		for (const menu of document.querySelectorAll("details.year-picker[open], details.phone-menu[open]")) {
+			const hadFocus = typeof menu.contains === "function" && menu.contains(document.activeElement);
+			menu.open = false;
+			if (hadFocus && typeof menu.querySelector === "function") {
+				const summary = menu.querySelector("summary");
 				if (summary && typeof summary.focus === "function") summary.focus();
 			}
 		}

@@ -293,11 +293,20 @@ test("Requirement 7, nav L1-L3, actual L2: all built pages have unique landmarks
 
 			if (html.includes('class="plan-years')) {
 				planYearPages += 1;
-				assert.match(
-					html,
-					/data-year-current-mark[^>]*>\s*✓\s*<\/span>/,
-					`${rel}: actual L2 — current year in PlanYears must carry non-colour ✓ mark`,
-				);
+				const hasCurrentYear = /<main\b[^>]*\bdata-basis="/i.test(html);
+				if (hasCurrentYear) {
+					assert.match(
+						html,
+						/data-year-current-mark[^>]*>\s*✓\s*<\/span>/,
+						`${rel}: actual L2 — current year in PlanYears must carry non-colour ✓ mark`,
+					);
+				} else {
+					assert.doesNotMatch(
+						html,
+						/data-year-current-mark/,
+						`${rel}: neutral page without current year must not carry ✓ mark`,
+					);
+				}
 			}
 		}
 		assert.ok(planYearPages > 100, `Expected >100 year pages with PlanYears, got ${planYearPages}`);

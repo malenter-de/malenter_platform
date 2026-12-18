@@ -1,0 +1,63 @@
+---
+// Static 404 page served by Apache (.htaccess ErrorDocument 404 /404.html):
+// shares the portal header (including the one nav.plan-years year menu),
+// states in one sentence that the address was not found, and offers the four
+// main navigation links.
+import { copy } from "../copy/index.ts";
+import { routes, trendRoute } from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getBudget, resolveMunicipality } from "../lib/api/index.ts";
+import { buildNeutralPlanHeader } from "../lib/plan-header.ts";
+
+const locale = "de" as const;
+const t = copy[locale];
+const selected = await resolveMunicipality();
+const budget = await getBudget(selected.area.ars);
+const planHeader = buildNeutralPlanHeader(budget, locale);
+
+const mainLinks = [
+	{ href: routes.home[locale], label: t.nav.home },
+	{ href: trendRoute(locale), label: t.nav.trend },
+	{ href: routes.glossary[locale], label: t.nav.glossary },
+	{ href: routes.data[locale], label: t.nav.data },
+];
+---
+
+<Layout
+	locale={locale}
+	planHeader={planHeader}
+	title={t.meta.notFoundTitle}
+	description={t.meta.notFoundDescription}
+	municipality={selected.area.name}
+	release={budget.release}
+	noindex={true}
+>
+	<h1>{t.pages.notFound.heading}</h1>
+	<p class="lead">{t.pages.notFound.sentence}</p>
+
+	<ul class="not-found-links" data-not-found-links>
+		{mainLinks.map((item) => (
+			<li>
+				<a href={item.href}>{item.label}</a>
+			</li>
+		))}
+	</ul>
+</Layout>
+
+<style>
+.not-found-links {
+	margin: 1.75rem 0 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.25rem;
+}
+
+.not-found-links a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 600;
+}
+</style>
