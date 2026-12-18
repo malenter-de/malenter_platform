@@ -2758,9 +2758,29 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
     assert {p.name for p in baseline_dir.iterdir()} == expected_files
     assert {p.name for p in current_dir.iterdir()} == expected_files
 
-    # Five data and licence files are byte-for-byte identical.
-    for name in ("LICENSE.txt", "amounts.csv", "amounts.parquet", "documents.csv", "units.csv"):
+    # Five data and licence files match the exact pre-accounts (base 768c2dd) SHA-256 digests.
+    pre_accounts_sha256 = {
+        "LICENSE.txt": "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
+        "amounts.csv": "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def",
+        "amounts.parquet": "ccb7dc25fe3214121498f3d70b4a15830cf3f9c39c42ec7ba4656f69b25434e7",
+        "documents.csv": "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
+        "units.csv": "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
+    }
+    for name, expected_digest in pre_accounts_sha256.items():
+        actual_digest = hashlib.sha256((current_dir / name).read_bytes()).hexdigest()
+        assert actual_digest == expected_digest, name
         assert (current_dir / name).read_bytes() == (baseline_dir / name).read_bytes(), name
+
+    # With only the 6 Requirement 2 descriptions and `carryover` enum restored,
+    # datapackage.json and manifest.json reproduce base 768c2dd byte for byte too.
+    assert (
+        hashlib.sha256((baseline_dir / "datapackage.json").read_bytes()).hexdigest()
+        == "c4429bbb98b990f21568288eaf50559f093429f7cfdb241c0b81405314af91b6"
+    )
+    assert (
+        hashlib.sha256((baseline_dir / "manifest.json").read_bytes()).hexdigest()
+        == "e492ee60a80fd53cd001fcaffaae1cc56294dbe102f2322cb0c4ea0c22178d4f"
+    )
 
     # datapackage.json differs only on the widened descriptions and carryover enum.
     dp_base = json.loads((baseline_dir / "datapackage.json").read_text(encoding="utf-8"))

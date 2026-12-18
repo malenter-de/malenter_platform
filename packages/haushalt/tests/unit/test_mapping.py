@@ -688,3 +688,34 @@ def test_map_reading_emits_financial_subrows_35a_to_35c() -> None:
     assert [line.position for line in sub_lines] == [pos_35 + 1, pos_35 + 2, pos_35 + 3]
     actual_35c = next(a for a in sub_lines[2].amounts if a.column_no == 6)
     assert (actual_35c.amount_eur, actual_35c.amount_cents) == (-30, -3_000)
+
+
+def test_map_reading_marks_27_row_partial_result_totals() -> None:
+    """A 27-row partial result plan uses PARTIAL_RESULT_27 total rows (10, 19, 20, 23, 24, 27)."""
+    cols = [Column(4, "plan", 2026, 266.0)]
+    values: dict[int, int] = dict.fromkeys(range(1, 28), 0)
+    values[1] = 100
+    values[10] = 100
+    values[11] = 60
+    values[18] = 5  # extra subtracted row in the 27-row variant
+    values[19] = 55  # 11..17 - 18
+    values[20] = 45  # 10 - 19
+    values[24] = 45  # 20 + 23
+    values[27] = 45  # 24 + 25 - 26
+    rows = {n: Row(n, 1, words=[f"Row {n}"], amounts={4: val}) for n, val in values.items()}
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produktbudget", "100", "1.1.1", "Test"),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        pages=[1],
+        overall=False,
+    )
+
+    mapped = map_reading(Reading(tables=[table], pages=1))
+    [mapped_table] = mapped.tables
+    assert mapped_table.check_status == "exact"
+    total_rows = sorted(line.row_no for line in mapped_table.lines if line.is_total)
+    assert total_rows == [10, 19, 20, 23, 24, 27]
