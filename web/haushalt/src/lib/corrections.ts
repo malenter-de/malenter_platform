@@ -146,8 +146,24 @@ export function unitMovedAwayRefiles(
 }
 
 /**
- * Return all `result` corrections in `doc` that touch `col` and belong to a
- * unit sitting at or below `nodeId` in `index`.
+ * Whether `unitNode`'s figures feed a summing ancestor node (`root`, `area`, `group`, `unassigned`).
+ * In the department lens every unit (parents and leaves alike) keeps its own printed figures while
+ * `root` carries the sum of the leaves only (`answers.py`), so non-leaf parent units do not feed
+ * `root`. In the task lens every real-release unit is already a leaf.
+ */
+function feedsAncestorSum(index: LensIndex, unitNode: Node): boolean {
+	if (index.lens === "department") {
+		return (index.childrenByParent.get(unitNode.id)?.length ?? 0) === 0;
+	}
+	return true;
+}
+
+/**
+ * Return all `result` corrections in `doc` that touch `col` and feed `nodeId`'s
+ * displayed figures in `index`:
+ * - for a `unit` node: its own printed corrections only (units never sum children);
+ * - for a summing node (`root`, `area`, `group`, `unassigned`): descendant units
+ *   that feed its sum (excluding non-leaf parent units in the department lens).
  */
 export function nodeResultCorrections(
 	doc: Document | undefined | null,
@@ -163,19 +179,25 @@ export function nodeResultCorrections(
 		return nodeId === "root" ? matching : [];
 	}
 
+	const currentNode = index.byId.get(nodeId);
+	if (currentNode?.kind === "unit") {
+		return matching.filter((entry) => index.unitNodeBySlug.get(entry.unit.slug)?.id === nodeId);
+	}
+
 	return matching.filter((entry) => {
 		const unitNode = index.unitNodeBySlug.get(entry.unit.slug);
-		if (!unitNode) return false;
+		if (!unitNode || !feedsAncestorSum(index, unitNode)) return false;
 		if (nodeId === "root") return true;
 		return getTrail(index, unitNode.id).some((ancestor) => ancestor.id === nodeId);
 	});
 }
 
 /**
- * Return the distinct unit nodes strictly below `nodeId` in `index` whose
- * `result` figures for `col` carry a correction in `doc`.
- * Used by ancestor lens nodes (root, area, group, unassigned, or parent unit)
- * to show a single quiet summary line linking to those units.
+ * Return the distinct unit nodes strictly below a summing ancestor node
+ * (`root`, `area`, `group`, `unassigned`) in `index` whose `result` figures
+ * for `col` carry a correction in `doc` and feed that ancestor's sum.
+ * Returns `[]` for `unit` nodes (including department-lens parent units), which
+ * display their own printed figures rather than summing descendants.
  */
 export function descendantCorrectedUnits(
 	doc: Document | undefined | null,
@@ -184,6 +206,8 @@ export function descendantCorrectedUnits(
 	col: ColumnRef,
 ): readonly Node[] {
 	if (!index) return [];
+	const currentNode = index.byId.get(nodeId);
+	if (!currentNode || currentNode.kind === "unit") return [];
 	const matching = getDocumentCorrections(doc).filter(
 		(entry) => entry.statement === "result" && correctionTouchesColumn(entry, col),
 	);
@@ -193,7 +217,9 @@ export function descendantCorrectedUnits(
 	const units: Node[] = [];
 	for (const entry of matching) {
 		const unitNode = index.unitNodeBySlug.get(entry.unit.slug);
-		if (!unitNode || unitNode.id === nodeId || seenIds.has(unitNode.id)) continue;
+		if (!unitNode || unitNode.id === nodeId || seenIds.has(unitNode.id) || !feedsAncestorSum(index, unitNode)) {
+			continue;
+		}
 		if (nodeId === "root" || getTrail(index, unitNode.id).some((ancestor) => ancestor.id === nodeId)) {
 			seenIds.add(unitNode.id);
 			units.push(unitNode);
