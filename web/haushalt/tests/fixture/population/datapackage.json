@@ -1,0 +1,12 @@
+{
+	"name": "bevoelkerung",
+	"version": "2026-01-20.1",
+	"licenses": [{ "name": "DL-DE-BY-2.0" }],
+	"resources": [
+		{
+			"name": "population",
+			"path": "population.csv",
+			"format": "csv"
+		}
+	]
+}

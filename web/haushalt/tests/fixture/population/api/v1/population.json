@@ -1,0 +1,21 @@
+{
+	"release": {
+		"label": "2026-01-20.1",
+		"released_at": "2026-01-20T10:00:00Z",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"source": {
+		"title": "Bevölkerung der Gemeinden in Musterland",
+		"publisher": "Statistisches Landesamt Musterland",
+		"address": "https://example.invalid/musterland/bevoelkerung",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"areas": [
+		{
+			"ars": "999990000000",
+			"name": "Musterstadt",
+			"first_date": "2021-12-31",
+			"last_date": "2025-12-31"
+		}
+	]
+}

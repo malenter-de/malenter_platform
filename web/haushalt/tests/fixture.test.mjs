@@ -13,11 +13,19 @@ import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
+const populationFixtureRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const specPath = path.resolve(pkgRoot, "../../spec/api/haushalt.openapi.yaml");
+const populationSpecPath = path.resolve(pkgRoot, "../../spec/api/bevoelkerung.openapi.yaml");
 
 const OPENAPI_DOC_ID = "https://malenter.de/spec/haushalt.openapi.json";
+const POPULATION_OPENAPI_DOC_ID = "https://malenter.de/spec/bevoelkerung.openapi.json";
+
+const POPULATION_ROUTE_SCHEMAS = [
+	{ pattern: /^v1\/population\.json$/, schema: "PopulationAreaList" },
+	{ pattern: /^v1\/population\/[0-9]{12}\.json$/, schema: "Population" },
+];
 
 const ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/budget\.json$/, schema: "BudgetList" },
@@ -43,18 +51,18 @@ async function collectJsonFiles(dir, baseDir = dir) {
 	return files.sort();
 }
 
-async function buildValidator() {
-	const specText = await readFile(specPath, "utf8");
+async function buildValidator(yamlPath = specPath, docId = OPENAPI_DOC_ID) {
+	const specText = await readFile(yamlPath, "utf8");
 	const spec = YAML.parse(specText);
 	const ajv = new Ajv2020({ allErrors: true, strict: true });
 	addFormats(ajv);
 	ajv.addKeyword("components");
 	ajv.addSchema({
-		$id: OPENAPI_DOC_ID,
+		$id: docId,
 		components: { schemas: spec.components.schemas },
 	});
 	return (schemaName) => {
-		const validate = ajv.getSchema(`${OPENAPI_DOC_ID}#/components/schemas/${schemaName}`);
+		const validate = ajv.getSchema(`${docId}#/components/schemas/${schemaName}`);
 		assert.ok(validate, `Expected OpenAPI schema "${schemaName}" to compile`);
 		return validate;
 	};
@@ -256,4 +264,40 @@ test("fixture meets structural requirements and every lens tree sums to its pare
 			}
 		}
 	}
+});
+
+test("population fixture validates against bevoelkerung.openapi.yaml and has generated types", async () => {
+	const getPopValidator = await buildValidator(populationSpecPath, POPULATION_OPENAPI_DOC_ID);
+	const files = await collectJsonFiles(populationFixtureRoot);
+	assert.deepEqual(files, ["v1/population.json", "v1/population/999990000000.json"]);
+
+	for (const relPath of files) {
+		const match = POPULATION_ROUTE_SCHEMAS.find((route) => route.pattern.test(relPath));
+		assert.ok(match, `Unexpected population fixture file: ${relPath}`);
+		const payload = JSON.parse(await readFile(path.join(populationFixtureRoot, relPath), "utf8"));
+		const validate = getPopValidator(match.schema);
+		assert.equal(
+			validate(payload),
+			true,
+			`Population schema validation failed for ${relPath} (${match.schema}): ${JSON.stringify(validate.errors, null, 2)}`,
+		);
+	}
+
+	const popList = JSON.parse(await readFile(path.join(populationFixtureRoot, "v1/population.json"), "utf8"));
+	assert.equal(getPopValidator("PopulationAreaList")({ ...popList, unexpected_extra: true }), false);
+	assert.equal(popList.areas[0].ars, "999990000000");
+	assert.equal(popList.areas[0].name, "Musterstadt");
+
+	const pop = JSON.parse(await readFile(path.join(populationFixtureRoot, "v1/population/999990000000.json"), "utf8"));
+	assert.ok(pop.figures.length >= 4, "population fixture should span multiple years");
+	const bases = new Set(pop.figures.map((f) => f.basis));
+	assert.ok(
+		bases.has("Zensus 2011") && bases.has("Zensus 2022"),
+		"population fixture must include the 2011/2022 census break",
+	);
+
+	// Generated TypeScript contract for bevoelkerung.openapi.yaml must exist and declare getPopulation.
+	const schemaText = await readFile(path.join(pkgRoot, "src/lib/api/population-schema.d.ts"), "utf8");
+	assert.match(schemaText, /\bgetPopulation\b/);
+	assert.match(schemaText, /\blistPopulationAreas\b/);
 });

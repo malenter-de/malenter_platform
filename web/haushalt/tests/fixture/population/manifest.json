@@ -1,0 +1,34 @@
+{
+	"dataset": "bevoelkerung",
+	"release": "2026-01-20.1",
+	"released_at": "2026-01-20T10:00:00Z",
+	"licence": "DL-DE-BY-2.0",
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"source": {
+		"title": "Bevölkerung der Gemeinden in Musterland",
+		"publisher": "Statistisches Landesamt Musterland",
+		"address": "https://example.invalid/musterland/bevoelkerung",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"note": null,
+	"files": [
+		{
+			"path": "LICENSE.txt",
+			"bytes": 256,
+			"sha256": "2000000000000000000000000000000000000000000000000000000000000001"
+		},
+		{
+			"path": "datapackage.json",
+			"bytes": 512,
+			"sha256": "2000000000000000000000000000000000000000000000000000000000000002"
+		},
+		{
+			"path": "population.csv",
+			"bytes": 1024,
+			"sha256": "2000000000000000000000000000000000000000000000000000000000000003"
+		}
+	]
+}
