@@ -10,10 +10,18 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from haushalt.instance import DEFAULT_ROOT_LEVELS, CorrectionsError, HoldBack
+from budget_pdf.forms import RULES
+from haushalt.instance import DEFAULT_ROOT_LEVELS, CorrectionsError, HoldBack, Refile
 
 RESULT_TOTAL_ROWS: tuple[int, int, int] = (10, 18, 26)
 _DIGITS_MIN_THREE = re.compile(r"^[0-9]{3,}$")
+_DUPLICATE_TABLE_PROBLEM = re.compile(
+    r"^page \d+: duplicate (?:result|financial) table for .+ \(already on page \d+\)$"
+)
+_READER_PLACEMENT_NOTE = re.compile(r"^page \d+: row \d+ (?:placed by label|printed as .+)$")
+_CHECK_FINDING = re.compile(
+    r"^row (\d+) column (\d+): printed (-?\d+), computed (-?\d+) \((rows|items|subrows|comparison|supplement)\)$"
+)
 
 
 @dataclass(frozen=True)
@@ -91,13 +99,24 @@ class UnitMismatch:
 
 @dataclass(frozen=True)
 class TableRef:
-    """Identifies one loaded plan table for reviewed hold-back matching."""
+    """Identifies one loaded plan table for reviewed correction matching."""
 
     plan_year: int
     level: str
     key: str | None
     statement: str
     slug: str | None = None
+    pages: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class UnitRef:
+    """Identifies one loaded unit for reviewed ``[[refile]]`` target resolution."""
+
+    plan_year: int
+    level: str
+    key: str | None
+    slug: str
 
 
 def _resolve_root_slug(units: Sequence[PlanUnit], root_levels: Collection[str]) -> str | None:
@@ -436,3 +455,134 @@ def match_hold_backs(
         raise CorrectionsError(msg)
 
     return {index: tuple(entries) for index, entries in matched_by_index.items()}
+
+
+def match_refiles(
+    tables: Sequence[TableRef],
+    units: Sequence[UnitRef],
+    refiles: Sequence[Refile],
+) -> dict[int, tuple[Refile, str]]:
+    """Match reviewed ``[[refile]]`` entries against loaded plan tables and target units.
+
+    Each entry matches a loaded table by ``(plan_year, statement, pages[0] == page)``
+    and resolves its target unit in the same ``plan_year`` by ``(level, key)``
+    (and ``slug`` when provided).
+
+    Args:
+        tables: Loaded tables across all plans considered for release.
+        units: Loaded units across all plans considered for release.
+        refiles: Validated :class:`Refile` entries from ``corrections.toml``.
+
+    Returns:
+        Mapping from table index (into ``tables``) to ``(refile, target_unit_slug)``.
+
+    Raises:
+        CorrectionsError: If any entry matches no table, matches multiple tables,
+            targets a unit that does not exist or is ambiguous in that load, or
+            refiles the same table twice.
+    """
+    if not refiles:
+        return {}
+
+    matched: dict[int, tuple[Refile, str]] = {}
+    for entry in refiles:
+        table_indices = [
+            index
+            for index, table in enumerate(tables)
+            if table.plan_year == entry.plan_year
+            and table.statement == entry.statement
+            and bool(table.pages)
+            and table.pages[0] == entry.page
+        ]
+        if not table_indices:
+            msg = (
+                "Unknown refile entry in corrections.toml (matches no loaded table): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        if len(table_indices) > 1:
+            msg = (
+                "Ambiguous refile entry in corrections.toml (matches multiple loaded tables): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        table_index = table_indices[0]
+        if table_index in matched:
+            msg = f"Duplicate refile entry in corrections.toml for same table: {entry.describe()}"
+            raise CorrectionsError(msg)
+
+        target_units = [
+            unit
+            for unit in units
+            if unit.plan_year == entry.plan_year
+            and unit.level == entry.level
+            and unit.key == entry.key
+            and (entry.slug is None or unit.slug == entry.slug)
+        ]
+        if not target_units:
+            msg = (
+                "Invalid refile entry in corrections.toml (target unit does not exist in load): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        if len(target_units) > 1:
+            slugs = ", ".join(unit.slug for unit in target_units)
+            msg = (
+                "Ambiguous refile entry in corrections.toml "
+                f"(target matches multiple units: {slugs}; set 'slug' to disambiguate): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        matched[table_index] = (entry, target_units[0].slug)
+
+    return matched
+
+
+def resolve_refiled_check_status(
+    statement: str,
+    check_status: str,
+    check_notes: str | None,
+    *,
+    cents: bool = False,
+) -> str:
+    """Resolve the effective check status of a table after refiling clears a duplicate flag.
+
+    When a refiled table was marked ``incomplete`` solely because the reader saw
+    a duplicate unit header, returns ``exact`` (no sum findings) or ``rounding``
+    (all row-total findings within the model form's rounding tolerance). Any
+    other problem, missing row, or out-of-tolerance finding keeps the table out
+    of the release (``incomplete`` or ``failed``).
+    """
+    if check_status != "incomplete" or not check_notes:
+        return check_status
+
+    parts = [part.strip() for part in check_notes.split(";") if part.strip()]
+    has_duplicate = any(_DUPLICATE_TABLE_PROBLEM.fullmatch(part) for part in parts)
+    if not has_duplicate:
+        return check_status
+
+    remaining = [part for part in parts if not _DUPLICATE_TABLE_PROBLEM.fullmatch(part)]
+    rules_by_total = {rule.total: rule for rule in RULES.get(statement, ())}
+    has_rounding_finding = False
+
+    for part in remaining:
+        if _READER_PLACEMENT_NOTE.fullmatch(part):
+            continue
+        match = _CHECK_FINDING.fullmatch(part)
+        if match is None:
+            return "incomplete"
+        row_no = int(match.group(1))
+        printed = int(match.group(3))
+        computed = int(match.group(4))
+        source = match.group(5)
+        if source != "rows":
+            return "failed"
+        rule = rules_by_total.get(row_no)
+        if rule is None:
+            return "failed"
+        tolerance = 0 if cents else rule.tolerance
+        if abs(printed - computed) > tolerance:
+            return "failed"
+        has_rounding_finding = True
+
+    return "rounding" if has_rounding_finding else "exact"

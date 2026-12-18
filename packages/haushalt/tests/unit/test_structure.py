@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import pytest
 
-from haushalt.instance import CorrectionsError, HoldBack
+from haushalt.instance import CorrectionsError, HoldBack, Refile
 from haushalt.structure import (
     ColumnKey,
     PlanUnit,
     ResultTotals,
     TableRef,
+    UnitRef,
     build_plan_tree,
     check_structure,
     derive_framework_code,
     match_hold_backs,
+    match_refiles,
     plan_totals,
+    resolve_refiled_check_status,
 )
 
 pytestmark = pytest.mark.unit
@@ -492,3 +495,168 @@ def test_structure_check_tolerance_counts_only_leaves_that_print_the_column() ->
     assert col_err.column == COL_ACTUAL
     assert col_err.tolerance == 2
     assert col_err.leaf_count == 4
+
+
+def test_match_refiles_resolves_table_and_target_unit_and_rejects_errors() -> None:
+    units = [
+        UnitRef(plan_year=2022, level="Produktgruppe", key="111", slug="1-11-produktgruppe-111"),
+        UnitRef(plan_year=2022, level="Produktgruppe", key="122", slug="1-12-produktgruppe-122"),
+        UnitRef(plan_year=2022, level="Produktgruppe", key="122", slug="3-12-produktgruppe-122"),
+        UnitRef(plan_year=2022, level="Produktgruppe", key="537", slug="produktgruppe-537"),
+        UnitRef(plan_year=2022, level="Produktgruppe", key="546", slug="produktgruppe-546"),
+    ]
+    tables = [
+        TableRef(
+            plan_year=2022,
+            level="Produktgruppe",
+            key="111",
+            statement="result",
+            slug="1-11-produktgruppe-111",
+            pages=(102,),
+        ),
+        TableRef(
+            plan_year=2022,
+            level="Produktgruppe",
+            key="111",
+            statement="result",
+            slug="1-11-produktgruppe-111",
+            pages=(105,),
+        ),
+        TableRef(
+            plan_year=2022,
+            level="Produktgruppe",
+            key="537",
+            statement="result",
+            slug="produktgruppe-537",
+            pages=(230,),
+        ),
+    ]
+
+    refile_disambiguated = Refile(
+        plan_year=2022,
+        page=105,
+        statement="result",
+        level="Produktgruppe",
+        key="122",
+        slug="1-12-produktgruppe-122",
+        reason="Printed heading 1.1.1 belongs to 1.2.2",
+    )
+    refile_unique = Refile(
+        plan_year=2022,
+        page=230,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        reason="Printed heading 5.3.7 belongs to 5.4.6",
+    )
+    matched = match_refiles(tables, units, (refile_disambiguated, refile_unique))
+    assert matched == {
+        1: (refile_disambiguated, "1-12-produktgruppe-122"),
+        2: (refile_unique, "produktgruppe-546"),
+    }
+
+    # Entry matching no loaded table fails naming the entry.
+    no_table = Refile(
+        plan_year=2022,
+        page=999,
+        statement="result",
+        level="Produktgruppe",
+        key="546",
+        reason="missing page",
+    )
+    with pytest.raises(CorrectionsError) as exc_no_table:
+        match_refiles(tables, units, (no_table,))
+    assert no_table.describe() in str(exc_no_table.value)
+
+    # Target unit that does not exist in that load fails naming the entry.
+    no_target = Refile(
+        plan_year=2022,
+        page=230,
+        statement="result",
+        level="Produktgruppe",
+        key="999",
+        reason="missing unit",
+    )
+    with pytest.raises(CorrectionsError) as exc_no_target:
+        match_refiles(tables, units, (no_target,))
+    assert no_target.describe() in str(exc_no_target.value)
+
+    # Ambiguous target (two units share level+key without slug) fails naming the entry.
+    ambiguous = Refile(
+        plan_year=2022,
+        page=105,
+        statement="result",
+        level="Produktgruppe",
+        key="122",
+        reason="two 122 units",
+    )
+    with pytest.raises(CorrectionsError) as exc_ambiguous:
+        match_refiles(tables, units, (ambiguous,))
+    assert ambiguous.describe() in str(exc_ambiguous.value)
+
+
+def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check() -> None:
+    # Duplicate problem + placed-by-label notes only -> exact.
+    assert (
+        resolve_refiled_check_status(
+            "result",
+            "incomplete",
+            "page 105: duplicate result table for Produktgruppe 111 (already on page 102); "
+            "page 105: row 10 placed by label; page 105: row 26 placed by label",
+        )
+        == "exact"
+    )
+    # Duplicate problem + rounding differences within model-form tolerance -> rounding.
+    assert (
+        resolve_refiled_check_status(
+            "result",
+            "incomplete",
+            "page 236: duplicate result table for Produktgruppe 537 (already on page 227); "
+            "page 236: row 18 placed by label; "
+            "row 18 column 4: printed 18640, computed 18639 (rows); "
+            "row 19 column 4: printed -10797, computed -10798 (rows)",
+        )
+        == "rounding"
+    )
+    # Duplicate problem + finding exceeding tolerance -> failed (held back).
+    assert (
+        resolve_refiled_check_status(
+            "result",
+            "incomplete",
+            "page 236: duplicate result table for Produktgruppe 537 (already on page 227); "
+            "row 19 column 4: printed -10797, computed -10700 (rows)",
+        )
+        == "failed"
+    )
+    # Cent-precision table has zero tolerance, so a 1-cent difference stays failed.
+    assert (
+        resolve_refiled_check_status(
+            "result",
+            "incomplete",
+            "page 236: duplicate result table for Produktgruppe 537 (already on page 227); "
+            "row 18 column 4: printed 18640, computed 18639 (rows)",
+            cents=True,
+        )
+        == "failed"
+    )
+    # Duplicate problem alongside another real problem -> stays incomplete.
+    assert (
+        resolve_refiled_check_status(
+            "result",
+            "incomplete",
+            "page 233: duplicate result table for Produktgruppe 553 (already on page 100); "
+            "rows [13] for row 18",
+        )
+        == "incomplete"
+    )
+    # Non-duplicate incomplete stays incomplete; failed stays failed; exact stays exact.
+    assert (
+        resolve_refiled_check_status("result", "incomplete", "rows [13] for row 18") == "incomplete"
+    )
+    assert (
+        resolve_refiled_check_status(
+            "result", "failed", "row 26 column 6: printed 1, computed 2 (rows)"
+        )
+        == "failed"
+    )
+    assert resolve_refiled_check_status("result", "exact", None) == "exact"

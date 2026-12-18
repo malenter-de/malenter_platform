@@ -41,12 +41,14 @@ items (`yes`) or the items merely follow a total row (`no`, the loans and
 repayments of the general finance product).
 
 A row number the page misprints is placed only where the page leaves no
-other reading: a row printed with the number of the row right above it,
-with the next number missing and the one after it the next row below on
-the same page, is that missing row. `notes` says so (`page 305: row 39
-printed as 38`, the general finance product in the plans 2021 and 2023),
-and the table's totals are checked as usual, so a wrong placement would
-fail them. Total rows printed without a row number (`= Erträge`,
+other reading: a row printed with the number of the row right above it, or
+with an Excel overflow marker (`####`) in the row-number column, with the
+next number missing and the one after it the next row below on the same
+page, is that missing row. `notes` says so (`page 305: row 39 printed as 38`,
+the general finance product in the plans 2021 and 2023; `page 233: row 13
+printed as ####`, product group 553 in 2022), and the table's totals are
+checked as usual, so a wrong placement would fail them. Total rows printed
+without a row number (`= Erträge`,
 `= Aufwendungen`, etc. in pivot-table layouts) are placed by matching their
 label and position between the surrounding numbered rows, noted as
 `page <p>: row <n> placed by label`, and checked by the same totals. Any
@@ -142,9 +144,19 @@ several ways handled from the page's own structure:
   |---|---|---|---|---|
   | `1 Sachbereich Hauptamt` | `Sachbereich` | `1` | `None` | `Hauptamt` |
   | `5 Budget Gemeindeorgane` (or `5 Gemeindeorgane`) | `Budget` | `5` | `None` | `Gemeindeorgane` |
-  | `1.1.` / `1.1` `Innere Verwaltung` (or range `2.1.-2.4. Schulträgeraufgaben`) | `Produktbereich` | `1.1` (`2.1-2.4`) | `1.1` (`2.1-2.4`) | `Innere Verwaltung` |
-  | `1.1.1.` / `1.1.1` `Verwaltungssteuerung und -service` | `Produktgruppe` | `1.1.1` | `1.1.1` | `Verwaltungssteuerung und -service` |
-  | `1.1.1.20` `<name>` | `Produkt` | `1.1.1.20` | `1.1.1.20` | `<name>` |
+  | `1.1.` / `1.1` `Innere Verwaltung` (or range `2.1.-2.4. Schulträgeraufgaben`) | `Produktbereich` | `11` (`21-24`) | `1.1` (`2.1-2.4`) | `Innere Verwaltung` |
+  | `1.1.1.` / `1.1.1` `Verwaltungssteuerung und -service` | `Produktgruppe` | `111` | `1.1.1` | `Verwaltungssteuerung und -service` |
+  | `1.1.1.20` `<name>` | `Produkt` | `11120` | `1.1.1.20` | `<name>` |
+
+  Framework-numbered units carry the dotless form in `key` (`111`, `11120`, `11` /
+  `21-24`) and keep the dotted product-framework code in `code` (`1.1.1`,
+  `1.1.1.20`, `1.1` / `2.1-2.4`). That way the same `Produktgruppe` (or
+  `Produktbereich`) has the same `(level, key)` and base slug
+  (`produktgruppe-111`) in 2020 and 2022 as in 2021 and 2023–2026, where those
+  plans print dotless keys (`Produktgruppe 111`) and the release derives the
+  dotted `code`. (In 2023–2026, products are printed under `Produktbudget` with
+  a six-digit budget key and the dotted product number in `code`, whereas 2020
+  and 2022 print `Produkt` directly with the framework number.)
 
   Overall plans (`Ergebnisplan`, `Finanzplan`) carry `overall=True` and
   `Unit("", None, None, "")` (mapped to `Gesamthaushalt` in `haushalt.load`).

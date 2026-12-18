@@ -14,6 +14,7 @@ from haushalt.instance import (
     DocumentNotInStateError,
     HoldBack,
     InstanceConfigError,
+    Refile,
     load_corrections,
     load_instance,
     load_source,
@@ -573,6 +574,140 @@ def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path
     with pytest.raises(CorrectionsError) as exc_info:
         load_corrections(tmp_path)
     assert "field 'hold_back[0].slug'" in str(exc_info.value)
+
+
+def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2025\n"
+            'level = "Budgetgruppe"\n'
+            'key = "3103"\n'
+            'reason = "Whole budget totals printed"\n\n'
+            "[[refile]]\n"
+            "plan_year = 2022\n"
+            "page = 105\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "122"\n'
+            'slug = "1-12-produktgruppe-122"\n'
+            'reason = "PDF prints heading 1.1.1 on the result plan of 1.2.2"\n\n'
+            "[[refile]]\n"
+            "plan_year = 2022\n"
+            "page = 230\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "546"\n'
+            'reason = "PDF prints heading 5.3.7 on the result plan of 5.4.6"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2025,
+            level="Budgetgruppe",
+            key="3103",
+            reason="Whole budget totals printed",
+        ),
+        Refile(
+            plan_year=2022,
+            page=105,
+            statement="result",
+            level="Produktgruppe",
+            key="122",
+            slug="1-12-produktgruppe-122",
+            reason="PDF prints heading 1.1.1 on the result plan of 1.2.2",
+        ),
+        Refile(
+            plan_year=2022,
+            page=230,
+            statement="result",
+            level="Produktgruppe",
+            key="546",
+            slug=None,
+            reason="PDF prints heading 5.3.7 on the result plan of 5.4.6",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_fragment"),
+    [
+        ('refile = "not-a-list"\n', "refile"),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nextra = 1\n',
+            "refile[0].extra",
+        ),
+        (
+            '[[refile]]\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].plan_year",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].page",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 0\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].page",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = true\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].page",
+        ),
+        (
+            "[[refile]]\nplan_year = 2022\npage = 105\n"
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].statement",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "other"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\n',
+            "refile[0].statement",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'key = "122"\nreason = "r"\n',
+            "refile[0].level",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nreason = "r"\n',
+            "refile[0].key",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = " "\nreason = "r"\n',
+            "refile[0].key",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\n',
+            "refile[0].reason",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nslug = " "\nreason = "r"\n',
+            "refile[0].slug",
+        ),
+    ],
+)
+def test_load_corrections_rejects_invalid_refile_entries(
+    tmp_path: Path, toml_text: str, expected_fragment: str
+) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(toml_text, encoding="utf-8")
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_fragment}'" in message
 
 
 def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:

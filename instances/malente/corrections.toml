@@ -1,8 +1,9 @@
 # What the documents themselves get wrong, applied visibly: a table named
-# here is held back from a release, and the release says so with the reason.
-# An entry is to be reviewed by a person. The two below were found and
-# entered by an agent session on 2026-12-17 and are waiting for Kyell's
-# review.
+# under [[hold_back]] is held back from a release, and a table named under
+# [[refile]] is filed under another unit before the structure check; the
+# release manifest records every applied entry with its reason. An entry is to
+# be reviewed by a person. The 2025 entries below were found and entered by an
+# agent session on 2026-12-17 and are waiting for Kyell's review.
 
 # The plan 2025 prints, under the two budget groups for fire protection and
 # disaster control, tables that hold the totals of the whole budget (income
@@ -25,3 +26,111 @@ plan_year = 2025
 level = "Budgetgruppe"
 key = "3104"
 reason = "the document prints the whole budget's totals under this unit"
+
+# The plan 2022 prints the heading of Sachbereich 1 / 1.1 / 1.1.1
+# Verwaltungssteuerung und -service (already printed on PDF page 102) on the
+# result plan of PDF page 105 (2022 income 17,800 EUR, expenses 97,200 EUR,
+# result -79,400 EUR). The financial plan directly following on PDF pages 106
+# and 107 belongs to Produktgruppe 1.2.2 Ordnungsangelegenheiten (slug
+# 1-12-produktgruppe-122), which has no other result plan, and the Vorbericht
+# on PDF page 80 prints -79,400.00 EUR for 1.2.2 Ordnungsangelegenheiten.
+# Sachbereich 1 Hauptamt (PDF page 99: 73,600 / 2,350,500 / -2,269,800 EUR)
+# sums to 55,800 / 2,253,300 / -2,190,400 EUR without page 105 and matches to
+# the euro with it. Verified against the rendered pages on 2026-12-18; waiting
+# for Kyell's review.
+[[refile]]
+plan_year = 2022
+page = 105
+statement = "result"
+level = "Produktgruppe"
+key = "122"
+slug = "1-12-produktgruppe-122"
+reason = "PDF page 105 repeats the heading of 1.1.1 Verwaltungssteuerung und -service; its figures belong to 1.2.2 Ordnungsangelegenheiten (financial plan pp. 106-107)"
+
+# The plan 2022 prints the heading of Sachbereich 3 / 5.3 / 5.3.7
+# Abfallwirtschaft (already printed on PDF page 227) on the result plan of PDF
+# page 230 (2022 income 36,000 EUR, expenses 22,800 EUR, result +12,900 EUR).
+# The financial plan directly following on PDF pages 231 and 232 belongs to
+# Produktgruppe 5.4.6 Parkeinrichtungen, which has no other result plan, and
+# the Vorbericht on PDF page 82 prints +12,900.00 EUR for 5.4.6
+# Parkeinrichtungen. Together with page 236 below, Sachbereich 3 Buergerservice
+# (PDF page 155: income 4,120,600 EUR, expenses 10,902,100 EUR) sums to
+# 4,070,800 / 10,853,400 EUR without pages 230 and 236 and matches income and
+# expenses to the euro with both pages refiled. Verified against the rendered
+# pages on 2026-12-18; waiting for Kyell's review.
+[[refile]]
+plan_year = 2022
+page = 230
+statement = "result"
+level = "Produktgruppe"
+key = "546"
+reason = "PDF page 230 repeats the heading of 5.3.7 Abfallwirtschaft; its figures belong to 5.4.6 Parkeinrichtungen (financial plan pp. 231-232)"
+
+# The plan 2022 repeats the heading of Sachbereich 3 / 5.3 / 5.3.7
+# Abfallwirtschaft a second time on the result plan of PDF page 236 (2022
+# income 13,800 EUR, expenses 25,900 EUR, result -15,100 EUR). The financial
+# plan directly following on PDF pages 237 and 238 belongs to Produktgruppe
+# 5.7.3 Allgemeine Einrichtungen und Unternehmen under Sachbereich 3 (slug
+# 3-57-produktgruppe-573), which has no other result plan, and the Vorbericht
+# on PDF page 82 prints -15,100.00 EUR for 5.7.3 under Sachbereich 3. Together
+# with page 230 above, Sachbereich 3 Buergerservice (PDF page 155: income
+# 4,120,600 EUR, expenses 10,902,100 EUR) sums to 4,070,800 / 10,853,400 EUR
+# without pages 230 and 236 and matches income and expenses to the euro with
+# both pages refiled. Verified against the rendered pages on 2026-12-18;
+# waiting for Kyell's review.
+[[refile]]
+plan_year = 2022
+page = 236
+statement = "result"
+level = "Produktgruppe"
+key = "573"
+slug = "3-57-produktgruppe-573"
+reason = "PDF page 236 repeats the heading of 5.3.7 Abfallwirtschaft; its figures belong to 5.7.3 Allgemeine Einrichtungen und Unternehmen under Sachbereich 3 (financial plan pp. 237-238)"
+
+# The plan 2022 prints row 25 (internal service expenses) of Sachbereich 3
+# Buergerservice (PDF page 155, result plan) 4,000 EUR too low in every plan
+# column from 2021 to 2025: for 2022 it prints 215,700 EUR and result
+# -6,997,200 EUR, whereas its 27 leaf result plans (with pages 230 and 236
+# refiled) match income (4,120,600 EUR) and expenses (10,902,100 EUR) to the
+# euro and sum to 219,700 EUR in row 25 and -7,001,200 EUR in row 26. All 56
+# leaves of the municipality balance internal allocations to 0 EUR (row 24
+# 1,440,700 EUR = row 25 1,440,700 EUR) and match the overall result plan on
+# PDF page 91 (22,001,300 / 25,426,700 / -3,637,700 EUR) to the euro, proving
+# that the 27 leaves are right and page 155 omits 4,000 EUR of internal
+# allocations. Only the department summary result table is held back; all 27
+# leaves and the department financial plan stay in the release. Verified
+# against the rendered pages on 2026-12-18; waiting for Kyell's review.
+[[hold_back]]
+plan_year = 2022
+level = "Sachbereich"
+key = "3"
+statement = "result"
+reason = "PDF page 155 omits 4,000 EUR in row 25 across 2021-2025 (-6,997,200 vs leaves -7,001,200 EUR, while all 56 leaves match overall page 91 and balance internal allocations to 0 EUR)"
+
+# Plan 2020 (haushaltsplan_2020.pdf) has no correction entries and stays
+# intentionally blocked in the release structure check on gesamthaushalt and
+# sachbereich-3. All five non-passing tables were verified against the rendered
+# PDF pages on 2026-12-18 as genuine document defects rather than reader faults:
+# - pp. 93-95 Gesamthaushalt financial (incomplete): p. 95 leaves row 45 col 6
+#   blank and p. 94 col 7 (VE) prints outflows and balance row 35 both positive.
+# - p. 235 Produktgruppe 546 Parkeinrichtungen result (failed): col 6 prints
+#   row 23 = 14,600.00, row 24 = -300.00 and row 25 = -300.00 with row 26 =
+#   14,300.00 instead of 14,000.00 (2020 printed: 36,000 / 21,400 / +14,300).
+# - pp. 296-297 Produktgruppe 611 result (failed): p. 297 prints row 21 = 0.00
+#   while item 5592000 and row 22 print -5,000.00 (2020: 14,064,100 / 4,243,800
+#   / +9,815,300).
+# - p. 300 Produktgruppe 612 result (failed): row 7 prints 0.00 while item
+#   4562000 prints 2,500 / 1,000 / 2,500 / 2,500 / 2,500 (2020: 1,000 / 0 /
+#   -249,000).
+# - pp. 301-303 Produktgruppe 612 financial (failed): p. 303 prints row 44
+#   col 7 (VE) = 19,785,000.00 (municipality total) while row 36 is blank and
+#   row 43 is 0.00.
+# Because the three failed leaf result tables (546, 611, 612) carry 14,101,100
+# EUR of 18,160,540 EUR total income (77.6%), holding back gesamthaushalt or
+# sachbereich-3 would hide most of the budget:
+# - gesamthaushalt (2020): printed 18,160,540 / 20,751,880 / -2,795,540 vs 52
+#   passing leaves 4,059,440 / 16,486,680 / -12,376,140 (exact gap = 546+611+612).
+# - sachbereich-3 (2020): printed 2,190,250 / 7,676,500 / -5,513,550 vs 26
+#   passing leaves 2,154,250 / 7,655,100 / -5,527,850 (exact gap = 546).
+# Awaiting Kyell's decision on whether 2020 stays unreleased or gets a future
+# correction mechanism for verified printed arithmetic defects.

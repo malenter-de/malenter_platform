@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Haushalt release manifest",
+  "description": "Metadata, file integrity digests, held-back tables and applied refiles of one released haushalt dataset version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dataset",
+    "release",
+    "released_at",
+    "licence",
+    "area",
+    "note",
+    "files",
+    "held_back"
+  ],
+  "properties": {
+    "dataset": {
+      "type": "string",
+      "const": "haushalt"
+    },
+    "release": {
+      "type": "string",
+      "minLength": 1
+    },
+    "released_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "licence": {
+      "type": "string",
+      "minLength": 1
+    },
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ars", "name"],
+      "properties": {
+        "ars": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "note": {
+      "type": ["string", "null"]
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "bytes", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "held_back": {
+      "type": "array",
+      "description": "Tables omitted from this release (check failed/incomplete or reviewed [[hold_back]] entries).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["unit", "statement", "part", "reason"],
+        "properties": {
+          "plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unit": { "$ref": "#/$defs/unit_ref" },
+          "statement": {
+            "type": "string",
+            "enum": ["result", "financial"]
+          },
+          "part": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "refiled": {
+      "type": "array",
+      "description": "Reviewed [[refile]] corrections applied in this release, moving a misprinted table to the unit its amounts belong to.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "page", "statement", "from_unit", "to_unit", "reason"],
+        "properties": {
+          "plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "statement": {
+            "type": "string",
+            "enum": ["result", "financial"]
+          },
+          "from_unit": { "$ref": "#/$defs/unit_ref" },
+          "to_unit": { "$ref": "#/$defs/unit_ref" },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "unit_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "level", "key", "name"],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1
+        },
+        "level": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "type": ["string", "null"]
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

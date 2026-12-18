@@ -27,6 +27,12 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   bytes, so the OpenAPI document is the one contract of both
   ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces").
 - Only tables whose check is `exact` or `rounding` are in a release.
+- **`manifest.json`** follows [`manifest.schema.json`](manifest.schema.json):
+  it lists every file with its byte size and SHA-256, `held_back` (every table
+  left out because its check did not pass or a reviewed `[[hold_back]]` entry
+  named it), and, when any reviewed `[[refile]]` entry moved a misprinted table
+  to another unit in this release, `refiled` (each with `plan_year`, `page`,
+  `statement`, `from_unit`, `to_unit`, and `reason`).
 - **Annual accounts (`annual_accounts`):** released alongside budget plans in
   the same files, with unchanged columns:
   - In `documents.csv`, each annual accounts PDF is a row with
