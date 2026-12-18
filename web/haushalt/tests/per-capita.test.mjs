@@ -253,6 +253,36 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			);
 			assert.match(html, new RegExp(`id="${hashId}"`), `${route}: missing :target anchor #${hashId}`);
 
+			// Review 1 L3: no-script :target state must expose aria-current="page" on per-capita
+			// (and hide the total-active list) without JavaScript.
+			const totalSwitchList =
+				switchHtml.match(/<ul\b[^>]*data-unit-switch-state="total"[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "";
+			const perCapSwitchList =
+				switchHtml.match(/<ul\b[^>]*data-unit-switch-state="per-capita"[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "";
+			assert.ok(
+				totalSwitchList.length > 0,
+				`${route}: switch must render total-active list for no-script aria-current`,
+			);
+			assert.ok(
+				perCapSwitchList.length > 0,
+				`${route}: switch must render per-capita-active list for no-script aria-current`,
+			);
+			assert.match(
+				totalSwitchList,
+				/aria-current="page"[^>]*data-per-capita-choice="total"|data-per-capita-choice="total"[^>]*aria-current="page"/,
+				`${route}: total-active switch list must mark total as aria-current="page"`,
+			);
+			assert.match(
+				perCapSwitchList,
+				/aria-current="page"[^>]*data-per-capita-choice="per-capita"|data-per-capita-choice="per-capita"[^>]*aria-current="page"/,
+				`${route}: per-capita-active switch list must mark per-capita as aria-current="page"`,
+			);
+			assert.doesNotMatch(
+				perCapSwitchList,
+				/aria-current="page"[^>]*data-per-capita-choice="total"|data-per-capita-choice="total"[^>]*aria-current="page"/,
+				`${route}: per-capita-active switch list must not mark total as aria-current`,
+			);
+
 			// Both total and per-capita views exist in static HTML without JavaScript.
 			assert.match(html, /data-overview-unit-view="total"/, `${route}: missing total view container`);
 			const perCapView =
@@ -453,10 +483,11 @@ test("Req 3 (progressive enhancement): OverviewUnitScript activates per-capita o
 	assert.equal(wrap.dataset.unitActive, "total");
 	assert.equal(replacedUrls[replacedUrls.length - 1], "/");
 
-	// Clicking per-capita switches to per-capita and updates URL to '/?je=einwohner'.
+	// Clicking per-capita switches to per-capita and keeps #je-einwohner in URL so
+	// sharing the address still opens per-resident view for readers without JavaScript (L3).
 	linkPer._onClick({ preventDefault() {} });
 	assert.equal(wrap.dataset.unitActive, "per-capita");
-	assert.equal(replacedUrls[replacedUrls.length - 1], "/?je=einwohner");
+	assert.equal(replacedUrls[replacedUrls.length - 1], "/?je=einwohner#je-einwohner");
 });
 
 test("Req 4, 5, 6: Data page lists population release & planning mark, llms.txt names it, Method explains per-resident plainly, Glossary adds Einwohnerinnen und Einwohner (amtlich), and a11y landmarks/links stay unique", async () => {
