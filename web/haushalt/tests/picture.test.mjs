@@ -509,6 +509,87 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			const server = http.createServer(async (req, res) => {
 				try {
 					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+					if (urlObj.pathname === "/__ring-audit.html") {
+						// Single-process Chromium audit across every built page with a .ring-svg at 375 px (Review 3 M1).
+						const ringRoutes = [...allHtmlMap.entries()]
+							.filter(([, html]) => html.includes('class="ring-svg'))
+							.map(([r]) => (r === "index.html" ? "/" : `/${r.replace(/\/index\.html$/, "/")}`))
+							.sort();
+						const auditHtml = `<!doctype html><html><body style="margin:0"><iframe id="f" style="width:375px;height:900px;border:0"></iframe><script>
+(async () => {
+	const routes = ${JSON.stringify(ringRoutes)};
+	const frame = document.getElementById("f");
+	const failures = [];
+	let checked = 0;
+	for (const route of routes) {
+		await new Promise((resolve) => {
+			frame.onload = () => resolve();
+			frame.src = route;
+		});
+		const doc = frame.contentDocument;
+		const win = frame.contentWindow;
+		const svg = doc.querySelector(".ring-svg");
+		if (!svg) continue;
+		checked++;
+		const sr = svg.getBoundingClientRect();
+		const vb = svg.viewBox.baseVal;
+		const scaleX = vb && vb.width ? sr.width / vb.width : 1;
+		const cx = sr.left + sr.width / 2;
+		const cy = sr.top + sr.height / 2;
+		const ringGroup = svg.querySelector("g");
+		const ringR = ringGroup ? Math.max(ringGroup.getBoundingClientRect().width, ringGroup.getBoundingClientRect().height) / 2 : 0;
+		const texts = [...svg.querySelectorAll("text[data-ring-label]")];
+		const boxes = texts.map((el) => ({
+			text: (el.textContent || "").replace(/\\s+/g, " ").trim(),
+			rect: el.getBoundingClientRect(),
+		}));
+		// 1. Pairwise label-to-label overlap check.
+		for (let i = 0; i < boxes.length; i++) {
+			for (let j = i + 1; j < boxes.length; j++) {
+				const a = boxes[i].rect;
+				const b = boxes[j].rect;
+				if (a.width <= 0 || b.width <= 0) continue;
+				const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+				const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+				if (ox > 0.5 && oy > 0.5) {
+					failures.push(route + ": overlap [" + boxes[i].text + "] vs [" + boxes[j].text + "]");
+				}
+			}
+		}
+		// 2. Label-to-ring annulus collision check + viewBox clipping check.
+		for (const item of boxes) {
+			const r = item.rect;
+			if (r.width <= 0) continue;
+			if (r.left < sr.left - 1.5 || r.right > sr.right + 1.5 || r.top < sr.top - 1.5 || r.bottom > sr.bottom + 1.5) {
+				failures.push(route + ": clip [" + item.text + "]");
+			}
+			const nearX = Math.max(r.left, Math.min(cx, r.right));
+			const nearY = Math.max(r.top, Math.min(cy, r.bottom));
+			const dist = Math.hypot(nearX - cx, nearY - cy);
+			if (dist < ringR + 1) {
+				failures.push(route + ": ring-touch [" + item.text + "] (dist=" + dist.toFixed(1) + " < r=" + ringR.toFixed(1) + ")");
+			}
+		}
+		// 3. Minimum effective font size >= 10 px at 375 px.
+		for (const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")) {
+			const ef = parseFloat(win.getComputedStyle(el).fontSize) * scaleX;
+			if (ef < 10) {
+				failures.push(route + ": small-font " + ef.toFixed(1) + "px");
+				break;
+			}
+		}
+	}
+	document.title = "AUDIT checked=" + checked + " fails=" + failures.length;
+	const pre = document.createElement("pre");
+	pre.id = "audit-log";
+	pre.textContent = failures.join("\\n");
+	document.body.appendChild(pre);
+})();
+</script></body></html>`;
+						res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+						res.end(auditHtml);
+						return;
+					}
 					let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
 					if (rel === "" || rel.endsWith("/")) rel += "index.html";
 					const filePath = path.resolve(distDir, rel);
@@ -569,7 +650,15 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					const url = `http://127.0.0.1:${port}${route}?probe=1`;
 					const { stdout } = await execFileAsync(
 						chromeBin,
-						["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", url],
+						[
+							"--headless",
+							"--no-sandbox",
+							"--hide-scrollbars",
+							"--window-size=375,900",
+							"--virtual-time-budget=3000",
+							"--dump-dom",
+							url,
+						],
 						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
 					);
 					const m = stdout.match(
@@ -614,6 +703,34 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						);
 					}
 				}
+
+				// Review 3 M1 (Chromium): audit EVERY built page with a .ring-svg at 375 px for
+				// zero label-to-label overlap, zero label-to-ring collision, zero clipping, and >= 10 px font.
+				const auditUrl = `http://127.0.0.1:${port}/__ring-audit.html`;
+				const { stdout: auditOut } = await execFileAsync(
+					chromeBin,
+					[
+						"--headless",
+						"--no-sandbox",
+						"--hide-scrollbars",
+						"--window-size=400,950",
+						"--virtual-time-budget=20000",
+						"--dump-dom",
+						auditUrl,
+					],
+					{ maxBuffer: 16 * 1024 * 1024, timeout: 60000 },
+				);
+				const auditMatch = auditOut.match(/<title>AUDIT checked=(\d+) fails=(\d+)<\/title>/);
+				assert.ok(auditMatch, "ring audit Chromium probe did not finish");
+				const auditChecked = Number(auditMatch[1]);
+				const auditFails = Number(auditMatch[2]);
+				const auditLog = auditOut.match(/<pre id="audit-log">([\s\S]*?)<\/pre>/i)?.[1] ?? "";
+				assert.ok(auditChecked >= 50, `expected >= 50 built ring pages audited, got ${auditChecked}`);
+				assert.equal(
+					auditFails,
+					0,
+					`Review 3 M1: ${auditFails} ring label collisions/touches across ${auditChecked} pages:\n${auditLog}`,
+				);
 
 				// Review 2 L1 (Chromium): strip ThemeScript completely so only CSS :has() switches to bars mode.
 				const noJsUrl = `http://127.0.0.1:${port}/2026/aufgabe/group-2-1/?probe=nojs`;
