@@ -103,6 +103,8 @@ export type FigureMatchResult =
 			basis: BasisKind;
 			fromOwnPlan: boolean;
 			heldBackCount: number;
+			sourceKind?: "accounts" | "plan";
+			sourceSha256?: string;
 	  }
 	| {
 			comparable: false;
@@ -128,6 +130,8 @@ export interface LeadCompareEntry {
 	diffHeldBackAlt: string;
 	noDiffNote: string | null;
 	heldBackNote: string | null;
+	sourceLabel?: string | null;
+	sourceHref?: string | null;
 }
 
 export interface PreparedPartsCompare {
@@ -259,6 +263,8 @@ export function resolveNodeFigure(
 				basis: "actual",
 				fromOwnPlan: false,
 				heldBackCount: 0,
+				sourceKind: "accounts",
+				sourceSha256: fy.accounts.sha256,
 			};
 		}
 	}
@@ -428,6 +434,27 @@ function formatLeadDiffText(diff: number, locale: Locale): string {
 	return diff > 0 ? fill(cmp.diffMore, { amount: absShort }) : fill(cmp.diffLess, { amount: absShort });
 }
 
+function leadCompareSource(
+	match: Extract<FigureMatchResult, { comparable: true }>,
+	targetYear: number,
+	locale: Locale,
+): { sourceLabel: string | null; sourceHref: string | null } {
+	if (match.basis !== "actual") {
+		return { sourceLabel: null, sourceHref: null };
+	}
+	const src = copy[locale].source;
+	if (match.sourceKind === "accounts" && match.sourceSha256) {
+		return {
+			sourceLabel: fill(src.fromAccounts, { year: targetYear }),
+			sourceHref: dataDocumentRoute(locale, match.sourceSha256),
+		};
+	}
+	return {
+		sourceLabel: fill(src.fromPlanProvisional, { planYear: match.sourcePlanYear }),
+		sourceHref: null,
+	};
+}
+
 export interface LeadCompareOptions {
 	currentExpensesOverride?: number | null;
 	currentHeldBackOverride?: number;
@@ -492,6 +519,8 @@ export function prepareLeadCompare(
 			locale,
 		);
 
+		const sourceMeta = leadCompareSource(sameYearOther, ctx.fiscalYear, locale);
+
 		entries.push({
 			kind: "other-basis",
 			term,
@@ -506,6 +535,8 @@ export function prepareLeadCompare(
 			diffHeldBackAlt: ov.heldBackDiffAlt,
 			noDiffNote: null,
 			heldBackNote,
+			sourceLabel: sourceMeta.sourceLabel,
+			sourceHref: sourceMeta.sourceHref,
 		});
 	}
 
@@ -532,6 +563,7 @@ export function prepareLeadCompare(
 			],
 			locale,
 		);
+		const sourceMeta = leadCompareSource(prevMatch, prevYear, locale);
 
 		entries.push({
 			kind: "prev-year",
@@ -547,6 +579,8 @@ export function prepareLeadCompare(
 			diffHeldBackAlt: ov.heldBackDiffAlt,
 			noDiffNote: !prevMatch.sameBasis ? cmp.leadNoDiffOtherBasis : null,
 			heldBackNote,
+			sourceLabel: sourceMeta.sourceLabel,
+			sourceHref: sourceMeta.sourceHref,
 		});
 	}
 
