@@ -411,7 +411,7 @@ const onwardLinks = [
 							{ov.yearsHeading}
 						</h2>
 						<nav class="unit-switch" aria-label={t.perCapita.unitSwitchLabel} data-per-capita-switch>
-							<ul>
+							<ul data-unit-switch-state="total">
 								<li>
 									<a href={overviewUnitHref(locale, "total")} aria-current="page" data-per-capita-choice="total">
 										{t.perCapita.choiceTotal}
@@ -419,6 +419,22 @@ const onwardLinks = [
 								</li>
 								<li>
 									<a href={overviewUnitHref(locale, "per-capita")} data-per-capita-choice="per-capita">
+										{t.perCapita.choicePerCapita}
+									</a>
+								</li>
+							</ul>
+							<ul data-unit-switch-state="per-capita">
+								<li>
+									<a href={overviewUnitHref(locale, "total")} data-per-capita-choice="total">
+										{t.perCapita.choiceTotal}
+									</a>
+								</li>
+								<li>
+									<a
+										href={overviewUnitHref(locale, "per-capita")}
+										aria-current="page"
+										data-per-capita-choice="per-capita"
+									>
 										{t.perCapita.choicePerCapita}
 									</a>
 								</li>
@@ -927,16 +943,20 @@ const onwardLinks = [
 	background: var(--surface-2);
 }
 
-.unit-switch a[data-per-capita-choice="total"] {
+.unit-switch a[aria-current="page"] {
 	background: var(--blue);
 	border-color: var(--blue);
 	color: var(--on-blue);
 	font-weight: 620;
 }
 
-.unit-switch a[data-per-capita-choice="total"]::before {
+.unit-switch a[aria-current="page"]::before {
 	content: "✓ ";
 	white-space: pre;
+}
+
+.unit-switch ul[data-unit-switch-state="per-capita"] {
+	display: none;
 }
 
 .years-unit-view {
@@ -948,7 +968,8 @@ const onwardLinks = [
 	display: none;
 }
 
-.unit-target:target ~ [data-overview-unit-view="total"] {
+.unit-target:target ~ [data-overview-unit-view="total"],
+.unit-target:target ~ .years-head .unit-switch ul[data-unit-switch-state="total"] {
 	display: none;
 }
 
@@ -956,30 +977,12 @@ const onwardLinks = [
 	display: grid;
 }
 
-.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="total"] {
-	background: var(--surface);
-	border-color: var(--arbo-border-strong);
-	color: var(--ink);
-	font-weight: 560;
+.unit-target:target ~ .years-head .unit-switch ul[data-unit-switch-state="per-capita"] {
+	display: flex;
 }
 
-.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="total"]::before {
-	content: none;
-}
-
-.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="per-capita"] {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: var(--on-blue);
-	font-weight: 620;
-}
-
-.unit-target:target ~ .years-head .unit-switch a[data-per-capita-choice="per-capita"]::before {
-	content: "✓ ";
-	white-space: pre;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] [data-overview-unit-view="total"] {
+.years-overview-wrap[data-unit-active="per-capita"] [data-overview-unit-view="total"],
+.years-overview-wrap[data-unit-active="per-capita"] .unit-switch ul[data-unit-switch-state="total"] {
 	display: none;
 }
 
@@ -987,58 +990,21 @@ const onwardLinks = [
 	display: grid;
 }
 
-.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="total"] {
-	background: var(--surface);
-	border-color: var(--arbo-border-strong);
-	color: var(--ink);
-	font-weight: 560;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="total"]::before {
-	content: none;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="per-capita"] {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: var(--on-blue);
-	font-weight: 620;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] .unit-switch a[data-per-capita-choice="per-capita"]::before {
-	content: "✓ ";
-	white-space: pre;
+.years-overview-wrap[data-unit-active="per-capita"] .unit-switch ul[data-unit-switch-state="per-capita"] {
+	display: flex;
 }
 
 .years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="total"] {
 	display: grid;
 }
 
-.years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="per-capita"] {
+.years-overview-wrap[data-unit-active="total"] .unit-switch ul[data-unit-switch-state="total"] {
+	display: flex;
+}
+
+.years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="per-capita"],
+.years-overview-wrap[data-unit-active="total"] .unit-switch ul[data-unit-switch-state="per-capita"] {
 	display: none;
-}
-
-.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="total"] {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: var(--on-blue);
-	font-weight: 620;
-}
-
-.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="total"]::before {
-	content: "✓ ";
-	white-space: pre;
-}
-
-.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="per-capita"] {
-	background: var(--surface);
-	border-color: var(--arbo-border-strong);
-	color: var(--ink);
-	font-weight: 560;
-}
-
-.years-overview-wrap[data-unit-active="total"] .unit-switch a[data-per-capita-choice="per-capita"]::before {
-	content: none;
 }
 
 .section-stack {
