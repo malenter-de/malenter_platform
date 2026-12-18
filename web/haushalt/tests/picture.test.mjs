@@ -685,6 +685,28 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			}
 		};
 		checkCentre("375");
+		// 5. Review 2 Finding 3: list-row names (.bar-link / .bar-name) must not break inside words at 375 px in ring mode.
+		for (const el of doc.querySelectorAll(".bar-link,.bar-name")) {
+			const walker = doc.createTreeWalker(el, 4 /* SHOW_TEXT */);
+			let node;
+			while ((node = walker.nextNode())) {
+				const text = node.nodeValue || "";
+				for (const wm of text.matchAll(/[^\\s-]+/g)) {
+					if (wm[0].length < 4) continue;
+					const range = doc.createRange();
+					range.setStart(node, wm.index);
+					range.setEnd(node, wm.index + wm[0].length);
+					const rects = [...range.getClientRects()].filter((rc) => rc.width > 0 && rc.height > 0);
+					const lines = [];
+					for (const rc of rects) {
+						if (!lines.some((y) => Math.abs(y - rc.top) <= 4)) lines.push(rc.top);
+					}
+					if (lines.length > 1) {
+						failures.push(route + "@375: mid-word-break [" + wm[0] + "] (" + lines.length + " lines)");
+					}
+				}
+			}
+		}
 		frame.style.width = "320px";
 		void frame.contentDocument.body.offsetWidth;
 		checkCentre("320");
