@@ -55,12 +55,18 @@ first screen is simple, and nothing is hidden behind it.
    a radio group ("Darstellung": "Kreis" / "Balken"; English "Display":
    "Ring" / "Bars") switches the block without JavaScript (CSS `:has()`)
    and remembers the choice across pages with JavaScript
-   (`localStorage`). In bar mode the ring steps out of the layout, the
-   list spans the full width, and thick bars (at least 1 rem) scale to
-   the largest value with the amount at each bar's end — a second form
-   of the same list rather than a duplicate picture beside it. Between
-   levels, `#bild` carries `scroll-margin-top` and `@view-transition`
-   softens page switches unless `prefers-reduced-motion: reduce` is set.
+   (`localStorage`, applied in `<head>` via `html[data-picture="bars"]`
+   before the first paint). In bar mode the ring — including its centre
+   `↑ {parent}` link and outer sibling slices — steps out of the layout
+   while the breadcrumb trail keeps the way up, the list spans the full
+   width, and thick bars (at least 1 rem) scale to the largest value
+   with the amount at each bar's end — a second form of the same list
+   rather than a duplicate picture beside it. Between levels, `#bild`
+   carries `scroll-margin-top` and `@view-transition` softens page
+   switches unless `prefers-reduced-motion: reduce` is set. On the
+   overview (`/`) and on trend pages, each present column of the year
+   chart links to that year's page or the level in that year, with a
+   visible keyboard focus.
    **The view is the reader's choice** (Kyell, 2026-12-17): a switch
    offers the distribution of a year (the ring/bars and list) and the
    view over the years (rule 6), each with an address of its own.
