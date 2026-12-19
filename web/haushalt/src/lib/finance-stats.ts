@@ -93,6 +93,7 @@ export interface DebtChartModel {
 	colStatOfficePerResidentLabel: string | null;
 	colTotalEurLabel: string | null;
 	colNonPublicEurLabel: string | null;
+	perResidentDiffNote: string | null;
 	tableRows: readonly DebtTableRow[];
 	csvHref: string;
 	csvFileName: string;
@@ -693,6 +694,7 @@ export function prepareFinanceStatsPageModel(
 			colStatOfficePerResidentLabel: statOfficeDebtPerRes ? seriesLabel(statOfficeDebtPerRes, locale) : null,
 			colTotalEurLabel: debtTotalEur ? seriesLabel(debtTotalEur, locale) : null,
 			colNonPublicEurLabel: debtNonPublicEur ? seriesLabel(debtNonPublicEur, locale) : null,
+			perResidentDiffNote: wegweiserDebt && statOfficeDebtPerRes ? fsCopy.debtPerResidentDiffNote : null,
 			tableRows,
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: financeStatsCsvFileName(locale, "debt"),

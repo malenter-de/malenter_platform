@@ -376,11 +376,14 @@ export async function getReleaseFileList(): Promise<string[]> {
 	);
 }
 
-/** Read the single-source OpenAPI specification from `spec/api/haushalt.openapi.yaml`. */
-export async function readOpenApiSpec(): Promise<string> {
+export type OpenApiDataset = "haushalt" | "bevoelkerung" | "finanzstatistik";
+
+/** Read a single-source OpenAPI specification from `spec/api/<dataset>.openapi.yaml`. */
+export async function readOpenApiSpec(dataset: OpenApiDataset = "haushalt"): Promise<string> {
+	const relPath = `spec/api/${dataset}.openapi.yaml`;
 	let dir = process.cwd();
 	for (let depth = 0; depth < 6; depth++) {
-		const candidate = path.join(dir, "spec/api/haushalt.openapi.yaml");
+		const candidate = path.join(dir, relPath);
 		try {
 			return await readFile(candidate, "utf8");
 		} catch {
@@ -389,5 +392,5 @@ export async function readOpenApiSpec(): Promise<string> {
 			dir = parent;
 		}
 	}
-	throw new Error("Could not locate spec/api/haushalt.openapi.yaml above current working directory.");
+	throw new Error(`Could not locate ${relPath} above current working directory.`);
 }

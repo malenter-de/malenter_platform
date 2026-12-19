@@ -27,8 +27,14 @@ info:
     name: MIT
     identifier: MIT
 servers:
+  - url: /daten/bevoelkerung/{release}/api
+    description: "Frozen release answers served as static JSON files (append `.json` to any `x-frozen: true` path)."
+    variables:
+      release:
+        default: "YYYY-MM-DD.N"
+        description: Release label of the `bevoelkerung` dataset.
   - url: /
-    description: Wherever this document is served from.
+    description: A running read-API server, wherever this document is served from.
 tags:
   - name: population
     description: Residents per area and reference date.

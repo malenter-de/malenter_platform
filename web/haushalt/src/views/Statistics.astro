@@ -227,6 +227,11 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 								<p class="table-caption" data-table-caption aria-hidden="true">
 									{fs.debtTableCaption}
 								</p>
+								{model.debtChart.perResidentDiffNote && (
+									<p class="debt-diff-note" data-debt-series-diff-note>
+										{model.debtChart.perResidentDiffNote}
+									</p>
+								)}
 								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 								<section class="stats-table-wrap" tabindex="0" aria-label={fs.debtTableRegionLabel}>
 									<table class="stats-table tnum" data-debt-table>
@@ -740,11 +745,13 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	gap: 0.75rem;
 }
 
-[data-stats-page] .table-caption {
+[data-stats-page] .table-caption,
+[data-stats-page] .debt-diff-note {
 	margin: 0;
 	font-size: 0.86rem;
 	color: var(--muted);
 	max-width: 72ch;
+	line-height: 1.5;
 }
 
 [data-stats-page] .stats-table-wrap {
