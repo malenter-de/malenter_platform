@@ -291,10 +291,10 @@ const distributionLink = {
 			)}
 
 			{trend.rows.length > 0 && (
-				<p class="table-caption" data-table-caption aria-hidden="true">
+				<p id="trend-years-table-caption" class="table-caption" data-table-caption>
 					{tokenize(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption).map((part) =>
 						part.kind === "text" ? (
-							part.value
+							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
 						) : part.key === "nodeName" ? (
 							!isRoot && dataLang ? (
 								<span lang={dataLang}>{displayNodeName}</span>
@@ -311,12 +311,7 @@ const distributionLink = {
 			{trend.rows.length > 0 ? (
 				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
-					<table class="years-table tnum" data-trend-years-table>
-						<caption class="sr-only">
-							{fill(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption, {
-								nodeName: displayNodeName,
-							})}
-						</caption>
+					<table class="years-table tnum" data-trend-years-table aria-labelledby="trend-years-table-caption">
 						<thead>
 							<tr>
 								<th scope="col">{ov.tableColYear}</th>

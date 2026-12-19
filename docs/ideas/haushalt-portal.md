@@ -406,11 +406,13 @@ first screen is simple, and nothing is hidden behind it.
     (`aria-current="page"`), never a self-link; on unit pages, the second
     lens trail renders as one compact line (*"auch erreichbar über: …"* /
     *"also reachable via: …"*). Wide tables place their visible caption
-    outside the horizontal scroller with `aria-hidden="true"` on the
-    duplicated caption text (keeping a single `sr-only` `<caption>`
-    inside `<table>` while leaving interactive glossary links or notes
-    accessible) so headings do not scroll off screen and each table's
-    accessible name appears once in the accessibility tree.
+    outside the horizontal scroller so headings do not scroll off
+    screen, either marking the duplicated caption text
+    `aria-hidden="true"` beside a single `sr-only` `<caption>` inside
+    `<table>`, or linking a visible caption that holds inline glossary
+    triggers via `aria-labelledby` without a duplicate `<caption>`, so
+    each table's accessible name appears once in the accessibility tree
+    while leaving interactive glossary links and notes accessible.
 15. **One node in the middle for where the money comes from and where it
     goes** (2026-12-17; updated 2026-12-18): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on
