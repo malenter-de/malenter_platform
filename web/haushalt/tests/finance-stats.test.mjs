@@ -382,6 +382,27 @@ test("F5: non-public euro debt heading is built from the actual non-public-only 
 	assert.doesNotMatch(shiftedEn.euroDebt?.nonPublicHeading ?? "", /\b2021\b/, "EN heading must not hard-code 2021");
 });
 
+test("F6: finance-stats method section uses short plain sentences without technical jargon", () => {
+	const checkPlain = (localeName, text, bannedPattern) => {
+		const sentences = text
+			.split(/[.!?]+(?:\s+|$)/)
+			.map((s) => s.trim())
+			.filter((s) => s.length > 0);
+		assert.ok(sentences.length >= 6, `${localeName}: method section should use multiple short sentences`);
+		for (const sentence of sentences) {
+			const words = sentence.split(/\s+/).filter((w) => /[A-Za-zÄÖÜäöüß0-9]/.test(w));
+			assert.ok(
+				words.length <= 20,
+				`${localeName}: method sentence exceeds 20 words (${words.length} words): "${sentence}"`,
+			);
+		}
+		assert.doesNotMatch(text, bannedPattern, `${localeName}: method section must avoid technical jargon`);
+	};
+
+	checkPlain("de", de.pages.method.financeStatsSection.body, /\b(?:Abgrenzungen|Stichtage|Zensus|Konsolidierung)\b/i);
+	checkPlain("en", en.pages.method.financeStatsSection.body, /\b(?:cut-off|definitions|consolidation|census)\b/i);
+});
+
 test("routes and glossary define /statistik/, /en/statistics/, Kernhaushalt and Hebesatz with single-sentence short explanations", () => {
 	assert.equal(statisticsRoute("de"), "/statistik/");
 	assert.equal(statisticsRoute("en"), "/en/statistics/");
