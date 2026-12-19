@@ -648,7 +648,16 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 						const r = el.getBoundingClientRect();
 						return { top: r.top, left: r.left, isYear: el.matches("summary.year-picker-summary"), inTools: Boolean(el.closest(".nav-tools")) };
 					});
-				const optSizes = [...document.querySelectorAll("[data-control-bar] .control-option")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+				const controlBarTextSizes = [
+					...document.querySelectorAll(
+						"[data-control-bar-wrap] .control-group-label, [data-control-bar-wrap] .control-option, [data-control-bar-wrap] .basis-note, [data-control-bar-wrap] .basis-note-link",
+					),
+				]
+					.filter((el) => {
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => ({ cls: el.className, px: parseFloat(getComputedStyle(el).fontSize) }));
 				const ringOverhangs = (() => {
 					const svg = document.querySelector(".ring-svg");
 					if (!svg) return [];
@@ -672,7 +681,9 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 					bildMargin,
 					h1Margin,
 					headerFocusables,
-					minOptFontPx: optSizes.length > 0 ? Math.min(...optSizes) : null,
+					minControlFontPx:
+						controlBarTextSizes.length > 0 ? Math.min(...controlBarTextSizes.map((x) => x.px)) : null,
+					controlBarSmall: controlBarTextSizes.filter((x) => x.px < 14),
 					ringOverhangs,
 					sw: document.documentElement.scrollWidth,
 					vw: document.documentElement.clientWidth,
@@ -681,13 +692,13 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			})()`);
 
 			t.diagnostic(
-				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) optFont=${beforeScroll.minOptFontPx ?? "-"}px sw=${beforeScroll.sw}/${beforeScroll.vw}`,
+				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) controlFont=${beforeScroll.minControlFontPx ?? "-"}px sw=${beforeScroll.sw}/${beforeScroll.vw}`,
 			);
 			assert.deepEqual(beforeScroll.ringOverhangs, [], `375px ${route}: ring labels must not overhang SVG box`);
-			if (beforeScroll.minOptFontPx !== null) {
+			if (beforeScroll.minControlFontPx !== null) {
 				assert.ok(
-					beforeScroll.minOptFontPx >= 14,
-					`375px ${route}: ControlBar option font ${beforeScroll.minOptFontPx}px must be >= 14px (hh-web-polish Req 6)`,
+					beforeScroll.minControlFontPx >= 14,
+					`375px ${route}: ControlBar text font ${beforeScroll.minControlFontPx}px must be >= 14px (small=${JSON.stringify(beforeScroll.controlBarSmall)}; hh-web-polish Req 6 / review_1 M2)`,
 				);
 			}
 			// hh-web-polish Req 8: header focus order matches visual reading order on mobile (year menu before language & theme).
@@ -800,7 +811,16 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 		for (const route of ["/2024/", "/2025/", "/2026/", "/2024/aufgabe/area-1/", "/en/2025/"]) {
 			await browser.goto(`${server.origin}${route}`);
 			const m320 = await browser.eval(`(() => {
-				const optSizes = [...document.querySelectorAll("[data-control-bar] .control-option")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+				const controlBarTextSizes = [
+					...document.querySelectorAll(
+						"[data-control-bar-wrap] .control-group-label, [data-control-bar-wrap] .control-option, [data-control-bar-wrap] .basis-note, [data-control-bar-wrap] .basis-note-link",
+					),
+				]
+					.filter((el) => {
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => ({ cls: el.className, px: parseFloat(getComputedStyle(el).fontSize) }));
 				const rcLbl = document.querySelector(".rc-lbl");
 				const rcParent = document.querySelector(".rc-parent");
 				const svg = document.querySelector(".ring-svg");
@@ -818,18 +838,23 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				return {
 					sw: document.documentElement.scrollWidth,
 					vw: document.documentElement.clientWidth,
-					minOptFontPx: optSizes.length > 0 ? Math.min(...optSizes) : null,
+					minControlFontPx:
+						controlBarTextSizes.length > 0 ? Math.min(...controlBarTextSizes.map((x) => x.px)) : null,
+					controlBarSmall: controlBarTextSizes.filter((x) => x.px < 14),
 					rcLblPx: rcLbl ? parseFloat(getComputedStyle(rcLbl).fontSize) : null,
 					rcParentPx: rcParent ? parseFloat(getComputedStyle(rcParent).fontSize) : null,
 					overhangs,
 				};
 			})()`);
 			t.diagnostic(
-				`320px ${route}: sw=${m320.sw}/${m320.vw} optFont=${m320.minOptFontPx ?? "-"}px rcLbl=${m320.rcLblPx ?? "-"}px rcParent=${m320.rcParentPx ?? "-"}px overhangs=${m320.overhangs.length}`,
+				`320px ${route}: sw=${m320.sw}/${m320.vw} controlFont=${m320.minControlFontPx ?? "-"}px rcLbl=${m320.rcLblPx ?? "-"}px rcParent=${m320.rcParentPx ?? "-"}px overhangs=${m320.overhangs.length}`,
 			);
 			assert.ok(m320.sw <= m320.vw, `320px ${route}: horizontal overflow ${m320.sw} > ${m320.vw}`);
-			if (m320.minOptFontPx !== null) {
-				assert.ok(m320.minOptFontPx >= 14, `320px ${route}: ControlBar font ${m320.minOptFontPx}px < 14px`);
+			if (m320.minControlFontPx !== null) {
+				assert.ok(
+					m320.minControlFontPx >= 14,
+					`320px ${route}: ControlBar text font ${m320.minControlFontPx}px < 14px (small=${JSON.stringify(m320.controlBarSmall)}; review_1 M2)`,
+				);
 			}
 			if (m320.rcLblPx !== null) {
 				assert.ok(m320.rcLblPx >= 12, `320px ${route}: .rc-lbl font ${m320.rcLblPx}px < 12px`);
