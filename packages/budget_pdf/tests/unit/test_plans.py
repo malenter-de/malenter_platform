@@ -648,3 +648,92 @@ def test_a_written_table_page_with_many_vector_curves_is_still_read(
     assert reading.outlined == []
     assert len(reading.tables) == 1
     assert check(reading.tables[0]).status == "exact"
+
+
+def _overall_result_rows(base: int = 100) -> dict[int, list[int]]:
+    """Build consistent Muster 1 overall result rows 1..22 across six columns."""
+    r1 = [base * (i + 1) for i in range(6)]
+    r5 = [50 * (i + 1) for i in range(6)]
+    r10 = [a + b for a, b in zip(r1, r5, strict=True)]
+    r11 = [40 * (i + 1) for i in range(6)]
+    r13 = [30 * (i + 1) for i in range(6)]
+    r17 = [a + b for a, b in zip(r11, r13, strict=True)]
+    r18 = [a - b for a, b in zip(r10, r17, strict=True)]
+    r19 = [5] * 6
+    r20 = [15] * 6
+    r21 = [-10] * 6
+    r22 = [a + b for a, b in zip(r18, r21, strict=True)]
+    rows: dict[int, list[int]] = {n: [0] * 6 for n in range(1, 23)}
+    rows.update(
+        {
+            1: r1,
+            5: r5,
+            10: r10,
+            11: r11,
+            13: r13,
+            17: r17,
+            18: r18,
+            19: r19,
+            20: r20,
+            21: r21,
+            22: r22,
+        }
+    )
+    return rows
+
+
+def test_dated_overall_result_plan_is_read_when_no_gesamtbudget_partial_exists(
+    sheet, table_rows
+) -> None:
+    ov_res_page = sheet("result", 2024, units=()).rows(_overall_result_rows()).page(10)
+    ov_res_page.lines[0].words[0].text = "Ergebnisplan"
+    ov_fin_page = sheet("financial", 2024, units=()).rows(table_rows("financial")).page(12)
+    ov_fin_page.lines[0].words[0].text = "Finanzplan"
+    part_page = (
+        sheet("result", 2024, units=(("Budgetgruppe", "1201", "1.1.1", "Verwaltung"),))
+        .rows(table_rows("result"))
+        .page(20)
+    )
+
+    reading = read_tables([ov_res_page, ov_fin_page, part_page])
+
+    assert reading.skipped == []
+    assert len(reading.tables) == 2
+    ov_table, part_table = reading.tables
+    assert (ov_table.statement, ov_table.year, ov_table.overall, ov_table.unit, ov_table.pages) == (
+        "result",
+        2024,
+        True,
+        Unit("", None, None, ""),
+        [10],
+    )
+    assert check(ov_table).status == "exact"
+    assert (part_table.statement, part_table.overall, part_table.unit.key) == (
+        "result",
+        False,
+        "1201",
+    )
+
+
+def test_dated_overall_result_plan_stays_unread_when_gesamtbudget_partial_exists(
+    sheet, table_rows
+) -> None:
+    ov_res_page = sheet("result", 2024, units=()).rows(_overall_result_rows()).page(10)
+    ov_res_page.lines[0].words[0].text = "Ergebnisplan"
+    root_page = (
+        sheet("result", 2024, units=(("Gesamtbudget", "0", "Gesamtbudget"),))
+        .rows(table_rows("result"))
+        .page(15)
+    )
+    part_page = (
+        sheet("result", 2024, units=(("Budgetgruppe", "1201", "1.1.1", "Verwaltung"),))
+        .rows(table_rows("result"))
+        .page(20)
+    )
+
+    reading = read_tables([ov_res_page, root_page, part_page])
+
+    assert reading.skipped == []
+    assert len(reading.tables) == 2
+    assert all(not t.overall for t in reading.tables)
+    assert [t.unit.level for t in reading.tables] == ["Gesamtbudget", "Budgetgruppe"]

@@ -100,10 +100,12 @@ Overall supplementary plans (`Ergebnisplan` and `Finanzplan` with a
 `- <n>.Nachtrag` suffix) have `overall` set to `True` (`yes` in CSV) and an
 empty unit `Unit("", None, None, "")`, and are checked against the overall
 model forms of Schleswig-Holstein (Muster 1 and 2). Yearly overall plans in
-documents that already carry a `Gesamtbudget` partial plan stay unread; in
-documents whose partial plans use the bare-title format (2020 and 2022), the
-overall `Ergebnisplan` and `Finanzplan` are read with `overall=True` and
-checked against Muster 1 and 2.
+documents that already carry a `Gesamtbudget` partial result plan stay unread;
+in documents with dated partial result plans and no `Gesamtbudget` partial
+result plan (2023–2026), the dated overall `Ergebnisplan <year>` is read with
+`overall=True` and checked against Muster 1; in documents whose partial plans
+use the bare-title format (2020 and 2022), both overall `Ergebnisplan` and
+`Finanzplan` are read with `overall=True` and checked against Muster 1 and 2.
 
 ## Older budget plan layouts (2020 and 2022)
 

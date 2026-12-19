@@ -3,7 +3,11 @@
 A partial plan (`Teilergebnisplan`, `Teilfinanzplan`) is one table per budget
 unit on one page or more. A supplementary budget (`- <n>.Nachtrag`) prints
 partial plans and overall plans (`Ergebnisplan`, `Finanzplan`, with an empty
-unit) in two forms. Yearly overall plans stay unread. The layouts follow the
+unit) in two forms. Yearly overall plans (`Ergebnisplan`, `Finanzplan`) are
+read directly when untitled with a year; dated yearly overall result plans
+(`Ergebnisplan <year>`) are also included whenever a document carries partial
+result plans without a `Gesamtbudget` partial result plan (and dated overall
+financial plans in bare-title documents). The layouts follow the
 state's model forms:
 
 - a title: `<plan> <year>` for a yearly partial plan, or
@@ -80,6 +84,8 @@ KINDS = {
 }
 SECTION_SUBTITLES = {"laufende Verwaltungstätigkeit", "Investitionstätigkeit"}
 TOP_LEVEL_WORDS = {"Sachbereich", "Budget"}
+# Statutory level word for a partial plan that already represents the whole budget.
+WHOLE_BUDGET_LEVELS = frozenset({"Gesamtbudget"})
 FRAMEWORK_TOP = re.compile(r"^\d{1,2}$")
 FRAMEWORK_AREA = re.compile(r"^\d\.\d\.?(?:-\d\.\d\.?)?$")
 FRAMEWORK_GROUP = re.compile(r"^\d\.\d\.\d\.?$")
@@ -1437,8 +1443,12 @@ def read_tables(pages: Iterable[Page]) -> Reading:
 
     Yearly overall plans (`Ergebnisplan`, `Finanzplan`) without a year in the
     title are read directly; dated yearly overall plans (`Ergebnisplan <year>`,
-    `Finanzplan <year>`) are included only in documents whose partial plans
-    use the bare-title format (which carry no `Gesamtbudget` partial plan).
+    `Finanzplan <year>`) are included in full in documents whose partial plans
+    use the bare-title format, and dated yearly overall result plans
+    (`Ergebnisplan <year>`) are also included in documents with dated partial
+    result plans that carry no whole-budget partial result plan
+    (`Gesamtbudget`), so the release can check the partial sums against the
+    printed overall result plan.
     """
     reading = Reading()
     tables = reading.tables
@@ -1542,8 +1552,21 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         _check_decoded_units(table, page, found)
         table.pages.append(page.number)
         read_rows(table, page, body, columns)
-    if has_bare_partial and dated_overall:
-        tables[:] = sorted(dated_overall + tables, key=lambda t: t.pages[0] if t.pages else 0)
+    if dated_overall:
+        if has_bare_partial:
+            included_overall = dated_overall
+        elif any(not t.overall and t.statement == "result" for t in tables) and not any(
+            not t.overall and t.statement == "result" and t.unit.level in WHOLE_BUDGET_LEVELS
+            for t in tables
+        ):
+            included_overall = [t for t in dated_overall if t.statement == "result"]
+        else:
+            included_overall = []
+        if included_overall:
+            tables[:] = sorted(
+                included_overall + tables,
+                key=lambda t: t.pages[0] if t.pages else 0,
+            )
     seen_bare: dict[
         tuple[tuple[str, int, Unit, tuple[Unit, ...], int | None, bool, bool], bool], int
     ] = {}
