@@ -423,7 +423,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 										<th scope="col">{fs.allTableColIndicator}</th>
 										<th scope="col">{fs.allTableColUnit}</th>
 										<th scope="col">{fs.allTableColSource}</th>
-										{model.allTable.yearsDesc.map((yr) => (
+										{model.allTable.yearsAsc.map((yr) => (
 											<th scope="col" class="num">
 												{yr}
 											</th>

@@ -254,8 +254,10 @@ export type UnitShareSentenceKind = "nested" | "top" | "none";
 /**
  * Decide which share sentence a unit page should print (M8):
  * - Omit tautological "100 %" of the whole budget (`"none"`).
- * - Omit the parent-share clause when the parent shares the unit's name or
- *   when the unit accounts for ~100.0 % of its parent (`"top"` instead of `"nested"`).
+ * - Omit the parent-share clause only when there is no parent or the unit
+ *   accounts for ~100.0 % of its parent (`"top"` instead of `"nested"`).
+ *   A unit sharing its parent's name while representing < 100 % of that
+ *   parent still reports its real share of the parent (`"nested"`).
  */
 export function resolveUnitShareSentenceKind(params: {
 	unitName: string;
@@ -263,15 +265,11 @@ export function resolveUnitShareSentenceKind(params: {
 	shareOfParent: number;
 	shareOfWhole: number;
 }): UnitShareSentenceKind {
-	const { unitName, parentLabel, shareOfParent, shareOfWhole } = params;
+	const { parentLabel, shareOfParent, shareOfWhole } = params;
 	if (shareOfWhole >= 0.9995) {
 		return "none";
 	}
-	if (
-		parentLabel !== null &&
-		parentLabel.trim().toLowerCase() !== unitName.trim().toLowerCase() &&
-		shareOfParent < 0.9995
-	) {
+	if (parentLabel !== null && shareOfParent < 0.9995) {
 		return "nested";
 	}
 	return "top";

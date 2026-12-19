@@ -191,7 +191,7 @@ export interface AllIndicatorsTableRow {
 
 /** Model for the folded full table of every indicator and year with CSV download. */
 export interface AllIndicatorsTableModel {
-	yearsDesc: readonly number[];
+	yearsAsc: readonly number[];
 	rows: readonly AllIndicatorsTableRow[];
 	csvHref: string;
 	csvFileName: string;
@@ -630,7 +630,7 @@ export function prepareFinanceStatsPageModel(
 		const totalEurMap = valueMap(debtTotalEur);
 		const nonPublicMap = valueMap(debtNonPublicEur);
 
-		const tableRows: DebtTableRow[] = yearsDesc.map((year) => {
+		const tableRows: DebtTableRow[] = yearsAsc.map((year) => {
 			const wv = wegMap.get(year);
 			const sv = statPerResMap.get(year);
 			const tv = totalEurMap.get(year);
@@ -655,7 +655,7 @@ export function prepareFinanceStatsPageModel(
 		if (debtTotalEur) csvHeaders.push(`${seriesLabel(debtTotalEur, locale)} (${debtTotalEur.unit})`);
 		if (debtNonPublicEur) csvHeaders.push(`${seriesLabel(debtNonPublicEur, locale)} (${debtNonPublicEur.unit})`);
 
-		const csvRows = yearsDesc.map((year) => {
+		const csvRows = yearsAsc.map((year) => {
 			const row = [String(year)];
 			if (wegweiserDebt) row.push(wegMap.has(year) ? String(wegMap.get(year)) : "");
 			if (statOfficeDebtPerRes) row.push(statPerResMap.has(year) ? String(statPerResMap.get(year)) : "");
@@ -887,7 +887,7 @@ export function prepareFinanceStatsPageModel(
 			label: seriesLabel(series, locale),
 			unitLabel: fsCopy.units[series.unit],
 			sourcePublisher: src?.publisher ?? series.source_key,
-			cells: yearsDesc.map((year) => {
+			cells: yearsAsc.map((year) => {
 				const raw = map.get(year);
 				return raw !== undefined ? formatStatValue(raw, series.unit, locale) : null;
 			}),
@@ -899,7 +899,7 @@ export function prepareFinanceStatsPageModel(
 		fsCopy.csvColIndicator,
 		fsCopy.csvColUnit,
 		fsCopy.csvColSource,
-		...yearsDesc.map(String),
+		...yearsAsc.map(String),
 	];
 	const allCsvRows = stats.indicators.map((series) => {
 		const map = valueMap(series);
@@ -909,7 +909,7 @@ export function prepareFinanceStatsPageModel(
 			seriesLabel(series, locale),
 			series.unit,
 			src?.publisher ?? series.source_key,
-			...yearsDesc.map((year) => (map.has(year) ? String(map.get(year)) : "")),
+			...yearsAsc.map((year) => (map.has(year) ? String(map.get(year)) : "")),
 		];
 	});
 
@@ -924,7 +924,7 @@ export function prepareFinanceStatsPageModel(
 		indicatorCharts,
 		taxRatesChart,
 		allTable: {
-			yearsDesc,
+			yearsAsc,
 			rows: allRows,
 			csvHref: buildCsvHref(allCsvHeaders, allCsvRows),
 			csvFileName: financeStatsCsvFileName(locale, "all"),
