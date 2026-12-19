@@ -82,7 +82,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	displayNodeLabel,
 	formatHeldBackDetail,
@@ -1247,11 +1247,11 @@ export function collectTrendNodes(budget: Budget, plansByYear: ReadonlyMap<numbe
 			if (seen.has(node.id)) continue;
 			const trail = getTrail(taskIndex, node.id)
 				.filter((step): step is Node & { kind: "root" | "area" | "group" } => isTaskTrackableKind(step.kind))
-				.map((step) => ({ id: step.id, kind: step.kind, label: step.label }));
+				.map((step) => ({ id: step.id, kind: step.kind, label: normalizePrintedLabel(step.label) }));
 			seen.set(node.id, {
 				id: node.id,
 				kind: node.kind,
-				label: node.label,
+				label: normalizePrintedLabel(node.label),
 				code: node.code,
 				colorSlot: nodeColour(taskIndex, node.id).slot,
 				trail,
@@ -1478,7 +1478,7 @@ function computeTrendNewestYearNote(params: {
 					text: fill(tr.newestYearZeroRefile, {
 						year: newestYear,
 						planYear: sourcePlanYear,
-						target: movedRefile.unit.name,
+						target: normalizePrintedLabel(movedRefile.unit.name),
 					}),
 				};
 			}
@@ -2104,6 +2104,11 @@ export function prepareTrendPage(
 		});
 	}
 
+	// Single chronological order everywhere (chart, table, CSV, and correction lines: oldest -> newest).
+	rows.sort((a, b) => a.year - b.year);
+	csvRows.sort((a, b) => a.year - b.year);
+	correctionRows.sort((a, b) => a.year - b.year);
+
 	const navigableRowCount = rows.filter((r) => !r.isPlanning).length;
 	const showChart = navigableRowCount >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlotInput[] = [];
@@ -2137,8 +2142,9 @@ export function prepareTrendPage(
 		.map((s) => s.markAlt)
 		.join("; ")}.`;
 
-	const newestActualRow = rows.find((r) => r.actualExpenses !== null) ?? null;
-	const newestPlanRow = rows.find((r) => r.plannedExpenses !== null) ?? null;
+	const rowsNewestFirst = [...rows].reverse();
+	const newestActualRow = rowsNewestFirst.find((r) => r.actualExpenses !== null) ?? null;
+	const newestPlanRow = rowsNewestFirst.find((r) => r.plannedExpenses !== null) ?? null;
 	const newestActual: TrendLeadFigure | null =
 		newestActualRow?.actualShort && newestActualRow.actualExact
 			? {
@@ -2164,7 +2170,7 @@ export function prepareTrendPage(
 				}
 			: null;
 
-	const firstNavigableRow = rows.find((r) => !r.isPlanning && r.href);
+	const firstNavigableRow = rowsNewestFirst.find((r) => !r.isPlanning && r.href);
 	const newestLevelYear = firstNavigableRow?.year ?? navigable[0].fiscal_year;
 	const newestLevelHref = firstNavigableRow?.href ?? yearRoute(locale, newestLevelYear, "default");
 
@@ -2193,7 +2199,7 @@ export function prepareTrendPage(
 			childMetaMap.set(child.id, {
 				id: child.id,
 				kind: child.kind,
-				label: child.label,
+				label: normalizePrintedLabel(child.label),
 				sortAmount,
 				colorSlot: nodeColour(taskIndex, child.id).slot,
 			});

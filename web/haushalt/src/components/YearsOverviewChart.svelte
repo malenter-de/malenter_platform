@@ -572,24 +572,24 @@ const descId = $derived(`${idPrefix}-desc`);
 	border-left: 1.5px dashed var(--muted);
 }
 
-.chart-grid {
+.years-chart :global(.chart-grid) {
 	stroke: var(--arbo-hairline);
 	stroke-width: 1;
 }
 
-.y-tick {
+.years-chart :global(.y-tick) {
 	fill: var(--muted);
 	font-size: 11px;
 	font-family: var(--body);
 }
 
-.census-break-line {
+.years-chart :global(.census-break-line) {
 	stroke: var(--muted);
 	stroke-width: 1.25;
 	stroke-dasharray: 4 3;
 }
 
-.census-break-label {
+.years-chart :global(.census-break-label) {
 	fill: var(--muted);
 	font-size: 10.5px;
 	font-weight: 560;
@@ -647,83 +647,84 @@ const descId = $derived(`${idPrefix}-desc`);
 	overflow-x: auto;
 }
 
-.years-chart svg {
+.years-chart :global(svg) {
 	display: block;
 	width: 100%;
 	height: auto;
 }
 
-.chart-axis {
+.years-chart :global(.chart-axis) {
 	stroke: var(--arbo-border-strong);
 	stroke-width: 1.5;
 }
 
-.year-col-link {
+.years-chart :global(.year-col-link) {
 	cursor: pointer;
 }
 
-.year-hit {
+.years-chart :global(.year-hit) {
 	fill: transparent;
 	stroke: transparent;
 	stroke-width: 2;
 }
 
-.year-col-link:hover .year-hit {
+.years-chart :global(.year-col-link:hover .year-hit) {
 	fill: transparent;
 	stroke: var(--arbo-border-strong);
 }
 
-.year-col-link:focus-visible {
+.years-chart :global(.year-col-link:focus-visible) {
 	outline: var(--arbo-focus-width) solid var(--focus);
 	outline-offset: 2px;
 }
 
-.year-col-link:focus-visible .year-hit {
+.years-chart :global(.year-col-link:focus-visible .year-hit) {
 	fill: transparent;
 	stroke: var(--focus);
 	stroke-width: 2.5;
 }
 
-.year-col-link .year-tick {
+.years-chart :global(.year-col-link .year-tick) {
 	fill: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 2px;
 }
 
-.year-col-link:hover .year-tick,
-.year-col-link:focus-visible .year-tick {
+.years-chart :global(.year-col-link:hover .year-tick),
+.years-chart :global(.year-col-link:focus-visible .year-tick) {
 	fill: var(--blue-hover);
 	text-decoration-line: underline;
 }
-.year-warn {
+
+.years-chart :global(.year-warn) {
 	fill: var(--hh-held-back);
 	font-size: 13px;
 	font-weight: 700;
 	font-family: var(--body);
 }
 
-.year-corrected {
+.years-chart :global(.year-corrected) {
 	fill: var(--hh-corrected);
 	font-size: 15px;
 	font-weight: 700;
 	font-family: var(--body);
 }
 
-.year-tick {
+.years-chart :global(.year-tick) {
 	fill: var(--muted);
 	font-size: 12px;
 	font-weight: 540;
 	font-family: var(--body);
 }
 
-.panel-heading {
+.years-chart :global(.panel-heading) {
 	fill: var(--muted);
 	font-size: 11.5px;
 	font-weight: 600;
 	font-family: var(--body);
 }
 
-.is-income-series {
+.years-chart :global(.is-income-series) {
 	--hh-color: var(--hh-income);
 }
 

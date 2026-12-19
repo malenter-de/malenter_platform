@@ -66,7 +66,7 @@ import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
 	buildTermNotes,
@@ -78,6 +78,7 @@ import {
 	formatPages,
 	formatSourceHeldBackNote,
 	prepareUnitKindExplorer,
+	resolveUnitShareSentenceKind,
 } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -196,10 +197,11 @@ const lowerInvestmentsLine = unitNode
 			investmentsHref,
 		})
 	: null;
+const unitDisplayName = normalizePrintedLabel(detail.unit.name);
 const unitKindExplorer = prepareUnitKindExplorer(
 	unitNode,
 	primaryIndex,
-	detail.unit.name,
+	unitDisplayName,
 	locale,
 	fiscalYear,
 	primaryLens,
@@ -258,6 +260,19 @@ const parentIsSingleUnassigned =
 const parentExpenses = parentNode ? getColumnExpenses(parentNode, ctx.column) : rootExpenses;
 const shareOfWhole = rootExpenses > 0 && activeExpenses !== null ? activeExpenses / rootExpenses : 0;
 const shareOfParent = parentExpenses > 0 && activeExpenses !== null ? activeExpenses / parentExpenses : 0;
+const shareParentDisp =
+	parentNode && parentNode.kind !== "root" && !parentIsSingleUnassigned
+		? displayNodeLabel(parentNode, locale, primaryIndex)
+		: null;
+const shareSentenceKind =
+	hasColFigures && rootExpenses > 0 && activeExpenses !== null
+		? resolveUnitShareSentenceKind({
+				unitName: unitDisplayName,
+				parentLabel: shareParentDisp?.label ?? null,
+				shareOfParent,
+				shareOfWhole,
+			})
+		: "none";
 
 // Build chart data from the unit's result plan figures, marking the view's column.
 const chartColumns = nodeFigures.map((fig) => ({
@@ -273,7 +288,7 @@ const chartColumns = nodeFigures.map((fig) => ({
 
 const chartYearsSummary = chartColumns.map((c) => `${c.fiscalYear} (${t.roles[c.role]})`).join(", ");
 const chartAltSentence = fill(unitCopy.chartAltSentence, {
-	unitName: detail.unit.name,
+	unitName: unitDisplayName,
 	years: chartYearsSummary,
 	year: fiscalYear,
 	income: activeIncome !== null ? formatEuroShort(activeIncome, locale) : t.lensView.notReported,
@@ -405,23 +420,11 @@ const controlBarGroups: ControlBarGroup[] =
 				},
 			]
 		: [];
-if (unitKindExplorer) {
-	controlBarGroups.push({
-		id: "form",
-		label: t.ui.controlGroupForm,
-		kind: "radios",
-		radioName: `picture-unit-${locale}-${fiscalYear}-${slug}`,
-		options: [
-			{ value: "ring", label: unitKindExplorer.pictureRingLabel, isCurrent: true },
-			{ value: "bars", label: unitKindExplorer.pictureBarsLabel, isCurrent: false },
-		],
-	});
-}
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 const unitHeldBackCount =
 	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
 const description = fill(t.meta.unitDescription, {
-	unitName: detail.unit.name,
+	unitName: unitDisplayName,
 	year: fiscalYear,
 	municipality: detail.area.name,
 });
@@ -442,7 +445,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 	locale={locale}
 	alternates={alternates}
 	planHeader={planHeader}
-	title={`${detail.unit.name} (${fiscalYear}, ${statusTag})`}
+	title={`${unitDisplayName} (${fiscalYear}, ${statusTag})`}
 	description={description}
 	municipality={detail.area.name}
 	release={detail.release}
@@ -490,9 +493,9 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 						fiscalYear
 					) : part.key === "unitName" ? (
 						dataLang ? (
-							<span lang={dataLang}>{detail.unit.name}</span>
+							<span lang={dataLang}>{unitDisplayName}</span>
 						) : (
-							detail.unit.name
+							unitDisplayName
 						)
 					) : null,
 				)}
@@ -511,18 +514,16 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
 
-			{hasColFigures && rootExpenses > 0 && activeExpenses !== null && (
+			{!hasUnitPictureSection && shareSentenceKind !== "none" && (
 				<p class="share-sentence tnum">
-					{parentNode && parentNode.kind !== "root" && !parentIsSingleUnassigned
+					{shareSentenceKind === "nested" && shareParentDisp
 						? tokenize(unitCopy.shareNestedSentence).map((part) =>
 								part.kind === "text" ? (
 									part.value
 								) : part.key === "unitName" ? (
-									<strong lang={dataLang}>{detail.unit.name}</strong>
+									<strong lang={dataLang}>{unitDisplayName}</strong>
 								) : part.key === "parentName" ? (
-									<span lang={displayNodeLabel(parentNode, locale, primaryIndex).labelLang}>
-										{displayNodeLabel(parentNode, locale, primaryIndex).label}
-									</span>
+									<span lang={shareParentDisp.labelLang}>{shareParentDisp.label}</span>
 								) : part.key === "shareOfParent" ? (
 									<strong>{formatShare(shareOfParent, locale)}</strong>
 								) : part.key === "shareOfWhole" ? (
@@ -535,7 +536,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 								part.kind === "text" ? (
 									part.value
 								) : part.key === "unitName" ? (
-									<strong lang={dataLang}>{detail.unit.name}</strong>
+									<strong lang={dataLang}>{unitDisplayName}</strong>
 								) : part.key === "shareOfWhole" ? (
 									<strong>{formatShare(shareOfWhole, locale)}</strong>
 								) : part.key === "year" ? (
@@ -545,20 +546,20 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 				</p>
 			)}
 
-			{assignedCode && assignedCodeNoteText && (
+			{!hasUnitPictureSection && assignedCode && assignedCodeNoteText && (
 				<p class="assigned-code-note" data-assigned-code-note>
 					{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
 				</p>
 			)}
 
-			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+			{!hasUnitPictureSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 		</div>
 	</section>
 
 	{explainProps?.composition && (
 		<section
 			id={unitKindExplorer ? undefined : PICTURE_ANCHOR}
-			class="section rule-top"
+			class="section rule-top picture-section"
 			aria-labelledby="unit-picture-heading"
 			data-unit-picture-section
 		>
@@ -584,7 +585,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 				)}
 				{unitKindExplorer ? (
 					<LevelExplorer
-						showPictureSwitch={false}
+						showPictureSwitch={true}
 						radioName={`picture-unit-${locale}-${fiscalYear}-${slug}`}
 						pictureSwitchLegend={unitKindExplorer.pictureSwitchLegend}
 						pictureRingLabel={unitKindExplorer.pictureRingLabel}
@@ -617,6 +618,43 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 						{explainProps.composition.zeroOmittedNote}
 					</p>
 				)}
+				{shareSentenceKind !== "none" && (
+					<p class="share-sentence tnum">
+						{shareSentenceKind === "nested" && shareParentDisp
+							? tokenize(unitCopy.shareNestedSentence).map((part) =>
+									part.kind === "text" ? (
+										part.value
+									) : part.key === "unitName" ? (
+										<strong lang={dataLang}>{unitDisplayName}</strong>
+									) : part.key === "parentName" ? (
+										<span lang={shareParentDisp.labelLang}>{shareParentDisp.label}</span>
+									) : part.key === "shareOfParent" ? (
+										<strong>{formatShare(shareOfParent, locale)}</strong>
+									) : part.key === "shareOfWhole" ? (
+										<strong>{formatShare(shareOfWhole, locale)}</strong>
+									) : part.key === "year" ? (
+										fiscalYear
+									) : null,
+								)
+							: tokenize(unitCopy.shareTopSentence).map((part) =>
+									part.kind === "text" ? (
+										part.value
+									) : part.key === "unitName" ? (
+										<strong lang={dataLang}>{unitDisplayName}</strong>
+									) : part.key === "shareOfWhole" ? (
+										<strong>{formatShare(shareOfWhole, locale)}</strong>
+									) : part.key === "year" ? (
+										fiscalYear
+									) : null,
+								)}
+					</p>
+				)}
+				{assignedCode && assignedCodeNoteText && (
+					<p class="assigned-code-note" data-assigned-code-note>
+						{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
+					</p>
+				)}
+				{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 				<DirectoryLink
 					prompt={t.directory.prompt}
 					label={t.directory.linkLabel}
@@ -639,7 +677,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 				<UnitColumnsChart
 					idPrefix={`unit-chart-${locale}-${fiscalYear}-${ctx.view}-${slug}`}
 					captionHeading={t.unitView.chartCaptionHeading}
-					captionSubject={detail.unit.name}
+					captionSubject={unitDisplayName}
 					captionSubjectLang={dataLang}
 					captionLegend={t.unitView.chartCaptionLegend}
 					captionLegendSegments={chartCaptionLegendSegments}
@@ -726,7 +764,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 									href={`${unitRoute(locale, fiscalYear, child.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`}
 									lang={dataLang}
 								>
-									{child.name}
+									{normalizePrintedLabel(child.name)}
 								</a>
 								<span class="child-meta mono">
 									<span lang={dataLang}>{child.level}</span>
@@ -848,9 +886,43 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 </Layout>
 
 <style>
+.hero {
+	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
+}
+
+.picture-section {
+	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
+}
+
 .hero-stack {
 	display: grid;
-	gap: 1.05rem;
+	gap: 0.65rem;
+}
+
+.picture-section .section-stack {
+	gap: 0.85rem;
+}
+
+@media (max-width: 47.99rem) {
+	.hero {
+		padding-block: 0.25rem 0.2rem;
+	}
+
+	.hero-stack {
+		gap: 0.25rem;
+	}
+
+	.hero-stack h1 {
+		line-height: 1.08;
+	}
+
+	.picture-section {
+		padding-top: 0.2rem;
+	}
+
+	.picture-section .section-stack {
+		gap: 0.45rem;
+	}
 }
 
 .eyebrow {

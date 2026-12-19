@@ -1,7 +1,8 @@
 ---
 import { copy } from "../../copy/index.ts";
 import { trendRoute } from "../../i18n/routes.ts";
-import RedirectPage from "../../views/RedirectPage.astro";
+import { renderRedirectResponse } from "../../lib/redirect.ts";
+
+return renderRedirectResponse({ locale: "de", target: trendRoute("de"), linkLabel: copy.de.ui.redirectTrendLabel });
 ---
 
-<RedirectPage locale="de" target={trendRoute("de")} linkLabel={copy.de.ui.redirectTrendLabel} />

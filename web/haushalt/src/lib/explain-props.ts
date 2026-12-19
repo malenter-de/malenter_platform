@@ -41,7 +41,7 @@ import {
 	formatSignedShareChange,
 } from "./format.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
-import { fill, tokenize } from "./text.ts";
+import { fill, normalizePrintedLabel, tokenize } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 function unsignedAmount(amount: number, locale: Locale): ExplainAmount {
@@ -401,7 +401,7 @@ export function prepareExplainProps(
 			const childNode = childById.get(child.id);
 			return childNode
 				? displayNodeLabel(childNode, locale, index)
-				: { label: child.label, labelLang: locale === "de" ? undefined : "de" };
+				: { label: normalizePrintedLabel(child.label), labelLang: locale === "de" ? undefined : "de" };
 		};
 
 		const childMovers: ExplainChildMover[] = chg.childMovers.map((child) => {

@@ -214,45 +214,45 @@ const descId = $derived(`${idPrefix}-desc`);
 	overflow-x: auto;
 }
 
-.step-chart svg {
+.step-chart :global(svg) {
 	display: block;
 	width: 100%;
 	height: auto;
 }
 
-.chart-grid {
+.step-chart :global(.chart-grid) {
 	stroke: var(--arbo-hairline);
 	stroke-width: 1;
 }
 
-.chart-axis {
+.step-chart :global(.chart-axis) {
 	stroke: var(--arbo-border-strong);
 	stroke-width: 1.5;
 }
 
-.step-path {
+.step-chart :global(.step-path) {
 	stroke: var(--hh-color);
 	stroke-width: 2.25;
 	stroke-linejoin: miter;
 }
 
-.step-path.is-dashed {
+.step-chart :global(.step-path.is-dashed) {
 	stroke-dasharray: 6 3;
 }
 
-.step-marker {
+.step-chart :global(.step-marker) {
 	fill: var(--hh-color);
 	stroke: var(--hh-color);
 }
 
-.y-tick,
-.year-tick {
+.step-chart :global(.y-tick),
+.step-chart :global(.year-tick) {
 	fill: var(--muted);
 	font-size: 11.5px;
 	font-family: var(--body);
 }
 
-.year-tick {
+.step-chart :global(.year-tick) {
 	font-size: 12px;
 	font-weight: 540;
 }

@@ -23,7 +23,7 @@ import {
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
 import { buildSearchHaystack } from "./search.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	buildDeptTrailBySlug,
 	buildTopicSearchText,
@@ -282,7 +282,7 @@ export function prepareDirectory(params: {
 				if (node.unit.key && !unitByKey.has(node.unit.key)) {
 					unitByKey.set(node.unit.key, {
 						slug: node.unit.slug,
-						label: node.label,
+						label: normalizePrintedLabel(node.label),
 						href: hasChildren(deptIndex, node.id)
 							? lensRoute(locale, fiscalYear, "department", node.id, "default")
 							: unitRoute(locale, fiscalYear, node.unit.slug, "default"),
@@ -299,7 +299,7 @@ export function prepareDirectory(params: {
 				if (!isMoved || !unitByKey.has(node.unit.key)) {
 					unitByKey.set(node.unit.key, {
 						slug: node.unit.slug,
-						label: node.label,
+						label: normalizePrintedLabel(node.label),
 						href: unitRoute(locale, fiscalYear, node.unit.slug, "default"),
 					});
 				}
@@ -390,16 +390,18 @@ export function prepareDirectory(params: {
 					id: `unit-${node.unit.slug}`,
 					nodeId: node.id,
 					nodeKind: node.kind,
-					label: node.label,
+					label: normalizePrintedLabel(node.label),
 					labelLang: dataLang,
 					note: isSingleUnassignedChild ? t.lensView.unassignedSingleNote : undefined,
 					kind: kindInfo.kind,
 					kindLang: kindInfo.kindLang,
 					code,
 					unitKey: node.unit.key ?? undefined,
-					areaLabel: areaNode?.label,
-					groupLabel: groupNode?.label,
-					deptLabel: deptLabelBySlug.get(node.unit.slug),
+					areaLabel: areaNode ? normalizePrintedLabel(areaNode.label) : undefined,
+					groupLabel: groupNode ? normalizePrintedLabel(groupNode.label) : undefined,
+					deptLabel: deptLabelBySlug.get(node.unit.slug)
+						? normalizePrintedLabel(deptLabelBySlug.get(node.unit.slug) ?? "")
+						: undefined,
 					deptTrailLabels: deptTrailBySlug.get(node.unit.slug),
 					...amt,
 					href,
@@ -423,8 +425,8 @@ export function prepareDirectory(params: {
 				kind: t.nodeKinds[node.kind],
 				kindLang: undefined,
 				code,
-				areaLabel: areaNode && areaNode.id !== node.id ? areaNode.label : undefined,
-				groupLabel: groupNode && groupNode.id !== node.id ? groupNode.label : undefined,
+				areaLabel: areaNode && areaNode.id !== node.id ? normalizePrintedLabel(areaNode.label) : undefined,
+				groupLabel: groupNode && groupNode.id !== node.id ? normalizePrintedLabel(groupNode.label) : undefined,
 				...makeAmount(node),
 				href: lensRoute(locale, fiscalYear, "task", node.id, "default"),
 				colorSlot,
@@ -452,13 +454,15 @@ export function prepareDirectory(params: {
 					id: `dept-unit-${node.unit.slug}`,
 					nodeId: node.id,
 					nodeKind: node.kind,
-					label: node.label,
+					label: normalizePrintedLabel(node.label),
 					labelLang: dataLang,
 					kind: kindInfo.kind,
 					kindLang: kindInfo.kindLang,
 					code: node.code ?? node.unit.code ?? undefined,
 					unitKey: node.unit.key ?? undefined,
-					deptLabel: deptLabelBySlug.get(node.unit.slug),
+					deptLabel: deptLabelBySlug.get(node.unit.slug)
+						? normalizePrintedLabel(deptLabelBySlug.get(node.unit.slug) ?? "")
+						: undefined,
 					deptTrailLabels: deptTrailBySlug.get(node.unit.slug),
 					...amt,
 					href,
@@ -675,7 +679,7 @@ export function prepareDirectory(params: {
 		for (const area of areas) {
 			areaLegend.push({
 				id: area.id,
-				label: area.label,
+				label: normalizePrintedLabel(area.label),
 				labelLang: dataLang,
 				colorSlot: nodeColour(taskIndex, area.id).slot,
 			});

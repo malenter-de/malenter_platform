@@ -516,7 +516,8 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 		]) {
 			const html = await readFile(routeToDistFile(distAccounts, route), "utf8");
 			const docsStart = html.indexOf('id="documents"');
-			const docsEnd = html.indexOf('aria-labelledby="downloads-heading"', docsStart);
+			const nextSection = html.indexOf('id="population"', docsStart);
+			const docsEnd = nextSection > docsStart ? nextSection : html.indexOf("</main>", docsStart);
 			assert.ok(docsStart >= 0 && docsEnd > docsStart, `${route}: missing #documents section`);
 			const docsSec = html.slice(docsStart, docsEnd);
 			const tableMatches = [...docsSec.matchAll(/<table\b[^>]*data-documents-table[^>]*>([\s\S]*?)<\/table>/gi)];

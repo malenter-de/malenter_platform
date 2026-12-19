@@ -42,7 +42,7 @@ import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep } fro
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "./flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare, formatShareRounded } from "./format.ts";
-import { fill } from "./text.ts";
+import { fill, normalizeAccountLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
 export const TAX_TRANSFER_CODE_PREFIX = "6.1.1";
@@ -1172,7 +1172,7 @@ export function prepareDistrictStateLeviesView(params: {
 				return {
 					id: `${block.row}-${acc.unitSlug}-${acc.item || "row"}`,
 					item: acc.item,
-					label: acc.label,
+					label: normalizeAccountLabel(acc.label),
 					labelLang: dataLang,
 					amountShort: formatAmtShort(acc.amount),
 					amountExact: formatAmtExact(acc.amount),

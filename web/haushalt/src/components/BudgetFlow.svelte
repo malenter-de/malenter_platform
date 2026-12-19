@@ -1238,8 +1238,8 @@ const mobIds = $derived(
 }
 
 .leg-shortfall {
-	border: 1.5px solid var(--hh-held-back);
-	background: repeating-linear-gradient(-45deg, var(--hh-held-back) 0 4px, var(--arbo-warning-soft) 4px 5.5px);
+	border: 1.5px solid var(--hh-shortfall);
+	background: repeating-linear-gradient(-45deg, var(--hh-shortfall) 0 4px, var(--surface) 4px 5.5px);
 }
 
 .leg-surplus {
@@ -1252,23 +1252,23 @@ const mobIds = $derived(
 	min-width: 0;
 }
 
-.flow-svg {
+.flow-wrap :global(.flow-svg) {
 	display: block;
 	width: 100%;
 	max-width: 100%;
 	height: auto;
 }
 
-.flow-svg-desktop {
+.flow-wrap :global(.flow-svg-desktop) {
 	max-width: 60rem;
 	margin-inline: auto;
 }
 
-.flow-svg-mobile {
+.flow-wrap :global(.flow-svg-mobile) {
 	display: none;
 }
 
-.flow-mobile-legend {
+.flow-wrap :global(.flow-mobile-legend) {
 	display: none;
 	list-style: none;
 	margin: 0.75rem 0 0;
@@ -1278,21 +1278,21 @@ const mobIds = $derived(
 	font-size: 0.86rem;
 }
 
-.flow-mobile-legend-item {
+.flow-wrap :global(.flow-mobile-legend-item) {
 	display: grid;
 	grid-template-columns: auto auto minmax(0, 1fr);
 	align-items: center;
 	gap: 0.45rem;
 }
 
-.flow-mobile-legend-key {
+.flow-wrap :global(.flow-mobile-legend-key) {
 	min-width: 1.5rem;
 	font-weight: 700;
 	color: var(--ink);
 	text-align: end;
 }
 
-.flow-mobile-legend-text {
+.flow-wrap :global(.flow-mobile-legend-text) {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
@@ -1301,7 +1301,7 @@ const mobIds = $derived(
 	min-width: 0;
 }
 
-.flow-mobile-legend-link {
+.flow-wrap :global(.flow-mobile-legend-link) {
 	display: inline-flex;
 	align-items: center;
 	min-height: 2rem;
@@ -1312,23 +1312,23 @@ const mobIds = $derived(
 	overflow-wrap: break-word;
 }
 
-.flow-mobile-legend-link:hover {
+.flow-wrap :global(.flow-mobile-legend-link:hover) {
 	color: var(--blue-hover);
 }
 
-.flow-mobile-legend-name {
+.flow-wrap :global(.flow-mobile-legend-name) {
 	color: var(--ink);
 	font-weight: 560;
 	overflow-wrap: break-word;
 }
 
-.flow-mobile-legend-amt {
+.flow-wrap :global(.flow-mobile-legend-amt) {
 	color: var(--muted);
 	font-weight: 520;
 	white-space: nowrap;
 }
 
-.col-hdr {
+.flow-wrap :global(.col-hdr) {
 	fill: var(--muted);
 	font-family: var(--body);
 	font-size: 14px;
@@ -1337,7 +1337,7 @@ const mobIds = $derived(
 	text-transform: uppercase;
 }
 
-.mob-side-hdr {
+.flow-wrap :global(.mob-side-hdr) {
 	fill: var(--muted);
 	font-family: var(--body);
 	font-size: 12px;
@@ -1346,134 +1346,134 @@ const mobIds = $derived(
 	text-transform: uppercase;
 }
 
-.mid-lbl {
+.flow-wrap :global(.mid-lbl) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 14.5px;
 	font-weight: 620;
 }
 
-.mob-mid-lbl {
+.flow-wrap :global(.mob-mid-lbl) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 12.5px;
 	font-weight: 620;
 }
 
-.mid-amt {
+.flow-wrap :global(.mid-amt) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 15.5px;
 	font-weight: 700;
 }
 
-.mob-mid-amt {
+.flow-wrap :global(.mob-mid-amt) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 13.5px;
 	font-weight: 700;
 }
 
-.flow-middle-bar {
+.flow-wrap :global(.flow-middle-bar) {
 	fill: var(--hh-whole);
 	stroke: var(--surface);
 	stroke-width: 1;
 }
 
-.flow-middle-box {
+.flow-wrap :global(.flow-middle-box) {
 	fill: var(--surface-2);
 	stroke: var(--hh-whole);
 	stroke-width: 2;
 }
 
-.pat-shortfall-bg {
-	fill: var(--hh-held-back);
+.flow-wrap :global(.pat-shortfall-bg) {
+	fill: var(--hh-shortfall);
 }
 
-.pat-shortfall-line {
-	stroke: var(--arbo-warning-soft);
-	stroke-width: 2;
-}
-
-.pat-surplus-bg {
-	fill: var(--arbo-info-text);
-}
-
-.pat-surplus-line {
+.flow-wrap :global(.pat-shortfall-line) {
 	stroke: var(--surface);
 	stroke-width: 2;
 }
 
-.pat-unassigned-bg {
+.flow-wrap :global(.pat-surplus-bg) {
+	fill: var(--arbo-info-text);
+}
+
+.flow-wrap :global(.pat-surplus-line) {
+	stroke: var(--surface);
+	stroke-width: 2;
+}
+
+.flow-wrap :global(.pat-unassigned-bg) {
 	fill: var(--surface);
 }
 
-.pat-unassigned-dot {
+.flow-wrap :global(.pat-unassigned-dot) {
 	fill: var(--hh-unassigned);
 }
 
-.flow-ribbon {
+.flow-wrap :global(.flow-ribbon) {
 	stroke: var(--surface);
 	stroke-width: 1.5;
 }
 
-.ribbon-income,
-.bar-income {
+.flow-wrap :global(.ribbon-income),
+.flow-wrap :global(.bar-income) {
 	fill: var(--hh-income);
 }
 
-.ribbon-expense:not([data-unassigned-pattern]),
-.bar-expense:not([data-unassigned-pattern]) {
+.flow-wrap :global(.ribbon-expense:not([data-unassigned-pattern])),
+.flow-wrap :global(.bar-expense:not([data-unassigned-pattern])) {
 	fill: var(--hh-color);
 }
 
-.ribbon-expense[data-unassigned-pattern],
-.bar-expense[data-unassigned-pattern] {
+.flow-wrap :global(.ribbon-expense[data-unassigned-pattern]),
+.flow-wrap :global(.bar-expense[data-unassigned-pattern]) {
 	stroke: var(--hh-unassigned);
 	stroke-width: 1.5;
 }
 
-.ribbon-shortfall,
-.bar-shortfall {
-	stroke: var(--hh-held-back);
+.flow-wrap :global(.ribbon-shortfall),
+.flow-wrap :global(.bar-shortfall) {
+	stroke: var(--hh-shortfall);
 	stroke-width: 1.5;
 }
 
-.ribbon-surplus,
-.bar-surplus {
+.flow-wrap :global(.ribbon-surplus),
+.flow-wrap :global(.bar-surplus) {
 	stroke: var(--arbo-info-text);
 	stroke-width: 1.5;
 }
 
-.flow-bar {
+.flow-wrap :global(.flow-bar) {
 	stroke: var(--surface);
 	stroke-width: 1;
 }
 
-.bar-shortfall {
-	stroke: var(--hh-held-back);
+.flow-wrap :global(.bar-shortfall) {
+	stroke: var(--hh-shortfall);
 	stroke-width: 1.5;
 }
 
-.bar-surplus {
+.flow-wrap :global(.bar-surplus) {
 	stroke: var(--arbo-info-text);
 	stroke-width: 1.5;
 }
 
-.flow-leader {
+.flow-wrap :global(.flow-leader) {
 	stroke: var(--arbo-border-strong);
 	stroke-width: 1;
 }
 
-.flow-lbl {
+.flow-wrap :global(.flow-lbl) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 14px;
 	font-weight: 540;
 }
 
-.flow-lbl.is-warn {
-	fill: var(--hh-held-back);
+.flow-wrap :global(.flow-lbl.is-warn) {
+	fill: var(--hh-shortfall);
 	font-weight: 650;
 }
 
@@ -1484,21 +1484,21 @@ const mobIds = $derived(
 	text-underline-offset: 2px;
 }
 
-.flow-lbl-amt {
+.flow-wrap :global(.flow-lbl-amt) {
 	fill: var(--muted);
 	font-size: 14px;
 	font-weight: 500;
 }
 
-.mob-lbl {
+.flow-wrap :global(.mob-lbl) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 12px;
 	font-weight: 560;
 }
 
-.mob-lbl.is-warn {
-	fill: var(--hh-held-back);
+.flow-wrap :global(.mob-lbl.is-warn) {
+	fill: var(--hh-shortfall);
 	font-weight: 660;
 }
 
@@ -1509,13 +1509,13 @@ const mobIds = $derived(
 	text-underline-offset: 2px;
 }
 
-.mob-lbl-amt {
+.flow-wrap :global(.mob-lbl-amt) {
 	fill: var(--muted);
 	font-size: 12px;
 	font-weight: 500;
 }
 
-.mob-key {
+.flow-wrap :global(.mob-key) {
 	fill: var(--ink);
 	font-family: var(--body);
 	font-size: 12.5px;
@@ -1528,36 +1528,36 @@ const mobIds = $derived(
 	text-underline-offset: 2px;
 }
 
-.mob-key.is-warn {
-	fill: var(--hh-held-back);
+.flow-wrap :global(.mob-key.is-warn) {
+	fill: var(--hh-shortfall);
 }
 
-.flow-band,
-.flow-node {
+.flow-wrap :global(.flow-band),
+.flow-wrap :global(.flow-node) {
 	transition: opacity 120ms ease;
 }
 
-.flow-band[data-flow-link] {
+.flow-wrap :global(.flow-band[data-flow-link]) {
 	cursor: pointer;
 }
 
-.flow-band:focus-visible {
+.flow-wrap :global(.flow-band:focus-visible) {
 	outline: var(--arbo-focus-width) solid var(--focus);
 	outline-offset: 2px;
 }
 
-:global(.flow-wrap.has-active) .flow-band:not(:global(.is-active)) {
+:global(.flow-wrap.has-active .flow-band:not(.is-active)) {
 	opacity: 0.22;
 }
 
-:global(.flow-wrap.has-active) .flow-band:global(.is-active) {
+:global(.flow-wrap.has-active .flow-band.is-active) {
 	opacity: 1;
 }
 
-.flow-band:global(.is-active) .flow-ribbon,
-.flow-band:global(.is-active) .flow-bar,
-.flow-node:global(.is-active) .flow-middle-bar,
-.flow-node:global(.is-active) .flow-middle-box {
+.flow-wrap :global(.flow-band.is-active .flow-ribbon),
+.flow-wrap :global(.flow-band.is-active .flow-bar),
+.flow-wrap :global(.flow-node.is-active .flow-middle-bar),
+.flow-wrap :global(.flow-node.is-active .flow-middle-box) {
 	stroke: var(--ink);
 	stroke-width: 2;
 }
@@ -1641,17 +1641,17 @@ const mobIds = $derived(
 		padding: 0.85rem;
 	}
 
-	.flow-svg-desktop {
+	.flow-wrap :global(.flow-svg-desktop) {
 		display: none;
 	}
 
-	.flow-svg-mobile {
+	.flow-wrap :global(.flow-svg-mobile) {
 		display: block;
 		max-width: 28rem;
 		margin-inline: auto;
 	}
 
-	.flow-mobile-legend {
+	.flow-wrap :global(.flow-mobile-legend) {
 		display: grid;
 	}
 }

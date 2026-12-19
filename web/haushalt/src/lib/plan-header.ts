@@ -56,7 +56,7 @@ import {
 	loadGeneralFinanceUnitDetails,
 	resolveIncomeKindLabel,
 } from "./income.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import { resolveTopicParts } from "./topics.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 
@@ -278,12 +278,13 @@ function buildFallbackDisplay(
 			parts: { before: t.yearFallbackRoot, after: "" },
 		};
 	}
+	const target = normalizePrintedLabel(fallbackTargetLabel);
 	const [before, after = ""] = t.yearFallbackNamed.split("{target}");
 	return {
-		text: fill(t.yearFallbackNamed, { target: fallbackTargetLabel }),
+		text: fill(t.yearFallbackNamed, { target }),
 		parts: {
 			before,
-			target: fallbackTargetLabel,
+			target,
 			targetLang: !labelIsLocalized && locale !== "de" ? "de" : undefined,
 			after,
 		},
@@ -479,7 +480,9 @@ function buildBasisControl(
 	const [beforeRaw, afterRaw = ""] = template.split("{link}");
 	const otherStatusWord = ctx.isActual ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
 	const hasApiLabel = fallback.fallbackTargetLabel !== null;
-	const linkLabel = fallback.fallbackTargetLabel ?? t.nodeKinds.root;
+	const linkLabel = fallback.fallbackTargetLabel
+		? normalizePrintedLabel(fallback.fallbackTargetLabel)
+		: t.nodeKinds.root;
 
 	return {
 		kind: "note",
