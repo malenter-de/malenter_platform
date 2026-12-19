@@ -261,6 +261,7 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
                 h.statement,
                 h.part,
                 h.reason,
+                h.note_en,
             )
             for d in sample_release.documents
             for h in d.held_back_tables

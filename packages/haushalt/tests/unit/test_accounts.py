@@ -523,6 +523,7 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         h.statement,
                         h.part,
                         h.reason,
+                        h.note_en,
                     )
                     for d in combined.documents
                     for h in d.held_back_tables

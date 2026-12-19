@@ -110,7 +110,17 @@ def test_column_role_mapping() -> None:
 
 def _held_back_tuples(release: PublishedRelease) -> list[tuple[Any, ...]]:
     return [
-        (d.sha256, h.unit_slug, h.level, h.key, h.unit_name, h.statement, h.part, h.reason)
+        (
+            d.sha256,
+            h.unit_slug,
+            h.level,
+            h.key,
+            h.unit_name,
+            h.statement,
+            h.part,
+            h.reason,
+            h.note_en,
+        )
         for d in release.documents
         for h in d.held_back_tables
     ]

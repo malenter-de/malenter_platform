@@ -415,7 +415,7 @@ def _load_release_scoped(
                     statement=str(h[5]),
                     part=int(h[6]),
                     reason=str(h[7]),
-                    note_en=None if len(h) <= 8 or h[8] is None else str(h[8]),
+                    note_en=None if h[8] is None else str(h[8]),
                 )
             )
         corr_rows = cur.execute(
@@ -456,7 +456,7 @@ def _load_release_scoped(
                     printed_eur=None if c[18] is None else int(c[18]),
                     corrected_eur=None if c[19] is None else int(c[19]),
                     note=str(c[20]),
-                    note_en=None if len(c) <= 21 or c[21] is None else str(c[21]),
+                    note_en=None if c[21] is None else str(c[21]),
                 )
             )
         documents = tuple(
