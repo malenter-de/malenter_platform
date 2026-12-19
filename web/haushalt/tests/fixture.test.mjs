@@ -365,16 +365,59 @@ test("finance-statistics fixture validates against finanzstatistik.openapi.yaml,
 		"package.json check script must set FINANZSTATISTIK_API_DIR to fixture",
 	);
 
-	// Workflow defines finance_stats input, fetches finanzstatistik-release.tar.gz, sets FINANZSTATISTIK_API_DIR,
-	// and copies files + answers into dist/daten/finanzstatistik/<label>/.
-	const workflow = await readFile(path.join(repoRoot, ".github/workflows/haushalt.yml"), "utf8");
-	assert.match(workflow, /^\s+finance_stats:/m, "workflow must define finance_stats input");
-	assert.match(workflow, /finanzstatistik-data-/, "workflow must validate finanzstatistik-data-<label> tag");
-	assert.match(workflow, /finanzstatistik-release\.tar\.gz/, "workflow must download finanzstatistik-release.tar.gz");
-	assert.match(workflow, /FINANZSTATISTIK_API_DIR=/, "workflow must export FINANZSTATISTIK_API_DIR");
+	// F3: parse .github/workflows/haushalt.yml as YAML and verify finance_stats input, step guards,
+	// env wiring, ordering (fetch < check < build < upload < smoke), copy path, and smoke check.
+	const workflowRaw = await readFile(path.join(repoRoot, ".github/workflows/haushalt.yml"), "utf8");
+	const workflowDoc = YAML.parse(workflowRaw);
+	const fsInput = workflowDoc?.on?.workflow_dispatch?.inputs?.finance_stats;
+	assert.ok(fsInput, "workflow must define on.workflow_dispatch.inputs.finance_stats");
+	assert.equal(fsInput.type, "string", "finance_stats input must have type string");
+	assert.equal(fsInput.required, false, "finance_stats input must be optional");
+	assert.equal(fsInput.default, "", "finance_stats input default must be empty string");
+
+	const steps = workflowDoc?.jobs?.deploy?.steps ?? [];
+	const fetchIdx = steps.findIndex(
+		(s) => typeof s.run === "string" && s.run.includes("finanzstatistik-release.tar.gz"),
+	);
+	const checkIdx = steps.findIndex(
+		(s) => typeof s.run === "string" && s.run.includes("pnpm --dir web/haushalt run check"),
+	);
+	const buildIdx = steps.findIndex((s) => s.name === "Build from the release");
+	const uploadIdx = steps.findIndex((s) => s.name === "Upload dist/");
+	const smokeIdx = steps.findIndex((s) => s.name === "Smoke test");
+
+	assert.ok(fetchIdx >= 0, "workflow must include finance-statistics fetch step");
+	assert.ok(checkIdx > fetchIdx, "finance-statistics fetch step must run before package check");
+	assert.ok(buildIdx > checkIdx, "Build from the release must run after package check");
+	assert.ok(uploadIdx > buildIdx, "Upload dist/ must run after Build from the release");
+	assert.ok(smokeIdx > uploadIdx, "Smoke test must run after Upload dist/");
+
+	const fetchStep = steps[fetchIdx];
 	assert.match(
-		workflow,
-		/web\/haushalt\/dist\/daten\/finanzstatistik\/\$FINANCE_STATS_LABEL/,
-		"workflow must copy release files and answers to dist/daten/finanzstatistik/<label>/",
+		String(fetchStep.if ?? ""),
+		/inputs\.finance_stats\s*!=\s*''/,
+		"fetch step must guard on inputs.finance_stats",
+	);
+	assert.match(
+		String(fetchStep.env?.TAG ?? ""),
+		/^\$\{\{\s*inputs\.finance_stats\s*\}\}$/,
+		"fetch step TAG env must bind inputs.finance_stats",
+	);
+	assert.match(fetchStep.run, /finanzstatistik-data-/, "fetch step must validate finanzstatistik-data-<label> tag");
+	assert.match(fetchStep.run, /FINANCE_STATS_LABEL=.*GITHUB_ENV/, "fetch step must export FINANCE_STATS_LABEL");
+	assert.match(fetchStep.run, /FINANZSTATISTIK_API_DIR=.*GITHUB_ENV/, "fetch step must export FINANZSTATISTIK_API_DIR");
+
+	const buildStep = steps[buildIdx];
+	assert.match(
+		buildStep.run,
+		/if \[ -n "\$\{FINANCE_STATS_LABEL:-\}" \]; then[\s\S]*?web\/haushalt\/dist\/daten\/finanzstatistik\/\$FINANCE_STATS_LABEL/,
+		"build step must copy release files and answers into dist/daten/finanzstatistik/$FINANCE_STATS_LABEL when set",
+	);
+
+	const smokeStep = steps[smokeIdx];
+	assert.match(
+		smokeStep.run,
+		/if \[ -n "\$\{FINANCE_STATS_LABEL:-\}" \]; then[\s\S]*?daten\/finanzstatistik\/\$FINANCE_STATS_LABEL\/api\/v1\/finance-stats\.json/,
+		"smoke step must verify frozen finance-stats.json answer when FINANCE_STATS_LABEL is set",
 	);
 });

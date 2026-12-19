@@ -864,37 +864,116 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 						assert.ok(m.sw <= m.vw, `${w}px ${checkRoute}: horizontal overflow ${m.sw} > ${m.vw}`);
 					}
 
-					// Verify computed colours on /statistik/: debt & spending === --hh-whole, revenue === --hh-income.
+					// Verify computed colours on /statistik/: debt & spending === --hh-whole, revenue === --hh-income,
+					// and F8: both Hebesatz step-chart lines use slot-8 (--hh-income) shades, stay distinct, and meet >= 3:1
+					// WCAG non-text contrast against the card surface in both light and dark themes.
 					await browser.goto(`${server.origin}/statistik/`);
-					const colourCheck = await browser.eval(`(() => {
-						const probe = (v) => {
-							const el = document.createElement("span");
-							el.style.color = v;
-							document.body.appendChild(el);
-							const c = getComputedStyle(el).color;
-							el.remove();
-							return c;
-						};
-						const whole = probe("var(--hh-whole)");
-						const income = probe("var(--hh-income)");
-						const debtBar = document.querySelector("[data-stats-debt-section] rect.year-bar.is-actual");
-						const revBar = document.querySelector('[data-indicator-card="grundsteuer_b_per_resident"] rect.year-bar.is-actual');
-						const spendBar = document.querySelector('[data-indicator-card="personnel_payments_per_resident"] rect.year-bar.is-actual');
-						return {
-							whole,
-							income,
-							debtFill: debtBar ? getComputedStyle(debtBar).fill : null,
-							revFill: revBar ? getComputedStyle(revBar).fill : null,
-							spendFill: spendBar ? getComputedStyle(spendBar).fill : null,
-						};
-					})()`);
-					assert.equal(colourCheck.debtFill, colourCheck.whole, `${w}px /statistik/: debt bar must use --hh-whole`);
-					assert.equal(colourCheck.revFill, colourCheck.income, `${w}px /statistik/: revenue bar must use --hh-income`);
-					assert.equal(
-						colourCheck.spendFill,
-						colourCheck.whole,
-						`${w}px /statistik/: spending bar must use --hh-whole`,
-					);
+					for (const theme of ["light", "arbo-dark"]) {
+						const colourCheck = await browser.eval(`(() => {
+							if (${JSON.stringify(theme)} === "arbo-dark") {
+								document.documentElement.dataset.theme = "arbo-dark";
+							} else {
+								delete document.documentElement.dataset.theme;
+							}
+							const toRgb = (cssColor) => {
+								const c = document.createElement("canvas");
+								c.width = 1;
+								c.height = 1;
+								const ctx = c.getContext("2d");
+								ctx.fillStyle = cssColor;
+								ctx.fillRect(0, 0, 1, 1);
+								const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+								return [r, g, b];
+							};
+							const lum = ([r, g, b]) => {
+								const ch = [r, g, b].map((v) => {
+									const s = v / 255;
+									return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+								});
+								return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+							};
+							const contrast = (c1, c2) => {
+								const l1 = lum(toRgb(c1));
+								const l2 = lum(toRgb(c2));
+								return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+							};
+							const probe = (cls, val) => {
+								const el = document.createElement("span");
+								if (cls) el.className = cls;
+								el.style.color = val;
+								document.body.appendChild(el);
+								const c = getComputedStyle(el).color;
+								el.remove();
+								return c;
+							};
+							const whole = probe("", "var(--hh-whole)");
+							const income = probe("", "var(--hh-income)");
+							const slot8Shade2 = probe("slot-8 shade-2", "var(--hh-color)");
+							const slot8Shade5 = probe("slot-8 shade-5", "var(--hh-color)");
+							const debtBar = document.querySelector("[data-stats-debt-section] rect.year-bar.is-actual");
+							const revBar = document.querySelector('[data-indicator-card="grundsteuer_b_per_resident"] rect.year-bar.is-actual');
+							const spendBar = document.querySelector('[data-indicator-card="personnel_payments_per_resident"] rect.year-bar.is-actual');
+							const stepCard = document.querySelector("[data-step-series-chart]");
+							const stepBg = stepCard ? getComputedStyle(stepCard).backgroundColor : probe("", "var(--surface)");
+							const grundPath = document.querySelector('[data-step-series="hebesatz_grundsteuer_b"] path.step-path');
+							const gewerbePath = document.querySelector('[data-step-series="hebesatz_gewerbesteuer"] path.step-path');
+							const grundMarker = document.querySelector('[data-step-series="hebesatz_grundsteuer_b"] .step-marker');
+							const gewerbeMarker = document.querySelector('[data-step-series="hebesatz_gewerbesteuer"] .step-marker');
+							const grundStroke = grundPath ? getComputedStyle(grundPath).stroke : null;
+							const gewerbeStroke = gewerbePath ? getComputedStyle(gewerbePath).stroke : null;
+							return {
+								whole,
+								income,
+								slot8Shade2,
+								slot8Shade5,
+								debtFill: debtBar ? getComputedStyle(debtBar).fill : null,
+								revFill: revBar ? getComputedStyle(revBar).fill : null,
+								spendFill: spendBar ? getComputedStyle(spendBar).fill : null,
+								grundStroke,
+								gewerbeStroke,
+								grundMarkerFill: grundMarker ? getComputedStyle(grundMarker).fill : null,
+								gewerbeMarkerFill: gewerbeMarker ? getComputedStyle(gewerbeMarker).fill : null,
+								grundContrast: grundStroke ? contrast(grundStroke, stepBg) : 0,
+								gewerbeContrast: gewerbeStroke ? contrast(gewerbeStroke, stepBg) : 0,
+							};
+						})()`);
+						assert.equal(colourCheck.debtFill, colourCheck.whole, `${w}px ${theme}: debt bar must use --hh-whole`);
+						assert.equal(colourCheck.revFill, colourCheck.income, `${w}px ${theme}: revenue bar must use --hh-income`);
+						assert.equal(colourCheck.spendFill, colourCheck.whole, `${w}px ${theme}: spending bar must use --hh-whole`);
+						assert.equal(
+							colourCheck.grundStroke,
+							colourCheck.slot8Shade2,
+							`${w}px ${theme}: Grundsteuer B step line must match slot-8 shade-2`,
+						);
+						assert.equal(
+							colourCheck.gewerbeStroke,
+							colourCheck.slot8Shade5,
+							`${w}px ${theme}: Gewerbesteuer step line must match slot-8 shade-5`,
+						);
+						assert.equal(
+							colourCheck.grundMarkerFill,
+							colourCheck.grundStroke,
+							`${w}px ${theme}: Grundsteuer B marker must match line colour`,
+						);
+						assert.equal(
+							colourCheck.gewerbeMarkerFill,
+							colourCheck.gewerbeStroke,
+							`${w}px ${theme}: Gewerbesteuer marker must match line colour`,
+						);
+						assert.notEqual(
+							colourCheck.grundStroke,
+							colourCheck.gewerbeStroke,
+							`${w}px ${theme}: both Hebesatz step lines must stay visually distinct`,
+						);
+						assert.ok(
+							colourCheck.grundContrast >= 3,
+							`${w}px ${theme}: Grundsteuer B step line contrast ${colourCheck.grundContrast.toFixed(2)} must be >= 3:1`,
+						);
+						assert.ok(
+							colourCheck.gewerbeContrast >= 3,
+							`${w}px ${theme}: Gewerbesteuer step line contrast ${colourCheck.gewerbeContrast.toFixed(2)} must be >= 3:1`,
+						);
+					}
 				}
 			} finally {
 				await browser.close();
