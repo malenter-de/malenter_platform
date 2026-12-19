@@ -1491,7 +1491,7 @@ def _evaluate_plans(
         msg = f"Table matched by both hold_back and amend entries in corrections.toml: {details}"
         raise CorrectionsError(msg)
 
-    effective_root_levels = (*instance.root_levels, OVERALL_PLAN_UNIT.level)
+    effective_root_levels = (OVERALL_PLAN_UNIT.level, *instance.root_levels)
 
     evaluated: list[_EvaluatedPlan] = []
     for plan in plans:

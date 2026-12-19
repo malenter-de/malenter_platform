@@ -143,14 +143,17 @@ class UnitRef:
     name: str = ""
 
 
-def _resolve_root_slug(units: Sequence[PlanUnit], root_levels: Collection[str]) -> str | None:
-    root_set = set(root_levels)
-    if not root_set:
-        return None
-    for unit in units:
-        if unit.printed_parent_slug is None and unit.level in root_set:
-            return unit.slug
-    return None
+def _resolve_root_chain(units: Sequence[PlanUnit], root_levels: Collection[str]) -> tuple[str, ...]:
+    if not root_levels:
+        return ()
+    priority = {level: idx for idx, level in enumerate(root_levels)}
+    candidates = [
+        (priority[unit.level], pos, unit.slug)
+        for pos, unit in enumerate(units)
+        if unit.printed_parent_slug is None and unit.level in priority
+    ]
+    candidates.sort()
+    return tuple(slug for _, _, slug in candidates)
 
 
 def _check_acyclic(parent: Mapping[str, str | None]) -> None:
@@ -180,12 +183,16 @@ def build_plan_tree(
 
     Parent resolution rule per unit:
     1. If the unit's page names a direct parent (``printed_parent_slug``), use it.
-    2. Otherwise, if the unit is the plan's root unit (first unit without a printed
-       parent whose ``level`` is in ``root_levels``), its parent is ``None``.
+    2. Otherwise, unparented units whose ``level`` is in ``root_levels`` form the
+       plan's root chain ordered by ``root_levels`` priority (ties broken by input
+       order): the first is the plan's single ``root_slug`` (parent ``None``), and
+       any further whole-budget unit (such as a partial root below an overall
+       ``Ergebnisplan``) nests directly under the preceding one.
     3. Otherwise, choose the unit of the same plan (itself without a printed parent
-       and not the root unit) whose ``key`` is the longest proper prefix of this
-       unit's ``key``.
-    4. Failing that, attach to the plan's root unit if one exists, otherwise ``None``.
+       and not in the root chain) whose ``key`` is the longest proper prefix of
+       this unit's ``key``.
+    4. Failing that, attach to the innermost unit of the root chain if one exists,
+       otherwise ``None``.
 
     A unit "has figures" when it has a released result table or a unit below it
     has figures. The leaves below a unit are the leaves of its children that have
@@ -193,7 +200,7 @@ def build_plan_tree(
 
     Args:
         units: Distinct units of one plan (order preserved for deterministic output).
-        root_levels: Level names designating the plan's root unit
+        root_levels: Ordered level names designating the plan's root unit(s)
             (default ``("Gesamtbudget",)``).
 
     Returns:
@@ -210,11 +217,17 @@ def build_plan_tree(
             raise ValueError(msg)
         units_by_slug[unit.slug] = unit
 
-    root_slug = _resolve_root_slug(units, root_levels)
+    root_chain = _resolve_root_chain(units, root_levels)
+    root_slug = root_chain[0] if root_chain else None
+    attachment_root = root_chain[-1] if root_chain else None
+    root_parent: dict[str, str | None] = {
+        slug: (None if idx == 0 else root_chain[idx - 1]) for idx, slug in enumerate(root_chain)
+    }
+    root_chain_set = frozenset(root_chain)
     unparented_candidates = [
         unit
         for unit in units
-        if unit.printed_parent_slug is None and unit.slug != root_slug and unit.key
+        if unit.printed_parent_slug is None and unit.slug not in root_chain_set and unit.key
     ]
 
     parent: dict[str, str | None] = {}
@@ -228,8 +241,8 @@ def build_plan_tree(
                 raise ValueError(msg)
             parent[unit.slug] = unit.printed_parent_slug
             continue
-        if unit.slug == root_slug:
-            parent[unit.slug] = None
+        if unit.slug in root_parent:
+            parent[unit.slug] = root_parent[unit.slug]
             continue
 
         best: PlanUnit | None = None
@@ -245,7 +258,7 @@ def build_plan_tree(
                     and (best is None or (best.key is not None and len(cand_key) > len(best.key)))
                 ):
                     best = candidate
-        parent[unit.slug] = best.slug if best is not None else root_slug
+        parent[unit.slug] = best.slug if best is not None else attachment_root
 
     _check_acyclic(parent)
 

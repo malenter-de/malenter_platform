@@ -6,9 +6,8 @@ partial plans and overall plans (`Ergebnisplan`, `Finanzplan`, with an empty
 unit) in two forms. Yearly overall plans (`Ergebnisplan`, `Finanzplan`) are
 read directly when untitled with a year; dated yearly overall result plans
 (`Ergebnisplan <year>`) are also included whenever a document carries partial
-result plans without a `Gesamtbudget` partial result plan (and dated overall
-financial plans in bare-title documents). The layouts follow the
-state's model forms:
+result plans (and dated overall financial plans in bare-title documents). The
+layouts follow the state's model forms:
 
 - a title: `<plan> <year>` for a yearly partial plan, or
   `<plan> <year> - <n>.Nachtrag` (with or without blanks after the dash or full
@@ -84,8 +83,6 @@ KINDS = {
 }
 SECTION_SUBTITLES = {"laufende Verwaltungstätigkeit", "Investitionstätigkeit"}
 TOP_LEVEL_WORDS = {"Sachbereich", "Budget"}
-# Statutory level word for a partial plan that already represents the whole budget.
-WHOLE_BUDGET_LEVELS = frozenset({"Gesamtbudget"})
 FRAMEWORK_TOP = re.compile(r"^\d{1,2}$")
 FRAMEWORK_AREA = re.compile(r"^\d\.\d\.?(?:-\d\.\d\.?)?$")
 FRAMEWORK_GROUP = re.compile(r"^\d\.\d\.\d\.?$")
@@ -1445,10 +1442,9 @@ def read_tables(pages: Iterable[Page]) -> Reading:
     title are read directly; dated yearly overall plans (`Ergebnisplan <year>`,
     `Finanzplan <year>`) are included in full in documents whose partial plans
     use the bare-title format, and dated yearly overall result plans
-    (`Ergebnisplan <year>`) are also included in documents with dated partial
-    result plans that carry no whole-budget partial result plan
-    (`Gesamtbudget`), so the release can check the partial sums against the
-    printed overall result plan.
+    (`Ergebnisplan <year>`) are also included whenever a document has dated
+    partial result plans, so the release can always check the partial sums
+    against the printed overall result plan.
     """
     reading = Reading()
     tables = reading.tables
@@ -1555,10 +1551,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
     if dated_overall:
         if has_bare_partial:
             included_overall = dated_overall
-        elif any(not t.overall and t.statement == "result" for t in tables) and not any(
-            not t.overall and t.statement == "result" and t.unit.level in WHOLE_BUDGET_LEVELS
-            for t in tables
-        ):
+        elif any(not t.overall and t.statement == "result" for t in tables):
             included_overall = [t for t in dated_overall if t.statement == "result"]
         else:
             included_overall = []
