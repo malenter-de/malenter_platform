@@ -317,21 +317,31 @@ async function createRealisticApiFixture(targetDir) {
 	docs.documents.push(...extraDocs);
 	await writeFile(docsPath, JSON.stringify(docs));
 
-	// Inject printed product-framework spacing typos into 2026 task lens to verify N5 normalization.
+	// Inject printed product-framework spacing typos into 2026 task lens AND a unit's
+	// detail.unit.name (review_1 F6) so we verify normalization on every built page,
+	// and give sole-child produktbudget-12101 the same name as its parent group-1-2 (review_1 F2).
 	const taskLens2026Path = path.join(budgetRoot, "plans/2026/lenses/task.json");
 	const taskLens2026 = JSON.parse(await readFile(taskLens2026Path, "utf8"));
 	const renameTargets = [
 		"Kur-und Badeeinrichtungen",
-		"Soziale Einrichtungen(ohne besonders geschützte)",
 		"Friedhofs-und Bestattungswesen",
+		"Soziale Einrichtungen(ohne besonders geschützte)",
 	];
 	let renamed = 0;
 	for (const node of taskLens2026.nodes) {
 		if (node.kind === "group" && renamed < renameTargets.length) {
 			node.label = renameTargets[renamed++];
 		}
+		if (node.unit?.slug === "produktbudget-12101") {
+			node.label = "Friedhofs-und Bestattungswesen";
+			node.unit.name = "Friedhofs-und Bestattungswesen";
+		}
 	}
 	await writeFile(taskLens2026Path, JSON.stringify(taskLens2026));
+	const soleUnitPath = path.join(budgetRoot, "plans/2026/units/produktbudget-12101.json");
+	const soleUnitDetail = JSON.parse(await readFile(soleUnitPath, "utf8"));
+	soleUnitDetail.unit.name = "Friedhofs-und Bestattungswesen";
+	await writeFile(soleUnitPath, JSON.stringify(soleUnitDetail));
 
 	// Build a real-shaped heavy unit page (250 rows x 9 columns, like sachbereichs-sonderbudget-3)
 	// on 2026/produktbudget-11101 so we can measure real-shaped N2 page weight and M8 #bild y.
@@ -439,25 +449,26 @@ test("Req 5 (unit): --hh-shortfall is distinct from area 4 and all slots (Delta 
 	}
 
 	const tokLight = parseCssVars(tokensCss.match(/:root,\s*\[data-theme\$="light"\]\s*\{([\s\S]*?)\}/)?.[1] ?? "");
-	const tokDark = new Map([
-		...tokLight,
-		...parseCssVars(tokensCss.match(/\[data-theme\$="dark"\]\s*\{([\s\S]*?)\}/)?.[1] ?? ""),
-	]);
-	const lightMap = new Map([...tokLight, ...parseCssVars(chartCss.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "")]);
-	const darkMap = new Map([
-		...tokDark,
-		...lightMap,
-		...parseCssVars(chartCss.match(/\[data-theme\$="dark"\]\s*\{([\s\S]*?)\}/)?.[1] ?? ""),
-	]);
+	const tokDark = parseCssVars(tokensCss.match(/\[data-theme\$="dark"\]\s*\{([\s\S]*?)\}/)?.[1] ?? "");
+	const chartLight = parseCssVars(chartCss.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "");
+	const chartDark = parseCssVars(chartCss.match(/\[data-theme\$="dark"\]\s*\{([\s\S]*?)\}/)?.[1] ?? "");
+	const lightMap = new Map([...tokLight, ...chartLight]);
+	const darkMap = new Map([...lightMap, ...tokDark, ...chartDark]);
 
-	for (const [mode, map, surfaceLum, bgLum] of [
-		["light", lightMap, 1.0, 0.96],
-		["dark", darkMap, 0.022, 0.015],
+	for (const [mode, map] of [
+		["light", lightMap],
+		["dark", darkMap],
 	]) {
 		const shortfall = resolveOklch(map, "--hh-shortfall");
+		const whole = resolveOklch(map, "--hh-whole");
 		const slot4 = resolveOklch(map, "--hh-slot-4");
+		const surfaceLum = oklchToRelativeLuminance(resolveOklch(map, "--arbo-surface"));
+		const bgLum = oklchToRelativeLuminance(resolveOklch(map, "--arbo-bg"));
+
 		const dArea4 = deltaEOk(shortfall, slot4);
 		assert.ok(dArea4 >= 0.1, `${mode}: --hh-shortfall vs --hh-slot-4 Delta E_OK=${dArea4.toFixed(3)} must be >= 0.10`);
+		const dWhole = deltaEOk(shortfall, whole);
+		assert.ok(dWhole >= 0.1, `${mode}: --hh-shortfall vs --hh-whole Delta E_OK=${dWhole.toFixed(3)} must be >= 0.10`);
 
 		for (let i = 1; i <= 8; i++) {
 			const d = deltaEOk(shortfall, resolveOklch(map, `--hh-slot-${i}`));
@@ -537,39 +548,184 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 		});
 		runAstroBuild(taxesApiRoot, distTaxes);
 
-		// --- Req 6 (N2): Structural weight checks (zero SSR comments, zero CSV files, external CSS, log sizes) ---
-		for (const [label, dir] of [
-			["fixture", distFixture],
-			["realistic", distRealistic],
-		]) {
-			const allFiles = (await readdir(dir, { recursive: true })).map((f) => String(f));
-			const csvFiles = allFiles.filter((f) => f.endsWith(".csv"));
-			assert.deepEqual(csvFiles, [], `${label}: build must write no CSV files`);
-			const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
-			assert.ok(cssFiles.length >= 1, `${label}: component stylesheets must be externalized`);
-
-			const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
-			const sizes = [];
-			for (const rel of htmlFiles) {
-				const html = await readFile(path.join(dir, rel), "utf8");
-				assert.doesNotMatch(
-					html,
-					/<!--(?:\[-?\d*|\])?-->/,
-					`${label}/${rel}: built HTML must not contain Svelte SSR hydration anchor comments`,
+		// --- Req 6 (N2) & review_1 F8: Structural weight & single-CSS-bundle checks ---
+		await t.test("Req 6 (N2) & review_1 F8: zero SSR comments, zero CSV files, single cached CSS bundle", async () => {
+			for (const [label, dir] of [
+				["fixture", distFixture],
+				["realistic", distRealistic],
+			]) {
+				const allFiles = (await readdir(dir, { recursive: true })).map((f) => String(f));
+				const csvFiles = allFiles.filter((f) => f.endsWith(".csv"));
+				assert.deepEqual(csvFiles, [], `${label}: build must write no CSV files`);
+				const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
+				assert.equal(
+					cssFiles.length,
+					1,
+					`${label}: review_1 F8 — stylesheets must bundle into 1 cached CSS file, got ${cssFiles.length}: ${cssFiles.slice(0, 5).join(", ")}`,
 				);
-				sizes.push({ rel, bytes: Buffer.byteLength(html, "utf8") });
+
+				const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
+				const sizes = [];
+				for (const rel of htmlFiles) {
+					const html = await readFile(path.join(dir, rel), "utf8");
+					assert.doesNotMatch(
+						html,
+						/<!--(?:\[-?\d*|\])?-->/,
+						`${label}/${rel}: built HTML must not contain Svelte SSR hydration anchor comments`,
+					);
+					const linkStylesheets = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/gi)];
+					assert.ok(
+						linkStylesheets.length <= 1,
+						`${label}/${rel}: review_1 F8 — expected <= 1 stylesheet <link>, got ${linkStylesheets.length}`,
+					);
+					sizes.push({ rel, bytes: Buffer.byteLength(html, "utf8") });
+				}
+				sizes.sort((a, b) => b.bytes - a.bytes);
+				t.diagnostic(
+					`${label} top 5 heaviest HTML pages: ${sizes
+						.slice(0, 5)
+						.map((s) => `${s.rel}=${(s.bytes / 1024).toFixed(1)}KB`)
+						.join(", ")}`,
+				);
 			}
-			sizes.sort((a, b) => b.bytes - a.bytes);
+			const heavyUnitHtml = await readFile(
+				routeToDistFile(distRealistic, "/2026/einheit/produktbudget-11101/"),
+				"utf8",
+			);
 			t.diagnostic(
-				`${label} top 5 heaviest HTML pages: ${sizes
-					.slice(0, 5)
-					.map((s) => `${s.rel}=${(s.bytes / 1024).toFixed(1)}KB`)
-					.join(", ")}`,
+				`realistic 250-row heavy unit page: ${(Buffer.byteLength(heavyUnitHtml, "utf8") / 1024).toFixed(1)}KB`,
+			);
+		});
+
+		// --- Req 1 (M1) & Req 2 (M8) structural tests behind pixel measures (review_1 F2, F3) ---
+		// 1) Header DOM order (.brand-cluster < .header-context < .nav-links < .nav-tools) and link count
+		for (const route of ["/", "/2019/", "/2025/", "/2026/", "/en/2025/", "/daten/", "/statistik/"]) {
+			const html = await readFile(routeToDistFile(distRealistic, route), "utf8");
+			const headerHtml = html.match(/<header\b[^>]*class="site-nav[^"]*"[^>]*>([\s\S]*?)<\/header>/i)?.[1] ?? "";
+			const iBrand = headerHtml.indexOf('class="brand-cluster');
+			const iCtx = headerHtml.indexOf('class="header-context');
+			const iLinks = headerHtml.indexOf('class="nav-links');
+			const iTools = headerHtml.indexOf('class="nav-tools');
+			assert.ok(
+				iBrand >= 0 && iBrand < iCtx && iCtx < iLinks && iLinks < iTools,
+				`M1 structural ${route}: header DOM order must match visual/Tab order (brand < context < nav-links < nav-tools)`,
+			);
+			const navLinksHtml = headerHtml.slice(iLinks, iTools);
+			const linkCount = [...navLinksHtml.matchAll(/<a\b/gi)].length;
+			const isYearRoute = /^\/(?:en\/)?20\d{2}\//.test(route);
+			assert.ok(
+				linkCount <= (isYearRoute ? 6 : 5),
+				`M1 structural ${route}: expected <= ${isYearRoute ? 6 : 5} desktop nav links, got ${linkCount}`,
 			);
 		}
-		const heavyUnitHtml = await readFile(routeToDistFile(distRealistic, "/2026/einheit/produktbudget-11101/"), "utf8");
-		t.diagnostic(
-			`realistic 250-row heavy unit page: ${(Buffer.byteLength(heavyUnitHtml, "utf8") / 1024).toFixed(1)}KB`,
+
+		// 2) Unit page section order, Form switch placement, focusable count before #bild, and real .share-sentence check across ALL built unit pages
+		const allRealisticHtml = (await readdir(distRealistic, { recursive: true }))
+			.map((f) => String(f))
+			.filter((f) => f.endsWith(".html"));
+		const unitHtmlFiles = allRealisticHtml.filter((rel) => /(?:^|\/)(?:einheit|unit)\/[^/]+\/index\.html$/.test(rel));
+		assert.ok(unitHtmlFiles.length >= 20, `M8 structural: expected >= 20 unit pages, got ${unitHtmlFiles.length}`);
+		let checkedNormalShare = false;
+		let checkedSoleChildShare = false;
+		for (const rel of unitHtmlFiles) {
+			const html = await readFile(path.join(distRealistic, rel), "utf8");
+			// Skip redirect stubs (no <main>)
+			const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+			if (!mainMatch) continue;
+			const mainHtml = mainMatch[1];
+
+			// F2: scan real .share-sentence markup on every unit page
+			const shareMatch = mainHtml.match(/<p\b[^>]*class="share-sentence[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
+			if (shareMatch) {
+				const shareTxt = stripTags(shareMatch[1]);
+				assert.doesNotMatch(
+					shareTxt,
+					/100(?:[,.]0)?\s*%/,
+					`M8 / F2 ${rel}: tautological 100 % share sentence rendered: "${shareTxt}"`,
+				);
+			}
+			if (rel === "2026/einheit/produktbudget-11101/index.html") {
+				assert.ok(shareMatch, `M8 / F2 ${rel}: multi-child unit must render .share-sentence`);
+				assert.match(
+					stripTags(shareMatch[1]),
+					/Kur- und Badeeinrichtungen/,
+					`M8 / F2 ${rel}: nested share sentence must name parent`,
+				);
+				checkedNormalShare = true;
+			}
+			if (rel === "2026/einheit/produktbudget-12101/index.html") {
+				assert.ok(
+					shareMatch,
+					`M8 / F2 ${rel}: sole-child unit (< 100% of whole) must render collapsed whole-budget .share-sentence`,
+				);
+				const soleTxt = stripTags(shareMatch[1]);
+				assert.doesNotMatch(
+					soleTxt,
+					/100(?:[,.]0)?\s*%/,
+					`M8 / F2 ${rel}: sole-child share sentence must not say 100 %`,
+				);
+				// Same-name parent must appear once (the unit itself), not twice ("Friedhofs- und Bestattungswesen ... von Friedhofs- und Bestattungswesen").
+				assert.equal(
+					soleTxt.split("Friedhofs- und Bestattungswesen").length - 1,
+					1,
+					`M8 / F2 ${rel}: same-name parent must not be repeated in "${soleTxt}"`,
+				);
+				checkedSoleChildShare = true;
+			}
+
+			// M8 structural order & focusable count before #bild (on unit pages that have a picture section)
+			const picIdx = mainHtml.indexOf("data-unit-picture-section");
+			if (picIdx >= 0) {
+				const heroIdx = mainHtml.indexOf('class="section hero');
+				assert.ok(heroIdx >= 0 && heroIdx < picIdx, `M8 structural ${rel}: hero must precede picture section`);
+				const beforePic = mainHtml.slice(0, picIdx);
+				const afterPicStart = mainHtml.slice(picIdx);
+				assert.doesNotMatch(
+					beforePic,
+					/data-control-group="form"/i,
+					`M8 structural ${rel}: Form switch must not appear before picture section`,
+				);
+				if (shareMatch) {
+					assert.ok(
+						mainHtml.indexOf('class="share-sentence') > picIdx,
+						`M8 structural ${rel}: .share-sentence must sit below picture section`,
+					);
+				}
+				const leadCompareIdx = mainHtml.indexOf("data-lead-compare");
+				if (leadCompareIdx >= 0) {
+					assert.ok(leadCompareIdx > picIdx, `M8 structural ${rel}: LeadCompare must sit below picture section`);
+				}
+				// Count visible desktop focusable elements in <main> before the picture section
+				// (brief common rules), excluding mobile-only trail duplicate, hidden popover links,
+				// and no-Popover fallback links.
+				const visibleBeforePic = beforePic
+					.replace(/<div\b[^>]*\bclass="trail-mobile[^"]*"[^>]*>[\s\S]*?<\/details>\s*<\/div>/gi, "")
+					.replace(/<a\b[^>]*\bclass="term-(?:popover-link|fallback-link)[^"]*"[^>]*>[\s\S]*?<\/a>/gi, "");
+				const focusablesBeforePic = [
+					...visibleBeforePic.matchAll(
+						/<(?:a\b[^>]*\bhref=|button\b|input\b|select\b|summary\b|[a-z0-9-]+\b[^>]*\btabindex="0")/gi,
+					),
+				].length;
+				const maxFocusables = beforePic.includes("data-correction-notice") ? 16 : 12;
+				assert.ok(
+					focusablesBeforePic <= maxFocusables,
+					`M8 structural ${rel}: too many desktop focusable elements before #bild (${focusablesBeforePic} > ${maxFocusables})`,
+				);
+				if (rel === "2026/einheit/produktbudget-11101/index.html") {
+					t.diagnostic(
+						`M8 structural ${rel}: visible focusable elements in <main> before #bild = ${focusablesBeforePic} (<= ${maxFocusables})`,
+					);
+					assert.match(
+						afterPicStart,
+						/data-control-group="form"/i,
+						`M8 structural ${rel}: Form switch must sit inside picture section`,
+					);
+				}
+			}
+		}
+		assert.ok(
+			checkedNormalShare && checkedSoleChildShare,
+			"M8 / F2: both normal and sole-child unit checks must execute",
 		);
 
 		// --- Req 3 (M4): /daten/ & /methode/ trails, order, closed per-doc <details>, N5 punctuation ---
@@ -674,23 +830,59 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 			}
 		}
 
-		// --- Req 7 / N5: Directory printed-label normalization & Einnahmen levy cleanup ---
-		const dirHtml = await readFile(routeToDistFile(distRealistic, "/2026/verzeichnis/"), "utf8");
-		assert.match(dirHtml, /Kur- und Badeeinrichtungen/, "directory must normalize 'Kur-und'");
-		assert.match(dirHtml, /Soziale Einrichtungen \(ohne/, "directory must normalize 'Einrichtungen(ohne'");
-		assert.match(dirHtml, /Friedhofs- und Bestattungswesen/, "directory must normalize 'Friedhofs-und'");
+		// --- Req 7 / N5 & review_1 F6: Printed-label normalization across EVERY built page ---
+		await t.test(
+			"Req 7 / N5 & review_1 F6: printed labels normalized across every built page (text & aria-label/title)",
+			async () => {
+				const dirHtml = await readFile(routeToDistFile(distRealistic, "/2026/verzeichnis/"), "utf8");
+				assert.match(dirHtml, /Kur- und Badeeinrichtungen/, "directory must normalize 'Kur-und'");
+				assert.match(dirHtml, /Soziale Einrichtungen \(ohne/, "directory must normalize 'Einrichtungen(ohne'");
+				assert.match(dirHtml, /Friedhofs- und Bestattungswesen/, "directory must normalize 'Friedhofs-und'");
 
-		const incomeHtml = await readFile(routeToDistFile(distTaxes, "/2026/einnahmen/"), "utf8");
-		assert.doesNotMatch(
-			incomeHtml,
-			/class="pos-item\b/,
-			"DistrictStateLevies must not render bare inline account numbers",
+				for (const rel of allRealisticHtml) {
+					const html = await readFile(path.join(distRealistic, rel), "utf8");
+					const withoutScriptStyle = html
+						.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+						.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+						.replace(/\bhref="data:[^"]*"/gi, 'href=""');
+					const visibleText = stripTags(withoutScriptStyle);
+					assert.doesNotMatch(
+						visibleText,
+						/\p{L}-(?:und|oder)\s/u,
+						`N5 / F6 ${rel}: unnormalized '-und'/'-oder' in visible text`,
+					);
+					assert.doesNotMatch(visibleText, /\p{L}\(/u, `N5 / F6 ${rel}: missing space before '(' in visible text`);
+					for (const attrMatch of withoutScriptStyle.matchAll(/\b(?:aria-label|title)="([^"]+)"/gi)) {
+						const attrVal = attrMatch[1];
+						assert.doesNotMatch(
+							attrVal,
+							/\p{L}-(?:und|oder)\s/u,
+							`N5 / F6 ${rel}: unnormalized '-und'/'-oder' in attribute "${attrVal}"`,
+						);
+						assert.doesNotMatch(
+							attrVal,
+							/\p{L}\(/u,
+							`N5 / F6 ${rel}: missing space before '(' in attribute "${attrVal}"`,
+						);
+					}
+				}
+
+				const incomeHtml = await readFile(routeToDistFile(distTaxes, "/2026/einnahmen/"), "utf8");
+				assert.doesNotMatch(
+					incomeHtml,
+					/class="pos-item\b/,
+					"DistrictStateLevies must not render bare inline account numbers",
+				);
+			},
 		);
 
-		// --- Live Chromium CDP layout & pixel checks ---
+		// --- Live Chromium CDP layout & pixel checks (review_1 F1: fail in CI, never silent pass) ---
 		const chromeBin = findHeadlessChrome();
 		if (!chromeBin) {
-			t.diagnostic("Headless Chromium not installed — skipping browser pixel measurements");
+			if (process.env.CI) {
+				assert.fail("No headless Chromium binary found in CI");
+			}
+			t.skip("No headless Chromium binary found in PATH or Playwright cache");
 			return;
 		}
 
@@ -700,30 +892,30 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 		const browser = await launchCdpBrowser(chromeBin);
 
 		try {
-			// 1) Req 1 (M1): Desktop 1,280 px header <= 72 px (single line) & 1,024 px intentional 2-row grid
+			// 1) Req 1 (M1): Desktop 1,280 px header <= 72 px across EVERY year 2019–2029 (DE & EN) & all page types
 			const headerSampleRoutes = [
 				{ origin: srvRealistic.origin, route: "/" },
 				{ origin: srvRealistic.origin, route: "/en/" },
-				{ origin: srvRealistic.origin, route: "/2019/" },
-				{ origin: srvRealistic.origin, route: "/2024/" },
-				{ origin: srvRealistic.origin, route: "/2025/" },
+				...[2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026].flatMap((yr) => [
+					{ origin: srvRealistic.origin, route: `/${yr}/` },
+					{ origin: srvRealistic.origin, route: `/en/${yr}/` },
+				]),
 				{ origin: srvRealistic.origin, route: "/2025/plan/" },
-				{ origin: srvRealistic.origin, route: "/2026/" },
+				{ origin: srvRealistic.origin, route: "/en/2025/plan/" },
 				{ origin: srvRealistic.origin, route: "/2026/aufgabe/area-1/" },
 				{ origin: srvRealistic.origin, route: "/2026/amt/" },
 				{ origin: srvRealistic.origin, route: "/2026/einheit/produktbudget-11101/" },
+				{ origin: srvRealistic.origin, route: "/en/2026/unit/produktbudget-11101/" },
 				{ origin: srvRealistic.origin, route: "/2026/investitionen/" },
 				{ origin: srvRealistic.origin, route: "/2026/verzeichnis/" },
 				{ origin: srvRealistic.origin, route: "/verlauf/aufgabe/" },
+				{ origin: srvRealistic.origin, route: "/en/trend/task/" },
 				{ origin: srvRealistic.origin, route: "/statistik/" },
+				{ origin: srvRealistic.origin, route: "/en/statistics/" },
 				{ origin: srvRealistic.origin, route: "/daten/" },
+				{ origin: srvRealistic.origin, route: "/en/data/" },
 				{ origin: srvRealistic.origin, route: "/methode/" },
 				{ origin: srvRealistic.origin, route: "/glossar/" },
-				{ origin: srvRealistic.origin, route: "/en/2025/" },
-				{ origin: srvRealistic.origin, route: "/en/2026/" },
-				{ origin: srvRealistic.origin, route: "/en/2026/unit/produktbudget-11101/" },
-				{ origin: srvRealistic.origin, route: "/en/statistics/" },
-				{ origin: srvRealistic.origin, route: "/en/data/" },
 				{ origin: srvTaxes.origin, route: "/2026/einnahmen/" },
 			];
 
@@ -753,7 +945,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				`M1 1280px max header height across ${headerSampleRoutes.length} pages: ${maxHeader1280}px (<= 72px)`,
 			);
 
-			// 1,024 px: intentional 2-row grid (row 1: brand + context; row 2: nav-links + tools, single link row)
+			// 1,024 px: intentional 2-row grid (row 1: brand + context; row 2: nav-links + tools, visual order === Tab order)
 			await browser.setViewport(1024, 900);
 			for (const { origin, route } of [
 				{ origin: srvRealistic.origin, route: "/" },
@@ -770,6 +962,24 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					const tools = document.querySelector("header.site-nav .nav-tools")?.getBoundingClientRect();
 					const linkRects = links.map((a) => a.getBoundingClientRect());
 					const uniqueLinkRows = new Set(linkRects.map((r) => Math.round(r.top / 8))).size;
+					// Verify visible focusable elements in header follow visual reading order (top-to-bottom, left-to-right).
+					const focusables = [...document.querySelectorAll("header.site-nav a[href], header.site-nav summary, header.site-nav button")]
+						.filter((el) => {
+							const r = el.getBoundingClientRect();
+							return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+						})
+						.map((el) => {
+							const r = el.getBoundingClientRect();
+							return { row: Math.round(r.top / 30), left: Math.round(r.left) };
+						});
+					let tabMatchesVisual = true;
+					for (let i = 1; i < focusables.length; i++) {
+						const prev = focusables[i - 1];
+						const cur = focusables[i];
+						if (cur.row < prev.row || (cur.row === prev.row && cur.left < prev.left - 2)) {
+							tabMatchesVisual = false;
+						}
+					}
 					return {
 						h: Math.round(document.querySelector("header.site-nav").getBoundingClientRect().height),
 						sw: document.documentElement.scrollWidth,
@@ -779,6 +989,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 						linksTop: Math.round(linkRects[0]?.top ?? 0),
 						toolsTop: Math.round(tools?.top ?? 0),
 						linkRows: uniqueLinkRows,
+						tabMatchesVisual,
 					};
 				})()`);
 				assert.ok(m.sw <= m.cw, `M1 1024px ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
@@ -792,17 +1003,22 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					`M1 1024px ${route}: nav-links (${m.linksTop}) and nav-tools (${m.toolsTop}) must share row 2`,
 				);
 				assert.ok(m.linksTop > m.brandTop + 20, `M1 1024px ${route}: row 2 must sit cleanly below row 1`);
+				assert.equal(m.tabMatchesVisual, true, `M1 1024px ${route}: header Tab order must match visual grid order`);
 			}
 
 			// 2) Req 2 (M8): Unit pages at 1,280 px — #bild starts above y = 650 px, Form switch at picture
 			await browser.setViewport(1280, 900);
-			for (const route of ["/2026/einheit/produktbudget-11101/", "/en/2026/unit/produktbudget-11101/"]) {
+			for (const route of [
+				"/2026/einheit/produktbudget-11101/",
+				"/en/2026/unit/produktbudget-11101/",
+				"/2026/einheit/produktbudget-12101/",
+			]) {
 				await browser.goto(`${srvRealistic.origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const pic = document.querySelector("#bild") || document.querySelector("[data-unit-picture-section]");
 					const formInHero = document.querySelector("[data-control-bar] fieldset[data-control-group='form']");
 					const formAtPic = document.querySelector("[data-unit-picture-section] fieldset[data-control-group='form']");
-					const share = document.querySelector("[data-share-sentence]")?.textContent?.trim() ?? "";
+					const share = document.querySelector(".share-sentence")?.textContent?.trim() ?? "";
 					const barsRadio = formAtPic?.querySelector('input[type="radio"][value="bars"]');
 					let switchedToBars = false;
 					if (barsRadio) {
@@ -823,6 +1039,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				assert.equal(m.hasFormInHero, false, `M8 ${route}: Form switch must not sit in hero ControlBar`);
 				assert.equal(m.hasFormAtPic, true, `M8 ${route}: Form switch must sit at the unit picture`);
 				assert.equal(m.switchedToBars, true, `M8 ${route}: clicking Bars radio must switch picture`);
+				assert.ok(m.share.length > 0, `M8 / F2 ${route}: expected non-empty .share-sentence`);
 				assert.doesNotMatch(m.share, /100(?:[,.]0)?\s*%/, `M8 ${route}: tautological 100% sentence: "${m.share}"`);
 			}
 
