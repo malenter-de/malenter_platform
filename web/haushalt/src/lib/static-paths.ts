@@ -3,7 +3,7 @@
 // answers solely through src/lib/api/ and Budget.years.
 
 import type { Locale } from "../i18n/locales.ts";
-import { incomeKindSlug, type YearViewMode } from "../i18n/routes.ts";
+import { incomeKindSlug, legacyIncomeKindSlug, type YearViewMode } from "../i18n/routes.ts";
 import {
 	type FiscalYear,
 	getAccounts,
@@ -29,9 +29,12 @@ import {
 	collectDrilldownIncomeRows,
 	extractIncomeKindsFromAccounts,
 	extractIncomeKindsFromNode,
+	extractRowAccounts,
 	findGeneralFinanceUnits,
 	loadGeneralFinanceUnitDetails,
+	resolveIncomeKindLabel,
 } from "./income.ts";
+import { displayNodeLabel } from "./view-helpers.ts";
 
 interface ViewEntry {
 	fiscalYear: number;
@@ -92,12 +95,19 @@ export async function getLensRootPaths(lens: LensId, view: YearViewMode = "defau
 }
 
 /** Static paths for non-root lens nodes that have children. */
-export async function getLensNodePaths(lens: LensId, view: YearViewMode = "default") {
+export async function getLensNodePaths(lens: LensId, view: YearViewMode = "default", locale: Locale = "de") {
 	const selected = await resolveMunicipality();
 	const budget = await getBudget(selected.area.ars);
 	const paths: {
 		params: { year: string; node: string };
-		props: { fiscalYear: number; nodeId: string; view: YearViewMode; isDistinct: boolean };
+		props: {
+			fiscalYear: number;
+			nodeId: string;
+			nodeLabel: string;
+			nodeLabelLang?: string;
+			view: YearViewMode;
+			isDistinct: boolean;
+		};
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
@@ -108,27 +118,39 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 		const index = indexLensTree(tree);
 		for (const node of getBranchNodes(index)) {
 			if (node.kind === "root") continue;
+			const disp = displayNodeLabel(node, locale, index);
 			paths.push({
 				params: { year: String(entry.fiscalYear), node: node.id },
-				props: { fiscalYear: entry.fiscalYear, nodeId: node.id, view: entry.view, isDistinct },
+				props: {
+					fiscalYear: entry.fiscalYear,
+					nodeId: node.id,
+					nodeLabel: disp.label,
+					nodeLabelLang: disp.labelLang,
+					view: entry.view,
+					isDistinct,
+				},
 			});
 		}
 	}
 	return paths;
 }
 
-/** Collect every unique unit slug in a plan across its lenses. */
-async function collectUnitSlugs(ars: string, planYear: number, lenses: readonly LensId[]): Promise<string[]> {
-	const slugs = new Set<string>();
+/** Collect every unique unit slug and printed name in a plan across its lenses. */
+async function collectUnitsBySlug(
+	ars: string,
+	planYear: number,
+	lenses: readonly LensId[],
+): Promise<Map<string, string>> {
+	const units = new Map<string, string>();
 	for (const lens of lenses) {
 		const tree = await getLens(ars, planYear, lens);
 		for (const node of tree.nodes) {
-			if (node.kind === "unit" && node.unit) {
-				slugs.add(node.unit.slug);
+			if (node.kind === "unit" && node.unit && !units.has(node.unit.slug)) {
+				units.set(node.unit.slug, node.unit.name);
 			}
 		}
 	}
-	return [...slugs].sort();
+	return new Map([...units.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 
 /** Static paths for unit detail pages: /{year}/einheit/{slug}/ (and /plan/ variants). */
@@ -137,17 +159,17 @@ export async function getUnitPaths(view: YearViewMode = "default") {
 	const budget = await getBudget(selected.area.ars);
 	const paths: {
 		params: { year: string; slug: string };
-		props: { fiscalYear: number; slug: string; view: YearViewMode; isDistinct: boolean };
+		props: { fiscalYear: number; slug: string; unitName: string; view: YearViewMode; isDistinct: boolean };
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
 		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
 		const isDistinct = view === "plan" ? hasDistinctPlanSubpages(entry.fy) : true;
-		const slugs = await collectUnitSlugs(budget.area.ars, entry.sourcePlanYear, plan.lenses);
-		for (const slug of slugs) {
+		const units = await collectUnitsBySlug(budget.area.ars, entry.sourcePlanYear, plan.lenses);
+		for (const [slug, unitName] of units) {
 			paths.push({
 				params: { year: String(entry.fiscalYear), slug },
-				props: { fiscalYear: entry.fiscalYear, slug, view: entry.view, isDistinct },
+				props: { fiscalYear: entry.fiscalYear, slug, unitName, view: entry.view, isDistinct },
 			});
 		}
 	}
@@ -206,7 +228,16 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 	const budget = await getBudget(selected.area.ars);
 	const paths: {
 		params: { year: string; kind: string };
-		props: { fiscalYear: number; row: number; view: YearViewMode; isDistinct: boolean };
+		props: {
+			fiscalYear: number;
+			row: number;
+			kindLabel: string;
+			kindLabelLang?: string;
+			view: YearViewMode;
+			isDistinct: boolean;
+			isLegacySlug: boolean;
+			canonicalView: YearViewMode;
+		};
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
@@ -227,11 +258,43 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col);
 		// When default view omits the subpage (accounts-only year), the /plan/ subpage is distinct content.
 		const isDistinct = view === "plan" ? isAccountsOnlyActual(entry.fy) || hasDistinctPlanSubpages(entry.fy) : true;
+		const canonicalView: YearViewMode = isDistinct ? view : "default";
 		for (const row of rows) {
+			const kindEntry = incomeKinds.items.find((k) => k.row === row);
+			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
+			const resolved = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
+			const slug = incomeKindSlug(row, locale, resolved.label);
 			paths.push({
-				params: { year: String(entry.fiscalYear), kind: incomeKindSlug(row, locale) },
-				props: { fiscalYear: entry.fiscalYear, row, view: entry.view, isDistinct },
+				params: { year: String(entry.fiscalYear), kind: slug },
+				props: {
+					fiscalYear: entry.fiscalYear,
+					row,
+					kindLabel: resolved.label,
+					kindLabelLang: resolved.labelLang,
+					view: entry.view,
+					isDistinct,
+					isLegacySlug: false,
+					canonicalView,
+				},
 			});
+			// Keep the retired `zeile-{row}` / `row-{row}` address as a minimal noindex redirect stub
+			// pointing to the new readable slug whenever that row has a drill-down page.
+			const legacySlug = legacyIncomeKindSlug(row, locale);
+			if (legacySlug && legacySlug !== slug) {
+				paths.push({
+					params: { year: String(entry.fiscalYear), kind: legacySlug },
+					props: {
+						fiscalYear: entry.fiscalYear,
+						row,
+						kindLabel: resolved.label,
+						kindLabelLang: resolved.labelLang,
+						view: entry.view,
+						isDistinct: false,
+						isLegacySlug: true,
+						canonicalView,
+					},
+				});
+			}
 		}
 	}
 	return paths;

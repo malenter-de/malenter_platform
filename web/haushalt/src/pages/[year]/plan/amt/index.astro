@@ -1,10 +1,12 @@
 ---
 // "/{year}/plan/amt/": department lens root in German (planned view),
 // or a redirect to "/{year}/amt/" when the standard address already shows the same plan.
+import { copy } from "../../../../copy/index.ts";
 import { lensRoute } from "../../../../i18n/routes.ts";
+import { renderRedirectResponse } from "../../../../lib/redirect.ts";
 import { getLensRootPaths } from "../../../../lib/static-paths.ts";
+import { fill } from "../../../../lib/text.ts";
 import LensNode from "../../../../views/LensNode.astro";
-import RedirectPage from "../../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getLensRootPaths("department", "plan");
 
@@ -14,14 +16,14 @@ interface Props {
 }
 
 const { fiscalYear, isDistinct } = Astro.props;
+if (!isDistinct) {
+	return renderRedirectResponse({
+		locale: "de",
+		fiscalYear,
+		target: lensRoute("de", fiscalYear, "department", undefined, "default"),
+		linkLabel: fill(copy.de.lenses.department.rootTrail, { year: fiscalYear }),
+	});
+}
 ---
 
-{isDistinct ? (
-	<LensNode locale="de" fiscalYear={fiscalYear} lens="department" view="plan" />
-) : (
-	<RedirectPage
-		locale="de"
-		fiscalYear={fiscalYear}
-		target={lensRoute("de", fiscalYear, "department", undefined, "default")}
-	/>
-)}
+<LensNode locale="de" fiscalYear={fiscalYear} lens="department" view="plan" />

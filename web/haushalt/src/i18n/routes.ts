@@ -146,16 +146,59 @@ export function unitAlternates(
 	};
 }
 
-/** Localized URL slug for an income-kind drill-down page, keyed strictly by result-form row number. */
-export function incomeKindSlug(row: number, locale: Locale): string {
-	if (row === 1) return locale === "de" ? "steuern" : "taxes";
-	if (row === 2) return locale === "de" ? "zuwendungen" : "transfers";
+/** Canonical readable URL slugs for the model form's ordinary income kinds (rows 1–9),
+ * derived from their plain-language labels, stable across fiscal years and pairwise unique. */
+const CANONICAL_INCOME_KIND_SLUGS: Record<number, Record<Locale, string>> = {
+	1: { de: "steuern", en: "taxes" },
+	2: { de: "zuwendungen", en: "transfers" },
+	3: { de: "sonstige-uebertragungen", en: "other-transfers" },
+	4: { de: "gebuehren-und-beitraege", en: "fees-and-contributions" },
+	5: { de: "entgelte", en: "charges" },
+	6: { de: "kostenerstattungen", en: "cost-reimbursements" },
+	7: { de: "sonstige-ertraege", en: "other-income" },
+	8: { de: "selbst-erstellte-anlagen", en: "self-constructed-assets" },
+	9: { de: "bestandsveraenderungen", en: "changes-in-inventory" },
+};
+
+/** Derive a stable, URL-safe ASCII slug from an income-kind label (e.g. "sonstige Erträge" -> "sonstige-ertraege"). */
+export function slugifyIncomeKindLabel(label: string): string {
+	return label
+		.replace(/\s*\([^)]*\)\s*/g, " ")
+		.trim()
+		.toLowerCase()
+		.replaceAll("ä", "ae")
+		.replaceAll("ö", "oe")
+		.replaceAll("ü", "ue")
+		.replaceAll("ß", "ss")
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+}
+
+/** Legacy row-number slug (`zeile-7` / `row-7`) emitted only as a noindex redirect stub for rows >= 3. */
+export function legacyIncomeKindSlug(row: number, locale: Locale): string | null {
+	if (row === 1 || row === 2) return null;
 	return locale === "de" ? `zeile-${row}` : `row-${row}`;
 }
 
+/** Localized readable URL slug for an income-kind drill-down page, stable across years and unique. */
+export function incomeKindSlug(row: number, locale: Locale, label?: string): string {
+	const known = CANONICAL_INCOME_KIND_SLUGS[row];
+	if (known) return known[locale];
+	if (label) {
+		const slug = slugifyIncomeKindLabel(label);
+		if (slug) {
+			const reserved = new Set(Object.values(CANONICAL_INCOME_KIND_SLUGS).map((entry) => entry[locale]));
+			return reserved.has(slug) ? `${slug}-${row}` : slug;
+		}
+	}
+	return locale === "de" ? `einnahmenart-${row}` : `income-kind-${row}`;
+}
+
 /** Anchor id for an income-kind row on the income overview page (used by flow bands without a subpage). */
-export function incomeKindAnchorId(row: number, locale: Locale): string {
-	return locale === "de" ? `einnahmen-zeile-${row}` : `income-row-${row}`;
+export function incomeKindAnchorId(row: number, locale: Locale, label?: string): string {
+	return `${incomePathSegment[locale]}-${incomeKindSlug(row, locale, label)}`;
 }
 
 /** Address of a fiscal year's income overview page: /{year}/einnahmen/ (de) or /en/{year}/income/ (en). */

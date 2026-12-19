@@ -27,9 +27,12 @@ import { en } from "../src/copy/en.ts";
 import {
 	incomeAlternates,
 	incomeKindAlternates,
+	incomeKindAnchorId,
 	incomeKindRoute,
 	incomeKindSlug,
 	incomeRoute,
+	legacyIncomeKindSlug,
+	slugifyIncomeKindLabel,
 } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { INCOME_SLOT, incomeColour } from "../src/lib/colours.ts";
@@ -932,6 +935,129 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 				"de: method income-accounts section must explain in plain words without specialist terms",
 			);
 		}
+	}
+});
+
+test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no zeile- in canonical addresses, legacy zeile-7 redirect stub < 3 KB", async () => {
+	// Unit checks: every row 1..9 has a unique readable slug, stable across years, with no zeile-/row-.
+	for (const locale of ["de", "en"]) {
+		const seen = new Set();
+		for (let row = 1; row <= 9; row++) {
+			const slug = incomeKindSlug(row, locale);
+			assert.match(
+				slug,
+				/^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+				`${locale} row ${row}: slug "${slug}" must be URL-safe kebab-case`,
+			);
+			assert.doesNotMatch(slug, /^(?:zeile|row)-/, `${locale} row ${row}: slug must not use row numbers`);
+			assert.equal(seen.has(slug), false, `${locale} row ${row}: slug "${slug}" must be unique`);
+			seen.add(slug);
+			const anchor = incomeKindAnchorId(row, locale);
+			assert.doesNotMatch(anchor, /(?:zeile|row)-/, `${locale} row ${row}: anchor id must not use row numbers`);
+		}
+	}
+	assert.equal(incomeKindSlug(7, "de"), "sonstige-ertraege");
+	assert.equal(incomeKindSlug(7, "en"), "other-income");
+	assert.equal(legacyIncomeKindSlug(7, "de"), "zeile-7");
+	assert.equal(legacyIncomeKindSlug(7, "en"), "row-7");
+	assert.equal(legacyIncomeKindSlug(1, "de"), null);
+	assert.equal(legacyIncomeKindSlug(2, "en"), null);
+	assert.equal(slugifyIncomeKindLabel("Sonstige ordentliche Erträge"), "sonstige-ordentliche-ertraege");
+	assert.equal(slugifyIncomeKindLabel("Gebühren & Beiträge (netto)"), "gebuehren-beitraege");
+	assert.equal(incomeKindSlug(99, "de", "Sonderabgaben"), "sonderabgaben");
+
+	// Built-site check on synthetic fixture with a row-7 ("Sonstige ordentliche Erträge") account in 6.1.1.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-slugs-"));
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(taxesApiRoot, apiCopy, { recursive: true });
+		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
+		unitJson.tables[0].lines.push(
+			{
+				row: 7,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: ["45"],
+				label: "Sonstige ordentliche Erträge",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+			{
+				row: 7,
+				item: "4591000",
+				breakdown: true,
+				total: false,
+				groups: ["45"],
+				label: "Erstattungen aus Vorjahren",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+		);
+		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+
+		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
+
+		// Canonical row-7 pages exist at readable slugs.
+		for (const [canonicalRoute, legacyRoute, expectedKind] of [
+			["/2026/einnahmen/sonstige-ertraege/", "/2026/einnahmen/zeile-7/", "Sonstige ordentliche Erträge"],
+			["/en/2026/income/other-income/", "/en/2026/income/row-7/", "Sonstige ordentliche Erträge"],
+		]) {
+			const canonicalHtml = await readFile(routeToDistFile(distDir, canonicalRoute), "utf8");
+			assert.match(canonicalHtml, /<main\b/i, `${canonicalRoute}: must be a full content page`);
+			assert.doesNotMatch(canonicalHtml, /http-equiv="refresh"/i, `${canonicalRoute}: must not be a redirect`);
+			assert.ok(canonicalHtml.includes("Erstattungen aus Vorjahren"), `${canonicalRoute}: must list row-7 account`);
+
+			// Legacy redirect stub exists, points to readable slug, names target, and stays < 3 KB.
+			const legacyHtml = await readFile(routeToDistFile(distDir, legacyRoute), "utf8");
+			const bytes = Buffer.byteLength(legacyHtml, "utf8");
+			assert.ok(bytes < 3072, `${legacyRoute}: legacy redirect stub must stay below 3 KB (got ${bytes} B)`);
+			assert.match(
+				legacyHtml,
+				new RegExp(`http-equiv="refresh"[^>]*content="0;\\s*url=${canonicalRoute.replaceAll("/", "\\/")}"`, "i"),
+				`${legacyRoute}: must redirect to ${canonicalRoute}`,
+			);
+			assert.match(legacyHtml, /name="robots"[^>]*content="noindex,\s*nofollow"/i, `${legacyRoute}: must be noindex`);
+			assert.doesNotMatch(legacyHtml, /<link\b[^>]*rel="stylesheet"/i, `${legacyRoute}: no external stylesheet`);
+			assert.ok(legacyHtml.includes(expectedKind), `${legacyRoute}: must name its target "${expectedKind}"`);
+		}
+
+		// Walk every built HTML file: no canonical (non-redirect) route or link anywhere may contain zeile- or row-.
+		async function walkHtml(dir, base = dir) {
+			const out = [];
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				const full = path.join(dir, entry.name);
+				if (entry.isDirectory()) out.push(...(await walkHtml(full, base)));
+				else if (entry.isFile() && entry.name.endsWith(".html")) {
+					out.push(path.relative(base, full).split(path.sep).join("/"));
+				}
+			}
+			return out;
+		}
+		for (const rel of await walkHtml(distDir)) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const isRedirect = /<meta\b[^>]*http-equiv="refresh"/i.test(html);
+			if (isRedirect) continue;
+			assert.doesNotMatch(
+				rel,
+				/(?:^|\/)(?:zeile|row)-\d+(?:\/|$)/i,
+				`canonical route ${rel} must not contain zeile-/row-`,
+			);
+			for (const m of html.matchAll(/\bhref="([^"]+)"/gi)) {
+				assert.doesNotMatch(
+					m[1],
+					/(?:\/|#einnahmen-|#income-)(?:zeile|row)-\d+/i,
+					`${rel}: canonical page must not link to legacy slug "${m[1]}"`,
+				);
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
 

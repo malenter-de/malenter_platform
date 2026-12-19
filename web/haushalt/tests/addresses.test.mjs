@@ -142,6 +142,37 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 		const sitemapFiles = allFiles.filter((f) => /sitemap.*\.xml$/i.test(f));
 		const sitemapTexts = await Promise.all(sitemapFiles.map((f) => readFile(path.join(distDir, f), "utf8")));
 
+		// hh-web-polish Req 12: every redirect stub stays under 3 KB, carries no full page CSS,
+		// and names its target (not only the year for subpage redirects).
+		for (const [route, target] of redirectTargetByRoute) {
+			const html = htmlByRoute.get(route);
+			const bytes = Buffer.byteLength(html, "utf8");
+			assert.ok(bytes < 3072, `${label}:${route}: redirect stub must stay below 3 KB (got ${bytes} B)`);
+			assert.doesNotMatch(
+				html,
+				/<link\b[^>]*rel="stylesheet"/i,
+				`${label}:${route}: redirect stub must carry no external full-page stylesheet`,
+			);
+			const linkMatch = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+			assert.ok(linkMatch, `${label}:${route}: redirect stub must contain a target link`);
+			assert.equal(linkMatch[1], target, `${label}:${route}: redirect link href must match meta refresh target`);
+			const linkText = stripTags(linkMatch[2]);
+			assert.ok(linkText.length > 0, `${label}:${route}: redirect target link text must be non-empty`);
+			assert.match(
+				html,
+				route.startsWith("/en/") ? /Continue to:/ : /Weiter zu:/,
+				`${label}:${route}: redirect stub must lead into the target title`,
+			);
+			const isYearRootTarget = /^\/(?:en\/)?\d{4}\/(?:plan\/)?$/.test(target);
+			if (!isYearRootTarget) {
+				assert.doesNotMatch(
+					linkText,
+					/^(?:Haushalt|Budget)\s+\d{4}(?:\s*\((?:geplant|planned)\))?$/,
+					`${label}:${route}: subpage redirect to ${target} must name its target, not only the year (got "${linkText}")`,
+				);
+			}
+		}
+
 		let comparedPairs = 0;
 		let planRedirectsChecked = 0;
 

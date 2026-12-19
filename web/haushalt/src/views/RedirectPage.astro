@@ -1,12 +1,11 @@
 ---
 // Minimal redirect stub for retired task-root addresses (/{year}/aufgabe/,
-// /{year}/plan/aufgabe/) and duplicate /plan/ addresses whose content matches
-// the standard address: holds only a meta refresh, noindex, and one link to the
-// canonical destination, and nothing else.
-import { copy } from "../copy/index.ts";
-import { type Locale, localeInfo } from "../i18n/locales.ts";
-import { type YearViewMode, yearRoute } from "../i18n/routes.ts";
-import { fill } from "../lib/text.ts";
+// /{year}/plan/aufgabe/), legacy income-kind slugs, and duplicate /plan/
+// addresses whose content matches the standard address: holds only a meta
+// refresh, noindex, a few inline CSS lines, and one link naming its target.
+import type { Locale } from "../i18n/locales.ts";
+import type { YearViewMode } from "../i18n/routes.ts";
+import { resolveRedirectStub } from "../lib/redirect.ts";
 
 interface Props {
 	locale: Locale;
@@ -14,32 +13,50 @@ interface Props {
 	view?: YearViewMode;
 	/** Explicit destination pathname for non-year or subpage redirects; defaults to yearRoute(locale, fiscalYear, view). */
 	target?: string;
-	/** Explicit link label when redirecting outside a fiscal year (e.g. /verlauf/ -> /verlauf/aufgabe/). */
+	/** Explicit target title shown in <title> and the link ("Weiter zu: {target title}"). */
 	linkLabel?: string;
+	/** Optional language tag on the link label (e.g. "de" for printed German names on English pages). */
+	linkLabelLang?: string;
 }
 
-const { locale, fiscalYear, view = "default", target, linkLabel: explicitLinkLabel } = Astro.props;
-const t = copy[locale];
-const destination = target ?? yearRoute(locale, fiscalYear ?? 0, view);
-const linkLabel =
-	explicitLinkLabel ??
-	fill(view === "plan" ? t.ui.redirectLinkLabelPlanned : t.ui.redirectLinkLabel, {
-		year: fiscalYear ?? 0,
-	});
-const pageTitle = fill(t.ui.redirectTitle, { target: linkLabel });
+const { htmlLang, destination, linkLabel, linkLabelLang, message, pageTitle } = resolveRedirectStub(Astro.props);
 ---
 
 <!doctype html>
-<html lang={localeInfo[locale].htmlLang}>
+<html lang={htmlLang}>
 	<head>
 		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width,initial-scale=1">
 		<meta name="robots" content="noindex, nofollow">
 		<meta http-equiv="refresh" content={`0; url=${destination}`}>
 		<title>{pageTitle}</title>
+		<style is:inline>
+		body {
+			font-family: system-ui, sans-serif;
+			margin: 2rem auto;
+			max-width: 42rem;
+			padding: 0 1rem;
+			line-height: 1.5;
+			color: #111;
+			background: #fff;
+		}
+		a {
+			color: #0046ad;
+		}
+		@media (prefers-color-scheme: dark) {
+			body {
+				color: #f3f4f6;
+				background: #111318;
+			}
+			a {
+				color: #7cb2ff;
+			}
+		}
+		</style>
 	</head>
 	<body>
 		<p>
-			{t.ui.redirectMessage} <a href={destination}>{linkLabel}</a>
+			{message} <a href={destination} lang={linkLabelLang}>{linkLabel}</a>
 		</p>
 	</body>
 </html>
