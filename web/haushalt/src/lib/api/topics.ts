@@ -3,20 +3,30 @@
 // 1. HAUSHALT_TOPICS_FILE (when explicitly set, e.g. in tests or custom builds),
 // 2. `topics.toml` beside HAUSHALT_API_DIR (for self-contained fixture directories), or
 // 3. the matching `instances/<dir>/topics.toml` whose sibling `instance.toml`
-//    carries `[area].ars == ars`.
+//    carries `[area].ars == ars`, searching upwards from `cwd` and from this
+//    package's own location so builds launched from another working directory
+//    never silently drop topics. When `instances/` cannot be located anywhere,
+//    emits an explicit warning naming `instances/` and `HAUSHALT_TOPICS_FILE`.
 // Names no municipality statically.
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { extractInstanceArs, parseTopicsToml, type TopicConfig } from "../topics-toml.ts";
 import { resolveApiDir } from "./client.ts";
 
 export type { TopicConfig };
 
-async function findInstancesDir(): Promise<string | null> {
-	let dir = process.cwd();
-	for (let depth = 0; depth < 6; depth++) {
+export interface LoadTopicsOptions {
+	cwd?: string;
+	searchModuleDir?: boolean;
+	warn?: (message: string) => void;
+}
+
+async function findInstancesDirFrom(startDir: string): Promise<string | null> {
+	let dir = path.resolve(startDir);
+	while (true) {
 		const candidate = path.join(dir, "instances");
 		try {
 			const info = await stat(candidate);
@@ -31,7 +41,24 @@ async function findInstancesDir(): Promise<string | null> {
 	return null;
 }
 
-async function resolveTopicsFilePath(ars: string): Promise<string | null> {
+async function findInstancesDir(opts: LoadTopicsOptions): Promise<string | null> {
+	const fromCwd = await findInstancesDirFrom(opts.cwd ?? process.cwd());
+	if (fromCwd) return fromCwd;
+	if (opts.searchModuleDir !== false) {
+		try {
+			const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+			const fromModule = await findInstancesDirFrom(moduleDir);
+			if (fromModule) return fromModule;
+		} catch {
+			// fall through to missing-instances warning
+		}
+	}
+	return null;
+}
+
+const warnedMissingInstances = new Set<string>();
+
+async function resolveTopicsFilePath(ars: string, opts: LoadTopicsOptions): Promise<string | null> {
 	const explicit = process.env.HAUSHALT_TOPICS_FILE?.trim();
 	if (explicit) {
 		return path.resolve(explicit);
@@ -48,8 +75,23 @@ async function resolveTopicsFilePath(ars: string): Promise<string | null> {
 	}
 
 	// 2. Match `instances/<dir>/instance.toml` by `[area].ars` and read its sibling `topics.toml`.
-	const instancesDir = await findInstancesDir();
-	if (!instancesDir) return null;
+	const instancesDir = await findInstancesDir(opts);
+	if (!instancesDir) {
+		const cwd = opts.cwd ?? process.cwd();
+		const msg =
+			`loadTopics(${ars}): could not locate an instances/ directory above "${cwd}"` +
+			` — set HAUSHALT_TOPICS_FILE or place topics.toml beside HAUSHALT_API_DIR so curated topics are not silently omitted.`;
+		if (opts.warn) {
+			opts.warn(msg);
+		} else {
+			const warnKey = `${ars}|${cwd}`;
+			if (!warnedMissingInstances.has(warnKey)) {
+				warnedMissingInstances.add(warnKey);
+				console.warn(msg);
+			}
+		}
+		return null;
+	}
 	let entries: { name: string; isDirectory(): boolean }[];
 	try {
 		entries = await readdir(instancesDir, { withFileTypes: true });
@@ -79,8 +121,8 @@ let cachedTopicsValue: TopicConfig[] = [];
  * Load the curated topic catalogue for the active municipality ARS.
  * Returns an empty array when no `topics.toml` is configured for this instance.
  */
-export async function loadTopics(ars: string): Promise<TopicConfig[]> {
-	const filePath = await resolveTopicsFilePath(ars);
+export async function loadTopics(ars: string, opts: LoadTopicsOptions = {}): Promise<TopicConfig[]> {
+	const filePath = await resolveTopicsFilePath(ars, opts);
 	if (!filePath) return [];
 	let info: { mtimeMs: number; size: number };
 	try {

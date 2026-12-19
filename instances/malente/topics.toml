@@ -3,13 +3,33 @@
 # directly on the start page, in the directory search, and on topic pages.
 # Keeping them here keeps municipality-specific names and building labels
 # out of package code.
+#
+# Every product-framework code listed below is backed by Malente's own
+# repository records (instances/malente/corrections.toml, ux-audit.md,
+# and tests/taxes.test.mjs):
+# - feuerwehr: 1.2.6 (Brandschutz), 1.2.8 (Katastrophenschutz in earlier plans),
+#   1.1.1.82 / "Gebäude Feuerwehren" (corrections.toml:550-625, ux-audit.md Q4).
+# - kinderbetreuung: 3.6.5 (Tageseinrichtungen für Kinder) + "KiTa" buildings
+#   (ux-audit.md Q5).
+# - baden-und-schwimmen: "Strandbad", "Badeanstalten", "Schwimmhalle" units
+#   (ux-audit.md Q13).
+# - schulen: 2.1, 2.2, 2.4 (21-24 Schulträgeraufgaben, ux-audit.md Q14) +
+#   "Gebäude Sporthalle" (Q10) and school-building prefixes matching Q14's
+#   Schulgebäude units under Zentrale Verwaltung (verify exact 430103/430105
+#   labels against the live release).
+# - tourismus-und-kur: 5.7.5 (Tourismus GmbH), 4.1.8 (Kur- und Badebetriebe),
+#   "Kureinrichtungen" building unit (ux-audit.md Q16).
+# - strassen: 5.4.1 (Gemeindestraßen incl. Straßenbeleuchtung, ux-audit.md Q15)
+#   and 5.4.6 (Parkeinrichtungen, corrections.toml:65-79).
+# - kreisumlage-und-steuern: 6.1.1 (Steuern/Zuweisungen/Umlagen) and 6.1.2
+#   (Sonstige allgemeine Finanzwirtschaft / Zinsen, ux-audit.md Q6/Q7/Q9).
 
 [[topics]]
 id = "feuerwehr"
 name_de = "Feuerwehr"
 name_en = "Fire brigade"
-description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser und Löschteiche."
-description_en = "Fire protection, civil protection, fire station buildings and firefighting ponds."
+description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser."
+description_en = "Fire protection, civil protection and fire station buildings."
 synonyms_de = [
     "Feuerwehr",
     "Freiwillige Feuerwehr",
@@ -19,7 +39,6 @@ synonyms_de = [
     "Feuerwehrgerätehaus",
     "Gerätehaus",
     "Löschwesen",
-    "Löschteiche",
 ]
 synonyms_en = [
     "fire brigade",
@@ -29,8 +48,8 @@ synonyms_en = [
     "fire protection",
     "civil protection",
 ]
-codes = ["1.2.6", "1.2.8"]
-unit_names = ["Gebäude Feuerwehren", "Löschteiche"]
+codes = ["1.2.6", "1.2.8", "1.1.1.82"]
+unit_names = ["Gebäude Feuerwehren"]
 
 [[topics]]
 id = "kinderbetreuung"
@@ -87,7 +106,7 @@ synonyms_en = [
     "beach",
     "dieksee",
 ]
-codes = ["4.2.4.90", "4.2.4.95", "1.1.1.93", "1.1.1.94"]
+codes = []
 unit_names = ["Strandbad", "Badeanstalten", "Schwimmhalle"]
 
 [[topics]]
@@ -147,7 +166,7 @@ synonyms_en = [
     "tourist tax",
 ]
 codes = ["5.7.5", "4.1.8"]
-unit_names = ["Kureinrichtungen", "Tourismus"]
+unit_names = ["Kureinrichtungen"]
 
 [[topics]]
 id = "strassen"

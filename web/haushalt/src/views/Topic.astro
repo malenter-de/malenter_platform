@@ -72,7 +72,11 @@ const [plan, taskTree, snapshots] = await Promise.all([
 	getLens(selected.area.ars, sourcePlanYear, "task"),
 	loadPlanSnapshots(selected.area.ars, budget),
 ]);
+const deptTree = plan.lenses.includes("department")
+	? await getLens(selected.area.ars, sourcePlanYear, "department")
+	: null;
 const taskIndex = indexLensTree(taskTree);
+const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 const resolved = resolveTopicParts(topic, taskIndex, ctx.column);
 
 const topicName = topicDisplayName(topic, locale);
@@ -115,7 +119,7 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const explorer = prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual);
+const explorer = prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
 const yearsModel = prepareTopicYears(topic, budget, snapshots, locale, resolved.colorSlot);
 
 const controlBarGroups: ControlBarGroup[] = [

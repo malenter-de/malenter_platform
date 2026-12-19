@@ -63,14 +63,85 @@ export function codeMatchesPattern(nodeCode: string | null | undefined, pattern:
 	return cleanNode === cleanPat || cleanNode.startsWith(`${cleanPat}.`);
 }
 
-/** Return true when `node` matches a configured unit-name pattern (case- and accent-insensitive substring). */
+/** Shared regex identifying building/property management labels across directory and topic views. */
+const BUILDING_LABEL_RE = /geb[äa]ude|liegenschaft|grundst[üu]ck|hochbau|immobili/i;
+
+/** Return true when `code` sits under the state framework's central management group 1.1.1. */
+export function isCentralPropertyCode(code: string | null | undefined): boolean {
+	if (!code) return false;
+	return /^1\.1\.1(?:\.|$)/.test(code.trim());
+}
+
+export interface BuildingTwinCandidate {
+	nodeKind: Node["kind"];
+	code?: string | null;
+	label?: string | null;
+	groupLabel?: string | null;
+	deptTrailLabels?: readonly string[];
+	hasNonCentralTwin?: boolean;
+}
+
+/**
+ * Single shared heuristic deciding whether a colliding unit twin should carry
+ * the "Gebäude" / "Building" disambiguator.
+ * - Matches explicit building/property labels in department ancestors, group, or unit name.
+ * - When department hierarchy labels exist and none indicate building/property management
+ *   (e.g. Hauptamt, Kämmerei, IT), never falsely tags a non-building 1.1.1 twin as a building.
+ * - Only falls back to `1.1.1` + non-central twin when no department lens is available.
+ */
+export function isBuildingUnitTwin(candidate: BuildingTwinCandidate): boolean {
+	if (candidate.nodeKind !== "unit") return false;
+	const deptLabels = candidate.deptTrailLabels ?? [];
+	if (deptLabels.some((lbl) => BUILDING_LABEL_RE.test(lbl))) return true;
+	if (candidate.groupLabel && BUILDING_LABEL_RE.test(candidate.groupLabel)) return true;
+	if (candidate.label && BUILDING_LABEL_RE.test(candidate.label)) return true;
+	if (deptLabels.length > 0) return false;
+	return Boolean(isCentralPropertyCode(candidate.code) && candidate.hasNonCentralTwin);
+}
+
+/** Collect ancestor department labels (excluding root and the leaf unit itself) by unit slug. */
+export function buildDeptTrailBySlug(deptIndex: LensIndex | null | undefined): Map<string, string[]> {
+	const map = new Map<string, string[]>();
+	if (!deptIndex) return map;
+	for (const node of deptIndex.byId.values()) {
+		if (node.kind !== "unit" || !node.unit) continue;
+		const trail = getTrail(deptIndex, node.id);
+		const labels = trail
+			.filter((step) => step.kind !== "root" && step.id !== node.id)
+			.map((step) => step.label)
+			.filter(Boolean);
+		if (labels.length > 0) {
+			map.set(node.unit.slug, labels);
+		}
+	}
+	return map;
+}
+
+function escapeRegExp(str: string): string {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesWholePhrase(normalizedText: string, normalizedPattern: string): boolean {
+	// Require a word boundary before the phrase and allow only short German
+	// inflectional endings (e.g. Feuerwehr -> Feuerwehren, KiTa -> KiTas)
+	// before a trailing boundary, blocking accidental mid-word/compound hits.
+	const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(normalizedPattern)}(?:en|er|e|n|s)?(?:$|[^a-z0-9])`);
+	return re.test(normalizedText);
+}
+
+/**
+ * Return true when `node` matches a configured unit-name pattern on word/phrase
+ * boundaries (case- and accent-insensitive), preventing accidental mid-word
+ * substring matches such as "KiTa" inside "Mikita" or "Tourismus" inside
+ * "Tourismusstatistik".
+ */
 export function unitNameMatchesPattern(node: Node, pattern: string): boolean {
 	if (node.kind !== "unit") return false;
 	const normPat = normalizeSearchText(pattern);
 	if (!normPat) return false;
 	const normLabel = normalizeSearchText(node.label);
-	if (normLabel.includes(normPat)) return true;
-	if (node.unit?.name && normalizeSearchText(node.unit.name).includes(normPat)) return true;
+	if (matchesWholePhrase(normLabel, normPat)) return true;
+	if (node.unit?.name && matchesWholePhrase(normalizeSearchText(node.unit.name), normPat)) return true;
 	return false;
 }
 
@@ -293,6 +364,7 @@ export function prepareTopicExplorer(
 	fiscalYear: number,
 	locale: Locale,
 	isActual: boolean,
+	deptIndex: LensIndex | null = null,
 ): TopicExplorerModel {
 	const t = copy[locale];
 	const exp = t.explorer;
@@ -302,10 +374,13 @@ export function prepareTopicExplorer(
 	const shareDenom = totalExpenses > 0 ? totalExpenses : positiveTotal;
 
 	// Detect equal-name parts inside the same topic (e.g. "Strandbad am Dieksee" building vs operating).
-	const labelCounts = new Map<string, number>();
+	const partsByLabel = new Map<string, ResolvedTopicPart[]>();
 	for (const part of resolved.parts) {
-		labelCounts.set(part.node.label, (labelCounts.get(part.node.label) ?? 0) + 1);
+		const list = partsByLabel.get(part.node.label) ?? [];
+		list.push(part);
+		partsByLabel.set(part.node.label, list);
 	}
+	const deptTrailBySlug = buildDeptTrailBySlug(deptIndex);
 
 	// Count individual segments: max 5 shaded segments (or 6 if only 1 extra would remain) with share >= 2%.
 	const positiveParts = resolved.parts.filter((p) => p.expenses !== null && p.expenses > 0);
@@ -344,12 +419,24 @@ export function prepareTopicExplorer(
 
 		// Build a helpful disambiguator when two parts share the exact same name (e.g. building vs operating unit),
 		// keeping both the visible link text and ring label unique (WCAG 2.4.4).
-		const collides = (labelCounts.get(part.node.label) ?? 0) > 1;
+		const siblings = partsByLabel.get(part.node.label) ?? [];
+		const collides = siblings.length > 1;
 		let rowLabel = disp.label;
 		let subLabel: string | undefined;
 		let subLabelLang: string | undefined;
 		if (collides) {
-			const isBuilding = Boolean(part.code && /^1\.1\.1(?:\.|$)/.test(part.code));
+			const hasNonCentralTwin = siblings.some((s) => !isCentralPropertyCode(s.code));
+			const trail = getTrail(taskIndex, part.node.id);
+			const groupNode = trail.find((step) => step.kind === "group");
+			const deptTrailLabels = part.node.unit?.slug ? deptTrailBySlug.get(part.node.unit.slug) : undefined;
+			const isBuilding = isBuildingUnitTwin({
+				nodeKind: part.node.kind,
+				code: part.code,
+				label: part.node.label,
+				groupLabel: groupNode?.label,
+				deptTrailLabels,
+				hasNonCentralTwin,
+			});
 			if (isBuilding) {
 				rowLabel = `${disp.label} (${t.directory.buildingTag})`;
 				subLabel = part.areaLabel ? `${t.directory.buildingTag} · ${part.areaLabel}` : t.directory.buildingTag;

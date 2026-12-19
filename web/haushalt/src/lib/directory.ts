@@ -25,7 +25,10 @@ import { formatEuroExact, formatEuroShort } from "./format.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { fill } from "./text.ts";
 import {
+	buildDeptTrailBySlug,
 	buildTopicSearchText,
+	isBuildingUnitTwin,
+	isCentralPropertyCode,
 	parseMovedUnitReference,
 	resolveTopicParts,
 	topicDisplayDescription,
@@ -182,11 +185,6 @@ function resolveUnitPlainKind(level: string, locale: Locale): { kind: string; ki
 	return { kind: level, kindLang: locale === "de" ? undefined : "de" };
 }
 
-function isCentralPropertyCode(code: string | null | undefined): boolean {
-	if (!code) return false;
-	return /^1\.1\.1(?:\.|$)/.test(code.trim());
-}
-
 interface RawEntry {
 	id: string;
 	nodeId: string;
@@ -201,6 +199,7 @@ interface RawEntry {
 	areaLabel?: string;
 	groupLabel?: string;
 	deptLabel?: string;
+	deptTrailLabels?: string[];
 	amount: number | null;
 	amountShort: string | null;
 	amountExact: string | null;
@@ -265,17 +264,16 @@ export function prepareDirectory(params: {
 		}
 	}
 
-	// Build lookup maps for moved-unit targets (by unit.key) and department parent labels (by unit.slug).
+	// Build lookup maps for moved-unit targets (by unit.key) and department ancestor labels (by unit.slug).
 	const unitByKey = new Map<string, { slug: string; label: string; href: string }>();
+	const deptTrailBySlug = buildDeptTrailBySlug(deptIndex);
 	const deptLabelBySlug = new Map<string, string>();
+	for (const [slug, labels] of deptTrailBySlug) {
+		if (labels[0]) deptLabelBySlug.set(slug, labels[0]);
+	}
 	if (deptIndex) {
 		for (const node of deptIndex.byId.values()) {
 			if (node.kind === "unit" && node.unit) {
-				const trail = getTrail(deptIndex, node.id);
-				const topDept = trail[1];
-				if (topDept && topDept.id !== node.id) {
-					deptLabelBySlug.set(node.unit.slug, topDept.label);
-				}
 				if (node.unit.key && !unitByKey.has(node.unit.key)) {
 					unitByKey.set(node.unit.key, {
 						slug: node.unit.slug,
@@ -397,6 +395,7 @@ export function prepareDirectory(params: {
 					areaLabel: areaNode?.label,
 					groupLabel: groupNode?.label,
 					deptLabel: deptLabelBySlug.get(node.unit.slug),
+					deptTrailLabels: deptTrailBySlug.get(node.unit.slug),
 					...amt,
 					href,
 					colorSlot,
@@ -455,6 +454,7 @@ export function prepareDirectory(params: {
 					code: node.code ?? node.unit.code ?? undefined,
 					unitKey: node.unit.key ?? undefined,
 					deptLabel: deptLabelBySlug.get(node.unit.slug),
+					deptTrailLabels: deptTrailBySlug.get(node.unit.slug),
 					...amt,
 					href,
 					colorSlot,
@@ -506,10 +506,14 @@ export function prepareDirectory(params: {
 		const distinctDepts = new Set(group.map((e) => e.deptLabel).filter(Boolean));
 
 		for (const entry of group) {
-			const isBuildingTwin =
-				entry.nodeKind === "unit" &&
-				((isCentralPropertyCode(entry.code) && hasNonCentralTwin) ||
-					Boolean(entry.deptLabel && /geb[äa]ude|liegenschaft/i.test(entry.deptLabel)));
+			const isBuildingTwin = isBuildingUnitTwin({
+				nodeKind: entry.nodeKind,
+				code: entry.code,
+				label: entry.label,
+				groupLabel: entry.groupLabel,
+				deptTrailLabels: entry.deptTrailLabels,
+				hasNonCentralTwin,
+			});
 
 			let badge: string | undefined;
 			let context: string | undefined;

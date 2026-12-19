@@ -3,13 +3,13 @@
 // and /en/{year}/index/. Without JavaScript the search box stays [hidden] and
 // the full A–Z directory and any curated topics remain intact. With JavaScript,
 // this script reveals the search box, filters topics first and A–Z entries
-// live (case- and accent-insensitive, including German umlaut/ß/digraph folding),
-// announces hit counts via aria-live="polite", and keeps keyboard focus sensible
-// on Escape and Clear. Imports no copy catalogue: templates travel in data-* attrs.
----
+// live using the single-source matcher from `search-core.js`, announces hit
+// counts via aria-live="polite", and keeps keyboard focus sensible on Escape
+// and Clear. Imports no copy catalogue: templates travel in data-* attrs.
 
-<script is:inline>
-(() => {
+import { createSearchMatcher } from "../lib/search-core.js";
+
+const inlineScript = `(() => {
 	const box = document.querySelector("[data-directory-search]");
 	if (!box) return;
 	const input = box.querySelector("[data-directory-search-input]");
@@ -24,31 +24,8 @@
 	const rows = [...document.querySelectorAll("[data-directory-row]")];
 	const totalEntries = rows.length;
 
-	const normalize = (value) =>
-		String(value || "")
-			.toLowerCase()
-			.replaceAll("ß", "ss")
-			.normalize("NFD")
-			.replace(/[\u0300-\u036f]/g, "")
-			.replace(/\s+/g, " ")
-			.trim();
-
-	const foldDigraphs = (norm) => norm.replaceAll("ae", "a").replaceAll("oe", "o").replaceAll("ue", "u");
-
-	const matches = (haystack, tokens) => {
-		if (tokens.length === 0) return true;
-		if (!haystack) return false;
-		const hayFolded = foldDigraphs(haystack);
-		for (const tok of tokens) {
-			if (haystack.includes(tok)) continue;
-			const folded = foldDigraphs(tok);
-			if (folded !== tok && (haystack.includes(folded) || hayFolded.includes(folded))) continue;
-			return false;
-		}
-		return true;
-	};
-
-	const fillTpl = (tpl, vars) => String(tpl || "").replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : ""));
+	const matcher = (${createSearchMatcher.toString()})();
+	const fillTpl = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (k in vars ? String(vars[k]) : ""));
 
 	const statusAll = box.dataset.statusAll || "";
 	const statusNone = box.dataset.statusNone || "";
@@ -59,9 +36,8 @@
 
 	const applyFilter = (rawQuery, announce) => {
 		const trimmed = String(rawQuery || "").trim();
-		const normQuery = normalize(trimmed);
-		const tokens = normQuery ? normQuery.split(" ").filter(Boolean) : [];
-		const isFiltering = tokens.length > 0;
+		const normQuery = matcher.normalizeSearchText(trimmed);
+		const isFiltering = normQuery.length > 0;
 
 		if (clearBtn) {
 			clearBtn.hidden = !isFiltering;
@@ -70,7 +46,7 @@
 		let visibleTopics = 0;
 		for (const row of topicRows) {
 			const hay = row.dataset.search || "";
-			const show = matches(hay, tokens);
+			const show = !isFiltering || matcher.matchesSearchQuery(hay, trimmed);
 			row.hidden = !show;
 			if (show) visibleTopics += 1;
 		}
@@ -84,7 +60,7 @@
 			let groupVisible = 0;
 			for (const row of groupRows) {
 				const hay = row.dataset.search || "";
-				const show = matches(hay, tokens);
+				const show = !isFiltering || matcher.matchesSearchQuery(hay, trimmed);
 				row.hidden = !show;
 				if (show) {
 					groupVisible += 1;
@@ -159,5 +135,7 @@
 			input.focus();
 		});
 	}
-})();
-</script>
+})();`;
+---
+
+<script is:inline set:html={inlineScript} />
