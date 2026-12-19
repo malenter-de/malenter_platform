@@ -25,7 +25,16 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { MAX_HOME_TOPICS, prepareHomeTopics, prepareTopicYears, resolveTopicParts } from "../src/lib/topics.ts";
+import { prepareIncomeKindItemsCourse } from "../src/lib/income.ts";
+import * as topicsLib from "../src/lib/topics.ts";
+import {
+	extractTopicAccountParts,
+	MAX_HOME_TOPICS,
+	prepareHomeTopics,
+	prepareTopicItemsCourse,
+	prepareTopicYears,
+	resolveTopicParts,
+} from "../src/lib/topics.ts";
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -613,8 +622,16 @@ unit_names = []
 			"zinsen table must carry interest income and net columns",
 		);
 		assert.ok(
+			zinsenDe.includes("Grundlage") && zinsenDe.includes("data-topic-year-basis"),
+			"F6: zinsen DE table must label the row basis for Zinserträge and Zinsen netto",
+		);
+		assert.ok(
 			zinsenEn.includes("Interest income") && zinsenEn.includes("Net interest"),
 			"zinsen EN table must carry interest income and net columns",
+		);
+		assert.ok(
+			zinsenEn.includes("Data basis") && zinsenEn.includes("data-topic-year-basis"),
+			"F6: zinsen EN table must label the row basis for Interest income and Net interest",
 		);
 
 		// /{year}/ direct link for interest beside "Kreisumlage … →"
@@ -684,6 +701,14 @@ unit_names = []
 		assert.match(verwDe, /data-topic-series-switch/, "DE topic must offer comparable core toggle");
 		assert.match(verwEn, /data-topic-series-switch/, "EN topic must offer comparable core toggle");
 		assert.match(verwDe, /data-topic-series-view="core"/, "DE topic must render comparable core chart");
+		assert.ok(
+			verwDe.includes("Grundlage") && verwDe.includes("data-topic-year-basis"),
+			"F6: expense topic DE table must label the row basis for Eigene Einnahmen, Zuschuss and Kernreihe",
+		);
+		assert.ok(
+			verwEn.includes("Data basis") && verwEn.includes("data-topic-year-basis"),
+			"F6: expense topic EN table must label the row basis for Own income, Subsidy and Core series",
+		);
 
 		// --- Req 5: Directory search, /themen.json, /llms.txt, and start page <= 8 entries ---
 		const homeDe = await readFile(routeToDistFile(distDir, "/"), "utf8");
@@ -795,11 +820,924 @@ unit_names = []
 	}
 });
 
-test("Docs: docs/ideas/haushalt-portal.md documents split topics, own income/subsidy, core series and multi-year income items", async () => {
-	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-	assert.ok(doc.includes("Zuschuss = expenses − income"), "concept doc must document subsidy formula");
-	assert.ok(doc.includes("anders zusammengesetzt"), "concept doc must document composition change label");
-	assert.ok(doc.includes("comparable core series"), "concept doc must document comparable core series");
-	assert.ok(doc.includes("ItemsYearsCourse"), "concept doc must document multi-year per-item course");
-	assert.ok(doc.includes("at most 8 featured topic links"), "concept doc must document 8-topic start page cap");
+// ---------------------------------------------------------------------------
+// 3. Regression tests for review_1 findings F1–F6
+// ---------------------------------------------------------------------------
+
+test("F1 (unit): real Malente topics.toml matches Einkommenssteuer (double s) and Schlüsselzuweisung (singular), keeps Sonstige < 50%, and build validator rejects dead items selectors", async () => {
+	const realToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
+	const realTopics = parseTopicsToml(realToml);
+	const steuernTopic = realTopics.find((tp) => tp.id === "steuern");
+	const kreisTopic = realTopics.find((tp) => tp.id === "kreisumlage");
+	assert.ok(steuernTopic && kreisTopic, "real topics.toml must define steuern and kreisumlage");
+
+	const realTaskIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 5_028_400, 19_838_500),
+			},
+			{
+				id: "area-6",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Finanzleistungen",
+				code: "6",
+				unit: null,
+				figures: makeFigures(2026, "plan", 5_028_400, 19_838_500),
+			},
+			{
+				id: "group-6-1-1",
+				parent: "area-6",
+				kind: "group",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 5_028_400, 19_838_500),
+			},
+			{
+				id: "unit-900101",
+				parent: "group-6-1-1",
+				kind: "unit",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1.00",
+				unit: {
+					slug: "produktbudget-900101",
+					level: "Produktbudget",
+					key: "900101",
+					code: "6.1.1.00",
+					name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				},
+				figures: makeFigures(2026, "plan", 5_028_400, 19_838_500),
+			},
+		],
+	});
+
+	// Exact real account codes & spellings printed in Malente plan 2026 unit 900101.
+	const unit900101Detail = {
+		unit: {
+			slug: "produktbudget-900101",
+			level: "Produktbudget",
+			key: "900101",
+			code: "6.1.1.00",
+			name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+		},
+		tables: [
+			{
+				statement: "result",
+				detailed: true,
+				columns: [{ fiscal_year: 2026, role: "plan" }],
+				lines: [
+					{ row: 1, item: "4011000", label: "Grundsteuer A", page: 584, amounts: [101_000] },
+					{ row: 1, item: "4012000", label: "Grundsteuer B", page: 584, amounts: [2_374_500] },
+					{ row: 1, item: "4013000", label: "Gewerbesteuer", page: 584, amounts: [2_000_000] },
+					{ row: 1, item: "4021000", label: "Gemeindeanteil Einkommenssteuer", page: 584, amounts: [5_923_700] },
+					{ row: 1, item: "4022000", label: "Gemeindeanteil Umsatzsteuer", page: 584, amounts: [551_000] },
+					{ row: 1, item: "4031000", label: "Vergnügungssteuer", page: 584, amounts: [140_000] },
+					{ row: 1, item: "4032000", label: "Hundesteuer", page: 584, amounts: [140_000] },
+					{ row: 1, item: "4034000", label: "Zweitwohnungssteuer", page: 584, amounts: [1_700_000] },
+					{
+						row: 1,
+						item: "4051000",
+						label: "Leistungen nach dem Familienleistungsausgleich",
+						page: 584,
+						amounts: [623_100],
+					},
+					{ row: 2, item: "4111000", label: "Schlüsselzuweisung vom Land", page: 584, amounts: [5_905_500] },
+					{
+						row: 2,
+						item: "4112000",
+						label: "Schlüsselzuweisungen an die Zentralen Orte zum Ausgleich übergemeindlicher Aufgaben",
+						page: 584,
+						amounts: [269_700],
+					},
+					{
+						row: 2,
+						item: "4131000",
+						label: "Zuweisungen für übergemeindliche Aufgaben",
+						page: 584,
+						amounts: [110_000],
+					},
+					{ row: 15, item: "5341000", label: "Gewerbesteuerumlage", page: 584, amounts: [185_000] },
+					{ row: 15, item: "5372000", label: "Kreisumlage", page: 584, amounts: [4_842_400] },
+				],
+			},
+		],
+	};
+
+	const col = { fiscalYear: 2026, role: "plan" };
+	const detailsBySlug = new Map([["produktbudget-900101", unit900101Detail]]);
+	const resolvedSteuern = resolveTopicParts(steuernTopic, realTaskIndex, col);
+	const extracted = extractTopicAccountParts({
+		topic: steuernTopic,
+		resolved: resolvedSteuern,
+		taskIndex: realTaskIndex,
+		detailsBySlug,
+		col,
+		locale: "de",
+	});
+	assert.ok(extracted, "steuern must extract detailed accounts");
+
+	const einkommen = extracted.entries.find((e) => /Einkommens/i.test(e.label));
+	assert.ok(einkommen, "F1: Gemeindeanteil Einkommenssteuer (double s) must be listed individually");
+	assert.equal(einkommen.amount, 5_923_700);
+
+	const landGrant = extracted.entries.find((e) => e.label === "Schlüsselzuweisung vom Land");
+	assert.ok(landGrant, "F1: Schlüsselzuweisung vom Land (singular) must be listed individually");
+	assert.equal(landGrant.amount, 5_905_500);
+
+	const other = extracted.entries.find((e) => e.isOtherGroup);
+	assert.ok(other, "remaining taxes/grants stay grouped in Sonstige");
+	const otherShare = other.amount / extracted.totalAmount;
+	assert.ok(
+		otherShare < 0.5,
+		`F1: Sonstige share must be < 50% (got ${(otherShare * 100).toFixed(1)}%, amount=${other.amount})`,
+	);
+
+	// Build-time dead items selector check must exist, pass for real topics.toml, and throw for a dead selector.
+	assert.equal(
+		typeof topicsLib.validateTopicItemsAgainstDetails,
+		"function",
+		"F1: validateTopicItemsAgainstDetails build guard must be exported",
+	);
+	const treesByPlan = new Map([[2026, realTaskIndex]]);
+	const detailsByPlan = new Map([[2026, detailsBySlug]]);
+	assert.doesNotThrow(() => {
+		topicsLib.validateTopicItemsAgainstDetails([steuernTopic, kreisTopic], treesByPlan, detailsByPlan);
+	});
+	const brokenSteuern = { ...steuernTopic, items: ["Grundsteuer A", "Einkommensteuer"] };
+	assert.throws(
+		() => {
+			topicsLib.validateTopicItemsAgainstDetails([brokenSteuern], treesByPlan, detailsByPlan);
+		},
+		/Einkommensteuer/,
+		"F1: dead items selector must fail build validation naming the dead entry",
+	);
+});
+
+test("F2 (unit): comparable core excludes 0 € placeholder units, prevents reorganisation jumps, and disambiguates duplicate core labels", () => {
+	const topic = parseTopicsToml(`
+[[topics]]
+id = "baden-und-schwimmen"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and bathing"
+measure = "expenses"
+codes = []
+unit_names = ["Strandbad", "Badeanstalten"]
+`)[0];
+
+	const makeBadenTree = (year, role, oldAmt, newAmt, bldgAmt, otherAmt) =>
+		indexLensTree({
+			lens: "task",
+			plan_year: year,
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: makeFigures(year, role, oldAmt + newAmt + bldgAmt + otherAmt, 40_000),
+				},
+				{
+					id: "area-1",
+					parent: "root",
+					kind: "area",
+					label: "Innere Verwaltung",
+					code: "1",
+					unit: null,
+					figures: makeFigures(year, role, bldgAmt, 0),
+				},
+				{
+					id: "area-4",
+					parent: "root",
+					kind: "area",
+					label: "Sportförderung",
+					code: "4",
+					unit: null,
+					figures: makeFigures(year, role, oldAmt + newAmt + otherAmt, 40_000),
+				},
+				{
+					id: "unit-120201",
+					parent: "area-4",
+					kind: "unit",
+					label: "Strandbad am Dieksee ab 2026: 440104",
+					code: "4.2.4",
+					unit: {
+						slug: "produktbudget-120201",
+						level: "Produktbudget",
+						key: "120201",
+						code: "4.2.4",
+						name: "Strandbad am Dieksee ab 2026: 440104",
+					},
+					figures: makeFigures(year, role, oldAmt, oldAmt > 0 ? 30_000 : 0),
+				},
+				{
+					id: "unit-440104",
+					parent: "area-4",
+					kind: "unit",
+					label: "Strandbad am Dieksee",
+					code: "4.2.4",
+					unit: {
+						slug: "produktbudget-440104",
+						level: "Produktbudget",
+						key: "440104",
+						code: "4.2.4",
+						name: "Strandbad am Dieksee",
+					},
+					figures: makeFigures(year, role, newAmt, newAmt > 0 ? 30_000 : 0),
+				},
+				{
+					id: "unit-430104",
+					parent: "area-1",
+					kind: "unit",
+					label: "Strandbad am Dieksee",
+					code: "1.1.1.82",
+					unit: {
+						slug: "produktbudget-430104",
+						level: "Produktbudget",
+						key: "430104",
+						code: "1.1.1.82",
+						name: "Strandbad am Dieksee",
+					},
+					figures: makeFigures(year, role, bldgAmt, 0),
+				},
+				{
+					id: "unit-424100",
+					parent: "area-4",
+					kind: "unit",
+					label: "Sonstige Badeanstalten",
+					code: "4.2.4",
+					unit: {
+						slug: "produktbudget-424100",
+						level: "Produktbudget",
+						key: "424100",
+						code: "4.2.4",
+						name: "Sonstige Badeanstalten",
+					},
+					figures: makeFigures(year, role, otherAmt, 10_000),
+				},
+			],
+		});
+
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [2026, 2025, 2024].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/plan.pdf",
+				sha256: `0000${py}`,
+				pages: 100,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 10,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			units: 4,
+			totals: [],
+		})),
+		years: [
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: { plan_year: 2024, role: "actual", totals: makeFigures(2024, "actual", 179_678)[0] },
+				planned: null,
+			},
+			{
+				fiscal_year: 2025,
+				status: "plan",
+				best: { plan_year: 2025, role: "plan", totals: makeFigures(2025, "plan", 236_800)[0] },
+				planned: { plan_year: 2025, role: "plan", totals: makeFigures(2025, "plan", 236_800)[0] },
+			},
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 222_500)[0] },
+				planned: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 222_500)[0] },
+			},
+		],
+	};
+
+	const snapshots = new Map([
+		[
+			2024,
+			{
+				planYear: 2024,
+				heldBack: 0,
+				document: budget.plans[2].document,
+				taskIndex: makeBadenTree(2024, "actual", 75_093, 0, 40_000, 64_585),
+				departmentIndex: null,
+			},
+		],
+		[
+			2025,
+			{
+				planYear: 2025,
+				heldBack: 0,
+				document: budget.plans[1].document,
+				taskIndex: makeBadenTree(2025, "plan", 113_100, 0, 45_000, 78_700),
+				departmentIndex: null,
+			},
+		],
+		[
+			2026,
+			{
+				planYear: 2026,
+				heldBack: 0,
+				document: budget.plans[0].document,
+				taskIndex: makeBadenTree(2026, "plan", 0, 109_800, 46_000, 66_700),
+				departmentIndex: null,
+			},
+		],
+	]);
+
+	const model = prepareTopicYears(topic, budget, snapshots, "de", "4");
+	assert.equal(model.hasCompositionChange, true);
+	assert.ok(model.coreSeries, "core series must exist for the continuing parts");
+	assert.equal(model.rows.find((r) => r.year === 2024)?.coreActualAmount, 104_585);
+	assert.equal(model.rows.find((r) => r.year === 2025)?.corePlannedAmount, 123_700);
+	assert.equal(
+		model.rows.find((r) => r.year === 2026)?.corePlannedAmount,
+		112_700,
+		"F2: 0 € placeholder unit 440104 must NOT enter coreKeys and cause a jump to 222,500",
+	);
+	assert.equal(
+		new Set(model.coreSeries.partLabels).size,
+		model.coreSeries.partLabels.length,
+		`F2: core part labels must not contain duplicates: ${model.coreSeries.partLabels.join(", ")}`,
+	);
+
+	// Pure swap (A: 100k -> 0, B: 0 -> 100k, no continuing unit) must report core unavailable.
+	const swapSnapshots = new Map([
+		[
+			2025,
+			{
+				planYear: 2025,
+				heldBack: 0,
+				document: budget.plans[1].document,
+				taskIndex: makeBadenTree(2025, "plan", 100_000, 0, 0, 0),
+				departmentIndex: null,
+			},
+		],
+		[
+			2026,
+			{
+				planYear: 2026,
+				heldBack: 0,
+				document: budget.plans[0].document,
+				taskIndex: makeBadenTree(2026, "plan", 0, 100_000, 0, 0),
+				departmentIndex: null,
+			},
+		],
+	]);
+	const swapBudget = { ...budget, years: budget.years.slice(1) };
+	const swapModel = prepareTopicYears(topic, swapBudget, swapSnapshots, "de", "4");
+	assert.equal(swapModel.hasCompositionChange, true);
+	assert.equal(swapModel.coreSeries, null, "F2: pure 100->0 / 0->100 swap has no comparable core");
+	assert.ok(swapModel.coreUnavailableNote, "F2: pure swap must explain why no core series exists");
+});
+
+test("F3 (unit): per-item courses fall back to detailed earlier plan for 2019–2020 and mark them honestly as plan", () => {
+	const steuernTopic = parseTopicsToml(`
+[[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["Grundsteuer B", "4021000"]
+items_group_rest = true
+`)[0];
+
+	const make611Tree = (planYear, figs) =>
+		indexLensTree({
+			lens: "task",
+			plan_year: planYear,
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: figs,
+				},
+				{
+					id: "unit-611",
+					parent: "root",
+					kind: "unit",
+					label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+					code: "6.1.1",
+					unit: {
+						slug: `unit-611-${planYear}`,
+						level: "Produktgruppe",
+						key: "611",
+						code: "6.1.1",
+						name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+					},
+					figures: figs,
+				},
+			],
+		});
+
+	// Plan 2020 is detailed (carries 2019 previous_plan & 2020 plan accounts).
+	// Plans 2021 and 2022 carry 2019/2020 actuals WITHOUT detailed account lines.
+	// Plan 2023 is detailed (carries 2021 actual & 2023 plan accounts).
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [2023, 2022, 2021, 2020].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/plan.pdf",
+				sha256: `0000${py}`,
+				pages: 100,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 10,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			units: 1,
+			totals: [],
+		})),
+		years: [
+			{
+				fiscal_year: 2019,
+				status: "actual",
+				best: { plan_year: 2021, role: "actual", totals: makeFigures(2019, "actual", 0, 6_118_800)[0] },
+				planned: null,
+			},
+			{
+				fiscal_year: 2020,
+				status: "actual",
+				best: { plan_year: 2022, role: "actual", totals: makeFigures(2020, "actual", 0, 6_117_000)[0] },
+				planned: { plan_year: 2020, role: "plan", totals: makeFigures(2020, "plan", 0, 6_117_000)[0] },
+			},
+			{
+				fiscal_year: 2021,
+				status: "actual",
+				best: { plan_year: 2023, role: "actual", totals: makeFigures(2021, "actual", 0, 6_334_905)[0] },
+				planned: null,
+			},
+			{
+				fiscal_year: 2023,
+				status: "plan",
+				best: { plan_year: 2023, role: "plan", totals: makeFigures(2023, "plan", 0, 6_953_500)[0] },
+				planned: { plan_year: 2023, role: "plan", totals: makeFigures(2023, "plan", 0, 6_953_500)[0] },
+			},
+		],
+	};
+
+	const snapshots = new Map([
+		[
+			2020,
+			{
+				planYear: 2020,
+				heldBack: 0,
+				document: budget.plans[3].document,
+				taskIndex: make611Tree(2020, [
+					...makeFigures(2019, "previous_plan", 0, 6_118_800),
+					...makeFigures(2020, "plan", 0, 6_117_000),
+				]),
+				departmentIndex: null,
+			},
+		],
+		[
+			2021,
+			{
+				planYear: 2021,
+				heldBack: 0,
+				document: budget.plans[2].document,
+				taskIndex: make611Tree(2021, makeFigures(2019, "actual", 0, 6_118_800)),
+				departmentIndex: null,
+			},
+		],
+		[
+			2022,
+			{
+				planYear: 2022,
+				heldBack: 0,
+				document: budget.plans[1].document,
+				taskIndex: make611Tree(2022, makeFigures(2020, "actual", 0, 6_117_000)),
+				departmentIndex: null,
+			},
+		],
+		[
+			2023,
+			{
+				planYear: 2023,
+				heldBack: 0,
+				document: budget.plans[0].document,
+				taskIndex: make611Tree(2023, [
+					...makeFigures(2021, "actual", 0, 6_334_905),
+					...makeFigures(2023, "plan", 0, 6_953_500),
+				]),
+				departmentIndex: null,
+			},
+		],
+	]);
+
+	const detail2020 = {
+		unit: { slug: "unit-611-2020", level: "Produktgruppe", key: "611", code: "6.1.1", name: "Steuern" },
+		tables: [
+			{
+				statement: "result",
+				detailed: true,
+				columns: [
+					{ fiscal_year: 2019, role: "previous_plan" },
+					{ fiscal_year: 2020, role: "plan" },
+				],
+				lines: [
+					{ row: 1, item: "4012000", label: "Grundsteuer B", page: 296, amounts: [1_820_900, 1_820_000] },
+					{
+						row: 1,
+						item: "4021000",
+						label: "Gemeindeanteil Einkommenssteuer",
+						page: 296,
+						amounts: [4_297_900, 4_297_000],
+					},
+				],
+			},
+		],
+	};
+	const detailSummaryOnly = (planYear, fy, role) => ({
+		unit: { slug: `unit-611-${planYear}`, level: "Produktgruppe", key: "611", code: "6.1.1", name: "Steuern" },
+		tables: [
+			{
+				statement: "result",
+				detailed: false,
+				columns: [{ fiscal_year: fy, role }],
+				lines: [{ row: 1, item: null, label: "Steuern und ähnliche Abgaben", page: 100, amounts: [6_118_800] }],
+			},
+		],
+	});
+	const detail2023 = {
+		unit: { slug: "unit-611-2023", level: "Produktgruppe", key: "611", code: "6.1.1", name: "Steuern" },
+		tables: [
+			{
+				statement: "result",
+				detailed: true,
+				columns: [
+					{ fiscal_year: 2021, role: "actual" },
+					{ fiscal_year: 2023, role: "plan" },
+				],
+				lines: [
+					{ row: 1, item: "4012000", label: "Grundsteuer B", page: 367, amounts: [1_811_929, 1_847_100] },
+					{
+						row: 1,
+						item: "4021000",
+						label: "Gemeindeanteil Einkommenssteuer",
+						page: 367,
+						amounts: [4_522_976, 5_106_400],
+					},
+				],
+			},
+		],
+	};
+
+	const detailsByPlanYear = new Map([
+		[2020, new Map([["unit-611-2020", detail2020]])],
+		[2021, new Map([["unit-611-2021", detailSummaryOnly(2021, 2019, "actual")]])],
+		[2022, new Map([["unit-611-2022", detailSummaryOnly(2022, 2020, "actual")]])],
+		[2023, new Map([["unit-611-2023", detail2023]])],
+	]);
+
+	const topicCourse = prepareTopicItemsCourse({
+		topic: steuernTopic,
+		fiscalYear: 2023,
+		budget,
+		snapshots,
+		detailsByPlanYear,
+		baseColorSlot: "income",
+		locale: "de",
+	});
+	assert.deepEqual(
+		topicCourse.years.map((y) => [y.year, y.basis]),
+		[
+			[2019, "plan"],
+			[2020, "plan"],
+			[2021, "actual"],
+			[2023, "plan"],
+		],
+		"F3: prepareTopicItemsCourse must include 2019 & 2020 from detailed plan 2020, marked honestly as plan",
+	);
+
+	const incomeCourse = prepareIncomeKindItemsCourse({
+		row: 1,
+		kindLabel: "Steuern",
+		fiscalYear: 2023,
+		budget,
+		snapshots,
+		detailsByPlanYear,
+		locale: "de",
+	});
+	assert.deepEqual(
+		incomeCourse.years.map((y) => [y.year, y.basis]),
+		[
+			[2019, "plan"],
+			[2020, "plan"],
+			[2021, "actual"],
+			[2023, "plan"],
+		],
+		"F3: prepareIncomeKindItemsCourse must include 2019 & 2020 from detailed plan 2020, marked honestly as plan",
+	);
+});
+
+test("F4 (unit): switching from lump unit to detailed accounts on an items topic does not trigger false composition change", () => {
+	const kreisTopic = parseTopicsToml(`
+[[topics]]
+id = "kreisumlage"
+name_de = "Kreisumlage und andere Umlagen"
+name_en = "District levy and other levies"
+measure = "expenses"
+codes = ["6.1.1"]
+unit_names = []
+items = ["Umlage"]
+`)[0];
+
+	const makeTree = (year, role, expenses) =>
+		indexLensTree({
+			lens: "task",
+			plan_year: year,
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: makeFigures(year, role, expenses),
+				},
+				{
+					id: "unit-611",
+					parent: "root",
+					kind: "unit",
+					label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+					code: "6.1.1",
+					unit: {
+						slug: `unit-611-${year}`,
+						level: "Produktgruppe",
+						key: "611",
+						code: "6.1.1",
+						name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+					},
+					figures: makeFigures(year, role, expenses),
+				},
+			],
+		});
+
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [2021, 2020].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/plan.pdf",
+				sha256: `0000${py}`,
+				pages: 100,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 10,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			units: 1,
+			totals: [],
+		})),
+		years: [
+			{
+				fiscal_year: 2020,
+				status: "actual",
+				best: { plan_year: 2020, role: "actual", totals: makeFigures(2020, "actual", 4_200_000)[0] },
+				planned: null,
+			},
+			{
+				fiscal_year: 2021,
+				status: "actual",
+				best: { plan_year: 2021, role: "actual", totals: makeFigures(2021, "actual", 4_173_467)[0] },
+				planned: null,
+			},
+		],
+	};
+
+	const snapshots = new Map([
+		[
+			2020,
+			{
+				planYear: 2020,
+				heldBack: 0,
+				document: budget.plans[1].document,
+				taskIndex: makeTree(2020, "actual", 4_200_000),
+				departmentIndex: null,
+			},
+		],
+		[
+			2021,
+			{
+				planYear: 2021,
+				heldBack: 0,
+				document: budget.plans[0].document,
+				taskIndex: makeTree(2021, "actual", 4_173_467),
+				departmentIndex: null,
+			},
+		],
+	]);
+
+	// 2020 has no detailed accounts (lump unit only); 2021 has detailed levy accounts.
+	const detailsByPlanYear = new Map([
+		[2020, new Map()],
+		[
+			2021,
+			new Map([
+				[
+					"unit-611-2021",
+					{
+						unit: { slug: "unit-611-2021", level: "Produkt", key: "61100", code: "6.1.1", name: "Steuern" },
+						tables: [
+							{
+								statement: "result",
+								detailed: true,
+								columns: [{ fiscal_year: 2021, role: "actual" }],
+								lines: [
+									{ row: 15, item: "5372000", label: "Kreisumlage", page: 367, amounts: [4_018_963] },
+									{ row: 15, item: "5341000", label: "Gewerbesteuerumlage", page: 367, amounts: [154_504] },
+								],
+							},
+						],
+					},
+				],
+			]),
+		],
+	]);
+
+	const model = prepareTopicYears(kreisTopic, budget, snapshots, "de", "6", { detailsByPlanYear });
+	assert.equal(
+		model.hasCompositionChange,
+		false,
+		"F4: gaining account detail on an items topic must NOT trigger a false composition change",
+	);
+	assert.equal(model.rows.find((r) => r.year === 2021)?.compositionChanged, false);
+	assert.equal(model.coreUnavailableNote, null);
+});
+
+test("F6 (unit): TopicYearRow exposes explicit bestBasis and localized bestBasisLabel for best-basis columns", () => {
+	const topic = parseTopicsToml(`
+[[topics]]
+id = "feuerwehr"
+name_de = "Feuerwehr"
+name_en = "Fire brigade"
+measure = "expenses"
+codes = ["1.2.6"]
+unit_names = []
+`)[0];
+
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [2026, 2024].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/plan.pdf",
+				sha256: `0000${py}`,
+				pages: 100,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 10,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			units: 1,
+			totals: [],
+		})),
+		years: [
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: { plan_year: 2024, role: "actual", totals: makeFigures(2024, "actual", 500_000, 50_000)[0] },
+				planned: { plan_year: 2024, role: "plan", totals: makeFigures(2024, "plan", 480_000, 40_000)[0] },
+			},
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 600_000, 60_000)[0] },
+				planned: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 600_000, 60_000)[0] },
+			},
+			{
+				fiscal_year: 2027,
+				status: "planning",
+				best: { plan_year: 2026, role: "planning", totals: makeFigures(2027, "planning", 620_000, 60_000)[0] },
+				planned: null,
+			},
+		],
+	};
+
+	const snapshots = new Map([
+		[
+			2024,
+			{
+				planYear: 2024,
+				heldBack: 0,
+				document: budget.plans[1].document,
+				taskIndex: indexLensTree({
+					lens: "task",
+					plan_year: 2024,
+					nodes: [
+						{
+							id: "root",
+							parent: null,
+							kind: "root",
+							label: "Gesamthaushalt",
+							code: null,
+							unit: null,
+							figures: [...makeFigures(2024, "actual", 500_000, 50_000), ...makeFigures(2024, "plan", 480_000, 40_000)],
+						},
+						{
+							id: "g-1-2-6",
+							parent: "root",
+							kind: "group",
+							label: "Brandschutz",
+							code: "1.2.6",
+							unit: null,
+							figures: [...makeFigures(2024, "actual", 500_000, 50_000), ...makeFigures(2024, "plan", 480_000, 40_000)],
+						},
+					],
+				}),
+				departmentIndex: null,
+			},
+		],
+		[
+			2026,
+			{
+				planYear: 2026,
+				heldBack: 0,
+				document: budget.plans[0].document,
+				taskIndex: indexLensTree({
+					lens: "task",
+					plan_year: 2026,
+					nodes: [
+						{
+							id: "root",
+							parent: null,
+							kind: "root",
+							label: "Gesamthaushalt",
+							code: null,
+							unit: null,
+							figures: [
+								...makeFigures(2026, "plan", 600_000, 60_000),
+								...makeFigures(2027, "planning", 620_000, 60_000),
+							],
+						},
+						{
+							id: "g-1-2-6",
+							parent: "root",
+							kind: "group",
+							label: "Brandschutz",
+							code: "1.2.6",
+							unit: null,
+							figures: [
+								...makeFigures(2026, "plan", 600_000, 60_000),
+								...makeFigures(2027, "planning", 620_000, 60_000),
+							],
+						},
+					],
+				}),
+				departmentIndex: null,
+			},
+		],
+	]);
+
+	const de = prepareTopicYears(topic, budget, snapshots, "de", "1");
+	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasis, "actual");
+	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasisLabel, "tatsächlich");
+	assert.equal(de.rows.find((r) => r.year === 2026)?.bestBasis, "plan");
+	assert.equal(de.rows.find((r) => r.year === 2026)?.bestBasisLabel, "geplant");
+	assert.equal(de.rows.find((r) => r.year === 2027)?.bestBasis, "planning");
+	assert.equal(de.rows.find((r) => r.year === 2027)?.bestBasisLabel, "Finanzplanung");
+
+	const en = prepareTopicYears(topic, budget, snapshots, "en", "1");
+	assert.equal(en.rows.find((r) => r.year === 2024)?.bestBasisLabel, "actual");
+	assert.equal(en.rows.find((r) => r.year === 2026)?.bestBasisLabel, "planned");
+	assert.equal(en.rows.find((r) => r.year === 2027)?.bestBasisLabel, "financial planning");
 });

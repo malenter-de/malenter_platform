@@ -538,11 +538,26 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 	assert.equal(yearsModel.rows[1].plannedAmount, 919_400);
 	assert.equal(yearsModel.rows[2].plannedAmount, 1_100_100);
 	assert.equal(yearsModel.hasPartCountVariation, true, "1 part in 2025 vs 2 parts in 2026 triggers scope note");
-	const decodedUnitCsv = decodeURIComponent(yearsModel.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
-	assert.ok(
-		decodedUnitCsv.includes("2024,1093941,") && decodedUnitCsv.includes(",910400,"),
-		`CSV must carry 2024 actual & planned (plus own income, subsidy, core & composition diff):\n${decodedUnitCsv}`,
+	const decodedUnitCsv = decodeURIComponent(yearsModel.csvHref.replace(/^data:text\/csv;charset=utf-8,/, "")).replace(
+		/^\uFEFF/,
+		"",
 	);
+	const csvRows = decodedUnitCsv
+		.trim()
+		.split(/\r?\n/)
+		.map((line) => line.split(","));
+	const header = csvRows[0] ?? [];
+	const idxYear = header.indexOf("Jahr");
+	const idxActual = header.indexOf("Tatsächlich (EUR)");
+	const idxPlanned = header.indexOf("Geplant (EUR)");
+	assert.ok(
+		idxYear >= 0 && idxActual >= 0 && idxPlanned >= 0,
+		`CSV header missing expected columns: ${header.join(", ")}`,
+	);
+	const row2024 = csvRows.find((r) => r[idxYear] === "2024");
+	assert.ok(row2024, `CSV must carry a 2024 row:\n${decodedUnitCsv}`);
+	assert.equal(row2024[idxActual], "1093941", "2024 actual must sit in the Tatsächlich (EUR) column");
+	assert.equal(row2024[idxPlanned], "910400", "2024 planned must sit in the Geplant (EUR) column");
 });
 
 // ---------------------------------------------------------------------------
