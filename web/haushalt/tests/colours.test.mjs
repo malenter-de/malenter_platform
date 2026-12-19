@@ -1169,6 +1169,88 @@ test("hh-web-polish Req 9 (CSS parser): every oklch(from …) rule in chart-colo
 	}
 });
 
+test("review_1 L1 (Req 8a): slot-unassigned uses a non-colour dot pattern over --surface so it clears >= 3:1 against every adjacent area slot, --hh-other, and --ground/--surface in both themes", async () => {
+	const tokensCss = await readFile(path.join(srcDir, "styles/arbo/tokens.css"), "utf8");
+	const chartCss = await readFile(path.join(srcDir, "styles/chart-colours.css"), "utf8");
+
+	// 1. Swatches (.bar-mark and .dir-swatch) for top-level unassigned must carry a dot pattern over var(--surface).
+	assert.match(
+		chartCss,
+		/\.bar-mark\.slot-unassigned[\s\S]*?\.dir-swatch\.slot-unassigned[\s\S]*?radial-gradient\(/,
+		"L1: chart-colours.css must give .bar-mark.slot-unassigned and .dir-swatch.slot-unassigned a radial-gradient dot pattern over --surface",
+	);
+
+	// 2. Contrast math: every solid area slot 1..8 and --arbo-chart-other clears >= 3:1 against --surface
+	// (the dotted pattern's interior), while --hh-unassigned clears >= 3:1 against --ground, --surface and --hh-other.
+	const lightSplit = tokensCss.indexOf('[data-theme="dark"]');
+	const lightTok = parseOklchMap(tokensCss.slice(0, lightSplit));
+	const darkTok = parseOklchMap(tokensCss.slice(lightSplit));
+	const chartDarkSplit = chartCss.indexOf('[data-theme$="dark"]');
+	const lightUn = parseOklchMap(chartCss.slice(0, chartDarkSplit)).get("--hh-unassigned");
+	const darkUn = parseOklchMap(chartCss.slice(chartDarkSplit)).get("--hh-unassigned");
+	assert.ok(lightUn && darkUn, "L1: --hh-unassigned must be declared in both light and dark themes");
+
+	for (const [themeName, tok, unTok] of [
+		["light", lightTok, lightUn],
+		["dark", darkTok, darkUn],
+	]) {
+		const ground = tok.get("--arbo-bg");
+		const surface = tok.get("--arbo-surface");
+		const groundRgb = gamutMapOklchToLinearRgb(ground.L / 100, ground.C, ground.h);
+		const surfaceRgb = gamutMapOklchToLinearRgb(surface.L / 100, surface.C, surface.h);
+		const unRgb = gamutMapOklchToLinearRgb(unTok.L / 100, unTok.C, unTok.h);
+		assert.ok(
+			contrastRatio(unRgb, groundRgb) >= 3.0,
+			`L1 (${themeName}): --hh-unassigned dots vs --ground must be >= 3:1`,
+		);
+		assert.ok(
+			contrastRatio(unRgb, surfaceRgb) >= 3.0,
+			`L1 (${themeName}): --hh-unassigned dots vs --surface must be >= 3:1`,
+		);
+		for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other"]) {
+			const slotTok = tok.get(`--arbo-chart-${slot}`);
+			assert.ok(slotTok, `${themeName}: missing --arbo-chart-${slot}`);
+			const slotRgb = gamutMapOklchToLinearRgb(slotTok.L / 100, slotTok.C, slotTok.h);
+			const ratio = contrastRatio(slotRgb, surfaceRgb);
+			assert.ok(
+				ratio >= 3.0,
+				`L1 (${themeName}): slot-${slot} vs dotted unassigned interior (--surface) contrast = ${ratio.toFixed(2)}:1 < 3:1`,
+			);
+		}
+	}
+
+	// 3. Built fixture (/2026/): unassigned ring segment, flow bar, and bar track carry the dot pattern (no diagonal hatching).
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpOut = await mkdtemp(path.join(astroCache, "test-l1-unassigned-"));
+	try {
+		runAstroBuild(fixtureApiRoot, tmpOut);
+		const html = await readFile(routeToDistFile(tmpOut, "/2026/"), "utf8");
+		assert.match(
+			html,
+			/<pattern\b[^>]*id="[^"]*-unassigned-dots"[^>]*>[\s\S]*?<circle\b/,
+			"L1: ring SVG must define a dot <pattern> (not diagonal hatching) for unassigned",
+		);
+		assert.match(
+			html,
+			/<path\b[^>]*class="ring-seg\s+slot-unassigned\b[^"]*"[^>]*fill="url\(#[^"]*-unassigned-dots\)"/i,
+			"L1: unassigned ring segment must use the dot pattern fill",
+		);
+		assert.match(
+			html,
+			/<rect\b[^>]*class="flow-bar\b[^"]*\bslot-unassigned\b[^"]*"[^>]*fill="url\(#[^"]*-unassigned-dots\)"/i,
+			"L1: unassigned flow bar must use the dot pattern fill",
+		);
+		assert.match(
+			html,
+			/<span\b[^>]*class="bar-dots\s+bar-fill-share\s+slot-unassigned\b/i,
+			"L1: unassigned bar track must render non-stretching CSS dot overlay",
+		);
+	} finally {
+		await rm(tmpOut, { recursive: true, force: true });
+	}
+});
+
 test("Req 9: docs/ideas/haushalt-portal.md documents colour rules 1–7 and the 2 % segment rule", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 	assert.match(doc, /One thing, one colour/i);
