@@ -7,7 +7,7 @@
 // mode via pure CSS). Imports no catalogue and knows no language.
 import { scaleLinear } from "d3-scale";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 interface Props {
@@ -30,10 +30,12 @@ interface Props {
 	maxShare?: number;
 	/** Optional target URL; when present the label renders as a stretched link over the whole row. */
 	href?: string;
-	/** Optional chart colour slot ("1".."8", "other", or "neutral") matching a ring segment. */
+	/** Optional chart colour slot ("1".."8", "other", "unassigned", or "neutral") matching a ring segment. */
 	colorSlot?: ChartSlot;
 	/** Optional shade step (1..5) for children of an area or neutral department entries. */
 	colorShade?: ShadeStep;
+	/** True when a top-level area with its own colour is folded into the grey "Übrige" ring segment. */
+	foldedInOther?: boolean;
 	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
 	segmentNumber?: number;
 	/** Optional secondary note below the bar (e.g. share of the whole budget). */
@@ -59,6 +61,7 @@ const {
 	href,
 	colorSlot,
 	colorShade,
+	foldedInOther = false,
 	segmentNumber,
 	subLabel,
 	ringSubLabel,
@@ -84,7 +87,14 @@ const colourClasses = $derived(
 >
 	<div class="bar-label">
 		{#if colorSlot}
-			<span class={`bar-mark ${colourClasses}`} aria-hidden="true"></span>
+			{#if foldedInOther}
+				<span class="folded-swatch" data-folded-swatch aria-hidden="true">
+					<span class={`bar-mark ${colourClasses}`}></span>
+					<span class="folded-other-ring"></span>
+				</span>
+			{:else}
+				<span class={`bar-mark ${colourClasses}`} aria-hidden="true"></span>
+			{/if}
 		{/if}
 		{#if segmentNumber !== undefined}
 			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
@@ -191,6 +201,22 @@ const colourClasses = $derived(
 	height: 0.85rem;
 	border-radius: 3px;
 	background: var(--hh-color);
+}
+
+.folded-swatch {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.22rem;
+}
+
+.folded-other-ring {
+	flex: none;
+	width: 0.72rem;
+	height: 0.72rem;
+	border-radius: 999px;
+	border: 2.5px solid var(--hh-other);
+	background: transparent;
 }
 
 .bar-num {

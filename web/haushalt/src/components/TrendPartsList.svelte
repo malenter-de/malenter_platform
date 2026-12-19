@@ -4,7 +4,7 @@
 // sparkline over at most the ten newest years with a text alternative, and a
 // link to the part's own trend page. Imports no catalogue or formatter.
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 
 export interface TrendPartSparkPoint {
 	fiscalYear: number;

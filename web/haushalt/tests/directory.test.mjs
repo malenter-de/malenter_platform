@@ -273,7 +273,7 @@ test("Req 1 (unit): directory routes, letter folding, deduplication, swatches, a
 	const fwUnit = allDe.find((e) => e.href.includes("/einheit/produkt-12601/"));
 	assert.equal(fwUnit?.colorSlot, "1");
 	const soloUnit = allDe.find((e) => e.href.includes("/einheit/produktbudget-90001/"));
-	assert.equal(soloUnit?.colorSlot, "other");
+	assert.equal(soloUnit?.colorSlot, "unassigned");
 	assert.equal(soloUnit?.note, de.lensView.unassignedSingleNote);
 	const deptBranch = allDe.find((e) => e.label === "Bauamt");
 	assert.equal(deptBranch?.colorSlot, "neutral");
@@ -1501,7 +1501,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					const rootColours = await browser.eval(`(() => {
 						document.documentElement.dataset.theme = ${JSON.stringify(theme)};
 						const out = {};
-						for (const slot of ["1", "2", "other"]) {
+						for (const slot of ["1", "2", "unassigned"]) {
 							const el = document.querySelector(".bar-mark.slot-" + slot);
 							if (el) out[slot] = getComputedStyle(el).backgroundColor;
 						}
@@ -1511,7 +1511,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					const dirColours = await browser.eval(`(() => {
 						document.documentElement.dataset.theme = ${JSON.stringify(theme)};
 						const out = {};
-						for (const slot of ["1", "2", "other"]) {
+						for (const slot of ["1", "2", "unassigned"]) {
 							const el = document.querySelector("[data-directory-row] .dir-swatch.slot-" + slot);
 							if (el) out[slot] = getComputedStyle(el).backgroundColor;
 						}
@@ -1520,7 +1520,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					st.diagnostic(
 						`swatch colours (${theme}): root=${JSON.stringify(rootColours)} dir=${JSON.stringify(dirColours)}`,
 					);
-					for (const slot of ["1", "2", "other"]) {
+					for (const slot of ["1", "2", "unassigned"]) {
 						assert.ok(rootColours[slot], `${theme}: missing root .bar-mark.slot-${slot}`);
 						assert.equal(
 							dirColours[slot],

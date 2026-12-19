@@ -11,7 +11,7 @@ import type { PreparedAccountsKinds } from "../lib/accounts-kinds.ts";
 import AccountsKinds from "./AccountsKinds.svelte";
 
 export type FlowBandKind = "income" | "shortfall" | "expense" | "surplus";
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 
 export interface FlowBandView {
 	id: string;

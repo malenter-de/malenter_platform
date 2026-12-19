@@ -214,10 +214,10 @@ test("Req 1: areaSlot and nodeColour assign stable area slots across all fixture
 		assert.equal(areaSlot({ code }), code);
 	}
 	for (const code of [null, "", "8", "1.1", "2.1.1", "area-1"]) {
-		assert.equal(areaSlot({ code }), "other");
+		assert.equal(areaSlot({ code }), "unassigned");
 	}
-	assert.equal(areaSlot(null), "other");
-	assert.equal(areaSlot(undefined), "other");
+	assert.equal(areaSlot(null), "unassigned");
+	assert.equal(areaSlot(undefined), "unassigned");
 
 	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const plansByYear = new Map();
@@ -266,7 +266,7 @@ test("Req 1: areaSlot and nodeColour assign stable area slots across all fixture
 	assert.deepEqual([...slotsByNodeId.get("area-2")], ["2"]);
 	assert.deepEqual([...slotsByNodeId.get("group-2-1")], ["2"]);
 	assert.deepEqual([...slotsByNodeId.get("unit-produktbudget-21101")], ["2"]);
-	assert.deepEqual([...slotsByNodeId.get("unassigned")], ["other"]);
+	assert.deepEqual([...slotsByNodeId.get("unassigned")], ["unassigned"]);
 
 	// Department lens never returns slots 1..8.
 	const deptIdx = plansByYear.get(2026).dept;
@@ -322,7 +322,7 @@ test("Req 2: chart-colours.css is the sole file under src/ (outside styles/arbo/
 	assert.deepEqual(matches, ["src/styles/chart-colours.css"]);
 
 	const css = await readFile(chartColoursPath, "utf8");
-	for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "neutral"]) {
+	for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "unassigned", "neutral"]) {
 		assert.match(css, new RegExp(`\\.slot-${slot}\\b`), `missing .slot-${slot}`);
 	}
 	for (const step of SHADE_STEPS) {
@@ -330,6 +330,7 @@ test("Req 2: chart-colours.css is the sole file under src/ (outside styles/arbo/
 	}
 	assert.match(css, /--hh-income\s*:\s*var\(--arbo-chart-8\)/);
 	assert.match(css, /--hh-whole\s*:\s*var\(--arbo-cat-slate\)/);
+	assert.match(css, /--hh-unassigned\s*:\s*oklch\(/);
 	assert.match(css, /--hh-held-back\s*:\s*var\(--arbo-warning-text\)/);
 	assert.match(css, /--hh-corrected\s*:/);
 	for (const cls of ["is-actual", "is-plan", "is-planning"]) {
@@ -352,6 +353,13 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 	assert.ok(darkChartIdx > 0, "chart-colours.css must define a [data-theme$='dark'] block");
 	const lightChartBlock = chartCss.slice(0, darkChartIdx);
 	const darkChartBlock = chartCss.slice(darkChartIdx, chartCss.indexOf("}", darkChartIdx) + 1);
+	const lightChartTok = parseOklchMap(lightChartBlock);
+	const darkChartTok = parseOklchMap(darkChartBlock);
+	const lightUnassigned = lightChartTok.get("--hh-unassigned");
+	const darkUnassigned = darkChartTok.get("--hh-unassigned");
+	assert.ok(lightUnassigned && darkUnassigned, "chart-colours.css must declare --hh-unassigned in light and dark");
+	lightTok.set("--hh-unassigned", lightUnassigned);
+	darkTok.set("--hh-unassigned", darkUnassigned);
 
 	const parseShadeLs = (block) =>
 		SHADE_STEPS.map((step) => {
@@ -382,6 +390,7 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 		"--arbo-chart-7",
 		"--arbo-chart-8",
 		"--arbo-chart-other",
+		"--hh-unassigned",
 		"--arbo-cat-slate",
 	];
 
@@ -403,6 +412,24 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 		const surface = tok.get("--arbo-surface");
 		const groundRgb = gamutMapOklchToLinearRgb(ground.L / 100, ground.C, ground.h);
 		const surfaceRgb = gamutMapOklchToLinearRgb(surface.L / 100, surface.C, surface.h);
+
+		// hh-web-polish Req 8a: --hh-unassigned meets >= 3:1 against --ground, --surface, and --arbo-chart-other.
+		const unTok = tok.get("--hh-unassigned");
+		const othTok = tok.get("--arbo-chart-other");
+		const unRgb = gamutMapOklchToLinearRgb(unTok.L / 100, unTok.C, unTok.h);
+		const othRgb = gamutMapOklchToLinearRgb(othTok.L / 100, othTok.C, othTok.h);
+		assert.ok(
+			contrastRatio(unRgb, groundRgb) >= 3.0,
+			`${themeName}: --hh-unassigned vs --ground must be >= 3:1 (got ${contrastRatio(unRgb, groundRgb).toFixed(2)}:1)`,
+		);
+		assert.ok(
+			contrastRatio(unRgb, surfaceRgb) >= 3.0,
+			`${themeName}: --hh-unassigned vs --surface must be >= 3:1 (got ${contrastRatio(unRgb, surfaceRgb).toFixed(2)}:1)`,
+		);
+		assert.ok(
+			contrastRatio(unRgb, othRgb) >= 3.0,
+			`${themeName}: --hh-unassigned vs --hh-other must be >= 3:1 (got ${contrastRatio(unRgb, othRgb).toFixed(2)}:1)`,
+		);
 
 		for (const name of baseTokens) {
 			const base = tok.get(name);
@@ -707,7 +734,7 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 
 		assert.deepEqual([...slotsByAreaLabel.get("Innere Verwaltung")], ["1"]);
 		assert.deepEqual([...slotsByAreaLabel.get("Schule und Kultur")], ["2"]);
-		assert.deepEqual([...slotsByAreaLabel.get("Ohne Zuordnung")], ["other"]);
+		assert.deepEqual([...slotsByAreaLabel.get("Ohne Zuordnung")], ["unassigned"]);
 		for (const [label, set] of slotsByAreaLabel) {
 			assert.equal(set.size, 1, `Area "${label}" must keep one slot across all pages, got ${[...set]}`);
 		}
@@ -801,7 +828,7 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		for (const [slug, expectedSlot] of [
 			["produktbudget-11101", "1"],
 			["produktbudget-21101", "2"],
-			["produktbudget-90001", "other"],
+			["produktbudget-90001", "unassigned"],
 		]) {
 			const unitHtml = await readFile(routeToDistFile(tmpOut, `/2026/einheit/${slug}/`), "utf8");
 			assert.match(unitHtml, new RegExp(`<figure\\b[^>]*class="unit-chart slot-${expectedSlot}\\b`));
@@ -989,6 +1016,12 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 					html.match(new RegExp(`<li\\b[^>]*data-seg="other"[^>]*>[\\s\\S]*?${label}[\\s\\S]*?<\\/li>`, "i"))?.[0] ??
 					"";
 				assert.ok(areaLi.includes(expectedOtherTag), `${route}: ${id} row must note it is under Übrige in the ring`);
+				// hh-web-polish Req 8a: folded top-level area row pairs its own colour swatch with the grey Übrige ring indicator.
+				assert.match(
+					areaLi,
+					/data-folded-swatch[^>]*>[\s\S]*?bar-mark\s+slot-\d[\s\S]*?folded-other-ring/,
+					`${route}: folded row ${id} must render area swatch paired with small --hh-other ring (data-folded-swatch)`,
+				);
 
 				// Flow bands on year roots (/2026/, /en/2026/) keep slot-3 / slot-4, matching list/bars.
 				if (route === "/2026/" || route === "/en/2026/") {
@@ -1022,7 +1055,12 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 			);
 			assert.ok(unassignedRow, `${route}: missing list row for unassigned`);
 			assert.notEqual(unassignedRow.segKey, "other", `${route}: unassigned (15 %) keeps its own ring segment`);
-			assert.equal(unassignedRow.row.slot, "other");
+			assert.equal(unassignedRow.row.slot, "unassigned", `${route}: unassigned uses its own distinct slot-unassigned`);
+			assert.equal(
+				ringBySeg.get(unassignedRow.segKey)?.slot,
+				"unassigned",
+				`${route}: unassigned ring segment uses slot-unassigned (distinct from Übrige slot-other)`,
+			);
 		}
 
 		// 2. In 2024 (DE and EN): area-3 (5.4 %) and area-4 (3.3 %) are >= 2 % -> each gets its OWN ring segment
@@ -1056,6 +1094,78 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 		assert.match(trendArea3, /<figure\b[^>]*class="years-chart slot-3\b/);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-polish Req 9 (CSS parser): every oklch(from …) rule in chart-colours.css is preceded by a plain precomputed colour fallback in the same block, and every slot x shade has distinct precomputed sRGB fallbacks", async () => {
+	const css = await readFile(path.join(srcDir, "styles/chart-colours.css"), "utf8");
+	const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+	// Strip outer @supports wrapper header/footer so inner rule blocks can be parsed cleanly.
+	assert.match(
+		stripped,
+		/@supports\s*\(\s*color\s*:\s*oklch\(\s*from\b/i,
+		"chart-colours.css must gate relative-colour custom properties with @supports to prevent IACVT in older browsers",
+	);
+	const blockRe = /([^{}]+)\{([^{}]*)\}/g;
+	let relativeCount = 0;
+	const fallbacksBySelector = new Map();
+
+	for (const m of stripped.matchAll(blockRe)) {
+		const selector = m[1].trim();
+		const decls = m[2]
+			.split(";")
+			.map((d) => d.trim())
+			.filter(Boolean)
+			.map((d) => {
+				const colon = d.indexOf(":");
+				return colon >= 0 ? { prop: d.slice(0, colon).trim(), val: d.slice(colon + 1).trim() } : null;
+			})
+			.filter(Boolean);
+
+		// Capture standalone per-slot precomputed fallback blocks outside @supports.
+		if (decls.length === 1 && decls[0].prop === "--hh-color" && /^#[0-9a-f]{6}$/i.test(decls[0].val)) {
+			fallbacksBySelector.set(selector, decls[0].val.toLowerCase());
+		}
+
+		for (let i = 0; i < decls.length; i++) {
+			if (!/\boklch\(\s*from\b/i.test(decls[i].val)) continue;
+			relativeCount += 1;
+			assert.ok(
+				i > 0,
+				`${selector}: oklch(from …) declaration for ${decls[i].prop} must be preceded by a fallback in the same block`,
+			);
+			const prev = decls[i - 1];
+			assert.equal(
+				prev.prop,
+				decls[i].prop,
+				`${selector}: preceding fallback must set the same property (${decls[i].prop}), got ${prev.prop}`,
+			);
+			assert.match(
+				prev.val,
+				/^#[0-9a-f]{6}$/i,
+				`${selector}: fallback value "${prev.val}" must be a plain precomputed sRGB hex colour`,
+			);
+		}
+	}
+
+	assert.equal(relativeCount, 5, `expected 5 oklch(from …) shade rules (shade-1..5), got ${relativeCount}`);
+
+	// Within every slot and theme, all 5 precomputed sRGB hex fallbacks outside @supports must be pairwise distinct.
+	for (const prefix of ["", '[data-theme$="dark"] ']) {
+		for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "unassigned", "neutral"]) {
+			const hexes = SHADE_STEPS.map((s) => fallbacksBySelector.get(`${prefix}.slot-${slot}.shade-${s}`));
+			assert.equal(
+				hexes.filter(Boolean).length,
+				5,
+				`${prefix}.slot-${slot}: missing one or more precomputed shade fallbacks`,
+			);
+			assert.equal(
+				new Set(hexes).size,
+				5,
+				`${prefix}.slot-${slot}: all 5 precomputed shade fallbacks must be distinct (${hexes.join(", ")})`,
+			);
+		}
 	}
 });
 
@@ -1118,7 +1228,7 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 			out.correctedRgb=measure("","var(--hh-corrected)");
 			out.baseSlots={};
 			out.shades={};
-			for(const slot of ["1","2","3","4","5","6","7","8","other","neutral"]){
+			for(const slot of ["1","2","3","4","5","6","7","8","other","unassigned","neutral"]){
 				out.baseSlots[slot]=measure("slot-"+slot,"var(--hh-color)");
 				out.shades[slot]=[1,2,3,4,5].map((sh)=>measure("slot-"+slot+" shade-"+sh,"var(--hh-color)"));
 			}
@@ -1195,7 +1305,7 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 			assert.equal(rChild.hl, rRoot.seg0, `dark=${dark}: outer ring highlight must match area-2 base colour`);
 
 			const groundLin = srgbBytesToLinearRgb(rRoot.groundRgb);
-			for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "neutral"]) {
+			for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "unassigned", "neutral"]) {
 				const renderedShades = rRoot.shades[slot];
 				assert.equal(renderedShades.length, 5, `dark=${dark} slot-${slot}: expected 5 rendered shades`);
 				let prevL = null;

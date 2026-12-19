@@ -3,7 +3,8 @@
 //
 // Rules:
 // - Top-level task area with one-segment framework code 1..7 -> slot "1".."7".
-// - Top-level task node without a one-segment code (e.g. "unassigned") -> "other".
+// - Top-level task node without a one-segment code (e.g. "unassigned") -> "unassigned"
+//   (a distinct neutral separate from the combined "Übrige" ring segment "other").
 // - Descendants of a task area inherit the area's slot; when a sibling rank is
 //   passed, they receive a shade step 1..5 cycling by rank.
 // - Whole-budget root and the "department" ("Nach Amt") lens use the neutral
@@ -17,7 +18,7 @@ export const AREA_SLOTS = ["1", "2", "3", "4", "5", "6", "7"] as const;
 export type AreaSlot = (typeof AREA_SLOTS)[number];
 
 export const CHART_SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
-export type ChartSlot = (typeof CHART_SLOTS)[number] | "other" | "neutral";
+export type ChartSlot = (typeof CHART_SLOTS)[number] | "other" | "unassigned" | "neutral";
 
 /** Fixed slot for income views and income bands (--hh-income, slot 8, never a task area slot). */
 export const INCOME_SLOT: ChartSlot = "8";
@@ -39,14 +40,14 @@ export function incomeColour(rank?: number): NodeColour {
 
 /**
  * Return the fixed chart slot for a top-level task node from its one-segment
- * product-framework code ("1".."7"), or "other" when no such code is present.
+ * product-framework code ("1".."7"), or "unassigned" when no such code is present.
  */
-export function areaSlot(node: Pick<Node, "code"> | null | undefined): AreaSlot | "other" {
+export function areaSlot(node: Pick<Node, "code"> | null | undefined): AreaSlot | "unassigned" {
 	const code = node?.code?.trim();
 	if (code && SINGLE_SEGMENT_AREA_CODE.test(code)) {
 		return code as AreaSlot;
 	}
-	return "other";
+	return "unassigned";
 }
 
 /** Cycle a non-negative sibling rank across the 5 shade steps (1..5). */
@@ -80,7 +81,7 @@ export function nodeColour(index: LensIndex, nodeId: string, rank?: number): Nod
 	}
 
 	if (chain.length < 2) {
-		return { slot: "other" };
+		return { slot: "unassigned" };
 	}
 
 	const slot = areaSlot(chain[1]);

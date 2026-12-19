@@ -396,15 +396,22 @@ first screen is simple, and nothing is hidden behind it.
     1. *A task area's colour is fixed by its framework code.* The
        top-level node with one-segment code `n` takes slot `n` across
        every year, basis, lens page, chart and language. A top-level node
-       without a code ("Ohne Zuordnung") and the combined "Übrige" ring
-       segment take `other`; when small top-level areas (< 2 %) fold into
-       that ring segment, each area's own list swatch, bar and flow band
-       still keep its fixed slot `n`.
+       without a code ("Ohne Zuordnung") takes its own distinct warm-stone
+       neutral (`unassigned`, `--hh-unassigned`, at least 3:1 against
+       `--ground`, `--surface` and `--hh-other` in both themes), never
+       sharing the cool dark grey of the combined "Übrige" ring segment
+       (`other`, `--hh-other`); when small top-level areas (< 2 %) fold
+       into that ring segment, each area's own list swatch, bar and flow
+       band keep its fixed slot `n` while its list row pairs its swatch
+       with a small `--hh-other` ring next to it and carries the ring-only
+       text note (*"in der Grafik unter „Übrige“"* / *"grouped under
+       “Other” in the chart"*).
     2. *Everything below an area carries the area's hue* in five
        lightness steps by rank (each at least 3:1 contrast against
        `--ground` in both themes and adjacent shades at least 8 points of
-       OKLCH lightness apart); the highlighted outer context arc uses the
-       area's base colour.
+       OKLCH lightness apart, with a precomputed plain sRGB fallback
+       declared before every `oklch(from …)` rule for older browsers); the
+       highlighted outer context arc uses the area's base colour.
     3. *A chart about one area, group or unit is drawn in that area's
        colour; a chart about the whole budget in a neutral* (`--hh-whole`,
        backed by `--arbo-cat-slate`): overview year chart, root trend

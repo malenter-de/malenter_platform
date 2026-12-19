@@ -7,7 +7,7 @@
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 export interface ExplorerRow {
@@ -595,6 +595,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									href={row.href}
 									colorSlot={row.colorSlot}
 									colorShade={row.colorShade}
+									foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 									segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
 									subLabel={row.subLabel}
 									ringSubLabel={row.ringSubLabel}
@@ -616,6 +617,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								href={row.href}
 								colorSlot={row.colorSlot}
 								colorShade={row.colorShade}
+								foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 								segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
 								subLabel={row.subLabel}
 								ringSubLabel={row.ringSubLabel}
@@ -836,10 +838,14 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-mark),
+.level-explorer:has(input[value="bars"]:checked) :global(.folded-swatch),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring-only),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-num),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-mark),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.folded-swatch),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
 	.level-explorer
 	:global(.bar-sub-ring),
@@ -848,6 +854,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	:global(.bar-sub-ring-only),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-num),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-mark),
+:global(html[data-picture="bars"]) .level-explorer :global(.folded-swatch),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring-only) {
 	display: none;

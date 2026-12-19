@@ -7,7 +7,7 @@
 // given, with a visible focus indicator. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 
 export interface OverviewChartSlotInput {
 	year: number;
