@@ -31,6 +31,7 @@ import { loadTopics } from "../src/lib/api/topics.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareDirectory } from "../src/lib/directory.ts";
 import { buildSearchHaystack, matchesSearchQuery, normalizeSearchText } from "../src/lib/search.ts";
+import * as topicsMod from "../src/lib/topics.ts";
 import {
 	buildTopicSearchText,
 	codeMatchesPattern,
@@ -142,13 +143,13 @@ test("Req 1 (unit): case- and accent-insensitive search normalization and multi-
 	assert.equal(matchesSearchQuery(roadsHay, "5.4.1"), true);
 });
 
-test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all 7 curated topics in DE and EN", async () => {
+test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all 8 curated topics in DE and EN", async () => {
 	const instToml = await readFile(path.join(repoRoot, "instances/malente/instance.toml"), "utf8");
 	assert.equal(extractInstanceArs(instToml), "010550028028");
 
 	const topicsToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
 	const topics = parseTopicsToml(topicsToml);
-	assert.equal(topics.length, 7);
+	assert.equal(topics.length, 8);
 
 	const byId = new Map(topics.map((tp) => [tp.id, tp]));
 	for (const id of [
@@ -158,7 +159,8 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 		"schulen",
 		"tourismus-und-kur",
 		"strassen",
-		"kreisumlage-und-steuern",
+		"steuern",
+		"kreisumlage",
 	]) {
 		const tp = byId.get(id);
 		assert.ok(tp, `Missing topic "${id}" in instances/malente/topics.toml`);
@@ -166,6 +168,13 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 		assert.ok(tp.synonymsDe.length >= 3 && tp.synonymsEn.length >= 3, `Topic "${id}" must carry DE and EN synonyms`);
 		assert.ok(tp.codes.length > 0 || tp.unitNames.length > 0, `Topic "${id}" must specify codes or unit_names`);
 	}
+
+	// Review 3 M1: steuern uses measure="income" (6.1.1), kreisumlage uses measure="expenses" (6.1.1 + 6.1.2).
+	assert.equal(byId.get("steuern")?.measure, "income");
+	assert.deepEqual(byId.get("steuern")?.codes, ["6.1.1"]);
+	assert.equal(byId.get("kreisumlage")?.measure, "expenses");
+	assert.deepEqual(byId.get("kreisumlage")?.codes, ["6.1.1", "6.1.2"]);
+	assert.equal(byId.get("feuerwehr")?.measure, "expenses");
 
 	// Verify key framework codes required by the brief.
 	assert.ok(byId.get("feuerwehr")?.codes.includes("1.2.6"));
@@ -834,6 +843,16 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 				expenses: 520_000,
 				income: 40_000,
 			},
+			{
+				id: "unit-produktbudget-900101",
+				parent: "area-2",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1.00",
+				key: "900101",
+				slug: "produktbudget-900101",
+				expenses: 4_000_000,
+				income: 20_000_000,
+			},
 		];
 
 		for (const u of extraUnits2026) {
@@ -912,6 +931,18 @@ description_en = "Municipal roads and road maintenance."
 synonyms_de = ["Straße", "Straßen", "Gemeindestraßen", "Verkehr"]
 synonyms_en = ["roads", "streets", "traffic"]
 codes = ["5.4.1"]
+unit_names = []
+
+[[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+description_de = "Steuereinnahmen und allgemeine Zuweisungen."
+description_en = "Tax revenue and general grants."
+measure = "income"
+synonyms_de = ["Steuern", "Grundsteuer", "Gewerbesteuer", "Zuweisungen"]
+synonyms_en = ["taxes", "property tax", "trade tax", "grants"]
+codes = ["6.1.1"]
 unit_names = []
 `;
 		await writeFile(path.join(synthRoot, "topics.toml"), topicsToml.trim(), "utf8");
@@ -1017,6 +1048,34 @@ unit_names = []
 					statusWord,
 					targetBasis,
 					`${route} -> ${targetHref}: year menu status "${statusWord}" must match target <main data-basis="${targetBasis}">`,
+				);
+			}
+		}
+
+		// --- B2. Review 3 M1: Built income topic (/2026/themen/steuern/) shows income (20 Mio. €), not expenses (4 Mio. €) ---
+		for (const [route, expectedCentre, forbiddenHeadingWord, expectedCsvCol] of [
+			["/2026/themen/steuern/", "20.000.000", /\baus(?:gegeben)?\b/i, "Einnahmen"],
+			["/en/2026/topics/steuern/", "20,000,000", /\bspend\b/i, "Income"],
+		]) {
+			const html = await readFile(routeToDistFile(distSynth, route), "utf8");
+			const h1 = stripTags(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
+			assert.ok(h1.length > 0, `${route}: missing H1`);
+			assert.doesNotMatch(h1, forbiddenHeadingWord, `${route}: income topic H1 "${h1}" must not say spend/aus`);
+			const explorerHtml = html.match(/<div\b[^>]*data-level-explorer[^>]*>[\s\S]*?<\/section>/i)?.[0] ?? html;
+			assert.ok(
+				explorerHtml.includes(expectedCentre),
+				`${route}: income topic explorer must display income sum (${expectedCentre})`,
+			);
+			const yearsDetails = html.match(/<details\b[^>]*data-topic-years-details[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			if (yearsDetails) {
+				const csvMatch = yearsDetails.match(
+					/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*data-topic-csv|data-topic-csv[^>]*href="(data:text\/csv;charset=utf-8,[^"]+)"/i,
+				);
+				const rawUri = csvMatch?.[1] ?? csvMatch?.[2] ?? "";
+				const decoded = decodeURIComponent(rawUri.replace(/^data:text\/csv;charset=utf-8,/, ""));
+				assert.ok(
+					decoded.includes(expectedCsvCol),
+					`${route}: income topic CSV header must name ${expectedCsvCol}, got:\n${decoded.slice(0, 120)}`,
 				);
 			}
 		}
@@ -1196,9 +1255,19 @@ unit_names = []
 							const visibleTopicEls = [...document.querySelectorAll("[data-directory-topic-row]")].filter((el) => !el.hidden);
 							const firstVisibleTopic = visibleTopicEls[0];
 							const firstVisibleRow = [...document.querySelectorAll("[data-directory-row]")].find((el) => !el.hidden);
+							const topicsCountText = document.querySelector("[data-directory-topics] .dir-group-count")?.textContent?.trim() ?? "";
+							const visibleGroupCounts = [...document.querySelectorAll("[data-dir-group]")]
+								.filter((g) => !g.hidden)
+								.map((g) => ({
+									letter: g.getAttribute("data-dir-group"),
+									visibleRows: [...g.querySelectorAll("[data-directory-row]")].filter((r) => !r.hidden).length,
+									countText: g.querySelector(".dir-group-count")?.textContent?.trim() ?? "",
+								}));
 							return {
 								topics: visibleTopicEls.length,
 								topicHrefs: visibleTopicEls.map((el) => el.querySelector("a")?.getAttribute("href") ?? ""),
+								topicsCountText,
+								visibleGroupCounts,
 								rows: visibleCount("[data-directory-row]"),
 								groups: visibleCount("[data-dir-group]"),
 								alphaHidden: alpha.hidden,
@@ -1217,6 +1286,7 @@ unit_names = []
 							inputHeight: Math.round(inputRect.height),
 							totalRows: visibleCount("[data-directory-row]"),
 							totalTopics: visibleCount("[data-directory-topic-row]"),
+							initialTopicsCountText: document.querySelector("[data-directory-topics] .dir-group-count")?.textContent?.trim() ?? "",
 						};
 						const qFeuer = runQuery("Feuerwehr");
 						const qKita = runQuery("Kita");
@@ -1233,6 +1303,7 @@ unit_names = []
 							rows: visibleCount("[data-directory-row]"),
 							alphaHidden: alpha.hidden,
 							statusText: status.textContent.trim(),
+							topicsCountText: document.querySelector("[data-directory-topics] .dir-group-count")?.textContent?.trim() ?? "",
 						};
 
 						// Clear button clears and returns focus to input.
@@ -1251,6 +1322,20 @@ unit_names = []
 						assert.equal(searchCheck.initial.boxHidden, false, `${width}px: search box must become visible with JS`);
 						assert.ok(searchCheck.initial.inputHeight >= 44, `${width}px: search input height >= 44px`);
 						assert.equal(searchCheck.qFeuer.topics, 1, `${width}px: "Feuerwehr" must match 1 topic`);
+						// review_3 L2: group counts update while filtering and restore on Escape.
+						assert.equal(
+							searchCheck.qFeuer.topicsCountText,
+							"1 Eintrag",
+							`${width}px: topics group count must update to "1 Eintrag" while filtering`,
+						);
+						for (const g of searchCheck.qFeuer.visibleGroupCounts) {
+							const expectedLabel = g.visibleRows === 1 ? "1 Eintrag" : `${g.visibleRows} Einträge`;
+							assert.equal(
+								g.countText,
+								expectedLabel,
+								`${width}px: group "${g.letter}" count must match visible rows (${expectedLabel}), got "${g.countText}"`,
+							);
+						}
 						assert.ok(searchCheck.qFeuer.rows >= 2, `${width}px: "Feuerwehr" must match topic's entries via synonyms`);
 						assert.equal(searchCheck.qFeuer.topicAboveRow, true, `${width}px: matching topic must stand above entries`);
 						assert.equal(searchCheck.qFeuer.alphaHidden, true, `${width}px: A–Z jump bar hides while filtering`);
@@ -1288,6 +1373,11 @@ unit_names = []
 						assert.equal(searchCheck.afterEscape.activeIsInput, true, `${width}px: Escape keeps focus in input`);
 						assert.equal(searchCheck.afterEscape.rows, searchCheck.initial.totalRows);
 						assert.equal(searchCheck.afterEscape.alphaHidden, false);
+						assert.equal(
+							searchCheck.afterEscape.topicsCountText,
+							searchCheck.initial.initialTopicsCountText,
+							`${width}px: Escape must restore full topics group count`,
+						);
 
 						assert.equal(searchCheck.afterClear.val, "");
 						assert.equal(searchCheck.afterClear.activeIsInput, true, `${width}px: Clear restores focus to input`);
@@ -1321,13 +1411,13 @@ test("Req 4: docs/ideas/haushalt-portal.md views table documents Topics and upda
 // 6. Review 1 reproducing tests (F1–F5)
 // ---------------------------------------------------------------------------
 
-test("review_1 F1: real instances/malente/topics.toml resolves audit totals cleanly with zero dead codes or accidental substring matches", async () => {
+test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synthetic fixture tree with zero accidental substring matches", async () => {
 	const topicsToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
 	const topics = parseTopicsToml(topicsToml);
 
-	// Realistic Malente task-lens fixture built strictly from numbers and units
-	// documented in .workpack/hh-web-find/input/ux-audit.md and instances/malente/corrections.toml,
-	// plus decoy units that must NOT be matched by substring accidents.
+	// Synthetic task-lens fixture modelling Malente's topic structure plus decoy
+	// units that must NOT be matched by substring accidents. (Real framework codes
+	// are validated at build time against the release's task.json via M2.)
 	const malente2026 = indexLensTree({
 		lens: "task",
 		plan_year: 2026,
@@ -1759,7 +1849,7 @@ test("review_1 F1: real instances/malente/topics.toml resolves audit totals clea
 				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
 				code: "6.1.1",
 				unit: null,
-				figures: makeFigures(2026, "plan", 4_842_400),
+				figures: makeFigures(2026, "plan", 4_842_400, 20_000_000),
 			},
 			{
 				id: "group-6-1-2",
@@ -1856,10 +1946,8 @@ test("review_1 F1: real instances/malente/topics.toml resolves audit totals clea
 		"tourismus-und-kur must equal ux-audit.md Q16 sum (1,431,900 €) without matching Allgemeine Tourismusstatistik",
 	);
 	assert.equal(resolveTopicParts(byId.get("strassen"), malente2026, col2026).totalExpenses, 1_081_400 + 12_900);
-	assert.equal(
-		resolveTopicParts(byId.get("kreisumlage-und-steuern"), malente2026, col2026).totalExpenses,
-		4_842_400 + 900_200,
-	);
+	assert.equal(resolveTopicParts(byId.get("steuern"), malente2026, col2026).totalIncome, 20_000_000);
+	assert.equal(resolveTopicParts(byId.get("kreisumlage"), malente2026, col2026).totalExpenses, 4_842_400 + 900_200);
 });
 
 test("review_1 F2: topics-toml parser supports valid TOML 1.0 multiline strings, \\U escapes, dotted keys and inline tables", () => {
@@ -1903,7 +1991,7 @@ test("review_1 F3: loadTopics finds instances/ when cwd is outside repo and warn
 	try {
 		// 1. Even with cwd outside the repo, default module-relative lookup still locates instances/malente/topics.toml.
 		const foundOutsideCwd = await loadTopics("010550028028", { cwd: "/tmp" });
-		assert.equal(foundOutsideCwd.length, 7, "loadTopics must locate instances/ relative to package even from /tmp");
+		assert.equal(foundOutsideCwd.length, 8, "loadTopics must locate instances/ relative to package even from /tmp");
 
 		// 2. When instances/ genuinely cannot be found anywhere, loadTopics warns explicitly instead of vanishing silently.
 		const warnings = [];
@@ -2308,4 +2396,216 @@ test("review_2 L3: parseTopicsToml agrees with Python tomllib on instances/malen
 			`parseTopicsToml must reject invalid TOML sample rejected by tomllib:\n${sample}`,
 		);
 	}
+});
+
+// ---------------------------------------------------------------------------
+// 8. Review 3 reproducing tests (M1, M2, digraph 2-char probe; L2 is in CDP test)
+// ---------------------------------------------------------------------------
+
+test("review_3 M1: income fixture topic uses income for ring centre, rows, year course and CSV header", () => {
+	const parsed = parseTopicsToml(`
+[[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+description_de = "Steuereinnahmen und allgemeine Zuweisungen."
+description_en = "Tax revenue and general grants."
+measure = "income"
+synonyms_de = ["Steuern", "Grundsteuer", "Gewerbesteuer"]
+synonyms_en = ["taxes", "property tax", "trade tax"]
+codes = ["6.1.1"]
+unit_names = []
+`);
+	assert.equal(parsed[0].measure, "income");
+	assert.throws(
+		() =>
+			parseTopicsToml(`
+[[topics]]
+id = "bad"
+name_de = "A"
+name_en = "B"
+measure = "profit"
+codes = ["6.1.1"]
+`),
+		/measure/i,
+	);
+
+	const task2026 = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 30_000_000, 30_000_000),
+			},
+			{
+				id: "area-6",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Finanzleistungen",
+				code: "6",
+				unit: null,
+				figures: makeFigures(2026, "plan", 4_000_000, 20_000_000),
+			},
+			{
+				id: "group-6-1-1",
+				parent: "area-6",
+				kind: "group",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1",
+				unit: null,
+				figures: [
+					...makeFigures(2025, "plan", 3_800_000, 19_000_000),
+					...makeFigures(2026, "plan", 4_000_000, 20_000_000),
+				],
+			},
+		],
+	});
+	const resolved = resolveTopicParts(parsed[0], task2026, { fiscalYear: 2026, role: "plan" });
+	assert.equal(resolved.totalIncome, 20_000_000);
+	assert.equal(resolved.totalExpenses, 4_000_000);
+
+	const exDe = prepareTopicExplorer(resolved, task2026, 2026, "de", false);
+	assert.equal(exDe.centreAmountExact, "20.000.000\u00a0€");
+	assert.equal(exDe.rows[0].amountExact, "20.000.000\u00a0€");
+	assert.match(exDe.centreLabel, /Einnahmen/i);
+
+	const exEn = prepareTopicExplorer(resolved, task2026, 2026, "en", false);
+	assert.equal(exEn.centreAmountExact, "€20,000,000");
+	assert.match(exEn.centreLabel, /Income/i);
+
+	const budget = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		release: { label: "test", released_at: "2026-01-15T00:00:00Z", licence: "CC-BY-4.0" },
+		plans: [],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { role: "plan", plan_year: 2026, kind: "plan", totals: { income: 0, expenses: 0, result: 0 } },
+				planned: { role: "plan", plan_year: 2026, kind: "plan", totals: { income: 0, expenses: 0, result: 0 } },
+				accounts: null,
+				other: [],
+			},
+			{
+				fiscal_year: 2025,
+				status: "plan",
+				best: { role: "plan", plan_year: 2025, kind: "plan", totals: { income: 0, expenses: 0, result: 0 } },
+				planned: { role: "plan", plan_year: 2025, kind: "plan", totals: { income: 0, expenses: 0, result: 0 } },
+				accounts: null,
+				other: [],
+			},
+		],
+	};
+	const snapshots = new Map([
+		[2025, { planYear: 2025, heldBack: 0, columns: [], taskIndex: task2026 }],
+		[2026, { planYear: 2026, heldBack: 0, columns: [], taskIndex: task2026 }],
+	]);
+	const yearsDe = prepareTopicYears(parsed[0], budget, snapshots, "de", resolved.colorSlot);
+	assert.equal(yearsDe.show, true);
+	assert.equal(yearsDe.rows[0].plannedExpenses, 19_000_000);
+	assert.equal(yearsDe.rows[1].plannedExpenses, 20_000_000);
+	const csvDe = decodeURIComponent(yearsDe.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	assert.match(csvDe, /Einnahmen/, `DE income CSV header must name Einnahmen:\n${csvDe}`);
+	assert.ok(csvDe.includes("2026,,20000000"), `DE income CSV must carry 20000000:\n${csvDe}`);
+
+	const yearsEn = prepareTopicYears(parsed[0], budget, snapshots, "en", resolved.colorSlot);
+	const csvEn = decodeURIComponent(yearsEn.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	assert.match(csvEn, /Income/, `EN income CSV header must name Income:\n${csvEn}`);
+});
+
+test("review_3 M2: build-time topic validator passes live codes/unit_names and fails naming topic and dead entry", () => {
+	assert.equal(
+		typeof topicsMod.validateTopicsAgainstTrees,
+		"function",
+		"topics.ts must export validateTopicsAgainstTrees",
+	);
+	const tree = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 100),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 100),
+			},
+			{
+				id: "group-1-2-6",
+				parent: "area-1",
+				kind: "group",
+				label: "Brandschutz",
+				code: "1.2.6",
+				unit: null,
+				figures: makeFigures(2026, "plan", 80),
+			},
+			{
+				id: "unit-430110",
+				parent: "area-1",
+				kind: "unit",
+				label: "Gebäude Feuerwehren",
+				code: "1.1.1.82",
+				unit: {
+					slug: "produktbudget-430110",
+					level: "Produktbudget",
+					key: "430110",
+					code: "1.1.1.82",
+					name: "Gebäude Feuerwehren",
+				},
+				figures: makeFigures(2026, "plan", 20),
+			},
+		],
+	});
+	const trees = new Map([[2026, tree]]);
+	const liveTopic = {
+		id: "feuerwehr",
+		nameDe: "Feuerwehr",
+		nameEn: "Fire brigade",
+		descriptionDe: "",
+		descriptionEn: "",
+		measure: "expenses",
+		synonymsDe: [],
+		synonymsEn: [],
+		codes: ["1.2.6"],
+		unitNames: ["Gebäude Feuerwehren"],
+	};
+	assert.doesNotThrow(() => topicsMod.validateTopicsAgainstTrees([liveTopic], trees));
+
+	const deadCodeTopic = { ...liveTopic, id: "ghost-code", codes: ["1.2.6", "9.9.9"] };
+	assert.throws(
+		() => topicsMod.validateTopicsAgainstTrees([deadCodeTopic], trees),
+		(err) => err instanceof Error && err.message.includes("ghost-code") && err.message.includes("9.9.9"),
+	);
+
+	const deadNameTopic = { ...liveTopic, id: "ghost-name", unitNames: ["Nichtexistent"] };
+	assert.throws(
+		() => topicsMod.validateTopicsAgainstTrees([deadNameTopic], trees),
+		(err) => err instanceof Error && err.message.includes("ghost-name") && err.message.includes("Nichtexistent"),
+	);
+});
+
+test("review_3 low: two-letter digraph query ('ae'/'oe'/'ue') does not match unrelated single vowels", () => {
+	assert.equal(matchesSearchQuery(buildSearchHaystack(["Brandschutz", "1.2.6"]), "ae"), false);
+	assert.equal(matchesSearchQuery(buildSearchHaystack(["Ordnungsamt", "1.2.2"]), "oe"), false);
+	assert.equal(matchesSearchQuery(buildSearchHaystack(["Kultur", "2.5.1"]), "ue"), false);
+	// Real 3+ char German digraph queries still match umlauts in both directions:
+	assert.equal(matchesSearchQuery(buildSearchHaystack(["Bäder"]), "baeder"), true);
+	assert.equal(matchesSearchQuery(buildSearchHaystack(["Ölheizung"]), "oel"), true);
 });
