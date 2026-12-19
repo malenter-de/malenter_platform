@@ -1254,55 +1254,61 @@ def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
     u_3103 = Unit("Budgetgruppe", "3103", "1.2.6", "Brandschutz alt")
 
     t_root = Table(
-        unit=u_root,
         statement="result",
-        pages=[10],
+        year=2026,
+        unit=u_root,
+        parents=[],
         columns=res_cols,
         rows=_rows_from_base("result", res_cols, _result_base(170_000, 195_000), page=10),
-        part=1,
+        pages=[10],
     )
     t_1001 = Table(
-        unit=u_1001,
         statement="result",
-        pages=[20],
+        year=2026,
+        unit=u_1001,
+        parents=[],
         columns=res_cols,
         rows=_rows_from_base("result", res_cols, _result_base(100_000, 110_000), page=20),
-        part=1,
+        pages=[20],
     )
     # Misprinted under 1001's heading on page 25 -> refiled to 1002.
     t_1002_refiled = Table(
-        unit=u_1001,
         statement="result",
-        pages=[25],
+        year=2026,
+        unit=u_1001,
+        parents=[],
         columns=res_cols,
         rows=_rows_from_base("result", res_cols, _result_base(30_000, 35_000), page=25),
-        part=2,
+        pages=[25],
     )
     t_1002_fin = Table(
-        unit=u_1002,
         statement="financial",
-        pages=[26],
+        year=2026,
+        unit=u_1002,
+        parents=[],
         columns=fin_cols,
         rows=_rows_from_base("financial", fin_cols, {}, page=26),
-        part=1,
+        pages=[26],
     )
     rows_8101 = _rows_from_base("result", res_cols, _result_base(40_000, 50_000), page=30)
     rows_8101[1].amounts[6] = 41_000  # Misprinted cell amended back to 40,000.
     t_8101 = Table(
-        unit=u_8101,
         statement="result",
-        pages=[30],
+        year=2026,
+        unit=u_8101,
+        parents=[],
         columns=res_cols,
         rows=rows_8101,
-        part=1,
+        pages=[30],
     )
     t_3103 = Table(
-        unit=u_3103,
         statement="result",
-        pages=[40],
+        year=2026,
+        unit=u_3103,
+        parents=[],
         columns=res_cols,
         rows=_rows_from_base("result", res_cols, _result_base(170_000, 195_000), page=40),
-        part=1,
+        pages=[40],
     )
     reading = Reading(
         tables=[t_root, t_1001, t_1002_refiled, t_1002_fin, t_8101, t_3103],
