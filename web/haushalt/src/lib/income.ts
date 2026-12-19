@@ -1348,34 +1348,65 @@ export function prepareIncomeKindItemsCourse(params: {
 		{ itemCode: string | null; label: string; latestAmount: number; latestYear: number }
 	>();
 	const amountsByKey = new Map<string, Map<number, number | null>>();
+	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
 
-	for (const fy of allFy) {
-		let sourcePlanYear: number;
-		let col: ColumnRef;
-		let basis: ItemCourseBasis;
+	const tryExtractRowForPlan = (planYear: number, col: ColumnRef): ExtractedRowAccounts | null => {
+		const snap = snapshots.get(planYear);
+		const details = detailsByPlanYear.get(planYear);
+		if (!snap?.taskIndex || !details) return null;
+		const gf = findGeneralFinanceUnits(snap.taskIndex);
+		if (gf.allUnits.length === 0) return null;
+		const extracted = extractRowAccounts(gf.allUnits, details, row, col);
+		return extracted.accounts.length > 0 ? extracted : null;
+	};
+
+	const resolveDetailedForFiscalYear = (
+		fy: (typeof allFy)[number],
+	): { extracted: ExtractedRowAccounts; basis: ItemCourseBasis } | null => {
 		if (fy.status === "planning") {
-			sourcePlanYear = fy.best.plan_year;
-			col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-			basis = "planning";
-		} else if (hasPlanActualColumn(fy)) {
-			sourcePlanYear = fy.best.plan_year;
-			col = { fiscalYear: fy.fiscal_year, role: "actual" };
-			basis = "actual";
-		} else if (fy.planned) {
-			sourcePlanYear = fy.planned.plan_year;
-			col = { fiscalYear: fy.fiscal_year, role: fy.planned.role };
-			basis = "plan";
-		} else {
-			continue;
+			const direct = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+			if (direct) return { extracted: direct, basis: "planning" };
+			for (const py of planYearsDesc) {
+				if (py === fy.best.plan_year) continue;
+				const alt = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "planning" });
+				if (alt) return { extracted: alt, basis: "planning" };
+			}
+			return null;
 		}
 
-		const snap = snapshots.get(sourcePlanYear);
-		const details = detailsByPlanYear.get(sourcePlanYear);
-		if (!snap?.taskIndex || !details) continue;
-		const gf = findGeneralFinanceUnits(snap.taskIndex);
-		if (gf.allUnits.length === 0) continue;
-		const extracted = extractRowAccounts(gf.allUnits, details, row, col);
-		if (extracted.accounts.length === 0) continue;
+		// Priority 1: actual column from primary plan or any other detailed plan carrying an actual column for this year.
+		if (hasPlanActualColumn(fy)) {
+			const directActual = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: "actual" });
+			if (directActual) return { extracted: directActual, basis: "actual" };
+		}
+		for (const py of planYearsDesc) {
+			if (hasPlanActualColumn(fy) && py === fy.best.plan_year) continue;
+			const altActual = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "actual" });
+			if (altActual) return { extracted: altActual, basis: "actual" };
+		}
+
+		// Priority 2: planned column from fy.planned or any detailed plan carrying plan / previous_plan for this year
+		// (marked honestly as "plan", never passed off as actual).
+		if (fy.planned) {
+			const directPlan = tryExtractRowForPlan(fy.planned.plan_year, {
+				fiscalYear: fy.fiscal_year,
+				role: fy.planned.role,
+			});
+			if (directPlan) return { extracted: directPlan, basis: "plan" };
+		}
+		for (const role of ["plan", "previous_plan"] as const) {
+			for (const py of planYearsDesc) {
+				const altPlan = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role });
+				if (altPlan) return { extracted: altPlan, basis: "plan" };
+			}
+		}
+		return null;
+	};
+
+	for (const fy of allFy) {
+		const hit = resolveDetailedForFiscalYear(fy);
+		if (!hit) continue;
+		const { extracted, basis } = hit;
 
 		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
 

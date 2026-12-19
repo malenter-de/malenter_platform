@@ -852,6 +852,9 @@ export const de = {
 			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
 		yearsTableCaptionInterest:
 			"Gezahlte Zinsen (brutto), Zinserträge und Netto-Zinsen des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
+		yearsColBasis: "Grundlage",
+		yearsTableBasisNote:
+			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (tatsächlich vor geplant vor Finanzplanung).",
 		yearsColOwnIncome: "Eigene Einnahmen",
 		yearsColSubsidy: "Zuschuss",
 		yearsColInterestIncome: "Zinserträge",

@@ -195,9 +195,10 @@ items = [
     "Grundsteuer A",
     "Grundsteuer B",
     "Gewerbesteuer",
-    "Einkommensteuer",
+    # 4021000 = Gemeindeanteil Einkommen(s)steuer (printed with double "s" in Malente)
+    "4021000",
     "Umsatzsteuer",
-    "Schlüsselzuweisungen",
+    "Schlüsselzuweisung",
 ]
 items_group_rest = true
 

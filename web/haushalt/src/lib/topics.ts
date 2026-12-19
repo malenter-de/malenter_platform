@@ -297,6 +297,68 @@ export function validateTopicsAgainstTrees(
 	}
 }
 
+/**
+ * Build-time guard (review_1 F1): verify that every configured `items` selector
+ * in `topics.toml` matches at least one non-zero printed account line across
+ * all released plan years that carry detailed unit breakdowns.
+ */
+export function validateTopicItemsAgainstDetails(
+	topics: readonly TopicConfig[],
+	treesByPlanYear: ReadonlyMap<number, LensIndex>,
+	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>,
+): void {
+	if (topics.length === 0 || treesByPlanYear.size === 0 || detailsByPlanYear.size === 0) return;
+	const dead: string[] = [];
+
+	for (const topic of topics) {
+		const patterns = topic.items ?? [];
+		if (patterns.length === 0) continue;
+
+		const lines: { item: string | null; label: string; hasNonZero: boolean }[] = [];
+		for (const [planYear, tree] of treesByPlanYear.entries()) {
+			const details = detailsByPlanYear.get(planYear);
+			if (!details || details.size === 0) continue;
+
+			const leafUnits = new Map<string, Node>();
+			for (const col of tree.root.figures) {
+				const res = resolveTopicParts(topic, tree, { fiscalYear: col.fiscal_year, role: col.role });
+				for (const leaf of collectTopicLeafUnits(res, tree)) {
+					if (leaf.unit?.slug && !leafUnits.has(leaf.unit.slug)) {
+						leafUnits.set(leaf.unit.slug, leaf);
+					}
+				}
+			}
+
+			for (const [slug, unitNode] of leafUnits.entries()) {
+				const detail = details.get(slug);
+				if (!detail) continue;
+				const tablesByRow = pickDetailedTablesByRow(detail, topic.measure, unitNode);
+				for (const [rowNo, table] of tablesByRow.entries()) {
+					for (const line of table.lines) {
+						if (line.row !== rowNo || line.item === null || line.breakdown === false) continue;
+						const hasNonZero = line.amounts.some((a) => a !== null && a !== 0);
+						lines.push({ item: line.item, label: line.label, hasNonZero });
+					}
+				}
+			}
+		}
+
+		// Simplified fixtures without detailed breakdown tables have no lines to check.
+		if (lines.length === 0) continue;
+
+		for (const pat of patterns) {
+			const matched = lines.some((line) => line.hasNonZero && itemMatchesPattern(line, pat));
+			if (!matched) {
+				dead.push(`topic "${topic.id}": item "${pat}" matched no non-zero account line in any detailed plan year`);
+			}
+		}
+	}
+
+	if (dead.length > 0) {
+		throw new Error(`Dead items entries in topics.toml:\n- ${dead.join("\n- ")}`);
+	}
+}
+
 /** Return the primary numeric amount for a resolved topic part according to the topic's declared measure. */
 export function topicPartMeasure(part: ResolvedTopicPart, measure: TopicConfig["measure"]): number | null {
 	return measure === "income" ? part.income : part.expenses;
@@ -1193,32 +1255,14 @@ export function prepareTopicItemsCourse(params: {
 		}
 	>();
 	const amountsByKey = new Map<string, Map<number, number | null>>();
+	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
 
-	for (const fy of allFy) {
-		let sourcePlanYear: number;
-		let col: ColumnRef;
-		let basis: ItemCourseBasis;
-		if (fy.status === "planning") {
-			sourcePlanYear = fy.best.plan_year;
-			col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-			basis = "planning";
-		} else if (hasPlanActualColumn(fy)) {
-			sourcePlanYear = fy.best.plan_year;
-			col = { fiscalYear: fy.fiscal_year, role: "actual" };
-			basis = "actual";
-		} else if (fy.planned) {
-			sourcePlanYear = fy.planned.plan_year;
-			col = { fiscalYear: fy.fiscal_year, role: fy.planned.role };
-			basis = "plan";
-		} else {
-			continue;
-		}
-
-		const snap = snapshots.get(sourcePlanYear);
-		const details = detailsByPlanYear.get(sourcePlanYear);
-		if (!snap?.taskIndex || !details) continue;
+	const tryExtractForPlan = (planYear: number, col: ColumnRef): ResolvedTopicAccounts | null => {
+		const snap = snapshots.get(planYear);
+		const details = detailsByPlanYear.get(planYear);
+		if (!snap?.taskIndex || !details) return null;
 		const resolved = resolveTopicParts(topic, snap.taskIndex, col);
-		if (resolved.parts.length === 0) continue;
+		if (resolved.parts.length === 0) return null;
 		const extracted = extractTopicAccountParts({
 			topic,
 			resolved,
@@ -1227,7 +1271,56 @@ export function prepareTopicItemsCourse(params: {
 			col,
 			locale,
 		});
-		if (!extracted || extracted.entries.length === 0) continue;
+		return extracted && extracted.entries.length > 0 ? extracted : null;
+	};
+
+	const resolveDetailedForFiscalYear = (
+		fy: (typeof allFy)[number],
+	): { extracted: ResolvedTopicAccounts; basis: ItemCourseBasis } | null => {
+		if (fy.status === "planning") {
+			const direct = tryExtractForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+			if (direct) return { extracted: direct, basis: "planning" };
+			for (const py of planYearsDesc) {
+				if (py === fy.best.plan_year) continue;
+				const alt = tryExtractForPlan(py, { fiscalYear: fy.fiscal_year, role: "planning" });
+				if (alt) return { extracted: alt, basis: "planning" };
+			}
+			return null;
+		}
+
+		// Priority 1: actual column from primary plan or any other detailed plan carrying an actual column for this year.
+		if (hasPlanActualColumn(fy)) {
+			const directActual = tryExtractForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: "actual" });
+			if (directActual) return { extracted: directActual, basis: "actual" };
+		}
+		for (const py of planYearsDesc) {
+			if (hasPlanActualColumn(fy) && py === fy.best.plan_year) continue;
+			const altActual = tryExtractForPlan(py, { fiscalYear: fy.fiscal_year, role: "actual" });
+			if (altActual) return { extracted: altActual, basis: "actual" };
+		}
+
+		// Priority 2: planned column from fy.planned or any detailed plan carrying plan / previous_plan for this year
+		// (marked honestly as "plan", never passed off as actual).
+		if (fy.planned) {
+			const directPlan = tryExtractForPlan(fy.planned.plan_year, {
+				fiscalYear: fy.fiscal_year,
+				role: fy.planned.role,
+			});
+			if (directPlan) return { extracted: directPlan, basis: "plan" };
+		}
+		for (const role of ["plan", "previous_plan"] as const) {
+			for (const py of planYearsDesc) {
+				const altPlan = tryExtractForPlan(py, { fiscalYear: fy.fiscal_year, role });
+				if (altPlan) return { extracted: altPlan, basis: "plan" };
+			}
+		}
+		return null;
+	};
+
+	for (const fy of allFy) {
+		const hit = resolveDetailedForFiscalYear(fy);
+		if (!hit) continue;
+		const { extracted, basis } = hit;
 
 		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
 
@@ -1337,6 +1430,9 @@ export interface TopicYearRow {
 	planningSubsidy: number | null;
 	bestIncomeExact: string | null;
 	bestSubsidyExact: string | null;
+	/** Basis followed by best-basis columns (Eigene Einnahmen, Zuschuss, Zinserträge, Zinsen netto, Kernreihe). */
+	bestBasis: ItemCourseBasis | null;
+	bestBasisLabel: string | null;
 	partCount: number;
 	partLabels: string[];
 	compositionChanged: boolean;
@@ -1405,6 +1501,7 @@ interface InternalYearData {
 	planningIncome: number | null;
 	planningSubsidy: number | null;
 	partCount: number;
+	partResolution: "items" | "units";
 	partMap: Map<string, string>;
 	actualPartAmounts: Map<string, number | null>;
 	plannedPartAmounts: Map<string, number | null>;
@@ -1443,13 +1540,53 @@ export function prepareTopicYears(
 
 	const dataByYear = new Map<number, InternalYearData>();
 	const planYearsAsc = [...snapshots.keys()].sort((a, b) => a - b);
+	const planYearsDesc = [...planYearsAsc].reverse();
 
-	const collectPartMap = (res: ResolvedTopic): { map: Map<string, string>; amounts: Map<string, number | null> } => {
+	const formatPartLabel = (
+		part: ResolvedTopicPart,
+		siblings: readonly ResolvedTopicPart[],
+		taskIndex: LensIndex | null,
+	): string => {
+		const base = normalizePrintedLabel(part.node.label);
+		if (siblings.length <= 1) return base;
+		const hasNonCentralTwin = siblings.some((s) => !isCentralPropertyCode(s.code));
+		const groupNode = taskIndex ? getTrail(taskIndex, part.node.id).find((step) => step.kind === "group") : undefined;
+		const isBuilding = isBuildingUnitTwin({
+			nodeKind: part.node.kind,
+			code: part.code,
+			label: part.node.label,
+			groupLabel: groupNode?.label,
+			hasNonCentralTwin,
+		});
+		if (isBuilding) return `${base} (${t.directory.buildingTag})`;
+		if (part.areaLabel) return `${base} (${part.areaLabel})`;
+		if (part.code) return `${base} (${part.code})`;
+		return base;
+	};
+
+	const collectPartMap = (
+		res: ResolvedTopic,
+		taskIndex: LensIndex | null,
+	): { map: Map<string, string>; amounts: Map<string, number | null> } => {
 		const map = new Map<string, string>();
 		const amounts = new Map<string, number | null>();
+		// Only count parts with actual non-zero figures in this year (review_1 F2):
+		// a 0 € placeholder unit for a future reorganisation is not "present with figures".
+		const activeParts = res.parts.filter((p) => {
+			const val = topicPartMeasure(p, measure);
+			return val !== null && val !== 0;
+		});
+		const byLabel = new Map<string, ResolvedTopicPart[]>();
 		for (const p of res.parts) {
+			const lbl = normalizePrintedLabel(p.node.label);
+			const list = byLabel.get(lbl) ?? [];
+			list.push(p);
+			byLabel.set(lbl, list);
+		}
+		for (const p of activeParts) {
 			const key = canonicalTopicPartKey(p);
-			map.set(key, normalizePrintedLabel(p.node.label));
+			const siblings = byLabel.get(normalizePrintedLabel(p.node.label)) ?? [p];
+			map.set(key, formatPartLabel(p, siblings, taskIndex));
 			amounts.set(key, topicPartMeasure(p, measure));
 		}
 		return { map, amounts };
@@ -1483,6 +1620,22 @@ export function prepareTopicYears(
 		return { total: extracted.totalAmount, partMap, amounts };
 	};
 
+	const resolveItemsFallbackForYear = (
+		fiscalYear: number,
+		roles: readonly ColumnRef["role"][],
+		skipPlanYear?: number,
+	): { total: number; partMap: Map<string, string>; amounts: Map<string, number | null> } | null => {
+		if (!isItems) return null;
+		for (const role of roles) {
+			for (const py of planYearsDesc) {
+				if (py === skipPlanYear) continue;
+				const hit = resolveItemsTotalForCol(py, { fiscalYear, role });
+				if (hit) return hit;
+			}
+		}
+		return null;
+	};
+
 	for (const fy of navigable) {
 		let actualAmount: number | null = null;
 		let plannedAmount: number | null = null;
@@ -1494,6 +1647,7 @@ export function prepareTopicYears(
 		let actualPartAmounts = new Map<string, number | null>();
 		let plannedPartAmounts = new Map<string, number | null>();
 		let bestPartCount = 0;
+		let partResolution: "items" | "units" = "units";
 		let hasTopicPage = false;
 		let sourceNote: string | undefined;
 
@@ -1543,12 +1697,15 @@ export function prepareTopicYears(
 		} else {
 			if (hasPlanActualColumn(fy)) {
 				const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-				const itemOverride = resolveItemsTotalForCol(fy.best.plan_year, col);
+				const itemOverride =
+					resolveItemsTotalForCol(fy.best.plan_year, col) ??
+					resolveItemsFallbackForYear(fy.fiscal_year, ["actual"], fy.best.plan_year);
 				if (itemOverride) {
 					actualAmount = itemOverride.total;
 					bestPartMap = itemOverride.partMap;
 					actualPartAmounts = itemOverride.amounts;
 					bestPartCount = itemOverride.partMap.size;
+					partResolution = "items";
 					hasTopicPage = true;
 				} else {
 					const bestSnap = snapshots.get(fy.best.plan_year);
@@ -1559,10 +1716,11 @@ export function prepareTopicYears(
 							actualAmount = tot;
 							actualIncome = res.totalIncome;
 							actualSubsidy = res.totalSubsidy;
-							const collected = collectPartMap(res);
+							const collected = collectPartMap(res, bestSnap.taskIndex);
 							bestPartMap = collected.map;
 							actualPartAmounts = collected.amounts;
-							bestPartCount = res.parts.length;
+							bestPartCount = collected.map.size;
+							partResolution = "units";
 							hasTopicPage = true;
 						}
 					}
@@ -1571,13 +1729,16 @@ export function prepareTopicYears(
 
 			if (fy.planned) {
 				const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.planned.role };
-				const itemOverride = resolveItemsTotalForCol(fy.planned.plan_year, col);
+				const itemOverride =
+					resolveItemsTotalForCol(fy.planned.plan_year, col) ??
+					resolveItemsFallbackForYear(fy.fiscal_year, ["plan", "previous_plan"], fy.planned.plan_year);
 				if (itemOverride) {
 					plannedAmount = itemOverride.total;
 					plannedPartAmounts = itemOverride.amounts;
-					if (bestPartCount === 0) {
+					if (bestPartCount === 0 || (isItems && partResolution === "units")) {
 						bestPartMap = itemOverride.partMap;
 						bestPartCount = itemOverride.partMap.size;
+						partResolution = "items";
 					}
 					if (!hasPlanActualColumn(fy)) hasTopicPage = true;
 				} else {
@@ -1589,15 +1750,27 @@ export function prepareTopicYears(
 							plannedAmount = tot;
 							plannedIncome = res.totalIncome;
 							plannedSubsidy = res.totalSubsidy;
-							const collected = collectPartMap(res);
+							const collected = collectPartMap(res, planSnap.taskIndex);
 							plannedPartAmounts = collected.amounts;
 							if (bestPartCount === 0) {
 								bestPartMap = collected.map;
-								bestPartCount = res.parts.length;
+								bestPartCount = collected.map.size;
+								partResolution = "units";
 							}
 							if (!hasPlanActualColumn(fy)) hasTopicPage = true;
 						}
 					}
+				}
+			} else if (isItems && partResolution === "units") {
+				// Early year without fy.planned whose actual table lacked account detail (e.g. 2019 in plan 2021):
+				// resolve itemized planned breakdown from a detailed plan's previous_plan/plan column so part identity stays consistent.
+				const itemPlanFallback = resolveItemsFallbackForYear(fy.fiscal_year, ["plan", "previous_plan"]);
+				if (itemPlanFallback) {
+					plannedAmount = itemPlanFallback.total;
+					plannedPartAmounts = itemPlanFallback.amounts;
+					bestPartMap = itemPlanFallback.partMap;
+					bestPartCount = itemPlanFallback.partMap.size;
+					partResolution = "items";
 				}
 			}
 
@@ -1616,10 +1789,11 @@ export function prepareTopicYears(
 						plannedAmount = tot;
 						plannedIncome = res.totalIncome;
 						plannedSubsidy = res.totalSubsidy;
-						const collected = collectPartMap(res);
+						const collected = collectPartMap(res, snap.taskIndex);
 						bestPartMap = collected.map;
 						plannedPartAmounts = collected.amounts;
-						bestPartCount = res.parts.length;
+						bestPartCount = collected.map.size;
+						partResolution = "units";
 						sourceNote = fill(tp.restatedFromPlanNote, { planYear: newerPlanYear });
 						break;
 					}
@@ -1643,6 +1817,7 @@ export function prepareTopicYears(
 			planningIncome: null,
 			planningSubsidy: null,
 			partCount: bestPartCount,
+			partResolution,
 			partMap: bestPartMap,
 			actualPartAmounts,
 			plannedPartAmounts,
@@ -1652,7 +1827,9 @@ export function prepareTopicYears(
 
 	for (const fy of planningYears) {
 		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-		const itemOverride = resolveItemsTotalForCol(fy.best.plan_year, col);
+		const itemOverride =
+			resolveItemsTotalForCol(fy.best.plan_year, col) ??
+			resolveItemsFallbackForYear(fy.fiscal_year, ["planning"], fy.best.plan_year);
 		if (itemOverride) {
 			dataByYear.set(fy.fiscal_year, {
 				year: fy.fiscal_year,
@@ -1667,6 +1844,7 @@ export function prepareTopicYears(
 				planningIncome: null,
 				planningSubsidy: null,
 				partCount: itemOverride.partMap.size,
+				partResolution: "items",
 				partMap: itemOverride.partMap,
 				actualPartAmounts: new Map(),
 				plannedPartAmounts: new Map(),
@@ -1679,7 +1857,7 @@ export function prepareTopicYears(
 		const res = resolveTopicParts(topic, snap.taskIndex, col);
 		const planningTotal = resolvedTopicTotal(res);
 		if (planningTotal === null || (!isInterest && res.parts.length === 0)) continue;
-		const collected = collectPartMap(res);
+		const collected = collectPartMap(res, snap.taskIndex);
 		dataByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
 			isPlanning: true,
@@ -1692,7 +1870,8 @@ export function prepareTopicYears(
 			plannedSubsidy: null,
 			planningIncome: res.totalIncome,
 			planningSubsidy: isInterest ? res.totalResult : res.totalSubsidy,
-			partCount: res.parts.length,
+			partCount: isInterest ? res.parts.length : collected.map.size,
+			partResolution: "units",
 			partMap: collected.map,
 			actualPartAmounts: new Map(),
 			plannedPartAmounts: new Map(),
@@ -1721,6 +1900,12 @@ export function prepareTopicYears(
 				continue;
 			}
 			const prev = presentData[i - 1];
+			// Never compare lump unit keys against detailed account keys on an items topic (review_1 F4):
+			// gaining account detail changes resolution, not composition.
+			if (isItems && prev.partResolution !== cur.partResolution) {
+				compositionByYear.set(cur.year, { changed: false, added: [], removed: [], diffText: null });
+				continue;
+			}
 			const added: string[] = [];
 			const removed: string[] = [];
 			for (const [k, label] of cur.partMap.entries()) {
@@ -1745,33 +1930,60 @@ export function prepareTopicYears(
 	}
 	const hasCompositionChange = compositionChanges.length > 0;
 
-	// Compute comparable core series (parts present in EVERY present year with figures).
+	const rowPrimaryPartAmount = (row: InternalYearData, key: string): number | null => {
+		if (row.actualAmount !== null && row.actualPartAmounts.size > 0) {
+			return row.actualPartAmounts.get(key) ?? null;
+		}
+		if (row.plannedAmount !== null && row.plannedPartAmounts.size > 0) {
+			return row.plannedPartAmounts.get(key) ?? null;
+		}
+		if (row.planningAmount !== null && row.planningPartAmounts.size > 0) {
+			return row.planningPartAmounts.get(key) ?? null;
+		}
+		return null;
+	};
+
+	// Compute comparable core series (parts present with non-zero figures in EVERY present year; review_1 F2).
 	const coreKeys = new Set<string>();
 	let corePartLabels: string[] = [];
 	if (hasCompositionChange && presentData.length >= 2) {
 		for (const key of presentData[0].partMap.keys()) {
-			if (presentData.every((row) => row.partMap.has(key))) {
+			const presentWithNonZeroInEveryYear = presentData.every((row) => {
+				if (!row.partMap.has(key)) return false;
+				const val = rowPrimaryPartAmount(row, key);
+				return val !== null && val !== 0;
+			});
+			if (presentWithNonZeroInEveryYear) {
 				coreKeys.add(key);
 			}
 		}
 		const newestRow = presentData[presentData.length - 1];
-		corePartLabels = [...coreKeys]
-			.map((k) => newestRow.partMap.get(k) ?? presentData[0].partMap.get(k) ?? k)
+		const rawLabels = [...coreKeys].map((k) => ({
+			key: k,
+			label: newestRow.partMap.get(k) ?? presentData[0].partMap.get(k) ?? k,
+		}));
+		const labelCounts = new Map<string, number>();
+		for (const item of rawLabels) {
+			labelCounts.set(item.label, (labelCounts.get(item.label) ?? 0) + 1);
+		}
+		corePartLabels = rawLabels
+			.map((item) => {
+				if ((labelCounts.get(item.label) ?? 0) <= 1) return item.label;
+				const codeMatch = item.key.match(/^(?:unit|code):([^:]+)/);
+				return codeMatch?.[1] ? `${item.label} (${codeMatch[1]})` : item.label;
+			})
 			.sort((a, b) => a.localeCompare(b, "de-DE"));
 	}
 
 	const sumCore = (partAmounts: ReadonlyMap<string, number | null>): number | null => {
 		if (coreKeys.size === 0 || partAmounts.size === 0) return null;
 		let sum = 0;
-		let found = false;
 		for (const k of coreKeys) {
 			const val = partAmounts.get(k);
-			if (val !== null && val !== undefined) {
-				sum += val;
-				found = true;
-			}
+			if (val === null || val === undefined || val === 0) return null;
+			sum += val;
 		}
-		return found ? sum : null;
+		return sum;
 	};
 
 	const fyByYear = new Map((budget.years ?? []).map((fy) => [fy.fiscal_year, fy]));
@@ -1848,6 +2060,8 @@ export function prepareTopicYears(
 					planningSubsidy: null,
 					bestIncomeExact: null,
 					bestSubsidyExact: null,
+					bestBasis: null,
+					bestBasisLabel: null,
 					partCount: 0,
 					partLabels: [],
 					compositionChanged: false,
@@ -1897,6 +2111,23 @@ export function prepareTopicYears(
 						? entry.plannedSubsidy
 						: entry.planningSubsidy;
 
+			const bestBasis: ItemCourseBasis | null =
+				entry.actualAmount !== null
+					? "actual"
+					: entry.plannedAmount !== null
+						? "plan"
+						: entry.planningAmount !== null
+							? "planning"
+							: null;
+			const bestBasisLabel =
+				bestBasis === "actual"
+					? tp.itemsBasisActual
+					: bestBasis === "plan"
+						? tp.itemsBasisPlan
+						: bestBasis === "planning"
+							? tp.itemsBasisPlanning
+							: null;
+
 			const row: TopicYearRow = {
 				year: y,
 				isPlanning: entry.isPlanning,
@@ -1920,6 +2151,8 @@ export function prepareTopicYears(
 				planningSubsidy: entry.planningSubsidy,
 				bestIncomeExact: bestIncome !== null ? formatEuroExact(bestIncome, locale) : null,
 				bestSubsidyExact: fmtSubsidyOrNetExact(bestSubsidy),
+				bestBasis,
+				bestBasisLabel,
 				partCount: entry.partCount,
 				partLabels: [...entry.partMap.values()].sort((a, b) => a.localeCompare(b, "de-DE")),
 				compositionChanged: comp.changed,

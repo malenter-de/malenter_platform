@@ -565,6 +565,8 @@ const coreToggleLabel = yearsModel.coreSeries
 		: fill(tp.seriesCoreLabelMany, { count: yearsModel.coreSeries.partCount })
 	: "";
 const showCompositionCol = yearsModel.hasCompositionChange || yearsModel.missingYearNotes.length > 0;
+const showBestBasisCol =
+	yearsModel.showOwnIncomeAndSubsidy || yearsModel.showInterestBreakdown || Boolean(yearsModel.coreSeries);
 ---
 
 <Layout
@@ -781,6 +783,11 @@ const showCompositionCol = yearsModel.hasCompositionChange || yearsModel.missing
 						<p class="topic-table-caption" aria-hidden="true">
 							{fill(yearsTableCaptionTpl, { topicName })}
 						</p>
+						{showBestBasisCol && (
+							<p class="topic-table-basis-note" data-topic-table-basis-note>
+								{tp.yearsTableBasisNote}
+							</p>
+						)}
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 						<section class="table-scroll" aria-label={fill(yearsTableRegionTpl, { topicName })} tabindex="0">
 							<table class="topic-years-table tnum">
@@ -799,6 +806,7 @@ const showCompositionCol = yearsModel.hasCompositionChange || yearsModel.missing
 												{t.trend.tableColPlanning}
 											</th>
 										)}
+										{showBestBasisCol && <th scope="col">{tp.yearsColBasis}</th>}
 										{yearsModel.showOwnIncomeAndSubsidy && (
 											<>
 												<th scope="col" class="num">
@@ -853,6 +861,11 @@ const showCompositionCol = yearsModel.hasCompositionChange || yearsModel.missing
 											<td class="num">{row.actualExact ?? "—"}</td>
 											<td class="num">{row.plannedExact ?? "—"}</td>
 											{yearsModel.hasAnyPlanning && <td class="num">{row.planningExact ?? "—"}</td>}
+											{showBestBasisCol && (
+												<td class="basis-cell" data-topic-year-basis={row.bestBasis ?? undefined}>
+													{row.bestBasisLabel ?? "—"}
+												</td>
+											)}
 											{(yearsModel.showOwnIncomeAndSubsidy || yearsModel.showInterestBreakdown) && (
 												<>
 													<td class="num">{row.bestIncomeExact ?? "—"}</td>
@@ -1087,6 +1100,17 @@ const showCompositionCol = yearsModel.hasCompositionChange || yearsModel.missing
 	margin: 0;
 	font-size: 0.88rem;
 	color: var(--muted);
+}
+
+.topic-table-basis-note {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.topic-years-table td.basis-cell {
+	color: var(--muted);
+	font-size: 0.86rem;
 }
 
 .table-scroll {

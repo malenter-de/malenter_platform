@@ -448,6 +448,14 @@ test("Reqs 1–5 (built fixture-taxes with split topics, composition change, mis
 					amounts: [8_000, 8_000, 8_000, 8_000],
 				});
 			}
+			if (node.id === "unit-produktbudget-11203") {
+				const plan2026 = node.figures?.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+				if (plan2026) {
+					plan2026.income = 100_000;
+					plan2026.expenses = 520_000;
+					plan2026.result = -420_000;
+				}
+			}
 		}
 		await writeFile(task2026Path, JSON.stringify(task2026, null, 2), "utf8");
 

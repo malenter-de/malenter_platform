@@ -799,6 +799,9 @@ export const en: Copy = {
 			"Operating income from “{topicName}” by fiscal year: actual results, planned estimates and number of combined entries (not adjusted for inflation).",
 		yearsTableCaptionInterest:
 			"Gross interest paid, interest income and net interest across the whole budget by year (exact amounts in euros, not adjusted for inflation).",
+		yearsColBasis: "Data basis",
+		yearsTableBasisNote:
+			"Columns from “Data basis” onward follow the basis named on each row (actual before planned before financial planning).",
 		yearsColOwnIncome: "Own income",
 		yearsColSubsidy: "Subsidy",
 		yearsColInterestIncome: "Interest income",
