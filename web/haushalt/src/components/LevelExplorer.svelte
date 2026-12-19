@@ -432,6 +432,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						aria-hidden="true"
 						focusable="false"
 					>
+						<defs>
+							<pattern id={`${blockId}-unassigned-dots`} width="7" height="7" patternUnits="userSpaceOnUse">
+								<rect width="7" height="7" class="unassigned-dot-bg" />
+								<circle cx="3.5" cy="3.5" r="1.8" class="unassigned-dot" />
+							</pattern>
+						</defs>
 						<g transform={`translate(${ringData.ringCx}, ${ringData.ringCy})`}>
 							{#if outerPaths}
 								{#each outerPaths.muted as slice, idx (idx)}
@@ -456,12 +462,18 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									{#if outerPaths.highlightTitle}
 										<title lang={outerPaths.highlightTitleLang}>{outerPaths.highlightTitle}</title>
 									{/if}
-									<path class={`ring-hl slot-${outerPaths.colorSlot}`} d={outerPaths.highlight} />
+									<path
+										class={`ring-hl slot-${outerPaths.colorSlot}`}
+										d={outerPaths.highlight}
+										fill={outerPaths.colorSlot === "unassigned" ? `url(#${blockId}-unassigned-dots)` : undefined}
+										data-unassigned-pattern={outerPaths.colorSlot === "unassigned" ? "" : undefined}
+									/>
 								</g>
 							{/if}
 
 							{#each ringData.arcs as item (item.segment.key)}
 								{@const segHref = item.segment.href ?? (item.segment.isOther ? "#rest" : undefined)}
+								{@const isUnassignedPattern = item.segment.colorSlot === "unassigned" && !item.segment.colorShade}
 								{#if segHref}
 									<!-- biome-ignore lint/a11y/useAnchorContent: pointer-only ring segment link; keyboard and screen-reader navigation uses the ranked BarRow list -->
 									<a
@@ -477,6 +489,8 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 										<path
 											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
 											d={item.path}
+											fill={isUnassignedPattern ? `url(#${blockId}-unassigned-dots)` : undefined}
+											data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
 										/>
 									</a>
 								{:else}
@@ -487,6 +501,8 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 										<path
 											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
 											d={item.path}
+											fill={isUnassignedPattern ? `url(#${blockId}-unassigned-dots)` : undefined}
+											data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
 										/>
 									</g>
 								{/if}
@@ -833,7 +849,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	.level-explorer
 	:global(.bar-fill-scaled),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-fill-scaled) {
-	display: inline;
+	display: block;
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
@@ -877,10 +893,26 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	height: auto;
 }
 
-.ring-seg {
+.unassigned-dot-bg {
+	fill: var(--surface);
+}
+
+.unassigned-dot {
+	fill: var(--hh-unassigned);
+}
+
+.ring-seg:not([data-unassigned-pattern]) {
 	fill: var(--hh-color);
+}
+
+.ring-seg {
 	stroke: var(--ground);
 	stroke-width: 2;
+}
+
+.ring-seg[data-unassigned-pattern] {
+	stroke: var(--hh-unassigned);
+	stroke-width: 1.5;
 }
 
 .ring-rest {
@@ -897,9 +929,17 @@ a.ring-rest-slice:hover .ring-rest {
 	fill: var(--blue);
 }
 
-.ring-hl {
+.ring-hl:not([data-unassigned-pattern]) {
 	fill: var(--hh-color);
+}
+
+.ring-hl {
 	stroke: var(--ground);
+	stroke-width: 1.5;
+}
+
+.ring-hl[data-unassigned-pattern] {
+	stroke: var(--hh-unassigned);
 	stroke-width: 1.5;
 }
 

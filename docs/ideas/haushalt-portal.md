@@ -409,8 +409,11 @@ first screen is simple, and nothing is hidden behind it.
        every year, basis, lens page, chart and language. A top-level node
        without a code ("Ohne Zuordnung") takes its own distinct warm-stone
        neutral (`unassigned`, `--hh-unassigned`, at least 3:1 against
-       `--ground`, `--surface` and `--hh-other` in both themes), never
-       sharing the cool dark grey of the combined "Übrige" ring segment
+       `--ground`, `--surface` and `--hh-other` in both themes) paired
+       with a neutral dot pattern over `--surface` (separate from diagonal
+       shortfall/surplus hatching) so it stays visually distinct and at
+       least 3:1 against every adjacent solid area colour as well as
+       the cool dark grey of the combined "Übrige" ring segment
        (`other`, `--hh-other`); when small top-level areas (< 2 %) fold
        into that ring segment, each area's own list swatch, bar and flow
        band keep its fixed slot `n` while its list row pairs its swatch

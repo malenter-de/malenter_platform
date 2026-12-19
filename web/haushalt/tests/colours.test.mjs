@@ -1182,12 +1182,17 @@ test("review_1 L1 (Req 8a): slot-unassigned uses a non-colour dot pattern over -
 
 	// 2. Contrast math: every solid area slot 1..8 and --arbo-chart-other clears >= 3:1 against --surface
 	// (the dotted pattern's interior), while --hh-unassigned clears >= 3:1 against --ground, --surface and --hh-other.
-	const lightSplit = tokensCss.indexOf('[data-theme="dark"]');
-	const lightTok = parseOklchMap(tokensCss.slice(0, lightSplit));
-	const darkTok = parseOklchMap(tokensCss.slice(lightSplit));
+	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
+	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
+	const darkIdx = tokensCss.indexOf('[data-theme$="dark"]');
+	const sharedIdx = tokensCss.indexOf("[data-theme] {");
+	const lightTok = parseOklchMap(tokensCss.slice(lightIdx, mediaDarkIdx));
+	const darkTok = parseOklchMap(tokensCss.slice(darkIdx, sharedIdx));
 	const chartDarkSplit = chartCss.indexOf('[data-theme$="dark"]');
 	const lightUn = parseOklchMap(chartCss.slice(0, chartDarkSplit)).get("--hh-unassigned");
-	const darkUn = parseOklchMap(chartCss.slice(chartDarkSplit)).get("--hh-unassigned");
+	const darkUn = parseOklchMap(chartCss.slice(chartDarkSplit, chartCss.indexOf("}", chartDarkSplit) + 1)).get(
+		"--hh-unassigned",
+	);
 	assert.ok(lightUn && darkUn, "L1: --hh-unassigned must be declared in both light and dark themes");
 
 	for (const [themeName, tok, unTok] of [

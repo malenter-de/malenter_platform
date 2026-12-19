@@ -77,6 +77,7 @@ const barMaxWidth = $derived(
 const colourClasses = $derived(
 	`${colorSlot ? `slot-${colorSlot}` : "slot-neutral"}${colorShade ? ` shade-${colorShade}` : ""}`,
 );
+const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 </script>
 
 <div
@@ -127,12 +128,42 @@ const colourClasses = $derived(
 			<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
 				<rect class="bar-track" x="0" y="0" width="100" height="10" />
 				{#if barWidth > 0}
-					<rect class={`bar-fill bar-fill-share ${colourClasses}`} x="0" y="0" width={barWidth} height="10" />
+					<rect
+						class={`bar-fill bar-fill-share ${colourClasses}`}
+						x="0"
+						y="0"
+						width={barWidth}
+						height="10"
+						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+					/>
 				{/if}
 				{#if barMaxWidth > 0}
-					<rect class={`bar-fill bar-fill-scaled ${colourClasses}`} x="0" y="0" width={barMaxWidth} height="10" />
+					<rect
+						class={`bar-fill bar-fill-scaled ${colourClasses}`}
+						x="0"
+						y="0"
+						width={barMaxWidth}
+						height="10"
+						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+					/>
 				{/if}
 			</svg>
+			{#if isUnassignedPattern}
+				{#if barWidth > 0}
+					<span
+						class={`bar-dots bar-fill-share ${colourClasses}`}
+						style={`width: ${barWidth}%`}
+						aria-hidden="true"
+					></span>
+				{/if}
+				{#if barMaxWidth > 0}
+					<span
+						class={`bar-dots bar-fill-scaled ${colourClasses}`}
+						style={`width: ${barMaxWidth}%`}
+						aria-hidden="true"
+					></span>
+				{/if}
+			{/if}
 		</div>
 	{/if}
 	{#if subLabel || ringSubLabel}
@@ -321,6 +352,7 @@ const colourClasses = $derived(
 }
 
 .bar-track-wrap {
+	position: relative;
 	grid-area: track;
 	width: 100%;
 	height: 0.65rem;
@@ -342,6 +374,21 @@ const colourClasses = $derived(
 
 .bar-fill {
 	fill: var(--hh-color);
+}
+
+.bar-fill[data-unassigned-pattern] {
+	fill: var(--surface);
+}
+
+.bar-dots {
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	background-color: var(--surface);
+	background-image: radial-gradient(var(--hh-color) 1.35px, transparent 1.35px);
+	background-size: 4.5px 4.5px;
+	box-shadow: inset 0 0 0 1.5px var(--hh-color);
+	pointer-events: none;
 }
 
 .bar-fill-scaled {
