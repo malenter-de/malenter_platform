@@ -715,6 +715,8 @@ export const en: Copy = {
 			"For {year}, the published table reports debt to the non-public sector only, never total core budget debt.",
 		euroDebtPerResidentTag: "{amount} per resident",
 		euroDebtYoyTag: "{pct} year-on-year",
+		euroDebtComparisonNote:
+			"Small differences compared with the bar chart arise because the two publishers use their own resident counts or rounding.",
 		euroDebtSourceLine: "Source: {publisher} ({licence})",
 		indicatorsSectionHeading: "Key indicators per resident ({firstYear}–{lastYear})",
 		indicatorsSectionLead:

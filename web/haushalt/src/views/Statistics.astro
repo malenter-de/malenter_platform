@@ -197,6 +197,12 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 								</div>
 							)}
 
+							{model.euroDebt.comparisonNote && (
+								<p class="euro-debt-comparison" data-euro-debt-comparison-note>
+									{model.euroDebt.comparisonNote}
+								</p>
+							)}
+
 							{model.euroDebt.sourcePublisher && (
 								<p class="euro-debt-source">
 									{fill(fs.euroDebtSourceLine, {
@@ -668,6 +674,13 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	margin: 0;
 	font-size: 0.96rem;
 	color: var(--ink);
+}
+
+.euro-debt-comparison {
+	margin: 0;
+	font-size: 0.8rem;
+	line-height: 1.45;
+	color: var(--muted);
 }
 
 .indicators-grid {

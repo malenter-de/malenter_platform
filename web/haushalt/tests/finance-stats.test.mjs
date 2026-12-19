@@ -317,7 +317,7 @@ test("F2: start card, year-root line, and headline debt chart use one consistent
 		"EN start-page card must match /en/statistics/ headline chart 2024 bar",
 	);
 	assert.equal(newestDe.formatted, `1.286${NBSP}€`);
-	assert.equal(newestDe.exact, `1.285,50${NBSP}€`);
+	assert.equal(newestDe.exact, `1.285,75${NBSP}€`);
 
 	// 2021 and 2022 year-root lines stay on the SAME publisher/series (no silent 2021->2022 publisher jump).
 	const y2021 = selectDebtPerResidentForYear(stats, 2021, "de");
@@ -326,7 +326,7 @@ test("F2: start card, year-root line, and headline debt chart use one consistent
 	assert.ok(y2021 && y2022 && y2023);
 	assert.equal(y2021.sourcePublisher, y2022.sourcePublisher, "2021 and 2022 must not silently switch publishers");
 	assert.equal(y2021.seriesLabel, y2022.seriesLabel, "2021 and 2022 must come from the same series");
-	assert.equal(y2023.formatted, "€1,275");
+	assert.equal(y2023.formatted, "€1,272");
 	assert.equal(y2021.formatted, `1.198${NBSP}€`);
 	assert.equal(y2021.exact, `1.198,20${NBSP}€`);
 
@@ -516,6 +516,11 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 				`${route}: total euro debt covers 2022–2024`,
 			);
 			assert.equal(euroTotal.includes("2021"), false, `${route}: 2021 must NEVER appear in total debt block`);
+			assert.match(
+				euroPanel,
+				/data-euro-debt-comparison-note/,
+				`${route}: euro debt panel must explain small per-resident differences to the headline chart`,
+			);
 			const euroNonPub = euroPanel.slice(npIdx);
 			assert.ok(euroNonPub.includes("2021"), `${route}: 2021 must appear in non-public block`);
 			assert.ok(
@@ -650,10 +655,10 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 			);
 		}
 
-		// Req 4: Start page compact card + covered/uncovered year root pages.
+		// Req 4 + F2: Start page compact card + covered/uncovered year root pages match headline chart (1.286 € / €1,286).
 		for (const [locale, homeRoute, statsHref, cardHeading, expectedDebt, expectedExact] of [
-			["de", "/", "/statistik/", "Schulden laut amtlicher Statistik", `1.289${NBSP}€`, `1.289,22${NBSP}€`],
-			["en", "/en/", "/en/statistics/", "Debt according to official statistics", "€1,289", "€1,289.22"],
+			["de", "/", "/statistik/", "Schulden laut amtlicher Statistik", `1.286${NBSP}€`, `1.285,75${NBSP}€`],
+			["en", "/en/", "/en/statistics/", "Debt according to official statistics", "€1,286", "€1,285.75"],
 		]) {
 			const homeHtml = await readFile(routeToDistFile(distFull, homeRoute), "utf8");
 			const card = homeHtml.match(/<article\b[^>]*data-finance-stats-card[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";

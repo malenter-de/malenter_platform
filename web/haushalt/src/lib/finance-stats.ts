@@ -125,6 +125,7 @@ export interface EuroDebtPanelModel {
 	sourcePublisher: string;
 	sourceTitle: string;
 	sourceLicence: string;
+	comparisonNote: string | null;
 	totalRows: readonly EuroDebtTotalRow[];
 	nonPublicOnlyRows: readonly EuroDebtNonPublicRow[];
 }
@@ -511,50 +512,52 @@ function buildDebtHighlightFromSeries(
 }
 
 /**
+ * Select the single primary per-resident core-budget debt series shared across
+ * the start-page card, covered year-root lines, and the `/statistik/` headline
+ * bar chart so every entry point matches the chart without silent publisher
+ * switches between years. Prefers Wegweiser Kommune (full multi-year series
+ * back to 2006) and falls back to the statistical office's per-resident series
+ * when Wegweiser is absent.
+ */
+function selectPrimaryDebtPerResidentSeries(stats: FinanceStats): FinanceIndicatorSeries | null {
+	return (
+		stats.indicators.find((i) => i.code === "wegweiser_debt_core_per_resident") ??
+		stats.indicators.find((i) => i.code === "debt_core_per_resident") ??
+		null
+	);
+}
+
+/**
  * Select the newest available per-resident core-budget debt figure for the start
- * page card, preferring the statistical office's series when it covers the
- * newest year and falling back to Wegweiser Kommune.
+ * page card from the same primary series plotted in the headline debt chart.
  */
 export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: Locale): DebtHighlight | null {
 	if (!stats || stats.indicators.length === 0) return null;
-	const statOffice = stats.indicators.find((i) => i.code === "debt_core_per_resident");
-	const wegweiser = stats.indicators.find((i) => i.code === "wegweiser_debt_core_per_resident");
-	const candidates = [statOffice, wegweiser].filter((s): s is FinanceIndicatorSeries => Boolean(s));
-	if (candidates.length === 0) return null;
+	const primary = selectPrimaryDebtPerResidentSeries(stats);
+	if (!primary || primary.values.length === 0) return null;
 
 	const { firstYear, lastYear } = collectYearSpan(stats);
-	let newestYear = Number.NEGATIVE_INFINITY;
-	for (const s of candidates) {
-		for (const pt of s.values) {
-			if (pt.fiscal_year > newestYear) newestYear = pt.fiscal_year;
-		}
-	}
-	if (!Number.isFinite(newestYear)) return null;
-
+	const newest = primary.values.reduce(
+		(best, pt) => (pt.fiscal_year > best.fiscal_year ? pt : best),
+		primary.values[0],
+	);
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
-	const statVal = statOffice?.values.find((v) => v.fiscal_year === newestYear);
-	if (statOffice && statVal !== undefined) {
-		return buildDebtHighlightFromSeries(
-			statOffice,
-			newestYear,
-			statVal.value,
-			sourcesByKey,
-			firstYear,
-			lastYear,
-			locale,
-		);
-	}
-	const wegVal = wegweiser?.values.find((v) => v.fiscal_year === newestYear);
-	if (wegweiser && wegVal !== undefined) {
-		return buildDebtHighlightFromSeries(wegweiser, newestYear, wegVal.value, sourcesByKey, firstYear, lastYear, locale);
-	}
-	return null;
+	return buildDebtHighlightFromSeries(
+		primary,
+		newest.fiscal_year,
+		newest.value,
+		sourcesByKey,
+		firstYear,
+		lastYear,
+		locale,
+	);
 }
 
 /**
  * Look up per-resident core-budget debt for a specific `fiscalYear` (used for
- * the quiet line on covered year root pages). Returns null when the statistics
- * do not cover `fiscalYear`.
+ * the quiet line on covered year root pages) from the same primary series
+ * plotted in the headline debt chart. Returns null when the series does not
+ * cover `fiscalYear`.
  */
 export function selectDebtPerResidentForYear(
 	stats: FinanceStats | null,
@@ -562,28 +565,14 @@ export function selectDebtPerResidentForYear(
 	locale: Locale,
 ): DebtHighlight | null {
 	if (!stats || stats.indicators.length === 0) return null;
+	const primary = selectPrimaryDebtPerResidentSeries(stats);
+	if (!primary) return null;
+	const pt = primary.values.find((v) => v.fiscal_year === fiscalYear);
+	if (pt === undefined) return null;
+
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	const { firstYear, lastYear } = collectYearSpan(stats);
-
-	const statOffice = stats.indicators.find((i) => i.code === "debt_core_per_resident");
-	const statVal = statOffice?.values.find((v) => v.fiscal_year === fiscalYear);
-	if (statOffice && statVal !== undefined) {
-		return buildDebtHighlightFromSeries(
-			statOffice,
-			fiscalYear,
-			statVal.value,
-			sourcesByKey,
-			firstYear,
-			lastYear,
-			locale,
-		);
-	}
-	const wegweiser = stats.indicators.find((i) => i.code === "wegweiser_debt_core_per_resident");
-	const wegVal = wegweiser?.values.find((v) => v.fiscal_year === fiscalYear);
-	if (wegweiser && wegVal !== undefined) {
-		return buildDebtHighlightFromSeries(wegweiser, fiscalYear, wegVal.value, sourcesByKey, firstYear, lastYear, locale);
-	}
-	return null;
+	return buildDebtHighlightFromSeries(primary, fiscalYear, pt.value, sourcesByKey, firstYear, lastYear, locale);
 }
 
 /** Prepare the complete build-time view model for `/statistik/` and `/en/statistics/`. */
@@ -621,7 +610,7 @@ export function prepareFinanceStatsPageModel(
 	const debtNonPublicEur = byCode.get("debt_non_public_total");
 	const debtYoyPct = byCode.get("debt_core_yoy_pct");
 
-	const primaryDebtSeries = wegweiserDebt ?? statOfficeDebtPerRes ?? null;
+	const primaryDebtSeries = selectPrimaryDebtPerResidentSeries(stats);
 	let debtChart: DebtChartModel | null = null;
 	if (primaryDebtSeries && yearsAsc.length > 0) {
 		const label = seriesLabel(primaryDebtSeries, locale);
@@ -758,12 +747,14 @@ export function prepareFinanceStatsPageModel(
 			: [];
 
 		if (totalRows.length > 0 || nonPublicOnlyRows.length > 0) {
+			const hasBothPerResidentSeries = Boolean(wegweiserDebt && statOfficeDebtPerRes);
 			euroDebt = {
 				totalSeriesLabel: debtTotalEur ? seriesLabel(debtTotalEur, locale) : null,
 				perResidentSeriesLabel: statOfficeDebtPerRes ? seriesLabel(statOfficeDebtPerRes, locale) : null,
 				sourcePublisher: src?.publisher ?? "",
 				sourceTitle: src?.title ?? "",
 				sourceLicence: src?.licence ?? stats.release.licence,
+				comparisonNote: hasBothPerResidentSeries ? fsCopy.euroDebtComparisonNote : null,
 				totalRows,
 				nonPublicOnlyRows,
 			};

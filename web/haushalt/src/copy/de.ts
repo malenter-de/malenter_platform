@@ -765,6 +765,8 @@ export const de = {
 			"Für {year} weist die veröffentlichte Tabelle nur Schulden beim nicht-öffentlichen Bereich aus, nicht die gesamte Verschuldung im Kernhaushalt.",
 		euroDebtPerResidentTag: "{amount} je Einwohnerin und Einwohner",
 		euroDebtYoyTag: "{pct} zum Vorjahr",
+		euroDebtComparisonNote:
+			"Kleine Unterschiede zum Balkendiagramm entstehen, weil beide Stellen eigene Einwohnerstände oder Rundungen nutzen.",
 		euroDebtSourceLine: "Quelle: {publisher} ({licence})",
 		indicatorsSectionHeading: "Wichtige Kennzahlen je Einwohnerin und Einwohner ({firstYear}–{lastYear})",
 		indicatorsSectionLead:
