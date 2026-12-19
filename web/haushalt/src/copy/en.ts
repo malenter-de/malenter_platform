@@ -802,6 +802,7 @@ export const en: Copy = {
 		yearsColBasis: "Data basis",
 		yearsTableBasisNote:
 			"Columns from “Data basis” onward follow the basis named on each row (actual before planned before financial planning).",
+		yearsNegativeSubsidyNote: "Note: A negative subsidy means a surplus – own income exceeds running expenses.",
 		yearsColOwnIncome: "Own income",
 		yearsColSubsidy: "Subsidy",
 		yearsColInterestIncome: "Interest income",

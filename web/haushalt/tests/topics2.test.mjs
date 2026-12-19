@@ -1880,11 +1880,11 @@ unit_names = ["Strandbad", "Badeanstalten", "Hallenbad"]
 
 	const explorer = prepareTopicExplorer(resolved, tree, 2024, "de", true);
 	assert.ok(
-		!explorer.rows.some((r) => r.amountExact === "0 €" || r.shareLabel === "0,0 %"),
+		!explorer.rows.some((r) => /^0\s*€$/.test(r.amountExact) || /^0,0\s*%$/.test(r.shareLabel)),
 		`review_2 F1: prepareTopicExplorer must never render a 0 € / 0,0 % row (got: ${explorer.rows.map((r) => `${r.label}: ${r.amountExact} (${r.shareLabel})`).join("; ")})`,
 	);
 	assert.ok(
-		explorer.rows.some((r) => r.id === "unit-active" && r.amountExact === "100.000 €"),
+		explorer.rows.some((r) => r.id === "unit-active" && /^100\.000\s*€$/.test(r.amountExact)),
 		"active unit remains listed with exact amount",
 	);
 	assert.ok(

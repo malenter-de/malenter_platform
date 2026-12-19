@@ -113,10 +113,10 @@ const SPARK_H = 30;
 									class={`col-num${yr.isCurrentYear ? " is-current-year" : ""}`}
 									data-year-col={yr.year}
 									data-year-basis={yr.basis}
+									aria-label={yr.basisShort !== yr.basisLabel ? `${yr.year} (${yr.basisLabel})` : undefined}
 								>
-									<span class="yr-num">{yr.year}</span>
-									<span class={`yr-basis is-${yr.basis}`} aria-hidden="true">{yr.basisShort}</span>
-									<span class="sr-only"> ({yr.basisLabel})</span>
+									<span class="yr-num">{yr.year}</span>{" "}
+									<span class={`yr-basis is-${yr.basis}`}>{yr.basisShort}</span>
 								</th>
 							{/each}
 						</tr>

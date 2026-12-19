@@ -855,6 +855,8 @@ export const de = {
 		yearsColBasis: "Grundlage",
 		yearsTableBasisNote:
 			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (tatsächlich vor geplant vor Finanzplanung).",
+		yearsNegativeSubsidyNote:
+			"Hinweis: Ein negativer Zuschuss bedeutet einen Überschuss – die eigenen Einnahmen übersteigen die laufenden Ausgaben.",
 		yearsColOwnIncome: "Eigene Einnahmen",
 		yearsColSubsidy: "Zuschuss",
 		yearsColInterestIncome: "Zinserträge",

@@ -511,6 +511,12 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 				result: fig?.result ?? null,
 			};
 		})
+		// Omit 0 € placeholder units that carry no figures in the active column (review_2 F1),
+		// while preserving unreported (null) parts and expense units that still carry own income.
+		.filter((part) => {
+			if (measure === "income") return part.income !== 0;
+			return !(part.expenses === 0 && (part.income === null || part.income === 0));
+		})
 		.sort((a, b) => {
 			const av = topicPartMeasure(a, measure);
 			const bv = topicPartMeasure(b, measure);
@@ -875,7 +881,10 @@ export function prepareTopicExplorer(
 	const isIncome = measure === "income";
 	const isInterest = measure === "interest";
 	const primaryTotal = resolvedTopicTotal(resolved) ?? 0;
-	const positiveTotal = resolved.parts.reduce((sum, p) => {
+	// Never render 0 € / 0,0 % rows in a topic's LevelExplorer (review_2 F1),
+	// while keeping unreported (null) parts visible as "nicht ausgewiesen" / "not reported".
+	const explorerParts = resolved.parts.filter((p) => topicPartMeasure(p, measure) !== 0);
+	const positiveTotal = explorerParts.reduce((sum, p) => {
 		const v = topicPartMeasure(p, measure);
 		return sum + (v && v > 0 ? v : 0);
 	}, 0);
@@ -883,7 +892,7 @@ export function prepareTopicExplorer(
 
 	// Detect equal-name parts inside the same topic (e.g. "Strandbad am Dieksee" building vs operating).
 	const partsByLabel = new Map<string, ResolvedTopicPart[]>();
-	for (const part of resolved.parts) {
+	for (const part of explorerParts) {
 		const list = partsByLabel.get(part.node.label) ?? [];
 		list.push(part);
 		partsByLabel.set(part.node.label, list);
@@ -891,7 +900,7 @@ export function prepareTopicExplorer(
 	const deptTrailBySlug = buildDeptTrailBySlug(deptIndex);
 
 	// Count individual segments: max 5 shaded segments (or 6 if only 1 extra would remain) with share >= 2%.
-	const positiveParts = resolved.parts.filter((p) => {
+	const positiveParts = explorerParts.filter((p) => {
 		const v = topicPartMeasure(p, measure);
 		return v !== null && v > 0;
 	});
@@ -917,7 +926,7 @@ export function prepareTopicExplorer(
 	let otherValue = 0;
 	let otherCount = 0;
 
-	for (const part of resolved.parts) {
+	for (const part of explorerParts) {
 		const disp = displayNodeLabel(part.node, locale, taskIndex);
 		const href = getChildTargetHref(part.node, taskIndex, locale, fiscalYear, "task", "default");
 		const partAmount = topicPartMeasure(part, measure);
@@ -1456,6 +1465,7 @@ export interface TopicYearsModel {
 	show: boolean;
 	measure: TopicConfig["measure"];
 	showOwnIncomeAndSubsidy: boolean;
+	hasNegativeSubsidy: boolean;
 	showInterestBreakdown: boolean;
 	colorSlot: ChartSlot;
 	slots: OverviewChartSlotInput[];
@@ -2027,8 +2037,11 @@ export function prepareTopicYears(
 
 	const fmtSubsidyOrNetExact = (val: number | null): string | null => {
 		if (val === null) return null;
-		return isInterest ? formatSignedChangeExact(val, locale) : formatEuroExact(val, locale);
+		if (isInterest) return formatSignedChangeExact(val, locale);
+		if (val < 0) return `${formatEuroExact(val, locale)} (${tp.subsidyWordSurplus})`;
+		return formatEuroExact(val, locale);
 	};
+	let hasNegativeSubsidy = false;
 
 	if (presentData.length > 0) {
 		const minY = presentData[0].year;
@@ -2110,6 +2123,9 @@ export function prepareTopicYears(
 					: entry.plannedAmount !== null
 						? entry.plannedSubsidy
 						: entry.planningSubsidy;
+			if (showOwnIncomeAndSubsidy && bestSubsidy !== null && bestSubsidy < 0) {
+				hasNegativeSubsidy = true;
+			}
 
 			const bestBasis: ItemCourseBasis | null =
 				entry.actualAmount !== null
@@ -2295,6 +2311,7 @@ export function prepareTopicYears(
 		show,
 		measure,
 		showOwnIncomeAndSubsidy,
+		hasNegativeSubsidy,
 		showInterestBreakdown,
 		colorSlot,
 		slots,

@@ -788,6 +788,11 @@ const showBestBasisCol =
 								{tp.yearsTableBasisNote}
 							</p>
 						)}
+						{yearsModel.hasNegativeSubsidy && (
+							<p class="topic-table-basis-note" data-topic-negative-subsidy-note>
+								{tp.yearsNegativeSubsidyNote}
+							</p>
+						)}
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 						<section class="table-scroll" aria-label={fill(yearsTableRegionTpl, { topicName })} tabindex="0">
 							<table class="topic-years-table tnum">

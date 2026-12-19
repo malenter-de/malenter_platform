@@ -192,13 +192,14 @@ synonyms_en = [
 codes = ["6.1.1"]
 unit_names = []
 items = [
-    "Grundsteuer A",
-    "Grundsteuer B",
-    "Gewerbesteuer",
-    # 4021000 = Gemeindeanteil Einkommen(s)steuer (printed with double "s" in Malente)
-    "4021000",
-    "Umsatzsteuer",
-    "Schlüsselzuweisung",
+    # Exact Konten/Kontengruppen (SH VV-Produktrahmen) so substring matches
+    # never pull in interest lines like 4565000 "Nachzahlungszinsen Gewerbesteuer".
+    "4011000", # Grundsteuer A
+    "4012000", # Grundsteuer B
+    "4013000", # Gewerbesteuer
+    "4021000", # Gemeindeanteil Einkommen(s)steuer
+    "4022000", # Gemeindeanteil Umsatzsteuer
+    "411",     # Schlüsselzuweisung(en) (4111000 vom Land, 4112000 Zentrale Orte)
 ]
 items_group_rest = true
 
