@@ -53,6 +53,7 @@ import {
 	extractRowAccounts,
 	findGeneralFinanceUnits,
 	loadGeneralFinanceUnitDetails,
+	resolveIncomeKindLabel,
 } from "./income.ts";
 import { fill } from "./text.ts";
 
@@ -814,25 +815,29 @@ async function entryHasIncomePage(
 	return extractIncomeKindsFromNode(loaded.task.root, { fiscalYear: entry.fiscal_year, role: source.role }) !== null;
 }
 
-/** Check whether a fiscal year + view has an income-kind account drill-down page for `row`. */
-async function entryHasIncomeKindPage(
+/** Resolve the display label for a fiscal year + view income-kind drill-down page, or null if none exists. */
+async function resolveEntryIncomeKindLabel(
 	ars: string,
 	cache: PlanCache,
 	entry: Budget["years"] extends (infer T)[] | undefined ? T : never,
 	view: YearViewMode,
 	row: number,
-): Promise<boolean> {
-	if (view === "default" && isAccountsOnlyActual(entry)) return false;
+	locale: Locale,
+): Promise<string | null> {
+	if (view === "default" && isAccountsOnlyActual(entry)) return null;
 	const source = view === "plan" && entry.planned ? entry.planned : entry.best;
 	const loaded = await cache.get(source.plan_year);
-	if (!loaded.task) return false;
+	if (!loaded.task) return null;
 	const col = { fiscalYear: entry.fiscal_year, role: source.role };
 	const kinds = extractIncomeKindsFromNode(loaded.task.root, col);
-	if (!kinds?.positiveItems.some((k) => k.row === row)) return false;
+	const kindEntry = kinds?.positiveItems.find((k) => k.row === row);
+	if (!kindEntry) return null;
 	const gfUnits = findGeneralFinanceUnits(loaded.task);
-	if (gfUnits.allUnits.length === 0) return false;
+	if (gfUnits.allUnits.length === 0) return null;
 	const details = await loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits);
-	return extractRowAccounts(gfUnits.allUnits, details, row, col).accounts.length > 0;
+	const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
+	if (extracted.accounts.length === 0) return null;
+	return resolveIncomeKindLabel(kindEntry, extracted, row, locale).label;
 }
 
 /** Header year navigation and on-page basis control for income overview and income-kind drill-down pages. */
@@ -842,6 +847,7 @@ export async function buildIncomeContext(
 	ctx: YearContext,
 	kindRow: number | null,
 	locale: Locale,
+	kindLabel?: string,
 ): Promise<YearPageContext> {
 	const t = copy[locale];
 	const navigable = getNavigableYears(budget);
@@ -851,7 +857,7 @@ export async function buildIncomeContext(
 	const defaultBasis = resolveIncomePageBasis(ctx.entry, "default", isIncomeRoot);
 	const currentHref = isIncomeRoot
 		? incomeRoute(locale, ctx.fiscalYear, ctx.view)
-		: incomeKindRoute(locale, ctx.fiscalYear, kindRow, ctx.view);
+		: incomeKindRoute(locale, ctx.fiscalYear, kindRow, ctx.view, kindLabel);
 	const cache = getPlanCache(ars);
 
 	const items: YearMenuItem[] = await Promise.all(
@@ -869,8 +875,9 @@ export async function buildIncomeContext(
 			let fallbackLocalized = false;
 
 			if (!isIncomeRoot) {
-				if (await entryHasIncomeKindPage(ars, cache, entry, targetKindView, kindRow)) {
-					href = incomeKindRoute(locale, entry.fiscal_year, kindRow, targetKindView);
+				const targetKindLabel = await resolveEntryIncomeKindLabel(ars, cache, entry, targetKindView, kindRow, locale);
+				if (targetKindLabel !== null) {
+					href = incomeKindRoute(locale, entry.fiscal_year, kindRow, targetKindView, targetKindLabel);
 				} else if (await entryHasIncomePage(ars, cache, entry, targetRootView)) {
 					href = incomeRoute(locale, entry.fiscal_year, targetRootView);
 					isFallback = true;
@@ -941,24 +948,27 @@ export async function buildIncomeContext(
 					fallbackTargetLabel: null,
 				};
 			}
-		} else if (await entryHasIncomeKindPage(ars, cache, ctx.entry, otherKindView, kindRow)) {
-			otherTarget = {
-				href: incomeKindRoute(locale, ctx.fiscalYear, kindRow, otherKindView),
-				isFallback: false,
-				fallbackTargetLabel: null,
-			};
-		} else if (await entryHasIncomePage(ars, cache, ctx.entry, otherRootView)) {
-			otherTarget = {
-				href: incomeRoute(locale, ctx.fiscalYear, otherRootView),
-				isFallback: true,
-				fallbackTargetLabel: t.income.breadcrumb,
-			};
 		} else {
-			otherTarget = {
-				href: yearRoute(locale, ctx.fiscalYear, otherRootView),
-				isFallback: true,
-				fallbackTargetLabel: null,
-			};
+			const otherKindLabel = await resolveEntryIncomeKindLabel(ars, cache, ctx.entry, otherKindView, kindRow, locale);
+			if (otherKindLabel !== null) {
+				otherTarget = {
+					href: incomeKindRoute(locale, ctx.fiscalYear, kindRow, otherKindView, otherKindLabel),
+					isFallback: false,
+					fallbackTargetLabel: null,
+				};
+			} else if (await entryHasIncomePage(ars, cache, ctx.entry, otherRootView)) {
+				otherTarget = {
+					href: incomeRoute(locale, ctx.fiscalYear, otherRootView),
+					isFallback: true,
+					fallbackTargetLabel: t.income.breadcrumb,
+				};
+			} else {
+				otherTarget = {
+					href: yearRoute(locale, ctx.fiscalYear, otherRootView),
+					isFallback: true,
+					fallbackTargetLabel: null,
+				};
+			}
 		}
 	}
 

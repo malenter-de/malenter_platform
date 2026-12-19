@@ -1005,8 +1005,8 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 
 		// Canonical row-7 pages exist at readable slugs.
 		for (const [canonicalRoute, legacyRoute, expectedKind] of [
-			["/2026/einnahmen/sonstige-ertraege/", "/2026/einnahmen/zeile-7/", "Sonstige ordentliche Erträge"],
-			["/en/2026/income/other-income/", "/en/2026/income/row-7/", "Sonstige ordentliche Erträge"],
+			["/2026/einnahmen/sonstige-ertraege/", "/2026/einnahmen/zeile-7/", "Sonstige Erträge"],
+			["/en/2026/income/other-income/", "/en/2026/income/row-7/", "Other income"],
 		]) {
 			const canonicalHtml = await readFile(routeToDistFile(distDir, canonicalRoute), "utf8");
 			assert.match(canonicalHtml, /<main\b/i, `${canonicalRoute}: must be a full content page`);

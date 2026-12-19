@@ -134,12 +134,23 @@ first screen is simple, and nothing is hidden behind it.
    names or cross-reference numbers, and a list that names every part.
 4. **Every view has an address — one address per content.** Year, lens
    and unit are in the path, so a view can be linked, shared and cited.
+   Income-kind drill-down addresses use readable slugs rather than form
+   row numbers: rows 1 and 2 keep their live addresses (`steuern` /
+   `taxes`, `zuwendungen` / `transfers`), while rows 3 and up derive
+   their slug from the displayed kind title (`sonstige-ertraege` /
+   `other-income`, `gebuehren-und-beitraege` / `fees-and-contributions`,
+   etc., never `zeile-{row}` or `row-{row}` in canonical pages or
+   internal links); retired `zeile-{row}` / `row-{row}` addresses stay
+   as redirect stubs to their readable target.
    An address without `/plan/` shows the best figure known (actual result
    where released annual accounts or a plan's result column hold one,
    otherwise the plan in force); `/plan/` carries a page of its own only
    where its content differs from the standard address, and otherwise
    redirects to the standard address (`noindex`, omitted from the sitemap
    and `/llms.txt`) with no internal link pointing at the redirect.
+   Every redirect stub is a minimal HTML document (under 3 KB, no site
+   layout or external stylesheet) that names the target page in its
+   title, body and fallback link.
 5. **Plan and actual are named in words**, never by colour alone:
    every year page and year-menu entry carries one of four exact status
    words matching `<main data-basis>` — *Plan*, *Ergebnis*,

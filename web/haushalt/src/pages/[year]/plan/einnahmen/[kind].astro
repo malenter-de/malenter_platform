@@ -24,7 +24,7 @@ if (isLegacySlug || !isDistinct) {
 	return renderRedirectResponse({
 		locale: "de",
 		fiscalYear,
-		target: incomeKindRoute("de", fiscalYear, row, canonicalView),
+		target: incomeKindRoute("de", fiscalYear, row, canonicalView, kindLabel),
 		linkLabel: `${kindLabel} (${fiscalYear})`,
 		linkLabelLang: kindLabelLang,
 	});

@@ -22,7 +22,7 @@ if (isLegacySlug) {
 	return renderRedirectResponse({
 		locale: "en",
 		fiscalYear,
-		target: incomeKindRoute("en", fiscalYear, row, "default"),
+		target: incomeKindRoute("en", fiscalYear, row, "default", kindLabel),
 		linkLabel: `${kindLabel} (${fiscalYear})`,
 		linkLabelLang: kindLabelLang,
 	});
