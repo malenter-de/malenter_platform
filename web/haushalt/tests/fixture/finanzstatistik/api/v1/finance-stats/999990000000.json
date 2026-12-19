@@ -1,0 +1,420 @@
+{
+	"release": {
+		"label": "2026-01-25.1",
+		"released_at": "2026-01-25T10:00:00Z",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"sources": [
+		{
+			"key": "stat_office_debt",
+			"title": "Schulden der kommunalen Kernhaushalte im Musterland (Gemeindetabelle)",
+			"publisher": "Statistisches Landesamt Musterland",
+			"address": "https://example.invalid/musterland/schulden",
+			"licence": "DL-DE-BY-2.0"
+		},
+		{
+			"key": "wegweiser_finances",
+			"title": "Wegweiser Kommune – Finanzen",
+			"publisher": "Muster-Stiftung",
+			"address": "https://example.invalid/wegweiser/finanzen",
+			"licence": "CC0-1.0"
+		}
+	],
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"indicators": [
+		{
+			"code": "debt_core_total",
+			"label_de": "Verschuldung im Kernhaushalt insgesamt",
+			"label_en": "Core budget debt (total)",
+			"unit": "EUR",
+			"source_key": "stat_office_debt",
+			"source_wording": "Insgesamt – volle Euro / 1 000 Euro (Statistisches Amt)",
+			"values": [
+				{ "fiscal_year": 2022, "value": 12400000 },
+				{ "fiscal_year": 2023, "value": 12800000 },
+				{ "fiscal_year": 2024, "value": 13150000 }
+			]
+		},
+		{
+			"code": "debt_core_per_resident",
+			"label_de": "Verschuldung im Kernhaushalt je Einwohnerin und Einwohner",
+			"label_en": "Core budget debt per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "stat_office_debt",
+			"source_wording": "Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt)",
+			"values": [
+				{ "fiscal_year": 2022, "value": 1252.53 },
+				{ "fiscal_year": 2023, "value": 1280 },
+				{ "fiscal_year": 2024, "value": 1289.22 }
+			]
+		},
+		{
+			"code": "debt_core_yoy_pct",
+			"label_de": "Veränderung der Verschuldung im Kernhaushalt gegenüber Vorjahr",
+			"label_en": "Core budget debt year-on-year change",
+			"unit": "percent",
+			"source_key": "stat_office_debt",
+			"source_wording": "Insgesamt – Veränd. gegenüber Vorjahr in % (Statistisches Amt)",
+			"values": [{ "fiscal_year": 2023, "value": 3.23 }, { "fiscal_year": 2024, "value": 2.73 }]
+		},
+		{
+			"code": "debt_non_public_total",
+			"label_de": "Schulden beim nicht-öffentlichen Bereich insgesamt",
+			"label_en": "Debt to non-public sector (total)",
+			"unit": "EUR",
+			"source_key": "stat_office_debt",
+			"source_wording": "davon beim nicht-öffentlichen Bereich – insgesamt (Statistisches Amt)",
+			"values": [
+				{ "fiscal_year": 2021, "value": 11800000 },
+				{ "fiscal_year": 2022, "value": 12050000 },
+				{ "fiscal_year": 2023, "value": 12450000 },
+				{ "fiscal_year": 2024, "value": 12800000 }
+			]
+		},
+		{
+			"code": "debt_investment_credits",
+			"label_de": "Investitionskredite beim nicht-öffentlichen Bereich",
+			"label_en": "Investment credits (non-public sector)",
+			"unit": "EUR",
+			"source_key": "stat_office_debt",
+			"source_wording": "davon beim nicht-öffentlichen Bereich – davon Investitions-kredite (Statistisches Amt)",
+			"values": [
+				{ "fiscal_year": 2021, "value": 11800000 },
+				{ "fiscal_year": 2022, "value": 12050000 },
+				{ "fiscal_year": 2023, "value": 12450000 },
+				{ "fiscal_year": 2024, "value": 12800000 }
+			]
+		},
+		{
+			"code": "debt_cash_credits",
+			"label_de": "Kassenkredite beim nicht-öffentlichen Bereich",
+			"label_en": "Cash credits (non-public sector)",
+			"unit": "EUR",
+			"source_key": "stat_office_debt",
+			"source_wording": "davon beim nicht-öffentlichen Bereich – davon Kassen-kredite (Statistisches Amt)",
+			"values": [
+				{ "fiscal_year": 2021, "value": 0 },
+				{ "fiscal_year": 2022, "value": 0 },
+				{ "fiscal_year": 2023, "value": 0 },
+				{ "fiscal_year": 2024, "value": 0 }
+			]
+		},
+		{
+			"code": "debt_public_sector_total",
+			"label_de": "Schulden beim öffentlichen Bereich insgesamt",
+			"label_en": "Debt to public sector (total)",
+			"unit": "EUR",
+			"source_key": "stat_office_debt",
+			"source_wording": "davon beim öffentlichen Bereich – insgesamt (Statistisches Amt)",
+			"values": [
+				{ "fiscal_year": 2022, "value": 350000 },
+				{ "fiscal_year": 2023, "value": 350000 },
+				{ "fiscal_year": 2024, "value": 350000 }
+			]
+		},
+		{
+			"code": "primary_balance_per_resident",
+			"label_de": "Primärsaldo je Einwohnerin und Einwohner",
+			"label_en": "Primary balance per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Primärsaldo (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2020, "value": -42.35 },
+				{ "fiscal_year": 2021, "value": 18.4 },
+				{ "fiscal_year": 2022, "value": -15.6 },
+				{ "fiscal_year": 2023, "value": 24.8 },
+				{ "fiscal_year": 2024, "value": -31.2 }
+			]
+		},
+		{
+			"code": "capital_expenditure_per_resident",
+			"label_de": "Sachinvestitionen je Einwohnerin und Einwohner",
+			"label_en": "Capital expenditure on tangible assets per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Sachinvestitionen (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 145.2 },
+				{ "fiscal_year": 2007, "value": 162.4 },
+				{ "fiscal_year": 2008, "value": 158.1 },
+				{ "fiscal_year": 2009, "value": 170.5 },
+				{ "fiscal_year": 2010, "value": 184.0 },
+				{ "fiscal_year": 2011, "value": 195.6 },
+				{ "fiscal_year": 2012, "value": 178.3 },
+				{ "fiscal_year": 2013, "value": 165.0 },
+				{ "fiscal_year": 2014, "value": 190.4 },
+				{ "fiscal_year": 2015, "value": 212.8 },
+				{ "fiscal_year": 2016, "value": 204.2 },
+				{ "fiscal_year": 2017, "value": 225.7 },
+				{ "fiscal_year": 2018, "value": 240.1 },
+				{ "fiscal_year": 2019, "value": 255.6 },
+				{ "fiscal_year": 2020, "value": 232.9 },
+				{ "fiscal_year": 2021, "value": 248.4 },
+				{ "fiscal_year": 2022, "value": 261.7 },
+				{ "fiscal_year": 2023, "value": 274.3 },
+				{ "fiscal_year": 2024, "value": 286.8 }
+			]
+		},
+		{
+			"code": "wegweiser_debt_core_per_resident",
+			"label_de": "Verschuldung im Kernhaushalt je Einwohnerin und Einwohner (Wegweiser Kommune)",
+			"label_en": "Core budget debt per resident (Wegweiser Kommune)",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 920.4 },
+				{ "fiscal_year": 2007, "value": 955.2 },
+				{ "fiscal_year": 2008, "value": 980.0 },
+				{ "fiscal_year": 2009, "value": 1015.6 },
+				{ "fiscal_year": 2010, "value": 1048.3 },
+				{ "fiscal_year": 2011, "value": 1095.8 },
+				{ "fiscal_year": 2012, "value": 1120.1 },
+				{ "fiscal_year": 2013, "value": 1105.4 },
+				{ "fiscal_year": 2014, "value": 1088.7 },
+				{ "fiscal_year": 2015, "value": 1062.5 },
+				{ "fiscal_year": 2016, "value": 1040.2 },
+				{ "fiscal_year": 2017, "value": 1075.9 },
+				{ "fiscal_year": 2018, "value": 1110.3 },
+				{ "fiscal_year": 2019, "value": 1142.6 },
+				{ "fiscal_year": 2020, "value": 1168.4 },
+				{ "fiscal_year": 2021, "value": 1198.2 },
+				{ "fiscal_year": 2022, "value": 1245.6 },
+				{ "fiscal_year": 2023, "value": 1272.4 },
+				{ "fiscal_year": 2024, "value": 1285.75 }
+			]
+		},
+		{
+			"code": "grundsteuer_b_per_resident",
+			"label_de": "Grundsteuer B je Einwohnerin und Einwohner",
+			"label_en": "Property tax B revenue per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Grundsteuer B (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 142.3 },
+				{ "fiscal_year": 2007, "value": 145.8 },
+				{ "fiscal_year": 2008, "value": 149.2 },
+				{ "fiscal_year": 2009, "value": 152.0 },
+				{ "fiscal_year": 2010, "value": 156.4 },
+				{ "fiscal_year": 2011, "value": 162.7 },
+				{ "fiscal_year": 2012, "value": 166.1 },
+				{ "fiscal_year": 2013, "value": 170.5 },
+				{ "fiscal_year": 2014, "value": 174.8 },
+				{ "fiscal_year": 2015, "value": 179.3 },
+				{ "fiscal_year": 2016, "value": 183.6 },
+				{ "fiscal_year": 2017, "value": 188.2 },
+				{ "fiscal_year": 2018, "value": 192.9 },
+				{ "fiscal_year": 2019, "value": 198.4 },
+				{ "fiscal_year": 2020, "value": 202.1 },
+				{ "fiscal_year": 2021, "value": 206.8 },
+				{ "fiscal_year": 2022, "value": 212.4 },
+				{ "fiscal_year": 2023, "value": 218.7 },
+				{ "fiscal_year": 2024, "value": 224.5 }
+			]
+		},
+		{
+			"code": "hebesatz_grundsteuer_b",
+			"label_de": "Hebesatz Grundsteuer B",
+			"label_en": "Property tax B assessment rate",
+			"unit": "percent",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Hebesatz Grundsteuer B (v.H.)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 310 },
+				{ "fiscal_year": 2007, "value": 310 },
+				{ "fiscal_year": 2008, "value": 310 },
+				{ "fiscal_year": 2009, "value": 310 },
+				{ "fiscal_year": 2010, "value": 330 },
+				{ "fiscal_year": 2011, "value": 330 },
+				{ "fiscal_year": 2012, "value": 330 },
+				{ "fiscal_year": 2013, "value": 350 },
+				{ "fiscal_year": 2014, "value": 350 },
+				{ "fiscal_year": 2015, "value": 350 },
+				{ "fiscal_year": 2016, "value": 380 },
+				{ "fiscal_year": 2017, "value": 380 },
+				{ "fiscal_year": 2018, "value": 380 },
+				{ "fiscal_year": 2019, "value": 380 },
+				{ "fiscal_year": 2020, "value": 380 },
+				{ "fiscal_year": 2021, "value": 410 },
+				{ "fiscal_year": 2022, "value": 410 },
+				{ "fiscal_year": 2023, "value": 420 },
+				{ "fiscal_year": 2024, "value": 420 }
+			]
+		},
+		{
+			"code": "gewerbesteuer_net_per_resident",
+			"label_de": "Gewerbesteuer (netto) je Einwohnerin und Einwohner",
+			"label_en": "Trade tax (net) revenue per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Gewerbesteuer (netto) (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 195.4 },
+				{ "fiscal_year": 2007, "value": 210.2 },
+				{ "fiscal_year": 2008, "value": 225.8 },
+				{ "fiscal_year": 2009, "value": 182.3 },
+				{ "fiscal_year": 2010, "value": 198.7 },
+				{ "fiscal_year": 2011, "value": 215.4 },
+				{ "fiscal_year": 2012, "value": 228.9 },
+				{ "fiscal_year": 2013, "value": 234.1 },
+				{ "fiscal_year": 2014, "value": 241.6 },
+				{ "fiscal_year": 2016, "value": 258.4 },
+				{ "fiscal_year": 2017, "value": 265.2 },
+				{ "fiscal_year": 2018, "value": 274.9 },
+				{ "fiscal_year": 2019, "value": 286.3 },
+				{ "fiscal_year": 2020, "value": 242.5 },
+				{ "fiscal_year": 2021, "value": 279.1 },
+				{ "fiscal_year": 2022, "value": 295.8 },
+				{ "fiscal_year": 2023, "value": 312.4 },
+				{ "fiscal_year": 2024, "value": 324.6 }
+			]
+		},
+		{
+			"code": "hebesatz_gewerbesteuer",
+			"label_de": "Hebesatz Gewerbesteuer",
+			"label_en": "Trade tax assessment rate",
+			"unit": "percent",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Hebesatz Gewerbesteuer (v.H.)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 320 },
+				{ "fiscal_year": 2007, "value": 320 },
+				{ "fiscal_year": 2008, "value": 320 },
+				{ "fiscal_year": 2009, "value": 320 },
+				{ "fiscal_year": 2010, "value": 320 },
+				{ "fiscal_year": 2011, "value": 340 },
+				{ "fiscal_year": 2012, "value": 340 },
+				{ "fiscal_year": 2013, "value": 340 },
+				{ "fiscal_year": 2014, "value": 340 },
+				{ "fiscal_year": 2015, "value": 340 },
+				{ "fiscal_year": 2016, "value": 360 },
+				{ "fiscal_year": 2017, "value": 360 },
+				{ "fiscal_year": 2018, "value": 360 },
+				{ "fiscal_year": 2019, "value": 360 },
+				{ "fiscal_year": 2020, "value": 360 },
+				{ "fiscal_year": 2021, "value": 380 },
+				{ "fiscal_year": 2022, "value": 380 },
+				{ "fiscal_year": 2023, "value": 380 },
+				{ "fiscal_year": 2024, "value": 380 }
+			]
+		},
+		{
+			"code": "tax_revenue_4y_avg_per_resident",
+			"label_de": "Steuereinnahmen (Vierjahresdurchschnitt) je Einwohnerin und Einwohner",
+			"label_en": "Tax revenue (4-year average) per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Steuereinnahmen pro Einwohner:in (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2009, "value": 712.4 },
+				{ "fiscal_year": 2010, "value": 735.8 },
+				{ "fiscal_year": 2011, "value": 768.2 },
+				{ "fiscal_year": 2012, "value": 792.5 },
+				{ "fiscal_year": 2013, "value": 815.1 },
+				{ "fiscal_year": 2014, "value": 842.6 },
+				{ "fiscal_year": 2015, "value": 868.9 },
+				{ "fiscal_year": 2016, "value": 895.3 },
+				{ "fiscal_year": 2017, "value": 924.7 },
+				{ "fiscal_year": 2018, "value": 958.2 },
+				{ "fiscal_year": 2019, "value": 992.6 },
+				{ "fiscal_year": 2020, "value": 1005.4 },
+				{ "fiscal_year": 2021, "value": 1038.9 },
+				{ "fiscal_year": 2022, "value": 1082.3 },
+				{ "fiscal_year": 2023, "value": 1126.7 },
+				{ "fiscal_year": 2024, "value": 1168.4 }
+			]
+		},
+		{
+			"code": "key_grants_per_resident",
+			"label_de": "Schlüsselzuweisungen je Einwohnerin und Einwohner",
+			"label_en": "Formula-based fiscal equalization grants per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Schlüsselzuweisungen (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 248.1 },
+				{ "fiscal_year": 2007, "value": 256.4 },
+				{ "fiscal_year": 2008, "value": 264.8 },
+				{ "fiscal_year": 2009, "value": 272.3 },
+				{ "fiscal_year": 2010, "value": 268.9 },
+				{ "fiscal_year": 2011, "value": 282.5 },
+				{ "fiscal_year": 2012, "value": 290.1 },
+				{ "fiscal_year": 2013, "value": 298.6 },
+				{ "fiscal_year": 2014, "value": 305.2 },
+				{ "fiscal_year": 2015, "value": 318.4 },
+				{ "fiscal_year": 2016, "value": 326.7 },
+				{ "fiscal_year": 2017, "value": 334.9 },
+				{ "fiscal_year": 2018, "value": 345.1 },
+				{ "fiscal_year": 2019, "value": 356.8 },
+				{ "fiscal_year": 2020, "value": 372.4 },
+				{ "fiscal_year": 2021, "value": 384.2 },
+				{ "fiscal_year": 2022, "value": 398.5 },
+				{ "fiscal_year": 2023, "value": 412.6 },
+				{ "fiscal_year": 2024, "value": 425.3 }
+			]
+		},
+		{
+			"code": "personnel_payments_per_resident",
+			"label_de": "Personalauszahlungen je Einwohnerin und Einwohner",
+			"label_en": "Personnel payments per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Personalauszahlungen (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 310.2 },
+				{ "fiscal_year": 2007, "value": 318.6 },
+				{ "fiscal_year": 2008, "value": 325.9 },
+				{ "fiscal_year": 2009, "value": 334.1 },
+				{ "fiscal_year": 2010, "value": 342.8 },
+				{ "fiscal_year": 2011, "value": 358.4 },
+				{ "fiscal_year": 2012, "value": 366.7 },
+				{ "fiscal_year": 2013, "value": 374.2 },
+				{ "fiscal_year": 2014, "value": 384.5 },
+				{ "fiscal_year": 2015, "value": 396.1 },
+				{ "fiscal_year": 2016, "value": 408.9 },
+				{ "fiscal_year": 2017, "value": 422.3 },
+				{ "fiscal_year": 2018, "value": 438.6 },
+				{ "fiscal_year": 2019, "value": 454.2 },
+				{ "fiscal_year": 2020, "value": 470.8 },
+				{ "fiscal_year": 2021, "value": 486.4 },
+				{ "fiscal_year": 2022, "value": 508.9 },
+				{ "fiscal_year": 2023, "value": 532.5 },
+				{ "fiscal_year": 2024, "value": 558.2 }
+			]
+		},
+		{
+			"code": "social_benefits_per_resident",
+			"label_de": "Soziale Leistungen je Einwohnerin und Einwohner",
+			"label_en": "Social transfer benefits per resident",
+			"unit": "EUR_per_resident",
+			"source_key": "wegweiser_finances",
+			"source_wording": "Soziale Leistungen (Euro je Einwohner:in)",
+			"values": [
+				{ "fiscal_year": 2006, "value": 82.4 },
+				{ "fiscal_year": 2007, "value": 85.1 },
+				{ "fiscal_year": 2008, "value": 88.6 },
+				{ "fiscal_year": 2009, "value": 92.3 },
+				{ "fiscal_year": 2010, "value": 95.8 },
+				{ "fiscal_year": 2011, "value": 101.2 },
+				{ "fiscal_year": 2012, "value": 104.7 },
+				{ "fiscal_year": 2013, "value": 108.9 },
+				{ "fiscal_year": 2014, "value": 114.3 },
+				{ "fiscal_year": 2015, "value": 122.6 },
+				{ "fiscal_year": 2016, "value": 130.4 },
+				{ "fiscal_year": 2017, "value": 136.8 },
+				{ "fiscal_year": 2018, "value": 142.5 },
+				{ "fiscal_year": 2019, "value": 148.9 },
+				{ "fiscal_year": 2020, "value": 156.2 },
+				{ "fiscal_year": 2021, "value": 162.7 },
+				{ "fiscal_year": 2022, "value": 171.4 },
+				{ "fiscal_year": 2023, "value": 179.8 },
+				{ "fiscal_year": 2024, "value": 188.3 }
+			]
+		}
+	]
+}

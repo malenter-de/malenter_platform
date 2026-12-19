@@ -1,6 +1,7 @@
-// Generate or verify TypeScript types from both OpenAPI contracts:
+// Generate or verify TypeScript types from all three OpenAPI contracts:
 // - spec/api/haushalt.openapi.yaml -> src/lib/api/schema.d.ts
 // - spec/api/bevoelkerung.openapi.yaml -> src/lib/api/population-schema.d.ts
+// - spec/api/finanzstatistik.openapi.yaml -> src/lib/api/finance-stats-schema.d.ts
 // Runs openapi-typescript and formats each output with Biome so committed files
 // stay byte-identical to a fresh generation and pass `biome check`.
 
@@ -20,6 +21,10 @@ const CONTRACTS = [
 	{
 		specPath: path.resolve(pkgRoot, "../../spec/api/bevoelkerung.openapi.yaml"),
 		outPath: path.resolve(pkgRoot, "src/lib/api/population-schema.d.ts"),
+	},
+	{
+		specPath: path.resolve(pkgRoot, "../../spec/api/finanzstatistik.openapi.yaml"),
+		outPath: path.resolve(pkgRoot, "src/lib/api/finance-stats-schema.d.ts"),
 	},
 ];
 

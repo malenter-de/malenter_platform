@@ -30,6 +30,11 @@ on:
         type: string
         required: false
         default: ""
+      finance_stats:
+        description: "Tag of the GitHub release of the official finance statistics (finanzstatistik-data-<label>); empty for none"
+        type: string
+        required: false
+        default: ""
       smoke:
         description: "Check the address after the upload (off while its certificate is not issued yet)"
         type: boolean
@@ -110,6 +115,28 @@ jobs:
           test -f "$RUNNER_TEMP/population/manifest.json"
           echo "POPULATION_LABEL=${TAG#bevoelkerung-data-}" >> "$GITHUB_ENV"
           echo "BEVOELKERUNG_API_DIR=$RUNNER_TEMP/population/api" >> "$GITHUB_ENV"
+      # Official finance statistics are a dataset of their own (ARCHITECTURE.md,
+      # "A dataset stands alone"): released, served and cited apart from the
+      # municipality's own budget plans and accounts.
+      - name: Fetch the finance-statistics release
+        if: inputs.finance_stats != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.finance_stats }}
+        run: |
+          set -euo pipefail
+          if ! grep -qxE 'finanzstatistik-data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+' <<<"$TAG"; then
+            echo "Not a tag of a finance-statistics data release: $TAG" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/finanzstatistik"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern finanzstatistik-release.tar.gz --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/finanzstatistik-release.tar.gz" -C "$RUNNER_TEMP/finanzstatistik"
+          test -f "$RUNNER_TEMP/finanzstatistik/api/v1/finance-stats.json"
+          test -f "$RUNNER_TEMP/finanzstatistik/manifest.json"
+          echo "FINANCE_STATS_LABEL=${TAG#finanzstatistik-data-}" >> "$GITHUB_ENV"
+          echo "FINANZSTATISTIK_API_DIR=$RUNNER_TEMP/finanzstatistik/api" >> "$GITHUB_ENV"
       # The gate of the package: nothing is uploaded that does not pass it.
       # Its own build runs on the fixture; the build that goes out follows.
       - run: pnpm --dir web/haushalt run check
@@ -132,6 +159,13 @@ jobs:
             find "$RUNNER_TEMP/population" -maxdepth 1 -type f -exec cp {} "$target/" \;
             cp -r "$RUNNER_TEMP/population/api" "$target/api"
             test -f "$target/api/v1/population.json"
+          fi
+          if [ -n "${FINANCE_STATS_LABEL:-}" ]; then
+            target="web/haushalt/dist/daten/finanzstatistik/$FINANCE_STATS_LABEL"
+            mkdir -p "$target"
+            find "$RUNNER_TEMP/finanzstatistik" -maxdepth 1 -type f -exec cp {} "$target/" \;
+            cp -r "$RUNNER_TEMP/finanzstatistik/api" "$target/api"
+            test -f "$target/api/v1/finance-stats.json"
           fi
           test -f web/haushalt/dist/index.html
           test -f web/haushalt/dist/404.html
@@ -208,6 +242,10 @@ jobs:
           if [ -n "${POPULATION_LABEL:-}" ]; then
             answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/bevoelkerung/$POPULATION_LABEL/api/v1/population.json")"
             grep -q "$POPULATION_LABEL" <<<"$answer"
+          fi
+          if [ -n "${FINANCE_STATS_LABEL:-}" ]; then
+            answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/finanzstatistik/$FINANCE_STATS_LABEL/api/v1/finance-stats.json")"
+            grep -q "$FINANCE_STATS_LABEL" <<<"$answer"
           fi
           status="$(curl -sS --max-time 30 -o "$RUNNER_TEMP/404.html" -w '%{http_code}' "https://haushalt.malenter.de/diesen-pfad-gibt-es-nicht/")"
           test "$status" = "404"

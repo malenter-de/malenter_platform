@@ -1,0 +1,34 @@
+{
+	"release": {
+		"label": "2026-01-25.1",
+		"released_at": "2026-01-25T10:00:00Z",
+		"licence": "DL-DE-BY-2.0"
+	},
+	"sources": [
+		{
+			"key": "stat_office_debt",
+			"title": "Schulden der kommunalen Kernhaushalte im Musterland (Gemeindetabelle)",
+			"publisher": "Statistisches Landesamt Musterland",
+			"address": "https://example.invalid/musterland/schulden",
+			"licence": "DL-DE-BY-2.0"
+		},
+		{
+			"key": "wegweiser_finances",
+			"title": "Wegweiser Kommune – Finanzen",
+			"publisher": "Muster-Stiftung",
+			"address": "https://example.invalid/wegweiser/finanzen",
+			"licence": "CC0-1.0"
+		}
+	],
+	"areas": [
+		{
+			"ars": "999990000000",
+			"name": "Musterstadt",
+			"first_year": 2006,
+			"last_year": 2024,
+			"years": [
+				2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024
+			]
+		}
+	]
+}
