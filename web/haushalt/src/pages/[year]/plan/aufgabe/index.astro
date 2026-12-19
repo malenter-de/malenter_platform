@@ -1,7 +1,7 @@
 ---
 // "/{year}/plan/aufgabe/": redirect stub to "/{year}/plan/" (or directly to "/{year}/" when both show the same plan).
+import { renderRedirectResponse } from "../../../../lib/redirect.ts";
 import { getLensRootPaths } from "../../../../lib/static-paths.ts";
-import RedirectPage from "../../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getLensRootPaths("task", "plan");
 
@@ -11,6 +11,6 @@ interface Props {
 }
 
 const { fiscalYear, isDistinct } = Astro.props;
+return renderRedirectResponse({ locale: "de", fiscalYear, view: isDistinct ? "plan" : "default" });
 ---
 
-<RedirectPage locale="de" fiscalYear={fiscalYear} view={isDistinct ? "plan" : "default"} />

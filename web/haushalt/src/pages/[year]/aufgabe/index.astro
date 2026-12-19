@@ -1,7 +1,7 @@
 ---
 // "/{year}/aufgabe/": redirect stub to the canonical year address "/{year}/".
+import { renderRedirectResponse } from "../../../lib/redirect.ts";
 import { getLensRootPaths } from "../../../lib/static-paths.ts";
-import RedirectPage from "../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getLensRootPaths("task", "default");
 
@@ -10,6 +10,6 @@ interface Props {
 }
 
 const { fiscalYear } = Astro.props;
+return renderRedirectResponse({ locale: "de", fiscalYear, view: "default" });
 ---
 
-<RedirectPage locale="de" fiscalYear={fiscalYear} view="default" />
