@@ -570,7 +570,7 @@ row = 5
 column = 6
 printed = 2079100
 corrected = 2029100
-note = "Der gedruckte Gesamtergebnisplan (S. 85) enthält in Zeile 5 noch 50.000 EUR interne Gebäudemiete der Budgetgruppe 4301 vor deren Ausgleich auf 0 EUR (S. 67 vs. S. 272); alle 58 Teilpläne, der Haushaltsplan 2025 (S. 94) und der Jahresabschluss 2024 (S. 75) bestätigen 2.029.100 EUR."
+note = "Der gedruckte Gesamtergebnisplan (S. 85; ebenso die Haushaltssatzung 2024 § 1 auf S. 3) enthält in Zeile 5 noch 50.000 EUR interne Gebäudemiete der Budgetgruppe 4301 vor deren Ausgleich auf 0 EUR (S. 67 vs. S. 272); alle 58 Teilpläne, der Haushaltsplan 2025 (S. 94) und der Jahresabschluss 2024 (S. 75) bestätigen 2.029.100 EUR."
 
 # drafted by hh-plan2024-diff, awaiting review
 [[amend]]
@@ -582,7 +582,7 @@ row = 10
 column = 6
 printed = 27211900
 corrected = 27161900
-note = "Folgekorrektur aus Zeile 5 (-50.000 EUR): Alle 58 Teilpläne, der Haushaltsplan 2025 (S. 94) und der Jahresabschluss 2024 (S. 46 und S. 75) bestätigen 27.161.900 EUR ordentliche Erträge für 2024."
+note = "Folgekorrektur aus Zeile 5 (-50.000 EUR): Die Haushaltssatzung 2024 (§ 1, S. 3) nennt noch die vorab gedruckten Bruttoerträge (27.286.100 EUR passend zu S. 85), doch alle 58 Teilpläne, der Haushaltsplan 2025 (S. 94) und der Jahresabschluss 2024 (S. 46 und S. 75) bestätigen 27.161.900 EUR ordentliche Erträge für 2024."
 
 # drafted by hh-plan2024-diff, awaiting review
 [[amend]]
@@ -594,7 +594,7 @@ row = 13
 column = 6
 printed = 5672300
 corrected = 5622300
-note = "Der gedruckte Gesamtergebnisplan (S. 85) enthält in Zeile 13 noch 50.000 EUR Gegenbuchungen zur Gebäudemiete (20.000 EUR bei 1201, 10.000 EUR bei 3303, 20.000 EUR bei 8101; S. 65–67 vs. S. 95, 185, 302); die Summe aller 58 Teilpläne beträgt 5.622.300 EUR."
+note = "Der gedruckte Gesamtergebnisplan (S. 85; ebenso die Haushaltssatzung 2024 § 1 auf S. 3) enthält in Zeile 13 noch 50.000 EUR Gegenbuchungen zur Gebäudemiete (20.000 EUR bei 1201, 10.000 EUR bei 3303, 20.000 EUR bei 8101; S. 65–67 vs. S. 95, 185, 302); die Summe aller 58 Teilpläne beträgt 5.622.300 EUR."
 
 # drafted by hh-plan2024-diff, awaiting review
 [[amend]]
@@ -606,7 +606,7 @@ row = 17
 column = 6
 printed = 30201800
 corrected = 30151800
-note = "Folgekorrektur aus Zeile 13 (-50.000 EUR): Alle 58 Teilpläne und der Haushaltsplan 2025 (S. 94) bestätigen 30.151.800 EUR ordentliche Aufwendungen für 2024; das Jahresergebnis (-3.382.900 EUR) bleibt unverändert."
+note = "Folgekorrektur aus Zeile 13 (-50.000 EUR): Die Haushaltssatzung 2024 (§ 1, S. 3) nennt noch die vorab gedruckten Bruttoaufwendungen (30.669.000 EUR passend zu S. 85), doch alle 58 Teilpläne und der Haushaltsplan 2025 (S. 94) bestätigen 30.151.800 EUR ordentliche Aufwendungen für 2024; das Jahresergebnis (-3.382.900 EUR) bleibt unverändert."
 
 # drafted by hh-plan2024-diff, awaiting review
 [[amend]]
@@ -751,6 +751,429 @@ column = 9
 printed = 26437700
 corrected = 26387700
 note = "Folgekorrektur aus Zeile 13 (-50.000 EUR) für die Finanzplanung 2027 (S. 85): Die Summe aller 58 Teilpläne beträgt 26.387.700 EUR; das Jahresergebnis (-3.804.600 EUR) bleibt unverändert."
+
+# Plan 2024 (Haushaltsplan_2024.pdf): Sachbereich 3 (pp. 151-152) and
+# Budgetgruppe 3303 (pp. 186-187) partial financial plans were not re-exported
+# after the 10,000 EUR internal-rent reduction on 3303, so row 12 (and dependent
+# totals in rows 16, 17 and 36) still print +10,000 EUR across 2024-2027
+# (columns 6, 8, 9, 10), contradicting their own Teilergebnisplaene (pp. 150,
+# 185) and Haushaltsplan 2025 (pp. 204-205, 226-227). See
+# docs/development/findings/plan-2024-50000.md section 2.2.
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 12
+column = 6
+printed = 1762200
+corrected = 1752200
+note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) enthält in Zeile 12 noch 10.000 EUR der vorab gedruckten Gebäudemiete von Budgetgruppe 3303 (S. 186); der Teilergebnisplan (S. 150, Zeile 13) und der Haushaltsplan 2025 (S. 204) bestätigen 1.752.200 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 16
+column = 6
+printed = 12043600
+corrected = 12033600
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR, S. 151): Der Haushaltsplan 2025 (S. 204) bestätigt 12.033.600 EUR Auszahlungen aus laufender Verwaltungstätigkeit für 2024."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 17
+column = 6
+printed = -6699600
+corrected = -6689600
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR, S. 151): Der Haushaltsplan 2025 (S. 204) bestätigt -6.689.600 EUR Saldo aus laufender Verwaltungstätigkeit für 2024."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 152
+row = 36
+column = 6
+printed = -7121000
+corrected = -7111000
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR, S. 152): Der Haushaltsplan 2025 (S. 205) bestätigt -7.111.000 EUR Finanzmittelfehlbetrag für 2024."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 12
+column = 8
+printed = 1944500
+corrected = 1934500
+note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) führt den veralteten +10.000-EUR-Stand aus 3303 auch in der Finanzplanung 2025 fort; der Teilergebnisplan (S. 150, Zeile 13) bestätigt 1.934.500 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 16
+column = 8
+printed = 12533700
+corrected = 12523700
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2025 (S. 151)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 17
+column = 8
+printed = -7001400
+corrected = -6991400
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2025 (S. 151)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 152
+row = 36
+column = 8
+printed = -7038400
+corrected = -7028400
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2025 (S. 152)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 12
+column = 9
+printed = 2088400
+corrected = 2078400
+note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) führt den veralteten +10.000-EUR-Stand aus 3303 auch in der Finanzplanung 2026 fort; der Teilergebnisplan (S. 150, Zeile 13) bestätigt 2.078.400 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 16
+column = 9
+printed = 8272000
+corrected = 8262000
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2026 (S. 151)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 17
+column = 9
+printed = -7290300
+corrected = -7280300
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2026 (S. 151)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 152
+row = 36
+column = 9
+printed = -7332300
+corrected = -7322300
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2026 (S. 152)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 12
+column = 10
+printed = 2120500
+corrected = 2110500
+note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) führt den veralteten +10.000-EUR-Stand aus 3303 auch in der Finanzplanung 2027 fort; der Teilergebnisplan (S. 150, Zeile 13) bestätigt 2.110.500 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 16
+column = 10
+printed = 8524500
+corrected = 8514500
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2027 (S. 151)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 151
+row = 17
+column = 10
+printed = -7508300
+corrected = -7498300
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2027 (S. 151)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Sachbereichs- / Sonderbudget"
+key = "3"
+page = 152
+row = 36
+column = 10
+printed = -7550300
+corrected = -7540300
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2027 (S. 152)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 12
+column = 6
+printed = 444400
+corrected = 434400
+note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) enthält in Zeile 12 noch 10.000 EUR der vorab gedruckten Gebäudemiete; der eigene Teilergebnisplan (S. 185, Zeile 13) und der Haushaltsplan 2025 (S. 226) bestätigen 434.400 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 16
+column = 6
+printed = 922400
+corrected = 912400
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR, S. 186): Der Haushaltsplan 2025 (S. 226) bestätigt 912.400 EUR Auszahlungen aus laufender Verwaltungstätigkeit für 2024."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 17
+column = 6
+printed = -808800
+corrected = -798800
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR, S. 186): Der Haushaltsplan 2025 (S. 226) bestätigt -798.800 EUR Saldo aus laufender Verwaltungstätigkeit für 2024."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 187
+row = 36
+column = 6
+printed = -985000
+corrected = -975000
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR, S. 187): Der Haushaltsplan 2025 (S. 227) bestätigt -975.000 EUR Finanzmittelfehlbetrag für 2024."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 12
+column = 8
+printed = 419800
+corrected = 409800
+note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) führt den veralteten +10.000-EUR-Stand auch in der Finanzplanung 2025 fort; der eigene Teilergebnisplan (S. 185, Zeile 13) bestätigt 409.800 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 16
+column = 8
+printed = 909100
+corrected = 899100
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2025 (S. 186)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 17
+column = 8
+printed = -794300
+corrected = -784300
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2025 (S. 186)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 187
+row = 36
+column = 8
+printed = -808800
+corrected = -798800
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2025 (S. 187)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 12
+column = 9
+printed = 542700
+corrected = 532700
+note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) führt den veralteten +10.000-EUR-Stand auch in der Finanzplanung 2026 fort; der eigene Teilergebnisplan (S. 185, Zeile 13) bestätigt 532.700 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 16
+column = 9
+printed = 1044000
+corrected = 1034000
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2026 (S. 186)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 17
+column = 9
+printed = -927500
+corrected = -917500
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2026 (S. 186)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 187
+row = 36
+column = 9
+printed = -942000
+corrected = -932000
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2026 (S. 187)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 12
+column = 10
+printed = 553400
+corrected = 543400
+note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) führt den veralteten +10.000-EUR-Stand auch in der Finanzplanung 2027 fort; der eigene Teilergebnisplan (S. 185, Zeile 13) bestätigt 543.400 EUR."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 16
+column = 10
+printed = 1067000
+corrected = 1057000
+note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2027 (S. 186)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 186
+row = 17
+column = 10
+printed = -948400
+corrected = -938400
+note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2027 (S. 186)."
+
+# drafted by hh-plan2024-diff, awaiting review
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Budgetgruppe"
+key = "3303"
+page = 187
+row = 36
+column = 10
+printed = -962900
+corrected = -952900
+note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2027 (S. 187)."
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Sachbereichs- / Sonderbudget 8 Feuerwehr
 # (result plan PDF p. 302, financial plan pp. 303-304) prints no product-framework

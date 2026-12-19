@@ -129,9 +129,12 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         assigns,
     )
     assert all(ev.summary.released for ev in evaluated)
-    assert all(ev.tree.root_slug is not None for ev in evaluated), (
-        "Every archived plan must carry a whole-budget root verified by check_structure"
+    assert all(ev.tree.root_slug == "gesamthaushalt" for ev in evaluated), (
+        "Every archived plan (2020-2026) must carry Gesamthaushalt as its single verified root"
     )
+    ev_2021 = next(ev for ev in evaluated if ev.loaded.plan_year == 2021)
+    assert ev_2021.tree.top_level == ("gesamthaushalt",)
+    assert ev_2021.tree.parent["gesamtbudget-0"] == "gesamthaushalt"
 
     ev_2024 = next(ev for ev in evaluated if ev.loaded.plan_year == 2024)
     assert ev_2024.summary.plan_year_totals == ResultTotals(
@@ -139,8 +142,12 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         expenses=30_151_800,
         result=-3_382_900,
     )
-    assert len(ev_2024.summary.amended_cells) == 16
-    assert {c.unit_slug for c in ev_2024.summary.amended_cells} == {"gesamthaushalt"}
+    assert len(ev_2024.summary.amended_cells) == 48
+    assert {c.unit_slug for c in ev_2024.summary.amended_cells} == {
+        "gesamthaushalt",
+        "sachbereichs-sonderbudget-3",
+        "budgetgruppe-3303",
+    }
 
     # Without the 2024 overall amends, Plan 2024 must be rejected by the overall-vs-leaves check.
     plan_2024 = next(p for p in plans if p.plan_year == 2024)
