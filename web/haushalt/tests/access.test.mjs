@@ -1,23 +1,24 @@
 // Verification suite for hh-web-access (audit Paket 3: H7, M2, M3, M10, M12, N1 + WCAG 1.4.11):
 // Split into one test per requirement (sharing a single headless Chromium session) so a failure in
 // one requirement never hides any other check, and failing rather than skipping when CI is set.
-// 1. H7: Open year menu at 375/320 px (including 12-entry long list) expands past 24 rem when space
-//        allows, scrolls inside itself when needed, never overlaps/is cut by content below; Escape
-//        and outside click close it.
-// 2. M2: No duplicate table captions in the accessibility tree (every table's accessible name
-//        appears once; aria-hidden visible copies never wrap focusable children).
-// 3. M3: Ring `↑ …` parent link is >= 44 px high (>= 44x44 px) and every stand-alone action link
-//        (including inside opened <details> disclosures such as TermNotes) is >= 24x24 px (WCAG 2.5.8).
+// 1. H7: Open year menu at 375/320 px on a real 12-year (2018–2029) Astro build expands past 24 rem
+//        when space allows, scrolls inside itself when needed, never overlaps/is cut by content below;
+//        Escape and outside click close it.
+// 2. M2: No duplicate table captions in the accessibility tree (verified both statically and via
+//        CDP Accessibility.getFullAXTree), while preserving inline Term popovers on TrendNode pages.
+// 3. M3: Ring `↑ …` parent link is >= 44 px high (>= 44x44 px) with all four corners strictly inside
+//        the inner ring hole, and every visible link (including inside opened <main details>, with
+//        zero class-name exemptions) is >= 24x24 px (WCAG 2.5.8).
 // 4. M10: Sticky header (desktop .site-nav and mobile .header-context) is >= 96% opaque in both themes.
 // 5. M12: Bare numbers on the phone flow diagram carry a visible legend (number -> name, amount)
-//         right below the diagram at 375 px (and hidden on desktop).
+//         directly below .flow-stage (adjacent sibling, <= 40 px gap) at 375 px and hidden on desktop.
 // 6. N1: Current language in desktop header is text with aria-current="true", not a link.
 // 7. WCAG 1.4.11: Every ring segment, bar, and flow band has >= 3:1 contrast against its background
 //        and a real contrasting separating stroke/gap in both light and dark themes in Chromium.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,35 @@ function runAstroBuild(apiDir, outDir, extraEnv = {}) {
 		encoding: "utf8",
 	});
 	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+/**
+ * Create a real 12-year (2018–2029: 9 navigable fiscal years + 3 planning years)
+ * fixture copy from `fixture-accounts/api` so H7 tests an authentic Astro-built
+ * long year menu without browser DOM cloning.
+ */
+async function buildTwelveYearFixtureApi(targetApiDir) {
+	await cp(accountsApiRoot, targetApiDir, { recursive: true });
+	const budgetFile = path.join(targetApiDir, "v1/budget/999990000000.json");
+	const budget = JSON.parse(await readFile(budgetFile, "utf8"));
+	const baseYear2023 = budget.years.find((y) => y.fiscal_year === 2023);
+	const basePlan2027 = budget.years.find((y) => y.fiscal_year === 2027);
+	assert.ok(baseYear2023 && basePlan2027, "fixture-accounts must contain 2023 and 2027");
+
+	const extraPast = [2018, 2019, 2020, 2021, 2022].map((fy) => {
+		const copy = structuredClone(baseYear2023);
+		copy.fiscal_year = fy;
+		copy.best.totals.fiscal_year = fy;
+		return copy;
+	});
+	const extraPlanning = [2028, 2029].map((fy) => {
+		const copy = structuredClone(basePlan2027);
+		copy.fiscal_year = fy;
+		copy.best.totals.fiscal_year = fy;
+		return copy;
+	});
+	budget.years = [...extraPast, ...budget.years, ...extraPlanning];
+	await writeFile(budgetFile, JSON.stringify(budget, null, 2), "utf8");
 }
 
 async function collectFiles(dir, baseDir = dir) {
@@ -65,7 +95,7 @@ function stripTags(html) {
 		.trim();
 }
 
-test("hh-web-access static HTML checks (M2, M12, N1): zero duplicate table captions in a11y tree, current language is text with aria-current, and mobile flow legend renders for keyed bands", async () => {
+test("hh-web-access static HTML checks (M2, M12, N1 & review_2 M1): zero duplicate table captions in a11y tree, TrendNode keeps inline Term popovers, current language is text with aria-current, and mobile flow legend renders for keyed bands", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const distDir = await mkdtemp(path.join(astroCache, "test-access-static-"));
@@ -102,6 +132,22 @@ test("hh-web-access static HTML checks (M2, M12, N1): zero duplicate table capti
 				assert.equal(otherLinks.length, 1, `${rel}: N1 — inactive language must remain a link`);
 			}
 
+			// Collect tables labelled via aria-labelledby (e.g. TrendNode main table whose visible caption carries <TermText>).
+			const labelledByIds = new Set();
+			for (const tbl of html.matchAll(/<table\b([^>]*)>([\s\S]*?)<\/table>/gi)) {
+				const attrs = tbl[1];
+				const inner = tbl[2];
+				const cap = inner.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i);
+				const lblId = attrs.match(/\baria-labelledby="([^"]+)"/i)?.[1]?.trim();
+				if (lblId) {
+					assert.equal(cap, null, `${rel}: M2 — table using aria-labelledby="${lblId}" must not also carry <caption>`);
+					labelledByIds.add(lblId);
+					tablesChecked += 1;
+				} else if (cap && stripTags(cap[1]).length > 0) {
+					tablesChecked += 1;
+				}
+			}
+
 			// M2: no visible caption outside a table duplicates its <caption> without aria-hidden="true",
 			// and no aria-hidden="true" caption element wraps focusable controls.
 			for (const capEl of html.matchAll(
@@ -110,7 +156,14 @@ test("hh-web-access static HTML checks (M2, M12, N1): zero duplicate table capti
 				const tag = capEl[1].toLowerCase();
 				const attrs = capEl[2];
 				const inner = capEl[3];
-				if (/\baria-hidden="true"/i.test(attrs)) {
+				const id = attrs.match(/\bid="([^"]+)"/i)?.[1]?.trim();
+				if (id && labelledByIds.has(id)) {
+					assert.doesNotMatch(
+						attrs,
+						/\baria-hidden="true"/i,
+						`${rel}: M2 — aria-labelledby target #${id} must stay exposed in the accessibility tree`,
+					);
+				} else if (/\baria-hidden="true"/i.test(attrs)) {
 					assert.doesNotMatch(
 						inner,
 						/<(?:a\b[^>]*href=|button\b|input\b|select\b|textarea\b)/i,
@@ -129,13 +182,6 @@ test("hh-web-access static HTML checks (M2, M12, N1): zero duplicate table capti
 						/<span\b[^>]*aria-hidden="true"[^>]*>[\s\S]+?<\/span>/i,
 						`${rel}: M2 — visible table caption must hide duplicated caption text with aria-hidden="true"`,
 					);
-				}
-			}
-
-			for (const tbl of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
-				const cap = tbl[1].match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i);
-				if (cap && stripTags(cap[1]).length > 0) {
-					tablesChecked += 1;
 				}
 			}
 
@@ -163,8 +209,39 @@ test("hh-web-access static HTML checks (M2, M12, N1): zero duplicate table capti
 			}
 		}
 
+		// review_2 M1: TrendNode pages must preserve inline glossary Term popovers in their table caption
+		// (Ansatz & Ergebnis on German trend pages; Estimate & Actual result on English trend pages).
+		const trendAreaDe = await readFile(path.join(distDir, "verlauf/aufgabe/area-1/index.html"), "utf8");
+		assert.match(
+			trendAreaDe,
+			/data-term-trigger="ansatz"/,
+			"review_2 M1: /verlauf/aufgabe/area-1/ must preserve inline Term popover for Ansatz",
+		);
+		assert.match(
+			trendAreaDe,
+			/Der für ein Jahr geplante Betrag\./,
+			"review_2 M1: /verlauf/aufgabe/area-1/ must preserve Ansatz definition popover",
+		);
+		const trendRootDe = await readFile(path.join(distDir, "verlauf/aufgabe/index.html"), "utf8");
+		assert.match(
+			trendRootDe,
+			/data-term-trigger="ergebnis"/,
+			"review_2 M1: /verlauf/aufgabe/ must preserve inline Term popover for Ergebnis",
+		);
+		assert.match(
+			trendRootDe,
+			/data-term-trigger="ansatz"/,
+			"review_2 M1: /verlauf/aufgabe/ must preserve inline Term popover for Ansatz",
+		);
+		const trendAreaEn = await readFile(path.join(distDir, "en/trend/task/area-1/index.html"), "utf8");
+		assert.match(
+			trendAreaEn,
+			/data-term-trigger="ansatz"/,
+			"review_2 M1: /en/trend/task/area-1/ must preserve inline Term popover for Estimate (ansatz)",
+		);
+
 		assert.ok(pagesChecked > 100, `Expected >100 non-redirect HTML pages, got ${pagesChecked}`);
-		assert.ok(tablesChecked > 40, `Expected >40 captioned tables across built pages, got ${tablesChecked}`);
+		assert.ok(tablesChecked > 40, `Expected >40 captioned/labelled tables across built pages, got ${tablesChecked}`);
 		assert.ok(mobileLegendsFound >= 2, `Expected >=2 pages with mobile flow key legends, got ${mobileLegendsFound}`);
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
@@ -175,7 +252,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 	const chromeBin = findHeadlessChrome();
 	let tmpBase = null;
 	let serverFixture = null;
-	let serverAccounts = null;
+	let serverTwelveYears = null;
 	let browser = null;
 
 	function requireBrowser(t) {
@@ -195,45 +272,42 @@ describe("hh-web-access live Chromium CDP suite", () => {
 		await mkdir(astroCache, { recursive: true });
 		tmpBase = await mkdtemp(path.join(astroCache, "test-access-cdp-"));
 		const distFixture = path.join(tmpBase, "dist-fixture");
-		const distAccounts = path.join(tmpBase, "dist-accounts");
+		const apiTwelveYears = path.join(tmpBase, "api-12-years");
+		const distTwelveYears = path.join(tmpBase, "dist-12-years");
+		await buildTwelveYearFixtureApi(apiTwelveYears);
 		runAstroBuild(fixtureApiRoot, distFixture, {
 			BEVOELKERUNG_API_DIR: fixturePopRoot,
 			FINANZSTATISTIK_API_DIR: fixtureFsRoot,
 		});
-		runAstroBuild(accountsApiRoot, distAccounts);
+		runAstroBuild(apiTwelveYears, distTwelveYears);
 		serverFixture = await startDistServer(distFixture);
-		serverAccounts = await startDistServer(distAccounts);
+		serverTwelveYears = await startDistServer(distTwelveYears);
 		browser = await launchCdpBrowser(chromeBin);
+		await browser.send("Accessibility.enable");
 	});
 
 	after(async () => {
 		if (browser) await browser.close();
 		if (serverFixture) await serverFixture.close();
-		if (serverAccounts) await serverAccounts.close();
+		if (serverTwelveYears) await serverTwelveYears.close();
 		if (tmpBase) await rm(tmpBase, { recursive: true, force: true });
 	});
 
-	test("Req 1 (H7): open year menu at 375/320 px shows every entry (including 12-year list > 24 rem), scrolls inside itself, never collides below, and closes on Escape / outside click", async (t) => {
+	test("Req 1 (H7): open year menu at 375/320 px on a real 12-year (2018–2029) build expands past 24 rem, scrolls inside itself, never collides below, and closes on Escape / outside click", async (t) => {
 		if (!requireBrowser(t)) return;
-		for (const [vw, vh, minEntries] of [
-			[375, 812, 5],
-			[375, 812, 12],
-			[375, 667, 12],
-			[375, 340, 5],
-			[320, 568, 12],
+		for (const [vw, vh] of [
+			[375, 812],
+			[375, 667],
+			[375, 340],
+			[320, 568],
 		]) {
 			await browser.setViewport(vw, vh);
 			for (const route of ["/2026/", "/2025/", "/"]) {
-				await browser.goto(`${serverAccounts.origin}${route}`);
+				await browser.goto(`${serverTwelveYears.origin}${route}`);
 				const res = await browser.eval(`(async () => {
 					const picker = document.querySelector("details.year-picker");
 					const summary = picker.querySelector("summary.year-picker-summary");
 					const menu = picker.querySelector("[data-year-menu]");
-					const list = menu.querySelector("ul.year-menu-list");
-					const seedItems = list ? [...list.querySelectorAll("li")] : [];
-					while (menu.querySelectorAll("a.year-menu-link, .year-menu-planning").length < ${minEntries} && seedItems.length > 0) {
-						list.appendChild(seedItems[0].cloneNode(true));
-					}
 					summary.click();
 					await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 					const openAfterClick = picker.open;
@@ -296,12 +370,12 @@ describe("hh-web-access live Chromium CDP suite", () => {
 					`H7 ${vw}x${vh} (n=${res.entryCount}) ${route}: h=${res.menuHeight}px bottom=${res.menuBottom}/${vh} scrolls=${res.scrolls} lastIn=${res.lastVisibleInside} hit=${res.firstHitInside}/${res.lastHitInside}`,
 				);
 				assert.equal(res.openAfterClick, true, `H7 ${vw}x${vh} ${route}: year menu must open`);
-				assert.ok(res.entryCount >= minEntries, `H7 ${vw}x${vh} ${route}: expected >= ${minEntries} entries`);
-				// L1: with 12 entries at 375x812 (audit scenario 2019–2029), menu must expand past the old 24 rem (384 px) cap.
-				if (vw === 375 && vh === 812 && minEntries >= 12) {
+				assert.equal(res.entryCount, 12, `H7 ${vw}x${vh} ${route}: real 2018–2029 build must have 12 entries`);
+				// L1/L3: on a real 12-year build at 375x812, menu height must exceed the old 24 rem (384 px) cap.
+				if (vw === 375 && vh === 812) {
 					assert.ok(
 						res.menuHeight > 384,
-						`H7 ${vw}x${vh} (n=${res.entryCount}) ${route}: menu height ${res.menuHeight}px must exceed old 24 rem (384 px) cap`,
+						`H7 ${vw}x${vh} ${route}: menu height ${res.menuHeight}px must exceed old 24 rem (384 px) cap`,
 					);
 				}
 				assert.ok(
@@ -331,7 +405,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 		}
 	});
 
-	test("Req 2 (M2): live accessibility tree exposes every table caption strictly once", async (t) => {
+	test("Req 2 (M2): live Chromium AXTree exposes every table accessible name strictly once (zero duplicate captions)", async (t) => {
 		if (!requireBrowser(t)) return;
 		await browser.setViewport(1280, 800);
 		for (const route of [
@@ -339,60 +413,88 @@ describe("hh-web-access live Chromium CDP suite", () => {
 			"/2026/einheit/produktbudget-11101/",
 			"/2026/investitionen/",
 			"/verlauf/aufgabe/",
+			"/verlauf/aufgabe/area-1/",
 			"/statistik/",
 			"/daten/",
 			"/en/2026/",
 		]) {
 			await browser.goto(`${serverFixture.origin}${route}`);
-			const tableCheck = await browser.eval(`(() => {
-				for (const d of document.querySelectorAll("details")) d.open = true;
-				const isHiddenFromAT = (el) => {
-					let cur = el;
-					while (cur && cur.nodeType === 1) {
-						if (cur.getAttribute("aria-hidden") === "true") return true;
-						const cs = getComputedStyle(cur);
-						if (cs.display === "none" || cs.visibility === "hidden") return true;
-						cur = cur.parentElement;
+			await browser.eval(`(() => { for (const d of document.querySelectorAll("main details")) d.open = true; })()`);
+			const { nodes } = await browser.send("Accessibility.getFullAXTree");
+			const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+			const norm = (s) => (s ?? "").replace(/\s+/g, " ").trim();
+			const collectSubtreeText = (node) => {
+				if (!node || node.ignored) return "";
+				const role = node.role?.value;
+				if (role === "StaticText") return node.name?.value ?? "";
+				if (role === "button" || role === "link") return node.name?.value ?? "";
+				if (!node.childIds?.length) return node.name?.value ?? "";
+				return node.childIds.map((cid) => collectSubtreeText(byId.get(cid))).join(" ");
+			};
+
+			const axTables = nodes.filter((n) => !n.ignored && n.role?.value === "table");
+			assert.ok(axTables.length >= 1, `M2 ${route}: expected at least 1 AX table`);
+
+			// Collect all exposed caption/paragraph/heading/generic text blocks in the AXTree.
+			const textBlocks = nodes
+				.filter(
+					(n) =>
+						!n.ignored && (n.role?.value === "caption" || n.role?.value === "paragraph" || n.role?.value === "generic"),
+				)
+				.map((n) => ({
+					nodeId: n.nodeId,
+					role: n.role.value,
+					text: norm(collectSubtreeText(n)),
+				}))
+				.filter((b) => b.text.length >= 8);
+
+			const duplicates = [];
+			for (const tbl of axTables) {
+				const tblName = norm(tbl.name?.value);
+				assert.ok(tblName.length > 0, `M2 ${route}: AX table ${tbl.nodeId} must have a non-empty accessible name`);
+				const matching = textBlocks.filter((b) => {
+					if (b.text === tblName) return true;
+					// Also catch CompareTable captions where notes follow the caption text, and BudgetTable "<title> (<meta>)" where visible .cap-head was exposed.
+					if (tblName.length >= 12 && b.text.startsWith(tblName)) return true;
+					const budgetTitle = tblName.replace(/\s*\([^)]+\)\s*$/, "").trim();
+					if (
+						budgetTitle.length >= 12 &&
+						budgetTitle !== tblName &&
+						b.role !== "caption" &&
+						b.text.startsWith(budgetTitle)
+					) {
+						return true;
 					}
 					return false;
-				};
-				const exposedText = (root) => {
-					if (isHiddenFromAT(root)) return "";
-					let out = "";
-					for (const child of root.childNodes) {
-						if (child.nodeType === 3) out += child.textContent || "";
-						else if (child.nodeType === 1) out += " " + exposedText(child);
+				});
+				// Filter out nested generic wrappers whose parent paragraph/caption is already counted.
+				const topMatches = matching.filter((m) => {
+					let cur = byId.get(m.nodeId);
+					while (cur?.parentId) {
+						if (matching.some((other) => other.nodeId === cur.parentId)) return false;
+						cur = byId.get(cur.parentId);
 					}
-					return out.replace(/\\s+/g, " ").trim();
-				};
-				const tables = [...document.querySelectorAll("table")];
-				const duplicates = [];
-				let checked = 0;
-				for (const tbl of tables) {
-					const cap = tbl.querySelector("caption");
-					if (!cap) continue;
-					const name = exposedText(cap);
-					if (!name) continue;
-					checked += 1;
-					const container = tbl.closest("section, details, .table-block, .ak-stack, .compare-body, .inv-table-body, .bridge-table-panel, main") || document.body;
-					for (const el of container.querySelectorAll("p, div[data-table-caption], h2, h3, h4")) {
-						if (tbl.contains(el)) continue;
-						const txt = exposedText(el);
-						if (!txt) continue;
-						if (txt === name || (name.length >= 12 && txt.startsWith(name))) {
-							duplicates.push({ name, dupTag: el.tagName.toLowerCase(), dupCls: el.className, txt });
-						}
-					}
+					return true;
+				});
+				if (topMatches.length !== 1) {
+					duplicates.push({
+						tblName,
+						count: topMatches.length,
+						matches: topMatches.map((m) => `${m.role}:${m.text.slice(0, 60)}`),
+					});
 				}
-				return { checked, duplicates };
-			})()`);
-			t.diagnostic(`M2 ${route}: tables=${tableCheck.checked} duplicates=${tableCheck.duplicates.length}`);
-			assert.ok(tableCheck.checked >= 1, `M2 ${route}: expected at least 1 captioned table`);
-			assert.deepEqual(tableCheck.duplicates, [], `M2 ${route}: table caption duplicated in accessibility tree`);
+			}
+
+			t.diagnostic(`M2 AXTree ${route}: tables=${axTables.length} duplicates=${duplicates.length}`);
+			assert.deepEqual(
+				duplicates,
+				[],
+				`M2 ${route}: each table's accessible name must appear once in Chromium AXTree (got ${JSON.stringify(duplicates)})`,
+			);
 		}
 	});
 
-	test("Req 3 (M3): ring ↑ parent link is >= 44 px high and every stand-alone action link (including inside opened <details>) is >= 24x24 px", async (t) => {
+	test("Req 3 (M3): ring ↑ parent link is >= 44 px high inside the inner ring hole and every visible link (all <main details> open, zero class exemptions) is >= 24x24 px", async (t) => {
 		if (!requireBrowser(t)) return;
 		const touchRoutes = [
 			"/",
@@ -421,7 +523,6 @@ describe("hh-web-access live Chromium CDP suite", () => {
 			for (const route of touchRoutes) {
 				await browser.goto(`${serverFixture.origin}${route}`);
 				const targetRes = await browser.eval(`(() => {
-					// M1: open every content <details> inside <main> so links inside disclosures (e.g. TermNotes, compare/statement tables) are measured too.
 					for (const d of document.querySelectorAll("main details")) d.open = true;
 					const parentMetrics = [];
 					for (const p of document.querySelectorAll("a.rc-parent[data-ring-parent]")) {
@@ -432,11 +533,34 @@ describe("hh-web-access live Chromium CDP suite", () => {
 						const lr = lbl ? lbl.getBoundingClientRect() : null;
 						const textSpan = p.querySelector(".rc-parent-text") || p;
 						const tr = textSpan.getBoundingClientRect();
+						// L4: measure all four corners of a.rc-parent against the actual inner ring hole radius.
+						let maxCorner = 0;
+						let innerRPx = 9999;
+						if (svg && sr) {
+							const vb = (svg.getAttribute("viewBox") || "").split(/\\s+/).map(Number);
+							const innerR = Number(svg.getAttribute("data-inner-r") || "0");
+							const g = svg.querySelector("g[transform]");
+							const tm = (g?.getAttribute("transform") || "").match(/translate\\(([-\\d.]+),\\s*([-\\d.]+)\\)/);
+							if (vb.length === 4 && vb[2] > 0 && innerR > 0 && tm) {
+								const scale = sr.width / vb[2];
+								const cx = sr.left + Number(tm[1]) * scale;
+								const cy = sr.top + Number(tm[2]) * scale;
+								innerRPx = innerR * scale;
+								maxCorner = Math.max(
+									Math.hypot(r.left - cx, r.top - cy),
+									Math.hypot(r.right - cx, r.top - cy),
+									Math.hypot(r.left - cx, r.bottom - cy),
+									Math.hypot(r.right - cx, r.bottom - cy),
+								);
+							}
+						}
 						parentMetrics.push({
 							text: (p.textContent || "").trim(),
 							w: Math.round(r.width * 10) / 10,
 							h: Math.round(r.height * 10) / 10,
-							insideSvg: sr ? r.left >= sr.left - 1 && r.right <= sr.right + 1 && r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1 : true,
+							maxCorner: Math.round(maxCorner * 10) / 10,
+							innerRPx: Math.round(innerRPx * 10) / 10,
+							insideHole: maxCorner <= innerRPx,
 							textClearsLabel: lr ? tr.top >= lr.bottom - 1 : true,
 						});
 					}
@@ -450,8 +574,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 						const stretchedRow = a.matches(".bar-link") ? a.closest(".bar-row.has-link") : null;
 						const r = (stretchedRow || a).getBoundingClientRect();
 						if (r.width === 0 && r.height === 0) continue;
-						// Exclude inline links embedded mid-sentence inside prose paragraphs (WCAG 2.5.8 Inline exception).
-						if (a.matches(".correction-summary-link, .correction-page-link")) continue;
+						// L2: zero class-name exemptions — every visible link must meet >= 24x24 px.
 						if (r.width < 23.9 || r.height < 23.9) {
 							smallActionLinks.push({
 								cls: a.className,
@@ -466,16 +589,22 @@ describe("hh-web-access live Chromium CDP suite", () => {
 				})()`);
 				for (const pm of targetRes.parentMetrics) {
 					parentLinksChecked += 1;
-					t.diagnostic(`M3 ${vw}px ${route}: rc-parent "${pm.text}" = ${pm.w}x${pm.h}px`);
+					t.diagnostic(
+						`M3 ${vw}px ${route}: rc-parent "${pm.text}" = ${pm.w}x${pm.h}px corner=${pm.maxCorner}<=${pm.innerRPx}px`,
+					);
 					assert.ok(pm.h >= 44, `M3 ${vw}px ${route}: a.rc-parent height ${pm.h}px must be >= 44px`);
 					assert.ok(pm.w >= 44, `M3 ${vw}px ${route}: a.rc-parent width ${pm.w}px must be >= 44px`);
-					assert.equal(pm.insideSvg, true, `M3 ${vw}px ${route}: a.rc-parent must stay within ring SVG bounds`);
+					assert.equal(
+						pm.insideHole,
+						true,
+						`M3/L4 ${vw}px ${route}: a.rc-parent corner distance ${pm.maxCorner}px exceeds inner ring hole radius ${pm.innerRPx}px`,
+					);
 					assert.equal(pm.textClearsLabel, true, `M3 ${vw}px ${route}: a.rc-parent text must not collide with .rc-lbl`);
 				}
 				assert.deepEqual(
 					targetRes.smallActionLinks,
 					[],
-					`M3 ${vw}px ${route}: stand-alone action links below 24x24px: ${JSON.stringify(targetRes.smallActionLinks)}`,
+					`M3 ${vw}px ${route}: links below 24x24px: ${JSON.stringify(targetRes.smallActionLinks)}`,
 				);
 			}
 		}
@@ -517,7 +646,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 		}
 	});
 
-	test("Req 5 (M12): mobile flow diagram shows a visible legend for bare number keys below the SVG at 375 px and hides it on desktop", async (t) => {
+	test("Req 5 (M12): mobile flow diagram shows a visible legend directly below .flow-stage at 375 px and hides it on desktop", async (t) => {
 		if (!requireBrowser(t)) return;
 		await browser.setViewport(375, 812);
 		for (const route of ["/2026/", "/en/2026/"]) {
@@ -532,6 +661,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 				const cs = legend ? getComputedStyle(legend) : null;
 				const lr = legend ? legend.getBoundingClientRect() : null;
 				const sr = stage ? stage.getBoundingClientRect() : null;
+				const gapPx = lr && sr ? Math.round((lr.top - sr.bottom) * 10) / 10 : null;
 				const items = legend
 					? [...legend.querySelectorAll("[data-flow-legend-key]")].map((li) => {
 							const link = li.querySelector("a");
@@ -545,16 +675,25 @@ describe("hh-web-access live Chromium CDP suite", () => {
 				return {
 					keys,
 					legendVisible: Boolean(cs && cs.display !== "none" && lr && lr.height > 0),
-					belowStage: Boolean(lr && sr && lr.top >= sr.bottom - 1),
+					immediatelyAfterStage: Boolean(legend && stage && legend.previousElementSibling === stage),
+					gapPx,
 					items,
 				};
 			})()`);
 			t.diagnostic(
-				`M12 375px ${route}: keys=${JSON.stringify(mobFlowRes.keys)} legendItems=${mobFlowRes.items.length}`,
+				`M12 375px ${route}: keys=${JSON.stringify(mobFlowRes.keys)} gap=${mobFlowRes.gapPx}px legendItems=${mobFlowRes.items.length}`,
 			);
 			assert.ok(mobFlowRes.keys.length >= 1, `M12 375px ${route}: fixture flow must exercise bare mobile keys`);
 			assert.equal(mobFlowRes.legendVisible, true, `M12 375px ${route}: mobile flow legend must be visible`);
-			assert.equal(mobFlowRes.belowStage, true, `M12 375px ${route}: mobile flow legend must stand directly below SVG`);
+			assert.equal(
+				mobFlowRes.immediatelyAfterStage,
+				true,
+				`M12/L3 375px ${route}: mobile flow legend must be the immediate next sibling of [data-flow-stage]`,
+			);
+			assert.ok(
+				mobFlowRes.gapPx !== null && mobFlowRes.gapPx >= -1 && mobFlowRes.gapPx <= 40,
+				`M12/L3 375px ${route}: legend gap below SVG (${mobFlowRes.gapPx}px) must be in [-1, 40]px`,
+			);
 			assert.deepEqual(
 				mobFlowRes.items.map((i) => i.key),
 				mobFlowRes.keys,
@@ -672,10 +811,8 @@ describe("hh-web-access live Chromium CDP suite", () => {
 						if (!m) return null;
 						const pat = document.getElementById(m[1]);
 						if (!pat) return null;
-						// Dot pattern: dot fill colour.
 						const dot = pat.querySelector("circle");
 						if (dot) return parseRgba(getComputedStyle(dot).fill);
-						// Stripe / hatch pattern: primary mark is the high-contrast stripe or hatched fill colour.
 						const line = pat.querySelector("line");
 						const bgRect = pat.querySelector("rect");
 						if (el.hasAttribute("data-other-pattern") && line) {
@@ -700,9 +837,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 					let minBg = 999;
 					let minStroke = 999;
 
-					// A. Ring segments (.ring-seg, .ring-hl, .ring-rest):
-					//    - solid segments: fill vs bg >= 3:1 AND separating stroke (>= 1px) vs fill >= 3:1 (L2)
-					//    - patterned segments: outline stroke vs bg >= 3:1 AND primary pattern mark vs bg >= 3:1 (L2)
+					// A. Ring segments (.ring-seg, .ring-hl, .ring-rest)
 					const ringSegs = [...document.querySelectorAll(".ring-seg, .ring-hl, .ring-rest")].filter(isVisible);
 					for (const el of ringSegs) {
 						const cs = getComputedStyle(el);
@@ -781,9 +916,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 						}
 					}
 
-					// C. Flow bands (.flow-ribbon, .flow-bar, .flow-middle-bar, .flow-middle-surplus):
-					//    - solid bands: fill vs bg >= 3:1 AND separating stroke (>= 1px) vs fill >= 3:1 (L2)
-					//    - patterned bands: outline stroke vs bg >= 3:1 AND primary pattern mark vs bg >= 3:1 (L2)
+					// C. Flow bands (.flow-ribbon, .flow-bar, .flow-middle-bar, .flow-middle-surplus)
 					const flowEls = [
 						...document.querySelectorAll(".flow-ribbon, .flow-bar, .flow-middle-bar, .flow-middle-surplus"),
 					].filter(isVisible);
@@ -841,7 +974,6 @@ describe("hh-web-access live Chromium CDP suite", () => {
 						}
 					}
 
-					// Verify neighbouring bars inside the same SVG do not touch without >= 3:1 contrast or a separating stroke.
 					const svgs = [...document.querySelectorAll("svg")].filter(isVisible);
 					for (const svg of svgs) {
 						const rects = [...svg.querySelectorAll("rect.is-actual, rect.is-plan, rect.is-planning")].filter(isVisible);
