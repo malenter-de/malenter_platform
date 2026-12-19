@@ -93,6 +93,30 @@ from malenter.release import (
 
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
+MIN_OVERALL_PLAN_PARSER_VERSION: tuple[int, ...] = (0, 2, 0)
+
+
+def _is_stale_parser_version(version: str | None) -> bool:
+    """Return True when a recorded parser version is below ``MIN_OVERALL_PLAN_PARSER_VERSION``."""
+    if not version:
+        return False
+    parts: list[int] = []
+    for chunk in version.strip().split("."):
+        digits = ""
+        for ch in chunk:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        if not digits:
+            break
+        parts.append(int(digits))
+    if not parts:
+        return False
+    while len(parts) < len(MIN_OVERALL_PLAN_PARSER_VERSION):
+        parts.append(0)
+    return tuple(parts[: len(MIN_OVERALL_PLAN_PARSER_VERSION)]) < MIN_OVERALL_PLAN_PARSER_VERSION
+
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -495,6 +519,7 @@ class _LoadedPlan:
     sha256: str
     pages: int | None
     fetched_at: datetime
+    parser_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -862,7 +887,8 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             d.official_url,
             d.sha256,
             d.pages,
-            d.fetched_at
+            d.fetched_at,
+            cl.parser_version
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -887,6 +913,7 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             sha256=str(row[7]).strip(),
             pages=None if row[8] is None else int(row[8]),
             fetched_at=ensure_utc(row[9]),
+            parser_version=None if len(row) <= 10 or row[10] is None else str(row[10]),
         )
         for row in rows
     ]
@@ -1679,9 +1706,27 @@ def _evaluate_plans(
             )
         assigned_records.sort(key=lambda item: item.unit_slug)
 
+        has_loaded_overall_result = any(
+            unit_by_id[table.unit_id].level == OVERALL_PLAN_UNIT.level
+            and table.statement == "result"
+            for table in tables
+        )
+        stale_parser_load = (
+            plan.kind != "annual_accounts"
+            and not has_loaded_overall_result
+            and _is_stale_parser_version(plan.parser_version)
+        )
+
         if not candidate_tables:
             plan_released = False
             rejection_reason: str | None = "no releasable tables"
+        elif stale_parser_load:
+            plan_released = False
+            min_ver = ".".join(str(p) for p in MIN_OVERALL_PLAN_PARSER_VERSION)
+            rejection_reason = (
+                f"stale load (parser_version {plan.parser_version} < {min_ver} "
+                "lacks overall result plan; reload PDF)"
+            )
         elif plan.kind != "annual_accounts" and blocks_release(mismatches, plan.plan_year):
             plan_released = False
             rejection_reason = "structure check failed"
