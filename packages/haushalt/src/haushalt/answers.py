@@ -112,6 +112,7 @@ class HeldBackRow:
     statement: str
     part: int
     reason: str
+    note_en: str | None = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,7 @@ class CorrectionRow:
     printed_eur: int | None
     corrected_eur: int | None
     note: str
+    note_en: str | None = None
 
 
 @dataclass(frozen=True)
@@ -395,7 +397,7 @@ def _load_release_scoped(
         ).fetchall()
         held_rows = cur.execute(
             """
-            SELECT sha256, unit_slug, level, key, unit_name, statement, part, reason
+            SELECT sha256, unit_slug, level, key, unit_name, statement, part, reason, note_en
             FROM published.haushalt_held_back
             WHERE release_id = %s
             ORDER BY sha256 ASC, unit_slug ASC, statement ASC, part ASC
@@ -413,6 +415,7 @@ def _load_release_scoped(
                     statement=str(h[5]),
                     part=int(h[6]),
                     reason=str(h[7]),
+                    note_en=None if h[8] is None else str(h[8]),
                 )
             )
         corr_rows = cur.execute(
@@ -422,7 +425,7 @@ def _load_release_scoped(
                    statement, part, page,
                    printed_level, printed_key, printed_name,
                    row_no, item_no, label, column_no, fiscal_year, column_kind,
-                   printed_eur, corrected_eur, note
+                   printed_eur, corrected_eur, note, note_en
             FROM published.haushalt_correction
             WHERE release_id = %s
             ORDER BY sha256 ASC, position ASC
@@ -453,6 +456,7 @@ def _load_release_scoped(
                     printed_eur=None if c[18] is None else int(c[18]),
                     corrected_eur=None if c[19] is None else int(c[19]),
                     note=str(c[20]),
+                    note_en=None if c[21] is None else str(c[21]),
                 )
             )
         documents = tuple(
@@ -701,7 +705,7 @@ def _area_dict(rel: ReleaseRow) -> dict[str, Any]:
 
 
 def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "kind": corr.kind,
         "unit": {
             "slug": corr.unit_slug,
@@ -731,6 +735,26 @@ def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
         "corrected_eur": corr.corrected_eur,
         "note": corr.note,
     }
+    if corr.note_en is not None:
+        out["note_en"] = corr.note_en
+    return out
+
+
+def _held_back_dict(held: HeldBackRow) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "unit": {
+            "slug": held.unit_slug,
+            "level": held.level,
+            "key": held.key,
+            "name": held.unit_name,
+        },
+        "statement": held.statement,
+        "part": held.part,
+        "reason": held.reason,
+    }
+    if held.note_en is not None:
+        out["note_en"] = held.note_en
+    return out
 
 
 def _document_dict(doc: DocumentRow) -> dict[str, Any]:
@@ -744,20 +768,7 @@ def _document_dict(doc: DocumentRow) -> dict[str, Any]:
         "fetched_at": _format_datetime(doc.fetched_at),
         "tables": doc.tables,
         "held_back": doc.held_back,
-        "held_back_tables": [
-            {
-                "unit": {
-                    "slug": held.unit_slug,
-                    "level": held.level,
-                    "key": held.key,
-                    "name": held.unit_name,
-                },
-                "statement": held.statement,
-                "part": held.part,
-                "reason": held.reason,
-            }
-            for held in doc.held_back_tables
-        ],
+        "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
         "corrections": [_correction_dict(corr) for corr in doc.corrections],
     }
 

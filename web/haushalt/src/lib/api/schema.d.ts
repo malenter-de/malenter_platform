@@ -278,6 +278,8 @@ export interface components {
 			part: number;
 			/** @description Why the table was not released. */
 			reason: string;
+			/** @description Plain-language English note for readers saying why the table was not released; null or absent when none was provided (or in older frozen answers). */
+			note_en?: string | null;
 		};
 		/** @description One reviewed correction applied to this document during the release: either `amend` (one printed amount replaced by a proven figure) or `refile` (one table filed under the unit its amounts belong to). */
 		Correction: {
@@ -328,6 +330,8 @@ export interface components {
 			corrected_eur: number | null;
 			/** @description Plain-language note for readers saying why the correction was made. */
 			note: string;
+			/** @description Plain-language English note for readers saying why the correction was made; null or absent when none was provided (or in older frozen answers). */
+			note_en?: string | null;
 		};
 		Column: {
 			/** @description The column's printed number. */

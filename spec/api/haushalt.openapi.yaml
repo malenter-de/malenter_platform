@@ -479,6 +479,15 @@ components:
         statement: {$ref: "#/components/schemas/Statement"}
         part: {type: integer, description: "The table's part, 1 unless the unit prints its statement in parts."}
         reason: {type: string, description: Why the table was not released.}
+        note_en:
+          description: >-
+            Plain-language English note for readers saying why the table was
+            not released; null or absent when none was provided (or in older
+            frozen answers).
+          oneOf:
+            - type: string
+              minLength: 1
+            - {type: "null"}
     Correction:
       type: object
       description: >-
@@ -570,6 +579,15 @@ components:
           type: string
           minLength: 1
           description: Plain-language note for readers saying why the correction was made.
+        note_en:
+          description: >-
+            Plain-language English note for readers saying why the correction
+            was made; null or absent when none was provided (or in older frozen
+            answers).
+          oneOf:
+            - type: string
+              minLength: 1
+            - {type: "null"}
     Column:
       type: object
       additionalProperties: false

@@ -34,3 +34,7 @@ columns:
   - name: reason
     type: text
     description: Why the table was not released.
+  - name: note_en
+    type: text
+    nullable: true
+    description: Plain-language English explanation for readers saying why the table was not released; null when none was provided.

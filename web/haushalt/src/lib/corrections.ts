@@ -386,10 +386,21 @@ export function formatCorrectionDetail(doc: Document, count: number, locale: Loc
 	return count === 1 ? fill(c.detailOne, { docLabel }) : fill(c.detailMany, { docLabel, count });
 }
 
+function resolveCorrectionNote(correction: Correction, locale: Locale): { note: string; noteLang?: string } {
+	if (locale === "en") {
+		const enNote = correction.note_en?.trim();
+		if (enNote) {
+			return { note: enNote, noteLang: undefined };
+		}
+		return { note: correction.note, noteLang: "de" };
+	}
+	return { note: correction.note, noteLang: undefined };
+}
+
 /**
  * Format one `Correction` entry into structured, locale-aware parts for
- * `CorrectionNotice.astro`, tagging German printed strings and `note` with
- * `lang="de"` on English pages.
+ * `CorrectionNotice.astro`, using `note_en` on English pages when present and
+ * falling back to German `note` with `lang="de"` when absent.
  */
 export function formatCorrectionLine(
 	correction: Correction,
@@ -400,6 +411,7 @@ export function formatCorrectionLine(
 	const t = copy[locale];
 	const c = t.corrections;
 	const dataLang = locale === "de" ? undefined : "de";
+	const resolvedNote = resolveCorrectionNote(correction, locale);
 	const docLabel = formatDocKindYearInline(doc.kind, doc.plan_year, locale);
 	const docAriaLabel = options?.docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
@@ -434,8 +446,7 @@ export function formatCorrectionLine(
 			quotedText: heading,
 			quotedLang: dataLang,
 			afterQuote: c.refileAfterHeading,
-			note: correction.note,
-			noteLang: dataLang,
+			...resolvedNote,
 		};
 	}
 
@@ -470,8 +481,7 @@ export function formatCorrectionLine(
 			quotedText: correction.label,
 			quotedLang: dataLang,
 			afterQuote: `${c.amendCloseQuote}${afterLabelCore}`,
-			note: correction.note,
-			noteLang: dataLang,
+			...resolvedNote,
 		};
 	}
 
@@ -484,8 +494,7 @@ export function formatCorrectionLine(
 		pageAriaLabel,
 		afterPageBeforeQuote: afterPageCore,
 		afterQuote: afterLabelCore,
-		note: correction.note,
-		noteLang: dataLang,
+		...resolvedNote,
 	};
 }
 

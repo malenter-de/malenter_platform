@@ -261,6 +261,7 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
                 h.statement,
                 h.part,
                 h.reason,
+                h.note_en,
             )
             for d in sample_release.documents
             for h in d.held_back_tables
@@ -504,3 +505,145 @@ def test_freeze_validates_document_corrections_for_amend_and_refile(
     assert third["column_kind"] == "commitment"
     assert third["printed_eur"] is None
     assert third["corrected_eur"] == -1000
+    assert "note_en" not in first
+    assert "note_en" not in second
+    assert "note_en" not in third
+
+
+def test_freeze_carries_optional_note_en_on_corrections_and_held_back_tables(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Frozen answers emit note_en when present, omit when absent, and match DB row loading."""
+    from haushalt.answers import CorrectionRow, HeldBackRow
+
+    refile_with_en = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key="11100",
+        printed_name="Falscher Titel",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Seite 105 druckt die Überschrift 11100; die Zahlen gehören zu 11110 Steuerung.",
+        note_en="Page 105 prints heading 11100; the figures belong to 11110 Steuerung.",
+    )
+    amend_with_en = CorrectionRow(
+        kind="amend",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=106,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=24,
+        item_no=None,
+        label="Erträge aus internen Leistungsbeziehungen",
+        column_no=6,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=-300,
+        corrected_eur=0,
+        note="Im Plan stehen versehentlich -300 EUR; die Summe stimmt nur mit 0 EUR.",
+        note_en="The plan erroneously prints -€300; totals only balance with €0.",
+    )
+    amend_without_en = CorrectionRow(
+        kind="amend",
+        unit_slug="sonderbudget-900",
+        unit_level="Sonderbudget",
+        unit_key="900",
+        unit_name="Allgemeine Finanzen",
+        statement="financial",
+        part=1,
+        page=210,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=45,
+        item_no=None,
+        label="Finanzmittelbestand am Anfang des Haushaltsjahres",
+        column_no=7,
+        fiscal_year=None,
+        column_kind="commitment",
+        printed_eur=None,
+        corrected_eur=-1000,
+        note="Der Betrag fehlt im Druck und ergibt sich aus der Endsumme.",
+    )
+    held_with_en = HeldBackRow(
+        unit_slug="budgetgruppe-3103",
+        level="Budgetgruppe",
+        key="3103",
+        unit_name="Brandschutz",
+        statement="result",
+        part=1,
+        reason="the document prints the whole budget's totals under this unit",
+        note_en="The plan prints the whole municipality's totals under this unit.",
+    )
+    held_without_en = HeldBackRow(
+        unit_slug="budgetgruppe-3104",
+        level="Budgetgruppe",
+        key="3104",
+        unit_name="Katastrophenschutz",
+        statement="financial",
+        part=1,
+        reason="check incomplete",
+    )
+    docs = (
+        replace(
+            sample_release.documents[0],
+            held_back=2,
+            held_back_tables=(held_with_en, held_without_en),
+            corrections=(refile_with_en, amend_with_en, amend_without_en),
+        ),
+        *sample_release.documents[1:],
+    )
+    with_en = replace(sample_release, documents=docs)
+
+    out_dir = tmp_path / "api"
+    freeze_release(with_en, out_dir, spec_path=haushalt_openapi_spec)
+
+    ars = sample_release.release.ars
+    docs_json = json.loads((out_dir / f"v1/budget/{ars}/documents.json").read_text("utf-8"))
+    plan_json = json.loads((out_dir / f"v1/budget/{ars}/plans/2026.json").read_text("utf-8"))
+    assert docs_json["documents"][0]["corrections"] == plan_json["document"]["corrections"]
+    assert (
+        docs_json["documents"][0]["held_back_tables"] == plan_json["document"]["held_back_tables"]
+    )
+
+    first, second, third = docs_json["documents"][0]["corrections"]
+    assert first["note_en"] == refile_with_en.note_en
+    assert second["note_en"] == amend_with_en.note_en
+    assert "note_en" not in third
+
+    hb_first, hb_second = docs_json["documents"][0]["held_back_tables"]
+    assert hb_first["note_en"] == held_with_en.note_en
+    assert "note_en" not in hb_second
+
+    # Also verify the OpenAPI validator accepts explicit null and rejects empty string for note_en.
+    validator = load_contract_validator(haushalt_openapi_spec)
+    with_null = copy.deepcopy(docs_json)
+    with_null["documents"][0]["corrections"][2]["note_en"] = None
+    with_null["documents"][0]["held_back_tables"][1]["note_en"] = None
+    validator.validate("listDocuments", f"/v1/budget/{ars}/documents", with_null)
+
+    with_empty = copy.deepcopy(docs_json)
+    with_empty["documents"][0]["corrections"][0]["note_en"] = ""
+    with pytest.raises(ContractValidationError):
+        validator.validate("listDocuments", f"/v1/budget/{ars}/documents", with_empty)

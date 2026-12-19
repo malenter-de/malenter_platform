@@ -16,10 +16,12 @@ from haushalt.instance import (
     DocumentNotInStateError,
     HoldBack,
     InstanceConfigError,
+    PortalConfig,
     Refile,
     load_corrections,
     load_instance,
     load_source,
+    validate_corrections,
 )
 
 pytestmark = pytest.mark.unit
@@ -1211,3 +1213,245 @@ def test_load_instance_rejects_invalid_datasets_entries(
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_field}'" in message
+
+
+def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    _write_instance(tmp_path, area)
+    assert load_instance(tmp_path).portal == PortalConfig(languages=())
+
+    _write_instance(tmp_path, area + '\n[portal]\nlanguages = ["de", "en"]\n')
+    assert load_instance(tmp_path).portal == PortalConfig(languages=("de", "en"))
+
+
+@pytest.mark.parametrize(
+    ("top_toml", "tail_toml", "expected_field"),
+    [
+        ('portal = "de"\n', "", "portal"),
+        ("", '[portal]\nunknown = ["de"]\n', "portal.unknown"),
+        ("", '[portal]\nlanguages = "de"\n', "portal.languages"),
+        ("", "[portal]\nlanguages = []\n", "portal.languages"),
+        ("", '[portal]\nlanguages = [""]\n', "portal.languages[0]"),
+        ("", '[portal]\nlanguages = ["DE"]\n', "portal.languages[0]"),
+        ("", '[portal]\nlanguages = ["english"]\n', "portal.languages[0]"),
+        ("", '[portal]\nlanguages = ["de", "de"]\n', "portal.languages[1]"),
+    ],
+)
+def test_load_instance_rejects_invalid_portal_section(
+    tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
+) -> None:
+    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    path = _write_instance(tmp_path, top_toml + area + tail_toml)
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_instance(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_field}'" in message
+
+
+def test_load_corrections_accepts_optional_note_en_on_every_entry_kind(tmp_path: Path) -> None:
+    (tmp_path / "corrections.toml").write_text(
+        (
+            "[[hold_back]]\n"
+            "plan_year = 2025\n"
+            'level = "Budgetgruppe"\n'
+            'key = "3103"\n'
+            'reason = "whole budget printed"\n'
+            'note_en = "Prints the whole budget totals under this unit."\n\n'
+            "[[refile]]\n"
+            "plan_year = 2022\n"
+            "page = 105\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "122"\n'
+            'reason = "wrong heading"\n'
+            'note = "Falsche Überschrift."\n'
+            'note_en = "Wrong heading on page 105."\n\n'
+            "[[amend]]\n"
+            "plan_year = 2020\n"
+            'statement = "result"\n'
+            'level = "Produktgruppe"\n'
+            'key = "546"\n'
+            "page = 235\n"
+            "row = 24\n"
+            "column = 6\n"
+            "printed = -300\n"
+            "corrected = 0\n"
+            'note = "Druckfehler -300 EUR."\n'
+            'note_en = "Printing error of -€300."\n\n'
+            "[[assign]]\n"
+            "plan_year = 2026\n"
+            'slug = "produktbudget-810101"\n'
+            'code = "1.2.6.00"\n'
+            'reason = "Vorbericht p. 26"\n'
+            'note_en = "Assigned fire-protection code 1.2.6.00."\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        HoldBack(
+            plan_year=2025,
+            level="Budgetgruppe",
+            key="3103",
+            reason="whole budget printed",
+            note_en="Prints the whole budget totals under this unit.",
+        ),
+        Refile(
+            plan_year=2022,
+            page=105,
+            statement="result",
+            level="Produktgruppe",
+            key="122",
+            reason="wrong heading",
+            note="Falsche Überschrift.",
+            note_en="Wrong heading on page 105.",
+        ),
+        Amend(
+            plan_year=2020,
+            statement="result",
+            level="Produktgruppe",
+            key="546",
+            page=235,
+            row=24,
+            column=6,
+            printed=-300,
+            corrected=0,
+            note="Druckfehler -300 EUR.",
+            note_en="Printing error of -€300.",
+        ),
+        Assign(
+            plan_year=2026,
+            slug="produktbudget-810101",
+            code="1.2.6.00",
+            reason="Vorbericht p. 26",
+            note_en="Assigned fire-protection code 1.2.6.00.",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_field"),
+    [
+        (
+            '[[hold_back]]\nplan_year = 2025\nlevel = "Budgetgruppe"\nkey = "3103"\n'
+            'reason = "bad"\nnote_en = "   "\n',
+            "hold_back[0].note_en",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\nnote_en = 42\n',
+            "refile[0].note_en",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\ncorrected = 0\n'
+            'note = "n"\nnote_en = ""\n',
+            "amend[0].note_en",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "u"\ncode = "1.2.6"\nreason = "r"\n'
+            "note_en = false\n",
+            "assign[0].note_en",
+        ),
+    ],
+)
+def test_load_corrections_rejects_blank_or_non_string_note_en(
+    tmp_path: Path, toml_text: str, expected_field: str
+) -> None:
+    path = tmp_path / "corrections.toml"
+    path.write_text(toml_text, encoding="utf-8")
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert str(path) in message
+    assert f"field '{expected_field}'" in message
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "expected_field", "expected_entry_fragment"),
+    [
+        (
+            '[[hold_back]]\nplan_year = 2025\nlevel = "Budgetgruppe"\nkey = "3103"\n'
+            'reason = "whole budget"\n',
+            "hold_back[0].note_en",
+            "key='3103'",
+        ),
+        (
+            '[[refile]]\nplan_year = 2022\npage = 105\nstatement = "result"\n'
+            'level = "Produktgruppe"\nkey = "122"\nreason = "r"\nnote = "n"\n',
+            "refile[0].note_en",
+            "page=105",
+        ),
+        (
+            '[[amend]]\nplan_year = 2020\nstatement = "result"\nlevel = "Produktgruppe"\n'
+            'key = "546"\npage = 235\nrow = 24\ncolumn = 6\nprinted = -300\ncorrected = 0\n'
+            'note = "n"\n',
+            "amend[0].note_en",
+            "row=24",
+        ),
+        (
+            '[[assign]]\nplan_year = 2026\nslug = "produktbudget-810101"\n'
+            'code = "1.2.6.00"\nreason = "r"\n',
+            "assign[0].note_en",
+            "slug='produktbudget-810101'",
+        ),
+    ],
+)
+@pytest.mark.parametrize("english_lang", ["en", "en-gb"])
+def test_load_corrections_requires_note_en_when_instance_declares_english(
+    tmp_path: Path,
+    english_lang: str,
+    toml_text: str,
+    expected_field: str,
+    expected_entry_fragment: str,
+) -> None:
+    _write_instance(
+        tmp_path,
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
+    )
+    corr_path = tmp_path / "corrections.toml"
+    corr_path.write_text(toml_text, encoding="utf-8")
+
+    with pytest.raises(CorrectionsError) as exc_info:
+        load_corrections(tmp_path)
+    message = str(exc_info.value)
+    assert str(corr_path) in message
+    assert f"field '{expected_field}'" in message
+    assert expected_entry_fragment in message
+
+    # When the instance declares only German, the same file validates without note_en.
+    _write_instance(
+        tmp_path,
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        '[portal]\nlanguages = ["de"]\n',
+    )
+    entries = load_corrections(tmp_path)
+    assert len(entries) == 1
+    assert entries[0].note_en is None
+
+    # validate_corrections rejects the parsed entries against an English-enabled instance.
+    de_instance = load_instance(tmp_path)
+    _write_instance(
+        tmp_path,
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
+    )
+    validate_corrections(entries, de_instance)
+    with pytest.raises(CorrectionsError, match=expected_entry_fragment):
+        validate_corrections(entries, load_instance(tmp_path))
+
+
+def test_checked_in_instances_validate_corrections_against_portal_languages() -> None:
+    repo_root = Path(__file__).resolve().parents[4]
+    instances_root = repo_root / "instances"
+    found = [d for d in sorted(instances_root.iterdir()) if (d / "instance.toml").is_file()]
+    assert found, "Expected at least one checked-in instance under instances/"
+    for inst_dir in found:
+        cfg = load_instance(inst_dir)
+        corrections = load_corrections(inst_dir, instance=cfg)
+        if "en" in cfg.portal.languages:
+            assert corrections, f"{inst_dir}: expected corrections entries"
+            for entry in corrections:
+                assert entry.note_en is not None and entry.note_en.strip()

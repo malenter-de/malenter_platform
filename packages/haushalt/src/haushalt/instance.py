@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -31,11 +31,15 @@ from malenter.register import (
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 FRAMEWORK_CODE_PATTERN = re.compile(r"^[1-9](?:\.[0-9]+){0,3}$")
+PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
 DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
-_HOLD_BACK_FIELDS = frozenset({"plan_year", "level", "key", "slug", "statement", "reason"})
+_PORTAL_FIELDS = frozenset({"languages"})
+_HOLD_BACK_FIELDS = frozenset(
+    {"plan_year", "level", "key", "slug", "statement", "reason", "note_en"}
+)
 _REFILE_FIELDS = frozenset(
-    {"plan_year", "page", "statement", "level", "key", "slug", "reason", "note"}
+    {"plan_year", "page", "statement", "level", "key", "slug", "reason", "note", "note_en"}
 )
 _AMEND_FIELDS = frozenset(
     {
@@ -51,9 +55,10 @@ _AMEND_FIELDS = frozenset(
         "printed",
         "corrected",
         "note",
+        "note_en",
     }
 )
-_ASSIGN_FIELDS = frozenset({"plan_year", "level", "key", "slug", "code", "reason"})
+_ASSIGN_FIELDS = frozenset({"plan_year", "level", "key", "slug", "code", "reason", "note_en"})
 _CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend", "assign"})
 
 __all__ = [
@@ -63,6 +68,7 @@ __all__ = [
     "DATASET_CADENCES",
     "DEFAULT_ROOT_LEVELS",
     "FRAMEWORK_CODE_PATTERN",
+    "PORTAL_LANGUAGE_PATTERN",
     "SPDX_LICENCE_PATTERN",
     "Amend",
     "AreaConfig",
@@ -75,6 +81,7 @@ __all__ = [
     "HoldBack",
     "InstanceConfig",
     "InstanceConfigError",
+    "PortalConfig",
     "Refile",
     "SourceConfig",
     "StateDocument",
@@ -83,6 +90,7 @@ __all__ = [
     "load_instance",
     "load_source",
     "parse_corrections",
+    "validate_corrections",
 ]
 
 
@@ -115,6 +123,13 @@ class FrameworkConfig:
 
 
 @dataclass(frozen=True)
+class PortalConfig:
+    """Validated optional ``[portal]`` section of ``instance.toml``."""
+
+    languages: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
 
@@ -124,6 +139,7 @@ class InstanceConfig:
     root_levels: tuple[str, ...] = DEFAULT_ROOT_LEVELS
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
+    portal: PortalConfig = PortalConfig()
 
 
 @dataclass(frozen=True)
@@ -136,6 +152,7 @@ class HoldBack:
     key: str | None = None
     slug: str | None = None
     statement: str | None = None
+    note_en: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
@@ -163,6 +180,7 @@ class Refile:
     reason: str
     note: str
     slug: str | None = None
+    note_en: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
@@ -194,6 +212,7 @@ class Amend:
     slug: str | None = None
     item: str | None = None
     printed: int | None = None
+    note_en: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
@@ -223,6 +242,7 @@ class Assign:
     level: str | None = None
     key: str | None = None
     slug: str | None = None
+    note_en: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
@@ -495,6 +515,40 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             raise _field_error(path, "project", "must be a table")
         project_name = _optional_non_empty_str(project_raw, "name", path, "project.name")
 
+    portal_languages: tuple[str, ...] = ()
+    if "portal" in raw:
+        portal_raw = raw["portal"]
+        if not isinstance(portal_raw, Mapping):
+            raise _field_error(path, "portal", "must be a table")
+        unknown_portal = sorted(set(portal_raw) - _PORTAL_FIELDS)
+        if unknown_portal:
+            allowed_portal = ", ".join(sorted(_PORTAL_FIELDS))
+            raise _field_error(
+                path,
+                f"portal.{unknown_portal[0]}",
+                f"is unknown (allowed: {allowed_portal})",
+            )
+        parsed_languages = _optional_str_list(portal_raw, "languages", path, "portal.languages")
+        if parsed_languages is not None:
+            if not parsed_languages:
+                raise _field_error(path, "portal.languages", "must not be empty")
+            seen_languages: set[str] = set()
+            for index, lang in enumerate(parsed_languages):
+                if not PORTAL_LANGUAGE_PATTERN.fullmatch(lang):
+                    raise _field_error(
+                        path,
+                        f"portal.languages[{index}]",
+                        f"must be a lowercase language code (e.g. 'de', 'en'), got {lang!r}",
+                    )
+                if lang in seen_languages:
+                    raise _field_error(
+                        path,
+                        f"portal.languages[{index}]",
+                        f"duplicates language {lang!r}",
+                    )
+                seen_languages.add(lang)
+            portal_languages = parsed_languages
+
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
 
     return InstanceConfig(
@@ -504,6 +558,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         root_levels=root_levels,
         project_name=project_name,
         datasets=datasets,
+        portal=PortalConfig(languages=portal_languages),
     )
 
 
@@ -511,16 +566,96 @@ def _corrections_error(path: Path, field: str, reason: str) -> CorrectionsError:
     return CorrectionsError(f"{path}: field {field!r} {reason}")
 
 
-def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, ...]:
+def _optional_correction_note_en(entry: Mapping[str, Any], path: Path, prefix: str) -> str | None:
+    if "note_en" not in entry:
+        return None
+    note_en_raw = entry["note_en"]
+    if not isinstance(note_en_raw, str) or not note_en_raw.strip():
+        raise _corrections_error(path, f"{prefix}.note_en", "must be a non-empty string")
+    return note_en_raw.strip()
+
+
+def _require_note_en_if_needed(
+    entry: Correction,
+    *,
+    path: Path,
+    prefix: str,
+    require_note_en: bool,
+) -> None:
+    if require_note_en and (entry.note_en is None or not entry.note_en.strip()):
+        raise _corrections_error(
+            path,
+            f"{prefix}.note_en",
+            "is required because the instance declares English ('en') as a portal language "
+            f"({entry.describe()})",
+        )
+
+
+def _declares_english(portal_languages: Collection[str]) -> bool:
+    """Return True when ``portal_languages`` declares English (``"en"`` or ``"en-*"``)."""
+    return any(lang == "en" or lang.startswith("en-") for lang in portal_languages)
+
+
+def validate_corrections(
+    corrections: Sequence[Correction],
+    instance: InstanceConfig,
+    *,
+    path: Path | None = None,
+) -> None:
+    """Validate correction entries against an instance's declared portal languages.
+
+    When ``instance.portal.languages`` includes English (``"en"`` or ``"en-*"``),
+    every ``hold_back``, ``refile``, ``amend`` and ``assign`` entry must carry a
+    non-empty ``note_en``.
+
+    Args:
+        corrections: Correction entries to validate.
+        instance: Validated instance configuration.
+        path: Optional path to ``corrections.toml`` used in error messages.
+
+    Raises:
+        CorrectionsError: If any entry lacks ``note_en`` when English is declared.
+    """
+    if not _declares_english(instance.portal.languages):
+        return
+    source_path = instance.root / "corrections.toml" if path is None else path
+    counts: dict[str, int] = {}
+    for entry in corrections:
+        if isinstance(entry, HoldBack):
+            section = "hold_back"
+        elif isinstance(entry, Refile):
+            section = "refile"
+        elif isinstance(entry, Amend):
+            section = "amend"
+        else:
+            section = "assign"
+        index = counts.get(section, 0)
+        counts[section] = index + 1
+        _require_note_en_if_needed(
+            entry,
+            path=source_path,
+            prefix=f"{section}[{index}]",
+            require_note_en=True,
+        )
+
+
+def parse_corrections(
+    raw: Mapping[str, Any],
+    path: Path,
+    *,
+    portal_languages: Collection[str] = (),
+) -> tuple[Correction, ...]:
     """Validate a parsed ``corrections.toml`` mapping into correction entries.
 
     Supports ``[[hold_back]]`` (:class:`HoldBack`), ``[[refile]]``
     (:class:`Refile`), ``[[amend]]`` (:class:`Amend`) and ``[[assign]]``
-    (:class:`Assign`) entries.
+    (:class:`Assign`) entries. Every entry kind accepts an optional ``note_en``;
+    when ``"en"`` is in ``portal_languages``, every entry must provide it.
 
     Args:
         raw: Top-level TOML mapping parsed from ``corrections.toml``.
         path: File path used in error messages.
+        portal_languages: Portal languages declared by the instance (e.g. ``("de", "en")``).
 
     Returns:
         Validated tuple of :class:`HoldBack`, :class:`Refile`, :class:`Amend`
@@ -529,6 +664,7 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
     Raises:
         CorrectionsError: If any top-level key, entry or field is invalid or unknown.
     """
+    require_note_en = _declares_english(portal_languages)
     unknown_top = sorted(set(raw) - _CORRECTION_SECTIONS)
     if unknown_top:
         allowed_top = ", ".join(f"{name!r}" for name in sorted(_CORRECTION_SECTIONS))
@@ -608,16 +744,20 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                     )
                 statement = stmt_raw
 
-            entries.append(
-                HoldBack(
-                    plan_year=plan_year,
-                    level=level,
-                    key=key,
-                    slug=slug,
-                    reason=reason,
-                    statement=statement,
-                )
+            note_en = _optional_correction_note_en(entry, path, prefix)
+            hold_back = HoldBack(
+                plan_year=plan_year,
+                level=level,
+                key=key,
+                slug=slug,
+                reason=reason,
+                statement=statement,
+                note_en=note_en,
             )
+            _require_note_en_if_needed(
+                hold_back, path=path, prefix=prefix, require_note_en=require_note_en
+            )
+            entries.append(hold_back)
 
     if "refile" in raw:
         refiles_raw = raw["refile"]
@@ -702,18 +842,22 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                 raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
             note = note_raw.strip()
 
-            entries.append(
-                Refile(
-                    plan_year=plan_year,
-                    page=page,
-                    statement=stmt_raw,
-                    level=level_str,
-                    key=key_str,
-                    slug=slug,
-                    reason=reason,
-                    note=note,
-                )
+            note_en = _optional_correction_note_en(entry, path, prefix)
+            refile = Refile(
+                plan_year=plan_year,
+                page=page,
+                statement=stmt_raw,
+                level=level_str,
+                key=key_str,
+                slug=slug,
+                reason=reason,
+                note=note,
+                note_en=note_en,
             )
+            _require_note_en_if_needed(
+                refile, path=path, prefix=prefix, require_note_en=require_note_en
+            )
+            entries.append(refile)
 
     if "amend" in raw:
         amends_raw = raw["amend"]
@@ -848,6 +992,7 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                 raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
             note = note_raw.strip()
 
+            note_en = _optional_correction_note_en(entry, path, prefix)
             amend = Amend(
                 plan_year=plan_year,
                 statement=stmt_raw,
@@ -861,6 +1006,10 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                 printed=printed,
                 corrected=corrected,
                 note=note,
+                note_en=note_en,
+            )
+            _require_note_en_if_needed(
+                amend, path=path, prefix=prefix, require_note_en=require_note_en
             )
             cell_key = (
                 plan_year,
@@ -959,6 +1108,7 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                 raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
             reason = reason_raw.strip()
 
+            note_en = _optional_correction_note_en(entry, path, prefix)
             assign = Assign(
                 plan_year=plan_year,
                 level=level,
@@ -966,6 +1116,10 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
                 slug=slug,
                 code=code,
                 reason=reason,
+                note_en=note_en,
+            )
+            _require_note_en_if_needed(
+                assign, path=path, prefix=prefix, require_note_en=require_note_en
             )
             target_key = (plan_year, slug, level, key)
             if target_key in seen_assign_targets:
@@ -977,13 +1131,22 @@ def parse_corrections(raw: Mapping[str, Any], path: Path) -> tuple[Correction, .
     return tuple(entries)
 
 
-def load_corrections(instance_dir: Path) -> tuple[Correction, ...]:
+def load_corrections(
+    instance_dir: Path,
+    *,
+    instance: InstanceConfig | None = None,
+) -> tuple[Correction, ...]:
     """Read and validate ``<instance_dir>/corrections.toml`` if it exists.
 
-    When ``corrections.toml`` is absent, returns an empty tuple.
+    When ``corrections.toml`` is absent, returns an empty tuple. When the
+    instance declares English (``"en"``) in ``[portal] languages`` (read from
+    ``instance`` if passed, or from ``<instance_dir>/instance.toml`` when
+    present), every entry must carry a non-empty ``note_en``.
 
     Args:
         instance_dir: Path to the instance directory.
+        instance: Optional already-loaded :class:`InstanceConfig` for
+            ``instance_dir``.
 
     Returns:
         Validated tuple of :class:`HoldBack`, :class:`Refile`, :class:`Amend`
@@ -1007,7 +1170,13 @@ def load_corrections(instance_dir: Path) -> tuple[Correction, ...]:
     if not isinstance(data, dict):
         msg = f"{path}: expected a TOML table at top level"
         raise CorrectionsError(msg)
-    return parse_corrections(data, path)
+    if instance is not None:
+        portal_languages: Collection[str] = instance.portal.languages
+    elif (instance_dir / "instance.toml").is_file():
+        portal_languages = load_instance(instance_dir).portal.languages
+    else:
+        portal_languages = ()
+    return parse_corrections(data, path, portal_languages=portal_languages)
 
 
 def _resolve_source_toml(instance_dir: Path, source_id: str) -> Path:

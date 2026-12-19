@@ -1232,3 +1232,164 @@ test("review_1 L3: correctionAffectsTotal consults Node.kinds feeds metadata and
 	assert.match(src, /ACCOUNTS_FEEDS_INCOME/, "L3: corrections.ts must import ACCOUNTS_FEEDS_INCOME");
 	assert.match(src, /ACCOUNTS_FEEDS_EXPENSES/, "L3: corrections.ts must import ACCOUNTS_FEEDS_EXPENSES");
 });
+
+test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall back to German note with lang=de when absent", async () => {
+	// 1. Unit checks for formatCorrectionLine with note_en present, null, blank, and absent.
+	const amendWithEn = {
+		kind: "amend",
+		unit: { slug: "produktgruppe-546", level: "Produktgruppe", key: "546", name: "Parkeinrichtungen" },
+		statement: "result",
+		part: 1,
+		page: 235,
+		printed_unit: null,
+		row: 24,
+		item: null,
+		label: "Erträge aus internen Leistungsbeziehungen",
+		column: 6,
+		fiscal_year: 2020,
+		column_kind: "plan",
+		printed_eur: -300,
+		corrected_eur: 0,
+		note: "Das gedruckte Ergebnis bestätigt 0 EUR.",
+		note_en: "The printed result confirms €0.",
+	};
+	const deWithEn = formatCorrectionLine(amendWithEn, sampleDoc2020, "de");
+	assert.equal(deWithEn.note, "Das gedruckte Ergebnis bestätigt 0 EUR.");
+	assert.equal(deWithEn.noteLang, undefined);
+
+	const enWithEn = formatCorrectionLine(amendWithEn, sampleDoc2020, "en");
+	assert.equal(enWithEn.note, "The printed result confirms €0.");
+	assert.equal(enWithEn.noteLang, undefined, "English note_en must not carry lang='de'");
+	assert.equal(enWithEn.quotedLang, "de", "German printed row label still carries lang='de'");
+
+	const refileWithEn = {
+		kind: "refile",
+		unit: { slug: "1-12-produktgruppe-122", level: "Produktgruppe", key: "122", name: "Ordnungsangelegenheiten" },
+		statement: "result",
+		part: 1,
+		page: 105,
+		printed_unit: { level: "Produktgruppe", key: "111", name: "Verwaltungssteuerung und -service" },
+		row: null,
+		item: null,
+		label: null,
+		column: null,
+		fiscal_year: null,
+		column_kind: null,
+		printed_eur: null,
+		corrected_eur: null,
+		note: "Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
+		note_en: "The figures belong to 1.2.2 Ordnungsangelegenheiten.",
+	};
+	const enRefileWithEn = formatCorrectionLine(refileWithEn, sampleDoc2022, "en");
+	assert.equal(enRefileWithEn.note, "The figures belong to 1.2.2 Ordnungsangelegenheiten.");
+	assert.equal(enRefileWithEn.noteLang, undefined);
+
+	for (const missingNoteEn of [undefined, null, "   "]) {
+		const fallback = formatCorrectionLine({ ...amendWithEn, note_en: missingNoteEn }, sampleDoc2020, "en");
+		assert.equal(fallback.note, "Das gedruckte Ergebnis bestätigt 0 EUR.");
+		assert.equal(
+			fallback.noteLang,
+			"de",
+			"Missing/blank note_en on EN page must fall back to German note with lang='de'",
+		);
+	}
+
+	// 2. Built-site check: clone fixture, add note_en to 3 of 4 corrections and leave the 4th without note_en.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-corrections-note-en-"));
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	const enNotesByPage = new Map([
+		[42, "On page 42, the plan erroneously prints heading 11101; the figures belong to 11201."],
+		[38, "Row 24 erroneously prints -€300; the printed total only holds with €0."],
+		[13, "The commitment column prints €500,000 instead of €50,000; investments confirm €50,000."],
+		// Page 25 intentionally omits note_en to verify fallback with lang="de".
+	]);
+
+	try {
+		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+		for (const rel of await collectFiles(apiCopy)) {
+			if (!rel.endsWith(".json")) continue;
+			const full = path.join(apiCopy, rel);
+			const data = JSON.parse(await readFile(full, "utf8"));
+			let touched = false;
+			const patchDoc = (doc) => {
+				if (!doc || !Array.isArray(doc.corrections)) return;
+				for (const entry of doc.corrections) {
+					const enText = enNotesByPage.get(entry.page);
+					if (enText) {
+						entry.note_en = enText;
+						touched = true;
+					}
+				}
+			};
+			patchDoc(data.document);
+			if (Array.isArray(data.documents)) {
+				for (const doc of data.documents) patchDoc(doc);
+			}
+			if (Array.isArray(data.plans)) {
+				for (const p of data.plans) patchDoc(p.document);
+			}
+			if (touched) {
+				await writeFile(full, JSON.stringify(data, null, 2), "utf8");
+			}
+		}
+
+		runAstroBuild(apiCopy, distDir);
+
+		// EN unit 11101: both notes carry note_en -> English text rendered WITHOUT lang="de" on .correction-note.
+		const en11101 = await readFile(routeToDistFile(distDir, "/en/2026/unit/produktbudget-11101/"), "utf8");
+		assert.ok(en11101.includes(enNotesByPage.get(38)), "/en/ unit 11101 must render note_en for result amend");
+		assert.ok(en11101.includes(enNotesByPage.get(13)), "/en/ unit 11101 must render note_en for financial amend");
+		assert.doesNotMatch(
+			en11101,
+			/<span\b[^>]*class="correction-note[^"]*"[^>]*lang="de"/,
+			"/en/ unit 11101 must not tag English note_en with lang='de'",
+		);
+
+		// DE unit 11101: still renders German note without lang="de".
+		const de11101 = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-11101/"), "utf8");
+		assert.ok(de11101.includes("In Zeile 24 steht versehentlich -300 EUR"), "/de/ unit 11101 must keep German note");
+		assert.ok(!de11101.includes(enNotesByPage.get(38)), "/de/ unit 11101 must not show English note_en");
+
+		// EN unit 11201: page 42 has note_en (no lang="de"), page 25 omits note_en (German fallback WITH lang="de").
+		const en11201 = await readFile(routeToDistFile(distDir, "/en/2026/unit/produktbudget-11201/"), "utf8");
+		const en11201R1 = en11201.match(/<div\b[^>]*data-correction-scope="result-1"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+		const en11201R2 = en11201.match(/<div\b[^>]*data-correction-scope="result-2"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+		assert.ok(en11201R1.includes(enNotesByPage.get(42)), "/en/ unit 11201 result-1 must show refile note_en");
+		assert.doesNotMatch(
+			en11201R1,
+			/<span\b[^>]*class="correction-note[^"]*"[^>]*lang="de"/,
+			"/en/ unit 11201 result-1 English note_en must not have lang='de'",
+		);
+		assert.ok(
+			en11201R2.includes("Im Druck fehlt der Betrag für Position 4311000"),
+			"/en/ unit 11201 result-2 must fall back to German note when note_en is absent",
+		);
+		assert.match(
+			en11201R2,
+			/<span\b[^>]*class="correction-note[^"]*"[^>]*lang="de"/,
+			"/en/ unit 11201 result-2 German fallback note must carry lang='de'",
+		);
+
+		// EN data page: shows all 3 note_en entries without lang="de" and 1 fallback with lang="de".
+		const enData = await readFile(routeToDistFile(distDir, "/en/data/"), "utf8");
+		const corrBlock =
+			enData.match(/<div\b[^>]*data-correction-scope="data-document"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+		for (const enText of enNotesByPage.values()) {
+			assert.ok(corrBlock.includes(enText), `/en/data/ must render note_en: ${enText}`);
+		}
+		const noteSpans = [...corrBlock.matchAll(/<span\b([^>]*)class="correction-note[^"]*"([^>]*)>([\s\S]*?)<\/span>/gi)];
+		assert.equal(noteSpans.length, 4, "/en/data/ must render 4 correction-note spans");
+		const withLangDe = noteSpans.filter((m) => /\blang="de"/i.test(`${m[1]} ${m[2]}`));
+		assert.equal(withLangDe.length, 1, "/en/data/ must tag only the 1 German fallback note with lang='de'");
+		assert.ok(
+			withLangDe[0][3].includes("Im Druck fehlt der Betrag für Position 4311000"),
+			"/en/data/ lang='de' span must be the entry missing note_en",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

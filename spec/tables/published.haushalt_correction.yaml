@@ -92,3 +92,7 @@ columns:
   - name: note
     type: text
     description: Plain-language explanation for readers saying why the correction was made.
+  - name: note_en
+    type: text
+    nullable: true
+    description: Plain-language English explanation for readers saying why the correction was made; null when none was provided.

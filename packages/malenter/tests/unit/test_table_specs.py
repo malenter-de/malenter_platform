@@ -1252,3 +1252,49 @@ def test_finanzstatistik_migration_adds_schema_tables_and_expected_privileges(
     }
     assert owners["finanzstatistik.indicator"] == "malenter_owner"
     assert owners["published.finanzstatistik_indicator"] == "malenter_owner"
+
+
+@pytest.mark.unit
+def test_note_en_migration_adds_nullable_columns_and_preserves_privileges(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0010 adds nullable note_en to published.haushalt_correction and haushalt_held_back."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    corr_cols = {c["name"]: c for c in specs_by_table["published.haushalt_correction"]["columns"]}
+    assert corr_cols["note_en"]["type"] == "text"
+    assert corr_cols["note_en"]["nullable"] is True
+
+    held_cols = {c["name"]: c for c in specs_by_table["published.haushalt_held_back"]["columns"]}
+    assert held_cols["note_en"]["type"] == "text"
+    assert held_cols["note_en"]["nullable"] is True
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["published.haushalt_correction"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    assert relations["published.haushalt_held_back"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0010:0009", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "ALTER TABLE published.haushalt_held_back DROP COLUMN IF EXISTS note_en" in downgrade_sql
+    assert (
+        "ALTER TABLE published.haushalt_correction DROP COLUMN IF EXISTS note_en" in downgrade_sql
+    )
+    assert "RESET ROLE" in downgrade_sql

@@ -1175,3 +1175,226 @@ def test_release_uses_latest_of_two_loads_for_same_plan_year(
         ).fetchone()
         assert pub_row10 is not None
         assert pub_row10 == load2_row10
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
+    database_url: str,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Full load -> release -> published.* -> manifest.json -> freeze round-trips note_en."""
+    from haushalt.freeze import freeze_release
+
+    db.upgrade(database_url, "head")
+
+    hb_note_en = "Budget plan 2026 prints whole-budget totals under Budgetgruppe 3103 (p. 40)."
+    ref_note = "Auf Seite 25 steht versehentlich 1001; die Zahlen gehören zu 1002 Ordnung."
+    ref_note_en = "Page 25 erroneously repeats heading 1001; the figures belong to 1002 Ordnung."
+    am_note = "Zeile 1 druckt 41.000 EUR statt 40.000 EUR (S. 30)."
+    am_note_en = "Row 1 prints €41,000 instead of €40,000 (p. 30)."
+    asgn_note_en = "Assigned product-framework code 1.2.6.00 to Budgetgruppe 8101."
+
+    corrections_toml = (
+        "[[hold_back]]\n"
+        "plan_year = 2026\n"
+        'level = "Budgetgruppe"\n'
+        'key = "3103"\n'
+        'reason = "the document prints the whole budget totals under this unit"\n'
+        f"note_en = {json.dumps(hb_note_en)}\n\n"
+        "[[refile]]\n"
+        "plan_year = 2026\n"
+        "page = 25\n"
+        'statement = "result"\n'
+        'level = "Budgetgruppe"\n'
+        'key = "1002"\n'
+        'reason = "page 25 repeats heading 1001"\n'
+        f"note = {json.dumps(ref_note)}\n"
+        f"note_en = {json.dumps(ref_note_en)}\n\n"
+        "[[amend]]\n"
+        "plan_year = 2026\n"
+        'statement = "result"\n'
+        'level = "Budgetgruppe"\n'
+        'key = "8101"\n'
+        "page = 30\n"
+        "row = 1\n"
+        "column = 6\n"
+        "printed = 41000\n"
+        "corrected = 40000\n"
+        f"note = {json.dumps(am_note)}\n"
+        f"note_en = {json.dumps(am_note_en)}\n\n"
+        "[[assign]]\n"
+        "plan_year = 2026\n"
+        'level = "Budgetgruppe"\n'
+        'key = "8101"\n'
+        'code = "1.2.6.00"\n'
+        'reason = "fire brigade product 1.2.6.00"\n'
+        f"note_en = {json.dumps(asgn_note_en)}\n"
+    )
+    instance_dir = _create_test_instance(tmp_path / "instance", corrections_toml=corrections_toml)
+    with (instance_dir / "instance.toml").open("a", encoding="utf-8") as fh:
+        fh.write('\n[portal]\nlanguages = ["de", "en"]\n')
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    res_cols = _columns("result", 2026)
+    fin_cols = _columns("financial", 2026)
+
+    def _result_base(row1: int, row11: int) -> dict[int, dict[int, int]]:
+        return {
+            1: {4: row1, 5: row1, 6: row1},
+            11: {4: row11, 5: row11, 6: row11},
+        }
+
+    u_root = Unit("Gesamtbudget", None, None, "Gesamthaushalt")
+    u_1001 = Unit("Budgetgruppe", "1001", "1.1.1", "Verwaltung")
+    u_1002 = Unit("Budgetgruppe", "1002", "1.2.2", "Ordnung")
+    u_8101 = Unit("Budgetgruppe", "8101", None, "Feuerwehr")
+    u_3103 = Unit("Budgetgruppe", "3103", "1.2.6", "Brandschutz alt")
+
+    t_root = Table(
+        statement="result",
+        year=2026,
+        unit=u_root,
+        parents=[],
+        columns=res_cols,
+        rows=_rows_from_base("result", res_cols, _result_base(170_000, 195_000), page=10),
+        pages=[10],
+    )
+    t_1001 = Table(
+        statement="result",
+        year=2026,
+        unit=u_1001,
+        parents=[],
+        columns=res_cols,
+        rows=_rows_from_base("result", res_cols, _result_base(100_000, 110_000), page=20),
+        pages=[20],
+    )
+    # Misprinted under 1001's heading on page 25 -> refiled to 1002.
+    t_1002_refiled = Table(
+        statement="result",
+        year=2026,
+        unit=u_1001,
+        parents=[],
+        columns=res_cols,
+        rows=_rows_from_base("result", res_cols, _result_base(30_000, 35_000), page=25),
+        pages=[25],
+    )
+    t_1002_fin = Table(
+        statement="financial",
+        year=2026,
+        unit=u_1002,
+        parents=[],
+        columns=fin_cols,
+        rows=_rows_from_base("financial", fin_cols, {}, page=26),
+        pages=[26],
+    )
+    rows_8101 = _rows_from_base("result", res_cols, _result_base(40_000, 50_000), page=30)
+    rows_8101[1].amounts[6] = 41_000  # Misprinted cell amended back to 40,000.
+    t_8101 = Table(
+        statement="result",
+        year=2026,
+        unit=u_8101,
+        parents=[],
+        columns=res_cols,
+        rows=rows_8101,
+        pages=[30],
+    )
+    t_3103 = Table(
+        statement="result",
+        year=2026,
+        unit=u_3103,
+        parents=[],
+        columns=res_cols,
+        rows=_rows_from_base("result", res_cols, _result_base(170_000, 195_000), page=40),
+        pages=[40],
+    )
+    reading = Reading(
+        tables=[t_root, t_1001, t_1002_refiled, t_1002_fin, t_8101, t_3103],
+        pages=50,
+    )
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="8" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-19",
+        )
+
+    out_dir = tmp_path / "releases"
+    with psycopg.connect(database_url) as conn:
+        res = release(
+            conn,
+            instance,
+            out_dir=out_dir,
+            released_by="tester",
+            released_at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC),
+        )
+
+    assert res.released is True
+    assert res.out_dir is not None
+
+    with psycopg.connect(database_url) as conn:
+        hb_rows = conn.execute(
+            """
+            SELECT unit_slug, reason, note_en
+            FROM published.haushalt_held_back
+            WHERE release_id = %s
+            ORDER BY unit_slug
+            """,
+            (res.release_id,),
+        ).fetchall()
+        assert hb_rows == [
+            (
+                "budgetgruppe-3103",
+                "the document prints the whole budget totals under this unit",
+                hb_note_en,
+            )
+        ]
+
+        corr_rows = conn.execute(
+            """
+            SELECT kind, unit_slug, note, note_en
+            FROM published.haushalt_correction
+            WHERE release_id = %s
+            ORDER BY position
+            """,
+            (res.release_id,),
+        ).fetchall()
+        assert corr_rows == [
+            ("refile", "budgetgruppe-1002", ref_note, ref_note_en),
+            ("amend", "budgetgruppe-8101", am_note, am_note_en),
+        ]
+
+    manifest = json.loads((res.out_dir / "manifest.json").read_text("utf-8"))
+    assert manifest["held_back"][0]["note_en"] == hb_note_en
+    assert manifest["refiled"][0]["note_en"] == ref_note_en
+    assert manifest["amended"][0]["note_en"] == am_note_en
+    assert manifest["assigned"][0]["note_en"] == asgn_note_en
+
+    api_dir = tmp_path / "api"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    docs_json = json.loads(
+        (api_dir / f"v1/budget/{instance.area.ars}/documents.json").read_text("utf-8")
+    )
+    doc = docs_json["documents"][0]
+    assert doc["held_back_tables"][0]["note_en"] == hb_note_en
+    assert [(c["kind"], c["note"], c["note_en"]) for c in doc["corrections"]] == [
+        ("refile", ref_note, ref_note_en),
+        ("amend", am_note, am_note_en),
+    ]

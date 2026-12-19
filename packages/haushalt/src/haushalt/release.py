@@ -42,6 +42,7 @@ from haushalt.instance import (
     Refile,
     load_corrections,
     load_instance,
+    validate_corrections,
 )
 from haushalt.load import OVERALL_PLAN_UNIT
 from haushalt.structure import (
@@ -222,6 +223,7 @@ class HeldBackTable:
     reason: str
     plan_year: int | None = None
     unit_name: str = ""
+    note_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this held-back table entry for ``manifest.json``."""
@@ -237,6 +239,8 @@ class HeldBackTable:
         entry["statement"] = self.statement
         entry["part"] = self.part
         entry["reason"] = self.reason
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
         return entry
 
 
@@ -258,10 +262,11 @@ class RefiledTable:
     reason: str
     note: str
     part: int = 1
+    note_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied refile entry for ``manifest.json``."""
-        return {
+        entry: dict[str, Any] = {
             "plan_year": self.plan_year,
             "page": self.page,
             "statement": self.statement,
@@ -280,6 +285,9 @@ class RefiledTable:
             "reason": self.reason,
             "note": self.note,
         }
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
+        return entry
 
 
 @dataclass(frozen=True)
@@ -304,10 +312,11 @@ class AmendedCell:
     printed: int | None
     corrected: int
     note: str
+    note_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied amend entry for ``manifest.json``."""
-        return {
+        entry: dict[str, Any] = {
             "plan_year": self.plan_year,
             "document": self.document_sha256,
             "page": self.page,
@@ -326,6 +335,9 @@ class AmendedCell:
             "corrected": self.corrected,
             "note": self.note,
         }
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
+        return entry
 
 
 @dataclass(frozen=True)
@@ -339,10 +351,11 @@ class AssignedCode:
     unit_name: str
     code: str
     reason: str
+    note_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied framework-code assignment for ``manifest.json``."""
-        return {
+        entry: dict[str, Any] = {
             "plan_year": self.plan_year,
             "unit": {
                 "slug": self.unit_slug,
@@ -353,6 +366,9 @@ class AssignedCode:
             "code": self.code,
             "reason": self.reason,
         }
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
+        return entry
 
 
 @dataclass(frozen=True)
@@ -1344,6 +1360,7 @@ def _evaluate_plans(
                         reason=refile_entry.reason,
                         note=refile_entry.note,
                         part=table.part,
+                        note_en=refile_entry.note_en,
                     ),
                 )
             )
@@ -1407,6 +1424,7 @@ def _evaluate_plans(
                     reason=rec.reason,
                     note=rec.note,
                     part=reparted_by_id[tid].part,
+                    note_en=rec.note_en,
                 )
                 for tid, rec in refiled_drafts
             ]
@@ -1508,6 +1526,7 @@ def _evaluate_plans(
                             printed=app.amend.printed,
                             corrected=app.amend.corrected,
                             note=app.amend.note,
+                            note_en=app.amend.note_en,
                         )
                     )
             effective_tables_by_load[plan.load_id] = updated_plan_tables
@@ -1541,6 +1560,8 @@ def _evaluate_plans(
             hb_entries = matched_hold_backs.get(ref_idx)
             if hb_entries:
                 reason = "; ".join(entry.reason for entry in hb_entries)
+                note_en_parts = [entry.note_en for entry in hb_entries if entry.note_en is not None]
+                note_en = "; ".join(note_en_parts) if note_en_parts else None
                 held_back_records.append(
                     HeldBackTable(
                         unit_slug=unit.slug,
@@ -1551,6 +1572,7 @@ def _evaluate_plans(
                         reason=reason,
                         plan_year=plan.plan_year,
                         unit_name=unit.name,
+                        note_en=note_en,
                     )
                 )
                 continue
@@ -1702,6 +1724,7 @@ def _evaluate_plans(
                     unit_name=unit.name,
                     code=assign_entry.code,
                     reason=assign_entry.reason,
+                    note_en=assign_entry.note_en,
                 )
             )
         assigned_records.sort(key=lambda item: item.unit_slug)
@@ -1837,9 +1860,10 @@ def _insert_published_plan(
         cur.executemany(
             """
             INSERT INTO published.haushalt_held_back (
-                release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason
+                release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason,
+                note_en
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
@@ -1852,6 +1876,7 @@ def _insert_published_plan(
                     held.statement,
                     held.part,
                     held.reason,
+                    held.note_en,
                 )
                 for held in held_rows
             ],
@@ -1902,6 +1927,7 @@ def _insert_published_plan(
                 None,
                 None,
                 ref.note,
+                ref.note_en,
             )
         )
     for am in ordered_amends:
@@ -1931,6 +1957,7 @@ def _insert_published_plan(
                 am.printed,
                 am.corrected,
                 am.note,
+                am.note_en,
             )
         )
     if correction_rows:
@@ -1942,7 +1969,7 @@ def _insert_published_plan(
                 statement, part, page,
                 printed_level, printed_key, printed_name,
                 row_no, item_no, label, column_no, fiscal_year, column_kind,
-                printed_eur, corrected_eur, note
+                printed_eur, corrected_eur, note, note_en
             )
             VALUES (
                 %s, %s, %s, %s,
@@ -1950,7 +1977,7 @@ def _insert_published_plan(
                 %s, %s, %s,
                 %s, %s, %s,
                 %s, %s, %s, %s, %s, %s,
-                %s, %s, %s
+                %s, %s, %s, %s
             )
             """,
             correction_rows,
@@ -2309,7 +2336,12 @@ def release(
     local_timestamp = datetime.now().astimezone() if released_at is None else released_at
     label_date = local_timestamp.date().isoformat()
     timestamp = ensure_utc(local_timestamp)
-    all_corrections = load_corrections(instance.root) if corrections is None else tuple(corrections)
+    all_corrections = (
+        load_corrections(instance.root, instance=instance)
+        if corrections is None
+        else tuple(corrections)
+    )
+    validate_corrections(all_corrections, instance)
     hold_backs = tuple(item for item in all_corrections if isinstance(item, HoldBack))
     refiles = tuple(item for item in all_corrections if isinstance(item, Refile))
     amends = tuple(item for item in all_corrections if isinstance(item, Amend))
@@ -2625,7 +2657,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             msg = "released_by must be a non-empty string"
             raise ReleaseError(msg)
         instance = load_instance(args.instance)
-        corrections = load_corrections(args.instance)
+        corrections = load_corrections(args.instance, instance=instance)
         url = config.database_url()
         conninfo = db.psycopg_url(url)
         with psycopg.connect(conninfo) as conn:

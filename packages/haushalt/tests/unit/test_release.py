@@ -5183,3 +5183,376 @@ def test_release_rejects_stale_parser_version_load_without_overall_table(
         hold_backs=(),
     )
     assert ev_old_with_overall.summary.released is True
+
+
+def test_release_manifest_dicts_carry_optional_note_en_and_validate_schema(
+    tmp_path: Path,
+) -> None:
+    """All four manifest record types emit note_en when set, omit when None, and match schema."""
+    import jsonschema
+
+    from haushalt.release import (
+        AmendedCell,
+        AssignedCode,
+        HeldBackTable,
+        RefiledTable,
+        _populate_release_dir,
+    )
+
+    hb_en = HeldBackTable(
+        plan_year=2025,
+        unit_slug="budgetgruppe-3103",
+        level="Budgetgruppe",
+        key="3103",
+        unit_name="Brandschutz",
+        statement="result",
+        part=1,
+        reason="whole budget printed",
+        note_en="Prints whole budget totals under this unit.",
+    )
+    hb_plain = HeldBackTable(
+        plan_year=2025,
+        unit_slug="budgetgruppe-3104",
+        level="Budgetgruppe",
+        key="3104",
+        unit_name="Katastrophenschutz",
+        statement="financial",
+        part=1,
+        reason="check incomplete",
+    )
+    ref_en = RefiledTable(
+        plan_year=2022,
+        page=105,
+        statement="result",
+        from_unit_slug="1-11-produktgruppe-111",
+        from_level="Produktgruppe",
+        from_key="111",
+        from_unit_name="Steuerung",
+        to_unit_slug="1-12-produktgruppe-122",
+        to_level="Produktgruppe",
+        to_key="122",
+        to_unit_name="Ordnung",
+        reason="wrong heading",
+        note="Falsche Überschrift.",
+        note_en="Wrong heading on page 105.",
+    )
+    am_en = AmendedCell(
+        plan_year=2020,
+        document_sha256="a" * 64,
+        page=235,
+        unit_slug="produktgruppe-546",
+        unit_level="Produktgruppe",
+        unit_key="546",
+        unit_name="Parkeinrichtungen",
+        statement="result",
+        part=1,
+        row=24,
+        item=None,
+        label="Interne Erträge",
+        column=6,
+        column_kind="plan",
+        fiscal_year=2020,
+        printed=-300,
+        corrected=0,
+        note="Falsch gedruckt.",
+        note_en="Erroneously printed -€300.",
+    )
+    asgn_en = AssignedCode(
+        plan_year=2026,
+        unit_slug="produktbudget-810101",
+        unit_level="Produktbudget",
+        unit_key="810101",
+        unit_name="Brandschutz",
+        code="1.2.6.00",
+        reason="Vorbericht p. 26",
+        note_en="Assigned code 1.2.6.00 based on Vorbericht p. 26.",
+    )
+
+    assert hb_en.to_manifest_dict()["note_en"] == "Prints whole budget totals under this unit."
+    assert "note_en" not in hb_plain.to_manifest_dict()
+    assert ref_en.to_manifest_dict()["note_en"] == "Wrong heading on page 105."
+    assert am_en.to_manifest_dict()["note_en"] == "Erroneously printed -€300."
+    assert (
+        asgn_en.to_manifest_dict()["note_en"] == "Assigned code 1.2.6.00 based on Vorbericht p. 26."
+    )
+
+    out = tmp_path / "rel"
+    out.mkdir()
+    _populate_release_dir(
+        out,
+        label="2026-12-19.1",
+        released_at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC),
+        licence="CC-BY-4.0",
+        ars="999990000000",
+        area_name="Musterstadt",
+        note=None,
+        amounts_rows=[],
+        units_rows=[],
+        documents_rows=[],
+        held_back=[hb_en, hb_plain],
+        refiled=[ref_en],
+        amended=[am_en],
+        assigned=[asgn_en],
+    )
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    schema = json.loads(
+        (
+            Path(__file__).resolve().parents[4]
+            / "spec"
+            / "release"
+            / "haushalt"
+            / "manifest.schema.json"
+        ).read_text("utf-8")
+    )
+    jsonschema.validate(manifest, schema)
+    assert manifest["held_back"][0]["note_en"] == hb_en.note_en
+    assert "note_en" not in manifest["held_back"][1]
+    assert manifest["refiled"][0]["note_en"] == ref_en.note_en
+    assert manifest["amended"][0]["note_en"] == am_en.note_en
+    assert manifest["assigned"][0]["note_en"] == asgn_en.note_en
+
+
+def test_release_rejects_missing_note_en_when_instance_declares_english(
+    tmp_path: Path,
+) -> None:
+    """release() rejects corrections missing note_en before touching the DB when portal has 'en'."""
+    from types import SimpleNamespace
+
+    import psycopg
+
+    from haushalt.instance import (
+        AreaConfig,
+        CorrectionsError,
+        HoldBack,
+        InstanceConfig,
+        PortalConfig,
+    )
+    from haushalt.release import release
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        portal=PortalConfig(languages=("de", "en")),
+    )
+
+    class _IdleConn:
+        info = SimpleNamespace(transaction_status=psycopg.pq.TransactionStatus.IDLE)
+
+    with pytest.raises(CorrectionsError, match=r"hold_back\[0\]\.note_en"):
+        release(
+            _IdleConn(),  # type: ignore[arg-type]
+            instance,
+            released_by="Tester",
+            corrections=(
+                HoldBack(
+                    plan_year=2025,
+                    level="Budgetgruppe",
+                    key="3103",
+                    reason="whole budget",
+                ),
+            ),
+        )
+
+
+def test_evaluate_and_insert_published_plan_carries_note_en_for_all_four_kinds(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """_evaluate_plans -> _insert_published_plan -> manifest carries note_en for all 4 kinds."""
+    import jsonschema
+
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import (
+        Amend,
+        AreaConfig,
+        Assign,
+        HoldBack,
+        InstanceConfig,
+        PortalConfig,
+        Refile,
+    )
+    from haushalt.load import map_reading
+    from haushalt.release import (
+        _evaluate_plans,
+        _insert_published_plan,
+        _LoadedPlan,
+        _populate_release_dir,
+    )
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        portal=PortalConfig(languages=("de", "en")),
+    )
+
+    # Leaf 1 (1001, with code): 100k income, 110k expenses -> exact.
+    # Leaf 2 (1002, with code): its result plan is misprinted under 1001's heading on page 25
+    #   (refiled to 1002); its own financial plan on page 26 registers unit 1002 in the load.
+    # Leaf 3 (8101, no printed code -> assigned 1.2.6.00): 40k income, 50k expenses, with row 1
+    #   printed 1,000 too high (41,000 vs 40,000) so row 10 fails check until amended.
+    # Leaf 4 (3103, held back): erroneous whole-budget copy.
+    # Overall root (Gesamtbudget): 170k income (100k + 30k + 40k), 195k expenses (110k + 35k + 50k).
+    leaf3_rows = _partial_result_rows_with_totals(row1=40_000, row5=0, row11=50_000, row13=0)
+    # Misprint row 1 in col 6 (index 2: plan 2025) as 41,000 while row 10 still prints 40,000.
+    leaf3_rows[1][2] = 41_000
+
+    pages = [
+        sheet("result", 2025, units=(("Gesamtbudget", "0", "Gesamtbudget"),))
+        .rows(_partial_result_rows_with_totals(row1=170_000, row5=0, row11=195_000, row13=0))
+        .page(10),
+        sheet("result", 2025, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+        .page(20),
+        # Misprinted heading of 1001 on page 25; amounts belong to 1002 Ordnung.
+        sheet("result", 2025, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=30_000, row5=0, row11=35_000, row13=0))
+        .page(25),
+        sheet("financial", 2025, units=(("Budgetgruppe", "1002", "1.2.2", "Ordnung"),))
+        .rows({9: [0] * 6})
+        .page(26),
+        sheet("result", 2025, units=(("Budgetgruppe", "8101", "Feuerwehr"),))
+        .rows(leaf3_rows)
+        .page(30),
+        sheet("result", 2025, units=(("Budgetgruppe", "3103", "1.2.6", "Brandschutz alt"),))
+        .rows(_partial_result_rows_with_totals(row1=170_000, row5=0, row11=195_000, row13=0))
+        .page(40),
+    ]
+    mapped = map_reading(read_tables(pages))
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2025,
+        kind="budget_plan",
+        title="Haushaltsplan 2025",
+        official_url="https://example.invalid/plan-2025.pdf",
+        sha256="d" * 64,
+        pages=50,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+
+    hb = HoldBack(
+        plan_year=2025,
+        level="Budgetgruppe",
+        key="3103",
+        reason="whole budget totals printed",
+        note_en="Budget plan 2025 prints whole-budget totals under 3103 (p. 40).",
+    )
+    ref = Refile(
+        plan_year=2025,
+        page=25,
+        statement="result",
+        level="Budgetgruppe",
+        key="1002",
+        reason="page 25 repeats heading 1001",
+        note="Auf Seite 25 steht versehentlich 1001; die Zahlen gehören zu 1002.",
+        note_en="Page 25 erroneously repeats heading 1001; figures belong to 1002.",
+    )
+    am = Amend(
+        plan_year=2025,
+        statement="result",
+        level="Budgetgruppe",
+        key="8101",
+        page=30,
+        row=1,
+        column=6,
+        printed=41_000,
+        corrected=40_000,
+        note="Zeile 1 druckt 41.000 EUR statt 40.000 EUR (S. 30).",
+        note_en="Row 1 prints €41,000 instead of €40,000 (p. 30).",
+    )
+    asgn = Assign(
+        plan_year=2025,
+        level="Budgetgruppe",
+        key="8101",
+        code="1.2.6.00",
+        reason="fire brigade product 1.2.6.00",
+        note_en="Assigned fire-protection product code 1.2.6.00 to Budgetgruppe 8101.",
+    )
+
+    [ev] = _evaluate_plans(
+        mapped_load_cursor({1: mapped}),
+        [plan],
+        instance,
+        hold_backs=(hb,),
+        refiles=(ref,),
+        amends=(am,),
+        assigns=(asgn,),
+    )
+    assert ev.summary.released is True
+    assert [h.note_en for h in ev.summary.held_back_tables if h.key == "3103"] == [hb.note_en]
+    assert [r.note_en for r in ev.summary.refiled_tables] == [ref.note_en]
+    assert [a.note_en for a in ev.summary.amended_cells] == [am.note_en]
+    assert [g.note_en for g in ev.summary.assigned_codes] == [asgn.note_en]
+
+    # Verify _insert_published_plan passes note_en to published.haushalt_held_back and correction.
+    class _RecordingInsertCursor:
+        def __init__(self) -> None:
+            self.held_back_rows: list[tuple[Any, ...]] = []
+            self.correction_rows: list[tuple[Any, ...]] = []
+
+        def execute(self, _query: str, _params: Any = None) -> None:
+            return None
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "INSERT INTO published.haushalt_held_back" in query:
+                self.held_back_rows.extend(params)
+            elif "INSERT INTO published.haushalt_correction" in query:
+                self.correction_rows.extend(params)
+
+    rec = _RecordingInsertCursor()
+    _insert_published_plan(
+        rec,  # type: ignore[arg-type]
+        release_id=7,
+        ars=instance.area.ars,
+        instance=instance,
+        evaluated=ev,
+    )
+    hb_inserted = [r for r in rec.held_back_rows if r[2] == "budgetgruppe-3103"]
+    assert len(hb_inserted) == 1
+    assert hb_inserted[0][9] == hb.note_en
+
+    corr_by_kind = {r[3]: r for r in rec.correction_rows}
+    assert set(corr_by_kind) == {"refile", "amend"}
+    assert corr_by_kind["refile"][22] == ref.note
+    assert corr_by_kind["refile"][23] == ref.note_en
+    assert corr_by_kind["amend"][22] == am.note
+    assert corr_by_kind["amend"][23] == am.note_en
+
+    # Verify manifest.json carries all four note_en values from _evaluate_plans output.
+    out_dir = tmp_path / "rel"
+    out_dir.mkdir()
+    _populate_release_dir(
+        out_dir,
+        label="2026-12-19.1",
+        released_at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC),
+        licence="CC-BY-4.0",
+        ars=instance.area.ars,
+        area_name=instance.area.name,
+        note=None,
+        amounts_rows=[],
+        units_rows=[],
+        documents_rows=[],
+        held_back=ev.summary.held_back_tables,
+        refiled=ev.summary.refiled_tables,
+        amended=ev.summary.amended_cells,
+        assigned=ev.summary.assigned_codes,
+    )
+    manifest = json.loads((out_dir / "manifest.json").read_text("utf-8"))
+    schema = json.loads(
+        (
+            Path(__file__).resolve().parents[4]
+            / "spec"
+            / "release"
+            / "haushalt"
+            / "manifest.schema.json"
+        ).read_text("utf-8")
+    )
+    jsonschema.validate(manifest, schema)
+    hb_manifest = [h for h in manifest["held_back"] if h["unit"]["key"] == "3103"]
+    assert [h["note_en"] for h in hb_manifest] == [hb.note_en]
+    assert [r["note_en"] for r in manifest["refiled"]] == [ref.note_en]
+    assert [a["note_en"] for a in manifest["amended"]] == [am.note_en]
+    assert [g["note_en"] for g in manifest["assigned"]] == [asgn.note_en]
