@@ -316,12 +316,25 @@ class TomlParser {
 		if (!trimmed) this.fail("Expected TOML value");
 		if (trimmed === "true") return true;
 		if (trimmed === "false") return false;
-		const cleanNum = trimmed.replaceAll("_", "");
-		if (/^[+-]?(?:0x[0-9a-fA-F]+|0o[0-7]+|0b[01]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)$/.test(cleanNum)) {
-			return Number(cleanNum);
+		if (/^[+-]?(?:inf|nan)$/.test(trimmed)) {
+			return trimmed.endsWith("nan") ? Number.NaN : trimmed.startsWith("-") ? -Infinity : Infinity;
 		}
-		// Keep valid TOML dates/times/inf/nan as raw string tokens so metadata fields never break parsing.
-		return trimmed;
+		// Valid TOML 1.0 integers (dec, hex, oct, bin) and floats (underscores only between digits).
+		if (
+			/^(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*|[+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?)$/.test(
+				trimmed,
+			)
+		) {
+			return Number(trimmed.replaceAll("_", ""));
+		}
+		// Valid TOML 1.0 RFC 3339 offset/local date-time, local date, or local time.
+		if (
+			/^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})?)?$/.test(trimmed) ||
+			/^\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)
+		) {
+			return trimmed;
+		}
+		this.fail(`Invalid TOML value "${trimmed}"`);
 	}
 
 	private parseValue(): TomlValue {

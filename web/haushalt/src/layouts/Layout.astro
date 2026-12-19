@@ -113,8 +113,9 @@ const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryY
 
 // Desktop header links at 48 rem and wider:
 // - Always: Start · Über die Jahre · Begriffe · [Amtliche Statistik] · Quellen und Daten
-// - On every year page: also links "Verzeichnis" / "Directory" (placed after Begriffe/Terms
-//   so glossary keeps <= 6 tab stops in the phone menu).
+// - On every year page: also appends "Verzeichnis" / "Directory" at the end (after
+//   Quellen und Daten / Sources and data, keeping Begriffe / Terms within <= 6 tab stops
+//   in the phone menu).
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
@@ -127,8 +128,9 @@ const navItems: { key: NavKey; href: string; label: string }[] = [
 ];
 
 // Phone menu holds the desktop links plus "Methode", and on non-year pages also
-// "Alle Aufgaben von A bis Z" (placed after "Begriffe"/"Terms" so glossary stays
-// within 6 tab stops at 375 px; year pages already carry "Verzeichnis"/"Directory" in navItems).
+// "Alle Aufgaben von A bis Z" (appended after the desktop links so "Begriffe"/"Terms"
+// stays within 6 tab stops at 375 px; year pages already carry "Verzeichnis"/"Directory"
+// at the end of navItems).
 const phoneMenuItems: { key: NavKey; href: string; label: string }[] = [
 	...navItems,
 	{ key: "method", href: routes.method[locale], label: t.nav.method },
@@ -399,7 +401,7 @@ const footerGroups: FooterGroup[] = [
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.4rem 0.9rem;
+	gap: 0.4rem 0.5rem;
 	min-height: 4rem;
 	padding-block: 0.4rem;
 }
@@ -434,7 +436,7 @@ const footerGroups: FooterGroup[] = [
 	display: inline-flex;
 	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 0.12rem 0.5rem;
+	gap: 0.12rem 0.35rem;
 	min-height: var(--arbo-target);
 	align-content: center;
 	text-decoration: none;
@@ -460,17 +462,17 @@ const footerGroups: FooterGroup[] = [
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.15rem;
+	gap: 0.05rem;
 }
 
 .nav-links a {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
-	padding: 0 0.6rem;
+	padding: 0 0.35rem;
 	border-radius: var(--radius);
 	text-decoration: none;
-	font-size: 0.9rem;
+	font-size: 0.85rem;
 	font-weight: 520;
 	color: var(--muted);
 	white-space: nowrap;
@@ -490,13 +492,13 @@ const footerGroups: FooterGroup[] = [
 .nav-tools {
 	display: flex;
 	align-items: center;
-	gap: 0.3rem;
+	gap: 0.15rem;
 }
 
 .nav-tools :global(.lang) {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.15rem;
+	gap: 0.1rem;
 }
 
 .nav-tools :global(.lang a) {
@@ -505,7 +507,7 @@ const footerGroups: FooterGroup[] = [
 	justify-content: center;
 	min-width: var(--arbo-target);
 	min-height: var(--arbo-target);
-	padding: 0 0.5rem;
+	padding: 0 0.35rem;
 	border-radius: var(--radius);
 	text-decoration: none;
 	font-size: 0.85rem;

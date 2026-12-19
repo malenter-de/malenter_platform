@@ -98,17 +98,33 @@ async function resolveTopicsFilePath(ars: string, opts: LoadTopicsOptions): Prom
 	} catch {
 		return null;
 	}
+	let matchedInstance = false;
 	for (const entry of entries) {
 		if (!entry.isDirectory()) continue;
 		const instDir = path.join(instancesDir, entry.name);
 		try {
 			const instRaw = await readFile(path.join(instDir, "instance.toml"), "utf8");
 			if (extractInstanceArs(instRaw) !== ars) continue;
+			matchedInstance = true;
 			const topicsPath = path.join(instDir, "topics.toml");
 			const info = await stat(topicsPath);
 			if (info.isFile()) return topicsPath;
 		} catch {
 			// skip incomplete instance directories
+		}
+	}
+	if (!matchedInstance) {
+		const msg =
+			`loadTopics(${ars}): no instance.toml under "${instancesDir}" matched [area].ars = "${ars}"` +
+			` — set HAUSHALT_TOPICS_FILE or check [area].ars so curated topics are not silently omitted.`;
+		if (opts.warn) {
+			opts.warn(msg);
+		} else {
+			const warnKey = `unmatched|${ars}|${instancesDir}`;
+			if (!warnedMissingInstances.has(warnKey)) {
+				warnedMissingInstances.add(warnKey);
+				console.warn(msg);
+			}
 		}
 	}
 	return null;
