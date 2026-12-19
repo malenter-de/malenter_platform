@@ -23,9 +23,11 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { topicAlternates, topicRoute } from "../src/i18n/routes.ts";
+import { loadTopics } from "../src/lib/api/topics.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareDirectory } from "../src/lib/directory.ts";
 import { buildSearchHaystack, matchesSearchQuery, normalizeSearchText } from "../src/lib/search.ts";
@@ -387,7 +389,8 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 		["/2026/themen/feuerwehr/", "/2026/themen/baden/"],
 	);
 
-	// Multi-year course builds chart & CSV when codes exist across multiple plans.
+	// Multi-year course builds chart & CSV when codes exist across multiple plans,
+	// covering both actual ("best") and planned columns (review_1 F6).
 	const multiBudget = {
 		area: { ars: "999990000000", name: "Musterstadt" },
 		release: { label: "test", released_at: "2026-01-15T00:00:00Z", licence: "CC-BY-4.0" },
@@ -409,8 +412,49 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 				accounts: null,
 				other: [],
 			},
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: { role: "actual", plan_year: 2026, kind: "plan", totals: { income: 0, expenses: 0, result: 0 } },
+				planned: { role: "plan", plan_year: 2024, kind: "plan", totals: { income: 0, expenses: 0, result: 0 } },
+				accounts: null,
+				other: [],
+			},
 		],
 	};
+	const taskIndex2024 = indexLensTree({
+		lens: "task",
+		plan_year: 2024,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2024, "plan", 910_400),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2024, "plan", 910_400),
+			},
+			{
+				id: "group-1-2-6",
+				parent: "area-1",
+				kind: "group",
+				label: "Brandschutz",
+				code: "1.2.6",
+				unit: null,
+				figures: makeFigures(2024, "plan", 910_400),
+			},
+		],
+	});
 	const taskIndex2025 = indexLensTree({
 		lens: "task",
 		plan_year: 2025,
@@ -444,16 +488,36 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 			},
 		],
 	});
+	const taskIndex2026WithActual = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [...taskIndex.byId.values()].map((node) => {
+			if (node.id === "group-1-2-6") {
+				return { ...node, figures: [...node.figures, ...makeFigures(2024, "actual", 943_941)] };
+			}
+			if (node.id === "unit-430110") {
+				return { ...node, figures: [...node.figures, ...makeFigures(2024, "actual", 150_000)] };
+			}
+			return node;
+		}),
+	});
 	const snapshots = new Map([
+		[2024, { planYear: 2024, heldBack: 0, document: {}, taskIndex: taskIndex2024, departmentIndex: null }],
 		[2025, { planYear: 2025, heldBack: 0, document: {}, taskIndex: taskIndex2025, departmentIndex: null }],
-		[2026, { planYear: 2026, heldBack: 0, document: {}, taskIndex, departmentIndex: null }],
+		[2026, { planYear: 2026, heldBack: 0, document: {}, taskIndex: taskIndex2026WithActual, departmentIndex: null }],
 	]);
 	const yearsModel = prepareTopicYears(fwTopic, multiBudget, snapshots, "de", "1");
 	assert.equal(yearsModel.show, true);
-	assert.equal(yearsModel.rows.length, 2);
-	assert.equal(yearsModel.rows[0].plannedExpenses, 919_400);
-	assert.equal(yearsModel.rows[1].plannedExpenses, 1_100_100);
+	assert.equal(yearsModel.rows.length, 3);
+	assert.equal(yearsModel.rows[0].year, 2024);
+	assert.equal(yearsModel.rows[0].actualExpenses, 1_093_941, "2024 actual (best) must equal 943,941 + 150,000");
+	assert.equal(yearsModel.rows[0].plannedExpenses, 910_400, "2024 planned column preserved alongside actual");
+	assert.equal(yearsModel.slots[0].actualExpenses, 1_093_941, "2024 chart slot carries actual (best) figure");
+	assert.equal(yearsModel.rows[1].plannedExpenses, 919_400);
+	assert.equal(yearsModel.rows[2].plannedExpenses, 1_100_100);
 	assert.equal(yearsModel.hasPartCountVariation, true, "1 part in 2025 vs 2 parts in 2026 triggers scope note");
+	const decodedUnitCsv = decodeURIComponent(yearsModel.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	assert.ok(decodedUnitCsv.includes("2024,1093941,910400"), `CSV must carry 2024 actual & planned:\n${decodedUnitCsv}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -777,7 +841,7 @@ name_de = "Feuerwehr"
 name_en = "Fire brigade"
 description_de = "Brandschutz, Sicherheit und Feuerwehrgebäude."
 description_en = "Fire protection, safety and fire station buildings."
-synonyms_de = ["Feuerwehr", "Brandschutz", "Gerätehaus", "Löschwesen"]
+synonyms_de = ["Feuerwehr", "Brandschutz", "Gerätehaus", "Löschwesen", "Kita", "Straße"]
 synonyms_en = ["fire brigade", "fire station", "fire protection"]
 codes = ["1.2"]
 unit_names = ["Gebäude Feuerwehren"]
@@ -830,12 +894,43 @@ unit_names = []
 		]) {
 			const html = await readFile(routeToDistFile(distSynth, route), "utf8");
 			assert.match(html, /data-topic-head/, `${route}: missing topic hero`);
-			assert.match(html, /data-totals-strip/, `${route}: missing TotalsStrip`);
+			const totalsStripHtml =
+				html.match(
+					/<div\b[^>]*data-totals-strip[^>]*>[\s\S]*?<\/div>\s*<nav\b|<section\b[^>]*data-topic-head[^>]*>([\s\S]*?)<\/section>/i,
+				)?.[0] ?? "";
+			const stripBlock =
+				html.match(
+					/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>|<ul\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/ul>|<div\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/div>/i,
+				)?.[0] ?? "";
+			assert.ok(stripBlock, `${route}: missing TotalsStrip block`);
+			assert.ok(
+				stripBlock.includes(expectedExact),
+				`${route}: TotalsStrip must directly show exact sum of parts (${expectedExact})`,
+			);
+			assert.ok(totalsStripHtml.includes(expectedExact));
 			assert.match(html, /data-level-explorer/, `${route}: missing LevelExplorer ring/list`);
-			assert.ok(html.includes(expectedExact), `${route}: total must equal exact sum of parts (${expectedExact})`);
 			if (route.includes("feuerwehr")) {
 				assert.match(html, /data-topic-years/, `${route}: multi-year course must render when codes exist across plans`);
-				assert.match(html, /data-topic-csv/, `${route}: multi-year CSV download must be present`);
+				const yearsDetailsHtml =
+					html.match(/<details\b[^>]*data-topic-years-details[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+				assert.ok(yearsDetailsHtml, `${route}: years details table & CSV must render`);
+				assert.ok(
+					yearsDetailsHtml.includes("2026") && yearsDetailsHtml.includes("2025"),
+					`${route}: years table must plot 2025 & 2026`,
+				);
+				assert.ok(
+					yearsDetailsHtml.includes(expectedExact),
+					`${route}: years table must plot 2026 total (${expectedExact})`,
+				);
+				const csvMatch = yearsDetailsHtml.match(
+					/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*data-topic-csv|data-topic-csv[^>]*href="(data:text\/csv;charset=utf-8,[^"]+)"/i,
+				);
+				const rawCsvUri = csvMatch?.[1] ?? csvMatch?.[2] ?? "";
+				assert.ok(rawCsvUri, `${route}: multi-year CSV download URI must be present`);
+				const decodedCsv = decodeURIComponent(rawCsvUri.replace(/^data:text\/csv;charset=utf-8,/, ""));
+				assert.ok(decodedCsv.includes("2026,"), `${route}: CSV must carry 2026 row`);
+				assert.ok(decodedCsv.includes("2650000"), `${route}: CSV must carry exact 2026 total 2650000`);
+				assert.ok(decodedCsv.includes("2025,"), `${route}: CSV must carry 2025 row`);
 			}
 			assert.ok(html.includes(`href="${expectedDirHref}"`), `${route}: header/trail/prompt must link directory`);
 
@@ -1018,6 +1113,8 @@ unit_names = []
 							totalTopics: visibleCount("[data-directory-topic-row]"),
 						};
 						const qFeuer = runQuery("Feuerwehr");
+						const qKita = runQuery("Kita");
+						const qStrasse = runQuery("Strasse");
 						const qAccent = runQuery("baeder");
 						const qCode = runQuery("1.2.1");
 						const qNone = runQuery("zzzznotfound");
@@ -1042,7 +1139,7 @@ unit_names = []
 							clearHidden: clearBtn.hidden,
 						};
 
-						return { initial, qFeuer, qAccent, qCode, qNone, afterEscape, afterClear };
+						return { initial, qFeuer, qKita, qStrasse, qAccent, qCode, qNone, afterEscape, afterClear };
 					})()`);
 
 						assert.equal(searchCheck.initial.boxHidden, false, `${width}px: search box must become visible with JS`);
@@ -1058,6 +1155,8 @@ unit_names = []
 							`${width}px: aria-live announces hits + topic`,
 						);
 
+						assert.equal(searchCheck.qKita.topics, 1, `${width}px: "Kita" matches synonym`);
+						assert.equal(searchCheck.qStrasse.topics, 1, `${width}px: "Strasse" matches "Straße" (ß -> ss)`);
 						assert.equal(
 							searchCheck.qAccent.topics,
 							1,
@@ -1102,4 +1201,915 @@ test("Req 4: docs/ideas/haushalt-portal.md views table documents Topics and upda
 	assert.match(doc, /`\/en\/\{year\}\/topics\/\{topic\}\/`/, "views table must name /en/{year}/topics/{topic}/");
 	assert.match(doc, /Häufig gesucht/, "views table must mention Häufig gesucht on Overview");
 	assert.match(doc, /umgezogen/, "views table must mention umgezogen on Directory A–Z");
+});
+
+// ---------------------------------------------------------------------------
+// 6. Review 1 reproducing tests (F1–F5)
+// ---------------------------------------------------------------------------
+
+test("review_1 F1: real instances/malente/topics.toml resolves audit totals cleanly with zero dead codes or accidental substring matches", async () => {
+	const topicsToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
+	const topics = parseTopicsToml(topicsToml);
+
+	// Realistic Malente task-lens fixture built strictly from numbers and units
+	// documented in .workpack/hh-web-find/input/ux-audit.md and instances/malente/corrections.toml,
+	// plus decoy units that must NOT be matched by substring accidents.
+	const malente2026 = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 33_006_200),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 8_782_100),
+			},
+			{
+				id: "group-1-1-1",
+				parent: "area-1",
+				kind: "group",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 5_000_000),
+			},
+			{
+				id: "group-1-2-6",
+				parent: "area-1",
+				kind: "group",
+				label: "Brandschutz",
+				code: "1.2.6",
+				unit: null,
+				figures: makeFigures(2026, "plan", 937_900),
+			},
+			{
+				id: "unit-430110",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Gebäude Feuerwehren",
+				code: "1.1.1.82",
+				unit: {
+					slug: "produktbudget-430110",
+					level: "Produktbudget",
+					key: "430110",
+					code: "1.1.1.82",
+					name: "Gebäude Feuerwehren",
+				},
+				figures: makeFigures(2026, "plan", 162_200),
+			},
+			{
+				id: "unit-kita-1",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "KiTa Seifen-Sievers-Platz",
+				code: "1.1.1.85",
+				unit: {
+					slug: "produktbudget-430115",
+					level: "Produktbudget",
+					key: "430115",
+					code: "1.1.1.85",
+					name: "KiTa Seifen-Sievers-Platz",
+				},
+				figures: makeFigures(2026, "plan", 166_300),
+			},
+			{
+				id: "unit-kita-2",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "KiTa AWO",
+				code: "1.1.1.86",
+				unit: {
+					slug: "produktbudget-430116",
+					level: "Produktbudget",
+					key: "430116",
+					code: "1.1.1.86",
+					name: "KiTa AWO",
+				},
+				figures: makeFigures(2026, "plan", 44_600),
+			},
+			{
+				id: "unit-430120",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-430120",
+					level: "Produktbudget",
+					key: "430120",
+					code: "1.1.1",
+					name: "Strandbad am Dieksee",
+				},
+				figures: makeFigures(2026, "plan", 40_000),
+			},
+			{
+				id: "unit-430121",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Badeanstalten/Schwimmhalle",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-430121",
+					level: "Produktbudget",
+					key: "430121",
+					code: "1.1.1",
+					name: "Badeanstalten/Schwimmhalle",
+				},
+				figures: makeFigures(2026, "plan", 6_300),
+			},
+			{
+				id: "unit-430126",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Kureinrichtungen Gebäude / Liegenschaften",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-430126",
+					level: "Produktbudget",
+					key: "430126",
+					code: "1.1.1",
+					name: "Kureinrichtungen Gebäude / Liegenschaften",
+				},
+				figures: makeFigures(2026, "plan", 401_000),
+			},
+			{
+				id: "unit-sporthalle",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Gebäude Sporthalle Neversfelder Straße",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-430106",
+					level: "Produktbudget",
+					key: "430106",
+					code: "1.1.1",
+					name: "Gebäude Sporthalle Neversfelder Straße",
+				},
+				figures: makeFigures(2026, "plan", 480_200),
+			},
+			{
+				id: "unit-gs-bldg",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Gebäude Grundschule Malente",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-430103",
+					level: "Produktbudget",
+					key: "430103",
+					code: "1.1.1",
+					name: "Gebäude Grundschule Malente",
+				},
+				figures: makeFigures(2026, "plan", 186_900),
+			},
+			{
+				id: "unit-schule-bldg",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Gebäude Schule an den Auewiesen",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-430105",
+					level: "Produktbudget",
+					key: "430105",
+					code: "1.1.1",
+					name: "Gebäude Schule an den Auewiesen",
+				},
+				figures: makeFigures(2026, "plan", 124_300),
+			},
+			// Decoy units that must NOT be captured by substring accidents:
+			{
+				id: "unit-decoy-mikita",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Mikita-Kulturprojekt",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-999101",
+					level: "Produktbudget",
+					key: "999101",
+					code: "1.1.1",
+					name: "Mikita-Kulturprojekt",
+				},
+				figures: makeFigures(2026, "plan", 99_999),
+			},
+			{
+				id: "unit-decoy-tourismus",
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Allgemeine Tourismusstatistik",
+				code: "1.1.1",
+				unit: {
+					slug: "produktbudget-999102",
+					level: "Produktbudget",
+					key: "999102",
+					code: "1.1.1",
+					name: "Allgemeine Tourismusstatistik",
+				},
+				figures: makeFigures(2026, "plan", 77_777),
+			},
+			// Area 2: Schule und Kultur
+			{
+				id: "area-2",
+				parent: "root",
+				kind: "area",
+				label: "Schule und Kultur",
+				code: "2",
+				unit: null,
+				figures: makeFigures(2026, "plan", 3_440_000),
+			},
+			{
+				id: "group-2-1-1",
+				parent: "area-2",
+				kind: "group",
+				label: "Grundschulen",
+				code: "2.1.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 1_036_500),
+			},
+			{
+				id: "group-2-1-7",
+				parent: "area-2",
+				kind: "group",
+				label: "Gymnasien",
+				code: "2.1.7",
+				unit: null,
+				figures: makeFigures(2026, "plan", 640_000),
+			},
+			{
+				id: "group-2-1-8",
+				parent: "area-2",
+				kind: "group",
+				label: "Gemeinschaftsschulen",
+				code: "2.1.8",
+				unit: null,
+				figures: makeFigures(2026, "plan", 1_407_300),
+			},
+			{
+				id: "group-2-2-1",
+				parent: "area-2",
+				kind: "group",
+				label: "Förderschulen",
+				code: "2.2.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 61_000),
+			},
+			{
+				id: "group-2-4-1",
+				parent: "area-2",
+				kind: "group",
+				label: "Schülerbeförderung",
+				code: "2.4.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 233_500),
+			},
+			{
+				id: "group-2-4-3",
+				parent: "area-2",
+				kind: "group",
+				label: "Sonstige schulische Aufgaben",
+				code: "2.4.3",
+				unit: null,
+				figures: makeFigures(2026, "plan", 50_700),
+			},
+			// Area 3: Soziales und Jugend
+			{
+				id: "area-3",
+				parent: "root",
+				kind: "area",
+				label: "Soziales und Jugend",
+				code: "3",
+				unit: null,
+				figures: makeFigures(2026, "plan", 8_184_200),
+			},
+			{
+				id: "group-3-6-5",
+				parent: "area-3",
+				kind: "group",
+				label: "Tageseinrichtungen für Kinder",
+				code: "3.6.5",
+				unit: null,
+				figures: makeFigures(2026, "plan", 6_716_600),
+			},
+			// Area 4: Gesundheit und Sport
+			{
+				id: "area-4",
+				parent: "root",
+				kind: "area",
+				label: "Gesundheit und Sport",
+				code: "4",
+				unit: null,
+				figures: makeFigures(2026, "plan", 922_700),
+			},
+			{
+				id: "group-4-1-8",
+				parent: "area-4",
+				kind: "group",
+				label: "Kur- und Badebetriebe",
+				code: "4.1.8",
+				unit: null,
+				figures: makeFigures(2026, "plan", 664_900),
+			},
+			{
+				id: "group-4-2-4",
+				parent: "area-4",
+				kind: "group",
+				label: "Sportstätten und Bäder",
+				code: "4.2.4",
+				unit: null,
+				figures: makeFigures(2026, "plan", 376_200),
+			},
+			{
+				id: "unit-440104",
+				parent: "group-4-2-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-440104",
+					level: "Produktbudget",
+					key: "440104",
+					code: "4.2.4",
+					name: "Strandbad am Dieksee",
+				},
+				figures: makeFigures(2026, "plan", 109_800),
+			},
+			{
+				id: "unit-331910",
+				parent: "group-4-2-4",
+				kind: "unit",
+				label: "Sonstige Badeanstalten",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-331910",
+					level: "Produktbudget",
+					key: "331910",
+					code: "4.2.4",
+					name: "Sonstige Badeanstalten",
+				},
+				figures: makeFigures(2026, "plan", 66_400),
+			},
+			{
+				id: "unit-sportplatz",
+				parent: "group-4-2-4",
+				kind: "unit",
+				label: "Sportplätze",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-440199",
+					level: "Produktbudget",
+					key: "440199",
+					code: "4.2.4",
+					name: "Sportplätze",
+				},
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "unit-120201",
+				parent: "group-4-2-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee ab 2026: 440104",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-120201",
+					level: "Produktbudget",
+					key: "120201",
+					code: "4.2.4",
+					name: "Strandbad am Dieksee ab 2026: 440104",
+				},
+				figures: makeFigures(2026, "plan", 0),
+			},
+			// Area 5: Gestaltung der Umwelt
+			{
+				id: "area-5",
+				parent: "root",
+				kind: "area",
+				label: "Gestaltung der Umwelt",
+				code: "5",
+				unit: null,
+				figures: makeFigures(2026, "plan", 6_646_900),
+			},
+			{
+				id: "group-5-4-1",
+				parent: "area-5",
+				kind: "group",
+				label: "Gemeindestraßen",
+				code: "5.4.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 1_081_400),
+			},
+			{
+				id: "group-5-4-6",
+				parent: "area-5",
+				kind: "group",
+				label: "Parkeinrichtungen",
+				code: "5.4.6",
+				unit: null,
+				figures: makeFigures(2026, "plan", 12_900),
+			},
+			{
+				id: "group-5-7-5",
+				parent: "area-5",
+				kind: "group",
+				label: "Tourismus GmbH",
+				code: "5.7.5",
+				unit: null,
+				figures: makeFigures(2026, "plan", 366_000),
+			},
+			// Area 6: Zentrale Finanzleistungen
+			{
+				id: "area-6",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Finanzleistungen",
+				code: "6",
+				unit: null,
+				figures: makeFigures(2026, "plan", 5_742_600),
+			},
+			{
+				id: "group-6-1-1",
+				parent: "area-6",
+				kind: "group",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 4_842_400),
+			},
+			{
+				id: "group-6-1-2",
+				parent: "area-6",
+				kind: "group",
+				label: "Sonstige allgemeine Finanzwirtschaft",
+				code: "6.1.2",
+				unit: null,
+				figures: makeFigures(2026, "plan", 900_200),
+			},
+		],
+	});
+
+	// Earlier plan (2023) where 1.2.8 Katastrophenschutz was its own group (corrections.toml:559).
+	const malente2023 = indexLensTree({
+		lens: "task",
+		plan_year: 2023,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2023, "plan", 859_500),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2023, "plan", 859_500),
+			},
+			{
+				id: "group-1-2-6",
+				parent: "area-1",
+				kind: "group",
+				label: "Brandschutz",
+				code: "1.2.6",
+				unit: null,
+				figures: makeFigures(2023, "plan", 858_800),
+			},
+			{
+				id: "group-1-2-8",
+				parent: "area-1",
+				kind: "group",
+				label: "Katastrophenschutz",
+				code: "1.2.8",
+				unit: null,
+				figures: makeFigures(2023, "plan", 700),
+			},
+		],
+	});
+
+	const allAuditNodes = [...malente2026.byId.values(), ...malente2023.byId.values()];
+	const byId = new Map(topics.map((tp) => [tp.id, tp]));
+
+	// Every configured code and unit_name must match >= 1 confirmed node across the audit trees (no dead/unverified entries).
+	for (const tp of topics) {
+		for (const codePattern of tp.codes) {
+			const matched = allAuditNodes.some((n) => codeMatchesPattern(n.code ?? n.unit?.code, codePattern));
+			assert.ok(matched, `Topic "${tp.id}" code "${codePattern}" matched no confirmed Malente node`);
+		}
+		for (const namePattern of tp.unitNames) {
+			const singleTopic = { ...tp, codes: [], unitNames: [namePattern] };
+			const res = resolveTopicParts(singleTopic, malente2026, { fiscalYear: 2026, role: "plan" });
+			assert.ok(res.parts.length >= 1, `Topic "${tp.id}" unit_name "${namePattern}" matched no confirmed Malente unit`);
+		}
+	}
+
+	// Exact audit sums (ux-audit.md Q4, Q5, Q13, Q14, Q15, Q16):
+	const col2026 = { fiscalYear: 2026, role: "plan" };
+	assert.equal(resolveTopicParts(byId.get("feuerwehr"), malente2026, col2026).totalExpenses, 937_900 + 162_200);
+	assert.equal(
+		resolveTopicParts(byId.get("kinderbetreuung"), malente2026, col2026).totalExpenses,
+		6_716_600 + 166_300 + 44_600,
+		"kinderbetreuung must sum 3.6.5 + KiTa buildings without matching Mikita-Kulturprojekt",
+	);
+	assert.equal(
+		resolveTopicParts(byId.get("baden-und-schwimmen"), malente2026, col2026).totalExpenses,
+		109_800 + 66_400 + 40_000 + 6_300,
+		"baden-und-schwimmen must sum bathing units only, excluding Sportplätze and moved 0 € shell",
+	);
+	assert.equal(
+		resolveTopicParts(byId.get("schulen"), malente2026, col2026).totalExpenses,
+		3_429_000 + 480_200 + 186_900 + 124_300,
+	);
+	assert.equal(
+		resolveTopicParts(byId.get("tourismus-und-kur"), malente2026, col2026).totalExpenses,
+		366_000 + 664_900 + 401_000,
+		"tourismus-und-kur must equal ux-audit.md Q16 sum (1,431,900 €) without matching Allgemeine Tourismusstatistik",
+	);
+	assert.equal(resolveTopicParts(byId.get("strassen"), malente2026, col2026).totalExpenses, 1_081_400 + 12_900);
+	assert.equal(
+		resolveTopicParts(byId.get("kreisumlage-und-steuern"), malente2026, col2026).totalExpenses,
+		4_842_400 + 900_200,
+	);
+});
+
+test("review_1 F2: topics-toml parser supports valid TOML 1.0 multiline strings, \\U escapes, dotted keys and inline tables", () => {
+	// Dotted key form in instance.toml
+	assert.equal(extractInstanceArs(`area.ars = "010550028028"\narea.name = 'Malente'\n`), "010550028028");
+
+	// Valid TOML 1.0 topics file with multiline literal/basic strings, \U escape, inline table, dotted keys
+	const validToml = `
+[[topics]]
+id = 'feuerwehr'
+name_de = """
+Feuerwehr \\u0026 \\
+Brandschutz"""
+name_en = '''
+Fire brigade'''
+description_de = "Brandschutz \\U0001F692 und Hilfe"
+description_en = 'Fire protection & rescue'
+synonyms_de = [
+  'Feuerwehr', # inline comment
+  "Brandschutz",
+]
+synonyms_en = ["fire brigade", "fire station"]
+codes = ["1.2.6"]
+unit_names = []
+meta = { verified = true, note = "from plan 2026" }
+`;
+	const parsed = parseTopicsToml(validToml);
+	assert.equal(parsed.length, 1);
+	assert.equal(parsed[0].id, "feuerwehr");
+	assert.equal(parsed[0].nameDe, "Feuerwehr & Brandschutz");
+	assert.equal(parsed[0].nameEn, "Fire brigade");
+	assert.equal(parsed[0].descriptionDe, "Brandschutz \u{1F692} und Hilfe");
+	assert.deepEqual(parsed[0].synonymsDe, ["Feuerwehr", "Brandschutz"]);
+});
+
+test("review_1 F3: loadTopics finds instances/ when cwd is outside repo and warns when instances/ is unreachable", async () => {
+	const prevTopics = process.env.HAUSHALT_TOPICS_FILE;
+	const prevApi = process.env.HAUSHALT_API_DIR;
+	delete process.env.HAUSHALT_TOPICS_FILE;
+	delete process.env.HAUSHALT_API_DIR;
+	try {
+		// 1. Even with cwd outside the repo, default module-relative lookup still locates instances/malente/topics.toml.
+		const foundOutsideCwd = await loadTopics("010550028028", { cwd: "/tmp" });
+		assert.equal(foundOutsideCwd.length, 7, "loadTopics must locate instances/ relative to package even from /tmp");
+
+		// 2. When instances/ genuinely cannot be found anywhere, loadTopics warns explicitly instead of vanishing silently.
+		const warnings = [];
+		const missing = await loadTopics("010550028028", {
+			cwd: "/tmp",
+			searchModuleDir: false,
+			warn: (msg) => warnings.push(msg),
+		});
+		assert.deepEqual(missing, []);
+		assert.ok(
+			warnings.some((w) => w.includes("instances/") && w.includes("HAUSHALT_TOPICS_FILE")),
+			`Expected warning naming instances/ and HAUSHALT_TOPICS_FILE, got: ${JSON.stringify(warnings)}`,
+		);
+	} finally {
+		if (prevTopics === undefined) delete process.env.HAUSHALT_TOPICS_FILE;
+		else process.env.HAUSHALT_TOPICS_FILE = prevTopics;
+		if (prevApi === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevApi;
+	}
+});
+
+test("review_1 F4: search.ts and DirectorySearchScript inline client share one matcher and agree on all (haystack, query) pairs", async () => {
+	const scriptSrc = await readFile(path.join(pkgRoot, "src/components/DirectorySearchScript.astro"), "utf8");
+	assert.ok(
+		!scriptSrc.includes("const foldDigraphs ="),
+		"DirectorySearchScript.astro must not duplicate foldDigraphs by hand",
+	);
+
+	// Parity table including reverse German digraphs ("Baeder" vs "Bäder"), accents, ß/ss, multi-token, codes.
+	const pairs = [
+		["Strandbad am Dieksee 4.2.4.90 Bäder", "baeder", true],
+		["Baeder und Schwimmhalle", "Bäder", true],
+		["Foerderschule Malente", "Förderschule", true],
+		["Förderschule Malente", "foerderschule", true],
+		["Buecherei im Kurpark", "Bücherei", true],
+		["Bücherei im Kurpark", "buecherei", true],
+		["Gemeindestraßen 5.4.1", "strasse", true],
+		["Gemeindestrassen 5.4.1", "Straße", true],
+		["Café am See", "cafe see", true],
+		["Tageseinrichtungen für Kinder 3.6.5 KiTa", "kita 3.6.5", true],
+		["Brandschutz 1.2.6", "feuerwehr", false],
+		["", "abc", false],
+		["Brandschutz", "", true],
+	];
+
+	// Verify TS matcher on every pair.
+	for (const [hay, query, expected] of pairs) {
+		assert.equal(
+			matchesSearchQuery(buildSearchHaystack([hay]), query),
+			expected,
+			`matchesSearchQuery(${JSON.stringify(hay)}, ${JSON.stringify(query)}) expected ${expected}`,
+		);
+	}
+
+	// Execute the shared client matcher script directly inside node:vm against a lightweight DOM
+	// and assert 100% agreement with matchesSearchQuery on every pair (also runs without Chromium).
+	const { createSearchMatcher } = await import("../src/lib/search-core.js");
+	const vmMatcher = vm.runInNewContext(`(${createSearchMatcher.toString()})()`);
+	for (const [hay, query, expected] of pairs) {
+		const normHay = buildSearchHaystack([hay]);
+		const tsResult = matchesSearchQuery(normHay, query);
+		const vmResult = vmMatcher.matchesSearchQuery(normHay, query);
+		assert.equal(vmResult, tsResult, `Client/server drift on (${JSON.stringify(hay)}, ${JSON.stringify(query)})`);
+		assert.equal(vmResult, expected);
+	}
+});
+
+test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude badge, while Gebäudemanagement twin does", () => {
+	const taskIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 500_000),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 300_000),
+			},
+			{
+				id: "unit-11101",
+				parent: "area-1",
+				kind: "unit",
+				label: "Zentrale Dienste",
+				code: "1.1.1.10",
+				unit: {
+					slug: "produktbudget-11101",
+					level: "Produktbudget",
+					key: "11101",
+					code: "1.1.1.10",
+					name: "Zentrale Dienste",
+				},
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "unit-430102",
+				parent: "area-1",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "1.1.1.72",
+				unit: {
+					slug: "produktbudget-430102",
+					level: "Produktbudget",
+					key: "430102",
+					code: "1.1.1.72",
+					name: "Baubetriebshof",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "area-3",
+				parent: "root",
+				kind: "area",
+				label: "Soziales und Jugend",
+				code: "3",
+				unit: null,
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "unit-31101",
+				parent: "area-3",
+				kind: "unit",
+				label: "Zentrale Dienste",
+				code: "3.1.1.00",
+				unit: {
+					slug: "produktbudget-31101",
+					level: "Produktbudget",
+					key: "31101",
+					code: "3.1.1.00",
+					name: "Zentrale Dienste",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "area-5",
+				parent: "root",
+				kind: "area",
+				label: "Gestaltung der Umwelt",
+				code: "5",
+				unit: null,
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "unit-440101",
+				parent: "area-5",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "5.7.3.50",
+				unit: {
+					slug: "produktbudget-440101",
+					level: "Produktbudget",
+					key: "440101",
+					code: "5.7.3.50",
+					name: "Baubetriebshof",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+		],
+	});
+
+	const deptIndex = indexLensTree({
+		lens: "department",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 500_000),
+			},
+			{
+				id: "dept-1",
+				parent: "root",
+				kind: "department",
+				label: "Hauptamt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "d-11101",
+				parent: "dept-1",
+				kind: "unit",
+				label: "Zentrale Dienste",
+				code: "1.1.1.10",
+				unit: {
+					slug: "produktbudget-11101",
+					level: "Produktbudget",
+					key: "11101",
+					code: "1.1.1.10",
+					name: "Zentrale Dienste",
+				},
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "dept-4",
+				parent: "root",
+				kind: "department",
+				label: "Gebäudemanagement",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "d-430102",
+				parent: "dept-4",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "1.1.1.72",
+				unit: {
+					slug: "produktbudget-430102",
+					level: "Produktbudget",
+					key: "430102",
+					code: "1.1.1.72",
+					name: "Baubetriebshof",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "dept-3",
+				parent: "root",
+				kind: "department",
+				label: "Sozialamt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "d-31101",
+				parent: "dept-3",
+				kind: "unit",
+				label: "Zentrale Dienste",
+				code: "3.1.1.00",
+				unit: {
+					slug: "produktbudget-31101",
+					level: "Produktbudget",
+					key: "31101",
+					code: "3.1.1.00",
+					name: "Zentrale Dienste",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "dept-5",
+				parent: "root",
+				kind: "department",
+				label: "Bauhof",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "d-440101",
+				parent: "dept-5",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "5.7.3.50",
+				unit: {
+					slug: "produktbudget-440101",
+					level: "Produktbudget",
+					key: "440101",
+					code: "5.7.3.50",
+					name: "Baubetriebshof",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+		],
+	});
+
+	const dir = prepareDirectory({
+		taskIndex,
+		deptIndex,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "de",
+	});
+	const entries = dir.groups.flatMap((g) => g.entries);
+
+	// Non-building 1.1.1 twin under Hauptamt must NOT get "Gebäude" badge — disambiguated by area instead.
+	const centralAdmin = entries.find((e) => e.unitKey === "11101");
+	assert.equal(centralAdmin?.disambiguator?.badge, undefined, "Non-building 1.1.1 twin must not get Gebäude badge");
+	assert.equal(centralAdmin?.disambiguator?.context, "Zentrale Verwaltung");
+
+	// Building 1.1.1 twin under Gebäudemanagement DOES get "Gebäude" badge.
+	const bauBldg = entries.find((e) => e.unitKey === "430102");
+	assert.equal(bauBldg?.disambiguator?.badge, "Gebäude");
+	assert.equal(bauBldg?.disambiguator?.context, "Zentrale Verwaltung");
+
+	// Same rule in prepareTopicExplorer when department lens is supplied.
+	const topic = {
+		id: "dienste",
+		nameDe: "Dienste",
+		nameEn: "Services",
+		descriptionDe: "",
+		descriptionEn: "",
+		synonymsDe: [],
+		synonymsEn: [],
+		codes: ["1.1.1.10", "3.1.1.00"],
+		unitNames: [],
+	};
+	const resolved = resolveTopicParts(topic, taskIndex, { fiscalYear: 2026, role: "plan" });
+	const explorer = prepareTopicExplorer(resolved, taskIndex, 2026, "de", false, deptIndex);
+	const row11101 = explorer.rows.find((r) => r.id === "unit-11101");
+	assert.ok(
+		row11101 && !row11101.label.includes("Gebäude"),
+		"Topic explorer must not label non-building 1.1.1 as Gebäude",
+	);
+	assert.ok(row11101?.label.includes("Zentrale Verwaltung"));
 });
