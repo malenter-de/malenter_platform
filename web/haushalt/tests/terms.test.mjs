@@ -775,6 +775,68 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 						"review_1 F1 (bridge font) & F6 (trigger target height)",
 					);
 
+					// 1b. hh-web-polish Req 10 (live Chromium fallback check): removing the @supports selector(:popover-open)
+					// CSS rule simulates a browser without the Popover API — triggers and popovers hide cleanly, plain
+					// glossary fallback links appear, and no term prints twice or dumps its definition inline.
+					await browser.goto(`${serverAccounts.origin}/2026/`);
+					const fallbackRes = await browser.eval(`(() => {
+						let removedRules = 0;
+						for (const sheet of [...document.styleSheets]) {
+							let rules;
+							try { rules = sheet.cssRules; } catch { continue; }
+							for (let i = rules.length - 1; i >= 0; i--) {
+								if (rules[i] instanceof CSSSupportsRule && /popover-open/.test(rules[i].conditionText)) {
+									sheet.deleteRule(i);
+									removedRules += 1;
+								}
+							}
+						}
+						const isVisible = (el) => {
+							const cs = getComputedStyle(el);
+							if (cs.display === "none" || cs.visibility === "hidden") return false;
+							const r = el.getBoundingClientRect();
+							return r.width > 0 && r.height > 0;
+						};
+						const visibleTriggers = [...document.querySelectorAll(".term-trigger")].filter(isVisible).length;
+						const visiblePopovers = [...document.querySelectorAll(".term-popover")].filter(isVisible).length;
+						const visibleFallbacks = [...document.querySelectorAll(".term-fallback-link")].filter(isVisible);
+						const fallbackHrefs = visibleFallbacks.map((a) => a.getAttribute("href"));
+						const dupInlineTerms = [...document.querySelectorAll(".term-inline")].filter((wrap) => {
+							const visChildren = [...wrap.children].filter(isVisible);
+							return visChildren.length > 1;
+						}).length;
+						return {
+							removedRules,
+							visibleTriggers,
+							visiblePopovers,
+							visibleFallbackCount: visibleFallbacks.length,
+							fallbackHrefs,
+							dupInlineTerms,
+						};
+					})()`);
+					st.diagnostic(
+						`Req 10 no-Popover simulation: removedRules=${fallbackRes.removedRules} triggers=${fallbackRes.visibleTriggers} popovers=${fallbackRes.visiblePopovers} fallbacks=${fallbackRes.visibleFallbackCount} dupInline=${fallbackRes.dupInlineTerms}`,
+					);
+					assert.ok(
+						fallbackRes.removedRules >= 1,
+						"Req 10: expected @supports selector(:popover-open) rule in stylesheet",
+					);
+					assert.equal(fallbackRes.visibleTriggers, 0, "Req 10: triggers must hide without Popover API");
+					assert.equal(
+						fallbackRes.visiblePopovers,
+						0,
+						"Req 10: popovers must hide without Popover API (no inline dump)",
+					);
+					assert.ok(fallbackRes.visibleFallbackCount >= 1, "Req 10: plain glossary fallback links must appear");
+					for (const href of fallbackRes.fallbackHrefs) {
+						assert.match(
+							href ?? "",
+							/^\/glossar\/#[a-z-]+$/,
+							`Req 10: fallback link must point to glossary anchor, got ${href}`,
+						);
+					}
+					assert.equal(fallbackRes.dupInlineTerms, 0, "Req 10: no .term-inline may show more than one visible child");
+
 					// 2. Unit page at 375 px: empty-row pure-CSS fold + table caption fixed outside horizontal scroller.
 					await browser.setViewport(375, 812);
 					await browser.goto(`${serverSynth.origin}/2026/einheit/produktbudget-11101/`);

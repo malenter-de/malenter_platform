@@ -607,15 +607,72 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				const allHtml = await collectHtmlFiles(distTaxes);
 				let checkedIncomePages = 0;
 				let checkedInvestmentPages = 0;
+				let checkedTotalsStripItems = 0;
+				let checkedRingCentres = 0;
+				let checkedBarAmounts = 0;
+				let checkedMetaDescriptions = 0;
+				let checkedLeviesIntros = 0;
+				let checkedLevyCells = 0;
+				let checkedInvestmentBars = 0;
+				let checkedInvestmentBalances = 0;
+				let checkedExplainAmounts = 0;
 
 				for (const rel of allHtml) {
-					const isIncome = rel.includes("/einnahmen/") || rel.includes("/income/");
-					const isInvestment = rel.includes("/investitionen/") || rel.includes("/investments/");
-					if (!isIncome && !isInvestment) continue;
 					const html = await readFile(path.join(distTaxes, rel), "utf8");
 					if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
 					const locale = rel.startsWith("en/") ? "en" : "de";
 					const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+
+					// Req 5 / review_1 L2: verify every rounded euro figure in Explain intro/coverage/change paragraphs
+					// across year roots and level pages matches formatEuroShort / formatSignedChange of its exact title.
+					for (const blockMatch of mainHtml.matchAll(/<section\b[^>]*data-explain\b[^>]*>([\s\S]*?)<\/section>/gi)) {
+						for (const amtMatch of blockMatch[1].matchAll(
+							/<span\b[^>]*class="amt\b[^"]*"[^>]*title="([^"]*€[^"]*)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/gi,
+						)) {
+							const exactNum = parseExactEuro(amtMatch[1]);
+							assert.notEqual(exactNum, null, `${rel}: could not parse Explain exact amount "${amtMatch[1]}"`);
+							const displayed = amtMatch[2].trim().replace(/\u00A0/g, " ");
+							const expectedUnsigned = formatEuroShort(exactNum, locale)
+								.replaceAll("-", "\u2212")
+								.replace(/\u00A0/g, " ");
+							const expectedSigned = formatSignedChange(exactNum, locale)
+								.replaceAll("-", "\u2212")
+								.replace(/\u00A0/g, " ");
+							assert.ok(
+								displayed === expectedUnsigned || displayed === expectedSigned,
+								`${rel}: Explain rounded figure "${displayed}" must equal "${expectedUnsigned}" or "${expectedSigned}" for ${exactNum}`,
+							);
+							checkedExplainAmounts += 1;
+						}
+					}
+
+					// Req 5 / review_1 L2: every TotalsStrip figure's short text equals formatEuroShort / formatSignedChange of its exact title.
+					const stripHtml = mainHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+					for (const itemMatch of stripHtml.matchAll(
+						/<div\b[^>]*data-totals-item="(income|expenses|result)"[^>]*>([\s\S]*?)<\/div>/gi,
+					)) {
+						const kind = itemMatch[1];
+						const ddMatch = itemMatch[2].match(
+							/<dd\b[^>]*class="fig-amount[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						if (!ddMatch) continue;
+						const exactNum = parseExactEuro(ddMatch[1]);
+						const shortDisplayed = ddMatch[2].trim();
+						assert.notEqual(exactNum, null, `${rel}: could not parse exact totals strip amount "${ddMatch[1]}"`);
+						const expectedShort = (
+							kind === "result" ? formatSignedChange(exactNum, locale) : formatEuroShort(exactNum, locale)
+						).replaceAll("-", "\u2212");
+						assert.equal(
+							shortDisplayed,
+							expectedShort,
+							`${rel}: TotalsStrip ${kind} short "${shortDisplayed}" must match helper "${expectedShort}" for ${exactNum}`,
+						);
+						checkedTotalsStripItems += 1;
+					}
+
+					const isIncome = rel.includes("/einnahmen/") || rel.includes("/income/");
+					const isInvestment = rel.includes("/investitionen/") || rel.includes("/investments/");
+					if (!isIncome && !isInvestment) continue;
 					// Strip printed official German names inside lang="de", and the closed glossary fold.
 					const uiMain = mainHtml
 						.replace(/<details\b[^>]*class="term-notes[^"]*"[\s\S]*?<\/details>/gi, "")
@@ -635,63 +692,87 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 						`${rel}: levies subheading must not claim "Abgaben an Kreis und Land"`,
 					);
 
-					// Req 5: every TotalsStrip figure's short text equals formatEuroShort / formatSignedChange of its exact title.
-					const stripHtml = mainHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
-					for (const itemMatch of stripHtml.matchAll(
-						/<div\b[^>]*data-totals-item="(income|expenses|result)"[^>]*>([\s\S]*?)<\/div>/gi,
-					)) {
-						const kind = itemMatch[1];
-						const ddMatch = itemMatch[2].match(
-							/<dd\b[^>]*data-totals-amount[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
-						);
-						if (!ddMatch) continue;
-						const exactNum = parseExactEuro(ddMatch[1]);
-						const shortDisplayed = ddMatch[2].trim();
-						assert.notEqual(exactNum, null, `${rel}: could not parse exact totals strip amount "${ddMatch[1]}"`);
-						const expectedShort =
-							kind === "result" ? formatSignedChange(exactNum, locale) : formatEuroShort(exactNum, locale);
-						assert.equal(
-							shortDisplayed,
-							expectedShort,
-							`${rel}: TotalsStrip ${kind} short "${shortDisplayed}" must match helper "${expectedShort}" for ${exactNum}`,
-						);
-					}
-
 					if (isIncome) {
 						checkedIncomePages += 1;
-						// Ring centre short amount agrees with formatEuroShort(exact).
+						// Ring centre short amount unconditionally agrees with formatEuroShort(exact).
 						const centreMatch = mainHtml.match(
 							/<span\b[^>]*class="rc-amt[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
 						);
-						if (centreMatch) {
-							const exactNum = parseExactEuro(centreMatch[1]);
-							assert.notEqual(exactNum, null);
-							assert.equal(
-								centreMatch[2].trim(),
-								formatEuroShort(exactNum, locale),
-								`${rel}: ring centre short figure must match formatEuroShort`,
-							);
-						}
-						// Levies intro sentence rounded tax figure agrees with formatEuroShort of the year's tax figure.
-						const leviesIntro = stripTags(
-							mainHtml.match(/<p\b[^>]*class="levies-intro[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+						assert.ok(centreMatch, `${rel}: income page must render ring centre short/exact amount`);
+						const exactCentre = parseExactEuro(centreMatch[1]);
+						assert.notEqual(exactCentre, null, `${rel}: could not parse exact centre amount "${centreMatch[1]}"`);
+						const expectedCentreShort = formatEuroShort(exactCentre, locale).replaceAll("-", "\u2212");
+						assert.equal(
+							centreMatch[2].trim(),
+							expectedCentreShort,
+							`${rel}: ring centre short figure must match formatEuroShort`,
 						);
-						if (leviesIntro && /\([^)]*(?:€|million|thousand|Mio\.|Tsd\.)[^)]*\)/.test(leviesIntro)) {
-							const introAmt = leviesIntro.match(/\(([^)]*(?:€|million|thousand|Mio\.|Tsd\.)[^)]*)\)/)?.[1]?.trim();
-							assert.ok(introAmt, `${rel}: expected rounded tax amount in levies intro`);
-							// Cross-check against the Taxes row in the explorer list on the same page (or exact plan tax row).
+						checkedRingCentres += 1;
+
+						// Meta description carries the exact same rounded figure as the ring centre (or TotalsStrip income).
+						const metaDesc = html.match(/<meta\b[^>]*name="description"[^>]*content="([^"]+)"/i)?.[1] ?? "";
+						assert.ok(
+							metaDesc.replace(/\u00A0/g, " ").includes(expectedCentreShort.replace(/\u00A0/g, " ")),
+							`${rel}: <meta name="description"> ("${metaDesc}") must match rounded figure "${expectedCentreShort}"`,
+						);
+						checkedMetaDescriptions += 1;
+
+						// Every BarRow short amount matches formatEuroShort of its exact title.
+						for (const rowAmtMatch of mainHtml.matchAll(
+							/<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/gi,
+						)) {
+							const exactRow = parseExactEuro(rowAmtMatch[1]);
+							assert.notEqual(exactRow, null, `${rel}: could not parse BarRow exact amount "${rowAmtMatch[1]}"`);
+							const expectedRowShort = formatEuroShort(exactRow, locale).replaceAll("-", "\u2212");
+							assert.equal(
+								rowAmtMatch[2].trim(),
+								expectedRowShort,
+								`${rel}: BarRow short amount "${rowAmtMatch[2].trim()}" must equal "${expectedRowShort}" for ${exactRow}`,
+							);
+							checkedBarAmounts += 1;
+						}
+
+						// Unconditional check of levies intro sentence AND levy table amounts whenever a levies section exists.
+						const leviesSection = mainHtml.match(/<section\b[^>]*data-levies-section[^>]*>([\s\S]*?)<\/section>/i)?.[1];
+						if (leviesSection) {
+							const leviesIntro = stripTags(
+								leviesSection.match(/<p\b[^>]*class="levies-intro[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+							);
+							assert.ok(leviesIntro.length > 0, `${rel}: levies section must render .levies-intro`);
+							const introAmtMatch = leviesIntro.match(/\(([^)]*(?:€|million|thousand|Mio\.|Tsd\.)[^)]*)\)/);
+							assert.ok(
+								introAmtMatch,
+								`${rel}: levies intro "${leviesIntro}" must include rounded tax figure in parentheses`,
+							);
+							const introAmt = introAmtMatch[1].trim();
+							// Verify the levies intro rounded tax figure equals formatEuroShort of the taxes row (exact) on same basis.
 							const taxRowMatch = mainHtml.match(
 								/Steuern und ähnliche Abgaben[\s\S]*?<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>/i,
 							);
-							if (taxRowMatch) {
-								const exactTaxes = parseExactEuro(taxRowMatch[1]);
-								assert.notEqual(exactTaxes, null);
-								const expectedShort = formatEuroShort(exactTaxes, locale).replace(/\u00A0/g, " ");
+							assert.ok(taxRowMatch, `${rel}: income overview with levies must render Taxes bar row`);
+							const exactTaxes = parseExactEuro(taxRowMatch[1]);
+							assert.notEqual(exactTaxes, null, `${rel}: could not parse exact taxes "${taxRowMatch[1]}"`);
+							const expectedShort = formatEuroShort(exactTaxes, locale).replace(/\u00A0/g, " ");
+							assert.equal(
+								introAmt.replace(/\u00A0/g, " "),
+								expectedShort,
+								`${rel}: levies intro tax figure "${introAmt}" must equal formatEuroShort(${exactTaxes}) = "${expectedShort}"`,
+							);
+							checkedLeviesIntros += 1;
+
+							// Every levy row and total cell in the levies section matches formatEuroShort of its exact title.
+							for (const cellMatch of leviesSection.matchAll(
+								/<td\b[^>]*title="([^"]*€[^"]*)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/gi,
+							)) {
+								const exactCell = parseExactEuro(cellMatch[1]);
+								assert.notEqual(exactCell, null, `${rel}: could not parse levy exact amount "${cellMatch[1]}"`);
+								const expectedCellShort = formatEuroShort(exactCell, locale).replaceAll("-", "\u2212");
 								assert.equal(
-									introAmt.replace(/\u00A0/g, " "),
-									expectedShort,
-									`${rel}: levies intro tax figure "${introAmt}" must equal formatEuroShort(${exactTaxes}) = "${expectedShort}"`,
+									cellMatch[2].trim(),
+									expectedCellShort,
+									`${rel}: levy cell short "${cellMatch[2].trim()}" must equal "${expectedCellShort}" for ${exactCell}`,
 								);
+								checkedLevyCells += 1;
 							}
 						}
 					}
@@ -718,6 +799,7 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 								formatEuroShort(exactNum, locale),
 								`${rel}: investments bar ${key} must match formatEuroShort`,
 							);
+							checkedInvestmentBars += 1;
 						}
 						const balMatch = mainHtml.match(
 							/<p\b[^>]*data-investments-balance[^>]*>[\s\S]*?<strong\b[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
@@ -730,6 +812,7 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 								formatSignedChange(exactBal, locale),
 								`${rel}: investments balance line must match formatSignedChange`,
 							);
+							checkedInvestmentBalances += 1;
 						}
 					}
 				}
@@ -738,6 +821,30 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				assert.ok(
 					checkedInvestmentPages >= 6,
 					`expected >= 6 built investment pages checked, got ${checkedInvestmentPages}`,
+				);
+				assert.ok(
+					checkedTotalsStripItems >= 12,
+					`expected >= 12 TotalsStrip items checked, got ${checkedTotalsStripItems}`,
+				);
+				assert.ok(checkedRingCentres >= 10, `expected >= 10 income ring centres checked, got ${checkedRingCentres}`);
+				assert.ok(checkedBarAmounts >= 40, `expected >= 40 income BarRow amounts checked, got ${checkedBarAmounts}`);
+				assert.ok(
+					checkedMetaDescriptions >= 10,
+					`expected >= 10 income meta descriptions checked, got ${checkedMetaDescriptions}`,
+				);
+				assert.ok(checkedLeviesIntros >= 4, `expected >= 4 levies intros checked, got ${checkedLeviesIntros}`);
+				assert.ok(checkedLevyCells >= 12, `expected >= 12 levy table cells checked, got ${checkedLevyCells}`);
+				assert.ok(checkedInvestmentBars >= 16, `expected >= 16 investment bars checked, got ${checkedInvestmentBars}`);
+				assert.ok(
+					checkedInvestmentBalances >= 4,
+					`expected >= 4 investment balance lines checked, got ${checkedInvestmentBalances}`,
+				);
+				assert.ok(
+					checkedExplainAmounts >= 10,
+					`expected >= 10 ExplainBlock rounded amounts checked, got ${checkedExplainAmounts}`,
+				);
+				t.diagnostic(
+					`Req 5 verified: incomePages=${checkedIncomePages} invPages=${checkedInvestmentPages} totalsStrip=${checkedTotalsStripItems} ringCentres=${checkedRingCentres} barAmts=${checkedBarAmounts} metaDescs=${checkedMetaDescriptions} leviesIntros=${checkedLeviesIntros} levyCells=${checkedLevyCells} invBars=${checkedInvestmentBars} invBalances=${checkedInvestmentBalances} explainAmts=${checkedExplainAmounts}`,
 				);
 			},
 		);
