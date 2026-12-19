@@ -802,10 +802,11 @@ export function prepareIncomeKindExplorer(params: {
 			}
 			segmentKey = inOther ? "other" : String(idx);
 		}
-		const subLabel =
-			multiUnit && acc.unitCode
-				? fill(inc.accountWithUnitSubLabel, { item: acc.item, code: acc.unitCode })
-				: fill(inc.accountSubLabel, { item: acc.item });
+		const subLabel = multiUnit
+			? acc.unitCode
+				? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName: acc.unitName, code: acc.unitCode })
+				: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName: acc.unitName })
+			: fill(inc.accountSubLabel, { item: acc.item });
 		return {
 			id: `acc-${acc.unitSlug}-${acc.item}`,
 			label: acc.label,

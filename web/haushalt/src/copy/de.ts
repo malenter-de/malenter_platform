@@ -135,7 +135,7 @@ export const de = {
 		choiceTotal: "gesamt",
 		choicePerCapita: "je Einwohnerin und Einwohner",
 		tableColPerCapita: "je Einwohnerin und Einwohner",
-		dataTableColExpensesPerCapita: "Aufwendungen je Einwohnerin und Einwohner",
+		dataTableColExpensesPerCapita: "Ausgaben je Einwohnerin und Einwohner",
 		tableColResidents: "Einwohnerinnen und Einwohner (Stichtag)",
 		sourceSentenceExact:
 			"Beträge je Einwohnerin und Einwohner bezogen auf {residents} amtlich gemeldete Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
@@ -153,12 +153,12 @@ export const de = {
 		planningMarkLegend:
 			"* Vorausgeplante Jahre (Finanzplanung) beruhen auf der neuesten amtlichen Einwohnerzahl vom {date} ({residents} Einwohnerinnen und Einwohner).",
 		residentsWithDate: "{residents} ({date})",
-		overviewChartCaptionTitle: "Aufwendungen je Einwohnerin und Einwohner nach Haushaltsjahr (nicht preisbereinigt)",
+		overviewChartCaptionTitle: "Ausgaben je Einwohnerin und Einwohner nach Haushaltsjahr (nicht preisbereinigt)",
 		overviewChartAltPrefix:
-			"Säulendiagramm der Aufwendungen je Einwohnerin und Einwohner nach Haushaltsjahr, nicht preisbereinigt:",
+			"Säulendiagramm der Ausgaben je Einwohnerin und Einwohner nach Haushaltsjahr, nicht preisbereinigt:",
 		overviewTableRegionLabel: "Tabelle der Haushaltsjahre je Einwohnerin und Einwohner",
 		overviewTableCaption:
-			"Aufwendungen je Einwohnerin und Einwohner je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+			"Ausgaben je Einwohnerin und Einwohner je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
 		overviewTableDecadeCaption: "Haushaltsjahre der {decade}er je Einwohnerin und Einwohner",
 		trendCellTitle: "{exact} ({basis}, Stand {date})",
 		trendCellPlannedTag: "geplant",
@@ -481,8 +481,8 @@ export const de = {
 			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
 		} satisfies Record<FigureMode, string>,
 		metaDescriptionKind: {
-			actual: "{kindName} im Haushalt {year} von {municipality}: einzelne Konten ({amount}, tatsächlich).",
-			planned: "{kindName} im Haushalt {year} von {municipality}: einzelne Konten ({amount}, geplant).",
+			actual: "{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, tatsächlich).",
+			planned: "{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, geplant).",
 		} satisfies Record<FigureMode, string>,
 		rootHeading: {
 			actual: "Woher nahm {municipality} {year} das Geld?",
@@ -493,7 +493,7 @@ export const de = {
 			planned: "Woraus bestehen {year} „{kindName}“?",
 		} satisfies Record<FigureMode, string>,
 		rootRingHeading: "Woher? Die Einnahmen {year}",
-		kindRingHeading: "Einzelne Konten: {kindName}",
+		kindRingHeading: "Einnahmen im Einzelnen: {kindName}",
 		ringRootLabel: {
 			actual: "Tatsächliche Einnahmen {year}",
 			planned: "Geplante Einnahmen {year}",
@@ -501,9 +501,10 @@ export const de = {
 		ringParentLabel: "Einnahmen {year}",
 		outerRingNote: ": {share} der laufenden Einnahmen (äußerer Ring, hervorgehoben).",
 		accountSubLabel: "Posten {item}",
-		accountWithUnitSubLabel: "Posten {item} · Produkt {code}",
-		provenanceSingle: "Laut Produkt {unit} ({pages}).",
-		provenanceMultiple: "Laut Produkten {units} ({pages}).",
+		accountWithUnitSubLabel: "Posten {item} · aus: {unitName} ({code})",
+		accountWithUnitNameOnlySubLabel: "Posten {item} · aus: {unitName}",
+		provenanceSingle: "Aus: {unit} ({pages}).",
+		provenanceMultiple: "Aus: {units} ({pages}).",
 		unitDetailLink: "Zum Teilplan ({unit})",
 		otherUnitsMoreNote:
 			"Der gesamte Haushalt weist hier {wholeExact} aus – {diffExact} mehr als die aufgeführten Posten, weil weitere Bereiche diese Einnahmenart verbuchen.",
@@ -530,16 +531,15 @@ export const de = {
 			sectionId: "kreis-und-land",
 			heading: "Was an Kreis und Land geht",
 			intro:
-				"Aus den laufenden Einnahmen zahlt die Gemeinde Abgaben an Kreis und Land sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
-			introNoTaxes:
-				"Aus den laufenden Einnahmen zahlt die Gemeinde Abgaben an Kreis und Land sowie Zinsen für Kredite.",
-			transfersHeading: "Abgaben an Kreis und Land",
+				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen und Abgaben sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
+			introNoTaxes: "Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen und Abgaben sowie Zinsen für Kredite.",
+			transfersHeading: "Umlagen und Abgaben",
 			interestHeading: "Zinsen für Kredite",
-			tableRegionLabel: "Abgaben an Kreis und Land sowie Zinsen {year}",
+			tableRegionLabel: "Umlagen, Abgaben und Zinsen {year}",
 			colPosition: "Position",
 			colAmount: "Betrag",
 			colTaxShare: "Anteil an Steuern",
-			totalTransfers: "Summe Abgaben an Kreis und Land",
+			totalTransfers: "Summe Umlagen und Abgaben",
 			totalInterest: "Summe Zinsen",
 			sourcePrefix: "Quelle:",
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
@@ -591,9 +591,9 @@ export const de = {
 			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
 			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
-		chartCaptionTitle: "Aufwendungen über alle Jahre (nicht preisbereinigt)",
+		chartCaptionTitle: "Ausgaben über alle Jahre (nicht preisbereinigt)",
 		tableCaption:
-			"Aufwendungen von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+			"Ausgaben von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
 		tableRegionLabel: "Tabelle der Haushaltsjahre für {nodeName}",
 		partsHeading: "Die Teile über die Jahre",
 		partsUnitsNote:
@@ -901,9 +901,9 @@ export const de = {
 		actualCardSourceAccounts: "laut Jahresabschluss {year}",
 		cardYearLink: "Zum Jahr {year}",
 		yearsHeading: "Die Jahre im Überblick",
-		chartCaptionTitle: "Aufwendungen nach Haushaltsjahr (nicht preisbereinigt)",
+		chartCaptionTitle: "Ausgaben nach Haushaltsjahr (nicht preisbereinigt)",
 		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
-		chartAltPrefix: "Säulendiagramm der Aufwendungen nach Haushaltsjahr, nicht preisbereinigt:",
+		chartAltPrefix: "Säulendiagramm der Ausgaben nach Haushaltsjahr, nicht preisbereinigt:",
 		chartPointActual: "tatsächlich {amount}",
 		chartPointPlanned: "geplant {amount}",
 		chartPointPlanning: "Finanzplanung, nicht beschlossen {amount}",
@@ -913,7 +913,7 @@ export const de = {
 		sourcePlanPlanning: "Haushaltsplan {planYear} (Finanzplanung, nicht beschlossen)",
 		tableRegionLabel: "Tabelle der Haushaltsjahre",
 		tableCaption:
-			"Aufwendungen je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+			"Ausgaben je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
 		tableColYear: "Jahr",
 		tableColActual: "tatsächlich",
 		tableColPlanned: "geplant",

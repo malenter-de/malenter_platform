@@ -33,6 +33,7 @@ import {
 } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { INCOME_SLOT, incomeColour } from "../src/lib/colours.ts";
+import { formatEuroShort, formatSignedChange } from "../src/lib/format.ts";
 import {
 	extractDistrictStateLevies,
 	extractRowAccounts,
@@ -591,6 +592,152 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				assert.equal(headerBasis, mainBasis, `${rel}: header basis must match <main data-basis>`);
 			}
 		});
+
+		await t.test(
+			"hh-web-polish Req 3 & 5 (built fixture-taxes): no ledger jargon and rounded intro/strip/investment figures agree with formatEuroShort",
+			async () => {
+				const parseExactEuro = (text) => {
+					const cleaned = text.replace(/\u2212/g, "-").replace(/[^0-9-]/g, "");
+					return cleaned === "" ? null : Number.parseInt(cleaned, 10);
+				};
+
+				const allHtml = await collectHtmlFiles(distTaxes);
+				let checkedIncomePages = 0;
+				let checkedInvestmentPages = 0;
+
+				for (const rel of allHtml) {
+					const isIncome = rel.includes("/einnahmen/") || rel.includes("/income/");
+					const isInvestment = rel.includes("/investitionen/") || rel.includes("/investments/");
+					if (!isIncome && !isInvestment) continue;
+					const html = await readFile(path.join(distTaxes, rel), "utf8");
+					if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+					const locale = rel.startsWith("en/") ? "en" : "de";
+					const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+					// Strip printed official German names inside lang="de", and the closed glossary fold.
+					const uiMain = mainHtml
+						.replace(/<details\b[^>]*class="term-notes[^"]*"[\s\S]*?<\/details>/gi, "")
+						.replace(/<span\b[^>]*\blang="de"[^>]*>[\s\S]*?<\/span>/gi, "");
+					const uiText = stripTags(uiMain);
+
+					// Req 3: no ledger jargon in any section of built income or investment pages.
+					assert.doesNotMatch(uiText, /\bKonten\b/, `${rel}: built page must not use ledger jargon "Konten"`);
+					assert.doesNotMatch(
+						uiText,
+						/\b(?:Produkt|Product)\s+\d/,
+						`${rel}: built page must not print bare "Produkt {code}"`,
+					);
+					assert.doesNotMatch(
+						uiText,
+						/\bAbgaben an Kreis und Land\b/,
+						`${rel}: levies subheading must not claim "Abgaben an Kreis und Land"`,
+					);
+
+					// Req 5: every TotalsStrip figure's short text equals formatEuroShort / formatSignedChange of its exact title.
+					const stripHtml = mainHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+					for (const itemMatch of stripHtml.matchAll(
+						/<div\b[^>]*data-totals-item="(income|expenses|result)"[^>]*>([\s\S]*?)<\/div>/gi,
+					)) {
+						const kind = itemMatch[1];
+						const ddMatch = itemMatch[2].match(
+							/<dd\b[^>]*data-totals-amount[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						if (!ddMatch) continue;
+						const exactNum = parseExactEuro(ddMatch[1]);
+						const shortDisplayed = ddMatch[2].trim();
+						assert.notEqual(exactNum, null, `${rel}: could not parse exact totals strip amount "${ddMatch[1]}"`);
+						const expectedShort =
+							kind === "result" ? formatSignedChange(exactNum, locale) : formatEuroShort(exactNum, locale);
+						assert.equal(
+							shortDisplayed,
+							expectedShort,
+							`${rel}: TotalsStrip ${kind} short "${shortDisplayed}" must match helper "${expectedShort}" for ${exactNum}`,
+						);
+					}
+
+					if (isIncome) {
+						checkedIncomePages += 1;
+						// Ring centre short amount agrees with formatEuroShort(exact).
+						const centreMatch = mainHtml.match(
+							/<span\b[^>]*class="rc-amt[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						if (centreMatch) {
+							const exactNum = parseExactEuro(centreMatch[1]);
+							assert.notEqual(exactNum, null);
+							assert.equal(
+								centreMatch[2].trim(),
+								formatEuroShort(exactNum, locale),
+								`${rel}: ring centre short figure must match formatEuroShort`,
+							);
+						}
+						// Levies intro sentence rounded tax figure agrees with formatEuroShort of the year's tax figure.
+						const leviesIntro = stripTags(
+							mainHtml.match(/<p\b[^>]*class="levies-intro[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+						);
+						if (leviesIntro && /\([^)]*(?:€|million|thousand|Mio\.|Tsd\.)[^)]*\)/.test(leviesIntro)) {
+							const introAmt = leviesIntro.match(/\(([^)]*(?:€|million|thousand|Mio\.|Tsd\.)[^)]*)\)/)?.[1]?.trim();
+							assert.ok(introAmt, `${rel}: expected rounded tax amount in levies intro`);
+							// Cross-check against the Taxes row in the explorer list on the same page (or exact plan tax row).
+							const taxRowMatch = mainHtml.match(
+								/Steuern und ähnliche Abgaben[\s\S]*?<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>/i,
+							);
+							if (taxRowMatch) {
+								const exactTaxes = parseExactEuro(taxRowMatch[1]);
+								assert.notEqual(exactTaxes, null);
+								const expectedShort = formatEuroShort(exactTaxes, locale).replace(/\u00A0/g, " ");
+								assert.equal(
+									introAmt.replace(/\u00A0/g, " "),
+									expectedShort,
+									`${rel}: levies intro tax figure "${introAmt}" must equal formatEuroShort(${exactTaxes}) = "${expectedShort}"`,
+								);
+							}
+						}
+					}
+
+					if (isInvestment) {
+						checkedInvestmentPages += 1;
+						// Compare every table row's exact figure against the SVG bar value and balance line.
+						const exactByKey = new Map();
+						for (const rowMatch of mainHtml.matchAll(
+							/<tr\b[^>]*data-inv-row="([^"]+)"[^>]*>[\s\S]*?<td\b[^>]*class="num[^"]*"[^>]*>([\s\S]*?)<\/td>/gi,
+						)) {
+							const key = rowMatch[1];
+							const exactNum = parseExactEuro(stripTags(rowMatch[2]));
+							if (exactNum !== null) exactByKey.set(key, exactNum);
+						}
+						for (const barMatch of mainHtml.matchAll(
+							/<g\b[^>]*data-inv-bar="([^"]+)"[^>]*>[\s\S]*?<text\b[^>]*class="bar-val[^"]*"[^>]*>([^<]+)<\/text>/gi,
+						)) {
+							const key = barMatch[1];
+							const exactNum = exactByKey.get(key);
+							assert.notEqual(exactNum, undefined, `${rel}: bar ${key} must match an exact table row`);
+							assert.equal(
+								barMatch[2].trim(),
+								formatEuroShort(exactNum, locale),
+								`${rel}: investments bar ${key} must match formatEuroShort`,
+							);
+						}
+						const balMatch = mainHtml.match(
+							/<p\b[^>]*data-investments-balance[^>]*>[\s\S]*?<strong\b[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						if (balMatch) {
+							const exactBal = parseExactEuro(balMatch[1]);
+							assert.notEqual(exactBal, null);
+							assert.equal(
+								balMatch[2].trim(),
+								formatSignedChange(exactBal, locale),
+								`${rel}: investments balance line must match formatSignedChange`,
+							);
+						}
+					}
+				}
+
+				assert.ok(checkedIncomePages >= 6, `expected >= 6 built income pages checked, got ${checkedIncomePages}`);
+				assert.ok(
+					checkedInvestmentPages >= 6,
+					`expected >= 6 built investment pages checked, got ${checkedInvestmentPages}`,
+				);
+			},
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
@@ -692,30 +839,84 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 		labelLang: "de",
 	});
 
-	// Finding 2: resident-facing copy in income notes, levies, and method section must avoid result-form row numbers
-	// and unexplained specialist jargon.
+	// Finding 2 + hh-web-polish Req 2 & Req 3:
+	// 1) Every caption key across de.ts & en.ts uses everyday words (no unbracketed Aufwendungen/Erträge).
+	// 2) Every section of income and investments copy (not just levies/notes) avoids ledger jargon.
+	function collectCatalogueStrings(obj, prefix = "") {
+		const out = [];
+		for (const [k, v] of Object.entries(obj)) {
+			const keyPath = prefix ? `${prefix}.${k}` : k;
+			if (typeof v === "string") {
+				out.push([keyPath, v]);
+			} else if (v && typeof v === "object" && !Array.isArray(v)) {
+				out.push(...collectCatalogueStrings(v, keyPath));
+			}
+		}
+		return out;
+	}
+
+	const stripBracketed = (s) => s.replace(/\([^)]*\)/g, "");
+
 	for (const [locale, cat] of [
 		["de", de],
 		["en", en],
 	]) {
-		const leviesStrings = Object.values(cat.income.levies).filter((v) => typeof v === "string");
-		for (const str of [
-			...leviesStrings,
-			cat.income.otherUnitsMoreNote,
-			cat.income.otherUnitsDiffNote,
-			cat.income.unitGapNote,
-		]) {
+		// Req 2: every caption / chart-alt / per-capita expenses header key uses everyday words.
+		const allStrings = collectCatalogueStrings(cat);
+		const captionEntries = allStrings.filter(
+			([k]) =>
+				/caption|chartAlt|ChartAlt|dataTableColExpensesPerCapita/i.test(k) &&
+				!k.startsWith("pages.glossary") &&
+				!k.startsWith("llms."),
+		);
+		assert.ok(
+			captionEntries.length >= 20,
+			`${locale}: expected >= 20 caption keys checked, got ${captionEntries.length}`,
+		);
+		for (const [keyPath, value] of captionEntries) {
+			assert.doesNotMatch(
+				stripBracketed(value),
+				/\b(?:Aufwendungen|Erträge)\b/,
+				`${locale}.${keyPath}: caption must use everyday words Ausgaben/Einnahmen (technical term at most once in brackets): "${value}"`,
+			);
+		}
+
+		// Req 3: every section of income and investments copy avoids ledger jargon.
+		const incomeEntries = collectCatalogueStrings(cat.income, "income");
+		const investEntries = collectCatalogueStrings(cat.investments, "investments");
+		for (const [keyPath, str] of [...incomeEntries, ...investEntries]) {
 			assert.doesNotMatch(
 				str,
 				/\b(?:Zeile|row)\s+(?:\d|\{row\})/i,
-				`${locale}: resident-facing copy must not print result-form row numbers ("${str}")`,
+				`${locale}.${keyPath}: resident-facing copy must not print result-form row numbers ("${str}")`,
 			);
 			assert.doesNotMatch(
 				str,
-				/\b(?:Produkt|Product)\s+\d/i,
-				`${locale}: levy/note copy must not hard-code product numbers ("${str}")`,
+				/\b(?:Produkt|Product)\s+(?:\d|\{code\}|\{unit\})/i,
+				`${locale}.${keyPath}: resident-facing copy must not print bare "Produkt {code}" ("${str}")`,
+			);
+			assert.doesNotMatch(
+				str,
+				/\bKonten\b|\bindividual accounts\b/i,
+				`${locale}.${keyPath}: income/investments copy must not use ledger jargon "Konten"/"individual accounts" ("${str}")`,
+			);
+			assert.doesNotMatch(
+				stripBracketed(str),
+				/\b(?:Aufwendungen|Erträge)\b/,
+				`${locale}.${keyPath}: income/investments copy must use everyday words ("${str}")`,
 			);
 		}
+		assert.doesNotMatch(
+			cat.income.levies.transfersHeading,
+			/Abgaben an Kreis und Land|Payments to the district and the state/i,
+			`${locale}: levies transfersHeading must name what is shown (e.g. "Umlagen und Abgaben")`,
+		);
+		assert.match(
+			cat.income.accountWithUnitSubLabel,
+			/\{unitName\}/,
+			`${locale}: accountWithUnitSubLabel must name the unit in everyday words`,
+		);
+
 		const methodIncome = cat.pages.method.sections.find((s) => s.id === "income-accounts");
 		assert.ok(methodIncome, `${locale}: method page must have income-accounts section`);
 		const methodText = `${methodIncome.heading} ${methodIncome.body}`;
