@@ -760,7 +760,7 @@ export const de = {
 		euroDebtHeading: "Verschuldung in Euro (Statistisches Amt)",
 		euroDebtLead: "Vollständige Schulden im Kernhaushalt nach der jährlichen Gemeindetabelle des Statistischen Amtes.",
 		euroDebtTotalHeading: "Gesamte Verschuldung im Kernhaushalt",
-		euroDebtNonPublicHeading: "2021 nur nicht-öffentlicher Bereich",
+		euroDebtNonPublicHeading: "{years} nur nicht-öffentlicher Bereich",
 		euroDebtNonPublicNote:
 			"Für {year} weist die veröffentlichte Tabelle nur Schulden beim nicht-öffentlichen Bereich aus, nicht die gesamte Verschuldung im Kernhaushalt.",
 		euroDebtPerResidentTag: "{amount} je Einwohnerin und Einwohner",

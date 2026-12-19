@@ -180,7 +180,9 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 
 							{model.euroDebt.nonPublicOnlyRows.length > 0 && (
 								<div class="euro-debt-block euro-debt-non-public" data-euro-debt-non-public>
-									<p class="euro-debt-subhead">{fs.euroDebtNonPublicHeading}</p>
+									{model.euroDebt.nonPublicHeading && (
+										<p class="euro-debt-subhead">{model.euroDebt.nonPublicHeading}</p>
+									)}
 									{model.euroDebt.nonPublicOnlyRows.map((row) => (
 										<div class="euro-debt-np-item" data-euro-debt-non-public-year={row.fiscalYear}>
 											<p class="euro-debt-np-label">{row.seriesLabel}</p>

@@ -126,6 +126,7 @@ export interface EuroDebtPanelModel {
 	sourceTitle: string;
 	sourceLicence: string;
 	comparisonNote: string | null;
+	nonPublicHeading: string | null;
 	totalRows: readonly EuroDebtTotalRow[];
 	nonPublicOnlyRows: readonly EuroDebtNonPublicRow[];
 }
@@ -755,6 +756,12 @@ export function prepareFinanceStatsPageModel(
 				sourceTitle: src?.title ?? "",
 				sourceLicence: src?.licence ?? stats.release.licence,
 				comparisonNote: hasBothPerResidentSeries ? fsCopy.euroDebtComparisonNote : null,
+				nonPublicHeading:
+					nonPublicOnlyRows.length > 0
+						? fill(fsCopy.euroDebtNonPublicHeading, {
+								years: nonPublicOnlyRows.map((r) => String(r.fiscalYear)).join(", "),
+							})
+						: null,
 				totalRows,
 				nonPublicOnlyRows,
 			};

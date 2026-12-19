@@ -710,7 +710,7 @@ export const en: Copy = {
 		euroDebtHeading: "Debt in euros (statistical office)",
 		euroDebtLead: "Core budget debt in euros from the statistical office's annual municipal debt table.",
 		euroDebtTotalHeading: "Total core budget debt",
-		euroDebtNonPublicHeading: "2021 non-public sector only",
+		euroDebtNonPublicHeading: "{years} non-public sector only",
 		euroDebtNonPublicNote:
 			"For {year}, the published table reports debt to the non-public sector only, never total core budget debt.",
 		euroDebtPerResidentTag: "{amount} per resident",
