@@ -22,6 +22,8 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
+	accountsResultCorrections,
+	correctionAffectsTotal,
 	descendantCorrectedUnits,
 	formatCorrectionLine,
 	getDocumentCorrections,
@@ -942,6 +944,238 @@ test("Requirement 2 / L3 (built synthetic): accounts root scopes unit-level acco
 			const summary = html.match(/<p\b[^>]*data-correction-summary[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(summary.length > 0, `${route}: accounts root must render a quiet summary line for unit-level amend`);
 			assert.ok(summary.includes("Gremien und Verwaltung"), `${route}: summary line must link the corrected unit`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts corrections, and per-figure start-page card marks", async () => {
+	// 1. Unit check: correctionAffectsTotal narrows marks to the figure(s) a row actually changes.
+	const baseAmend = {
+		kind: "amend",
+		unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Test" },
+		statement: "result",
+		part: 1,
+		page: 10,
+		printed_unit: null,
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		column: 3,
+		fiscal_year: 2026,
+		column_kind: "plan",
+		printed_eur: 100,
+		corrected_eur: 200,
+		note: "Test",
+	};
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 4 }, "income", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 4 }, "expenses", "budget_plan"), false);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 4 }, "result", "budget_plan"), true);
+
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 11 }, "income", "budget_plan"), false);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 11 }, "expenses", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 11 }, "result", "budget_plan"), true);
+
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 24 }, "income", "budget_plan"), false);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 24 }, "expenses", "budget_plan"), false);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 24 }, "result", "budget_plan"), true);
+
+	// Annual accounts: row 17 is expenses, row 18 is ordinary result (result only).
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 17 }, "expenses", "annual_accounts"), true);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 18 }, "expenses", "annual_accounts"), false);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 18 }, "result", "annual_accounts"), true);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "income"), true);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "expenses"), true);
+	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "result"), true);
+
+	const accDoc = {
+		...sampleDoc2020,
+		kind: "annual_accounts",
+		plan_year: 2025,
+		corrections: [{ ...baseAmend, fiscal_year: 2025, column_kind: "result", row: 11 }],
+	};
+	assert.equal(accountsResultCorrections(accDoc, 2025, "expenses").length, 1);
+	assert.equal(accountsResultCorrections(accDoc, 2025, "income").length, 0);
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-polish-req1-"));
+	const distFixture = path.join(tmpBase, "dist-fixture");
+	const apiScoped = path.join(tmpBase, "api-scoped");
+	const distScoped = path.join(tmpBase, "dist-scoped");
+
+	try {
+		// 2. Built corrections fixture: on /2024/plan/ (read from plan 2025, which has no corrections),
+		//    other-basis (2024 actual) comes from plan 2026 whose refile touches area-1 -> group-1-1, NOT area-2 or group-1-2.
+		runAstroBuild(fixtureApiRoot, distFixture);
+		for (const [rootRoute, area1Route] of [
+			["/2024/plan/", "/2024/plan/aufgabe/area-1/"],
+			["/en/2024/plan/", "/en/2024/plan/task/area-1/"],
+		]) {
+			const html = await readFile(routeToDistFile(distFixture, rootRoute), "utf8");
+			const rowArea1 = html.match(/<tr\b[^>]*data-compare-row="area-1"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const rowArea2 = html.match(/<tr\b[^>]*data-compare-row="area-2"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.ok(rowArea1.length > 0 && rowArea2.length > 0, `${rootRoute}: expected area-1 and area-2 compare rows`);
+			const area1Other = rowArea1.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			const area2Other = rowArea2.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			assert.match(
+				area1Other,
+				/data-corrected-mark/,
+				`${rootRoute}: area-1 other-basis (2024 actual from plan 2026) must carry mark`,
+			);
+			assert.doesNotMatch(
+				area2Other,
+				/data-corrected-mark/,
+				`${rootRoute}: uncorrected neighbour area-2 other-basis must not carry mark`,
+			);
+			const leadOther = html.match(/<div\b[^>]*data-compare-entry="other-basis"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.match(
+				leadOther,
+				/data-corrected-mark/,
+				`${rootRoute}: LeadCompare other-basis must carry correction mark`,
+			);
+
+			const area1Html = await readFile(routeToDistFile(distFixture, area1Route), "utf8");
+			const rowG11 = area1Html.match(/<tr\b[^>]*data-compare-row="group-1-1"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const rowG12 = area1Html.match(/<tr\b[^>]*data-compare-row="group-1-2"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const g11Other = rowG11.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			const g12Other = rowG12.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			assert.match(g11Other, /data-corrected-mark/, `${area1Route}: group-1-1 other-basis must carry mark`);
+			assert.doesNotMatch(
+				g12Other,
+				/data-corrected-mark/,
+				`${area1Route}: uncorrected neighbour group-1-2 other-basis must not carry mark`,
+			);
+		}
+
+		// 3. Synthetic accounts fixture:
+		//    - Plan 2026 has ONLY a row-24 amend (result only -> marks result on plan card, NOT income/expenses).
+		//    - Annual accounts 2025 has a row-11 amend (expenses + result -> marks expenses/result/diff on actual card,
+		//      NOT income; marks 2025 in overview chart, /verlauf/aufgabe/, and /2026/ LeadCompare prev-year).
+		await cp(accountsApiRoot, apiScoped, { recursive: true });
+		const budgetPath = path.join(apiScoped, "v1/budget/999990000000.json");
+		const plan2026Path = path.join(apiScoped, "v1/budget/999990000000/plans/2026.json");
+		const accounts2025Path = path.join(apiScoped, "v1/budget/999990000000/accounts/2025.json");
+		const resultOnlyAmend = {
+			kind: "amend",
+			unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien und Verwaltung" },
+			statement: "result",
+			part: 1,
+			page: 38,
+			printed_unit: null,
+			row: 24,
+			item: null,
+			label: "Erträge aus internen Leistungsbeziehungen",
+			column: 3,
+			fiscal_year: 2026,
+			column_kind: "plan",
+			printed_eur: -300,
+			corrected_eur: 0,
+			note: "Druckfehler in Zeile 24.",
+		};
+		const expensesAccountsAmend = {
+			kind: "amend",
+			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+			statement: "result",
+			part: 1,
+			page: 6,
+			printed_unit: null,
+			row: 11,
+			item: null,
+			label: "Personalaufwendungen",
+			column: 3,
+			fiscal_year: 2025,
+			column_kind: "result",
+			printed_eur: 5_000_000,
+			corrected_eur: 5_100_000,
+			note: "Druckfehler im Jahresabschluss 2025.",
+		};
+		const budgetData = JSON.parse(await readFile(budgetPath, "utf8"));
+		const plan2026Summary = budgetData.plans.find((p) => p.plan_year === 2026);
+		plan2026Summary.document.corrections = [resultOnlyAmend];
+		await writeFile(budgetPath, JSON.stringify(budgetData, null, 2), "utf8");
+
+		const plan2026Data = JSON.parse(await readFile(plan2026Path, "utf8"));
+		plan2026Data.document.corrections = [resultOnlyAmend];
+		await writeFile(plan2026Path, JSON.stringify(plan2026Data, null, 2), "utf8");
+
+		const accounts2025Data = JSON.parse(await readFile(accounts2025Path, "utf8"));
+		accounts2025Data.document.corrections = [expensesAccountsAmend];
+		await writeFile(accounts2025Path, JSON.stringify(accounts2025Data, null, 2), "utf8");
+
+		runAstroBuild(apiScoped, distScoped);
+
+		for (const [homeRoute, plan2025Route, trendRoute] of [
+			["/", "/2025/plan/", "/verlauf/aufgabe/"],
+			["/en/", "/en/2025/plan/", "/en/trend/task/"],
+		]) {
+			const homeHtml = await readFile(routeToDistFile(distScoped, homeRoute), "utf8");
+			const planCard =
+				homeHtml.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			const planInc = planCard.match(/<div\b[^>]*data-card-item="income"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const planExp = planCard.match(/<div\b[^>]*data-card-item="expenses"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const planRes = planCard.match(/<div\b[^>]*data-card-item="result"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				planInc,
+				/data-corrected-mark/,
+				`${homeRoute}: plan income must not be marked for row-24 amend`,
+			);
+			assert.doesNotMatch(
+				planExp,
+				/data-corrected-mark/,
+				`${homeRoute}: plan expenses must not be marked for row-24 amend`,
+			);
+			assert.match(planRes, /data-corrected-mark/, `${homeRoute}: plan result must be marked for row-24 amend`);
+
+			const actualCard =
+				homeHtml.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			const actInc = actualCard.match(/<div\b[^>]*data-card-item="income"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const actExp = actualCard.match(/<div\b[^>]*data-card-item="expenses"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const actRes = actualCard.match(/<div\b[^>]*data-card-item="result"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const actDiff = actualCard.match(/<p\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				actInc,
+				/data-corrected-mark/,
+				`${homeRoute}: actual income must not be marked for row-11 amend`,
+			);
+			assert.match(
+				actExp,
+				/data-corrected-mark/,
+				`${homeRoute}: actual expenses (from annual accounts) must be marked`,
+			);
+			assert.match(actRes, /data-corrected-mark/, `${homeRoute}: actual result (from annual accounts) must be marked`);
+			assert.match(
+				actDiff,
+				/data-corrected-mark/,
+				`${homeRoute}: actual diff must be marked when actual expenses amended`,
+			);
+
+			// Overview chart slot 2025 carries data-corrected="true", slot 2024 does not.
+			const figHtml = homeHtml.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
+			assert.match(figHtml, /data-year-slot="2025"[^>]*data-corrected="true"/, `${homeRoute}: 2025 chart slot marked`);
+			assert.doesNotMatch(
+				figHtml,
+				/data-year-slot="2024"[^>]*data-corrected="true"/,
+				`${homeRoute}: 2024 slot unmarked`,
+			);
+
+			// /2025/plan/ LeadCompare other-basis (2025 actual from annual accounts) carries correction mark.
+			const y25Html = await readFile(routeToDistFile(distScoped, plan2025Route), "utf8");
+			const y25LeadOther =
+				y25Html.match(/<div\b[^>]*data-compare-entry="other-basis"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.match(
+				y25LeadOther,
+				/data-corrected-mark/,
+				`${plan2025Route}: LeadCompare other-basis (from corrected 2025 accounts) must carry mark`,
+			);
+
+			// /verlauf/aufgabe/ row 2025 carries correction mark, row 2024 does not.
+			const trendHtml = await readFile(routeToDistFile(distScoped, trendRoute), "utf8");
+			const tRow2025 = trendHtml.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const tRow2024 = trendHtml.match(/<tr\b[^>]*data-trend-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.match(tRow2025, /data-corrected-mark/, `${trendRoute}: 2025 row from corrected accounts must carry mark`);
+			assert.doesNotMatch(tRow2024, /data-corrected-mark/, `${trendRoute}: 2024 uncorrected row must not carry mark`);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

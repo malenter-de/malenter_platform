@@ -67,11 +67,13 @@ import {
 import {
 	hasTrendRowForYear,
 	isTaskTrackableKind,
+	loadAccountsDocuments,
 	loadPlanSnapshots,
 	prepareLeadCompare,
 	preparePartsCompare,
 } from "../lib/compare.ts";
 import {
+	accountsResultCorrections,
 	buildAncestorSummaryLinks,
 	collectCorrectionGlossaryIds,
 	correctionTouchesColumn,
@@ -230,7 +232,12 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
+const [snapshots, accountsDocsByYear] = await Promise.all([
+	loadPlanSnapshots(selected.area.ars, budget),
+	loadAccountsDocuments(selected.area.ars, budget),
+]);
+const accountsHeroExpensesCorr =
+	useAccountsAtHero && accounts ? accountsResultCorrections(accounts.document, fiscalYear, "expenses") : [];
 const leadCompareEntries = prepareLeadCompare(
 	currentNode,
 	ctx,
@@ -241,15 +248,21 @@ const leadCompareEntries = prepareLeadCompare(
 		? {
 				currentExpensesOverride: nodeExpenses,
 				currentHeldBackOverride: 0,
+				currentCorrectedOverride: {
+					count: accountsHeroExpensesCorr.length,
+					doc: accountsHeroExpensesCorr.length > 0 && accounts ? accounts.document : undefined,
+				},
 				currentBasisOverride: "actual",
 				pageIndex: index,
+				accountsDocsByYear,
 			}
 		: {
 				currentBasisOverride: heroIsActual ? "actual" : "plan",
 				pageIndex: index,
+				accountsDocsByYear,
 			},
 );
-const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
+const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale, accountsDocsByYear);
 const explorer = prepareLevelExplorer(
 	index,
 	currentNode,
@@ -811,6 +824,8 @@ const primaryApiPath =
 					heldBackShortAlt={partsCompare.heldBackShortAlt}
 					heldBackDiffAlt={partsCompare.heldBackDiffAlt}
 					heldBackNotes={partsCompare.heldBackNotes}
+					correctedAlt={partsCompare.correctedAlt}
+					correctedNotes={partsCompare.correctedNotes}
 					rows={partsCompare.rows}
 					csvHref={partsCompare.csvHref}
 					csvFileName={partsCompare.csvFileName}

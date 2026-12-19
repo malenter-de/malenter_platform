@@ -15,7 +15,7 @@ import type { Locale } from "../i18n/locales.ts";
 import { glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
-import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
@@ -39,8 +39,11 @@ const [budget, population] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 ]);
-const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
-const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population);
+const [snapshots, accountsDocsByYear] = await Promise.all([
+	loadPlanSnapshots(selected.area.ars, budget),
+	loadAccountsDocuments(selected.area.ars, budget),
+]);
+const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";

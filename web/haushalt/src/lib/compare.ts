@@ -25,6 +25,7 @@ import {
 	type Column,
 	type Document,
 	type FiscalYear,
+	getAccounts,
 	getLens,
 	getPlan,
 	type LensId,
@@ -54,11 +55,12 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import {
+	accountsResultCorrections,
 	buildAncestorSummaryLinks,
 	descendantCorrectedUnits,
 	formatCorrectionDetail,
 	getDocumentCorrections,
-	nodeResultCorrections,
+	nodeResultTotalCorrections,
 	type SummaryUnitLink,
 	type TrendCorrectionNoticeRow,
 } from "./corrections.ts";
@@ -126,6 +128,8 @@ export type FigureMatchResult =
 			basis: BasisKind;
 			fromOwnPlan: boolean;
 			heldBackCount: number;
+			correctedCount: number;
+			correctedDoc?: Document;
 			sourceKind?: "accounts" | "plan";
 			sourceSha256?: string;
 	  }
@@ -146,13 +150,17 @@ export interface LeadCompareEntry {
 	amountExact: string;
 	amountHeldBack: boolean;
 	amountHeldBackAlt: string;
+	amountCorrected?: boolean;
+	amountCorrectedAlt?: string;
 	diffText: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
 	diffHeldBack: boolean;
 	diffHeldBackAlt: string;
+	diffCorrected?: boolean;
 	noDiffNote: string | null;
 	heldBackNote: string | null;
+	correctedNote?: string | null;
 	sourceLabel?: string | null;
 	sourceHref?: string | null;
 }
@@ -170,6 +178,8 @@ export interface PreparedPartsCompare {
 	heldBackShortAlt: string;
 	heldBackDiffAlt: string;
 	heldBackNotes: string[];
+	correctedAlt: string;
+	correctedNotes: string[];
 	rows: CompareRow[];
 	unavailableSentence: string;
 	csvHref: string;
@@ -317,12 +327,16 @@ export function resolveNodeFigure(
 	wantedBasis: BasisKind,
 	budget: Budget,
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
+	accountsDocsByYear?: ReadonlyMap<number, Document>,
+	pageIndexOverride?: LensIndex | null,
 ): FigureMatchResult {
 	// Whole budget's actual result comes from annual accounts whenever released,
 	// taking precedence over any plan's provisional actual column (Requirement 2).
 	if (node.kind === "root" && wantedBasis === "actual") {
 		const fy = findBudgetYearEntry(budget, targetYear);
 		if (fy && hasAccountsResult(fy) && fy.accounts && fy.accounts.totals.expenses !== null) {
+			const accountsDoc = accountsDocsByYear?.get(targetYear);
+			const accountsCorr = accountsResultCorrections(accountsDoc, targetYear, "expenses");
 			return {
 				comparable: true,
 				amount: fy.accounts.totals.expenses,
@@ -330,6 +344,8 @@ export function resolveNodeFigure(
 				basis: "actual",
 				fromOwnPlan: false,
 				heldBackCount: 0,
+				correctedCount: accountsCorr.length,
+				correctedDoc: accountsCorr.length > 0 ? accountsDoc : undefined,
 				sourceKind: "accounts",
 				sourceSha256: fy.accounts.sha256,
 			};
@@ -340,13 +356,22 @@ export function resolveNodeFigure(
 	if (ownCol) {
 		const fig = getColumnFigure(node.figures, { fiscalYear: targetYear, role: ownCol.role });
 		if (fig && fig.expenses !== null) {
+			const ownCorr = nodeResultTotalCorrections(
+				pagePlan.document,
+				pageIndexOverride ?? pagePlan.taskIndex,
+				node.id,
+				{ fiscalYear: targetYear, role: ownCol.role },
+				"expenses",
+			);
 			return {
 				comparable: true,
 				amount: fig.expenses,
 				sourcePlanYear: pagePlan.planYear,
 				basis: wantedBasis,
 				fromOwnPlan: true,
-				heldBackCount: snapshotNodeHeldBack(pagePlan, node.id),
+				heldBackCount: snapshotNodeHeldBack(pagePlan, node.id, pageIndexOverride),
+				correctedCount: ownCorr.length,
+				correctedDoc: ownCorr.length > 0 ? pagePlan.document : undefined,
 			};
 		}
 		return { comparable: false, reason: "not_reported" };
@@ -378,6 +403,13 @@ export function resolveNodeFigure(
 
 	const fig = getColumnFigure(targetNode.figures, { fiscalYear: targetYear, role: targetSource.role });
 	if (fig && fig.expenses !== null) {
+		const targetCorr = nodeResultTotalCorrections(
+			targetPlan?.document,
+			targetPlan?.taskIndex ?? null,
+			node.id,
+			{ fiscalYear: targetYear, role: targetSource.role },
+			"expenses",
+		);
 		return {
 			comparable: true,
 			amount: fig.expenses,
@@ -385,6 +417,8 @@ export function resolveNodeFigure(
 			basis: wantedBasis,
 			fromOwnPlan: false,
 			heldBackCount: snapshotNodeHeldBack(targetPlan, node.id),
+			correctedCount: targetCorr.length,
+			correctedDoc: targetCorr.length > 0 ? targetPlan?.document : undefined,
 		};
 	}
 	return { comparable: false, reason: "not_reported" };
@@ -424,16 +458,36 @@ export function resolveYearBefore(
 	currentBasis: BasisKind,
 	budget: Budget,
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
+	accountsDocsByYear?: ReadonlyMap<number, Document>,
+	pageIndexOverride?: LensIndex | null,
 ): YearBeforeResult {
 	const prevYear = fiscalYear - 1;
-	const same = resolveNodeFigure(node, pagePlan, prevYear, currentBasis, budget, plansByYear);
+	const same = resolveNodeFigure(
+		node,
+		pagePlan,
+		prevYear,
+		currentBasis,
+		budget,
+		plansByYear,
+		accountsDocsByYear,
+		pageIndexOverride,
+	);
 	if (same.comparable) {
 		return { ...same, sameBasis: true };
 	}
 
 	if (!yearHasBasis(budget, pagePlan, prevYear, currentBasis, node.kind === "root")) {
 		const otherBasis: BasisKind = currentBasis === "actual" ? "plan" : "actual";
-		const other = resolveNodeFigure(node, pagePlan, prevYear, otherBasis, budget, plansByYear);
+		const other = resolveNodeFigure(
+			node,
+			pagePlan,
+			prevYear,
+			otherBasis,
+			budget,
+			plansByYear,
+			accountsDocsByYear,
+			pageIndexOverride,
+		);
 		if (other.comparable) {
 			return { ...other, sameBasis: false };
 		}
@@ -442,15 +496,47 @@ export function resolveYearBefore(
 	return { ...same, sameBasis: true };
 }
 
-// Build-scoped cache of loaded PlanSnapshots keyed by (apiDir, ars).
+// Build-scoped cache of loaded PlanSnapshots and annual accounts Documents keyed by (apiDir, ars).
 let cachedSnapshotApiDir: string | null = null;
 const snapshotCacheByArs = new Map<string, Promise<Map<number, PlanSnapshot>>>();
+const accountsDocsCacheByArs = new Map<string, Promise<Map<number, Document>>>();
+
+/** Load and cache annual-accounts Documents for every fiscal year in `budget.years` that has annual accounts. */
+export function loadAccountsDocuments(ars: string, budget: Budget): Promise<Map<number, Document>> {
+	const apiDir = resolveApiDir();
+	if (apiDir !== cachedSnapshotApiDir) {
+		snapshotCacheByArs.clear();
+		accountsDocsCacheByArs.clear();
+		cachedSnapshotApiDir = apiDir;
+	}
+	let pending = accountsDocsCacheByArs.get(ars);
+	if (!pending) {
+		pending = (async () => {
+			const accountYears = getNavigableYears(budget)
+				.filter((fy) => hasAccountsResult(fy))
+				.map((fy) => fy.fiscal_year);
+			const entries = await Promise.all(
+				accountYears.map(async (fiscalYear): Promise<[number, Document]> => {
+					const accounts = await getAccounts(ars, fiscalYear);
+					return [fiscalYear, accounts.document];
+				}),
+			);
+			return new Map(entries);
+		})().catch((error) => {
+			accountsDocsCacheByArs.delete(ars);
+			throw error;
+		});
+		accountsDocsCacheByArs.set(ars, pending);
+	}
+	return pending;
+}
 
 /** Load and cache PlanSnapshots for every released plan in `budget.plans`. */
 export function loadPlanSnapshots(ars: string, budget: Budget): Promise<Map<number, PlanSnapshot>> {
 	const apiDir = resolveApiDir();
 	if (apiDir !== cachedSnapshotApiDir) {
 		snapshotCacheByArs.clear();
+		accountsDocsCacheByArs.clear();
 		cachedSnapshotApiDir = apiDir;
 	}
 	let pending = snapshotCacheByArs.get(ars);
@@ -494,6 +580,23 @@ function collectHeldBackNote(entries: readonly { planYear: number; count: number
 	return parts.length > 0 ? parts.join("; ") : null;
 }
 
+function collectCorrectedNote(
+	entries: readonly { doc: Document | undefined; count: number }[],
+	locale: Locale,
+): string | null {
+	const byKey = new Map<string, { doc: Document; count: number }>();
+	for (const entry of entries) {
+		if (!entry.doc || entry.count <= 0) continue;
+		const key = `${entry.doc.sha256}:${entry.doc.kind}:${entry.doc.plan_year}`;
+		const prev = byKey.get(key);
+		if (!prev || entry.count > prev.count) {
+			byKey.set(key, { doc: entry.doc, count: entry.count });
+		}
+	}
+	const parts = [...byKey.values()].map(({ doc, count }) => formatCorrectionDetail(doc, count, locale));
+	return parts.length > 0 ? parts.join("; ") : null;
+}
+
 function formatLeadDiffText(diff: number, locale: Locale): string {
 	const cmp = copy[locale].compare;
 	if (diff === 0) return cmp.diffSame;
@@ -525,8 +628,10 @@ function leadCompareSource(
 export interface LeadCompareOptions {
 	currentExpensesOverride?: number | null;
 	currentHeldBackOverride?: number;
+	currentCorrectedOverride?: { count: number; doc?: Document };
 	currentBasisOverride?: BasisKind;
 	pageIndex?: LensIndex | null;
+	accountsDocsByYear?: ReadonlyMap<number, Document>;
 }
 
 /**
@@ -561,15 +666,42 @@ export function prepareLeadCompare(
 		options?.currentHeldBackOverride !== undefined
 			? options.currentHeldBackOverride
 			: snapshotNodeHeldBack(pagePlan, node.id, options?.pageIndex);
+	const currentCorrectedCount =
+		options?.currentCorrectedOverride !== undefined
+			? options.currentCorrectedOverride.count
+			: nodeResultTotalCorrections(
+					pagePlan.document,
+					options?.pageIndex ?? pagePlan.taskIndex,
+					node.id,
+					ctx.column,
+					"expenses",
+				).length;
+	const currentCorrectedDoc =
+		options?.currentCorrectedOverride !== undefined
+			? options.currentCorrectedOverride.doc
+			: currentCorrectedCount > 0
+				? pagePlan.document
+				: undefined;
 
 	const entries: LeadCompareEntry[] = [];
 
 	// Entry 1: Same year's other basis.
-	const sameYearOther = resolveNodeFigure(node, pagePlan, ctx.fiscalYear, otherBasis, budget, plansByYear);
+	const sameYearOther = resolveNodeFigure(
+		node,
+		pagePlan,
+		ctx.fiscalYear,
+		otherBasis,
+		budget,
+		plansByYear,
+		options?.accountsDocsByYear,
+		options?.pageIndex,
+	);
 	if (sameYearOther.comparable) {
 		const diff = currentExpenses !== null ? currentExpenses - sameYearOther.amount : null;
 		const amountHeldBack = sameYearOther.heldBackCount > 0;
 		const diffHeldBack = diff !== null && (currentHeldBackCount > 0 || sameYearOther.heldBackCount > 0);
+		const amountCorrected = sameYearOther.correctedCount > 0;
+		const diffCorrected = diff !== null && (currentCorrectedCount > 0 || sameYearOther.correctedCount > 0);
 		const diffPct =
 			diff !== null && diff !== 0 && !diffHeldBack && sameYearOther.amount > 0
 				? formatSignedShareRounded(diff / sameYearOther.amount, locale)
@@ -585,6 +717,13 @@ export function prepareLeadCompare(
 			],
 			locale,
 		);
+		const correctedNote = collectCorrectedNote(
+			[
+				{ doc: sameYearOther.correctedDoc, count: sameYearOther.correctedCount },
+				...(diff !== null ? [{ doc: currentCorrectedDoc, count: currentCorrectedCount }] : []),
+			],
+			locale,
+		);
 
 		const sourceMeta = leadCompareSource(sameYearOther, ctx.fiscalYear, locale);
 
@@ -595,13 +734,17 @@ export function prepareLeadCompare(
 			amountExact: formatEuroExact(sameYearOther.amount, locale),
 			amountHeldBack,
 			amountHeldBackAlt: ov.heldBackShortAlt,
+			amountCorrected,
+			amountCorrectedAlt: t.corrections.markAlt,
 			diffText: diff !== null ? formatLeadDiffText(diff, locale) : null,
 			diffExact: diff !== null && diff !== 0 ? formatSignedChangeExact(diff, locale) : null,
 			diffPct,
 			diffHeldBack,
 			diffHeldBackAlt: ov.heldBackDiffAlt,
+			diffCorrected,
 			noDiffNote: null,
 			heldBackNote,
+			correctedNote,
 			sourceLabel: sourceMeta.sourceLabel,
 			sourceHref: sourceMeta.sourceHref,
 		});
@@ -609,12 +752,23 @@ export function prepareLeadCompare(
 
 	// Entry 2: The year before (fiscal_year - 1).
 	const prevYear = ctx.fiscalYear - 1;
-	const prevMatch = resolveYearBefore(node, pagePlan, ctx.fiscalYear, currentBasis, budget, plansByYear);
+	const prevMatch = resolveYearBefore(
+		node,
+		pagePlan,
+		ctx.fiscalYear,
+		currentBasis,
+		budget,
+		plansByYear,
+		options?.accountsDocsByYear,
+		options?.pageIndex,
+	);
 	if (prevMatch.comparable) {
 		const allowDiff = currentExpenses !== null && prevMatch.sameBasis;
 		const diff = allowDiff ? currentExpenses - prevMatch.amount : null;
 		const amountHeldBack = prevMatch.heldBackCount > 0;
 		const diffHeldBack = diff !== null && (currentHeldBackCount > 0 || prevMatch.heldBackCount > 0);
+		const amountCorrected = prevMatch.correctedCount > 0;
+		const diffCorrected = diff !== null && (currentCorrectedCount > 0 || prevMatch.correctedCount > 0);
 		const diffPct =
 			diff !== null && diff !== 0 && !diffHeldBack && prevMatch.amount > 0
 				? formatSignedShareRounded(diff / prevMatch.amount, locale)
@@ -630,6 +784,13 @@ export function prepareLeadCompare(
 			],
 			locale,
 		);
+		const correctedNote = collectCorrectedNote(
+			[
+				{ doc: prevMatch.correctedDoc, count: prevMatch.correctedCount },
+				...(diff !== null ? [{ doc: currentCorrectedDoc, count: currentCorrectedCount }] : []),
+			],
+			locale,
+		);
 		const sourceMeta = leadCompareSource(prevMatch, prevYear, locale);
 
 		entries.push({
@@ -639,13 +800,17 @@ export function prepareLeadCompare(
 			amountExact: formatEuroExact(prevMatch.amount, locale),
 			amountHeldBack,
 			amountHeldBackAlt: ov.heldBackShortAlt,
+			amountCorrected,
+			amountCorrectedAlt: t.corrections.markAlt,
 			diffText: diff !== null ? formatLeadDiffText(diff, locale) : null,
 			diffExact: diff !== null && diff !== 0 ? formatSignedChangeExact(diff, locale) : null,
 			diffPct,
 			diffHeldBack,
 			diffHeldBackAlt: ov.heldBackDiffAlt,
+			diffCorrected,
 			noDiffNote: !prevMatch.sameBasis ? cmp.leadNoDiffOtherBasis : null,
 			heldBackNote,
+			correctedNote,
 			sourceLabel: sourceMeta.sourceLabel,
 			sourceHref: sourceMeta.sourceHref,
 		});
@@ -657,10 +822,12 @@ export function prepareLeadCompare(
 function buildCompareCell(
 	currentExpenses: number | null,
 	currentHeldBack: number,
+	currentCorrected: number,
 	match: FigureMatchResult,
 	sameBasis: boolean,
 	locale: Locale,
 	heldBackTracker: { planYear: number; count: number }[],
+	correctedTracker: { doc: Document; count: number }[],
 ): CompareCell {
 	const t = copy[locale];
 	const cmp = t.compare;
@@ -675,12 +842,17 @@ function buildCompareCell(
 	if (match.heldBackCount > 0) {
 		heldBackTracker.push({ planYear: match.sourcePlanYear, count: match.heldBackCount });
 	}
+	if (match.correctedCount > 0 && match.correctedDoc) {
+		correctedTracker.push({ doc: match.correctedDoc, count: match.correctedCount });
+	}
 
 	const allowDiff = currentExpenses !== null && sameBasis;
 	const diff = allowDiff ? currentExpenses - match.amount : null;
 	const isZeroDiff = diff === 0;
 	const amountHeldBack = match.heldBackCount > 0;
 	const diffHeldBack = diff !== null && (currentHeldBack > 0 || match.heldBackCount > 0);
+	const amountCorrected = match.correctedCount > 0;
+	const diffCorrected = diff !== null && (currentCorrected > 0 || match.correctedCount > 0);
 	const diffPct =
 		diff !== null && !isZeroDiff && !diffHeldBack && match.amount > 0
 			? formatSignedShareRounded(diff / match.amount, locale)
@@ -691,11 +863,13 @@ function buildCompareCell(
 		amountShort: formatEuroShort(match.amount, locale),
 		amountExact: formatEuroExact(match.amount, locale),
 		amountHeldBack,
+		amountCorrected,
 		basisWord: !sameBasis ? (match.basis === "actual" ? t.ui.yearStatusActual : t.ui.yearStatusPlanned) : null,
 		diffShort: diff !== null ? (isZeroDiff ? cmp.diffSame : formatSignedChange(diff, locale)) : null,
 		diffExact: diff !== null && !isZeroDiff ? formatSignedChangeExact(diff, locale) : null,
 		diffPct,
 		diffHeldBack,
+		diffCorrected,
 	};
 }
 
@@ -712,6 +886,7 @@ export function preparePartsCompare(
 	budget: Budget,
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
 	locale: Locale,
+	accountsDocsByYear?: ReadonlyMap<number, Document>,
 ): PreparedPartsCompare {
 	const t = copy[locale];
 	const cmp = t.compare;
@@ -746,6 +921,7 @@ export function preparePartsCompare(
 			: fill(cmp.tableColPlanned, { year: prevYear });
 
 	const heldBackTracker: { planYear: number; count: number }[] = [];
+	const correctedTracker: { doc: Document; count: number }[] = [];
 
 	const escapeCsvCell = (value: string): string => {
 		if (/[",\r\n]/.test(value)) {
@@ -780,29 +956,65 @@ export function preparePartsCompare(
 			heldBackTracker.push({ planYear: pagePlan.planYear, count: childHeldBackCount });
 		}
 		const currentHeldBack = childHeldBackCount > 0;
+		const childCorrectedCount = pagePlan?.document
+			? nodeResultTotalCorrections(pagePlan.document, index, child.id, ctx.column, "expenses").length
+			: 0;
+		if (pagePlan?.document && childCorrectedCount > 0) {
+			correctedTracker.push({ doc: pagePlan.document, count: childCorrectedCount });
+		}
+		const currentCorrected = childCorrectedCount > 0;
 
 		let otherBasisCell: CompareCell | null = null;
 		let otherMatchForCsv: FigureMatchResult | null = null;
 		if (showOtherBasisCol && pagePlan) {
-			const otherMatch = resolveNodeFigure(child, pagePlan, ctx.fiscalYear, otherBasis, budget, plansByYear);
+			const otherMatch = resolveNodeFigure(
+				child,
+				pagePlan,
+				ctx.fiscalYear,
+				otherBasis,
+				budget,
+				plansByYear,
+				accountsDocsByYear,
+				index,
+			);
 			otherMatchForCsv = otherMatch;
 			if (!otherMatch.comparable) reasonsSeen.add(otherMatch.reason);
-			otherBasisCell = buildCompareCell(partExpenses, childHeldBackCount, otherMatch, true, locale, heldBackTracker);
+			otherBasisCell = buildCompareCell(
+				partExpenses,
+				childHeldBackCount,
+				childCorrectedCount,
+				otherMatch,
+				true,
+				locale,
+				heldBackTracker,
+				correctedTracker,
+			);
 		}
 
 		let prevMatchForCsv: YearBeforeResult | null = null;
 		const prevYearCell: CompareCell = pagePlan
 			? (() => {
-					const prevMatch = resolveYearBefore(child, pagePlan, ctx.fiscalYear, currentBasis, budget, plansByYear);
+					const prevMatch = resolveYearBefore(
+						child,
+						pagePlan,
+						ctx.fiscalYear,
+						currentBasis,
+						budget,
+						plansByYear,
+						accountsDocsByYear,
+						index,
+					);
 					prevMatchForCsv = prevMatch;
 					if (!prevMatch.comparable) reasonsSeen.add(prevMatch.reason);
 					return buildCompareCell(
 						partExpenses,
 						childHeldBackCount,
+						childCorrectedCount,
 						prevMatch,
 						prevMatch.sameBasis,
 						locale,
 						heldBackTracker,
+						correctedTracker,
 					);
 				})()
 			: {
@@ -837,8 +1049,8 @@ export function preparePartsCompare(
 		csvRowValues.push(
 			...formatCsvComparisonCols(prevMatchForCsv, prevMatchForCsv ? prevMatchForCsv.sameBasis : false, prevYearCell),
 		);
-		// Review 2 M2: mark every row whose page cells carry held-back marks so downloaded
-		// CSV figures never lose their incomplete status.
+		// Review 2 M2: mark every row whose page cells carry held-back or correction marks so downloaded
+		// CSV figures never lose their incomplete or corrected status.
 		const heldBackCols: string[] = [];
 		const rowHeldBackDetails: string[] = [];
 		const seenRowPlans = new Set<number>();
@@ -847,9 +1059,15 @@ export function preparePartsCompare(
 			seenRowPlans.add(planYear);
 			rowHeldBackDetails.push(formatHeldBackDetail(planYear, count, locale));
 		};
+		const correctedCols: string[] = [];
+		const rowCorrectedDocs: { doc: Document | undefined; count: number }[] = [];
 		if (currentHeldBack && partExpenses !== null) {
 			heldBackCols.push(colCurrent);
 			pushRowPlanDetail(pagePlan?.planYear, childHeldBackCount);
+		}
+		if (currentCorrected && partExpenses !== null) {
+			correctedCols.push(colCurrent);
+			rowCorrectedDocs.push({ doc: pagePlan?.document, count: childCorrectedCount });
 		}
 		if (
 			colOtherBasis !== null &&
@@ -861,22 +1079,48 @@ export function preparePartsCompare(
 				pushRowPlanDetail(otherMatchForCsv.sourcePlanYear, otherMatchForCsv.heldBackCount);
 			}
 		}
+		if (
+			colOtherBasis !== null &&
+			otherBasisCell?.comparable &&
+			(otherBasisCell.amountCorrected || otherBasisCell.diffCorrected)
+		) {
+			correctedCols.push(colOtherBasis);
+			if (otherMatchForCsv?.comparable) {
+				rowCorrectedDocs.push({ doc: otherMatchForCsv.correctedDoc, count: otherMatchForCsv.correctedCount });
+			}
+		}
 		if (prevYearCell.comparable && (prevYearCell.amountHeldBack || prevYearCell.diffHeldBack)) {
 			heldBackCols.push(colPrevYear);
 			if (prevMatchForCsv?.comparable) {
 				pushRowPlanDetail(prevMatchForCsv.sourcePlanYear, prevMatchForCsv.heldBackCount);
 			}
 		}
-		const csvNote =
-			heldBackCols.length > 0
-				? fill(cmp.csvHeldBackNote, {
-						cols:
-							rowHeldBackDetails.length > 0
-								? `${heldBackCols.join(", ")} – ${rowHeldBackDetails.join("; ")}`
-								: heldBackCols.join(", "),
-					})
-				: "";
-		csvRowValues.push(csvNote);
+		if (prevYearCell.comparable && (prevYearCell.amountCorrected || prevYearCell.diffCorrected)) {
+			correctedCols.push(colPrevYear);
+			if (prevMatchForCsv?.comparable) {
+				rowCorrectedDocs.push({ doc: prevMatchForCsv.correctedDoc, count: prevMatchForCsv.correctedCount });
+			}
+		}
+		const csvNoteParts: string[] = [];
+		if (heldBackCols.length > 0) {
+			csvNoteParts.push(
+				fill(cmp.csvHeldBackNote, {
+					cols:
+						rowHeldBackDetails.length > 0
+							? `${heldBackCols.join(", ")} – ${rowHeldBackDetails.join("; ")}`
+							: heldBackCols.join(", "),
+				}),
+			);
+		}
+		if (correctedCols.length > 0) {
+			const corrDetail = collectCorrectedNote(rowCorrectedDocs, locale);
+			csvNoteParts.push(
+				corrDetail
+					? `${t.corrections.markAlt} (${correctedCols.join(", ")} – ${corrDetail})`
+					: `${t.corrections.markAlt} (${correctedCols.join(", ")})`,
+			);
+		}
+		csvRowValues.push(csvNoteParts.join("; "));
 		csvLines.push(csvRowValues.map(escapeCsvCell).join(","));
 
 		return {
@@ -887,6 +1131,7 @@ export function preparePartsCompare(
 			currentAmountShort: partExpenses !== null ? formatEuroShort(partExpenses, locale) : null,
 			currentAmountExact: partExpenses !== null ? formatEuroExact(partExpenses, locale) : null,
 			currentHeldBack,
+			currentCorrected,
 			currentMissingLabel: t.lensView.notReported,
 			currentMissingReason: null,
 			otherBasis: otherBasisCell,
@@ -903,6 +1148,8 @@ export function preparePartsCompare(
 		seenHeldBackPlans.add(item.planYear);
 		heldBackNotes.push(formatHeldBackDetail(item.planYear, item.count, locale));
 	}
+	const correctedNoteCombined = collectCorrectedNote(correctedTracker, locale);
+	const correctedNotes = correctedNoteCombined ? correctedNoteCombined.split("; ") : [];
 
 	const hasComparisonTargetInRelease = showOtherBasisCol || prevHasSame || prevHasOther;
 	const unavailableSentence = !hasComparisonTargetInRelease
@@ -932,6 +1179,8 @@ export function preparePartsCompare(
 		heldBackShortAlt: ov.heldBackShortAlt,
 		heldBackDiffAlt: ov.heldBackDiffAlt,
 		heldBackNotes,
+		correctedAlt: t.corrections.markAlt,
+		correctedNotes,
 		rows,
 		unavailableSentence,
 		csvHref: tableCsvDataHref(csvText),
@@ -1205,6 +1454,7 @@ export function prepareTrendPage(
 	nodeId: string,
 	locale: Locale,
 	population: Population | null = null,
+	accountsDocsByYear?: ReadonlyMap<number, Document>,
 ): PreparedTrendPage {
 	const t = copy[locale];
 	const ov = t.overview;
@@ -1272,14 +1522,17 @@ export function prepareTrendPage(
 
 		const actualSnap = actualPlanYear !== null ? plansByYear.get(actualPlanYear) : undefined;
 		const plannedSnap = plannedPlanYear !== null ? plansByYear.get(plannedPlanYear) : undefined;
+		const actualAccountsDoc = actualFromAccounts ? accountsDocsByYear?.get(fy.fiscal_year) : undefined;
 		const actualCol = { fiscalYear: fy.fiscal_year, role: fy.best.role };
 		const plannedCol = fy.planned ? { fiscalYear: fy.fiscal_year, role: fy.planned.role } : null;
-		const actualCorr = actualSnap?.document
-			? nodeResultCorrections(actualSnap.document, actualSnap.taskIndex, meta.id, actualCol)
-			: [];
+		const actualCorr = actualFromAccounts
+			? accountsResultCorrections(actualAccountsDoc, fy.fiscal_year, "expenses")
+			: actualSnap?.document
+				? nodeResultTotalCorrections(actualSnap.document, actualSnap.taskIndex, meta.id, actualCol, "expenses")
+				: [];
 		const plannedCorr =
 			plannedSnap?.document && plannedCol
-				? nodeResultCorrections(plannedSnap.document, plannedSnap.taskIndex, meta.id, plannedCol)
+				? nodeResultTotalCorrections(plannedSnap.document, plannedSnap.taskIndex, meta.id, plannedCol, "expenses")
 				: [];
 		const actualCorrected = actualCorr.length > 0;
 		const plannedCorrected = plannedCorr.length > 0;
@@ -1297,12 +1550,16 @@ export function prepareTrendPage(
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlans = new Set<number>();
 		if (actualFromAccounts && fy.accounts) {
+			const corrCount = actualCorr.length;
 			sources.push({
 				planYear: fy.fiscal_year,
 				label: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
 				href: dataDocumentRoute(locale, fy.accounts.sha256),
 				heldBackCount: 0,
 				heldBackDetail: null,
+				correctedCount: corrCount,
+				correctedDetail:
+					corrCount > 0 && actualAccountsDoc ? formatCorrectionDetail(actualAccountsDoc, corrCount, locale) : null,
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlans.add(actualPlanYear);
@@ -1338,7 +1595,27 @@ export function prepareTrendPage(
 		if (hasCorrected) {
 			const seenUnitSlugs = new Set<string>();
 			const yearLinks: SummaryUnitLink[] = [];
-			if (actualCorrected && actualSnap?.document && actualSnap.taskIndex) {
+			if (actualCorrected && actualFromAccounts && actualAccountsDoc && fy.accounts) {
+				const bestIndex = plansByYear.get(fy.best.plan_year)?.taskIndex ?? null;
+				const accountsCol = { fiscalYear: fy.fiscal_year, role: "actual" as const };
+				const units = bestIndex ? descendantCorrectedUnits(actualAccountsDoc, bestIndex, meta.id, accountsCol) : [];
+				if (units.length > 0 && bestIndex) {
+					const links = buildAncestorSummaryLinks(units, bestIndex, locale, fy.fiscal_year, "task", "default", {
+						includeYearInAria: true,
+					});
+					for (let idx = 0; idx < units.length; idx++) {
+						const slug = units[idx].unit?.slug ?? units[idx].id;
+						if (seenUnitSlugs.has(slug)) continue;
+						seenUnitSlugs.add(slug);
+						yearLinks.push(links[idx]);
+					}
+				} else {
+					yearLinks.push({
+						label: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
+						href: dataDocumentRoute(locale, fy.accounts.sha256),
+					});
+				}
+			} else if (actualCorrected && actualSnap?.document && actualSnap.taskIndex) {
 				const units = descendantCorrectedUnits(actualSnap.document, actualSnap.taskIndex, meta.id, actualCol);
 				const links = buildAncestorSummaryLinks(
 					units,
@@ -1507,7 +1784,9 @@ export function prepareTrendPage(
 		const planningHeldBack = heldBackCount > 0;
 		const snap = plansByYear.get(planYear);
 		const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-		const corr = snap?.document ? nodeResultCorrections(snap.document, snap.taskIndex, meta.id, col) : [];
+		const corr = snap?.document
+			? nodeResultTotalCorrections(snap.document, snap.taskIndex, meta.id, col, "expenses")
+			: [];
 		const planningCorrected = corr.length > 0;
 		const heldBackDetail = heldBackCount > 0 ? formatHeldBackDetail(planYear, heldBackCount, locale) : null;
 		const correctedDetail =

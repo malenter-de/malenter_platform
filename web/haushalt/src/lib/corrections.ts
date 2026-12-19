@@ -201,6 +201,64 @@ export function nodeResultCorrections(
 	});
 }
 
+export type ResultTotalKind = "income" | "expenses" | "result";
+
+/**
+ * Whether a result-statement correction affects a specific total figure:
+ * - `refile` moves the whole table, affecting income, expenses and result.
+ * - `amend` with `row === null` conservatively affects all three.
+ * - For a budget plan (Ergebnisplan): rows 1..10 are ordinary income (income + result),
+ *   rows 11..18 are ordinary expenses (expenses + result), rows >= 19 affect result only.
+ * - For annual accounts (Ergebnisrechnung): rows 1..10 are ordinary income (income + result),
+ *   rows 11..17 are ordinary expenses (expenses + result), rows >= 18 affect result only.
+ */
+export function correctionAffectsTotal(correction: Correction, total: ResultTotalKind, docKind?: string): boolean {
+	if (correction.statement !== "result") return false;
+	if (correction.kind === "refile" || correction.row === null) return true;
+	const expensesMaxRow = docKind === "annual_accounts" ? 17 : 18;
+	if (correction.row >= 1 && correction.row <= 10) {
+		return total === "income" || total === "result";
+	}
+	if (correction.row >= 11 && correction.row <= expensesMaxRow) {
+		return total === "expenses" || total === "result";
+	}
+	return total === "result";
+}
+
+/**
+ * Return all `result` corrections in `doc` that touch `col`, feed `nodeId`'s
+ * displayed figures in `index`, and affect `total` (e.g. `"expenses"`).
+ */
+export function nodeResultTotalCorrections(
+	doc: Document | undefined | null,
+	index: LensIndex | null,
+	nodeId: string,
+	col: ColumnRef,
+	total: ResultTotalKind,
+): readonly Correction[] {
+	return nodeResultCorrections(doc, index, nodeId, col).filter((entry) =>
+		correctionAffectsTotal(entry, total, doc?.kind),
+	);
+}
+
+/**
+ * Return all `result` corrections in an annual-accounts `doc` that touch
+ * `fiscalYear` (actual column), optionally narrowed to those affecting `total`.
+ */
+export function accountsResultCorrections(
+	doc: Document | undefined | null,
+	fiscalYear: number,
+	total?: ResultTotalKind,
+): readonly Correction[] {
+	const col: ColumnRef = { fiscalYear, role: "actual" };
+	return getDocumentCorrections(doc).filter(
+		(entry) =>
+			entry.statement === "result" &&
+			correctionTouchesColumn(entry, col) &&
+			(total === undefined || correctionAffectsTotal(entry, total, doc?.kind)),
+	);
+}
+
 /**
  * Return the distinct unit nodes strictly below a summing ancestor node
  * (`root`, `area`, `group`, `unassigned`) in `index` whose `result` figures

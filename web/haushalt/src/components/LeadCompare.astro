@@ -11,13 +11,17 @@ export interface LeadCompareEntryProp {
 	amountExact: string;
 	amountHeldBack: boolean;
 	amountHeldBackAlt: string;
+	amountCorrected?: boolean;
+	amountCorrectedAlt?: string;
 	diffText: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
 	diffHeldBack: boolean;
 	diffHeldBackAlt: string;
+	diffCorrected?: boolean;
 	noDiffNote: string | null;
 	heldBackNote: string | null;
+	correctedNote?: string | null;
 	sourceLabel?: string | null;
 	sourceHref?: string | null;
 }
@@ -46,6 +50,13 @@ const { entries } = Astro.props;
 							<span class="sr-only"> {entry.amountHeldBackAlt}</span>
 						</span>
 					)}
+					{entry.amountCorrected && (
+						<span class="corrected-mark" data-corrected-mark>
+							{" "}
+							<span aria-hidden="true">*</span>
+							<span class="sr-only"> {entry.amountCorrectedAlt}</span>
+						</span>
+					)}
 					{entry.diffText && (
 						<>
 							<span class="cmp-sep" aria-hidden="true">
@@ -70,6 +81,13 @@ const { entries } = Astro.props;
 									<span class="sr-only"> {entry.diffHeldBackAlt}</span>
 								</span>
 							)}
+							{entry.diffCorrected && !entry.amountCorrected && (
+								<span class="corrected-mark" data-corrected-mark>
+									{" "}
+									<span aria-hidden="true">*</span>
+									<span class="sr-only"> {entry.amountCorrectedAlt}</span>
+								</span>
+							)}
 						</>
 					)}
 					{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
@@ -88,6 +106,7 @@ const { entries } = Astro.props;
 						</span>
 					)}
 					{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}
+					{entry.correctedNote && <span class="cmp-corrected-note"> ({entry.correctedNote})</span>}
 				</dd>
 			</div>
 		))}
@@ -157,6 +176,13 @@ const { entries } = Astro.props;
 .held-back-mark,
 .cmp-held-note {
 	color: var(--hh-held-back);
+	font-weight: 600;
+	font-size: 0.88rem;
+}
+
+.corrected-mark,
+.cmp-corrected-note {
+	color: var(--hh-corrected);
 	font-weight: 600;
 	font-size: 0.88rem;
 }

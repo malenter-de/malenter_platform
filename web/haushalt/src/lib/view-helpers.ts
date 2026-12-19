@@ -63,6 +63,7 @@ import {
 import type {
 	Budget,
 	Column,
+	Document,
 	FiscalYear,
 	LensId,
 	Node,
@@ -93,7 +94,7 @@ import {
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import { nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
-import { formatCorrectionDetail, nodeResultCorrections } from "./corrections.ts";
+import { accountsResultCorrections, formatCorrectionDetail, nodeResultTotalCorrections } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
 	formatDate,
@@ -1266,6 +1267,7 @@ export function prepareOverviewYears(
 	locale: Locale,
 	population: Population | null = null,
 	taskIndicesByPlanYear?: ReadonlyMap<number, LensIndex | null>,
+	accountsDocsByYear?: ReadonlyMap<number, Document>,
 ): PreparedOverviewYears {
 	const t = copy[locale];
 	const ov = t.overview;
@@ -1283,7 +1285,7 @@ export function prepareOverviewYears(
 		const doc = planDocByYear.get(planYear);
 		if (!doc) return 0;
 		const index = taskIndicesByPlanYear?.get(planYear) ?? null;
-		return nodeResultCorrections(doc, index, "root", col).length;
+		return nodeResultTotalCorrections(doc, index, "root", col, "expenses").length;
 	};
 
 	const usedDenominators: ResolvedDenominator[] = [];
@@ -1307,8 +1309,10 @@ export function prepareOverviewYears(
 		const plannedHeldBack = plannedHeldBackCount > 0;
 		const hasHeldBack = actualHeldBack || plannedHeldBack;
 
-		const actualCorrectedCount =
-			actualPlanYear !== null
+		const actualAccountsDoc = accountsActual ? accountsDocsByYear?.get(fy.fiscal_year) : undefined;
+		const actualCorrectedCount = accountsActual
+			? accountsResultCorrections(actualAccountsDoc, fy.fiscal_year, "expenses").length
+			: actualPlanYear !== null
 				? correctedCountFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
 				: 0;
 		const plannedCorrectedCount =
@@ -1337,6 +1341,11 @@ export function prepareOverviewYears(
 				href: dataDocumentRoute(locale, fy.accounts.sha256),
 				heldBackCount: 0,
 				heldBackDetail: null,
+				correctedCount: actualCorrectedCount,
+				correctedDetail:
+					actualCorrectedCount > 0 && actualAccountsDoc
+						? formatCorrectionDetail(actualAccountsDoc, actualCorrectedCount, locale)
+						: null,
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlanYears.add(actualPlanYear);
