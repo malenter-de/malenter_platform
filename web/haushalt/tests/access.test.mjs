@@ -1,22 +1,25 @@
 // Verification suite for hh-web-access (audit Paket 3: H7, M2, M3, M10, M12, N1 + WCAG 1.4.11):
-// 1. H7: Open year menu at 375/320 px shows every entry, scrolls inside itself when needed,
-//        never overlaps/is cut by content below; Escape and outside click close it.
+// Split into one test per requirement (sharing a single headless Chromium session) so a failure in
+// one requirement never hides any other check, and failing rather than skipping when CI is set.
+// 1. H7: Open year menu at 375/320 px (including 12-entry long list) expands past 24 rem when space
+//        allows, scrolls inside itself when needed, never overlaps/is cut by content below; Escape
+//        and outside click close it.
 // 2. M2: No duplicate table captions in the accessibility tree (every table's accessible name
 //        appears once; aria-hidden visible copies never wrap focusable children).
 // 3. M3: Ring `↑ …` parent link is >= 44 px high (>= 44x44 px) and every stand-alone action link
-//        is >= 24x24 px (WCAG 2.5.8), measured in Chromium at 375/320/1280 px.
+//        (including inside opened <details> disclosures such as TermNotes) is >= 24x24 px (WCAG 2.5.8).
 // 4. M10: Sticky header (desktop .site-nav and mobile .header-context) is >= 96% opaque in both themes.
 // 5. M12: Bare numbers on the phone flow diagram carry a visible legend (number -> name, amount)
 //         right below the diagram at 375 px (and hidden on desktop).
 // 6. N1: Current language in desktop header is text with aria-current="true", not a link.
 // 7. WCAG 1.4.11: Every ring segment, bar, and flow band has >= 3:1 contrast against its background
-//        and against its neighbour (or a separating stroke/gap) in both light and dark themes in Chromium.
+//        and a real contrasting separating stroke/gap in both light and dark themes in Chromium.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -168,35 +171,56 @@ test("hh-web-access static HTML checks (M2, M12, N1): zero duplicate table capti
 	}
 });
 
-test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 chart contrast)", async (t) => {
+describe("hh-web-access live Chromium CDP suite", () => {
 	const chromeBin = findHeadlessChrome();
-	if (!chromeBin) {
-		t.skip("No headless Chromium binary found in PATH or Playwright cache");
-		return;
+	let tmpBase = null;
+	let serverFixture = null;
+	let serverAccounts = null;
+	let browser = null;
+
+	function requireBrowser(t) {
+		if (!chromeBin) {
+			if (process.env.CI) {
+				assert.fail("No headless Chromium binary found in CI");
+			}
+			t.skip("No headless Chromium binary found in PATH or Playwright cache");
+			return false;
+		}
+		return true;
 	}
 
-	const astroCache = path.join(pkgRoot, ".astro");
-	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-access-cdp-"));
-	const distFixture = path.join(tmpBase, "dist-fixture");
-	const distAccounts = path.join(tmpBase, "dist-accounts");
-
-	runAstroBuild(fixtureApiRoot, distFixture, {
-		BEVOELKERUNG_API_DIR: fixturePopRoot,
-		FINANZSTATISTIK_API_DIR: fixtureFsRoot,
+	before(async () => {
+		if (!chromeBin) return;
+		const astroCache = path.join(pkgRoot, ".astro");
+		await mkdir(astroCache, { recursive: true });
+		tmpBase = await mkdtemp(path.join(astroCache, "test-access-cdp-"));
+		const distFixture = path.join(tmpBase, "dist-fixture");
+		const distAccounts = path.join(tmpBase, "dist-accounts");
+		runAstroBuild(fixtureApiRoot, distFixture, {
+			BEVOELKERUNG_API_DIR: fixturePopRoot,
+			FINANZSTATISTIK_API_DIR: fixtureFsRoot,
+		});
+		runAstroBuild(accountsApiRoot, distAccounts);
+		serverFixture = await startDistServer(distFixture);
+		serverAccounts = await startDistServer(distAccounts);
+		browser = await launchCdpBrowser(chromeBin);
 	});
-	runAstroBuild(accountsApiRoot, distAccounts);
 
-	const serverFixture = await startDistServer(distFixture);
-	const serverAccounts = await startDistServer(distAccounts);
-	const browser = await launchCdpBrowser(chromeBin);
+	after(async () => {
+		if (browser) await browser.close();
+		if (serverFixture) await serverFixture.close();
+		if (serverAccounts) await serverAccounts.close();
+		if (tmpBase) await rm(tmpBase, { recursive: true, force: true });
+	});
 
-	try {
-		// ---- 1. H7: Open year menu at 375x812, 375x340 (forces internal scrolling), and 320x568 ----
-		for (const [vw, vh] of [
-			[375, 812],
-			[375, 340],
-			[320, 568],
+	test("Req 1 (H7): open year menu at 375/320 px shows every entry (including 12-year list > 24 rem), scrolls inside itself, never collides below, and closes on Escape / outside click", async (t) => {
+		if (!requireBrowser(t)) return;
+		for (const [vw, vh, minEntries] of [
+			[375, 812, 5],
+			[375, 812, 12],
+			[375, 667, 12],
+			[375, 340, 5],
+			[320, 568, 12],
 		]) {
 			await browser.setViewport(vw, vh);
 			for (const route of ["/2026/", "/2025/", "/"]) {
@@ -204,17 +228,21 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 				const res = await browser.eval(`(async () => {
 					const picker = document.querySelector("details.year-picker");
 					const summary = picker.querySelector("summary.year-picker-summary");
+					const menu = picker.querySelector("[data-year-menu]");
+					const list = menu.querySelector("ul.year-menu-list");
+					const seedItems = list ? [...list.querySelectorAll("li")] : [];
+					while (menu.querySelectorAll("a.year-menu-link, .year-menu-planning").length < ${minEntries} && seedItems.length > 0) {
+						list.appendChild(seedItems[0].cloneNode(true));
+					}
 					summary.click();
 					await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 					const openAfterClick = picker.open;
-					const menu = picker.querySelector("[data-year-menu]");
 					const menuRect = menu.getBoundingClientRect();
 					const entries = [...menu.querySelectorAll("a.year-menu-link, .year-menu-planning")];
 					const entryCount = entries.length;
 					const sw = document.documentElement.scrollWidth;
 					const clientW = document.documentElement.clientWidth;
 
-					// Verify top visible entry is hit-testable inside .year-menu (not covered by content below).
 					const firstRect = entries[0].getBoundingClientRect();
 					const firstHit = document.elementFromPoint(
 						Math.max(menuRect.left + 8, Math.min(menuRect.right - 8, firstRect.left + firstRect.width / 2)),
@@ -222,7 +250,6 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 					);
 					const firstHitInside = Boolean(firstHit && menu.contains(firstHit));
 
-					// Scroll to bottom of .year-menu if it overflows and check the very last entry is fully reachable & on top.
 					const scrolls = menu.scrollHeight > menu.clientHeight + 1;
 					if (scrolls) {
 						menu.scrollTop = menu.scrollHeight;
@@ -237,11 +264,9 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 					);
 					const lastHitInside = Boolean(lastHit && menu.contains(lastHit));
 
-					// Escape closes the open year menu.
 					document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 					const openAfterEsc = picker.open;
 
-					// Re-open and outside click closes it.
 					summary.click();
 					const openBeforeOutside = picker.open;
 					const outsideTarget = document.querySelector("h1") || document.querySelector("main");
@@ -253,6 +278,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						entryCount,
 						menuLeft: Math.round(menuRect.left),
 						menuRight: Math.round(menuRect.right),
+						menuHeight: Math.round(menuRect.height),
 						menuBottom: Math.round(menuRect.bottom),
 						scrolls,
 						firstHitInside,
@@ -267,10 +293,17 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 				})()`);
 
 				t.diagnostic(
-					`H7 ${vw}x${vh} ${route}: entries=${res.entryCount} bottom=${res.menuBottom}/${vh} scrolls=${res.scrolls} lastIn=${res.lastVisibleInside} hitTop/Bot=${res.firstHitInside}/${res.lastHitInside}`,
+					`H7 ${vw}x${vh} (n=${res.entryCount}) ${route}: h=${res.menuHeight}px bottom=${res.menuBottom}/${vh} scrolls=${res.scrolls} lastIn=${res.lastVisibleInside} hit=${res.firstHitInside}/${res.lastHitInside}`,
 				);
 				assert.equal(res.openAfterClick, true, `H7 ${vw}x${vh} ${route}: year menu must open`);
-				assert.ok(res.entryCount >= 3, `H7 ${vw}x${vh} ${route}: expected >= 3 year entries`);
+				assert.ok(res.entryCount >= minEntries, `H7 ${vw}x${vh} ${route}: expected >= ${minEntries} entries`);
+				// L1: with 12 entries at 375x812 (audit scenario 2019–2029), menu must expand past the old 24 rem (384 px) cap.
+				if (vw === 375 && vh === 812 && minEntries >= 12) {
+					assert.ok(
+						res.menuHeight > 384,
+						`H7 ${vw}x${vh} (n=${res.entryCount}) ${route}: menu height ${res.menuHeight}px must exceed old 24 rem (384 px) cap`,
+					);
+				}
 				assert.ok(
 					res.menuLeft >= -1 && res.menuRight <= vw + 1,
 					`H7 ${vw}x${vh} ${route}: menu must stay within viewport width`,
@@ -296,8 +329,10 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 				assert.equal(res.openAfterOutside, false, `H7 ${vw}x${vh} ${route}: outside click must close year menu`);
 			}
 		}
+	});
 
-		// ---- 2. M2: Live DOM accessibility-tree check — every table's accessible name appears once ----
+	test("Req 2 (M2): live accessibility tree exposes every table caption strictly once", async (t) => {
+		if (!requireBrowser(t)) return;
 		await browser.setViewport(1280, 800);
 		for (const route of [
 			"/2026/",
@@ -339,7 +374,6 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 					const name = exposedText(cap);
 					if (!name) continue;
 					checked += 1;
-					// Check all non-table text blocks in the same parent/section for duplicate exposed caption text.
 					const container = tbl.closest("section, details, .table-block, .ak-stack, .compare-body, .inv-table-body, .bridge-table-panel, main") || document.body;
 					for (const el of container.querySelectorAll("p, div[data-table-caption], h2, h3, h4")) {
 						if (tbl.contains(el)) continue;
@@ -356,8 +390,10 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 			assert.ok(tableCheck.checked >= 1, `M2 ${route}: expected at least 1 captioned table`);
 			assert.deepEqual(tableCheck.duplicates, [], `M2 ${route}: table caption duplicated in accessibility tree`);
 		}
+	});
 
-		// ---- 3. M3: Touch targets — ring ↑ parent link >= 44 px high, every stand-alone action link >= 24x24 px ----
+	test("Req 3 (M3): ring ↑ parent link is >= 44 px high and every stand-alone action link (including inside opened <details>) is >= 24x24 px", async (t) => {
+		if (!requireBrowser(t)) return;
 		const touchRoutes = [
 			"/",
 			"/2026/",
@@ -385,6 +421,8 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 			for (const route of touchRoutes) {
 				await browser.goto(`${serverFixture.origin}${route}`);
 				const targetRes = await browser.eval(`(() => {
+					// M1: open every content <details> inside <main> so links inside disclosures (e.g. TermNotes, compare/statement tables) are measured too.
+					for (const d of document.querySelectorAll("main details")) d.open = true;
 					const parentMetrics = [];
 					for (const p of document.querySelectorAll("a.rc-parent[data-ring-parent]")) {
 						const r = p.getBoundingClientRect();
@@ -406,7 +444,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 					for (const a of document.querySelectorAll("a[href]")) {
 						if (a.getAttribute("aria-hidden") === "true" || a.tabIndex === -1) continue;
 						if (a.closest("svg")) continue;
-						if (a.closest("details:not([open])")) continue;
+						if (a.closest("header details:not([open])")) continue;
 						const cs = getComputedStyle(a);
 						if (cs.display === "none" || cs.visibility === "hidden") continue;
 						const stretchedRow = a.matches(".bar-link") ? a.closest(".bar-row.has-link") : null;
@@ -417,6 +455,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						if (r.width < 23.9 || r.height < 23.9) {
 							smallActionLinks.push({
 								cls: a.className,
+								parent: a.parentElement ? a.parentElement.tagName.toLowerCase() + "." + a.parentElement.className : "",
 								text: (a.textContent || "").trim().slice(0, 40),
 								w: Math.round(r.width * 10) / 10,
 								h: Math.round(r.height * 10) / 10,
@@ -441,63 +480,45 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 			}
 		}
 		assert.ok(parentLinksChecked >= 9, `M3: expected >= 9 ring parent link measurements, got ${parentLinksChecked}`);
+	});
 
-		// ---- 4. M10 & N1: Sticky header opacity >= 96% in both themes (1280px & 375px), current language not a link ----
+	test("Req 4 (M10): sticky header is >= 96% opaque in both themes on desktop and phones", async (t) => {
+		if (!requireBrowser(t)) return;
 		for (const theme of ["light", "dark"]) {
 			await browser.setViewport(1280, 800);
 			await browser.goto(`${serverFixture.origin}/2026/`);
-			const deskRes = await browser.eval(`(() => {
+			const deskAlpha = await browser.eval(`(() => {
 				document.documentElement.dataset.theme = ${JSON.stringify(theme)};
-				const alphaOf = (bg) => {
-					const c = document.createElement("canvas");
-					c.width = c.height = 1;
-					const ctx = c.getContext("2d");
-					ctx.clearRect(0, 0, 1, 1);
-					ctx.fillStyle = bg;
-					ctx.fillRect(0, 0, 1, 1);
-					return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
-				};
-				const hdr = document.querySelector("header.site-nav");
-				const hdrAlpha = alphaOf(getComputedStyle(hdr).backgroundColor);
-				const langCurrent = document.querySelector('nav.lang [aria-current="true"]');
-				return {
-					hdrAlpha: Math.round(hdrAlpha * 1000) / 1000,
-					langTag: langCurrent ? langCurrent.tagName : null,
-					langTabIndex: langCurrent ? langCurrent.tabIndex : null,
-				};
+				const c = document.createElement("canvas");
+				c.width = c.height = 1;
+				const ctx = c.getContext("2d");
+				ctx.clearRect(0, 0, 1, 1);
+				ctx.fillStyle = getComputedStyle(document.querySelector("header.site-nav")).backgroundColor;
+				ctx.fillRect(0, 0, 1, 1);
+				return Math.round((ctx.getImageData(0, 0, 1, 1).data[3] / 255) * 1000) / 1000;
 			})()`);
-			t.diagnostic(`M10/N1 1280px (${theme}): site-nav alpha=${deskRes.hdrAlpha}, langCurrent=${deskRes.langTag}`);
-			assert.ok(
-				deskRes.hdrAlpha >= 0.96,
-				`M10 desktop (${theme}): sticky header opacity ${deskRes.hdrAlpha} must be >= 0.96`,
-			);
-			assert.equal(deskRes.langTag, "SPAN", `N1 (${theme}): current language must be a <span>, not <a>`);
-			assert.ok(deskRes.langTabIndex < 0, `N1 (${theme}): current language must not be tab-focusable`);
+			t.diagnostic(`M10 1280px (${theme}): site-nav alpha=${deskAlpha}`);
+			assert.ok(deskAlpha >= 0.96, `M10 desktop (${theme}): sticky header opacity ${deskAlpha} must be >= 0.96`);
 
 			await browser.setViewport(375, 812);
 			await browser.goto(`${serverFixture.origin}/2026/`);
-			const mobRes = await browser.eval(`(() => {
+			const mobAlpha = await browser.eval(`(() => {
 				document.documentElement.dataset.theme = ${JSON.stringify(theme)};
-				const alphaOf = (bg) => {
-					const c = document.createElement("canvas");
-					c.width = c.height = 1;
-					const ctx = c.getContext("2d");
-					ctx.clearRect(0, 0, 1, 1);
-					ctx.fillStyle = bg;
-					ctx.fillRect(0, 0, 1, 1);
-					return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
-				};
-				const ctxBar = document.querySelector("[data-header-context]");
-				return { ctxAlpha: Math.round(alphaOf(getComputedStyle(ctxBar).backgroundColor) * 1000) / 1000 };
+				const c = document.createElement("canvas");
+				c.width = c.height = 1;
+				const ctx = c.getContext("2d");
+				ctx.clearRect(0, 0, 1, 1);
+				ctx.fillStyle = getComputedStyle(document.querySelector("[data-header-context]")).backgroundColor;
+				ctx.fillRect(0, 0, 1, 1);
+				return Math.round((ctx.getImageData(0, 0, 1, 1).data[3] / 255) * 1000) / 1000;
 			})()`);
-			t.diagnostic(`M10 375px (${theme}): header-context alpha=${mobRes.ctxAlpha}`);
-			assert.ok(
-				mobRes.ctxAlpha >= 0.96,
-				`M10 mobile (${theme}): sticky bar opacity ${mobRes.ctxAlpha} must be >= 0.96`,
-			);
+			t.diagnostic(`M10 375px (${theme}): header-context alpha=${mobAlpha}`);
+			assert.ok(mobAlpha >= 0.96, `M10 mobile (${theme}): sticky bar opacity ${mobAlpha} must be >= 0.96`);
 		}
+	});
 
-		// ---- 5. M12: Mobile flow legend visible right below mobile SVG at 375px, hidden on desktop 1280px ----
+	test("Req 5 (M12): mobile flow diagram shows a visible legend for bare number keys below the SVG at 375 px and hides it on desktop", async (t) => {
+		if (!requireBrowser(t)) return;
 		await browser.setViewport(375, 812);
 		for (const route of ["/2026/", "/en/2026/"]) {
 			await browser.goto(`${serverFixture.origin}${route}`);
@@ -557,8 +578,31 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 			return legend ? getComputedStyle(legend).display === "none" : true;
 		})()`);
 		assert.equal(deskLegendHidden, true, "M12 1280px: mobile flow legend must stay hidden on desktop");
+	});
 
-		// ---- 6. Req 7 (WCAG 1.4.11): Chart contrast (>= 3:1 vs background and vs neighbour / separating stroke) in both themes ----
+	test("Req 6 (N1): current language in desktop header is non-focusable text with aria-current", async (t) => {
+		if (!requireBrowser(t)) return;
+		await browser.setViewport(1280, 800);
+		for (const route of ["/2026/", "/en/2026/"]) {
+			await browser.goto(`${serverFixture.origin}${route}`);
+			const langRes = await browser.eval(`(() => {
+				const langCurrent = document.querySelector('nav.lang [aria-current="true"]');
+				const selfLinks = document.querySelectorAll('nav.lang a[aria-current]').length;
+				return {
+					tag: langCurrent ? langCurrent.tagName : null,
+					tabIndex: langCurrent ? langCurrent.tabIndex : null,
+					selfLinks,
+				};
+			})()`);
+			t.diagnostic(`N1 ${route}: tag=${langRes.tag} tabIndex=${langRes.tabIndex} selfLinks=${langRes.selfLinks}`);
+			assert.equal(langRes.tag, "SPAN", `N1 ${route}: current language must be a <span>`);
+			assert.ok(langRes.tabIndex < 0, `N1 ${route}: current language must not be focusable`);
+			assert.equal(langRes.selfLinks, 0, `N1 ${route}: no language <a> may carry aria-current`);
+		}
+	});
+
+	test("Req 7 (WCAG 1.4.11): every ring segment, bar, and flow band meets >= 3:1 contrast against background and contrasting separating stroke/neighbour in both themes", async (t) => {
+		if (!requireBrowser(t)) return;
 		const contrastPages = [
 			{ route: "/", mode: "ring", vw: 1280, vh: 800 },
 			{ route: "/2026/", mode: "ring", vw: 1280, vh: 800 },
@@ -577,6 +621,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 		let totalCheckedMarks = 0;
 		for (const theme of ["light", "dark"]) {
 			let worstBgRatio = Number.POSITIVE_INFINITY;
+			let worstStrokeRatio = Number.POSITIVE_INFINITY;
 			for (const cfg of contrastPages) {
 				await browser.setViewport(cfg.vw, cfg.vh);
 				await browser.goto(`${serverFixture.origin}${cfg.route}`);
@@ -606,7 +651,6 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 					};
 					const getElementBg = (el) => {
-						// Check if an SVG shape sits inside .flow-middle-box (mobile flow middle bar) or a filled .col-active-bg.
 						if (el.matches(".flow-svg-mobile .flow-middle-bar, .flow-svg-mobile .flow-middle-surplus")) {
 							const box = el.closest("g")?.querySelector(".flow-middle-box");
 							if (box) {
@@ -622,20 +666,23 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						}
 						return parseRgba(getComputedStyle(document.documentElement).backgroundColor);
 					};
-					const getPatternColor = (el) => {
+					const getPatternPrimaryColor = (el) => {
 						const fillAttr = el.getAttribute("fill") || "";
 						const m = fillAttr.match(/url\\(#([^)]+)\\)/);
 						if (!m) return null;
 						const pat = document.getElementById(m[1]);
 						if (!pat) return null;
-						// Check primary mark color inside pattern (dot, stripe, or hatched background).
+						// Dot pattern: dot fill colour.
 						const dot = pat.querySelector("circle");
 						if (dot) return parseRgba(getComputedStyle(dot).fill);
+						// Stripe / hatch pattern: primary mark is the high-contrast stripe or hatched fill colour.
 						const line = pat.querySelector("line");
 						const bgRect = pat.querySelector("rect");
-						const lineCol = line ? parseRgba(getComputedStyle(line).stroke) : null;
-						const bgCol = bgRect ? parseRgba(getComputedStyle(bgRect).fill) : null;
-						return { lineCol, bgCol };
+						if (el.hasAttribute("data-other-pattern") && line) {
+							return parseRgba(getComputedStyle(line).stroke);
+						}
+						if (bgRect) return parseRgba(getComputedStyle(bgRect).fill);
+						return line ? parseRgba(getComputedStyle(line).stroke) : null;
 					};
 					const isVisible = (el) => {
 						let cur = el;
@@ -650,9 +697,12 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 
 					const failures = [];
 					let checked = 0;
-					let minRatio = 999;
+					let minBg = 999;
+					let minStroke = 999;
 
-					// A. Ring segments (.ring-seg, .ring-hl, .ring-rest)
+					// A. Ring segments (.ring-seg, .ring-hl, .ring-rest):
+					//    - solid segments: fill vs bg >= 3:1 AND separating stroke (>= 1px) vs fill >= 3:1 (L2)
+					//    - patterned segments: outline stroke vs bg >= 3:1 AND primary pattern mark vs bg >= 3:1 (L2)
 					const ringSegs = [...document.querySelectorAll(".ring-seg, .ring-hl, .ring-rest")].filter(isVisible);
 					for (const el of ringSegs) {
 						const cs = getComputedStyle(el);
@@ -660,27 +710,34 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						const stroke = parseRgba(cs.stroke);
 						const strokeW = Number.parseFloat(cs.strokeWidth) || 0;
 						const isPat = (el.getAttribute("fill") || "").startsWith("url(");
-						let ratio;
-						if (isPat) {
-							const pat = getPatternColor(el);
-							const candidates = [strokeW >= 1 ? cr(stroke, bg) : 0];
-							if (Array.isArray(pat)) candidates.push(cr(pat, bg));
-							else if (pat) {
-								if (pat.lineCol) candidates.push(cr(pat.lineCol, bg));
-								if (pat.bgCol) candidates.push(cr(pat.bgCol, bg));
-							}
-							ratio = Math.max(...candidates);
-						} else {
-							ratio = cr(parseRgba(cs.fill), bg);
-						}
 						checked += 1;
-						if (ratio < minRatio) minRatio = ratio;
-						if (ratio < 3.0) {
-							failures.push({ kind: "ring-bg", cls: el.getAttribute("class"), ratio: Math.round(ratio * 100) / 100 });
-						}
-						// Adjacent ring segments must have a separating stroke (>= 1px) or padAngle gap.
 						if (strokeW < 1) {
-							failures.push({ kind: "ring-sep", cls: el.getAttribute("class"), strokeW });
+							failures.push({ kind: "ring-sep-width", cls: el.getAttribute("class"), strokeW });
+						}
+						if (isPat) {
+							const markCol = getPatternPrimaryColor(el);
+							const strokeVsBg = cr(stroke, bg);
+							const markVsBg = markCol ? cr(markCol, bg) : 0;
+							if (markVsBg < minBg) minBg = markVsBg;
+							if (strokeVsBg < minStroke) minStroke = strokeVsBg;
+							if (markVsBg < 3.0) {
+								failures.push({ kind: "ring-pattern-bg", cls: el.getAttribute("class"), ratio: Math.round(markVsBg * 100) / 100 });
+							}
+							if (strokeVsBg < 3.0) {
+								failures.push({ kind: "ring-pattern-stroke", cls: el.getAttribute("class"), ratio: Math.round(strokeVsBg * 100) / 100 });
+							}
+						} else {
+							const fill = parseRgba(cs.fill);
+							const fillVsBg = cr(fill, bg);
+							const strokeVsFill = cr(stroke, fill);
+							if (fillVsBg < minBg) minBg = fillVsBg;
+							if (strokeVsFill < minStroke) minStroke = strokeVsFill;
+							if (fillVsBg < 3.0) {
+								failures.push({ kind: "ring-bg", cls: el.getAttribute("class"), ratio: Math.round(fillVsBg * 100) / 100 });
+							}
+							if (strokeVsFill < 3.0) {
+								failures.push({ kind: "ring-sep-contrast", cls: el.getAttribute("class"), ratio: Math.round(strokeVsFill * 100) / 100 });
+							}
 						}
 					}
 
@@ -691,7 +748,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						const borderCol = parseRgba(getComputedStyle(wrap).borderTopColor);
 						const borderRatio = cr(borderCol, getElementBg(wrap));
 						checked += 1;
-						if (borderRatio < minRatio) minRatio = borderRatio;
+						if (borderRatio < minBg) minBg = borderRatio;
 						if (borderRatio < 3.0) {
 							failures.push({ kind: "bar-track-border", ratio: Math.round(borderRatio * 100) / 100 });
 						}
@@ -704,7 +761,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 							const markCol = parseRgba(token);
 							const ratio = cr(markCol, bg);
 							checked += 1;
-							if (ratio < minRatio) minRatio = ratio;
+							if (ratio < minBg) minBg = ratio;
 							if (ratio < 3.0) {
 								failures.push({ kind: "bar-pattern", cls: activeOverlay.className, ratio: Math.round(ratio * 100) / 100 });
 							}
@@ -716,7 +773,7 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 							if (activeFill) {
 								const ratio = cr(parseRgba(getComputedStyle(activeFill).fill), bg);
 								checked += 1;
-								if (ratio < minRatio) minRatio = ratio;
+								if (ratio < minBg) minBg = ratio;
 								if (ratio < 3.0) {
 									failures.push({ kind: "bar-row", cls: activeFill.getAttribute("class"), ratio: Math.round(ratio * 100) / 100 });
 								}
@@ -724,7 +781,9 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						}
 					}
 
-					// C. Flow bands (.flow-ribbon, .flow-bar, .flow-middle-bar, .flow-middle-surplus)
+					// C. Flow bands (.flow-ribbon, .flow-bar, .flow-middle-bar, .flow-middle-surplus):
+					//    - solid bands: fill vs bg >= 3:1 AND separating stroke (>= 1px) vs fill >= 3:1 (L2)
+					//    - patterned bands: outline stroke vs bg >= 3:1 AND primary pattern mark vs bg >= 3:1 (L2)
 					const flowEls = [
 						...document.querySelectorAll(".flow-ribbon, .flow-bar, .flow-middle-bar, .flow-middle-surplus"),
 					].filter(isVisible);
@@ -734,27 +793,34 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						const stroke = parseRgba(cs.stroke);
 						const strokeW = Number.parseFloat(cs.strokeWidth) || 0;
 						const isPat = (el.getAttribute("fill") || "").startsWith("url(");
-						let ratio;
-						if (isPat) {
-							const pat = getPatternColor(el);
-							const candidates = [strokeW >= 1 ? cr(stroke, bg) : 0];
-							if (Array.isArray(pat)) candidates.push(cr(pat, bg));
-							else if (pat) {
-								if (pat.lineCol) candidates.push(cr(pat.lineCol, bg));
-								if (pat.bgCol) candidates.push(cr(pat.bgCol, bg));
-							}
-							ratio = Math.max(...candidates);
-						} else {
-							ratio = cr(parseRgba(cs.fill), bg);
-						}
 						checked += 1;
-						if (ratio < minRatio) minRatio = ratio;
-						if (ratio < 3.0) {
-							failures.push({ kind: "flow-bg", cls: el.getAttribute("class"), ratio: Math.round(ratio * 100) / 100 });
-						}
-						// Adjacent flow ribbons/bars must carry a separating stroke (>= 1px).
 						if (strokeW < 1) {
-							failures.push({ kind: "flow-sep", cls: el.getAttribute("class"), strokeW });
+							failures.push({ kind: "flow-sep-width", cls: el.getAttribute("class"), strokeW });
+						}
+						if (isPat) {
+							const markCol = getPatternPrimaryColor(el);
+							const strokeVsBg = cr(stroke, bg);
+							const markVsBg = markCol ? cr(markCol, bg) : 0;
+							if (markVsBg < minBg) minBg = markVsBg;
+							if (strokeVsBg < minStroke) minStroke = strokeVsBg;
+							if (markVsBg < 3.0) {
+								failures.push({ kind: "flow-pattern-bg", cls: el.getAttribute("class"), ratio: Math.round(markVsBg * 100) / 100 });
+							}
+							if (strokeVsBg < 3.0) {
+								failures.push({ kind: "flow-pattern-stroke", cls: el.getAttribute("class"), ratio: Math.round(strokeVsBg * 100) / 100 });
+							}
+						} else {
+							const fill = parseRgba(cs.fill);
+							const fillVsBg = cr(fill, bg);
+							const strokeVsFill = cr(stroke, fill);
+							if (fillVsBg < minBg) minBg = fillVsBg;
+							if (strokeVsFill < minStroke) minStroke = strokeVsFill;
+							if (fillVsBg < 3.0) {
+								failures.push({ kind: "flow-bg", cls: el.getAttribute("class"), ratio: Math.round(fillVsBg * 100) / 100 });
+							}
+							if (strokeVsFill < 3.0) {
+								failures.push({ kind: "flow-sep-contrast", cls: el.getAttribute("class"), ratio: Math.round(strokeVsFill * 100) / 100 });
+							}
 						}
 					}
 
@@ -769,13 +835,13 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						const markCol = useFill ? parseRgba(cs.fill) : parseRgba(cs.stroke);
 						const ratio = cr(markCol, bg);
 						checked += 1;
-						if (ratio < minRatio) minRatio = ratio;
+						if (ratio < minBg) minBg = ratio;
 						if (ratio < 3.0) {
 							failures.push({ kind: "chart-bar", cls: el.getAttribute("class"), ratio: Math.round(ratio * 100) / 100 });
 						}
 					}
 
-					// Verify neighbouring bars inside the same SVG do not overlap without gap or separating stroke.
+					// Verify neighbouring bars inside the same SVG do not touch without >= 3:1 contrast or a separating stroke.
 					const svgs = [...document.querySelectorAll("svg")].filter(isVisible);
 					for (const svg of svgs) {
 						const rects = [...svg.querySelectorAll("rect.is-actual, rect.is-plan, rect.is-planning")].filter(isVisible);
@@ -788,7 +854,6 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 								const yOverlap = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
 								const xOverlap = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
 								if (yOverlap > 2 && xOverlap >= -0.5) {
-									// Touching horizontally: must have >= 3:1 contrast between neighbours or a separating stroke.
 									const ca = parseRgba(getComputedStyle(a).fill !== "none" ? getComputedStyle(a).fill : getComputedStyle(a).stroke);
 									const cb = parseRgba(getComputedStyle(b).fill !== "none" ? getComputedStyle(b).fill : getComputedStyle(b).stroke);
 									const sep = cr(ca, cb);
@@ -800,28 +865,35 @@ test("hh-web-access live Chromium CDP (H7, M2, M3, M10, M12, N1 & WCAG 1.4.11 ch
 						}
 					}
 
-					return { checked, minRatio: Math.round(minRatio * 100) / 100, failures };
+					return {
+						checked,
+						minBg: Math.round(minBg * 100) / 100,
+						minStroke: Math.round(minStroke * 100) / 100,
+						failures,
+					};
 				})()`);
 
 				totalCheckedMarks += contrastRes.checked;
-				if (contrastRes.minRatio < worstBgRatio) worstBgRatio = contrastRes.minRatio;
+				if (contrastRes.minBg < worstBgRatio) worstBgRatio = contrastRes.minBg;
+				if (contrastRes.minStroke < worstStrokeRatio) worstStrokeRatio = contrastRes.minStroke;
 				assert.deepEqual(
 					contrastRes.failures,
 					[],
 					`WCAG 1.4.11 (${theme}) ${cfg.route} [${cfg.mode} ${cfg.vw}px]: ${JSON.stringify(contrastRes.failures)}`,
 				);
 			}
-			t.diagnostic(`WCAG 1.4.11 (${theme}): worst contrast across all ring/bar/flow marks = ${worstBgRatio}:1`);
+			t.diagnostic(
+				`WCAG 1.4.11 (${theme}): worst mark-vs-bg=${worstBgRatio}:1, worst separating-stroke=${worstStrokeRatio}:1`,
+			);
 			assert.ok(
 				worstBgRatio >= 3.0,
 				`WCAG 1.4.11 (${theme}): minimum chart contrast ${worstBgRatio}:1 must be >= 3.0:1`,
 			);
+			assert.ok(
+				worstStrokeRatio >= 3.0,
+				`WCAG 1.4.11 (${theme}): minimum separating stroke contrast ${worstStrokeRatio}:1 must be >= 3.0:1`,
+			);
 		}
 		assert.ok(totalCheckedMarks >= 400, `Expected >= 400 chart marks measured in Chromium, got ${totalCheckedMarks}`);
-	} finally {
-		await browser.close();
-		await serverFixture.close();
-		await serverAccounts.close();
-		await rm(tmpBase, { recursive: true, force: true });
-	}
+	});
 });
