@@ -27,8 +27,10 @@ export function createSearchMatcher() {
 		for (const token of normQuery.split(" ")) {
 			if (!token) continue;
 			if (normHay.includes(token)) continue;
-			const folded = foldGermanDigraphs(token);
-			if (normHay.includes(folded) || hayFolded.includes(folded)) continue;
+			if (token.length >= 3) {
+				const folded = foldGermanDigraphs(token);
+				if (normHay.includes(folded) || hayFolded.includes(folded)) continue;
+			}
 			return false;
 		}
 		return true;

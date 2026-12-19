@@ -142,6 +142,8 @@ const termNotes = buildTermNotes(termIds, locale);
 				data-status-many={dirCopy.searchStatusMany}
 				data-status-with-topics-one={dirCopy.searchStatusWithTopicsOne}
 				data-status-with-topics-many={dirCopy.searchStatusWithTopicsMany}
+				data-count-one={dirCopy.listCountOne}
+				data-count-many={dirCopy.listCountMany}
 				hidden
 			>
 				<label class="dir-search-label" for="dir-search-input">
@@ -215,7 +217,7 @@ const termNotes = buildTermNotes(termIds, locale);
 						<h2 id="dir-topics-heading" class="dir-topics-title display-md">
 							{dirCopy.topicsHeading}
 						</h2>
-						<span class="dir-group-count">
+						<span class="dir-group-count" data-directory-group-count>
 							{directory.topics.length === 1
 								? dirCopy.listCountOne
 								: fill(dirCopy.listCountMany, { count: directory.topics.length })}
@@ -267,7 +269,7 @@ const termNotes = buildTermNotes(termIds, locale);
 						<h2 id={`${group.anchorId}-heading`} class="dir-letter display-md">
 							{group.letter}
 						</h2>
-						<span class="dir-group-count">
+						<span class="dir-group-count" data-directory-group-count>
 							{group.entries.length === 1
 								? dirCopy.listCountOne
 								: fill(dirCopy.listCountMany, { count: group.entries.length })}

@@ -30,6 +30,7 @@ import {
 	isBuildingUnitTwin,
 	isCentralPropertyCode,
 	parseMovedUnitReference,
+	resolvedTopicTotal,
 	resolveTopicParts,
 	topicDisplayDescription,
 	topicDisplayName,
@@ -236,6 +237,7 @@ export function prepareDirectory(params: {
 		if (resolved.parts.length === 0) continue;
 		const name = topicDisplayName(topic, locale);
 		const description = topicDisplayDescription(topic, locale);
+		const primaryTotal = resolvedTopicTotal(resolved);
 		topicEntries.push({
 			id: topic.id,
 			name,
@@ -245,9 +247,9 @@ export function prepareDirectory(params: {
 				resolved.parts.length === 1
 					? dirCopy.topicsPartsOne
 					: fill(dirCopy.topicsPartsMany, { count: resolved.parts.length }),
-			amount: resolved.totalExpenses,
-			amountShort: resolved.totalExpenses !== null ? formatEuroShort(resolved.totalExpenses, locale) : null,
-			amountExact: resolved.totalExpenses !== null ? formatEuroExact(resolved.totalExpenses, locale) : null,
+			amount: primaryTotal,
+			amountShort: primaryTotal !== null ? formatEuroShort(primaryTotal, locale) : null,
+			amountExact: primaryTotal !== null ? formatEuroExact(primaryTotal, locale) : null,
 			notReportedLabel: t.lensView.notReported,
 			href: topicRoute(locale, fiscalYear, topic.id),
 			colorSlot: resolved.colorSlot,

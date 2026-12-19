@@ -24,7 +24,7 @@ import {
 	type LensIndex,
 	MIN_SEGMENT_SHARE,
 } from "./budget.ts";
-import { type ChartSlot, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
+import { type ChartSlot, INCOME_SLOT, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
 import type { PlanSnapshot } from "./compare.ts";
 import { formatEuroExact, formatEuroShort, formatShare, formatShareRounded } from "./format.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
@@ -168,6 +168,52 @@ export interface ResolvedTopic {
 }
 
 /**
+ * Build-time guard (review_3 M2): verify that every configured `codes` pattern
+ * and every `unit_names` pattern in `topics` matches at least one non-root node
+ * in at least one plan year's task lens. Throws an Error naming every dead entry.
+ */
+export function validateTopicsAgainstTrees(
+	topics: readonly TopicConfig[],
+	treesByPlanYear: ReadonlyMap<number, LensIndex>,
+): void {
+	if (topics.length === 0 || treesByPlanYear.size === 0) return;
+	const allNodes: Node[] = [];
+	for (const tree of treesByPlanYear.values()) {
+		for (const node of tree.byId.values()) {
+			if (node.kind !== "root") allNodes.push(node);
+		}
+	}
+	const dead: string[] = [];
+	for (const topic of topics) {
+		for (const codePattern of topic.codes) {
+			const matched = allNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, codePattern));
+			if (!matched) {
+				dead.push(`topic "${topic.id}": code "${codePattern}" matched no node in any plan year`);
+			}
+		}
+		for (const namePattern of topic.unitNames) {
+			const matched = allNodes.some((node) => unitNameMatchesPattern(node, namePattern));
+			if (!matched) {
+				dead.push(`topic "${topic.id}": unit_name "${namePattern}" matched no unit in any plan year`);
+			}
+		}
+	}
+	if (dead.length > 0) {
+		throw new Error(`Dead entries in topics.toml:\n- ${dead.join("\n- ")}`);
+	}
+}
+
+/** Return the primary numeric amount for a resolved topic part according to the topic's declared measure. */
+export function topicPartMeasure(part: ResolvedTopicPart, measure: TopicConfig["measure"]): number | null {
+	return measure === "income" ? part.income : part.expenses;
+}
+
+/** Return the primary numeric total for a resolved topic according to the topic's declared measure. */
+export function resolvedTopicTotal(resolved: ResolvedTopic): number | null {
+	return resolved.topic.measure === "income" ? resolved.totalIncome : resolved.totalExpenses;
+}
+
+/**
  * Resolve one curated topic against a plan's task lens for a specific column.
  * Applies ancestor-dominance deduplication so matching both a group and its
  * child units never double-counts, and skips moved 0 € forwarding shells.
@@ -231,6 +277,7 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 		walkDescendants(node.id);
 	}
 
+	const measure = topic.measure ?? "expenses";
 	const parts: ResolvedTopicPart[] = keptNodes
 		.map((node) => {
 			const fig = getColumnFigure(node.figures, col);
@@ -240,16 +287,18 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 				node,
 				code: node.code ?? node.unit?.code ?? null,
 				areaLabel: areaNode?.label ?? null,
-				areaSlot: nodeColour(taskIndex, node.id).slot,
+				areaSlot: measure === "income" ? INCOME_SLOT : nodeColour(taskIndex, node.id).slot,
 				income: fig?.income ?? null,
 				expenses: fig?.expenses ?? null,
 				result: fig?.result ?? null,
 			};
 		})
 		.sort((a, b) => {
-			if (a.expenses === null && b.expenses !== null) return 1;
-			if (a.expenses !== null && b.expenses === null) return -1;
-			if (a.expenses !== null && b.expenses !== null && b.expenses !== a.expenses) return b.expenses - a.expenses;
+			const av = topicPartMeasure(a, measure);
+			const bv = topicPartMeasure(b, measure);
+			if (av === null && bv !== null) return 1;
+			if (av !== null && bv === null) return -1;
+			if (av !== null && bv !== null && bv !== av) return bv - av;
 			return a.node.label.localeCompare(b.node.label, "de-DE");
 		});
 
@@ -267,7 +316,8 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 	};
 
 	const uniqueSlots = new Set(parts.map((p) => p.areaSlot));
-	const colorSlot: ChartSlot = uniqueSlots.size === 1 ? ([...uniqueSlots][0] ?? "neutral") : "neutral";
+	const colorSlot: ChartSlot =
+		measure === "income" ? INCOME_SLOT : uniqueSlots.size === 1 ? ([...uniqueSlots][0] ?? "neutral") : "neutral";
 
 	return {
 		topic,
@@ -369,9 +419,14 @@ export function prepareTopicExplorer(
 	const t = copy[locale];
 	const exp = t.explorer;
 	const mode: FigureMode = isActual ? "actual" : "planned";
-	const totalExpenses = resolved.totalExpenses ?? 0;
-	const positiveTotal = resolved.parts.reduce((sum, p) => sum + (p.expenses && p.expenses > 0 ? p.expenses : 0), 0);
-	const shareDenom = totalExpenses > 0 ? totalExpenses : positiveTotal;
+	const measure = resolved.topic.measure ?? "expenses";
+	const isIncome = measure === "income";
+	const primaryTotal = resolvedTopicTotal(resolved) ?? 0;
+	const positiveTotal = resolved.parts.reduce((sum, p) => {
+		const v = topicPartMeasure(p, measure);
+		return sum + (v && v > 0 ? v : 0);
+	}, 0);
+	const shareDenom = primaryTotal > 0 ? primaryTotal : positiveTotal;
 
 	// Detect equal-name parts inside the same topic (e.g. "Strandbad am Dieksee" building vs operating).
 	const partsByLabel = new Map<string, ResolvedTopicPart[]>();
@@ -383,13 +438,16 @@ export function prepareTopicExplorer(
 	const deptTrailBySlug = buildDeptTrailBySlug(deptIndex);
 
 	// Count individual segments: max 5 shaded segments (or 6 if only 1 extra would remain) with share >= 2%.
-	const positiveParts = resolved.parts.filter((p) => p.expenses !== null && p.expenses > 0);
+	const positiveParts = resolved.parts.filter((p) => {
+		const v = topicPartMeasure(p, measure);
+		return v !== null && v > 0;
+	});
 	let individualCount = 0;
 	if (positiveParts.length <= MAX_SHADED_SEGMENTS) {
 		individualCount = positiveParts.length;
 	} else {
 		for (let i = 0; i < Math.min(MAX_SHADED_SEGMENTS, positiveParts.length); i++) {
-			const share = positiveTotal > 0 ? (positiveParts[i].expenses ?? 0) / positiveTotal : 0;
+			const share = positiveTotal > 0 ? (topicPartMeasure(positiveParts[i], measure) ?? 0) / positiveTotal : 0;
 			if (share >= MIN_SEGMENT_SHARE) {
 				individualCount += 1;
 			}
@@ -409,8 +467,9 @@ export function prepareTopicExplorer(
 	for (const part of resolved.parts) {
 		const disp = displayNodeLabel(part.node, locale, taskIndex);
 		const href = getChildTargetHref(part.node, taskIndex, locale, fiscalYear, "task", "default");
-		const reported = part.expenses !== null;
-		const val = part.expenses ?? 0;
+		const partAmount = topicPartMeasure(part, measure);
+		const reported = partAmount !== null;
+		const val = partAmount ?? 0;
 		const share = reported && shareDenom > 0 ? val / shareDenom : 0;
 		const inRing = individualIds.has(part.node.id);
 		const slotRank = rankBySlot.get(part.areaSlot) ?? 0;
@@ -520,8 +579,8 @@ export function prepareTopicExplorer(
 		});
 	}
 
-	const exactTotal = formatEuroExact(totalExpenses, locale);
-	const shortTotal = formatEuroShort(totalExpenses, locale);
+	const exactTotal = formatEuroExact(primaryTotal, locale);
+	const shortTotal = formatEuroShort(primaryTotal, locale);
 
 	return {
 		pictureSwitchLegend: exp.pictureSwitchLegend,
@@ -529,7 +588,9 @@ export function prepareTopicExplorer(
 		pictureBarsLabel: exp.pictureBars,
 		centreAmountShort: shortTotal,
 		centreAmountExact: exactTotal,
-		centreLabel: fill(t.topics.ringCentreLabel[mode], { year: fiscalYear }),
+		centreLabel: fill(isIncome ? t.topics.ringCentreIncomeLabel[mode] : t.topics.ringCentreLabel[mode], {
+			year: fiscalYear,
+		}),
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
 		sumSummaryDetail: fill(exp.sumDetail, { exactAmount: exactTotal }),
@@ -537,7 +598,7 @@ export function prepareTopicExplorer(
 		segments,
 		otherNote,
 		expensesBasisSummary: exp.ringBasisSummary,
-		expensesBasisNote: t.topics.explainer,
+		expensesBasisNote: isIncome ? t.topics.explainerIncome : t.topics.explainer,
 	};
 }
 
@@ -597,6 +658,7 @@ export function prepareTopicYears(
 
 	const rowsByYear = new Map<number, TopicYearRow>();
 
+	const isIncome = (topic.measure ?? "expenses") === "income";
 	for (const fy of navigable) {
 		let actualExpenses: number | null = null;
 		let plannedExpenses: number | null = null;
@@ -610,7 +672,7 @@ export function prepareTopicYears(
 					role: fy.best.role,
 				});
 				if (res.parts.length > 0) {
-					actualExpenses = res.totalExpenses;
+					actualExpenses = resolvedTopicTotal(res);
 					bestPartCount = res.parts.length;
 				}
 			}
@@ -624,7 +686,7 @@ export function prepareTopicYears(
 					role: fy.planned.role,
 				});
 				if (res.parts.length > 0) {
-					plannedExpenses = res.totalExpenses;
+					plannedExpenses = resolvedTopicTotal(res);
 					if (bestPartCount === 0) bestPartCount = res.parts.length;
 				}
 			}
@@ -655,7 +717,8 @@ export function prepareTopicYears(
 			fiscalYear: fy.fiscal_year,
 			role: fy.best.role,
 		});
-		if (res.parts.length === 0 || res.totalExpenses === null) continue;
+		const planningTotal = resolvedTopicTotal(res);
+		if (res.parts.length === 0 || planningTotal === null) continue;
 		rowsByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
 			isPlanning: true,
@@ -665,9 +728,9 @@ export function prepareTopicYears(
 			plannedExpenses: null,
 			plannedShort: null,
 			plannedExact: null,
-			planningExpenses: res.totalExpenses,
-			planningShort: formatEuroShort(res.totalExpenses, locale),
-			planningExact: formatEuroExact(res.totalExpenses, locale),
+			planningExpenses: planningTotal,
+			planningShort: formatEuroShort(planningTotal, locale),
+			planningExact: formatEuroExact(planningTotal, locale),
 			partCount: res.parts.length,
 		});
 	}
@@ -725,9 +788,9 @@ export function prepareTopicYears(
 
 	const csvHeader = [
 		ov.csvColYear,
-		ov.csvColActual,
-		ov.csvColPlanned,
-		...(hasAnyPlanning ? [t.trend.csvColPlanning] : []),
+		isIncome ? t.topics.yearsCsvColIncomeActual : ov.csvColActual,
+		isIncome ? t.topics.yearsCsvColIncomePlanned : ov.csvColPlanned,
+		...(hasAnyPlanning ? [isIncome ? t.topics.yearsCsvColIncomePlanning : t.trend.csvColPlanning] : []),
 		t.topics.yearsCsvColParts,
 	];
 	const csvLines = [
@@ -753,7 +816,7 @@ export function prepareTopicYears(
 		rows,
 		hasAnyPlanning,
 		hasPartCountVariation,
-		chartAltSentence: `${fill(t.topics.yearsChartAltPrefix, { topicName })} ${altPoints.join("; ")}.`,
+		chartAltSentence: `${fill(isIncome ? t.topics.yearsChartAltPrefixIncome : t.topics.yearsChartAltPrefix, { topicName })} ${altPoints.join("; ")}.`,
 		csvHref: tableCsvDataHref(csv),
 		csvFileName: topicYearsCsvFileName(locale, topic.id),
 	};

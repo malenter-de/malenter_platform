@@ -665,25 +665,41 @@ export const en: Copy = {
 			"{topicName} in the {year} budget of {municipality}: combined total of related tasks, breakdown and course over the years.",
 		headingPlanned: "What does {municipality} plan to spend on “{topicName}” in {year}?",
 		headingActual: "How much did {municipality} spend on “{topicName}” in {year}?",
+		headingIncomePlanned: "How much does {municipality} expect to raise from “{topicName}” in {year}?",
+		headingIncomeActual: "How much did {municipality} take in from “{topicName}” in {year}?",
 		partsHeading: "What makes up “{topicName}”?",
 		ringCentreLabel: {
 			actual: "Topic {year} (actual)",
 			planned: "Topic {year} (planned)",
 		},
+		ringCentreIncomeLabel: {
+			actual: "Income {year} (actual)",
+			planned: "Income {year} (planned)",
+		},
 		explainer:
 			"This topic gathers related tasks and municipal buildings from the budget plan into one everyday total (operating expenses without internal charges). Each row links straight to its partial plan.",
+		explainerIncome:
+			"This topic gathers related revenue sources from the budget plan into one everyday total (operating income without internal charges). Each row links straight to its partial plan.",
 		partCodePrefix: "Code {code}",
 		yearsHeading: "Over the years",
 		yearsChartCaption: "Expenses for “{topicName}” by fiscal year (not adjusted for inflation)",
+		yearsChartCaptionIncome: "Income from “{topicName}” by fiscal year (not adjusted for inflation)",
 		yearsChartAltPrefix: "Column chart of expenses for “{topicName}” by fiscal year, not adjusted for inflation:",
+		yearsChartAltPrefixIncome: "Column chart of income from “{topicName}” by fiscal year, not adjusted for inflation:",
 		yearsScopeNote:
 			"Note: Earlier budget plans split buildings or individual tasks differently; the “Entries” column shows how many budget parts were summed in each year.",
 		yearsTableSummary: "Show as table: exact amounts by year",
 		yearsTableRegionLabel: "Table of expenses for {topicName} by fiscal year",
+		yearsTableRegionLabelIncome: "Table of income from {topicName} by fiscal year",
 		yearsTableCaption:
 			"Operating expenses for “{topicName}” by fiscal year: actual results, planned estimates and number of combined entries (not adjusted for inflation).",
+		yearsTableCaptionIncome:
+			"Operating income from “{topicName}” by fiscal year: actual results, planned estimates and number of combined entries (not adjusted for inflation).",
 		yearsColParts: "Entries",
 		yearsCsvLabel: "Download this topic's multi-year table as CSV",
+		yearsCsvColIncomeActual: "Income actual (EUR)",
+		yearsCsvColIncomePlanned: "Income planned (EUR)",
+		yearsCsvColIncomePlanning: "Income planning (EUR)",
 		yearsCsvColParts: "Entries",
 	},
 	investments: {

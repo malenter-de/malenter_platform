@@ -171,7 +171,17 @@ if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
 const termNotes = buildTermNotes(termIds, locale);
-const headingTpl = isActual ? tp.headingActual : tp.headingPlanned;
+const isIncomeTopic = (topic.measure ?? "expenses") === "income";
+const headingTpl = isIncomeTopic
+	? isActual
+		? tp.headingIncomeActual
+		: tp.headingIncomePlanned
+	: isActual
+		? tp.headingActual
+		: tp.headingPlanned;
+const yearsChartCaptionTpl = isIncomeTopic ? tp.yearsChartCaptionIncome : tp.yearsChartCaption;
+const yearsTableCaptionTpl = isIncomeTopic ? tp.yearsTableCaptionIncome : tp.yearsTableCaption;
+const yearsTableRegionTpl = isIncomeTopic ? tp.yearsTableRegionLabelIncome : tp.yearsTableRegionLabel;
 ---
 
 <Layout
@@ -267,7 +277,7 @@ const headingTpl = isActual ? tp.headingActual : tp.headingPlanned;
 
 				<YearsOverviewChart
 					idPrefix={`topic-years-${topic.id}-${locale}`}
-					captionTitle={fill(tp.yearsChartCaption, { topicName })}
+					captionTitle={fill(yearsChartCaptionTpl, { topicName })}
 					altSentence={yearsModel.chartAltSentence}
 					legendActual={t.chartTextures.actual}
 					legendPlanned={t.chartTextures.plan}
@@ -287,12 +297,12 @@ const headingTpl = isActual ? tp.headingActual : tp.headingPlanned;
 					<summary class="topic-years-summary">{tp.yearsTableSummary}</summary>
 					<div class="topic-years-panel">
 						<p class="topic-table-caption" aria-hidden="true">
-							{fill(tp.yearsTableCaption, { topicName })}
+							{fill(yearsTableCaptionTpl, { topicName })}
 						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
-						<section class="table-scroll" aria-label={fill(tp.yearsTableRegionLabel, { topicName })} tabindex="0">
+						<section class="table-scroll" aria-label={fill(yearsTableRegionTpl, { topicName })} tabindex="0">
 							<table class="topic-years-table tnum">
-								<caption class="sr-only">{fill(tp.yearsTableCaption, { topicName })}</caption>
+								<caption class="sr-only">{fill(yearsTableCaptionTpl, { topicName })}</caption>
 								<thead>
 									<tr>
 										<th scope="col">{ov.tableColYear}</th>

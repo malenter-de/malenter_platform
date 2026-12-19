@@ -33,6 +33,10 @@ const inlineScript = `(() => {
 	const statusMany = box.dataset.statusMany || "";
 	const statusWithTopicsOne = box.dataset.statusWithTopicsOne || statusMany;
 	const statusWithTopicsMany = box.dataset.statusWithTopicsMany || statusMany;
+	const countOne = box.dataset.countOne || "1";
+	const countMany = box.dataset.countMany || "{count}";
+	const formatGroupCount = (n) => (n === 1 ? countOne : fillTpl(countMany, { count: n }));
+	const topicsCountEl = topicsSection ? topicsSection.querySelector("[data-directory-group-count]") : null;
 
 	const applyFilter = (rawQuery, announce) => {
 		const trimmed = String(rawQuery || "").trim();
@@ -52,6 +56,9 @@ const inlineScript = `(() => {
 		}
 		if (topicsSection) {
 			topicsSection.hidden = isFiltering && visibleTopics === 0;
+			if (topicsCountEl) {
+				topicsCountEl.textContent = formatGroupCount(isFiltering ? visibleTopics : topicRows.length);
+			}
 		}
 
 		let visibleRows = 0;
@@ -68,6 +75,10 @@ const inlineScript = `(() => {
 				}
 			}
 			group.hidden = isFiltering && groupVisible === 0;
+			const groupCountEl = group.querySelector("[data-directory-group-count]");
+			if (groupCountEl) {
+				groupCountEl.textContent = formatGroupCount(isFiltering ? groupVisible : groupRows.length);
+			}
 		}
 
 		if (alphaNav) {

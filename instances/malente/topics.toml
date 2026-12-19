@@ -3,6 +3,8 @@
 # directly on the start page, in the directory search, and on topic pages.
 # Keeping them here keeps municipality-specific names and building labels
 # out of package code.
+# Framework codes checked against release `haushalt 2026-12-18.5`
+# (`plans/2026/lenses/task.json`).
 
 [[topics]]
 id = "feuerwehr"
@@ -10,6 +12,7 @@ name_de = "Feuerwehr"
 name_en = "Fire brigade"
 description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser."
 description_en = "Fire protection, civil protection and fire station buildings."
+measure = "expenses"
 synonyms_de = [
     "Feuerwehr",
     "Freiwillige Feuerwehr",
@@ -37,6 +40,7 @@ name_de = "Kinderbetreuung"
 name_en = "Childcare"
 description_de = "Tageseinrichtungen für Kinder und die dazugehörigen Kita-Gebäude."
 description_en = "Daycare facilities for children and the municipal nursery buildings."
+measure = "expenses"
 synonyms_de = [
     "Kita",
     "KiTa",
@@ -65,6 +69,7 @@ name_de = "Baden und Schwimmen"
 name_en = "Swimming and bathing"
 description_de = "Strandbad am Dieksee, sonstige Badeanstalten und die zugehörigen Gebäude."
 description_en = "Dieksee lakeside lido, other bathing facilities and their buildings."
+measure = "expenses"
 synonyms_de = [
     "Schwimmbad",
     "Freibad",
@@ -95,6 +100,7 @@ name_de = "Schulen"
 name_en = "Schools"
 description_de = "Grundschulen, weiterführende Schulen, Schülerbeförderung und Schulgebäude."
 description_en = "Primary and secondary schools, school transport and school buildings."
+measure = "expenses"
 synonyms_de = [
     "Schule",
     "Schulen",
@@ -126,6 +132,7 @@ name_de = "Tourismus und Kur"
 name_en = "Tourism and spa"
 description_de = "Tourismus GmbH, Kur- und Badebetriebe sowie Kureinrichtungen und Liegenschaften."
 description_en = "Tourism company, spa and bathing operations, and spa buildings and properties."
+measure = "expenses"
 synonyms_de = [
     "Tourismus",
     "Kur",
@@ -154,6 +161,7 @@ name_de = "Straßen"
 name_en = "Roads and streets"
 description_de = "Gemeindestraßen, Straßenbeleuchtung und kommunale Parkeinrichtungen."
 description_en = "Municipal roads, street lighting and public parking facilities."
+measure = "expenses"
 synonyms_de = [
     "Straße",
     "Straßen",
@@ -179,31 +187,56 @@ codes = ["5.4.1", "5.4.6"]
 unit_names = []
 
 [[topics]]
-id = "kreisumlage-und-steuern"
-name_de = "Kreisumlage und Steuern"
-name_en = "District levy and taxes"
-description_de = "Steuereinnahmen, allgemeine Zuweisungen, Kreisumlage und allgemeine Finanzwirtschaft."
-description_en = "Tax revenue, general grants, district levy and general financial management."
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+description_de = "Grundsteuer, Gewerbesteuer, Anteile an Einkommen- und Umsatzsteuer sowie allgemeine Zuweisungen."
+description_en = "Property tax, trade tax, shared income and VAT revenue, and general grants."
+measure = "income"
 synonyms_de = [
-    "Kreisumlage",
-    "Steuern",
     "Grundsteuer",
     "Gewerbesteuer",
     "Einkommensteuer",
+    "Steuern",
+    "Steuereinnahmen",
     "Zuweisungen",
     "Schlüsselzuweisungen",
+    "Einnahmen",
+]
+synonyms_en = [
+    "taxes",
+    "property tax",
+    "trade tax",
+    "income tax",
+    "tax revenue",
+    "grants",
+    "transfers",
+]
+codes = ["6.1.1"]
+unit_names = []
+
+[[topics]]
+id = "kreisumlage"
+name_de = "Kreisumlage und Zinsen"
+name_en = "District levy and interest"
+description_de = "Kreisumlage, allgemeine Umlagen und Zinsausgaben der allgemeinen Finanzwirtschaft."
+description_en = "District levy, general levies and interest expenses of general financial management."
+measure = "expenses"
+synonyms_de = [
+    "Kreisumlage",
+    "Amtsumlage",
+    "Umlage",
     "Umlagen",
     "Zinsen",
+    "Kreditzinsen",
     "Finanzwirtschaft",
 ]
 synonyms_en = [
     "district levy",
-    "taxes",
-    "property tax",
-    "trade tax",
-    "grants",
-    "transfers",
+    "levy",
+    "levies",
     "interest",
+    "loan interest",
     "general finance",
 ]
 codes = ["6.1.1", "6.1.2"]

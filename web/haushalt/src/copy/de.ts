@@ -715,25 +715,42 @@ export const de = {
 			"{topicName} im Haushalt {year} von {municipality}: Summe der zugehörigen Aufgaben, Anteile und Verlauf über die Jahre.",
 		headingPlanned: "Was plant {municipality} {year} für „{topicName}“?",
 		headingActual: "Wie viel gab {municipality} {year} für „{topicName}“ aus?",
+		headingIncomePlanned: "Wie viel erwartet {municipality} {year} durch „{topicName}“?",
+		headingIncomeActual: "Wie viel nahm {municipality} {year} durch „{topicName}“ ein?",
 		partsHeading: "Woraus besteht das Thema „{topicName}“?",
 		ringCentreLabel: {
 			actual: "Thema {year} (tatsächlich)",
 			planned: "Thema {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreIncomeLabel: {
+			actual: "Einnahmen {year} (tatsächlich)",
+			planned: "Einnahmen {year} (geplant)",
+		} satisfies Record<FigureMode, string>,
 		explainer:
 			"Dieses Thema bündelt zusammengehörige Aufgaben und Gebäude aus dem Haushaltsplan zu einer Alltagssumme (laufende Ausgaben ohne interne Verrechnungen). Jeder Eintrag führt direkt zum Teilplan.",
+		explainerIncome:
+			"Dieses Thema bündelt zusammengehörige Einnahmequellen aus dem Haushaltsplan zu einer Alltagssumme (laufende Einnahmen ohne interne Verrechnungen). Jeder Eintrag führt direkt zum Teilplan.",
 		partCodePrefix: "Schlüssel {code}",
 		yearsHeading: "Über die Jahre",
 		yearsChartCaption: "Ausgaben für „{topicName}“ nach Haushaltsjahr (nicht preisbereinigt)",
+		yearsChartCaptionIncome: "Einnahmen aus „{topicName}“ nach Haushaltsjahr (nicht preisbereinigt)",
 		yearsChartAltPrefix: "Säulendiagramm der Ausgaben für „{topicName}“ nach Haushaltsjahr, nicht preisbereinigt:",
+		yearsChartAltPrefixIncome:
+			"Säulendiagramm der Einnahmen aus „{topicName}“ nach Haushaltsjahr, nicht preisbereinigt:",
 		yearsScopeNote:
 			"Hinweis: Frühere Haushaltspläne teilen Gebäude oder Einzelaufgaben teils anders auf; die Spalte „Bereiche“ zeigt, wie viele Einträge je Jahr zusammengezählt wurden.",
 		yearsTableSummary: "Als Tabelle anzeigen: genaue Beträge je Jahr",
 		yearsTableRegionLabel: "Tabelle der Ausgaben für {topicName} nach Haushaltsjahr",
+		yearsTableRegionLabelIncome: "Tabelle der Einnahmen aus {topicName} nach Haushaltsjahr",
 		yearsTableCaption:
 			"Laufende Ausgaben für „{topicName}“ je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
+		yearsTableCaptionIncome:
+			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
 		yearsColParts: "Bereiche",
 		yearsCsvLabel: "Verlauf dieses Themas als CSV herunterladen",
+		yearsCsvColIncomeActual: "Einnahmen tatsächlich (EUR)",
+		yearsCsvColIncomePlanned: "Einnahmen geplant (EUR)",
+		yearsCsvColIncomePlanning: "Einnahmen Finanzplanung (EUR)",
 		yearsCsvColParts: "Bereiche",
 	},
 	investments: {

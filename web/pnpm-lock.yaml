@@ -205,6 +205,9 @@ importers:
       sharp:
         specifier: ^0.35.5
         version: 0.35.6
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
       svelte:
         specifier: ^5.60.2
         version: 5.60.2
