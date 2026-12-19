@@ -4874,3 +4874,67 @@ def test_release_rejects_plan_whose_leaves_differ_from_printed_overall_result_pl
         ("gesamthaushalt", 13, 80_000, 30_000),
         ("gesamthaushalt", 17, 190_000, 140_000),
     ]
+
+
+def test_release_names_stale_load_when_overall_amend_has_no_loaded_overall_table(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """An overall-table amend against a load predating overall reading names the stale load."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import Amend, AreaConfig, CorrectionsError, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _LoadedPlan
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    # Simulate a stale load from an older budget_pdf reader: only partial plans were stored.
+    pages = [
+        sheet("result", 2024, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+        .page(20),
+    ]
+    mapped = map_reading(read_tables(pages))
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan.pdf",
+        sha256="c" * 64,
+        pages=40,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+    overall_amend = Amend(
+        plan_year=2024,
+        statement="result",
+        level="Gesamthaushalt",
+        key=None,
+        page=10,
+        row=5,
+        column=6,
+        printed=80_000,
+        corrected=30_000,
+        note="Veralteter Druckstand in Zeile 5 (S. 10).",
+    )
+
+    with pytest.raises(CorrectionsError) as exc_info:
+        _evaluate_plans(
+            mapped_load_cursor({1: mapped}),
+            [plan],
+            instance,
+            hold_backs=(),
+            amends=(overall_amend,),
+        )
+
+    message = str(exc_info.value).lower()
+    assert "stale load" in message
+    assert "reload" in message
+    assert "2024" in message
