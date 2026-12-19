@@ -5,7 +5,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { externalLinks } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
+import { getAccounts, getFinanceStats, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatEuroExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, formatDocumentKindYear } from "../lib/view-helpers.ts";
@@ -17,9 +17,10 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
-const [docList, population] = await Promise.all([
+const [docList, population, financeStats] = await Promise.all([
 	listDocuments(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
 
 // Count held-back and released tables per document, never merging an accounts
@@ -50,6 +51,7 @@ const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_acco
 const accountsPayloads = await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)));
 const hasAccounts = accountsPayloads.length > 0;
 const hasPopulation = population !== null;
+const hasFinanceStats = financeStats !== null;
 
 const methodSections = (() => {
 	let baseSections = t.pages.method.sections;
@@ -93,14 +95,18 @@ const methodSections = (() => {
 		);
 	}
 
-	if (!hasPopulation) {
+	const extraSections = [
+		...(hasPopulation ? [t.pages.method.perCapitaSection] : []),
+		...(hasFinanceStats ? [t.pages.method.financeStatsSection] : []),
+	];
+	if (extraSections.length === 0) {
 		return baseSections;
 	}
 	const missingIdx = baseSections.findIndex((section) => section.id === "missing");
 	if (missingIdx === -1) {
-		return [...baseSections, t.pages.method.perCapitaSection];
+		return [...baseSections, ...extraSections];
 	}
-	return [...baseSections.slice(0, missingIdx), t.pages.method.perCapitaSection, ...baseSections.slice(missingIdx)];
+	return [...baseSections.slice(0, missingIdx), ...extraSections, ...baseSections.slice(missingIdx)];
 })();
 const methodTermNotes = buildTermNotes(
 	[
@@ -118,6 +124,8 @@ const methodTermNotes = buildTermNotes(
 		"produktbereich-produktgruppe",
 		"interne-leistungsbeziehungen",
 		"einwohner-amtlich",
+		"kernhaushalt",
+		"hebesatz",
 	],
 	locale,
 );

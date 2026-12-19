@@ -33,6 +33,7 @@ import {
 	investmentsRoute,
 	lensAlternates,
 	routes,
+	statisticsRoute,
 	trendRoute,
 	unitRoute,
 	urlHost,
@@ -43,6 +44,7 @@ import Layout from "../layouts/Layout.astro";
 import {
 	getAccounts,
 	getBudget,
+	getFinanceStats,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -82,6 +84,7 @@ import {
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
+import { selectDebtPerResidentForYear } from "../lib/finance-stats.ts";
 import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
 import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "../lib/held-back.ts";
@@ -124,9 +127,10 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population] = await Promise.all([
+const [budget, population, financeStats] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -342,6 +346,7 @@ const lowerInvestmentsLine = !rootInvestmentsModel
 			investmentsHref,
 		})
 	: null;
+const yearDebtStats = isRoot && lens === "task" ? selectDebtPerResidentForYear(financeStats, fiscalYear, locale) : null;
 const flowModel =
 	rawFlowModel?.available && !explainProps
 		? { ...rawFlowModel, footnote: { ...rawFlowModel.footnote, bridgeHref: null } }
@@ -886,6 +891,29 @@ const primaryApiPath =
 					{lowerInvSummarySegments ? <TermText segments={lowerInvSummarySegments} /> : lowerInvestmentsLine.summaryText}{" "}
 					<a class="investments-line-link" href={lowerInvestmentsLine.linkHref}>
 						{lowerInvestmentsLine.linkLabel}
+					</a>
+				</p>
+			</div>
+		</div>
+	)}
+
+	{yearDebtStats && (
+		<div class="section rule-top investments-line-band" data-finance-stats-year-line>
+			<div class="wrap">
+				<p class="investments-line tnum">
+					<strong>{fill(t.financeStats.yearRootLinePrefix, { year: fiscalYear })}</strong>{" "}
+					<span title={yearDebtStats.exactWithUnit}>
+						<span aria-hidden="true">
+							{fill(t.financeStats.yearRootLineValue, { amount: yearDebtStats.formatted })}
+						</span>
+						<span class="sr-only">{yearDebtStats.exactWithUnit}</span>
+					</span>{" "}
+					·{" "}
+					<a class="investments-line-link" href={statisticsRoute(locale)}>
+						{fill(t.financeStats.yearRootLineLink, {
+							firstYear: yearDebtStats.firstYear,
+							lastYear: yearDebtStats.lastYear,
+						})}
 					</a>
 				</p>
 			</div>

@@ -1345,6 +1345,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"interne-leistungsbeziehungen": /\binterne[n]?\s+Leistungsbeziehungen\b/i,
 				verpflichtungsermaechtigung: /\bVerpflichtungsermächtigung(?:en)?\b/i,
 				"einwohner-amtlich": /\bEinwohner(?:innen|in)?\b|\bEinwohnerzahl(?:en)?\b/i,
+				kernhaushalt: /\bKernhaushalt(?:s|es)?\b/i,
+				hebesatz: /\bHebesatz\b|\bHebesätze(?:n)?\b/i,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1362,6 +1364,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"interne-leistungsbeziehungen": /\binternal charges\b/i,
 				verpflichtungsermaechtigung: /\bcommitment authorisations?\b/i,
 				"einwohner-amtlich": /\bper resident\b|\bofficially registered residents\b|\bofficial count of residents\b/i,
+				kernhaushalt: /\bcore budget\b/i,
+				hebesatz: /\bassessment rates?\b/i,
 			},
 		};
 

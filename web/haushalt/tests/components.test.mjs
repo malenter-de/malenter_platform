@@ -1158,3 +1158,49 @@ test("F13 / hh-web-colours Req 7: UnitColumnsChart uses shared filled/outline/da
 	assert.match(body, /leg-swatch leg-texture is-planning/, "planning swatch");
 	assert.doesNotMatch(body, /hatch/i, "no hatch pattern in UnitColumnsChart");
 });
+
+test("F4: non-compact YearsOverviewChart preserves original bar width formula on narrow 18-year series", async () => {
+	const { scaleBand } = await import("d3-scale");
+	const YearsOverviewChart = await loadSvelteComponent("YearsOverviewChart.svelte");
+	const years = Array.from({ length: 18 }, (_, i) => 2008 + i);
+	const slots = years.map((year) => ({
+		year,
+		present: true,
+		actualExpenses: 1_000_000,
+		actualShort: "1,0 Mio. €",
+		plannedExpenses: null,
+		plannedShort: null,
+		hasHeldBack: false,
+		heldBackText: null,
+		markAlt: `${year}: 1,0 Mio. €`,
+	}));
+	const { body } = render(YearsOverviewChart, {
+		props: {
+			idPrefix: "f4-narrow",
+			captionTitle: "Aufwendungen nach Jahr",
+			altSentence: "Test",
+			legendActual: "Ist-Ergebnis",
+			legendPlanned: "Plan",
+			legendHeldBack: "zurückgehalten",
+			hasAnyHeldBack: false,
+			slots,
+		},
+	});
+	const width = Math.max(560, 20 * 2 + years.length * 32);
+	const bandW = scaleBand()
+		.domain(years)
+		.range([20, width - 20])
+		.paddingInner(0.24)
+		.paddingOuter(0.1)
+		.bandwidth();
+	const expectedBaseWidth = Math.round(Math.min(28, Math.max(10, bandW * 0.65)) * 10) / 10;
+	const rectWidths = [...body.matchAll(/<rect\b[^>]*class="year-bar is-actual"[^>]*\bwidth="([0-9.]+)"/g)].map((m) =>
+		Number(m[1]),
+	);
+	assert.equal(rectWidths.length, 18, "expected 18 actual bars");
+	assert.equal(
+		rectWidths[0],
+		expectedBaseWidth,
+		`non-compact bar width must preserve base formula max(10, bandW*0.65) = ${expectedBaseWidth}, got ${rectWidths[0]}`,
+	);
+});

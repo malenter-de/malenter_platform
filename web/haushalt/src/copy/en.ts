@@ -80,6 +80,7 @@ export const en: Copy = {
 		home: "Home",
 		trend: "Over the years",
 		glossary: "Terms",
+		statistics: "Official statistics",
 		data: "Sources and data",
 		method: "Method",
 		directory: "All tasks from A to Z",
@@ -151,6 +152,8 @@ export const en: Copy = {
 		dataDescription: "Released open budget data, official source documents and API endpoints for {municipality}.",
 		methodDescription: "How budget figures for {municipality} are extracted, verified and structured.",
 		glossaryDescription: "Municipal budget terms explained in plain sentences.",
+		statisticsDescription:
+			"Official finance statistics for {municipality} from {firstYear}: core budget debt, revenue, spending and local tax rates according to official statistics.",
 		notFoundTitle: "Page not found",
 		notFoundDescription: "The requested page does not exist in this budget portal.",
 	},
@@ -167,6 +170,7 @@ export const en: Copy = {
 		},
 		links: {
 			directory: "All tasks from A to Z",
+			statistics: "Official statistics: indicators from {firstYear}",
 			glossary: "Glossary: terms in one sentence",
 			method: "Method: how the figures are read and checked",
 			data: "Data and downloads",
@@ -680,6 +684,81 @@ export const en: Copy = {
 		trendNoDataNote: "No financial-plan totals over the years are reported in this release.",
 		accountsFinancialSourceLine: "Annual accounts {year}, overall financial statement",
 	},
+	financeStats: {
+		pageHeading: "Finances according to official statistics",
+		breadcrumb: "Official statistics",
+		eyebrow: "Official statistics · {firstYear}–{lastYear}",
+		lead: "These figures are derived by external statistical bodies from the municipality's accounts using uniform rules, so they can differ from the budget plans and annual accounts shown elsewhere.",
+		sourcesHeading: "Sources and licences",
+		sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+		sourceLicenceLabel: "Licence: {licence}",
+		sourceCc0Note: "Licence: {licence} (no attribution required; named here for provenance)",
+		units: {
+			EUR: "euros",
+			EUR_per_resident: "euros per resident",
+			percent: "percent",
+		},
+		debtSectionHeading: "Core budget debt ({firstYear}–{lastYear})",
+		debtChartSentence: "{label} by year from {firstYear} to {lastYear} ({unit}, not adjusted for inflation).",
+		debtChartAltPrefix: "Bar chart of {label} ({firstYear} to {lastYear}, not adjusted for inflation):",
+		debtTableSummary: "Show as table: debt by year",
+		debtTableRegionLabel: "Table of core budget debt according to official statistics",
+		debtTableCaption:
+			"Core budget debt by year according to official statistics (not adjusted for inflation; years without a value stay empty).",
+		debtTableColYear: "Year",
+		debtCsvLabel: "Download debt table as CSV",
+		euroDebtHeading: "Debt in euros (statistical office)",
+		euroDebtLead: "Core budget debt in euros from the statistical office's annual municipal debt table.",
+		euroDebtTotalHeading: "Total core budget debt",
+		euroDebtNonPublicHeading: "{years} non-public sector only",
+		euroDebtNonPublicNote:
+			"For {year}, the published table reports debt to the non-public sector only, never total core budget debt.",
+		euroDebtPerResidentTag: "{amount} per resident",
+		euroDebtYoyTag: "{pct} year-on-year",
+		euroDebtComparisonNote:
+			"Small differences compared with the bar chart arise because the two publishers use their own resident counts or rounding.",
+		euroDebtSourceLine: "Source: {publisher} ({licence})",
+		indicatorsSectionHeading: "Key indicators per resident ({firstYear}–{lastYear})",
+		indicatorsSectionLead:
+			"Revenue indicators use the portal's income colour and spending indicators use its neutral budget colour. Years without a published value stay empty.",
+		indicatorChartSentence: "{label} from {firstYear} to {lastYear} ({unit}, not adjusted for inflation).",
+		indicatorChartAltPrefix: "Bar chart of {label} ({firstYear} to {lastYear}, not adjusted for inflation):",
+		indicatorLatestTag: "Latest {year}: {amount}",
+		taxRatesSectionHeading: "Local tax assessment rates ({firstYear}–{lastYear})",
+		taxRatesChartCaption: "Local tax assessment rates over time ({firstYear}–{lastYear})",
+		taxRatesChartSentence:
+			"Course of municipal tax assessment rates ({series}) from {firstYear} to {lastYear} in percent; years without a value stay empty.",
+		taxRatesChartAltPrefix: "Step chart of local tax assessment rates ({firstYear} to {lastYear}):",
+		allTableSectionHeading: "All indicators and years",
+		allTableSummary: "Show all indicators and years as a table ({count})",
+		allTableRegionLabel: "Complete table of all official finance-statistics indicators",
+		allTableCaption:
+			"All released indicators according to official statistics by year (exact values in tooltip; missing years stay empty, never zero).",
+		allTableColIndicator: "Indicator",
+		allTableColUnit: "Unit",
+		allTableColSource: "Source",
+		allTableCsvLabel: "Download all indicators as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, exact published values; missing years stay empty)",
+		csvColCode: "Code",
+		csvColIndicator: "Indicator",
+		csvColUnit: "Unit",
+		csvColSource: "Source",
+		censusBreakLegend: "New census basis",
+		censusBreak2011: "2011 census",
+		censusBreak2022: "2022 census",
+		censusBreakYearFallback: "{year} census",
+		censusBreakChartNote:
+			"Dashed lines mark years where official resident statistics state a new census basis ({breaks}); a jump there can come from the new resident count alone.",
+		slotPointAlt: "{year}: {display} (exact {exact})",
+		slotMissingAlt: "{year}: no value published",
+		missingCellAlt: "no value published",
+		homeCardHeading: "Debt according to official statistics",
+		homeCardSubline: "{label} · as of {year}",
+		homeCardLink: "View all indicators {firstYear}–{lastYear}",
+		yearRootLinePrefix: "Debt according to official statistics ({year}):",
+		yearRootLineValue: "{amount} per resident",
+		yearRootLineLink: "Open official statistics ({firstYear}–{lastYear})",
+	},
 	source: {
 		heading: "Source",
 		docNoticeLabel: "Source: {title} ({planYear})",
@@ -1056,6 +1135,36 @@ export const en: Copy = {
 					area: "Returns every released official resident count of this municipality by reference date together with census basis and official source links.",
 				},
 			},
+			financeStats: {
+				heading: "Official finance statistics (standalone release)",
+				lead: "Official finance-statistics indicators come from external statistical bodies and are released as a dataset of their own, separate from the municipality's budget plans and accounts.",
+				sourcesHeading: "Sources of this dataset",
+				publisherLabel: "Publisher",
+				coverageLabel: "Years in dataset",
+				coverageRange: "{firstYear} to {lastYear} ({count} indicators)",
+				sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+				downloadsHeading: "Official finance-statistics downloads",
+				downloadsIntro:
+					"The complete files of this official finance-statistics release are available to download (dataset licence: {licence}; each row also names its own source's licence).",
+				fileLinkAriaLabel: "{fileName} (official finance statistics)",
+				datasetFiles: {
+					"indicators.csv":
+						"Every released official finance-statistics indicator as a flat CSV table with source, licence and checksum per row (licence: {licence}).",
+					"indicators.parquet":
+						"Every released official finance-statistics indicator in columnar Parquet format (licence: {licence}).",
+					"datapackage.json":
+						"Frictionless Data package descriptor for official finance statistics with column types (licence: {licence}).",
+					"manifest.json":
+						"Machine-readable metadata of the finance-statistics release with timestamp, sources, licence, file list and checksums (licence: {licence}).",
+					"LICENSE.txt":
+						"Licence notice ({licence}) for official finance statistics with attribution details for every included source.",
+				} as Record<string, string>,
+				apiHeading: "Frozen official finance-statistics read API answers",
+				apiEndpointDescriptions: {
+					areas: "Lists every area in this official finance-statistics release with sources and covered years.",
+					area: "Returns every released official finance-statistics indicator of this municipality by indicator and year with labels, units and sources.",
+				},
+			},
 		},
 		method: {
 			heading: "Method",
@@ -1090,6 +1199,11 @@ export const en: Copy = {
 				id: "per-capita",
 				heading: "Figures per resident",
 				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Figures from 2022 onward are continued from the 2022 census, earlier ones from the 2011 census. Values before and from 2022 therefore do not form one unbroken series; a jump between them can come from the census alone. A spa town with many second homes has more people staying in it than registered residents. A figure per resident therefore reads higher than the amount spread over everyone in town.",
+			},
+			financeStatsSection: {
+				id: "finance-stats",
+				heading: "Finances according to official statistics",
+				body: "The figures on the statistics page do not come from the municipality's own plans. They are published by the statistical office and Wegweiser Kommune. Both bodies recalculate municipal reports using uniform rules for every town. Their figures can therefore differ from the plans and accounts shown elsewhere. They sometimes group items differently, round differently, or use another date. Figures per resident also depend on the official resident count. The 2011 and 2022 population counts each reset that number. A jump in those years can come from the new count alone. For 2021, the statistical office only published debt owed to banks and private lenders. Debt owed to other public bodies is not included there. That is why 2021 appears separately as non-public debt and never as total debt.",
 			},
 			sections: [
 				{
@@ -1271,6 +1385,22 @@ export const en: Copy = {
 					definition:
 						"The official count of people with their main home in the municipality on a reference date, continued by the statistical office from the latest census. Second homes and visitors are not counted.",
 				},
+				{
+					id: "kernhaushalt",
+					term: "Core budget",
+					germanTerm: "Kernhaushalt",
+					short: "The municipality's own main budget, excluding separate municipal enterprises and companies.",
+					definition:
+						"The municipality's own main budget, excluding legally separate municipal enterprises, joint boards or municipal companies. Official debt statistics look at this core budget first.",
+				},
+				{
+					id: "hebesatz",
+					term: "Assessment rate",
+					germanTerm: "Hebesatz",
+					short: "The percentage rate set by the municipality that determines local property tax and trade tax.",
+					definition:
+						"The percentage rate by which the municipality sets how high property tax and trade tax are locally. A higher assessment rate means higher taxes for property owners and businesses.",
+				},
 			] satisfies GlossaryEntry[],
 		},
 		notFound: {
@@ -1311,5 +1441,16 @@ export const en: Copy = {
 		populationFilesHeading: "Population dataset files",
 		populationApiAreasLabel: "Frozen population API area list",
 		populationApiAreaLabel: "Frozen population figures for municipality",
+		financeStatsHeading: "Official finance statistics (standalone release)",
+		financeStatsSummary:
+			"Official municipal finance indicators published by external statistical bodies (standalone dataset, separate from the municipality's own budget plans and annual accounts).",
+		financeStatsSourcesHeading: "Sources",
+		financeStatsYearsLabel: "Covered years",
+		financeStatsYearRange: "{first} to {last} ({count} indicators)",
+		financeStatsPageDeLabel: "Portal page (German)",
+		financeStatsPageEnLabel: "Portal page (English)",
+		financeStatsFilesHeading: "Official finance-statistics dataset files",
+		financeStatsApiAreasLabel: "Frozen finance-statistics API area list",
+		financeStatsApiAreaLabel: "Frozen finance-statistics indicators for municipality",
 	},
 };

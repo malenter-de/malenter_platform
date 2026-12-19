@@ -1,0 +1,17 @@
+---
+// German official finance-statistics page at `/statistik/`.
+// Emits nothing when official finance statistics are not configured (Requirement 1).
+import { getFinanceStats, resolveMunicipality } from "../../lib/api/index.ts";
+import Statistics from "../../views/Statistics.astro";
+
+export async function getStaticPaths() {
+	const selected = await resolveMunicipality();
+	const stats = await getFinanceStats(selected.area.ars, selected.area.name);
+	if (!stats) {
+		return [];
+	}
+	return [{ params: { slug: undefined } }];
+}
+---
+
+<Statistics locale="de" />

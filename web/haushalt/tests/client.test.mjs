@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import {
 	getAccounts,
 	getBudget,
+	getFinanceStats,
+	getFinanceStatsReleaseFileList,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -16,6 +18,7 @@ import {
 	getUnit,
 	listBudgets,
 	listDocuments,
+	listFinanceStatsAreas,
 	listPopulationAreas,
 	resolveMunicipality,
 } from "../src/lib/api/index.ts";
@@ -23,6 +26,7 @@ import {
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
 const populationFixtureRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const financeStatsFixtureRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
 const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const srcRoot = path.join(pkgRoot, "src");
@@ -216,6 +220,7 @@ test("only src/lib/api/ may import fs/process, call fetch, or read env variables
 		{ name: "HAUSHALT_API_DIR reference", pattern: /\bHAUSHALT_API_DIR\b/ },
 		{ name: "HAUSHALT_ARS reference", pattern: /\bHAUSHALT_ARS\b/ },
 		{ name: "BEVOELKERUNG_API_DIR reference", pattern: /\bBEVOELKERUNG_API_DIR\b/ },
+		{ name: "FINANZSTATISTIK_API_DIR reference", pattern: /\bFINANZSTATISTIK_API_DIR\b/ },
 	];
 
 	for (const filePath of sourceFiles) {
@@ -274,5 +279,49 @@ test("population client reads BEVOELKERUNG_API_DIR, returns null when unset, and
 
 		// Invalid ARS rejected before reading filesystem.
 		await assert.rejects(() => getPopulation("../etc"), /Invalid ARS/);
+	});
+});
+
+test("finance-statistics client reads FINANZSTATISTIK_API_DIR, returns null when unset, and fails naming missing area", async () => {
+	await withEnv({ FINANZSTATISTIK_API_DIR: undefined }, async () => {
+		assert.equal(await listFinanceStatsAreas(), null);
+		assert.equal(await getFinanceStats("999990000000", "Musterstadt"), null);
+		assert.deepEqual(await getFinanceStatsReleaseFileList(), []);
+	});
+	await withEnv({ FINANZSTATISTIK_API_DIR: "   " }, async () => {
+		assert.equal(await listFinanceStatsAreas(), null);
+		assert.equal(await getFinanceStats("999990000000", "Musterstadt"), null);
+	});
+
+	await withEnv({ FINANZSTATISTIK_API_DIR: financeStatsFixtureRoot }, async () => {
+		const list = await listFinanceStatsAreas();
+		assert.ok(list, "expected FinanceStatsAreaList");
+		assert.equal(list.release.label, "2026-01-25.1");
+		assert.equal(list.release.licence, "DL-DE-BY-2.0");
+		assert.equal(list.areas[0].ars, "999990000000");
+		assert.equal(list.areas[0].first_year, 2006);
+		assert.equal(list.areas[0].last_year, 2024);
+
+		const stats = await getFinanceStats("999990000000", "Musterstadt");
+		assert.ok(stats, "expected FinanceStats");
+		assert.equal(stats.area.name, "Musterstadt");
+		assert.ok(stats.sources.length >= 2, "expected both statistical office and Wegweiser sources");
+		assert.ok(stats.indicators.length >= 15, "expected debt, key per-resident indicators, and tax rates");
+
+		const files = await getFinanceStatsReleaseFileList();
+		assert.deepEqual(files, ["indicators.csv", "datapackage.json", "manifest.json", "LICENSE.txt"]);
+
+		await assert.rejects(
+			() => getFinanceStats("999990000999", "Fehlstadt"),
+			(err) => {
+				assert.ok(err instanceof Error);
+				assert.match(err.message, /999990000999/);
+				assert.match(err.message, /Fehlstadt/);
+				assert.match(err.message, /999990000000/);
+				return true;
+			},
+		);
+
+		await assert.rejects(() => getFinanceStats("../etc"), /Invalid ARS/);
 	});
 });

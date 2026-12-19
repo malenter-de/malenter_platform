@@ -1,0 +1,12 @@
+{
+	"name": "finanzstatistik",
+	"version": "2026-01-25.1",
+	"licenses": [{ "name": "DL-DE-BY-2.0" }],
+	"resources": [
+		{
+			"name": "indicators",
+			"path": "indicators.csv",
+			"format": "csv"
+		}
+	]
+}

@@ -48,6 +48,11 @@ export const trendPathSegment = {
 	en: "trend",
 } as const satisfies Record<Locale, string>;
 
+export const statisticsPathSegment = {
+	de: "statistik",
+	en: "statistics",
+} as const satisfies Record<Locale, string>;
+
 export const glossaryTermIds = [
 	"haushaltsplan",
 	"ergebnisplan",
@@ -64,6 +69,8 @@ export const glossaryTermIds = [
 	"interne-leistungsbeziehungen",
 	"verpflichtungsermaechtigung",
 	"einwohner-amtlich",
+	"kernhaushalt",
+	"hebesatz",
 ] as const;
 
 export type GlossaryTermId = (typeof glossaryTermIds)[number];
@@ -230,6 +237,19 @@ export function trendAlternates(nodeId?: string): Record<Locale, string> {
 	};
 }
 
+/** Address of the official finance-statistics page: /statistik/ (de) or /en/statistics/ (en). */
+export function statisticsRoute(locale: Locale): string {
+	return `${localePrefix(locale)}/${statisticsPathSegment[locale]}/`;
+}
+
+/** Alternate addresses in all locales for the official finance-statistics page. */
+export function statisticsAlternates(): Record<Locale, string> {
+	return {
+		de: statisticsRoute("de"),
+		en: statisticsRoute("en"),
+	};
+}
+
 /** The file name a unit's table is saved under when a reader downloads it as CSV. */
 export function tableCsvFileName(planYear: number, slug: string, statement: Statement, part: number): string {
 	return `${planYear}-${slug}-${statement}-${part}.csv`;
@@ -270,6 +290,14 @@ export function investmentsCsvFileName(locale: Locale, fiscalYear: number): stri
 /** The file name the root trend page's investments and loans over the years table is saved under as CSV. */
 export function trendInvestmentsCsvFileName(locale: Locale): string {
 	return locale === "de" ? "investitionen-verlauf.csv" : "investments-trend.csv";
+}
+
+/** The file name an official finance-statistics CSV download is saved under. */
+export function financeStatsCsvFileName(locale: Locale, kind: "debt" | "all"): string {
+	if (kind === "debt") {
+		return locale === "de" ? "finanzstatistik-schulden.csv" : "finance-statistics-debt.csv";
+	}
+	return locale === "de" ? "finanzstatistik-alle-kennzahlen.csv" : "finance-statistics-all-indicators.csv";
 }
 
 /**
@@ -319,6 +347,24 @@ export function populationFrozenApiRoute(releaseLabel: string, apiPath: string):
 /** Full absolute address of a frozen population read-API JSON file when site origin is known. */
 export function populationFrozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
 	const route = populationFrozenApiRoute(releaseLabel, apiPath);
+	return site ? new URL(route, site).toString() : route;
+}
+
+/** Address of a released finance-statistics dataset file deployed beside the portal. */
+export function financeStatsDatasetFileRoute(releaseLabel: string, fileName: string): string {
+	return `/daten/finanzstatistik/${releaseLabel}/${fileName}`;
+}
+
+/** Root-relative address of a frozen finance-statistics read-API JSON file deployed beside the portal. */
+export function financeStatsFrozenApiRoute(releaseLabel: string, apiPath: string): string {
+	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
+	return `/daten/finanzstatistik/${releaseLabel}/api${withJson}`;
+}
+
+/** Full absolute address of a frozen finance-statistics read-API JSON file when site origin is known. */
+export function financeStatsFrozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
+	const route = financeStatsFrozenApiRoute(releaseLabel, apiPath);
 	return site ? new URL(route, site).toString() : route;
 }
 

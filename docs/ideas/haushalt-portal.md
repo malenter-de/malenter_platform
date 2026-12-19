@@ -1,12 +1,13 @@
 # Idea: the budget portal at haushalt.malenter.de
 
-> **Status: AS-IS / TO-BE (2026-12-18).** Built and live as a prototype
+> **Status: AS-IS / TO-BE (2026-12-19).** Built and live as a prototype
 > at [`haushalt.malenter.de`](https://haushalt.malenter.de) in
 > [`web/haushalt/`](../../web/haushalt/) (budget plans, annual accounts,
-> and figures per resident from the standalone `bevoelkerung` release;
-> German and English; dataset downloads, frozen API answers,
-> `/openapi.yaml` and `/llms.txt`). Still the plan: overall
-> plans, and a running API and MCP server. Its order of
+> figures per resident from the standalone `bevoelkerung` release, and
+> official finance statistics back to 2006 from the standalone
+> `finanzstatistik` release; German and English; dataset downloads,
+> frozen API answers, `/openapi.yaml` and `/llms.txt`). Still the plan:
+> overall plans, and a running API and MCP server. Its order of
 > work is in
 > [ROADMAP.md](../../ROADMAP.md), "The open budget"; its place in the
 > platform in [ARCHITECTURE.md](../../ARCHITECTURE.md), "Components and
@@ -323,13 +324,15 @@ first screen is simple, and nothing is hidden behind it.
     chosen in the page's control bar, never as a control in the header.
     Its main navigation from 48 rem carries four entries in order:
     *Start · Über die Jahre · Begriffe · Quellen und Daten* (English:
-    *Home · Over the years · Terms · Sources and data*); *Methode* stays
+    *Home · Over the years · Terms · Sources and data*), plus *Amtliche
+    Statistik* (*Official statistics*) directly after *Begriffe* when
+    `FINANZSTATISTIK_API_DIR` is set; *Methode* stays
     in the phone menu, the footer and the source blocks, and the A–Z
     directory (*Alle Aufgaben von A bis Z* / *All tasks from A to Z*)
     stands below every picture block, in the phone menu, on `/404.html`
     and in the footer — never in the desktop or year header. Below 48 rem,
     the brand row holds the brand, a `<details>` *Menü* (*Menu*) with
-    the same four links plus *Methode* (*Method*) and *Alle Aufgaben von
+    the same desktop links plus *Methode* (*Method*) and *Alle Aufgaben von
     A bis Z* (*All tasks from A to Z*) — closing on Escape
     and on a click outside — the other language and the theme button,
     and scrolls away with the page while `.header-context` (the year
@@ -408,10 +411,12 @@ first screen is simple, and nothing is hidden behind it.
        (`--hh-income`, slot 8), in the flow picture, the unit chart,
        in shades of `--hh-income` (`shade-1..5`, never task-area slots
        `1–6`) on the income overview and income-kind account drill-down
-       pages, and for incoming payments (investing receipts and
+       pages, for incoming payments (investing receipts and
        borrowing) in investments-and-loans charts (paired with
        `--hh-whole` for investing outflows and loan repayment — no new
-       hue).
+       hue), and for revenue indicators and local tax rates on
+       `/statistik/` (paired with `--hh-whole` for debt and spending,
+       actual years `.is-actual`, no new hue).
     5. *The "Nach Zuständigkeit" (by department) lens is not a task classification
        and takes no area colour:* a five-step neutral ramp of
        `--arbo-cat-slate`, repeated across segments, never slots 1–8.
@@ -455,9 +460,10 @@ finance.
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Primary breadcrumb trail (last entry as text) plus one compact *"auch erreichbar über: …"* / *"also reachable via: …"* line for the second lens; plain-language eyebrow (*"Produkt im Bereich …"*, with key and framework code moved to the source block); the same totals strip (*Einnahmen*, *Ausgaben*, *Ergebnis* with its word, without per-resident figures); a quiet one-line notice where `manifest.json` `assigned[]` records that its product-framework code was assigned rather than printed; the ring/bars picture block broken down by kind of ordinary expense (with the A–Z directory prompt below); "Was steckt dahinter?" with internal charges in the bridge *Von den Einnahmen zum Ergebnis* (step chart + closed six-row table, linking to `/{year}/investitionen/`); one compact line with the unit's own investing and loan figures linking to `/{year}/investitionen/`; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart, visible table captions outside the horizontal scroller, and non-total rows that are zero in every column folded behind *"Auch leere Zeilen zeigen (n)"* / *"Show empty rows too (n)"* without JavaScript); the source block with key, framework code, page and column; the check's verdict; inline `Term` popovers per section and one closed glossary fold at the bottom | 1 |
 | **Directory A–Z** | `/{year}/verzeichnis/` (`/en/{year}/index/`) | Every node and unit of the fiscal year across both lenses (deduplicated by slug) in alphabetical order without JavaScript: area colour swatch (`nodeColour`), name (`lang="de"` on English pages), plain-language kind, amount (or *nicht ausgewiesen*), link, A–Z jump marks and area colour legend; linked below every picture block, in the phone menu, on `/404.html` and in the footer (not in the desktop or year header) | 1 |
 | **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, planning years in a column of their own and as dashed outlines in the chart without links, per resident with planning-year `*` mark, same-year difference, plans read, explanatory sentence on financial planning, plus a one-sentence explanation whenever the newest navigable year is `0 €` or absent — never `0 €` for an absent year), with *Verteilung {year}* linked at the picture's caption, parts over at most ten years and CSV download; on the root trend page, an additional section (`#investitionen` / `#investments`) shows whole-budget investments and loans across all years (including planning years) as a two-panel chart and a closed `<details>` exact table with CSV download | 1 for areas and groups, 2 for units |
-| **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, all official documents in one table (document, year, pages, released / held back / corrected, link) sorted by year descending with plan before accounts within a year, one leaving-the-portal notice above the table, held-back and correction notes below, SHA-256 checksums inside a closed `<details>` fold, visible table captions outside horizontal scrollers, the API, the licence, how to cite | 1 |
-| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time, plus how non-binding financial planning years are kept distinct), how investments and loans are shown separately from running operations (result plan vs financial plan), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), where single taxes, transfers, district/state levies and interest come from (and why whole-budget totals can be larger or annual accounts omit individual accounts), what is missing, what was corrected | 1 |
-| **Glossary** | `/glossar/` (`/en/glossary/`) | Trail *Start › Begriffe* (*Home › Terms*, last entry as text) and every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*), with stable `#<id>` anchors targeted by every inline `Term` popover | 1, grows |
+| **Official statistics** | `/statistik/` (`/en/statistics/`, built when `FINANZSTATISTIK_API_DIR` is set) | External official finance statistics clearly apart from the municipality's own budget plans and annual accounts, with every indicator's label and unit read from the frozen `finanzstatistik` answer: one-sentence intro and sources with licences → core-budget debt per resident (2006–2024 bar chart in `--hh-whole` `.is-actual` with census breaks 2011/2022 and folded table + CSV) beside statistical-office debt in euros (2022–2024 total debt and 2021 labelled strictly as non-public-sector debt, never total debt) → seven small per-resident indicator charts (revenue in `--hh-income`, spending in `--hh-whole`, missing years left empty) → local tax assessment rates step chart (*Hebesatz Grundsteuer B* and *Gewerbesteuer*, percent) → folded table of every indicator and year with CSV download. Linked from the header and phone menu, a compact *"Schulden laut amtlicher Statistik"* card on `/`, and one quiet line on covered year root pages | 2 |
+| **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence) and `finanzstatistik` official finance-statistics release (`/daten/finanzstatistik/{label}/`, answers, licences), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, all official documents in one table (document, year, pages, released / held back / corrected, link) sorted by year descending with plan before accounts within a year, one leaving-the-portal notice above the table, held-back and correction notes below, SHA-256 checksums inside a closed `<details>` fold, visible table captions outside horizontal scrollers, the API, the licence, how to cite | 1 |
+| **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time, plus how non-binding financial planning years are kept distinct), how investments and loans are shown separately from running operations (result plan vs financial plan), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), official finance statistics in plain words (publishers, why they can differ from plans and accounts, 2011/2022 census breaks, 2021 narrower non-public debt figure), where single taxes, transfers, district/state levies and interest come from (and why whole-budget totals can be larger or annual accounts omit individual accounts), what is missing, what was corrected | 1 |
+| **Glossary** | `/glossar/` (`/en/glossary/`) | Trail *Start › Begriffe* (*Home › Terms*, last entry as text) and every term used, in a sentence (including *Einwohnerinnen und Einwohner (amtlich)*, *Kernhaushalt* and *Hebesatz*), with stable `#<id>` anchors targeted by every inline `Term` popover | 1, grows |
 | **Not found** | `/404.html` (served via `.htaccess` and verified in the deploy workflow) | Shared header with the year menu, one sentence, and the main links including *Alle Aufgaben von A bis Z* | 1 |
 
 ## What keeps it free of Malente

@@ -1,0 +1,5 @@
+Synthetic fixture official finance-statistics release for Musterstadt (999990000000).
+Dataset licence: DL-DE-BY-2.0.
+Sources:
+- Statistisches Landesamt Musterland — Schulden der kommunalen Kernhaushalte im Musterland (Gemeindetabelle) (DL-DE-BY-2.0 — attribution required).
+- Muster-Stiftung — Wegweiser Kommune – Finanzen (CC0-1.0 — public domain dedication, no attribution required; named here for provenance).

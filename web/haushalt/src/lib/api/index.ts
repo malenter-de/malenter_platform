@@ -57,6 +57,23 @@ export {
 	resolveMunicipality,
 } from "./client.ts";
 export type {
+	FinanceIndicatorSeries,
+	FinanceIndicatorUnit,
+	FinanceStats,
+	FinanceStatsArea,
+	FinanceStatsAreaList,
+	FinanceStatsRelease,
+	FinanceStatsSource,
+	FiscalYearValue,
+} from "./finance-stats.ts";
+export {
+	getFinanceStats,
+	getFinanceStatsReleaseFileList,
+	listFinanceStatsAreas,
+	readFinanceStatsReleaseManifest,
+	resolveFinanceStatsApiDir,
+} from "./finance-stats.ts";
+export type {
 	Population,
 	PopulationArea,
 	PopulationAreaList,

@@ -19,15 +19,16 @@ import {
 	externalLinks,
 	type PageKey,
 	routes,
+	statisticsRoute,
 	trendRoute,
 	urlHost,
 } from "../i18n/routes.ts";
-import { getBudget, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
-export type NavKey = PageKey | "trend" | "directory";
+export type NavKey = PageKey | "trend" | "directory" | "statistics";
 
 interface Props {
 	locale: Locale;
@@ -89,9 +90,16 @@ const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
 const homeHref = routes.home[locale];
 
+const selectedMunicipality = await resolveMunicipality();
+const financeStats = await getFinanceStats(selectedMunicipality.area.ars, selectedMunicipality.area.name);
+const statsFirstYear =
+	financeStats && financeStats.indicators.length > 0
+		? Math.min(...financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year)))
+		: null;
+
 // Requirement 1: PlanYears renders on every page. Build a neutral "Jahr wählen" header when caller omits planHeader.
 const resolvedPlanHeader: PlanHeaderData =
-	planHeader ?? buildNeutralPlanHeader(await getBudget((await resolveMunicipality()).area.ars), locale);
+	planHeader ?? buildNeutralPlanHeader(await getBudget(selectedMunicipality.area.ars), locale);
 
 // Active fiscal year on year pages, else newest navigable year from the year menu.
 const directoryYear =
@@ -102,10 +110,12 @@ const directoryYear =
 const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryYear) : null;
 
 // Requirement 8: header links at 48 rem and wider (directory stays out of the desktop/year header).
+// When official finance statistics are present, statistics sits after glossary so glossary keeps <= 6 tab stops in the phone menu.
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
 	{ key: "glossary", href: routes.glossary[locale], label: t.nav.glossary },
+	...(financeStats ? [{ key: "statistics" as const, href: statisticsRoute(locale), label: t.nav.statistics }] : []),
 	{ key: "data", href: routes.data[locale], label: t.nav.data },
 ];
 
@@ -139,6 +149,9 @@ const footerGroups: FooterGroup[] = [
 		links: [
 			{ href: homeHref, label: t.nav.home },
 			...(directoryHref ? [{ href: directoryHref, label: t.footer.links.directory }] : []),
+			...(financeStats && statsFirstYear !== null
+				? [{ href: statisticsRoute(locale), label: fill(t.footer.links.statistics, { firstYear: statsFirstYear }) }]
+				: []),
 			{ href: routes.glossary[locale], label: t.footer.links.glossary },
 			{ href: routes.method[locale], label: t.footer.links.method },
 		],

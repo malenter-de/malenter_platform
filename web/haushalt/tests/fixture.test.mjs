@@ -12,20 +12,29 @@ import YAML from "yaml";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
 const populationFixtureRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const financeStatsFixtureRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
 const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const taxesFixtureRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const specPath = path.resolve(pkgRoot, "../../spec/api/haushalt.openapi.yaml");
 const populationSpecPath = path.resolve(pkgRoot, "../../spec/api/bevoelkerung.openapi.yaml");
+const financeStatsSpecPath = path.resolve(pkgRoot, "../../spec/api/finanzstatistik.openapi.yaml");
 
 const OPENAPI_DOC_ID = "https://malenter.de/spec/haushalt.openapi.json";
 const POPULATION_OPENAPI_DOC_ID = "https://malenter.de/spec/bevoelkerung.openapi.json";
+const FINANCE_STATS_OPENAPI_DOC_ID = "https://malenter.de/spec/finanzstatistik.openapi.json";
 
 const POPULATION_ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/population\.json$/, schema: "PopulationAreaList" },
 	{ pattern: /^v1\/population\/[0-9]{12}\.json$/, schema: "Population" },
+];
+
+const FINANCE_STATS_ROUTE_SCHEMAS = [
+	{ pattern: /^v1\/finance-stats\.json$/, schema: "FinanceStatsAreaList" },
+	{ pattern: /^v1\/finance-stats\/[0-9]{12}\.json$/, schema: "FinanceStats" },
 ];
 
 const ROUTE_SCHEMAS = [
@@ -301,4 +310,114 @@ test("population fixture validates against bevoelkerung.openapi.yaml and has gen
 	const schemaText = await readFile(path.join(pkgRoot, "src/lib/api/population-schema.d.ts"), "utf8");
 	assert.match(schemaText, /\bgetPopulation\b/);
 	assert.match(schemaText, /\blistPopulationAreas\b/);
+});
+
+test("finance-statistics fixture validates against finanzstatistik.openapi.yaml, has generated types, check script and workflow wiring", async () => {
+	const getStatsValidator = await buildValidator(financeStatsSpecPath, FINANCE_STATS_OPENAPI_DOC_ID);
+	const files = await collectJsonFiles(financeStatsFixtureRoot);
+	assert.deepEqual(files, ["v1/finance-stats.json", "v1/finance-stats/999990000000.json"]);
+
+	for (const relPath of files) {
+		const match = FINANCE_STATS_ROUTE_SCHEMAS.find((route) => route.pattern.test(relPath));
+		assert.ok(match, `Unexpected finance-statistics fixture file: ${relPath}`);
+		const payload = JSON.parse(await readFile(path.join(financeStatsFixtureRoot, relPath), "utf8"));
+		const validate = getStatsValidator(match.schema);
+		assert.equal(
+			validate(payload),
+			true,
+			`FinanceStats schema validation failed for ${relPath} (${match.schema}): ${JSON.stringify(validate.errors, null, 2)}`,
+		);
+	}
+
+	const statsList = JSON.parse(await readFile(path.join(financeStatsFixtureRoot, "v1/finance-stats.json"), "utf8"));
+	assert.equal(getStatsValidator("FinanceStatsAreaList")({ ...statsList, unexpected_extra: true }), false);
+	assert.equal(statsList.areas[0].ars, "999990000000");
+	assert.equal(statsList.areas[0].name, "Musterstadt");
+
+	const stats = JSON.parse(
+		await readFile(path.join(financeStatsFixtureRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
+	const debtCoreTotal = byCode.get("debt_core_total");
+	const debtNonPublic = byCode.get("debt_non_public_total");
+	assert.ok(debtCoreTotal, "fixture must include debt_core_total for 2022–2024");
+	assert.deepEqual(
+		debtCoreTotal.values.map((v) => v.fiscal_year),
+		[2022, 2023, 2024],
+		"debt_core_total must cover 2022–2024 and exclude 2021",
+	);
+	assert.ok(debtNonPublic, "fixture must include debt_non_public_total including 2021");
+	assert.ok(
+		debtNonPublic.values.some((v) => v.fiscal_year === 2021),
+		"debt_non_public_total must cover 2021",
+	);
+
+	// Generated TypeScript contract for finanzstatistik.openapi.yaml must exist.
+	const schemaText = await readFile(path.join(pkgRoot, "src/lib/api/finance-stats-schema.d.ts"), "utf8");
+	assert.match(schemaText, /\bgetFinanceStats\b/);
+	assert.match(schemaText, /\blistFinanceStatsAreas\b/);
+
+	// package.json check script passes FINANZSTATISTIK_API_DIR to the fixture build.
+	const pkg = JSON.parse(await readFile(path.join(pkgRoot, "package.json"), "utf8"));
+	assert.match(
+		pkg.scripts.check,
+		/FINANZSTATISTIK_API_DIR=tests\/fixture\/finanzstatistik\/api/,
+		"package.json check script must set FINANZSTATISTIK_API_DIR to fixture",
+	);
+
+	// F3: parse .github/workflows/haushalt.yml as YAML and verify finance_stats input, step guards,
+	// env wiring, ordering (fetch < check < build < upload < smoke), copy path, and smoke check.
+	const workflowRaw = await readFile(path.join(repoRoot, ".github/workflows/haushalt.yml"), "utf8");
+	const workflowDoc = YAML.parse(workflowRaw);
+	const fsInput = workflowDoc?.on?.workflow_dispatch?.inputs?.finance_stats;
+	assert.ok(fsInput, "workflow must define on.workflow_dispatch.inputs.finance_stats");
+	assert.equal(fsInput.type, "string", "finance_stats input must have type string");
+	assert.equal(fsInput.required, false, "finance_stats input must be optional");
+	assert.equal(fsInput.default, "", "finance_stats input default must be empty string");
+
+	const steps = workflowDoc?.jobs?.deploy?.steps ?? [];
+	const fetchIdx = steps.findIndex(
+		(s) => typeof s.run === "string" && s.run.includes("finanzstatistik-release.tar.gz"),
+	);
+	const checkIdx = steps.findIndex(
+		(s) => typeof s.run === "string" && s.run.includes("pnpm --dir web/haushalt run check"),
+	);
+	const buildIdx = steps.findIndex((s) => s.name === "Build from the release");
+	const uploadIdx = steps.findIndex((s) => s.name === "Upload dist/");
+	const smokeIdx = steps.findIndex((s) => s.name === "Smoke test");
+
+	assert.ok(fetchIdx >= 0, "workflow must include finance-statistics fetch step");
+	assert.ok(checkIdx > fetchIdx, "finance-statistics fetch step must run before package check");
+	assert.ok(buildIdx > checkIdx, "Build from the release must run after package check");
+	assert.ok(uploadIdx > buildIdx, "Upload dist/ must run after Build from the release");
+	assert.ok(smokeIdx > uploadIdx, "Smoke test must run after Upload dist/");
+
+	const fetchStep = steps[fetchIdx];
+	assert.match(
+		String(fetchStep.if ?? ""),
+		/inputs\.finance_stats\s*!=\s*''/,
+		"fetch step must guard on inputs.finance_stats",
+	);
+	assert.match(
+		String(fetchStep.env?.TAG ?? ""),
+		/^\$\{\{\s*inputs\.finance_stats\s*\}\}$/,
+		"fetch step TAG env must bind inputs.finance_stats",
+	);
+	assert.match(fetchStep.run, /finanzstatistik-data-/, "fetch step must validate finanzstatistik-data-<label> tag");
+	assert.match(fetchStep.run, /FINANCE_STATS_LABEL=.*GITHUB_ENV/, "fetch step must export FINANCE_STATS_LABEL");
+	assert.match(fetchStep.run, /FINANZSTATISTIK_API_DIR=.*GITHUB_ENV/, "fetch step must export FINANZSTATISTIK_API_DIR");
+
+	const buildStep = steps[buildIdx];
+	assert.match(
+		buildStep.run,
+		/if \[ -n "\$\{FINANCE_STATS_LABEL:-\}" \]; then[\s\S]*?web\/haushalt\/dist\/daten\/finanzstatistik\/\$FINANCE_STATS_LABEL/,
+		"build step must copy release files and answers into dist/daten/finanzstatistik/$FINANCE_STATS_LABEL when set",
+	);
+
+	const smokeStep = steps[smokeIdx];
+	assert.match(
+		smokeStep.run,
+		/if \[ -n "\$\{FINANCE_STATS_LABEL:-\}" \]; then[\s\S]*?daten\/finanzstatistik\/\$FINANCE_STATS_LABEL\/api\/v1\/finance-stats\.json/,
+		"smoke step must verify frozen finance-stats.json answer when FINANCE_STATS_LABEL is set",
+	);
 });
