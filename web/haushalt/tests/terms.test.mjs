@@ -276,20 +276,26 @@ test("Req 4 (unit/SSR): BudgetTable folds all-zero non-total rows behind pure-CS
 		},
 	});
 
-	// Only rows 2 and 3 (non-total, all values 0 or null with at least one 0, not parent of non-zero item) are folded -> count = 2.
-	assert.ok(body.includes("Auch leere Zeilen zeigen (2)"), "toggle label must report exact folded row count (2)");
+	// Only row 2 (non-total, "0" in every column, not parent of non-zero item) is folded -> count = 1.
+	// Row 3 (["0", null]) has a "not reported" cell, NOT "0 in every column", so it must stay visible (review_1 F3).
+	assert.ok(body.includes("Auch leere Zeilen zeigen (1)"), "toggle label must report exact folded row count (1)");
 	assert.match(body, /<input\b[^>]*type="checkbox"[^>]*data-empty-rows-input/i, "must render checkbox toggle");
 	const foldedRows = [...body.matchAll(/<tr\b[^>]*data-empty-row="true"[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) =>
 		stripTags(m[1]),
 	);
-	assert.equal(foldedRows.length, 2, "strictly 2 rows folded");
+	assert.equal(foldedRows.length, 1, "strictly 1 row folded (only rows that are 0 in every column)");
 	assert.ok(foldedRows[0].includes("Nullzeile 1"));
-	assert.ok(foldedRows[1].includes("Nullzeile mit leer"));
-	// Row 4 (all null), Row 5 (parent of non-zero item), and Row 10 (total) must NOT be folded.
+	// Row 3 (0 + null), Row 4 (all null), Row 5 (parent of non-zero item), and Row 10 (total) must NOT be folded.
 	assert.equal(
-		foldedRows.some((r) => r.includes("Nur nicht ausgewiesen") || r.includes("Elternzeile") || r.includes("Summe")),
+		foldedRows.some(
+			(r) =>
+				r.includes("Nullzeile mit leer") ||
+				r.includes("Nur nicht ausgewiesen") ||
+				r.includes("Elternzeile") ||
+				r.includes("Summe"),
+		),
 		false,
-		"all-null rows, parents of non-zero items, and total rows must stay visible",
+		"rows with null/unreported cells, parents of non-zero items, and total rows must stay visible (review_1 F3)",
 	);
 });
 
@@ -563,6 +569,91 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 			);
 		}
 
+		// ---- review_1 F2: every popover across the built site contains strictly one sentence ----
+		await t.test("review_1 F2: every Term popover across built pages holds strictly one sentence", async () => {
+			const multiSentence = [];
+			for (const rel of allFiles) {
+				const html = await readFile(path.join(distFixture, rel), "utf8");
+				if (/http-equiv="refresh"/i.test(html)) continue;
+				for (const popMatch of html.matchAll(
+					/<span\b[^>]*id="([^"]+)"[^>]*popover="auto"[^>]*data-term-popover="([^"]+)"[^>]*>([\s\S]*?)<\/span>/gi,
+				)) {
+					const popDefText = stripTags(
+						popMatch[3]
+							.replace(/<strong\b[^>]*class="[^"]*\bterm-popover-title\b[^"]*"[^>]*>[\s\S]*?<\/strong>/gi, "")
+							.replace(/<a\b[^>]*data-term-glossary-link[^>]*>[\s\S]*?<\/a>/gi, ""),
+					);
+					const sentences = popDefText
+						.split(/[.!?]+(?:\s+|$)/)
+						.map((s) => s.trim())
+						.filter((s) => s.length > 0);
+					if (sentences.length !== 1) {
+						multiSentence.push(
+							`${rel} #${popMatch[1]} (${popMatch[2]}): ${sentences.length} sentences ("${popDefText}")`,
+						);
+					}
+				}
+			}
+			assert.deepEqual(
+				multiSentence.slice(0, 5),
+				[],
+				`Found ${multiSentence.length} popovers with != 1 sentence (review_1 F2)`,
+			);
+		});
+
+		// ---- review_1 F5: no duplicate term trigger within a section (including across all of Explain) ----
+		await t.test("review_1 F5: each term triggers at most once per section (including all of Explain)", async () => {
+			const dupes = [];
+			for (const rel of allFiles) {
+				const html = await readFile(path.join(distFixture, rel), "utf8");
+				if (/http-equiv="refresh"/i.test(html)) continue;
+				const seenPrefixTerm = new Set();
+				for (const tr of html.matchAll(
+					/<button\b[^>]*class="[^"]*\bterm-trigger\b[^"]*"[^>]*popovertarget="([^"]+)"[^>]*data-term-trigger="([^"]+)"/gi,
+				)) {
+					const prefixKey = tr[1].replace(/-\d+$/, "");
+					if (seenPrefixTerm.has(prefixKey)) {
+						dupes.push(`${rel}: duplicate tracker prefix ${tr[1]} (${tr[2]})`);
+					}
+					seenPrefixTerm.add(prefixKey);
+				}
+			}
+			for (const route of [
+				"/2026/",
+				"/en/2026/",
+				"/2026/aufgabe/area-1/",
+				"/en/2026/task/area-1/",
+				"/2026/einheit/produktbudget-11101/",
+				"/en/2026/unit/produktbudget-11101/",
+			]) {
+				const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+				const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+				const explainStart = mainHtml.indexOf("data-explain-section");
+				if (explainStart >= 0) {
+					const explainOpenTag = mainHtml.lastIndexOf("<section", explainStart);
+					const rest = mainHtml.slice(explainOpenTag);
+					let depth = 0;
+					let explainEnd = rest.length;
+					for (const m of rest.matchAll(/<(\/?)section\b/gi)) {
+						if (m[1] === "") depth++;
+						else depth--;
+						if (depth === 0) {
+							explainEnd = (m.index ?? 0) + 10;
+							break;
+						}
+					}
+					const explainHtml = rest.slice(0, explainEnd);
+					const explainTerms = [...explainHtml.matchAll(/data-term-trigger="([^"]+)"/g)].map((m) => m[1]);
+					const seen = new Set();
+					for (const termId of explainTerms) {
+						if (seen.has(termId)) dupes.push(`${route} Explain: duplicate trigger "${termId}"`);
+						seen.add(termId);
+					}
+				}
+			}
+			assert.deepEqual(dupes, [], "No term may repeat inside the same section (review_1 F5)");
+		});
+
 		// ---- Live headless Chromium CDP checks (1280 px & 375 px) ----
 		await t.test(
 			"Chromium CDP (1280 px & 375 px): Term popover open/Escape, bridge chart, empty-row fold, captions outside scrollers",
@@ -581,6 +672,8 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 				const browser = await launchCdpBrowser(chromeBin);
 				try {
 					// 1. Term popover interaction (dotted underline, open on click, zero overflow at 375 px, Escape dismisses).
+					const f1Failures = [];
+					const f6Failures = [];
 					for (const [w, h] of [
 						[1280, 800],
 						[375, 812],
@@ -601,9 +694,20 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 						const link = pop.querySelector("a[data-term-glossary-link]");
 						const linkHref = link ? link.getAttribute("href") : null;
 						const linkText = link ? link.textContent.trim() : null;
-						const bridgeSvg = document.querySelector("svg[data-bridge-svg]");
+						const bridgeSvgs = [...document.querySelectorAll("svg[data-bridge-svg]")];
+						const bridgeSvg = bridgeSvgs.find((el) => el.getBoundingClientRect().width > 0) ?? bridgeSvgs[0];
 						const bridgeRect = bridgeSvg ? bridgeSvg.getBoundingClientRect() : null;
+						const bridgeVbW = bridgeSvg?.viewBox?.baseVal?.width || 0;
+						const bridgeScale = bridgeRect && bridgeVbW > 0 ? bridgeRect.width / bridgeVbW : 0;
+						const lblEl = bridgeSvg?.querySelector(".bridge-step-lbl");
+						const valEl = bridgeSvg?.querySelector(".bridge-step-val");
+						const lblRenderedPx = lblEl ? parseFloat(getComputedStyle(lblEl).fontSize) * bridgeScale : 0;
+						const valRenderedPx = valEl ? parseFloat(getComputedStyle(valEl).fontSize) * bridgeScale : 0;
 						const bridgeDetails = document.querySelector("details[data-bridge-table-details]");
+						const nonProseTriggers = [...document.querySelectorAll("[data-totals-strip] button[data-term-trigger], .eyebrow button[data-term-trigger]")];
+						const minNonProseTriggerH = nonProseTriggers.length > 0
+							? Math.min(...nonProseTriggers.map((el) => Math.round(el.getBoundingClientRect().height)))
+							: null;
 						return {
 							underlineStyle: style.textDecorationStyle,
 							beforeOpen,
@@ -616,7 +720,10 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 							linkText,
 							bridgeW: bridgeRect ? Math.round(bridgeRect.width) : 0,
 							bridgeH: bridgeRect ? Math.round(bridgeRect.height) : 0,
+							lblRenderedPx: Math.round(lblRenderedPx * 10) / 10,
+							valRenderedPx: Math.round(valRenderedPx * 10) / 10,
 							bridgeTableOpen: bridgeDetails ? bridgeDetails.open : null,
+							minNonProseTriggerH,
 						};
 					})()`);
 						// Dismiss with Escape via CDP keyboard event.
@@ -638,7 +745,7 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 						return pop.matches(":popover-open");
 					})()`);
 						st.diagnostic(
-							`${w}px /2026/: popover=${popRes.popWidth}x${popRes.popHeight}px open=${popRes.afterClick}->esc=${afterEsc} bridge=${popRes.bridgeW}x${popRes.bridgeH}px sw=${popRes.sw}/${popRes.vw}`,
+							`${w}px /2026/: popover=${popRes.popWidth}x${popRes.popHeight}px open=${popRes.afterClick}->esc=${afterEsc} bridge=${popRes.bridgeW}x${popRes.bridgeH}px lbl=${popRes.lblRenderedPx}px val=${popRes.valRenderedPx}px nonProseTriggerH=${popRes.minNonProseTriggerH}px sw=${popRes.sw}/${popRes.vw}`,
 						);
 						assert.equal(popRes.underlineStyle, "dotted", `${w}px: Term trigger must have dotted underline`);
 						assert.equal(popRes.beforeOpen, false, `${w}px: popover must start closed`);
@@ -650,7 +757,23 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 						assert.match(popRes.linkHref ?? "", /^\/glossar\/#[a-z-]+$/);
 						assert.ok(popRes.bridgeW > 180 && popRes.bridgeH > 80, `${w}px: bridge step chart must render`);
 						assert.equal(popRes.bridgeTableOpen, false, `${w}px: bridge table details must start closed`);
+						// review_1 F1: bridge step chart labels and amounts must stay readable on phone (>= 11 px) and desktop (>= 12 px).
+						const minFontPx = w < 768 ? 11 : 12;
+						if (!(popRes.lblRenderedPx >= minFontPx && popRes.valRenderedPx >= minFontPx)) {
+							f1Failures.push(
+								`${w}px: bridge step chart text too small (lbl=${popRes.lblRenderedPx}px, val=${popRes.valRenderedPx}px, need >= ${minFontPx}px)`,
+							);
+						}
+						// review_1 F6: non-prose Term triggers (TotalsStrip dt / eyebrow) must meet WCAG 2.5.8 target height >= 24 px.
+						if (!(popRes.minNonProseTriggerH !== null && popRes.minNonProseTriggerH >= 24)) {
+							f6Failures.push(`${w}px: non-prose Term trigger height ${popRes.minNonProseTriggerH}px < 24px`);
+						}
 					}
+					assert.deepEqual(
+						[...f1Failures, ...f6Failures],
+						[],
+						"review_1 F1 (bridge font) & F6 (trigger target height)",
+					);
 
 					// 2. Unit page at 375 px: empty-row pure-CSS fold + table caption fixed outside horizontal scroller.
 					await browser.setViewport(375, 812);

@@ -1212,6 +1212,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		// 5. Data, Method, Glossary content checks in both languages.
 		for (const locale of locales) {
+			const t = locale === "de" ? de : en;
 			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
 			assert.ok(dataHtml.includes("2026-01-15.1"));
 			assert.ok(dataHtml.includes("CC-BY-4.0"));
@@ -1229,17 +1230,42 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				const rowRe = new RegExp(`<tr\\b[^>]*id="${escapeRegExp(anchorId)}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i");
 				const rowMatch = docsTableMatch[1].match(rowRe);
 				assert.ok(rowMatch, `Data page (${locale}) missing table row for ${anchorId}`);
-				const rowText = rowMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-				assert.ok(
-					rowText.includes(String(doc.tables)),
-					`Data page (${locale}) row ${anchorId} must show released tables count ${doc.tables}`,
+				// review_1 F4: assert exact year, pages, and released / held-back / corrections cell text.
+				const numCells = [...rowMatch[1].matchAll(/<td\b[^>]*class="num[^"]*"[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+					m[1].replace(/<[^>]+>/g, "").trim(),
 				);
-				if (doc.held_back > 0) {
-					assert.ok(
-						rowText.includes(String(doc.held_back)),
-						`Data page (${locale}) row ${anchorId} must show held-back count ${doc.held_back}`,
-					);
-				}
+				assert.deepEqual(
+					numCells,
+					[String(doc.plan_year), String(doc.pages)],
+					`Data page (${locale}) row ${anchorId} year/pages cells must match exactly`,
+				);
+				const countsMatch = rowMatch[1].match(/<td\b[^>]*class="doc-cell-counts[^"]*"[^>]*>([\s\S]*?)<\/td>/i);
+				assert.ok(countsMatch, `Data page (${locale}) row ${anchorId} missing .doc-cell-counts cell`);
+				const actualCounts = countsMatch[1]
+					.replace(/<[^>]+>/g, "")
+					.replace(/\s+/g, " ")
+					.trim();
+				const corrCount = doc.corrections?.length;
+				const expectedParts = [
+					t.pages.data.docsTablesReleasedShort.replace("{count}", String(doc.tables)),
+					t.pages.data.docsTablesHeldBackShort.replace("{count}", String(doc.held_back)),
+					...(corrCount !== undefined
+						? [
+								corrCount === 1
+									? t.pages.data.docsCorrectionsShortOne
+									: t.pages.data.docsCorrectionsShortMany.replace("{count}", String(corrCount)),
+							]
+						: []),
+				];
+				assert.equal(
+					actualCounts,
+					expectedParts.join(" · "),
+					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4)`,
+				);
+				assert.ok(
+					rowMatch[1].includes(`href="${doc.official_url}"`),
+					`Data page (${locale}) row ${anchorId} must link to official_url`,
+				);
 			}
 			const expectedFrozenEndpoints = [
 				`/daten/${budgetList.release.label}/api/v1/budget.json`,
