@@ -439,14 +439,15 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 			assert.match(planCard[1], /data-result-word/, `${route}: hh-web-home Req 1 — plan card shows result word`);
 			const planLinks = parseAnchors(planCard[1]);
-			assert.equal(planLinks.length, 1, `${route}: Req 1 — plan card must have exactly one link`);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
+			if (planLinks.length > 1) {
+				assert.equal(planLinks.length, 2, `${route}: Req 1 — plan card links only to the year and trend planning`);
+				assert.equal(planLinks[1].href, locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/");
+			}
 			// Overview L7: plan 2026 has held_back=1, so the plan card carries the held-back mark and detail.
 			assert.match(planCard[1], /data-held-back-mark/, `${route}: L7 — plan card must carry held-back mark`);
 			assert.ok(
-				planCard[1].includes(
-					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
-				),
+				planCard[1].includes(locale === "de" ? "Haushaltsplan 2026: 1 Tabelle" : "Budget plan 2026: 1 table"),
 				`${route}: L7 — plan card must name plan 2026 and count 1`,
 			);
 

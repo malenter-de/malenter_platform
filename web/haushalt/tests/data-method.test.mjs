@@ -136,9 +136,11 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 			assert.match(html, /data-method-held-back/, `${rel}: missing dynamic held-back section`);
 			assert.ok(
 				html.includes(
-					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
+					locale === "de"
+						? "Haushaltsplan 2026: 1 Tabelle: 1 Teilfinanzplan zurückgehalten"
+						: "Budget plan 2026: 1 table: 1 partial financial plan held back",
 				),
-				`${rel}: must show dynamic held_back=1 for plan 2026`,
+				`${rel}: must show dynamic held_back=1 with breakdown for plan 2026`,
 			);
 			assert.ok(
 				html.includes(

@@ -43,6 +43,8 @@ export const explainEn: ExplainCopy = {
 		zeroOmittedMany: "{count} other kinds are reported at €0 and are left out.",
 		zeroOnlyOne: "1 kind is reported at €0 and is left out.",
 		zeroOnlyMany: "{count} kinds are reported at €0 and are left out.",
+		roundingDiffNote:
+			"Rounding difference: the rounded kinds add up to {kindsTotal}, while the operating total is {nodeTotal} (difference {diff}).",
 		modes: {
 			planned: {
 				heading: "What are the planned {year} expenses made of?",
@@ -194,10 +196,14 @@ export const explainEn: ExplainCopy = {
 		chartStepLabels: {
 			ordinary_income: "Income",
 			ordinary_expenses: "Expenses",
-			financial_result: "Interest",
+			financial_result: "Interest (net)",
 			internal_charges: "Internal charges",
 			result: "Result",
 		},
+		interestReceivedRowLabel: "of which interest received",
+		interestPaidRowLabel: "of which interest paid",
+		roundingDiffNote:
+			"Rounding difference: the rounded lines add up to {computed}, while the result shown is {result} (difference {diff}).",
 		colStep: "Operating plan block",
 		accountsColStep: "Annual accounts block",
 		accountsCaption: "How the {year} annual result was built from the result statement blocks.",
@@ -223,7 +229,7 @@ export const explainEn: ExplainCopy = {
 						note: "Operating income minus operating expenses, before interest and internal charges.",
 					},
 					financial_result: {
-						label: "Interest (financial result)",
+						label: "Interest (net)",
 						noteZero: "Interest received minus interest paid. No interest is planned here.",
 						noteDetail: "Interest received ({received}) minus interest paid ({paid}).",
 					},
@@ -256,7 +262,7 @@ export const explainEn: ExplainCopy = {
 						note: "Operating income minus operating expenses, before interest and internal charges.",
 					},
 					financial_result: {
-						label: "Interest (financial result)",
+						label: "Interest (net)",
 						noteZero: "Interest received minus interest paid. No interest occurred here.",
 						noteDetail: "Interest received ({received}) minus interest paid ({paid}).",
 					},

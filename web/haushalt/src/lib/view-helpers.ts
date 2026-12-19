@@ -24,6 +24,7 @@ export interface TotalsStripItem {
 	missingLabel: string;
 	/** Word naming the sign of the result ("Überschuss" / "Fehlbetrag" / "ausgeglichen"). */
 	resultWord?: string | null;
+	resultWordSegments?: TermTextSegment[];
 	/** Per-resident figure shown on level pages (omitted on unit pages). */
 	perCapita?: {
 		roundedLabel: string;
@@ -94,7 +95,12 @@ import {
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
-import { accountsResultCorrections, formatCorrectionDetail, nodeResultTotalCorrections } from "./corrections.ts";
+import {
+	accountsResultCorrections,
+	formatCorrectionDetail,
+	getDocumentCorrections,
+	nodeResultTotalCorrections,
+} from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
 	formatDate,
@@ -106,7 +112,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
-import { wholeResultHeldBackCount } from "./held-back.ts";
+import { countHeldBackBreakdown, planColumnResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
@@ -193,6 +199,7 @@ export function buildTotalsStripItems(params: {
 				amountExact: result !== null ? formatSignedChangeExact(result, locale) : null,
 				missingLabel: missing,
 				resultWord,
+				resultWordSegments: termTracker && resultWord ? annotateTextWithTerms(resultWord, termTracker) : undefined,
 				perCapita: resultPerCapita
 					? { roundedLabel: resultPerCapita.roundedLabel, exactLabel: resultPerCapita.exactLabel }
 					: null,
@@ -345,9 +352,16 @@ export function sortDocumentsForDisplay<T extends { kind: string; plan_year: num
 /** Resolve glossary term ids into pre-formatted TermNoteItems (one sentence + glossary anchor link). */
 export function buildTermNotes(ids: readonly GlossaryTermId[], locale: Locale): TermNoteItem[] {
 	const entries = new Map(copy[locale].pages.glossary.terms.map((entry) => [entry.id, entry]));
+	const expanded: GlossaryTermId[] = [...ids];
+	if (expanded.includes("ergebnis") && !expanded.includes("fehlbetrag-ueberschuss")) {
+		expanded.push("fehlbetrag-ueberschuss");
+	}
+	if (expanded.includes("interne-leistungsbeziehungen") && !expanded.includes("ordentlicher-haushalt")) {
+		expanded.push("ordentlicher-haushalt");
+	}
 	const seen = new Set<GlossaryTermId>();
 	const items: TermNoteItem[] = [];
-	for (const id of ids) {
+	for (const id of expanded) {
 		if (seen.has(id)) continue;
 		seen.add(id);
 		const entry = entries.get(id);
@@ -1252,10 +1266,53 @@ export function formatDocumentKindYear(kind: string, planYear: number, locale: L
 	return `${formatDocumentKindLabel(kind, locale)} ${planYear}`;
 }
 
+/**
+ * Format the held-back table count of one document identically everywhere
+ * (e.g. "4 Tabellen: 2 Teilergebnispläne, 2 Teilfinanzpläne"), counted directly
+ * from `doc.held_back_tables`. Falls back to the plain count when the release
+ * omits the per-table breakdown.
+ */
+export function formatHeldBackCount(doc: Document, locale: Locale): string {
+	const ov = copy[locale].overview;
+	const { total, result, financial } = countHeldBackBreakdown(doc);
+	const totalText = total === 1 ? ov.heldBackTableOne : fill(ov.heldBackTableMany, { count: total });
+	if (doc.held_back_tables === undefined || total === 0) {
+		return totalText;
+	}
+	const parts: string[] = [];
+	if (result > 0) {
+		parts.push(result === 1 ? ov.heldBackResultOne : fill(ov.heldBackResultMany, { count: result }));
+	}
+	if (financial > 0) {
+		parts.push(financial === 1 ? ov.heldBackFinancialOne : fill(ov.heldBackFinancialMany, { count: financial }));
+	}
+	if (parts.length === 0) return totalText;
+	return fill(ov.heldBackCountWithParts, { total: totalText, parts: parts.join(", ") });
+}
+
 /** Format the held-back count description for one plan document. */
-export function formatHeldBackDetail(planYear: number, count: number, locale: Locale): string {
+export function formatHeldBackDetail(planYear: number, count: number, locale: Locale, doc?: Document | null): string {
 	const t = copy[locale].overview;
+	if (doc && doc.held_back_tables !== undefined && doc.held_back > 0) {
+		const docLabel = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
+		return fill(t.heldBackDetailDoc, { docLabel, detail: formatHeldBackCount(doc, locale) });
+	}
 	return count === 1 ? fill(t.heldBackDetailOne, { planYear }) : fill(t.heldBackDetailMany, { planYear, count });
+}
+
+/** Format the held-back notice line inside SourceNotice using the same count wording as /daten/ and /methode/. */
+export function formatSourceHeldBackNote(
+	doc: Document | null | undefined,
+	heldBackCount: number,
+	locale: Locale,
+): string | undefined {
+	if (heldBackCount <= 0) return undefined;
+	const src = copy[locale].source;
+	if (doc && doc.held_back_tables !== undefined && doc.held_back > 0) {
+		const detail = formatHeldBackCount(doc, locale);
+		return fill(doc.held_back === 1 ? src.heldBackDocOne : src.heldBackDocMany, { detail });
+	}
+	return fill(heldBackCount === 1 ? src.heldBackOne : src.heldBackMany, { count: heldBackCount });
 }
 
 /**
@@ -1281,7 +1338,11 @@ export function prepareOverviewYears(
 		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
 	);
 
-	const heldBackCountFor = (planYear: number): number => heldBackByPlanYear.get(planYear) ?? 0;
+	const heldBackCountFor = (planYear: number, col: ColumnRef): number => {
+		const doc = planDocByYear.get(planYear);
+		if (!doc) return 0;
+		return planColumnResultHeldBackCount(doc, budget, planYear, col);
+	};
 	const correctedCountFor = (planYear: number, col: ColumnRef): number => {
 		const doc = planDocByYear.get(planYear);
 		if (!doc) return 0;
@@ -1304,8 +1365,14 @@ export function prepareOverviewYears(
 		const actualPlanYear = !accountsActual && planActual ? fy.best.plan_year : null;
 		const plannedPlanYear = fy.planned ? fy.planned.plan_year : null;
 
-		const actualHeldBackCount = actualPlanYear !== null ? heldBackCountFor(actualPlanYear) : 0;
-		const plannedHeldBackCount = plannedPlanYear !== null ? heldBackCountFor(plannedPlanYear) : 0;
+		const actualHeldBackCount =
+			actualPlanYear !== null
+				? heldBackCountFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
+				: 0;
+		const plannedHeldBackCount =
+			plannedPlanYear !== null && fy.planned
+				? heldBackCountFor(plannedPlanYear, { fiscalYear: fy.fiscal_year, role: fy.planned.role })
+				: 0;
 		const actualHeldBack = actualHeldBackCount > 0;
 		const plannedHeldBack = plannedHeldBackCount > 0;
 		const hasHeldBack = actualHeldBack || plannedHeldBack;
@@ -1345,7 +1412,11 @@ export function prepareOverviewYears(
 				correctedCount: actualCorrectedCount,
 				correctedDetail:
 					actualCorrectedCount > 0 && actualAccountsDoc
-						? formatCorrectionDetail(actualAccountsDoc, actualCorrectedCount, locale)
+						? formatCorrectionDetail(
+								actualAccountsDoc,
+								Math.max(actualCorrectedCount, getDocumentCorrections(actualAccountsDoc).length),
+								locale,
+							)
 						: null,
 			});
 		} else if (actualPlanYear !== null) {
@@ -1356,11 +1427,15 @@ export function prepareOverviewYears(
 				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
 				heldBackCount: actualHeldBackCount,
 				heldBackDetail:
-					actualHeldBackCount > 0 ? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale) : null,
+					actualHeldBackCount > 0 ? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale, actualDoc) : null,
 				correctedCount: actualCorrectedCount,
 				correctedDetail:
 					actualCorrectedCount > 0 && actualDoc
-						? formatCorrectionDetail(actualDoc, actualCorrectedCount, locale)
+						? formatCorrectionDetail(
+								actualDoc,
+								Math.max(actualCorrectedCount, getDocumentCorrections(actualDoc).length),
+								locale,
+							)
 						: null,
 			});
 		}
@@ -1372,11 +1447,17 @@ export function prepareOverviewYears(
 				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
-					plannedHeldBackCount > 0 ? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale) : null,
+					plannedHeldBackCount > 0
+						? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale, plannedDoc)
+						: null,
 				correctedCount: plannedCorrectedCount,
 				correctedDetail:
 					plannedCorrectedCount > 0 && plannedDoc
-						? formatCorrectionDetail(plannedDoc, plannedCorrectedCount, locale)
+						? formatCorrectionDetail(
+								plannedDoc,
+								Math.max(plannedCorrectedCount, getDocumentCorrections(plannedDoc).length),
+								locale,
+							)
 						: null,
 			});
 		}
@@ -1547,7 +1628,7 @@ export function prepareOverviewYears(
 	for (const fy of planningYears) {
 		const planningVal = fy.best.totals.expenses;
 		const planYear = fy.best.plan_year;
-		const heldBackCount = heldBackCountFor(planYear);
+		const heldBackCount = heldBackCountFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
 		const hasHeldBack = heldBackCount > 0;
 		const doc = planDocByYear.get(planYear);
 		const correctedCount = correctedCountFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
@@ -1555,8 +1636,11 @@ export function prepareOverviewYears(
 		if (hasHeldBack) planningHasAnyHeldBack = true;
 		if (hasCorrected) planningHasAnyCorrected = true;
 
-		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale) : null;
-		const correctedText = hasCorrected && doc ? formatCorrectionDetail(doc, correctedCount, locale) : null;
+		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale, doc) : null;
+		const correctedText =
+			hasCorrected && doc
+				? formatCorrectionDetail(doc, Math.max(correctedCount, getDocumentCorrections(doc).length), locale)
+				: null;
 		const sourceLabel = fill(ov.sourcePlanPlanning, { planYear });
 
 		const markParts: string[] = [];

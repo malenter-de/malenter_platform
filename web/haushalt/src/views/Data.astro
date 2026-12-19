@@ -54,6 +54,7 @@ import {
 	buildTermNotes,
 	collectRoleGlossaryIds,
 	formatDocumentKindYear,
+	formatHeldBackCount,
 	sortDocumentsForDisplay,
 } from "../lib/view-helpers.ts";
 
@@ -644,9 +645,13 @@ if (samplePlanYear !== undefined) {
 				<tbody>
 					{sortedDocuments.map((doc, docIdx) => {
 						const corrCount = doc.corrections?.length;
+						const heldBackPart =
+							doc.held_back > 0 && doc.held_back_tables !== undefined
+								? fill(t.pages.data.docsTablesHeldBackDetail, { detail: formatHeldBackCount(doc, locale) })
+								: fill(t.pages.data.docsTablesHeldBackShort, { count: doc.held_back });
 						const countParts = [
 							fill(t.pages.data.docsTablesReleasedShort, { count: doc.tables }),
-							fill(t.pages.data.docsTablesHeldBackShort, { count: doc.held_back }),
+							heldBackPart,
 							...(corrCount !== undefined
 								? [
 										corrCount === 1

@@ -63,6 +63,12 @@ export interface ExplainChildShift {
 	detailSegments: InlineSegment[];
 }
 
+export interface ExplainBridgeSubRow {
+	kind: "interest_received" | "interest_paid";
+	label: string;
+	amount: ExplainAmount;
+}
+
 export interface ExplainBridgeRow {
 	kind: string;
 	label: string;
@@ -71,6 +77,7 @@ export interface ExplainBridgeRow {
 	amount: ExplainAmount;
 	isSubtotal: boolean;
 	isTotal: boolean;
+	subRows?: ExplainBridgeSubRow[];
 }
 
 export interface ExplainBridgeChartStep {
@@ -119,6 +126,7 @@ export interface ExplainProps {
 		emptyNote: string | null;
 		items: ExplainCompositionItem[];
 		zeroOmittedNote: string | null;
+		roundingDiffNote?: string | null;
 	} | null;
 	coverage: {
 		heading: string;
@@ -137,6 +145,7 @@ export interface ExplainProps {
 		totalSrPrefix: string;
 		chart: ExplainBridgeChart;
 		rows: ExplainBridgeRow[];
+		roundingDiffNote?: string | null;
 		internalNote?: string;
 		internalNoteSegments?: TermTextSegment[];
 		internalGlossaryHref?: string;
@@ -377,6 +386,9 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 				{/if}
 				{#if composition.zeroOmittedNote}
 					<p class="explain-note" data-explain-zero-note>{composition.zeroOmittedNote}</p>
+				{/if}
+				{#if composition.roundingDiffNote}
+					<p class="explain-note" data-rounding-diff-note>{composition.roundingDiffNote}</p>
 				{/if}
 			</div>
 		{/if}
@@ -687,12 +699,26 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 										</th>
 										<td class="col-num cell-num">{@render amountSpan(row.amount)}</td>
 									</tr>
+									{#if row.subRows}
+										{#each row.subRows as sub (sub.kind)}
+											<tr class="is-subrow" data-bridge-subrow={sub.kind}>
+												<th scope="row" class="cell-step cell-substep">
+													<span class="bridge-sublabel">{sub.label}</span>
+												</th>
+												<td class="col-num cell-num cell-subnum">{@render amountSpan(sub.amount)}</td>
+											</tr>
+										{/each}
+									{/if}
 								{/each}
 							</tbody>
 						</table>
 					</section>
 				</div>
 			</details>
+
+			{#if bridge.roundingDiffNote}
+				<p class="explain-note" data-rounding-diff-note>{bridge.roundingDiffNote}</p>
+			{/if}
 
 			{#if bridge.internalNote}
 				<p class="explain-note" data-bridge-internal-note>
@@ -1118,6 +1144,27 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 .cell-step {
 	text-align: left;
 	overflow-wrap: anywhere;
+}
+
+.explain-table tr.is-subrow th,
+.explain-table tr.is-subrow td {
+	padding-top: 0.3rem;
+	padding-bottom: 0.3rem;
+	border-top: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.cell-substep {
+	padding-left: 1.6rem;
+}
+
+.bridge-sublabel {
+	font-weight: 460;
+}
+
+.cell-subnum {
+	font-weight: 500;
 }
 
 .col-num,

@@ -95,6 +95,10 @@ const { model }: Props = $props();
 		</table>
 	</section>
 
+	{#if model.roundingNote}
+		<p class="ak-rounding-note" data-rounding-diff-note>{model.roundingNote}</p>
+	{/if}
+
 	<p class="ak-csv-row">
 		<a class="ak-csv-link" href={model.csvHref} download={model.csvFileName}>{model.csvLabel}</a>
 		<span class="ak-csv-meta">{model.csvMeta}</span>
@@ -107,10 +111,15 @@ const { model }: Props = $props();
 	gap: 0.9rem;
 }
 
-.ak-intro {
+.ak-intro,
+.ak-rounding-note {
 	margin: 0;
 	color: var(--muted);
 	max-width: 68ch;
+	font-size: 0.9rem;
+}
+
+.ak-intro {
 	font-size: 0.94rem;
 }
 

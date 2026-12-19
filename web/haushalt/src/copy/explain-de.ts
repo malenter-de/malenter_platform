@@ -46,6 +46,8 @@ export const explainDe = {
 		zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+		roundingDiffNote:
+			"Rundungsdifferenz: Die gerundeten Ausgabenarten ergeben zusammen {rowsTotal}; die ausgewiesene Gesamtsumme oben beträgt {nodeTotal} (Rundungsdifferenz: {diff}).",
 		modes: {
 			planned: {
 				heading: "Woraus bestehen die geplanten Ausgaben {year}?",
@@ -274,10 +276,14 @@ export const explainDe = {
 		chartStepLabels: {
 			ordinary_income: "Einnahmen",
 			ordinary_expenses: "Ausgaben",
-			financial_result: "Zinsen",
+			financial_result: "Zinsen (netto)",
 			internal_charges: "Verrechnungen",
 			result: "Ergebnis",
 		},
+		interestReceivedRowLabel: "davon Zinserträge",
+		interestPaidRowLabel: "davon gezahlte Zinsen",
+		roundingDiffNote:
+			"Rundungsdifferenz: Durch das Runden von Cent-Beträgen auf ganze Euro weicht die Summe der Zeilen um {diff} vom ausgewiesenen Ergebnis ab.",
 		colStep: "Block im Plan",
 		accountsColStep: "Block im Jahresabschluss",
 		accountsCaption: "So entstand das Jahresergebnis {year} aus den Blöcken der Ergebnisrechnung.",
@@ -303,7 +309,7 @@ export const explainDe = {
 						note: "Laufende Einnahmen minus laufende Ausgaben, noch ohne Zinsen und interne Verrechnungen.",
 					},
 					financial_result: {
-						label: "Zinsen (Finanzergebnis)",
+						label: "Zinsen (netto)",
 						noteZero: "Zinserträge minus gezahlte Zinsen. Hier sind keine Zinsen eingeplant.",
 						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
 					},
@@ -336,7 +342,7 @@ export const explainDe = {
 						note: "Laufende Einnahmen minus laufende Ausgaben, noch ohne Zinsen und interne Verrechnungen.",
 					},
 					financial_result: {
-						label: "Zinsen (Finanzergebnis)",
+						label: "Zinsen (netto)",
 						noteZero: "Zinserträge minus gezahlte Zinsen. Hier fielen keine Zinsen an.",
 						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
 					},

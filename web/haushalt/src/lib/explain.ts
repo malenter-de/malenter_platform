@@ -47,6 +47,10 @@ export interface CompositionItem {
 export interface Composition {
 	planYear: number;
 	totalExpenses: number;
+	/** Printed total expenses from the node's figure (may differ from totalExpenses by rounding). */
+	nodeExpenses: number;
+	/** nodeExpenses - totalExpenses; non-zero when rounded kind rows differ from the printed total. */
+	roundingDiff: number;
 	items: CompositionItem[];
 	/** Count of expense kinds explicitly printed as 0 EUR in the plan year. */
 	omittedZeroCount: number;
@@ -199,6 +203,8 @@ export interface ResultBridge {
 	internalResult: number;
 	computedResult: number;
 	result: number;
+	/** result - computedResult; non-zero when rounded blocks differ from the printed result. */
+	roundingDiff: number;
 	rows: BridgeRow[];
 }
 
@@ -301,7 +307,12 @@ export function roundCompositionShares(items: readonly { row: number; amount: nu
 }
 
 /** Build Part 1: plan-year ordinary expense composition by kind, largest first, omitting zeros and unprinted rows. */
-export function computeComposition(kinds: readonly KindFigures[], planIndex: number, planYear: number): Composition {
+export function computeComposition(
+	kinds: readonly KindFigures[],
+	planIndex: number,
+	planYear: number,
+	nodeExpensesOverride?: number | null,
+): Composition {
 	const nonZero: { row: number; printedLabel: string; amount: number }[] = [];
 	let omittedZeroCount = 0;
 	let omittedUnprintedCount = 0;
@@ -325,6 +336,8 @@ export function computeComposition(kinds: readonly KindFigures[], planIndex: num
 	}
 
 	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
+	const nodeExpenses = nodeExpensesOverride ?? totalExpenses;
+	const roundingDiff = nodeExpenses - totalExpenses;
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
 	const roundedShares = totalExpenses > 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
@@ -337,6 +350,8 @@ export function computeComposition(kinds: readonly KindFigures[], planIndex: num
 	return {
 		planYear,
 		totalExpenses,
+		nodeExpenses,
+		roundingDiff,
 		items,
 		omittedZeroCount,
 		omittedUnprintedCount,
@@ -349,10 +364,14 @@ export function computeBridge(
 	planIndex: number,
 	planFigure: ResultFigures,
 ): ResultBridge {
-	const ordinaryIncome = sumKindsRaw(kinds, FEEDS_ORDINARY_INCOME, planIndex);
-	const ordinaryExpenses = sumKindsRaw(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
-	const ordinaryExpensesSigned = sumKindsSigned(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
-	const ordinaryIncomeSigned = sumKindsSigned(kinds, FEEDS_ORDINARY_INCOME, planIndex);
+	const kindsIncome = sumKindsRaw(kinds, FEEDS_ORDINARY_INCOME, planIndex);
+	const kindsExpenses = sumKindsRaw(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
+	const ordinaryIncome = planFigure.income ?? kindsIncome;
+	const ordinaryExpenses = planFigure.expenses ?? kindsExpenses;
+	const ordinaryIncomeSigned =
+		planFigure.income !== null ? planFigure.income : sumKindsSigned(kinds, FEEDS_ORDINARY_INCOME, planIndex);
+	const ordinaryExpensesSigned =
+		planFigure.expenses !== null ? -planFigure.expenses : sumKindsSigned(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
 	const ordinaryBalance = ordinaryIncomeSigned + ordinaryExpensesSigned;
 
 	const interestReceived = sumKindsBySign(kinds, FEEDS_FINANCIAL, 1, planIndex);
@@ -365,6 +384,7 @@ export function computeBridge(
 
 	const computedResult = ordinaryBalance + financialResult + internalResult;
 	const result = planFigure.result ?? computedResult;
+	const roundingDiff = result - computedResult;
 
 	const rows: BridgeRow[] = [
 		{ kind: "ordinary_income", amount: ordinaryIncomeSigned, isSubtotal: false, isTotal: false },
@@ -388,6 +408,7 @@ export function computeBridge(
 		internalResult,
 		computedResult,
 		result,
+		roundingDiff,
 		rows,
 	};
 }
@@ -727,7 +748,7 @@ export function explainNode(node: Node, children: readonly Node[] = [], col?: Co
 		kinds.some((k) => kindAmountAt(k, targetIndex) !== null);
 	if (!hasAnyTargetFigure) return null;
 
-	const composition = computeComposition(kinds, targetIndex, targetFigure.fiscal_year);
+	const composition = computeComposition(kinds, targetIndex, targetFigure.fiscal_year, targetFigure.expenses);
 	const bridge = computeBridge(kinds, targetIndex, targetFigure);
 	const coverage = computeCoverage(node, kinds, targetIndex, bridge);
 	const change = computeChange(node, kinds, targetIndex, children);

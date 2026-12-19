@@ -26,7 +26,7 @@ const { ariaLabel, items } = Astro.props;
 						{item.resultWord && (
 							<span class="fig-result-word" data-result-word>
 								{" "}
-								{item.resultWord}
+								{item.resultWordSegments ? <TermText segments={item.resultWordSegments} /> : item.resultWord}
 							</span>
 						)}
 					</dd>
@@ -82,9 +82,15 @@ const { ariaLabel, items } = Astro.props;
 .fig-result-word {
 	font-size: 0.84rem;
 	font-weight: 560;
+	line-height: 1.25;
 	letter-spacing: 0;
 	color: var(--muted);
 	white-space: nowrap;
+}
+
+.fig-result-word :global(.term-trigger) {
+	padding: 0.35rem 0;
+	margin: -0.35rem 0;
 }
 
 .fig-card .fig-per-capita {
@@ -139,7 +145,8 @@ const { ariaLabel, items } = Astro.props;
 	}
 
 	.fig-result-word {
-		font-size: 0.78rem;
+		font-size: 0.8rem;
+		line-height: 1.25;
 	}
 
 	.fig-card .fig-per-capita {

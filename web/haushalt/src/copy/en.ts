@@ -370,7 +370,7 @@ export const en: Copy = {
 		accountsRightNote:
 			"The {year} annual accounts break expenses down by kind only, not by task area — the right side therefore shows expense kinds.",
 		roundingNote:
-			"Note: Individual rows are rounded to whole euros; their sum differs slightly from the printed total ({printed}) due to rounding.",
+			"Rounding difference: Individual rows are rounded to whole euros; their sum differs by {diff} from the printed total ({printed}).",
 		footnoteSurplus: "With interest and internal charges: surplus of {result}.",
 		footnoteDeficit: "With interest and internal charges: deficit of {result}.",
 		footnoteBalanced: "With interest and internal charges: balanced ({result}).",
@@ -480,7 +480,7 @@ export const en: Copy = {
 			"Display and shares show operating income (ordinary income) without interest income and internal charges.",
 		levies: {
 			sectionId: "district-and-state",
-			heading: "What goes to the district and the state",
+			heading: "What {municipality} pays out to the district and the state",
 			intro:
 				"From its operating income, the municipality pays levies and contributions as well as interest on loans. Shares are measured against the year's tax income ({taxesShort}).",
 			introNoTaxes:
@@ -492,7 +492,17 @@ export const en: Copy = {
 			colAmount: "Amount",
 			colTaxShare: "Share of taxes",
 			totalTransfers: "Total levies and contributions",
-			totalInterest: "Total interest",
+			totalInterest: "Total interest (whole budget)",
+			totalInterestFinanceOnly: "Total interest (general finance)",
+			interestOtherUnitOne: "Other interest expenses ({unitName})",
+			interestOtherUnitsMany: "Other interest expenses ({count} other units)",
+			interestOtherUnitsGeneric: "Other interest expenses (other areas of the budget)",
+			interestWholeNote:
+				"Includes total interest expenses across all units of the budget ({wholeExact}), not just general finance.",
+			interestPartialOnlyNote:
+				"Note: Shows interest expenses in general finance only ({shownExact}); no differing whole-budget total is reported here.",
+			districtLevyKeyFigure: "District levy {amount}",
+			districtLevyKeyFigureLinkAria: "View district levy {amount} on the income page",
 			sourcePrefix: "Source:",
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
@@ -523,6 +533,7 @@ export const en: Copy = {
 		totalResult: "Annual result",
 		planTotalResult: "Overall result",
 		planTotalBeforeInternal: "Result before internal charges",
+		roundingNote: "Rounding difference: the rows rounded to whole euros differ by {diff} from the printed totals.",
 		csvLabel: "Download this table as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 		csvColGroup: "Section",
@@ -543,9 +554,42 @@ export const en: Copy = {
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
 		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
 		chartCaptionTitle: "Expenses over all years (not adjusted for inflation)",
+		chartCaptionWithResult: "Income, expenses and result over all years (not adjusted for inflation)",
+		chartPanelIncomeExpenses: "Income and expenses",
+		chartPanelResult: "Result (surplus / deficit)",
+		chartLegendIncome: "Income",
+		chartLegendExpenses: "Expenses",
+		chartLegendSurplus: "Surplus",
+		chartLegendDeficit: "Deficit",
+		chartPointIncome: "income {amount}",
+		chartPointResult: "result {amount}",
 		tableCaption:
 			"Expenses for {nodeName} per fiscal year: actual results, planned estimates, same-year difference and budget plans read (not adjusted for inflation).",
+		tableCaptionRootWithResult:
+			"Income, expenses and result for {nodeName} per fiscal year: actual results, planned estimates, financial planning and documents read (not adjusted for inflation).",
 		tableRegionLabel: "Fiscal years table for {nodeName}",
+		tableColIncome: "Income",
+		tableColResult: "Result",
+		csvColIncome: "Income (EUR)",
+		csvColResult: "Result (EUR)",
+		deficitGrowing:
+			"The planned deficit grows from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		deficitTurningNegative:
+			"The planned result turns negative from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		deficitShrinking:
+			"The planned deficit shrinks from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		deficitUnchanged:
+			"The planned deficit stays unchanged from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		surplusGrowing:
+			"The planned surplus grows from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		surplusShrinking:
+			"The planned surplus shrinks from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		surplusUnchanged:
+			"The planned surplus stays unchanged from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		resultBalanced:
+			"The planned result stays balanced from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
+		resultTrajectory:
+			"Planned result from {firstYear} to {lastYear}: {sequence} (financial planning – not yet adopted).",
 		partsHeading: "Parts over the years",
 		partsUnitsNote:
 			"The individual budget units in this product group are not yet linked across budget plans and therefore have no trend pages of their own.",
@@ -556,7 +600,7 @@ export const en: Copy = {
 		sparkPointPlanned: "{year} planned {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Trend over recent years (not adjusted for inflation): {points}.",
-		planningRowTag: "financial planning, not adopted",
+		planningRowTag: "financial planning – not yet adopted",
 		tableColPlanning: "Financial planning",
 		csvColPlanning: "Financial planning (EUR)",
 		newestYearZeroHeldBackOne:
@@ -684,6 +728,24 @@ export const en: Copy = {
 		trendCsvColRepayment: "Repayment (EUR)",
 		trendNoDataNote: "No financial-plan totals over the years are reported in this release.",
 		accountsFinancialSourceLine: "Annual accounts {year}, overall financial statement",
+		unitsHeading: "What is invested in?",
+		unitsLead: "Investment payments by unit in the {sourcePlanYear} budget plan, sorted from largest to smallest.",
+		unitsLeadProvisional:
+			"Investment payments by unit according to the provisional result in the {sourcePlanYear} budget plan, sorted from largest to smallest.",
+		unitsLeadAccountsFallback:
+			"The {year} annual accounts report totals only. The breakdown by unit therefore shows provisional figures from the {sourcePlanYear} budget plan:",
+		unitsAccountsDiffNote:
+			"The listed units add up to {unitsExact}; the {year} overall financial statement reports {totalExact} (difference: {diffExact}).",
+		unitsUndistributedLabel: "Not assigned to individual units",
+		unitsColUnit: "Project / unit",
+		unitsColAmount: "Payments out",
+		unitsColShare: "Share",
+		unitsTotalLabel: "Total",
+		unitsFoldOne: "1 other project",
+		unitsFoldMany: "{count} other projects",
+		unitsFoldNote: "Units with less than 1% of total investment payments ({amount}, {share}).",
+		unitsEmptyNote: "No investment payments are reported on individual units for {year}.",
+		unitsShareBelowMin: "under 0.1%",
 	},
 	financeStats: {
 		pageHeading: "Finances according to official statistics",
@@ -790,6 +852,8 @@ export const en: Copy = {
 			"Note: The totals shown for the whole budget are the sum of the released partial plans, not the printed overall budget.",
 		heldBackOne: "Note: 1 table from this budget plan is held back.",
 		heldBackMany: "Note: {count} tables from this budget plan are held back.",
+		heldBackDocOne: "Note: {detail} from this document is held back.",
+		heldBackDocMany: "Note: {detail} from this document are held back.",
 		heldBackLinkLabel: "View document details on the data page",
 		apiLabel: "Frozen API answer:",
 	},
@@ -839,15 +903,27 @@ export const en: Copy = {
 		planCardSurplus: "planned surplus (including interest and internal charges)",
 		planCardDeficit: "planned deficit (including interest and internal charges)",
 		planCardBalanced: "balanced plan",
+		planCardPlanningDeficit: "Planning to {lastYear}: deficit {amount}",
+		planCardPlanningSurplus: "Planning to {lastYear}: surplus {amount}",
+		planCardPlanningBalanced: "Planning to {lastYear}: balanced ({amount})",
+		cardRemainderInterest: "plus interest: {amount}",
+		cardRemainderInternal: "plus internal charges: {amount}",
+		cardRemainderBoth: "plus interest and internal charges: {amount}",
 		actualCardHeading: "Latest result: {year} · actual",
 		actualCardExpensesLabel: "Expenses, actual",
 		actualCardExpensesLabelWithTechnical: "Expenses (ordinary expenses), actual",
 		actualCardPlannedLabel: "Planned ({year})",
-		actualCardPlannedPrefix: "Planned:",
+		actualCardPlannedPrefix: "Planned expenses:",
 		actualCardDiffLabel: "Difference from plan",
 		actualCardDiffLess: "{amount} less",
 		actualCardDiffMore: "{amount} more",
 		actualCardDiffSame: "as planned",
+		actualCardResultPlannedDeficit: "A deficit of {planned} was planned",
+		actualCardResultPlannedSurplus: "A surplus of {planned} was planned",
+		actualCardResultPlannedBalanced: "A balanced result was planned",
+		actualCardResultDiffBetter: "{prefix} – the result is {diff} better.",
+		actualCardResultDiffWorse: "{prefix} – the result is {diff} worse.",
+		actualCardResultDiffSame: "{prefix} – exactly as planned.",
 		actualCardSourceCaveat: "according to budget plan {planYear}, provisional",
 		actualCardSourceAccounts: "according to the annual accounts {year}",
 		cardYearLink: "Open {year}",
@@ -857,11 +933,11 @@ export const en: Copy = {
 		chartAltPrefix: "Column chart of expenses by fiscal year, not adjusted for inflation:",
 		chartPointActual: "actual {amount}",
 		chartPointPlanned: "planned {amount}",
-		chartPointPlanning: "financial planning, not adopted {amount}",
+		chartPointPlanning: "financial planning – not yet adopted {amount}",
 		planningNote:
-			"The dashed years show the financial planning (not adopted) – a non-binding preview of the years ahead, not an adopted budget plan.",
+			"The dashed years show the financial planning – not yet adopted – a non-binding preview of the years ahead, not an adopted budget plan.",
 		planningGlossaryTerm: "Financial planning",
-		sourcePlanPlanning: "Budget plan {planYear} (financial planning, not adopted)",
+		sourcePlanPlanning: "Budget plan {planYear} (financial planning – not yet adopted)",
 		tableRegionLabel: "Fiscal years table",
 		tableCaption:
 			"Expenses per fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
@@ -873,8 +949,16 @@ export const en: Copy = {
 		tableDecadeSummary: "{decade}s ({count})",
 		tableDecadeCaption: "Fiscal years of the {decade}s",
 		heldBackShortAlt: "incomplete",
+		heldBackTableOne: "1 table",
+		heldBackTableMany: "{count} tables",
+		heldBackResultOne: "1 partial result plan",
+		heldBackResultMany: "{count} partial result plans",
+		heldBackFinancialOne: "1 partial financial plan",
+		heldBackFinancialMany: "{count} partial financial plans",
+		heldBackCountWithParts: "{total}: {parts}",
 		heldBackDetailOne: "Budget plan {planYear}: 1 table held back",
 		heldBackDetailMany: "Budget plan {planYear}: {count} tables held back",
+		heldBackDetailDoc: "{docLabel}: {detail} held back",
 		heldBackDiffAlt: "Difference rests on incomplete data; no percentage shown",
 		planYearNoResultYet: "plan year, no result yet",
 		planYearNoDiffYet: "plan year, no difference yet",
@@ -1056,6 +1140,7 @@ export const en: Copy = {
 			docsColLink: "Original document",
 			docsTablesReleasedShort: "{count} released",
 			docsTablesHeldBackShort: "{count} held back",
+			docsTablesHeldBackDetail: "{detail} held back",
 			docsCorrectionsShortOne: "1 correction",
 			docsCorrectionsShortMany: "{count} corrections",
 			docsShaSummary: "Show SHA-256 checksums of the files read ({count})",
@@ -1180,6 +1265,7 @@ export const en: Copy = {
 			heldBackDocZero: "{docLabel}: 0 tables held back ({tables} tables released).",
 			heldBackDocOne: "{docLabel}: 1 table held back ({tables} tables released).",
 			heldBackDocMany: "{docLabel}: {count} tables held back ({tables} tables released).",
+			heldBackDocWithDetail: "{docLabel}: {detail} held back ({tables} tables released).",
 			accountsSections: {
 				firstWithMaxDiff:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they differed from the annual accounts by up to {maxDiff}. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
@@ -1305,6 +1391,15 @@ export const en: Copy = {
 						"What the municipality consumes in a year, for example staff costs, goods and services, and depreciation.",
 				},
 				{
+					id: "ordentlicher-haushalt",
+					term: "Ordinary budget (ordinary income and expenses)",
+					germanTerm: "Ordentlicher Haushalt (ordentliche Erträge und Aufwendungen)",
+					short:
+						"The municipality's day-to-day operations – regular income and expenses excluding interest, charges between units and one-off investments.",
+					definition:
+						"The municipality's day-to-day operations – regular income and expenses excluding interest, charges between units and one-off investments. In the budget, regular revenues such as taxes, grants and fees are called ordinary income, while regular costs such as staff, goods and services, levies and depreciation are called ordinary expenses.",
+				},
+				{
 					id: "ergebnis",
 					term: "Result",
 					germanTerm: "Ergebnis",
@@ -1312,6 +1407,15 @@ export const en: Copy = {
 						"What remains at the end of the year: income minus expenses, plus interest and charges between units of the administration — positive is a surplus, negative a deficit.",
 					definition:
 						"What remains at the end of the year: income minus expenses, plus interest and charges between units of the administration. That is why it is not simply the difference of the two figures above it. A positive figure is a surplus; a negative figure is a deficit.",
+				},
+				{
+					id: "fehlbetrag-ueberschuss",
+					term: "Deficit and surplus",
+					germanTerm: "Fehlbetrag und Überschuss",
+					short:
+						"A deficit occurs when running expenses plus interest exceed income, while a surplus occurs when income exceeds expenses.",
+					definition:
+						"A deficit occurs when running expenses plus interest exceed income, while a surplus occurs when income exceeds expenses. A deficit must be covered from reserves, whereas a surplus is added to reserves.",
 				},
 				{
 					id: "ansatz",

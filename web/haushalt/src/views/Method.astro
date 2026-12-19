@@ -8,7 +8,7 @@ import Layout from "../layouts/Layout.astro";
 import { getAccounts, getFinanceStats, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatEuroExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes, formatDocumentKindYear } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatDocumentKindYear, formatHeldBackCount } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -37,6 +37,7 @@ const docHeldBackRows = docList.documents.map((doc) => {
 		if (!entry.statements.includes(word)) entry.statements.push(word);
 	}
 	return {
+		doc,
 		sha256: doc.sha256,
 		docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale),
 		heldBack: doc.held_back,
@@ -115,7 +116,9 @@ const methodTermNotes = buildTermNotes(
 		"finanzplan",
 		"ertraege",
 		"aufwendungen",
+		"ordentlicher-haushalt",
 		"ergebnis",
+		"fehlbetrag-ueberschuss",
 		"ist-ergebnis",
 		"ansatz",
 		"finanzplanung",
@@ -155,14 +158,19 @@ const methodTermNotes = buildTermNotes(
 			<ul class="held-back-list tnum">
 				{docHeldBackRows.map((row) => (
 					<li>
-						{fill(
-							row.heldBack === 0
-								? t.pages.method.heldBackDocZero
-								: row.heldBack === 1
-									? t.pages.method.heldBackDocOne
-									: t.pages.method.heldBackDocMany,
-							{ docLabel: row.docLabel, count: row.heldBack, tables: row.tables },
-						)}
+						{row.heldBack === 0
+							? fill(t.pages.method.heldBackDocZero, { docLabel: row.docLabel, tables: row.tables })
+							: row.doc.held_back_tables !== undefined
+								? fill(t.pages.method.heldBackDocWithDetail, {
+										docLabel: row.docLabel,
+										detail: formatHeldBackCount(row.doc, locale),
+										tables: row.tables,
+									})
+								: fill(row.heldBack === 1 ? t.pages.method.heldBackDocOne : t.pages.method.heldBackDocMany, {
+										docLabel: row.docLabel,
+										count: row.heldBack,
+										tables: row.tables,
+									})}
 						{row.units.length > 0 && (
 							<ul class="held-back-units" data-method-held-back-units>
 								{row.units.map((unit) => (

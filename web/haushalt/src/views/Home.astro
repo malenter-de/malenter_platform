@@ -15,6 +15,7 @@ import LevelExplorer from "../components/LevelExplorer.svelte";
 import OverviewUnitScript from "../components/OverviewUnitScript.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -35,7 +36,13 @@ import {
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getFinanceStats, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
-import { hasAccountsResult, hasPlanActualColumn, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
+import {
+	getPlanningYears,
+	hasAccountsResult,
+	hasPlanActualColumn,
+	indexLensTree,
+	selectOverviewHighlights,
+} from "../lib/budget.ts";
 import { loadAccountsDocuments, loadPlanSnapshots } from "../lib/compare.ts";
 import {
 	accountsResultCorrections,
@@ -43,6 +50,7 @@ import {
 	correctionAffectsTotal,
 	descendantCorrectedUnits,
 	formatCorrectionDetail,
+	getDocumentCorrections,
 	nodeResultCorrections,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
@@ -54,7 +62,9 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "../lib/format.ts";
+import { planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -97,11 +107,19 @@ const resultWordFor = (value: number | null): string | null =>
 
 // Prepare the newest plan year card figures (status === "plan").
 const planTotals = newestPlan?.best.totals ?? null;
-const planHeldBackCount = newestPlan ? (overviewYears.heldBackByPlanYear.get(newestPlan.best.plan_year) ?? 0) : 0;
+const planDoc = newestPlan ? planDocByYear.get(newestPlan.best.plan_year) : undefined;
+const planHeldBackCount =
+	newestPlan && planDoc
+		? planColumnResultHeldBackCount(planDoc, budget, newestPlan.best.plan_year, {
+				fiscalYear: newestPlan.fiscal_year,
+				role: newestPlan.best.role,
+			})
+		: 0;
 const planHeldBack = planHeldBackCount > 0;
 const planHeldBackDetail =
-	newestPlan && planHeldBack ? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale) : null;
-const planDoc = newestPlan ? planDocByYear.get(newestPlan.best.plan_year) : undefined;
+	newestPlan && planHeldBack
+		? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale, planDoc)
+		: null;
 const planCorrections =
 	newestPlan && planDoc
 		? nodeResultCorrections(planDoc, taskIndicesByPlanYear.get(newestPlan.best.plan_year) ?? null, "root", {
@@ -112,7 +130,9 @@ const planCorrections =
 const planIncomeCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "income", planDoc?.kind));
 const planExpensesCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "expenses", planDoc?.kind));
 const planResultCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "result", planDoc?.kind));
-const planCorrectedCount = planCorrections.length;
+const planCorrectedCount = planDoc
+	? Math.max(planCorrections.length, getDocumentCorrections(planDoc).length)
+	: planCorrections.length;
 const planCorrected = planIncomeCorrected || planExpensesCorrected || planResultCorrected;
 const planCorrectedDetail =
 	planDoc && planCorrected ? formatCorrectionDetail(planDoc, planCorrectedCount, locale) : null;
@@ -123,6 +143,68 @@ const planDenom = newestPlan
 const planIncomePerCapita = computePerCapitaAmount(planTotals?.income ?? null, planDenom, locale, false);
 const planExpensesPerCapita = computePerCapitaAmount(planTotals?.expenses ?? null, planDenom, locale, false);
 const planResultPerCapita = computePerCapitaAmount(planTotals?.result ?? null, planDenom, locale, true);
+
+const buildCardRemainder = (
+	income: number | null,
+	expenses: number | null,
+	result: number | null,
+	rootNode: import("../lib/api/index.ts").Node | null | undefined,
+	col: { fiscalYear: number; role: import("../lib/api/index.ts").Role } | null,
+	fromAccounts: boolean,
+): { amount: number; shortText: string; exactText: string } | null => {
+	if (income === null || expenses === null || result === null) return null;
+	const diff = result - (income - expenses);
+	if (diff === 0) return null;
+	let tpl = ov.cardRemainderInterest;
+	if (!fromAccounts && rootNode && col) {
+		const internal = extractInternalCharges(rootNode, col);
+		if (internal !== null) {
+			const netInternal = (internal.chargedToOthers ?? 0) - (internal.chargedInternally ?? 0);
+			if (netInternal !== 0) {
+				tpl = diff - netInternal !== 0 ? ov.cardRemainderBoth : ov.cardRemainderInternal;
+			}
+		}
+	}
+	return {
+		amount: diff,
+		shortText: fill(tpl, { amount: formatSignedChange(diff, locale) }),
+		exactText: fill(tpl, { amount: formatSignedChangeExact(diff, locale) }),
+	};
+};
+
+const planCardRemainder =
+	newestPlan && planTotals
+		? buildCardRemainder(
+				planTotals.income,
+				planTotals.expenses,
+				planTotals.result,
+				taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.root,
+				{ fiscalYear: newestPlan.fiscal_year, role: newestPlan.best.role },
+				false,
+			)
+		: null;
+
+const planningYearsList = getPlanningYears(budget).filter((fy) => fy.best.totals.result !== null);
+const lastPlanningYear = planningYearsList.length > 0 ? planningYearsList[planningYearsList.length - 1] : null;
+const planCardPlanningLine =
+	lastPlanningYear && lastPlanningYear.best.totals.result !== null
+		? (() => {
+				const res = lastPlanningYear.best.totals.result;
+				const tpl =
+					res < 0 ? ov.planCardPlanningDeficit : res > 0 ? ov.planCardPlanningSurplus : ov.planCardPlanningBalanced;
+				return {
+					text: fill(tpl, {
+						lastYear: lastPlanningYear.fiscal_year,
+						amount: formatSignedChange(res, locale),
+					}),
+					exact: fill(tpl, {
+						lastYear: lastPlanningYear.fiscal_year,
+						amount: formatSignedChangeExact(res, locale),
+					}),
+					href: trendRoute(locale),
+				};
+			})()
+		: null;
 
 // Prepare the newest actual year card figures (status === "actual"), including
 // income, expenses, result with its word, per-resident second lines, and the
@@ -144,26 +226,43 @@ const actualExpensesPerCapita = computePerCapitaAmount(actualExpenses, actualDen
 const actualResultPerCapita = computePerCapitaAmount(actualResult, actualDenom, locale, true);
 
 const actualPlannedExpenses = newestActual?.planned?.totals.expenses ?? null;
+const actualPlannedResult = newestActual?.planned?.totals.result ?? null;
 const actualDiff =
 	actualExpenses !== null && actualPlannedExpenses !== null ? actualExpenses - actualPlannedExpenses : null;
+const actualCardRemainder = newestActual
+	? buildCardRemainder(
+			actualIncome,
+			actualExpenses,
+			actualResult,
+			!actualFromAccounts ? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.root : null,
+			!actualFromAccounts ? { fiscalYear: newestActual.fiscal_year, role: newestActual.best.role } : null,
+			actualFromAccounts,
+		)
+	: null;
+const actualBestPlanDoc =
+	!actualFromAccounts && newestActual ? planDocByYear.get(newestActual.best.plan_year) : undefined;
 const actualBestHeldBackCount = actualFromAccounts
 	? 0
-	: newestActual
-		? (overviewYears.heldBackByPlanYear.get(newestActual.best.plan_year) ?? 0)
+	: newestActual && actualBestPlanDoc
+		? planColumnResultHeldBackCount(actualBestPlanDoc, budget, newestActual.best.plan_year, {
+				fiscalYear: newestActual.fiscal_year,
+				role: newestActual.best.role,
+			})
 		: 0;
 const actualBestHeldBack = actualBestHeldBackCount > 0;
+const actualPlannedPlanDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
 const actualPlannedHeldBackCount =
-	newestActual?.planned !== null && newestActual !== null
-		? (overviewYears.heldBackByPlanYear.get(newestActual.planned.plan_year) ?? 0)
+	newestActual?.planned && actualPlannedPlanDoc
+		? planColumnResultHeldBackCount(actualPlannedPlanDoc, budget, newestActual.planned.plan_year, {
+				fiscalYear: newestActual.fiscal_year,
+				role: newestActual.planned.role,
+			})
 		: 0;
 const actualPlannedHeldBack = actualPlannedHeldBackCount > 0;
 const actualHeldBackParts: string[] = [];
 if (!actualFromAccounts && newestActual && actualBestHeldBackCount > 0) {
 	actualHeldBackParts.push(
-		fill(actualBestHeldBackCount === 1 ? ov.heldBackDetailOne : ov.heldBackDetailMany, {
-			planYear: newestActual.best.plan_year,
-			count: actualBestHeldBackCount,
-		}),
+		formatHeldBackDetail(newestActual.best.plan_year, actualBestHeldBackCount, locale, actualBestPlanDoc),
 	);
 }
 if (
@@ -172,14 +271,33 @@ if (
 	(actualFromAccounts || newestActual.planned.plan_year !== newestActual.best.plan_year)
 ) {
 	actualHeldBackParts.push(
-		fill(actualPlannedHeldBackCount === 1 ? ov.heldBackDetailOne : ov.heldBackDetailMany, {
-			planYear: newestActual.planned.plan_year,
-			count: actualPlannedHeldBackCount,
-		}),
+		formatHeldBackDetail(newestActual.planned.plan_year, actualPlannedHeldBackCount, locale, actualPlannedPlanDoc),
 	);
 }
 const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
 const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
+const actualResultDiffLine = (() => {
+	if (actualResult === null || actualPlannedResult === null) return null;
+	const delta = actualResult - actualPlannedResult;
+	const prefixShort =
+		actualPlannedResult < 0
+			? fill(ov.actualCardResultPlannedDeficit, { planned: formatSignedChange(actualPlannedResult, locale) })
+			: actualPlannedResult > 0
+				? fill(ov.actualCardResultPlannedSurplus, { planned: formatSignedChange(actualPlannedResult, locale) })
+				: ov.actualCardResultPlannedBalanced;
+	const prefixExact =
+		actualPlannedResult < 0
+			? fill(ov.actualCardResultPlannedDeficit, { planned: formatSignedChangeExact(actualPlannedResult, locale) })
+			: actualPlannedResult > 0
+				? fill(ov.actualCardResultPlannedSurplus, { planned: formatSignedChangeExact(actualPlannedResult, locale) })
+				: ov.actualCardResultPlannedBalanced;
+	const tpl =
+		delta > 0 ? ov.actualCardResultDiffBetter : delta < 0 ? ov.actualCardResultDiffWorse : ov.actualCardResultDiffSame;
+	return {
+		text: fill(tpl, { prefix: prefixShort, diff: formatEuroShort(Math.abs(delta), locale) }),
+		exact: fill(tpl, { prefix: prefixExact, diff: formatEuroExact(Math.abs(delta), locale) }),
+	};
+})();
 const actualBestDoc = newestActual
 	? actualFromAccounts
 		? accountsDocsByYear.get(newestActual.fiscal_year)
@@ -203,7 +321,9 @@ const actualExpensesCorrected = actualBestCorrections.some((c) =>
 const actualResultCorrected = actualBestCorrections.some((c) =>
 	correctionAffectsTotal(c, "result", actualBestDoc?.kind),
 );
-const actualBestCorrectedCount = actualBestCorrections.length;
+const actualBestCorrectedCount = actualBestDoc
+	? Math.max(actualBestCorrections.length, getDocumentCorrections(actualBestDoc).length)
+	: actualBestCorrections.length;
 const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
 const actualPlannedCorrections =
@@ -231,7 +351,13 @@ if (
 	actualDiff !== null &&
 	(actualFromAccounts || newestActual.planned.plan_year !== newestActual.best.plan_year)
 ) {
-	actualCorrectedParts.push(formatCorrectionDetail(actualPlannedDoc, actualPlannedExpensesCorrections.length, locale));
+	actualCorrectedParts.push(
+		formatCorrectionDetail(
+			actualPlannedDoc,
+			Math.max(actualPlannedExpensesCorrections.length, getDocumentCorrections(actualPlannedDoc).length),
+			locale,
+		),
+	);
 }
 const actualCorrectedDetail = actualCorrectedParts.length > 0 ? actualCorrectedParts.join("; ") : null;
 const actualDiffPct =
@@ -291,7 +417,9 @@ const overviewTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
 	"ertraege",
 	"aufwendungen",
+	"ordentlicher-haushalt",
 	"ergebnis",
+	"fehlbetrag-ueberschuss",
 	"ist-ergebnis",
 	"ansatz",
 	"produktbereich-produktgruppe",
@@ -310,6 +438,11 @@ if (newestDebtStats !== null) {
 	overviewTermIds.push("kernhaushalt");
 }
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
+
+const homeYearsTermTracker = createSectionTermTracker(locale, "home-years");
+const homePlanningNoteSegments = overviewYears.hasAnyPlanning
+	? annotateTextWithTerms(ov.planningNote, homeYearsTermTracker)
+	: undefined;
 
 const description = fill(t.meta.homeDescription, {
 	portalName: t.portalName,
@@ -465,6 +598,25 @@ const onwardLinks = [
 								)}
 							</div>
 						</dl>
+						{planCardRemainder && (
+							<p
+								class="card-remainder tnum"
+								data-card-remainder
+								data-remainder-eur={planCardRemainder.amount}
+								title={planCardRemainder.exactText}
+							>
+								<span aria-hidden="true">{planCardRemainder.shortText}</span>
+								<span class="sr-only">{planCardRemainder.exactText}</span>
+							</p>
+						)}
+						{planCardPlanningLine && (
+							<p class="card-planning-line tnum" data-card-planning-link>
+								<a class="card-source-link" href={planCardPlanningLine.href} title={planCardPlanningLine.exact}>
+									<span aria-hidden="true">{planCardPlanningLine.text}</span>
+									<span class="sr-only">{planCardPlanningLine.exact}</span>
+								</a>
+							</p>
+						)}
 						{planHeldBackDetail && (
 							<p class="card-held-back">
 								<span class="held-back-detail" data-held-back-mark>
@@ -605,6 +757,23 @@ const onwardLinks = [
 								)}
 							</div>
 						</dl>
+						{actualCardRemainder && (
+							<p
+								class="card-remainder tnum"
+								data-card-remainder
+								data-remainder-eur={actualCardRemainder.amount}
+								title={actualCardRemainder.exactText}
+							>
+								<span aria-hidden="true">{actualCardRemainder.shortText}</span>
+								<span class="sr-only">{actualCardRemainder.exactText}</span>
+							</p>
+						)}
+						{actualResultDiffLine && (
+							<p class="card-result-diff tnum" data-card-result-diff title={actualResultDiffLine.exact}>
+								<span aria-hidden="true">{actualResultDiffLine.text}</span>
+								<span class="sr-only">{actualResultDiffLine.exact}</span>
+							</p>
+						)}
 						{actualPlannedExpenses !== null && actualDiffText !== null && actualDiffExactSigned !== null && (
 							<p class="card-plan-diff tnum" data-card-diff>
 								{ov.actualCardPlannedPrefix}{" "}
@@ -813,7 +982,7 @@ const onwardLinks = [
 
 					{overviewYears.hasAnyPlanning && (
 						<p class="planning-note" data-planning-note>
-							{ov.planningNote}{" "}
+							{homePlanningNoteSegments ? <TermText segments={homePlanningNoteSegments} /> : ov.planningNote}{" "}
 							<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
 								{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
 							</a>
@@ -1067,19 +1236,32 @@ const onwardLinks = [
 }
 
 .card-plan-diff,
+.card-result-diff,
+.card-remainder,
+.card-planning-line,
 .card-caveat,
 .card-held-back,
 .card-corrected {
 	margin: 0;
 	font-size: 0.82rem;
-	line-height: 1.35;
+	line-height: 1.32;
 	color: var(--muted);
 }
 
-.card-plan-diff {
-	padding-top: 0.35rem;
+.card-result-diff {
+	padding-top: 0.3rem;
 	border-top: 1px solid var(--arbo-hairline);
 	color: var(--ink);
+}
+
+.card-plan-diff {
+	padding-top: 0.15rem;
+	color: var(--muted);
+}
+
+.card-planning-line {
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--arbo-hairline);
 }
 
 .card-source-link {
@@ -1467,15 +1649,18 @@ const onwardLinks = [
 	}
 
 	.card-plan-diff,
+	.card-result-diff,
+	.card-remainder,
+	.card-planning-line,
 	.card-caveat,
 	.card-held-back,
 	.card-corrected {
-		font-size: 0.75rem;
-		line-height: 1.22;
+		font-size: 0.74rem;
+		line-height: 1.18;
 	}
 
 	.card-plan-diff {
-		padding-top: 0.18rem;
+		padding-top: 0.14rem;
 	}
 
 	.prototype-hint {

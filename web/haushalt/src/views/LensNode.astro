@@ -89,14 +89,18 @@ import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain
 import { selectDebtPerResidentForYear } from "../lib/finance-stats.ts";
 import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
-import { nodeResultHeldBackCount, wholeResultHeldBackCount } from "../lib/held-back.ts";
+import { nodeColumnResultHeldBackCount, planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import {
 	buildIncomeBandHrefs,
 	collectDrilldownIncomeRows,
+	extractDistrictStateLevies,
 	extractIncomeKindsFromAccounts,
 	extractIncomeKindsFromNode,
+	findDistrictLevyAccount,
 	findGeneralFinanceUnits,
+	getRootKindAmount,
 	loadGeneralFinanceUnitDetails,
+	TAXES_INCOME_ROW,
 } from "../lib/income.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import {
@@ -113,6 +117,7 @@ import {
 	buildTotalsStripItems,
 	collectRoleGlossaryIds,
 	displayNodeLabel,
+	formatSourceHeldBackNote,
 	prepareLevelExplorer,
 } from "../lib/view-helpers.ts";
 
@@ -285,6 +290,7 @@ const rootIncomeKinds =
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
 const rootIncomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 let incomeBandHrefs: Map<number, string> | undefined;
+let districtLevyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
 if (rootIncomeKinds) {
 	let drilldownRows = new Set<number>();
 	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
@@ -292,6 +298,25 @@ if (rootIncomeKinds) {
 		if (gfUnits.allUnits.length > 0) {
 			const gfDetails = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
 			drilldownRows = new Set(collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column));
+			const yearTaxes = getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
+			const levies = extractDistrictStateLevies(
+				gfUnits.taxTransferUnits,
+				gfUnits.financeUnits,
+				gfDetails,
+				ctx.column,
+				yearTaxes,
+			);
+			const kreisumlage = findDistrictLevyAccount(levies);
+			if (kreisumlage && kreisumlage.amount > 0) {
+				const shortAmt = formatEuroShort(kreisumlage.amount, locale);
+				const exactAmt = formatEuroExact(kreisumlage.amount, locale);
+				districtLevyLink = {
+					label: fill(t.income.levies.districtLevyKeyFigure, { amount: shortAmt }),
+					exact: fill(t.income.levies.districtLevyKeyFigure, { amount: exactAmt }),
+					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: exactAmt }),
+					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
+				};
+			}
 		}
 	}
 	incomeBandHrefs = buildIncomeBandHrefs(
@@ -303,11 +328,12 @@ if (rootIncomeKinds) {
 		rootIncomeKindView,
 	);
 }
+const rootFlowHeldBackCount = planColumnResultHeldBackCount(plan.document, budget, sourcePlanYear, ctx.column);
 const rawFlowModel =
 	isRoot && lens === "task"
 		? useAccountsAtHero && accounts && accountsSummary
 			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs)
-			: prepareFlowModel(index, ctx, sourcePlanYear, wholeResultHeldBackCount(plan.document), locale, incomeBandHrefs)
+			: prepareFlowModel(index, ctx, sourcePlanYear, rootFlowHeldBackCount, locale, incomeBandHrefs, plan.document)
 		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -481,7 +507,9 @@ const unitDetailHref =
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
 const partsInternalCharges =
 	getColumnFigure(currentNode.figures, ctx.column)?.expenses !== null ? rawInternalCharges : null;
-const nodeHeldBackCount = useAccountsAtHero ? 0 : nodeResultHeldBackCount(plan.document, index, currentNode.id);
+const nodeHeldBackCount = useAccountsAtHero
+	? 0
+	: nodeColumnResultHeldBackCount(plan.document, index, currentNode.id, budget, sourcePlanYear, ctx.column);
 // Full notice for a unit's own lens node (or whole-budget accounts corrections with no unit node);
 // quiet one-line summary for nodes above corrected units, including accounts root (Req 2 / L3).
 const accountsHeroCol = { fiscalYear, role: "actual" as const };
@@ -573,7 +601,9 @@ const heroTermIds: GlossaryTermId[] = [
 	"finanzplan",
 	"ertraege",
 	"aufwendungen",
+	"ordentlicher-haushalt",
 	"ergebnis",
+	"fehlbetrag-ueberschuss",
 ];
 if (lens === "task") {
 	heroTermIds.push("produktbereich-produktgruppe", "produkt");
@@ -692,6 +722,20 @@ const primaryApiPath =
 						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
 					)}
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{districtLevyLink && (
+						<p class="key-figure-link tnum" data-district-levy-link>
+							<a
+								class="key-figure-anchor"
+								href={districtLevyLink.href}
+								title={districtLevyLink.exact}
+								aria-label={districtLevyLink.ariaLabel}
+							>
+								<span aria-hidden="true">{districtLevyLink.label}</span>
+								<span class="sr-only">{districtLevyLink.exact}</span>
+								<span aria-hidden="true"> →</span>
+							</a>
+						</p>
+					)}
 				</>
 			) : (
 				<>
@@ -975,13 +1019,7 @@ const primaryApiPath =
 					methodLabel={t.source.methodLinkLabel}
 					extraNote={sourceExtraNote}
 					extraNoteSegments={sourceExtraNoteSegments}
-					heldBackNote={
-						nodeHeldBackCount > 0
-							? fill(nodeHeldBackCount === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
-									count: nodeHeldBackCount,
-								})
-							: undefined
-					}
+					heldBackNote={formatSourceHeldBackNote(plan.document, nodeHeldBackCount, locale)}
 					heldBackHref={nodeHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={nodeHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
@@ -1006,6 +1044,26 @@ const primaryApiPath =
 .hero-stack {
 	display: grid;
 	gap: 0.65rem;
+}
+
+.key-figure-link {
+	margin: -0.25rem 0 0;
+	font-size: 0.86rem;
+	line-height: 1.3;
+}
+
+.key-figure-anchor {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.key-figure-anchor:hover {
+	color: var(--blue-hover);
 }
 
 .picture-head {

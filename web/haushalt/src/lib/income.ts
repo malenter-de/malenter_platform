@@ -417,6 +417,10 @@ export function collectDrilldownIncomeRows(
 
 export interface LevyAccountEntry extends PrintedAccountLine {
 	shareOfTaxes: number | null;
+	/** True for the synthetic residual row aggregating interest of units outside general finance. */
+	isOtherUnitsSummary?: boolean;
+	otherUnitCount?: number;
+	otherUnitSingleName?: string;
 }
 
 export interface ExtractedLevyBlock {
@@ -429,6 +433,13 @@ export interface ExtractedLevyBlock {
 	sources: AccountUnitSource[];
 	/** True when interest came from a printed row-21 summary line (no sub-accounts printed). */
 	fromRowLineOnly?: boolean;
+	/** True when interest includes the whole budget (row 21 of root); false when finance-unit only. */
+	wholeBudgetIncluded?: boolean;
+}
+
+export interface WholeBudgetInterestContext {
+	total: number;
+	otherUnits?: readonly { name: string; amount: number }[];
 }
 
 export interface ExtractedDistrictStateLevies {
@@ -438,12 +449,44 @@ export interface ExtractedDistrictStateLevies {
 }
 
 /**
- * Extract Requirement 3 ("Was an Kreis und Land geht" / "What goes to the
- * district and the state"):
+ * Read whole-budget gross interest paid (row 21 on root) and identify leaf units
+ * outside `financeUnits` that report row-21 interest in `col`.
+ */
+export function extractWholeBudgetInterest(
+	index: LensIndex,
+	financeUnits: readonly Node[],
+	col: ColumnRef,
+): WholeBudgetInterestContext | null {
+	const rootInterest = getRootKindAmount(index.root, INTEREST_EXPENSES_ROW, col);
+	if (rootInterest === null || rootInterest <= 0) return null;
+	const financeIds = new Set(financeUnits.map((u) => u.id));
+	const otherUnits: { name: string; amount: number }[] = [];
+	for (const node of index.byId.values()) {
+		if (node.kind !== "unit" || financeIds.has(node.id)) continue;
+		if ((index.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
+		const amt = getRootKindAmount(node, INTEREST_EXPENSES_ROW, col);
+		if (amt !== null && amt > 0) {
+			otherUnits.push({ name: node.label, amount: amt });
+		}
+	}
+	otherUnits.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, "de-DE"));
+	return { total: rootInterest, otherUnits };
+}
+
+/** Find the district levy ("Kreisumlage") row inside extracted transfer accounts, if present. */
+export function findDistrictLevyAccount(levies: ExtractedDistrictStateLevies | null): LevyAccountEntry | null {
+	if (!levies) return null;
+	return levies.transfers.accounts.find((acc) => /kreisumlage/i.test(acc.label)) ?? null;
+}
+
+/**
+ * Extract Requirement 3 ("Was {municipality} an Kreis und Land abgibt" / "What
+ * {municipality} pays out to the district and the state"):
  * - Transfer expense accounts (row 15) in units under 6.1.1 and 6.1.2, with
  *   share of the year's taxes (row 1).
- * - Interest (row 21) of units under 6.1.2 (accounts below row 21 when printed,
- *   else the printed row 21 line of 6.1.2 if non-null and non-zero).
+ * - Interest (row 21) of units under 6.1.2 plus any remaining interest paid by
+ *   other units so the total equals the whole budget's gross interest paid
+ *   (or explicitly marks finance-only scope when whole-budget interest is absent).
  * Returns null when neither transfers nor interest have reported lines in `col`.
  */
 export function extractDistrictStateLevies(
@@ -452,6 +495,7 @@ export function extractDistrictStateLevies(
 	detailsBySlug: ReadonlyMap<string, UnitDetail>,
 	col: ColumnRef,
 	yearTaxes: number | null,
+	wholeBudgetInterest?: WholeBudgetInterestContext | null,
 ): ExtractedDistrictStateLevies | null {
 	const allUnits: Node[] = [];
 	const seen = new Set<string>();
@@ -538,6 +582,39 @@ export function extractDistrictStateLevies(
 				fromRowLineOnly: true,
 			};
 		}
+	}
+
+	if (interest.accounts.length > 0 && wholeBudgetInterest && wholeBudgetInterest.total > 0) {
+		const diff = wholeBudgetInterest.total - interest.accountsSum;
+		if (diff > 0) {
+			const otherUnits = wholeBudgetInterest.otherUnits ?? [];
+			interest = {
+				...interest,
+				accounts: [
+					...interest.accounts,
+					{
+						unitSlug: "__other-units__",
+						unitCode: null,
+						unitName: "",
+						row: INTEREST_EXPENSES_ROW,
+						item: "",
+						label: "",
+						amount: diff,
+						page: 0,
+						shareOfTaxes: shareOf(diff),
+						isOtherUnitsSummary: true,
+						otherUnitCount: otherUnits.length,
+						otherUnitSingleName: otherUnits.length === 1 ? otherUnits[0].name : undefined,
+					},
+				],
+				accountsSum: wholeBudgetInterest.total,
+				wholeBudgetIncluded: true,
+			};
+		} else if (diff === 0 && interest.accountsSum > 0) {
+			interest = { ...interest, wholeBudgetIncluded: true };
+		}
+	} else if (interest.accounts.length > 0) {
+		interest = { ...interest, wholeBudgetIncluded: false };
 	}
 
 	if (transfers.accounts.length === 0 && interest.accounts.length === 0) {
@@ -1004,6 +1081,7 @@ export interface LevyGroupView {
 	totalShort: string;
 	totalExact: string;
 	totalTaxShareLabel: string;
+	scopeNote?: string | null;
 	gapNote: string | null;
 	unreportedNote: string | null;
 }
@@ -1029,21 +1107,28 @@ export function prepareDistrictStateLeviesView(params: {
 	locale: Locale;
 	fiscalYear: number;
 	subpageView: YearViewMode;
+	municipality?: string;
 	/** Set when the surrounding income overview shows annual accounts while levies come from a provisional plan column. */
 	provisionalSourcePlanYear?: number | null;
 }): PreparedDistrictStateLevies {
-	const { levies, locale, fiscalYear, subpageView, provisionalSourcePlanYear = null } = params;
+	const { levies, locale, fiscalYear, subpageView, municipality, provisionalSourcePlanYear = null } = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const lv = inc.levies;
 	const dataLang = locale === "de" ? undefined : "de";
+	const municipalityLabel = municipality ?? (locale === "de" ? "die Gemeinde" : "the municipality");
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatShareCell = (frac: number | null) =>
 		frac !== null ? formatShare(frac, locale).replaceAll("-", TYPO_MINUS) : "–";
 
-	const buildGroup = (block: ExtractedLevyBlock, heading: string, totalLabel: string): LevyGroupView | null => {
+	const buildGroup = (
+		block: ExtractedLevyBlock,
+		heading: string,
+		totalLabel: string,
+		scopeNote: string | null = null,
+	): LevyGroupView | null => {
 		if (block.accounts.length === 0) return null;
 		const totalShare = levies.yearTaxes !== null && levies.yearTaxes > 0 ? block.accountsSum / levies.yearTaxes : null;
 		const gapNote =
@@ -1063,19 +1148,39 @@ export function prepareDistrictStateLeviesView(params: {
 				: null;
 		return {
 			heading,
-			rows: block.accounts.map((acc) => ({
-				id: `${block.row}-${acc.unitSlug}-${acc.item || "row"}`,
-				item: acc.item,
-				label: acc.label,
-				labelLang: dataLang,
-				amountShort: formatAmtShort(acc.amount),
-				amountExact: formatAmtExact(acc.amount),
-				taxShareLabel: formatShareCell(acc.shareOfTaxes),
-			})),
+			rows: block.accounts.map((acc) => {
+				if (acc.isOtherUnitsSummary) {
+					const label =
+						acc.otherUnitSingleName && acc.otherUnitCount === 1
+							? fill(lv.interestOtherUnitOne, { unitName: acc.otherUnitSingleName })
+							: acc.otherUnitCount && acc.otherUnitCount > 1
+								? fill(lv.interestOtherUnitsMany, { count: acc.otherUnitCount })
+								: lv.interestOtherUnitsGeneric;
+					return {
+						id: `${block.row}-other-units`,
+						item: "",
+						label,
+						labelLang: undefined,
+						amountShort: formatAmtShort(acc.amount),
+						amountExact: formatAmtExact(acc.amount),
+						taxShareLabel: formatShareCell(acc.shareOfTaxes),
+					};
+				}
+				return {
+					id: `${block.row}-${acc.unitSlug}-${acc.item || "row"}`,
+					item: acc.item,
+					label: acc.label,
+					labelLang: dataLang,
+					amountShort: formatAmtShort(acc.amount),
+					amountExact: formatAmtExact(acc.amount),
+					taxShareLabel: formatShareCell(acc.shareOfTaxes),
+				};
+			}),
 			totalLabel,
 			totalShort: formatAmtShort(block.accountsSum),
 			totalExact: formatAmtExact(block.accountsSum),
 			totalTaxShareLabel: formatShareCell(totalShare),
+			scopeNote,
 			gapNote,
 			unreportedNote,
 		};
@@ -1115,9 +1220,17 @@ export function prepareDistrictStateLeviesView(params: {
 			? fill(lv.sourcePlanPrefix, { sourcePlanYear: provisionalSourcePlanYear })
 			: lv.sourcePrefix;
 
+	const interestIsWhole = levies.interest.wholeBudgetIncluded === true;
+	const interestScopeNote =
+		levies.interest.accounts.length === 0
+			? null
+			: interestIsWhole
+				? fill(lv.interestWholeNote, { wholeExact: formatAmtExact(levies.interest.accountsSum) })
+				: fill(lv.interestPartialOnlyNote, { shownExact: formatAmtExact(levies.interest.accountsSum) });
+
 	return {
 		sectionId: lv.sectionId,
-		heading: lv.heading,
+		heading: fill(lv.heading, { municipality: municipalityLabel }),
 		intro,
 		basisNote,
 		tableRegionLabel: fill(lv.tableRegionLabel, { year: fiscalYear }),
@@ -1125,7 +1238,12 @@ export function prepareDistrictStateLeviesView(params: {
 		colAmount: lv.colAmount,
 		colTaxShare: lv.colTaxShare,
 		transfers: buildGroup(levies.transfers, lv.transfersHeading, lv.totalTransfers),
-		interest: buildGroup(levies.interest, lv.interestHeading, lv.totalInterest),
+		interest: buildGroup(
+			levies.interest,
+			lv.interestHeading,
+			interestIsWhole ? lv.totalInterest : lv.totalInterestFinanceOnly,
+			interestScopeNote,
+		),
 		sourcePrefix,
 		sources,
 	};

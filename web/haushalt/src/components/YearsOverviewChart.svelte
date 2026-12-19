@@ -19,6 +19,11 @@ export interface OverviewChartSlotInput {
 	plannedShort: string | null;
 	planningExpenses?: number | null;
 	planningShort?: string | null;
+	bestIncome?: number | null;
+	bestIncomeShort?: string | null;
+	bestResult?: number | null;
+	bestResultShort?: string | null;
+	bestBasis?: "actual" | "plan" | "planning" | null;
 	hasHeldBack: boolean;
 	heldBackText: string | null;
 	hasCorrected?: boolean;
@@ -60,6 +65,14 @@ interface Props {
 	compact?: boolean;
 	/** Colour slot for the chart's bars and legend ("neutral" for root, area slot below). */
 	colorSlot?: ChartSlot;
+	/** Two-panel mode on root trend page: income + expenses above, signed result below. */
+	showIncomeAndResult?: boolean;
+	panelIncomeExpensesLabel?: string;
+	panelResultLabel?: string;
+	legendIncome?: string;
+	legendExpenses?: string;
+	legendSurplus?: string;
+	legendDeficit?: string;
 	slots: readonly OverviewChartSlotInput[];
 }
 
@@ -81,21 +94,38 @@ const {
 	yTicks = [],
 	compact = false,
 	colorSlot = "neutral",
+	showIncomeAndResult = false,
+	panelIncomeExpensesLabel,
+	panelResultLabel,
+	legendIncome,
+	legendExpenses,
+	legendSurplus,
+	legendDeficit,
 	slots,
 }: Props = $props();
 
-const PAD_TOP = $derived(censusBreaks.length > 0 ? 36 : 32);
+const PAD_TOP = $derived(showIncomeAndResult ? 42 : censusBreaks.length > 0 ? 36 : 32);
 const PAD_BOTTOM = $derived(compact ? 34 : 42);
 const PAD_LEFT = $derived(yTicks.length > 0 ? 58 : 20);
 const PAD_RIGHT = 20;
-const HEIGHT = $derived(compact ? 175 : 230);
+const TOP_PANEL_HEIGHT = 148;
+const PANEL_GAP = 42;
+const RESULT_PANEL_HEIGHT = 104;
+const HEIGHT = $derived(
+	showIncomeAndResult ? PAD_TOP + TOP_PANEL_HEIGHT + PANEL_GAP + RESULT_PANEL_HEIGHT + PAD_BOTTOM : compact ? 175 : 230,
+);
 
 const layout = $derived.by(() => {
 	const values: number[] = [0];
+	const resultValues: number[] = [0];
 	for (const slot of slots) {
 		if (slot.actualExpenses !== null) values.push(slot.actualExpenses);
 		if (slot.plannedExpenses !== null) values.push(slot.plannedExpenses);
 		if (slot.planningExpenses != null) values.push(slot.planningExpenses);
+		if (showIncomeAndResult) {
+			if (slot.bestIncome != null) values.push(slot.bestIncome);
+			if (slot.bestResult != null) resultValues.push(slot.bestResult);
+		}
 	}
 	for (const yt of yTicks) {
 		values.push(yt.value);
@@ -107,11 +137,18 @@ const layout = $derived.by(() => {
 	const minWidth = compact ? 420 : 560;
 	const width = Math.max(minWidth, PAD_LEFT + PAD_RIGHT + slotCount * minSlotWidth);
 
-	const yScale = scaleLinear()
-		.domain([minVal, maxVal])
-		.range([HEIGHT - PAD_BOTTOM, PAD_TOP])
-		.nice();
+	const topBottomY = showIncomeAndResult ? PAD_TOP + TOP_PANEL_HEIGHT : HEIGHT - PAD_BOTTOM;
+	const yScale = scaleLinear().domain([minVal, maxVal]).range([topBottomY, PAD_TOP]).nice();
 	const zeroY = Math.round(yScale(0) * 10) / 10;
+
+	const resultPanelTop = topBottomY + PANEL_GAP;
+	const resultPanelBottom = resultPanelTop + RESULT_PANEL_HEIGHT;
+	const minRes = Math.min(0, ...resultValues);
+	const maxRes = Math.max(0, ...resultValues);
+	const resDomainMin = minRes === 0 && maxRes === 0 ? -1 : minRes;
+	const resDomainMax = minRes === 0 && maxRes === 0 ? 1 : maxRes;
+	const resScale = scaleLinear().domain([resDomainMin, resDomainMax]).range([resultPanelBottom, resultPanelTop]).nice();
+	const resultZeroY = Math.round(resScale(0) * 10) / 10;
 
 	const xScale = scaleBand<number>()
 		.domain(slots.map((s) => s.year))
@@ -133,19 +170,19 @@ const layout = $derived.by(() => {
 		const hasPlanning = slot.present && slot.planningExpenses != null;
 		const hasBoth = hasActual && hasPlanned;
 
-		const makeBar = (val: number, x: number, w: number) => {
-			const yVal = yScale(val);
+		const makeBarWithScale = (scale: (value: number) => number, axisY: number, val: number, x: number, w: number) => {
+			const yVal = scale(val);
 			if (val < 0) {
-				const barH = Math.max(4, yVal - zeroY);
+				const barH = Math.max(4, yVal - axisY);
 				return {
 					x: Math.round(x * 10) / 10,
-					y: zeroY,
+					y: axisY,
 					width: Math.round(w * 10) / 10,
 					height: Math.round(barH * 10) / 10,
 				};
 			}
-			const barH = Math.max(val === 0 ? 2 : 4, zeroY - yVal);
-			const top = zeroY - barH;
+			const barH = Math.max(val === 0 ? 2 : 4, axisY - yVal);
+			const top = axisY - barH;
 			return {
 				x: Math.round(x * 10) / 10,
 				y: Math.round(top * 10) / 10,
@@ -153,16 +190,70 @@ const layout = $derived.by(() => {
 				height: Math.round(barH * 10) / 10,
 			};
 		};
+		const makeBar = (val: number, x: number, w: number) => makeBarWithScale(yScale, zeroY, val, x, w);
 
 		let actualBar: { x: number; y: number; width: number; height: number } | null = null;
 		let plannedBar: { x: number; y: number; width: number; height: number } | null = null;
 		let planningBar: { x: number; y: number; width: number; height: number } | null = null;
+		let incomeBar: {
+			x: number;
+			y: number;
+			width: number;
+			height: number;
+			basis: "actual" | "plan" | "planning";
+		} | null = null;
+		let resultBar: {
+			x: number;
+			y: number;
+			width: number;
+			height: number;
+			basis: "actual" | "plan" | "planning";
+			isNegative: boolean;
+		} | null = null;
 
 		const singleBarW = compact
 			? Math.min(maxSingleW, Math.max(8, bandW * 0.68))
 			: Math.min(maxSingleW, Math.max(10, bandW * 0.65));
 
-		if (hasBoth && slot.actualExpenses !== null && slot.plannedExpenses !== null) {
+		if (showIncomeAndResult) {
+			const basis: "actual" | "plan" | "planning" =
+				slot.bestBasis ?? (hasActual ? "actual" : hasPlanned ? "plan" : "planning");
+			const bestExp = hasActual
+				? slot.actualExpenses
+				: hasPlanned
+					? slot.plannedExpenses
+					: hasPlanning
+						? (slot.planningExpenses ?? null)
+						: null;
+			const bestInc = slot.present && slot.bestIncome != null ? slot.bestIncome : null;
+			const bestRes = slot.present && slot.bestResult != null ? slot.bestResult : null;
+
+			if (bestInc !== null && bestExp !== null) {
+				const bw = Math.min(maxPairBarW, Math.max(7, (bandW - pairGap) / 2));
+				const startX = gx + (bandW - (bw * 2 + pairGap)) / 2;
+				incomeBar = { ...makeBar(bestInc, startX, bw), basis };
+				const expRect = makeBar(bestExp, startX + bw + pairGap, bw);
+				if (basis === "actual") actualBar = expRect;
+				else if (basis === "plan") plannedBar = expRect;
+				else planningBar = expRect;
+			} else if (bestExp !== null) {
+				const expRect = makeBar(bestExp, gx + (bandW - singleBarW) / 2, singleBarW);
+				if (basis === "actual") actualBar = expRect;
+				else if (basis === "plan") plannedBar = expRect;
+				else planningBar = expRect;
+			} else if (bestInc !== null) {
+				incomeBar = { ...makeBar(bestInc, gx + (bandW - singleBarW) / 2, singleBarW), basis };
+			}
+
+			if (bestRes !== null) {
+				const resW = Math.min(maxSingleW, Math.max(10, bandW * 0.62));
+				resultBar = {
+					...makeBarWithScale(resScale, resultZeroY, bestRes, gx + (bandW - resW) / 2, resW),
+					basis,
+					isNegative: bestRes < 0,
+				};
+			}
+		} else if (hasBoth && slot.actualExpenses !== null && slot.plannedExpenses !== null) {
 			const bw = Math.min(maxPairBarW, Math.max(8, (bandW - pairGap) / 2));
 			const startX = gx + (bandW - (bw * 2 + pairGap)) / 2;
 			actualBar = makeBar(slot.actualExpenses, startX, bw);
@@ -175,7 +266,12 @@ const layout = $derived.by(() => {
 			planningBar = makeBar(slot.planningExpenses, gx + (bandW - singleBarW) / 2, singleBarW);
 		}
 
-		const topY = Math.min(actualBar?.y ?? zeroY, plannedBar?.y ?? zeroY, planningBar?.y ?? zeroY);
+		const topY = Math.min(
+			incomeBar?.y ?? zeroY,
+			actualBar?.y ?? zeroY,
+			plannedBar?.y ?? zeroY,
+			planningBar?.y ?? zeroY,
+		);
 		const warnY = Math.round(Math.max(14, topY - 7) * 10) / 10;
 		const showTick = !sparseTicks || idx === 0 || idx === slots.length - 1 || slot.year % 5 === 0;
 		const hitX = Math.round(Math.max(2, gx - 2) * 10) / 10;
@@ -186,9 +282,11 @@ const layout = $derived.by(() => {
 			centerX,
 			hitX,
 			hitWidth,
+			incomeBar,
 			actualBar,
 			plannedBar,
 			planningBar,
+			resultBar,
 			warnY,
 			showTick,
 		};
@@ -210,7 +308,16 @@ const layout = $derived.by(() => {
 		y: Math.round(yScale(yt.value) * 10) / 10,
 	}));
 
-	return { width, height: HEIGHT, zeroY, items, breakLines, gridTicks };
+	return {
+		width,
+		height: HEIGHT,
+		zeroY,
+		resultPanelTop,
+		resultZeroY,
+		items,
+		breakLines,
+		gridTicks,
+	};
 });
 
 const hasLinks = $derived(slots.some((s) => s.present && Boolean(s.href)));
@@ -223,6 +330,17 @@ const descId = $derived(`${idPrefix}-desc`);
 </script>
 
 {#snippet slotMarks(item: (typeof layout.items)[number])}
+	{#if item.incomeBar}
+		<rect
+			class={`year-bar is-income-series is-${item.incomeBar.basis}`}
+			data-bar-kind="income"
+			x={item.incomeBar.x}
+			y={item.incomeBar.y}
+			width={item.incomeBar.width}
+			height={item.incomeBar.height}
+			rx="2"
+		/>
+	{/if}
 	{#if item.actualBar}
 		<rect
 			class="year-bar is-actual"
@@ -253,6 +371,18 @@ const descId = $derived(`${idPrefix}-desc`);
 			y={item.planningBar.y}
 			width={item.planningBar.width}
 			height={item.planningBar.height}
+			rx="2"
+		/>
+	{/if}
+	{#if item.resultBar}
+		<rect
+			class={`year-bar is-${item.resultBar.basis}${item.resultBar.isNegative ? "" : " is-income-series"}`}
+			data-bar-kind="result"
+			data-result-sign={item.resultBar.isNegative ? "negative" : "positive"}
+			x={item.resultBar.x}
+			y={item.resultBar.y}
+			width={item.resultBar.width}
+			height={item.resultBar.height}
 			rx="2"
 		/>
 	{/if}
@@ -293,12 +423,24 @@ const descId = $derived(`${idPrefix}-desc`);
 	<figcaption id={capId}>
 		<strong class="cap-title">{captionTitle}</strong>
 		<span class="chart-legend" data-years-legend>
+			{#if showIncomeAndResult && legendIncome && legendExpenses}
+				<span class="leg-item"
+					><span class="leg-swatch is-actual is-income-series" aria-hidden="true"></span>{legendIncome}</span
+				>
+				<span class="leg-item"><span class="leg-swatch is-actual" aria-hidden="true"></span>{legendExpenses}</span>
+			{/if}
 			<span class="leg-item"><span class="leg-swatch is-actual" aria-hidden="true"></span>{legendActual}</span>
 			{#if legendPlanned}
 				<span class="leg-item"><span class="leg-swatch is-plan" aria-hidden="true"></span>{legendPlanned}</span>
 			{/if}
 			{#if showPlanningLegend && legendPlanning}
 				<span class="leg-item"><span class="leg-swatch is-planning" aria-hidden="true"></span>{legendPlanning}</span>
+			{/if}
+			{#if showIncomeAndResult && legendSurplus && legendDeficit}
+				<span class="leg-item"
+					><span class="leg-swatch is-actual is-income-series" aria-hidden="true"></span>{legendSurplus}</span
+				>
+				<span class="leg-item"><span class="leg-swatch is-actual" aria-hidden="true"></span>{legendDeficit}</span>
 			{/if}
 			{#if hasAnyHeldBack && legendHeldBack}
 				<span class="leg-item"><span class="leg-warn" aria-hidden="true">⚠</span>{legendHeldBack}</span>
@@ -336,6 +478,10 @@ const descId = $derived(`${idPrefix}-desc`);
 				<text class="y-tick tnum" x={PAD_LEFT - 8} y={gt.y + 4} text-anchor="end">{gt.label}</text>
 			{/each}
 
+			{#if showIncomeAndResult && panelIncomeExpensesLabel}
+				<text class="panel-heading" x={PAD_LEFT} y={16}>{panelIncomeExpensesLabel}</text>
+			{/if}
+
 			<line
 				x1={PAD_LEFT - 8}
 				x2={layout.width - PAD_RIGHT + 8}
@@ -343,6 +489,20 @@ const descId = $derived(`${idPrefix}-desc`);
 				y2={layout.zeroY}
 				class="chart-axis"
 			/>
+
+			{#if showIncomeAndResult}
+				{#if panelResultLabel}
+					<text class="panel-heading" x={PAD_LEFT} y={layout.resultPanelTop - 12}>{panelResultLabel}</text>
+				{/if}
+				<line
+					x1={PAD_LEFT - 8}
+					x2={layout.width - PAD_RIGHT + 8}
+					y1={layout.resultZeroY}
+					y2={layout.resultZeroY}
+					class="chart-axis"
+					data-result-axis
+				/>
+			{/if}
 
 			{#each layout.breakLines as brk (brk.year)}
 				<g class="census-break-marker" data-census-break-line={brk.year}>
@@ -553,6 +713,17 @@ const descId = $derived(`${idPrefix}-desc`);
 	font-size: 12px;
 	font-weight: 540;
 	font-family: var(--body);
+}
+
+.panel-heading {
+	fill: var(--muted);
+	font-size: 11.5px;
+	font-weight: 600;
+	font-family: var(--body);
+}
+
+.is-income-series {
+	--hh-color: var(--hh-income);
 }
 
 @media (max-width: 47.99rem) {

@@ -21,7 +21,7 @@ import {
 	prepareAccountsKindsModel,
 	preparePlanKindsModel,
 } from "./accounts-kinds.ts";
-import type { AccountsSummary, AnnualAccounts, Node } from "./api/index.ts";
+import type { AccountsSummary, AnnualAccounts, Document, Node } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
@@ -460,12 +460,14 @@ export function prepareFlowModel(
 	heldBackCount: number,
 	locale: Locale,
 	incomeBandHrefs?: ReadonlyMap<number, string>,
+	sourceDoc?: Document | null,
 ): PreparedFlowSection {
 	const t = copy[locale];
 	const fl = t.flow;
 	const ov = t.overview;
 	const dataLang = locale === "de" ? undefined : "de";
-	const heldBackDetail = heldBackCount > 0 ? formatHeldBackDetail(sourcePlanYear, heldBackCount, locale) : null;
+	const heldBackDetail =
+		heldBackCount > 0 ? formatHeldBackDetail(sourcePlanYear, heldBackCount, locale, sourceDoc) : null;
 
 	const statementTable = preparePlanKindsModel(index.root, ctx.column, ctx.fiscalYear, locale);
 	const extracted = extractFlowData(index, ctx.column);
@@ -1047,9 +1049,17 @@ export function prepareAccountsFlowModel(
 		shareLabel: "–",
 	}));
 
-	const hasRoundingDrift = d.incomeSum !== d.printedIncome || d.expensesSum !== d.printedExpenses;
+	const incomeDiff = d.printedIncome - d.incomeSum;
+	const expensesDiff = d.printedExpenses - d.expensesSum;
+	const hasRoundingDrift = incomeDiff !== 0 || expensesDiff !== 0;
+	const diffParts: string[] = [];
+	if (incomeDiff !== 0) diffParts.push(formatEuroExact(Math.abs(incomeDiff), locale));
+	if (expensesDiff !== 0 && Math.abs(expensesDiff) !== Math.abs(incomeDiff)) {
+		diffParts.push(formatEuroExact(Math.abs(expensesDiff), locale));
+	}
 	const roundingNote = hasRoundingDrift
 		? fill(fl.roundingNote, {
+				diff: diffParts.join(" / "),
 				printed: `${formatEuroExact(d.printedIncome, locale)} / ${formatEuroExact(d.printedExpenses, locale)}`,
 			})
 		: null;

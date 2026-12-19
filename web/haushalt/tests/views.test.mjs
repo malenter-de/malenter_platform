@@ -1250,9 +1250,39 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					.replace(/\s+/g, " ")
 					.trim();
 				const corrCount = doc.corrections?.length;
+				const heldBackText =
+					doc.held_back > 0 && doc.held_back_tables !== undefined
+						? (() => {
+								const resCount = doc.held_back_tables.filter((h) => h.statement === "result").length;
+								const finCount = doc.held_back_tables.filter((h) => h.statement === "financial").length;
+								const ov = t.overview;
+								const totalText =
+									doc.held_back === 1
+										? ov.heldBackTableOne
+										: ov.heldBackTableMany.replace("{count}", String(doc.held_back));
+								const parts = [];
+								if (resCount > 0) {
+									parts.push(
+										resCount === 1 ? ov.heldBackResultOne : ov.heldBackResultMany.replace("{count}", String(resCount)),
+									);
+								}
+								if (finCount > 0) {
+									parts.push(
+										finCount === 1
+											? ov.heldBackFinancialOne
+											: ov.heldBackFinancialMany.replace("{count}", String(finCount)),
+									);
+								}
+								const detail =
+									parts.length > 0
+										? ov.heldBackCountWithParts.replace("{total}", totalText).replace("{parts}", parts.join(", "))
+										: totalText;
+								return t.pages.data.docsTablesHeldBackDetail.replace("{detail}", detail);
+							})()
+						: t.pages.data.docsTablesHeldBackShort.replace("{count}", String(doc.held_back));
 				const expectedParts = [
 					t.pages.data.docsTablesReleasedShort.replace("{count}", String(doc.tables)),
-					t.pages.data.docsTablesHeldBackShort.replace("{count}", String(doc.held_back)),
+					heldBackText,
 					...(corrCount !== undefined
 						? [
 								corrCount === 1
@@ -1339,7 +1369,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				finanzplan: /\b(?:Teil)?finanzplan(?:s|es)?\b/i,
 				ertraege: /\bErträge(?:n)?\b/i,
 				aufwendungen: /\bAufwendungen\b/i,
+				"ordentlicher-haushalt": /\bordentliche[rn]?\s+(?:Haushalt(?:s|es)?|Erträge|Aufwendungen)\b/i,
 				ergebnis: /(?<![\p{L}-])Ergebnis(?![\p{L}-])/u,
+				"fehlbetrag-ueberschuss": /\bFehlbetrag(?:s|es)?\b|\bÜberschuss(?:es)?\b/i,
 				ansatz: /\b(?:Vorjahres)?ansatz\b|\bAnsätze(?:n)?\b/i,
 				"ist-ergebnis": /\bIst-Ergebnis(?:se|sen)?\b/i,
 				finanzplanung: /\bFinanzplanung(?:sjahre)?\b/i,
@@ -1358,7 +1390,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				finanzplan: /\b(?:partial )?financial plans?\b/i,
 				ertraege: /\bincome\b/i,
 				aufwendungen: /\bexpenses\b/i,
+				"ordentlicher-haushalt": /\bordinary (?:budget|income|expenses)\b/i,
 				ergebnis: /\b(?<!actual )result(?! plan)\b/i,
+				"fehlbetrag-ueberschuss": /\b(?:deficit|surplus)\b/i,
 				ansatz: /\b(?:planned )?estimates?\b|\bprevious plan\b|\bplan \(planned\)/i,
 				"ist-ergebnis": /\bactual results?\b/i,
 				finanzplanung: /\bfinancial planning\b/i,

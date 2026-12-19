@@ -388,13 +388,19 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 
 		await t.test("income overview pages: --hh-income shades, descending order, and district/state levies", async () => {
 			for (const [locale, route, expensesHref, taxHref, leviesHeading] of [
-				["de", "/2026/einnahmen/", "/2026/", "/2026/einnahmen/steuern/#bild", "Was an Kreis und Land geht"],
+				[
+					"de",
+					"/2026/einnahmen/",
+					"/2026/",
+					"/2026/einnahmen/steuern/#bild",
+					"Was Musterstadt an Kreis und Land abgibt",
+				],
 				[
 					"en",
 					"/en/2026/income/",
 					"/en/2026/",
 					"/en/2026/income/taxes/#bild",
-					"What goes to the district and the state",
+					"What Musterstadt pays out to the district and the state",
 				],
 			]) {
 				const html = await readFile(routeToDistFile(distTaxes, route), "utf8");
@@ -582,7 +588,7 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 			}
 			const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 			assert.match(ideaDoc, /\/\{year\}\/einnahmen\//);
-			assert.match(ideaDoc, /Was an Kreis und Land geht/);
+			assert.match(ideaDoc, /an Kreis und Land abgibt/);
 
 			const allHtml = await collectHtmlFiles(distTaxes);
 			for (const rel of allHtml) {
