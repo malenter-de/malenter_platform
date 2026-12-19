@@ -502,23 +502,15 @@ async function collectFiles(dir) {
 	return files;
 }
 
-test("no raw colour literals exist outside src/styles/arbo/, theme.css, chart-colours.css and RedirectPage.astro", async () => {
+test("no raw colour literals exist outside src/styles/arbo/, theme.css, and allowlisted tokens/fallbacks in chart-colours.css (review_1 L7)", async () => {
 	const arboDir = path.join(srcDir, "styles/arbo");
 	const themeCss = path.join(srcDir, "styles/theme.css");
-	// chart-colours.css holds the portal's semantic unassigned neutral and precomputed sRGB shade fallbacks (Req 8a/9);
-	// RedirectPage.astro is a self-contained <3 KB redirect stub with no external stylesheet (Req 12).
 	const chartColoursCss = path.join(srcDir, "styles/chart-colours.css");
-	const redirectPageAstro = path.join(srcDir, "views/RedirectPage.astro");
 	const files = await collectFiles(srcDir);
 	const colorPattern = /(?:^|[^&\w-])(?:#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\s*\((?!\s*from\s+var\())/m;
 
 	for (const filePath of files) {
-		if (
-			filePath.startsWith(`${arboDir}${path.sep}`) ||
-			filePath === themeCss ||
-			filePath === chartColoursCss ||
-			filePath === redirectPageAstro
-		) {
+		if (filePath.startsWith(`${arboDir}${path.sep}`) || filePath === themeCss) {
 			continue;
 		}
 		if (!/\.(css|astro|svelte)$/.test(filePath)) {
@@ -526,8 +518,32 @@ test("no raw colour literals exist outside src/styles/arbo/, theme.css, chart-co
 		}
 		const content = await readFile(filePath, "utf8");
 		const rel = path.relative(pkgRoot, filePath);
+		if (filePath === chartColoursCss) {
+			// In chart-colours.css, raw colour literals are strictly confined to --hh-unassigned OKLCH
+			// declarations, precomputed --hh-color: #rrggbb sRGB shade fallbacks, and the @supports probe.
+			const stripped = content.replace(/\/\*[\s\S]*?\*\//g, "");
+			const lines = stripped.split("\n");
+			for (let idx = 0; idx < lines.length; idx++) {
+				const line = lines[idx];
+				if (!colorPattern.test(line)) continue;
+				const allowed =
+					/^\s*--hh-unassigned:\s*oklch\([\d.]+%\s+[\d.]+\s+[\d.]+\);\s*$/.test(line) ||
+					/^\s*--hh-color:\s*#[0-9a-f]{6};\s*$/i.test(line) ||
+					/^\s*@supports\s*\(\s*color:\s*oklch\(from\s+white\s+l\s+c\s+h\)\s*\)\s*\{\s*$/.test(line);
+				assert.ok(allowed, `Disallowed raw colour literal in ${rel}: ${line.trim()}`);
+			}
+			continue;
+		}
 		assert.equal(colorPattern.test(content), false, `Raw colour literal found in ${rel}`);
 	}
+
+	// L7: RedirectPage.astro must share STUB_INLINE_CSS from src/lib/redirect.ts (no duplicate inline CSS).
+	const redirectPageSrc = await readFile(path.join(srcDir, "views/RedirectPage.astro"), "utf8");
+	assert.match(
+		redirectPageSrc,
+		/STUB_INLINE_CSS/,
+		"L7: RedirectPage.astro must import STUB_INLINE_CSS from src/lib/redirect.ts",
+	);
 });
 
 test("no real municipality name is hardcoded anywhere in src/", async () => {

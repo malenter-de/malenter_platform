@@ -1181,3 +1181,54 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("review_1 L3: correctionAffectsTotal consults Node.kinds feeds metadata and shares feed constants with explain/accounts-kinds", async () => {
+	const baseCorr = {
+		kind: "amend",
+		unit: { slug: "produktbudget-11101", code: "11101", name: "Test" },
+		statement: "result",
+		part: 1,
+		page: 10,
+		printed_unit: null,
+		item: null,
+		label: "Testzeile",
+		column: 2,
+		fiscal_year: 2026,
+		column_kind: "plan",
+		printed_eur: 100,
+		corrected_eur: 200,
+		note: "Test",
+	};
+	// Form variant where row 12 feeds ordinary income (10) and row 9 feeds ordinary expenses (18):
+	const variantKinds = [
+		{ row: 12, label: "Sondererträge", feeds: 10, sign: 1, amounts: [100] },
+		{ row: 9, label: "Sonderaufwand", feeds: 18, sign: -1, amounts: [50] },
+	];
+	assert.equal(
+		correctionAffectsTotal({ ...baseCorr, row: 12 }, "income", "budget_plan", variantKinds),
+		true,
+		"L3: row 12 with feeds=10 must affect income",
+	);
+	assert.equal(
+		correctionAffectsTotal({ ...baseCorr, row: 12 }, "expenses", "budget_plan", variantKinds),
+		false,
+		"L3: row 12 with feeds=10 must NOT affect expenses",
+	);
+	assert.equal(
+		correctionAffectsTotal({ ...baseCorr, row: 9 }, "expenses", "budget_plan", variantKinds),
+		true,
+		"L3: row 9 with feeds=18 must affect expenses",
+	);
+	assert.equal(
+		correctionAffectsTotal({ ...baseCorr, row: 9 }, "income", "budget_plan", variantKinds),
+		false,
+		"L3: row 9 with feeds=18 must NOT affect income",
+	);
+
+	// Also verify corrections.ts imports the shared feed constants instead of duplicating row-bound magic numbers.
+	const src = await readFile(path.join(pkgRoot, "src/lib/corrections.ts"), "utf8");
+	assert.match(src, /FEEDS_ORDINARY_INCOME/, "L3: corrections.ts must import FEEDS_ORDINARY_INCOME");
+	assert.match(src, /FEEDS_ORDINARY_EXPENSES/, "L3: corrections.ts must import FEEDS_ORDINARY_EXPENSES");
+	assert.match(src, /ACCOUNTS_FEEDS_INCOME/, "L3: corrections.ts must import ACCOUNTS_FEEDS_INCOME");
+	assert.match(src, /ACCOUNTS_FEEDS_EXPENSES/, "L3: corrections.ts must import ACCOUNTS_FEEDS_EXPENSES");
+});
