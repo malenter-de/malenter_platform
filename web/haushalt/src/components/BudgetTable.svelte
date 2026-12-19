@@ -113,7 +113,7 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 
 <div class="table-block" {id} data-budget-table>
 	<div class="table-caption-outside" data-table-caption>
-		<span class="cap-head">
+		<span class="cap-head" aria-hidden="true">
 			<span class="cap-title">{captionTitle}</span>
 			<span class="cap-meta">{captionMeta}</span>
 		</span>
@@ -343,6 +343,10 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 }
 
 .cap-explainer a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

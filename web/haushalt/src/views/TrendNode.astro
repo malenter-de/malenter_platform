@@ -291,10 +291,10 @@ const distributionLink = {
 			)}
 
 			{trend.rows.length > 0 && (
-				<p class="table-caption" data-table-caption>
+				<p class="table-caption" data-table-caption aria-hidden="true">
 					{tokenize(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption).map((part) =>
 						part.kind === "text" ? (
-							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
+							part.value
 						) : part.key === "nodeName" ? (
 							!isRoot && dataLang ? (
 								<span lang={dataLang}>{displayNodeName}</span>
@@ -671,7 +671,7 @@ const distributionLink = {
 						<details class="inv-details arbo-surface" data-trend-investments-details>
 							<summary class="inv-details-summary">{trendInvestments.tableSummary}</summary>
 							<div class="inv-details-body">
-								<p class="table-caption" data-table-caption>
+								<p class="table-caption" data-table-caption aria-hidden="true">
 									{trendInvestments.tableCaption}
 								</p>
 								{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
@@ -953,6 +953,9 @@ const distributionLink = {
 }
 
 .source-doc-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.2rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
@@ -1014,6 +1017,10 @@ const distributionLink = {
 }
 
 .planning-glossary-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
 	color: var(--blue);
 	font-weight: 560;
 	text-decoration-line: underline;

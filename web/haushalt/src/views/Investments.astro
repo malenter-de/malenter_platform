@@ -247,7 +247,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>
 					<summary class="inv-kinds-summary">{inv.kindsSummary}</summary>
 					<div class="inv-kinds-body">
-						<p class="inv-kinds-caption" data-table-caption>
+						<p class="inv-kinds-caption" data-table-caption aria-hidden="true">
 							{kindsCaption}
 						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}

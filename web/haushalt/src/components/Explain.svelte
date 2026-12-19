@@ -667,7 +667,7 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 			<details class="bridge-table-details" data-bridge-table-details>
 				<summary class="bridge-table-summary">{bridge.tableSummary}</summary>
 				<div class="bridge-table-panel">
-					<p class="bridge-table-caption">{bridge.caption}</p>
+					<p class="bridge-table-caption" aria-hidden="true">{bridge.caption}</p>
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region so narrow viewports can scroll the table without a pointer -->
 					<section class="explain-table-wrap" tabindex="0" aria-label={bridge.regionLabel}>
@@ -900,6 +900,16 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 	overflow-wrap: anywhere;
 }
 
+.explain-inline-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
 .explain-link:hover,
 .explain-inline-link:hover {
 	color: var(--blue-hover);
@@ -919,9 +929,9 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 .bridge-chart {
 	margin: 0;
 	padding: 0.85rem 1rem;
-	border: 1px solid var(--arbo-hairline);
+	border: 1px solid var(--arbo-border);
 	border-radius: var(--radius);
-	background: var(--surface-2);
+	background: var(--surface);
 	max-width: 44rem;
 	display: grid;
 	gap: 0.5rem;

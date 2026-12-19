@@ -23,7 +23,7 @@ const { model }: Props = $props();
 		{/if}
 	</p>
 
-	<p class="ak-table-caption" data-table-caption>{model.caption}</p>
+	<p class="ak-table-caption" data-table-caption aria-hidden="true">{model.caption}</p>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 	<section class="ak-table-wrap arbo-surface" tabindex="0" aria-label={model.regionLabel}>
@@ -125,6 +125,10 @@ const { model }: Props = $props();
 
 .ak-source-link,
 .ak-csv-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
 	color: var(--blue);
 	font-weight: 600;
 	text-decoration-line: underline;

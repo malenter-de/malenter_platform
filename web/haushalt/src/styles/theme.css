@@ -41,4 +41,13 @@
 	--text: 1rem;
 	--radius: var(--arbo-radius);
 	--radius-box: var(--arbo-radius-box);
+	/* Sticky headers stay >= 96 % opaque in both themes so scrolled content never shows through. */
+	--hh-sticky-bg: var(--surface);
+}
+
+@supports (color: color-mix(in oklch, white 97%, transparent)) {
+	:root,
+	[data-theme] {
+		--hh-sticky-bg: color-mix(in oklch, var(--surface) 97%, transparent);
+	}
 }

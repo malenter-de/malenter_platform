@@ -403,9 +403,9 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 .col-active-bg {
-	fill: var(--surface-2);
-	stroke: var(--arbo-border);
-	stroke-width: 1;
+	fill: none;
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.5;
 }
 
 .col-year {

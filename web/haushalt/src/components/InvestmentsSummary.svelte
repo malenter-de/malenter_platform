@@ -190,7 +190,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	<details class="inv-table-details arbo-surface" data-investments-table-details>
 		<summary class="inv-table-summary">{model.tableSummary}</summary>
 		<div class="inv-table-body">
-			<p class="inv-table-caption" data-table-caption>{model.tableCaption}</p>
+			<p class="inv-table-caption" data-table-caption aria-hidden="true">{model.tableCaption}</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 			<section class="inv-table-wrap" tabindex="0" aria-label={model.tableRegionLabel}>
@@ -253,6 +253,10 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 .inv-inline-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
