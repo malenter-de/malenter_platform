@@ -1434,7 +1434,7 @@ export const de = {
 				{
 					id: "overall-totals",
 					heading: "Wie die Gesamtsummen entstehen",
-					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Haushaltsplan steht. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
+					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Gesamtergebnisplan steht – es sei denn, der Gesamtergebnisplan selbst enthält einen nachweisbaren Druckfehler, der dann auf der Datenseite dokumentiert ist. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
 				},
 				{
 					id: "original-names",

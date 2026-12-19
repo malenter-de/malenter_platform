@@ -4653,3 +4653,533 @@ def test_release_assign_follows_task_lens_leaf_rule_with_financial_only_child(
         )
     assert child_assign.describe() in str(exc_child.value)
     assert "result table" in str(exc_child.value)
+
+
+def _partial_result_rows_with_totals(
+    *,
+    row1: int,
+    row5: int,
+    row11: int,
+    row13: int,
+) -> dict[int, list[int]]:
+    """Build exact 26-row Muster 3 partial result amounts across 6 columns."""
+    inc = row1 + row5
+    exp = row11 + row13
+    res = inc - exp
+    rows: dict[int, list[int]] = {r: [0] * 6 for r in range(1, 27)}
+    rows[1] = [row1] * 6
+    rows[5] = [row5] * 6
+    rows[10] = [inc] * 6
+    rows[11] = [row11] * 6
+    rows[13] = [row13] * 6
+    rows[18] = [exp] * 6
+    rows[19] = [res] * 6
+    rows[23] = [res] * 6
+    rows[26] = [res] * 6
+    return rows
+
+
+def _overall_result_rows_with_plan_offset(
+    *,
+    row1: int,
+    row5: int,
+    row11: int,
+    row13: int,
+    plan_year_offset: int,
+) -> dict[int, list[int]]:
+    """Build exact 22-row Muster 1 overall result amounts with an offset in col 6 (index 2)."""
+    rows: dict[int, list[int]] = {r: [0] * 6 for r in range(1, 23)}
+    rows[1] = [row1] * 6
+    rows[5] = [row5 + (plan_year_offset if idx == 2 else 0) for idx in range(6)]
+    rows[10] = [rows[1][idx] + rows[5][idx] for idx in range(6)]
+    rows[11] = [row11] * 6
+    rows[13] = [row13 + (plan_year_offset if idx == 2 else 0) for idx in range(6)]
+    rows[17] = [rows[11][idx] + rows[13][idx] for idx in range(6)]
+    rows[18] = [rows[10][idx] - rows[17][idx] for idx in range(6)]
+    rows[22] = list(rows[18])
+    return rows
+
+
+@pytest.mark.parametrize(
+    ("whole_budget_level", "root_levels"),
+    [
+        (None, ("Gesamtbudget",)),
+        ("Gesamtbudget", ("Gesamtbudget",)),
+        ("Kernhaushalt", ("Kernhaushalt",)),
+    ],
+)
+def test_release_rejects_plan_whose_leaves_differ_from_printed_overall_result_plan_until_amended(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+    whole_budget_level: str | None,
+    root_levels: tuple[str, ...],
+) -> None:
+    """Reader-to-release check blocks on printed overall mismatch even beside a whole-budget partial."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import Amend, AreaConfig, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _LoadedPlan, blocks_release
+    from haushalt.structure import ColumnKey, ResultTotals
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=root_levels,
+    )
+
+    # Synthetic pages: overall Ergebnisplan 2024 (p. 10) carries +50,000 in col 6 (Ansatz 2024)
+    # rows 5, 10, 13 and 17 compared with the two leaf partial plans (and any whole-budget partial).
+    ov_page = (
+        sheet("result", 2024, units=())
+        .rows(
+            _overall_result_rows_with_plan_offset(
+                row1=100_000,
+                row5=30_000,
+                row11=110_000,
+                row13=30_000,
+                plan_year_offset=50_000,
+            )
+        )
+        .page(10)
+    )
+    ov_page.lines[0].words[0].text = "Ergebnisplan"
+
+    pages = [ov_page]
+    if whole_budget_level is not None:
+        pages.append(
+            sheet("result", 2024, units=((whole_budget_level, "0", whole_budget_level),))
+            .rows(
+                _partial_result_rows_with_totals(
+                    row1=100_000,
+                    row5=30_000,
+                    row11=110_000,
+                    row13=30_000,
+                )
+            )
+            .page(15)
+        )
+
+    pages.append(
+        sheet("result", 2024, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+        .page(20)
+    )
+    pages.append(
+        sheet("result", 2024, units=(("Budgetgruppe", "4001", "1.1.1", "Gebaeude"),))
+        .rows(_partial_result_rows_with_totals(row1=0, row5=30_000, row11=0, row13=30_000))
+        .page(30)
+    )
+
+    reading = read_tables(pages)
+    mapped = map_reading(reading)
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan.pdf",
+        sha256="b" * 64,
+        pages=40,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+
+    # 1. Without amends: release fails because summed leaves differ from printed overall result plan.
+    [rejected] = _evaluate_plans(
+        mapped_load_cursor({1: mapped}),
+        [plan],
+        instance,
+        hold_backs=(),
+    )
+    assert rejected.tree.top_level == ("gesamthaushalt",)
+    assert rejected.summary.released is False
+    assert rejected.summary.rejection_reason == "structure check failed"
+    blocking = blocks_release(rejected.summary.structure_mismatches, 2024)
+    assert len(blocking) == 1
+    assert blocking[0].unit.slug == "gesamthaushalt"
+    assert blocking[0].mismatches[0].column == ColumnKey(kind="plan", fiscal_year=2024)
+    assert blocking[0].mismatches[0].printed == ResultTotals(180_000, 190_000, -10_000)
+    assert blocking[0].mismatches[0].computed == ResultTotals(130_000, 140_000, -10_000)
+
+    # 2. With proven amends on the overall result plan: release succeeds and records the amends.
+    amends = (
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=5,
+            column=6,
+            printed=80_000,
+            corrected=30_000,
+            note="Veralteter Druckstand in Zeile 5 (S. 10).",
+        ),
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=10,
+            column=6,
+            printed=180_000,
+            corrected=130_000,
+            note="Folgekorrektur aus Zeile 5 (S. 10).",
+        ),
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=13,
+            column=6,
+            printed=80_000,
+            corrected=30_000,
+            note="Veralteter Druckstand in Zeile 13 (S. 10).",
+        ),
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=17,
+            column=6,
+            printed=190_000,
+            corrected=140_000,
+            note="Folgekorrektur aus Zeile 13 (S. 10).",
+        ),
+    )
+    [accepted] = _evaluate_plans(
+        mapped_load_cursor({1: mapped}),
+        [plan],
+        instance,
+        hold_backs=(),
+        amends=amends,
+    )
+    assert accepted.tree.top_level == ("gesamthaushalt",)
+    assert accepted.summary.released is True
+    assert accepted.summary.rejection_reason is None
+    assert accepted.summary.structure_mismatches == ()
+    assert accepted.summary.plan_year_totals == ResultTotals(130_000, 140_000, -10_000)
+    assert [
+        (c.unit_slug, c.row, c.printed, c.corrected) for c in accepted.summary.amended_cells
+    ] == [
+        ("gesamthaushalt", 5, 80_000, 30_000),
+        ("gesamthaushalt", 10, 180_000, 130_000),
+        ("gesamthaushalt", 13, 80_000, 30_000),
+        ("gesamthaushalt", 17, 190_000, 140_000),
+    ]
+
+
+def test_release_names_stale_load_when_overall_amend_has_no_loaded_overall_table(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """An overall-table amend against a load predating overall reading names the stale load."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import Amend, AreaConfig, CorrectionsError, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _LoadedPlan
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    # Simulate a stale load from an older budget_pdf reader: only partial plans were stored.
+    pages = [
+        sheet("result", 2024, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+        .page(20),
+    ]
+    mapped = map_reading(read_tables(pages))
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan.pdf",
+        sha256="c" * 64,
+        pages=40,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+    overall_amend = Amend(
+        plan_year=2024,
+        statement="result",
+        level="Gesamthaushalt",
+        key=None,
+        page=10,
+        row=5,
+        column=6,
+        printed=80_000,
+        corrected=30_000,
+        note="Veralteter Druckstand in Zeile 5 (S. 10).",
+    )
+
+    with pytest.raises(CorrectionsError) as exc_info:
+        _evaluate_plans(
+            mapped_load_cursor({1: mapped}),
+            [plan],
+            instance,
+            hold_backs=(),
+            amends=(overall_amend,),
+        )
+
+    message = str(exc_info.value).lower()
+    assert "stale load" in message
+    assert "reload" in message
+    assert "2024" in message
+
+
+def test_release_blocks_when_overall_result_plan_is_held_back_on_check_failure(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """A held-back overall result plan must never silently disable the overall-vs-leaves check."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import AreaConfig, HoldBack, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _LoadedPlan, blocks_release
+    from haushalt.structure import ColumnKey, ResultTotals
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    def _build_plan(plan_year_offset: int) -> Any:
+        ov_rows = _overall_result_rows_with_plan_offset(
+            row1=100_000,
+            row5=30_000,
+            row11=110_000,
+            row13=30_000,
+            plan_year_offset=plan_year_offset,
+        )
+        # Corrupt col 4 (prior-year actuals, index 0) row 10 by -7 so Muster 1 sum check fails.
+        ov_rows[10][0] -= 7
+        ov_page = sheet("result", 2024, units=()).rows(ov_rows).page(10)
+        ov_page.lines[0].words[0].text = "Ergebnisplan"
+        pages = [
+            ov_page,
+            sheet("result", 2024, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+            .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+            .page(20),
+            sheet("result", 2024, units=(("Budgetgruppe", "4001", "1.1.1", "Gebaeude"),))
+            .rows(_partial_result_rows_with_totals(row1=0, row5=30_000, row11=0, row13=30_000))
+            .page(30),
+        ]
+        return map_reading(read_tables(pages))
+
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan.pdf",
+        sha256="d" * 64,
+        pages=40,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+
+    # 1. Failed overall check + 50,000 EUR plan-year offset: must still catch the mismatch and block.
+    [rejected_mismatch] = _evaluate_plans(
+        mapped_load_cursor({1: _build_plan(plan_year_offset=50_000)}),
+        [plan],
+        instance,
+        hold_backs=(),
+    )
+    assert rejected_mismatch.summary.released is False
+    assert rejected_mismatch.summary.rejection_reason == "structure check failed"
+    blocking = blocks_release(rejected_mismatch.summary.structure_mismatches, 2024)
+    assert [m.unit.slug for m in blocking] == ["gesamthaushalt"]
+    plan_mismatch = next(
+        m for m in blocking[0].mismatches if m.column == ColumnKey(kind="plan", fiscal_year=2024)
+    )
+    assert plan_mismatch.printed == ResultTotals(180_000, 190_000, -10_000)
+    assert plan_mismatch.computed == ResultTotals(130_000, 140_000, -10_000)
+    assert any(h.unit_slug == "gesamthaushalt" for h in rejected_mismatch.summary.held_back_tables)
+
+    # 2. Failed overall check even with 0 plan-year offset: still blocks unless explicitly held back.
+    mapped_zero_offset = _build_plan(plan_year_offset=0)
+    [rejected_held_back] = _evaluate_plans(
+        mapped_load_cursor({1: mapped_zero_offset}),
+        [plan],
+        instance,
+        hold_backs=(),
+    )
+    assert rejected_held_back.summary.released is False
+    assert rejected_held_back.summary.rejection_reason == "overall result plan held back"
+
+    # 3. With a reviewed [[hold_back]] on the overall result table, release is allowed and recorded.
+    [accepted_reviewed] = _evaluate_plans(
+        mapped_load_cursor({1: mapped_zero_offset}),
+        [plan],
+        instance,
+        hold_backs=(
+            HoldBack(
+                plan_year=2024,
+                statement="result",
+                level="Gesamthaushalt",
+                key=None,
+                reason="Reviewed: prior-year column misprint prevents releasing overall page",
+            ),
+        ),
+    )
+    assert accepted_reviewed.summary.released is True
+    assert any(h.unit_slug == "gesamthaushalt" for h in accepted_reviewed.summary.held_back_tables)
+
+
+def test_release_rejects_stale_parser_version_load_without_overall_table(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """A pre-0.2.0 load without an overall result plan is rejected even when no overall amends exist."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import AreaConfig, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _fetch_current_plans
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    partial_only_pages = [
+        sheet("result", 2023, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+        .page(20),
+    ]
+    mapped_partial_only = map_reading(read_tables(partial_only_pages))
+
+    ov_page = (
+        sheet("result", 2022, units=())
+        .rows(
+            _overall_result_rows_with_plan_offset(
+                row1=100_000,
+                row5=0,
+                row11=110_000,
+                row13=0,
+                plan_year_offset=0,
+            )
+        )
+        .page(10)
+    )
+    ov_page.lines[0].words[0].text = "Ergebnisplan"
+    mapped_with_overall = map_reading(
+        read_tables(
+            [
+                ov_page,
+                sheet("result", 2022, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+                .rows(
+                    _partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0)
+                )
+                .page(20),
+            ]
+        )
+    )
+
+    class _CurrentLoadCursor:
+        def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+            self._rows = rows
+
+        def execute(self, _query: str, _params: tuple[Any, ...] = ()) -> _CurrentLoadCursor:
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    plans = _fetch_current_plans(
+        _CurrentLoadCursor(
+            [
+                # 1. Stale 2023 load (parser_version 0.1.0), partial tables only -> must reject.
+                (
+                    1,
+                    1,
+                    1,
+                    2023,
+                    "budget_plan",
+                    "Haushaltsplan 2023",
+                    "https://example.invalid/2023.pdf",
+                    "a" * 64,
+                    40,
+                    now,
+                    "0.1.0",
+                ),
+                # 2. Current 2023 load (parser_version 0.2.0), partial tables only -> allowed.
+                (
+                    2,
+                    2,
+                    1,
+                    2023,
+                    "budget_plan",
+                    "Haushaltsplan 2023",
+                    "https://example.invalid/2023b.pdf",
+                    "b" * 64,
+                    40,
+                    now,
+                    "0.2.0",
+                ),
+                # 3. Older 2022 load (parser_version 0.1.0) that already carries Gesamthaushalt -> allowed.
+                (
+                    3,
+                    3,
+                    1,
+                    2022,
+                    "budget_plan",
+                    "Haushaltsplan 2022",
+                    "https://example.invalid/2022.pdf",
+                    "c" * 64,
+                    40,
+                    now,
+                    "0.1.0",
+                ),
+            ]
+        ),  # type: ignore[arg-type]
+        instance.area.ars,
+    )
+
+    stale_plan, current_plan, old_with_overall_plan = plans
+    [ev_stale] = _evaluate_plans(
+        mapped_load_cursor({1: mapped_partial_only}),
+        [stale_plan],
+        instance,
+        hold_backs=(),
+    )
+    assert ev_stale.summary.released is False
+    assert ev_stale.summary.rejection_reason is not None
+    reason_lower = ev_stale.summary.rejection_reason.lower()
+    assert "stale load" in reason_lower
+    assert "reload" in reason_lower
+    assert "0.1.0" in ev_stale.summary.rejection_reason
+
+    [ev_current] = _evaluate_plans(
+        mapped_load_cursor({2: mapped_partial_only}),
+        [current_plan],
+        instance,
+        hold_backs=(),
+    )
+    assert ev_current.summary.released is True
+
+    [ev_old_with_overall] = _evaluate_plans(
+        mapped_load_cursor({3: mapped_with_overall}),
+        [old_with_overall_plan],
+        instance,
+        hold_backs=(),
+    )
+    assert ev_old_with_overall.summary.released is True

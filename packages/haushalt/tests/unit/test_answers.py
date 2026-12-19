@@ -1189,3 +1189,107 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         "expenses": 250 * unit_count,
         "result": -50 * unit_count,
     }
+
+
+def test_get_lens_department_reads_overall_gesamthaushalt_figures_and_kinds(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Department lens reads Muster 1 rows (10/17/22) for Gesamthaushalt and emits contract-valid kinds."""
+    from haushalt.freeze import load_contract_validator
+
+    ars = sample_release.release.ars
+    doc = sample_release.documents[0]
+    units = (
+        UnitRow(2026, "gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+        UnitRow(
+            2026,
+            "budgetgruppe-1001",
+            "Budgetgruppe",
+            "1001",
+            "1.1.1",
+            "Verwaltung",
+            "gesamthaushalt",
+        ),
+    )
+    overall_lines = (
+        (1, False, "Steuern", 1000),
+        (10, True, "Ertraege", 1000),
+        (11, False, "Personalaufwendungen", 700),
+        (17, True, "Aufwendungen", 700),
+        (18, True, "Ergebnis der laufenden Verwaltungstaetigkeit", 300),
+        (19, False, "Finanzertraege", 10),
+        (20, False, "Zinsen", 60),
+        (21, True, "Finanzergebnis", -50),
+        (22, True, "Jahresergebnis", 250),
+    )
+    partial_lines = (
+        (1, False, "Steuern", 1000),
+        (10, True, "Ertraege", 1000),
+        (11, False, "Personalaufwendungen", 700),
+        (18, True, "Aufwendungen", 700),
+        (19, True, "Ergebnis der laufenden Verwaltungstaetigkeit", 300),
+        (20, False, "Finanzertraege", 10),
+        (21, False, "Zinsen", 60),
+        (22, True, "Finanzergebnis", -50),
+        (23, True, "Ergebnis vor ILV", 250),
+        (24, False, "Interne Ertraege", 0),
+        (25, False, "Interne Aufwendungen", 0),
+        (26, True, "Ergebnis", 250),
+    )
+    amounts = tuple(
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug=slug,
+            part=1,
+            position=pos,
+            row_no=row_no,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=6,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=val,
+            check_status="exact",
+            document_sha256=doc.sha256,
+            page=page,
+        )
+        for slug, page, lines in (
+            ("gesamthaushalt", 10, overall_lines),
+            ("budgetgruppe-1001", 20, partial_lines),
+        )
+        for pos, (row_no, is_total, label, val) in enumerate(lines, start=1)
+    )
+    rel = replace(sample_release, documents=(doc,), units=units, amounts=amounts)
+
+    dept = get_lens(rel, ars, 2026, "department")
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", dept)
+
+    by_id = {n["id"]: n for n in dept["nodes"]}
+    assert by_id["gesamthaushalt"]["figures"] == [
+        {"fiscal_year": 2026, "role": "plan", "income": 1000, "expenses": 700, "result": 250}
+    ]
+    overall_kinds = by_id["gesamthaushalt"]["kinds"]
+    assert overall_kinds, "Gesamthaushalt must carry non-empty leaf-derived kinds"
+    assert overall_kinds == by_id["root"]["kinds"]
+    assert {k["feeds"] for k in overall_kinds} <= {10, 18, 22, 26}
+    by_row = {k["row"]: k for k in overall_kinds}
+    assert by_row[1]["feeds"] == 10
+    assert by_row[1]["sign"] == 1
+    assert by_row[1]["amounts"] == [1000]
+    assert by_row[11]["feeds"] == 18
+    assert by_row[11]["sign"] == -1
+    assert by_row[11]["amounts"] == [700]
+    assert by_row[20]["feeds"] == 22
+    assert by_row[20]["amounts"] == [10]
+    assert by_row[21]["feeds"] == 22
+    assert by_row[21]["amounts"] == [60]
+    assert sum(k["amounts"][0] for k in overall_kinds if k["feeds"] == 10) == 1000
+    assert sum(k["amounts"][0] for k in overall_kinds if k["feeds"] == 18) == 700
+    assert sum(k["sign"] * k["amounts"][0] for k in overall_kinds) == 250
