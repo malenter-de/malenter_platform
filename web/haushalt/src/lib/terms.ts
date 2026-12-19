@@ -85,6 +85,11 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "produkt", phrase: "Produkten" },
 		{ termId: "produkt", phrase: "Produkte" },
 		{ termId: "produkt", phrase: "Produkt" },
+		{ termId: "kernhaushalt", phrase: "Kernhaushalts" },
+		{ termId: "kernhaushalt", phrase: "Kernhaushalt" },
+		{ termId: "hebesatz", phrase: "Hebesätzen" },
+		{ termId: "hebesatz", phrase: "Hebesätze" },
+		{ termId: "hebesatz", phrase: "Hebesatz" },
 	],
 	en: [
 		{ termId: "interne-leistungsbeziehungen", phrase: "internal charges between units" },
@@ -123,6 +128,9 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "teilplan", phrase: "partial plan" },
 		{ termId: "produkt", phrase: "products" },
 		{ termId: "produkt", phrase: "product" },
+		{ termId: "kernhaushalt", phrase: "core budget" },
+		{ termId: "hebesatz", phrase: "assessment rates" },
+		{ termId: "hebesatz", phrase: "assessment rate" },
 	],
 };
 

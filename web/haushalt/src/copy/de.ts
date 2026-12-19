@@ -17,6 +17,7 @@ export type MethodSectionId =
 	| "income-accounts"
 	| "investments-loans"
 	| "per-capita"
+	| "finance-stats"
 	| "missing"
 	| "independent";
 
@@ -112,6 +113,7 @@ export const de = {
 		home: "Start",
 		trend: "Über die Jahre",
 		glossary: "Begriffe",
+		statistics: "Amtliche Statistik",
 		data: "Quellen und Daten",
 		method: "Methode",
 		directory: "Alle Aufgaben von A bis Z",
@@ -184,6 +186,8 @@ export const de = {
 		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
 		methodDescription: "Wie die Haushaltszahlen von {municipality} gelesen, geprüft und eingeordnet werden.",
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
+		statisticsDescription:
+			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
 		notFoundTitle: "Seite nicht gefunden",
 		notFoundDescription: "Die angeforderte Seite gibt es im Haushaltsportal nicht.",
 	},
@@ -199,6 +203,7 @@ export const de = {
 		},
 		links: {
 			directory: "Alle Aufgaben von A bis Z",
+			statistics: "Amtliche Statistik: Kennzahlen ab {firstYear}",
 			glossary: "Glossar: Begriffe in einem Satz",
 			method: "Methode: wie die Zahlen gelesen und geprüft werden",
 			data: "Daten und Downloads",
@@ -729,6 +734,78 @@ export const de = {
 		trendNoDataNote: "Für diese Veröffentlichung sind keine Finanzplan-Summen über die Jahre ausgewiesen.",
 		accountsFinancialSourceLine: "Jahresabschluss {year}, Gesamtfinanzrechnung",
 	},
+	financeStats: {
+		pageHeading: "Finanzen laut amtlicher Statistik",
+		breadcrumb: "Amtliche Statistik",
+		eyebrow: "Amtliche Statistik · {firstYear}–{lastYear}",
+		lead: "Diese Kennzahlen leiten andere Stellen nach einheitlichen Regeln aus den kommunalen Abschlüssen ab – sie können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde auf den anderen Seiten abweichen.",
+		sourcesHeading: "Quellen und Lizenzen",
+		sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+		sourceLicenceLabel: "Lizenz: {licence}",
+		sourceCc0Note: "Lizenz: {licence} (keine Namensnennung erforderlich; zur Herkunft genannt)",
+		units: {
+			EUR: "Euro",
+			EUR_per_resident: "Euro je Einwohnerin und Einwohner",
+			percent: "Prozent",
+		},
+		debtSectionHeading: "Verschuldung im Kernhaushalt ({firstYear}–{lastYear})",
+		debtChartSentence: "{label} je Jahr von {firstYear} bis {lastYear} ({unit}, nicht preisbereinigt).",
+		debtChartAltPrefix: "Säulendiagramm {label} ({firstYear} bis {lastYear}, nicht preisbereinigt):",
+		debtTableSummary: "Als Tabelle anzeigen: Verschuldung nach Jahren",
+		debtTableRegionLabel: "Tabelle der Verschuldung im Kernhaushalt laut amtlicher Statistik",
+		debtTableCaption:
+			"Verschuldung im Kernhaushalt je Jahr laut amtlicher Statistik (nicht preisbereinigt; fehlende Jahre bleiben leer).",
+		debtTableColYear: "Jahr",
+		debtCsvLabel: "Verschuldungstabelle als CSV herunterladen",
+		euroDebtHeading: "Verschuldung in Euro (Statistisches Amt)",
+		euroDebtLead: "Vollständige Schulden im Kernhaushalt nach der jährlichen Gemeindetabelle des Statistischen Amtes.",
+		euroDebtTotalHeading: "Gesamte Verschuldung im Kernhaushalt",
+		euroDebtNonPublicHeading: "2021 nur nicht-öffentlicher Bereich",
+		euroDebtNonPublicNote:
+			"Für {year} weist die veröffentlichte Tabelle nur Schulden beim nicht-öffentlichen Bereich aus, nicht die gesamte Verschuldung im Kernhaushalt.",
+		euroDebtPerResidentTag: "{amount} je Einwohnerin und Einwohner",
+		euroDebtYoyTag: "{pct} zum Vorjahr",
+		euroDebtSourceLine: "Quelle: {publisher} ({licence})",
+		indicatorsSectionHeading: "Wichtige Kennzahlen je Einwohnerin und Einwohner ({firstYear}–{lastYear})",
+		indicatorsSectionLead:
+			"Einnahmen stehen in der Farbe für Einnahmen, Ausgaben in der neutralen Haushaltsfarbe. Jahre ohne veröffentlichten Wert bleiben leer.",
+		indicatorChartSentence: "{label} von {firstYear} bis {lastYear} ({unit}, nicht preisbereinigt).",
+		indicatorChartAltPrefix: "Säulendiagramm {label} ({firstYear} bis {lastYear}, nicht preisbereinigt):",
+		indicatorLatestTag: "Zuletzt {year}: {amount}",
+		taxRatesSectionHeading: "Steuersätze (Hebesätze, {firstYear}–{lastYear})",
+		taxRatesChartCaption: "Hebesätze im Zeitverlauf ({firstYear}–{lastYear})",
+		taxRatesChartSentence:
+			"Verlauf der kommunalen Hebesätze ({series}) von {firstYear} bis {lastYear} in Prozent; Jahre ohne Wert bleiben leer.",
+		taxRatesChartAltPrefix: "Stufendiagramm der Hebesätze ({firstYear} bis {lastYear}):",
+		allTableSectionHeading: "Alle Kennzahlen und Jahre",
+		allTableSummary: "Alle Kennzahlen und Jahre als Tabelle anzeigen ({count})",
+		allTableRegionLabel: "Vollständige Tabelle aller amtlichen Finanzkennzahlen",
+		allTableCaption:
+			"Alle freigegebenen Kennzahlen laut amtlicher Statistik nach Jahr (genaue Werte im Hinweis; fehlende Jahre bleiben leer, nie null).",
+		allTableColIndicator: "Kennzahl",
+		allTableColUnit: "Einheit",
+		allTableColSource: "Quelle",
+		allTableCsvLabel: "Alle Kennzahlen als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, genaue Werte wie veröffentlicht; fehlende Jahre bleiben leer)",
+		csvColCode: "Schlüssel",
+		csvColIndicator: "Kennzahl",
+		csvColUnit: "Einheit",
+		csvColSource: "Quelle",
+		censusBreakLegend: "Zensus-Bruch (neue Einwohnerbasis)",
+		censusBreak2011: "Zensus 2011",
+		censusBreak2022: "Zensus 2022",
+		censusBreakChartNote:
+			"Gestrichelte Linien markieren den Übergang auf eine neue Zensus-Grundlage ({breaks}); Werte davor und danach bilden keine durchgängige Reihe.",
+		slotPointAlt: "{year}: {display} (genau {exact})",
+		slotMissingAlt: "{year}: kein Wert veröffentlicht",
+		missingCellAlt: "kein Wert veröffentlicht",
+		homeCardHeading: "Schulden laut amtlicher Statistik",
+		homeCardSubline: "{label} · Stand {year}",
+		homeCardLink: "Alle Kennzahlen {firstYear}–{lastYear} ansehen",
+		yearRootLinePrefix: "Schulden laut amtlicher Statistik ({year}):",
+		yearRootLineValue: "{amount} je Einwohnerin und Einwohner",
+		yearRootLineLink: "Zur Statistikseite ({firstYear}–{lastYear})",
+	},
 	source: {
 		heading: "Quelle",
 		docNoticeLabel: "Quelle: {title} ({planYear})",
@@ -1120,6 +1197,36 @@ export const de = {
 					area: "Liefert alle veröffentlichten amtlichen Einwohnerzahlen dieser Gemeinde je Stichtag samt Zensus-Grundlage und Quellenverweis.",
 				},
 			},
+			financeStats: {
+				heading: "Amtliche Finanzstatistik (eigener Datensatz)",
+				lead: "Die Kennzahlen der amtlichen Finanzstatistik stammen von externen Stellen und werden als eigener Datensatz getrennt vom Haushalt der Gemeinde veröffentlicht.",
+				sourcesHeading: "Quellen dieses Datensatzes",
+				publisherLabel: "Herausgebende Stelle",
+				coverageLabel: "Jahre im Datensatz",
+				coverageRange: "{firstYear} bis {lastYear} ({count} Kennzahlen)",
+				sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+				downloadsHeading: "Dateien der amtlichen Finanzstatistik",
+				downloadsIntro:
+					"Die vollständigen Dateien dieser Veröffentlichung der amtlichen Finanzstatistik stehen zum Herunterladen bereit (Gesamtlizenz: {licence}; jede Zeile nennt zusätzlich die Lizenz ihrer eigenen Quelle).",
+				fileLinkAriaLabel: "{fileName} (Amtliche Finanzstatistik)",
+				datasetFiles: {
+					"indicators.csv":
+						"Alle veröffentlichten amtlichen Finanzkennzahlen als flache CSV-Tabelle mit Quelle, Lizenz und Prüfsumme je Zeile (Lizenz: {licence}).",
+					"indicators.parquet":
+						"Alle veröffentlichten amtlichen Finanzkennzahlen im spaltenorientierten Parquet-Format (Lizenz: {licence}).",
+					"datapackage.json":
+						"Frictionless-Data-Paketbeschreibung der amtlichen Finanzstatistik mit Spaltentypen (Lizenz: {licence}).",
+					"manifest.json":
+						"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Quellen, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+					"LICENSE.txt":
+						"Lizenzhinweis ({licence}) für die amtliche Finanzstatistik mit den Quellenangaben aller enthaltenen Stellen.",
+				} as Record<string, string>,
+				apiHeading: "Eingefrorene Antworten der amtlichen Finanzstatistik",
+				apiEndpointDescriptions: {
+					areas: "Listet alle Gebiete dieser Veröffentlichung mit Quellen und abgedeckten Jahren auf.",
+					area: "Liefert alle veröffentlichten amtlichen Finanzkennzahlen dieser Gemeinde nach Kennzahl und Jahr samt Bezeichnungen, Einheiten und Quellen.",
+				},
+			},
 		},
 		method: {
 			heading: "Methode",
@@ -1155,6 +1262,11 @@ export const de = {
 				id: "per-capita",
 				heading: "Beträge je Einwohnerin und Einwohner",
 				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts. Die Zahlen ab 2022 werden auf Grundlage des Zensus 2022 fortgeschrieben, frühere Zahlen auf Grundlage des Zensus 2011. Deshalb bilden Werte vor und ab 2022 keine durchgängige Reihe; ein Sprung zwischen beiden Ständen kann allein vom Zensus stammen. In einem Kurort mit vielen Zweitwohnungen halten sich mehr Menschen auf, als dort mit Hauptwohnsitz gemeldet sind. Ein Betrag je Einwohnerin und Einwohner fällt deshalb höher aus, als es der Zahl aller Menschen im Ort entspricht.",
+			} as MethodSection,
+			financeStatsSection: {
+				id: "finance-stats",
+				heading: "Finanzen laut amtlicher Statistik",
+				body: "Die Zahlen auf der Statistikseite stammen nicht direkt aus den Haushaltsplänen der Gemeinde. Sie kommen vom Statistischen Amt und aus dem Wegweiser Kommune. Diese Stellen berechnen die Werte nachträglich aus den Meldungen der Gemeinde nach einheitlichen Regeln für alle Orte. Deshalb können sie von den Haushaltsplänen und Jahresabschlüssen auf den anderen Seiten abweichen – etwa weil andere Abgrenzungen, Stichtage oder Rundungen gelten. Beträge je Einwohnerin und Einwohner hängen zudem von der amtlichen Einwohnerzahl ab. Mit den Volkszählungen 2011 und 2022 wurde diese Grundlage jeweils neu festgesetzt; ein Sprung an diesen Jahren kann allein vom neuen Zensus stammen. Für das Jahr 2021 hat das Statistische Amt nur die Schulden bei Banken und anderen privaten Geldgebern veröffentlicht, ohne Schulden bei anderen öffentlichen Stellen. Deshalb steht 2021 dort ausdrücklich als Schulden beim nicht-öffentlichen Bereich und nie als Gesamtschulden.",
 			} as MethodSection,
 			sections: [
 				{
@@ -1337,6 +1449,22 @@ export const de = {
 					definition:
 						"Die amtliche Zahl der Menschen mit Hauptwohnsitz in der Gemeinde zu einem Stichtag, fortgeschrieben vom Statistischen Amt auf Grundlage des jeweils letzten Zensus. Zweitwohnungen und Gäste zählen nicht mit.",
 				},
+				{
+					id: "kernhaushalt",
+					term: "Kernhaushalt",
+					germanTerm: null,
+					short: "Der eigentliche Haushalt der Gemeinde ohne ausgegliederte Betriebe und Gesellschaften.",
+					definition:
+						"Der eigentliche Haushalt der Gemeinde ohne rechtlich selbstständige Eigenbetriebe, Zweckverbände oder kommunale Gesellschaften. Die amtliche Schuldenstatistik betrachtet zuerst diesen Kernhaushalt.",
+				},
+				{
+					id: "hebesatz",
+					term: "Hebesatz",
+					germanTerm: null,
+					short: "Der Prozentsatz, mit dem die Gemeinde Grundsteuer und Gewerbesteuer für ihr Gebiet festlegt.",
+					definition:
+						"Der Prozentsatz, mit dem die Gemeinde selbst bestimmt, wie hoch Grundsteuer und Gewerbesteuer vor Ort ausfallen. Ein höherer Hebesatz bedeutet höhere Steuern für Eigentümerinnen und Eigentümer sowie Betriebe.",
+				},
 			] as GlossaryEntry[],
 		},
 		notFound: {
@@ -1378,6 +1506,17 @@ export const de = {
 		populationFilesHeading: "Dateien der Bevölkerungsdaten",
 		populationApiAreasLabel: "Eingefrorene Gebietsliste der Bevölkerungsdaten",
 		populationApiAreaLabel: "Eingefrorene Einwohnerzahlen der Gemeinde",
+		financeStatsHeading: "Amtliche Finanzstatistik (eigener Datensatz)",
+		financeStatsSummary:
+			"Amtliche Finanzkennzahlen aus externen statistischen Quellen (eigener Datensatz, getrennt von den Haushaltsplänen und Jahresabschlüssen der Gemeinde).",
+		financeStatsSourcesHeading: "Quellen",
+		financeStatsYearsLabel: "Abgedeckte Jahre",
+		financeStatsYearRange: "{first} bis {last} ({count} Kennzahlen)",
+		financeStatsPageDeLabel: "Portalseite (Deutsch)",
+		financeStatsPageEnLabel: "Portalseite (Englisch)",
+		financeStatsFilesHeading: "Dateien der amtlichen Finanzstatistik",
+		financeStatsApiAreasLabel: "Eingefrorene Gebietsliste der Finanzstatistik",
+		financeStatsApiAreaLabel: "Eingefrorene Finanzkennzahlen der Gemeinde",
 	},
 };
 

@@ -30,6 +30,7 @@ interface LocaleFormatters {
 	signedShortIntegerEuro: Intl.NumberFormat;
 	percent: Intl.NumberFormat;
 	percentRounded: Intl.NumberFormat;
+	percentExact: Intl.NumberFormat;
 	signedPercent: Intl.NumberFormat;
 	signedPercentRounded: Intl.NumberFormat;
 	date: Intl.DateTimeFormat;
@@ -90,6 +91,11 @@ function createFormatters(intlLocale: string): LocaleFormatters {
 		percentRounded: new Intl.NumberFormat(intlLocale, {
 			style: "percent",
 			maximumFractionDigits: 0,
+		}),
+		percentExact: new Intl.NumberFormat(intlLocale, {
+			style: "percent",
+			minimumFractionDigits: 0,
+			maximumFractionDigits: 2,
 		}),
 		signedPercent: new Intl.NumberFormat(intlLocale, {
 			style: "percent",
@@ -217,6 +223,22 @@ export function formatSignedCentsExact(cents: number, locale: Locale): string {
 /** Signed change as a locale percentage from a fraction, e.g. 0.042 -> "+4,2 %" / "+4.2%". */
 export function formatSignedShareChange(delta: number, locale: Locale): string {
 	return typographicMinus(formatters[locale].signedPercent.format(normalizeZero(delta)));
+}
+
+/**
+ * Format a percentage value already expressed in percent (e.g. 420 -> "420 %" / "420%",
+ * -4.25 -> "−4,3 %" / "−4.3%"), using whole percents for integers and 1 decimal otherwise.
+ */
+export function formatPercentValue(pct: number, locale: Locale): string {
+	const value = normalizeZero(pct);
+	const fmt = Number.isInteger(value) ? formatters[locale].percentRounded : formatters[locale].percent;
+	return typographicMinus(fmt.format(value / 100));
+}
+
+/** Format an exact percentage value expressed in percent with up to 2 decimal places for `title`. */
+export function formatPercentExact(pct: number, locale: Locale): string {
+	const value = normalizeZero(pct);
+	return typographicMinus(formatters[locale].percentExact.format(value / 100));
 }
 
 /** Format an ISO 8601 date-time string as a calendar date in the given locale. */
