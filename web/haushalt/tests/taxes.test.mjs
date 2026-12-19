@@ -1061,6 +1061,101 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 	}
 });
 
+test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for rows >= 3 and incomeKindRoute agrees with static paths for custom rows", async () => {
+	// L5: incomeKindRoute must accept and use the label so custom rows (>= 10) never produce broken links.
+	assert.equal(
+		incomeKindRoute("de", 2026, 99, "default", "Sonderabgaben"),
+		"/2026/einnahmen/sonderabgaben/",
+		"L5: incomeKindRoute must derive slug from label for rows outside 1..9",
+	);
+	assert.equal(
+		incomeKindRoute("en", 2026, 99, "default", "Special levies"),
+		"/en/2026/income/special-levies/",
+		"L5: EN incomeKindRoute must derive slug from label for rows outside 1..9",
+	);
+
+	// M1: synthetic build with row 4 ("Öffentlich-rechtliche Leistungsentgelte") and row 7 ("Sonstige ordentliche Erträge")
+	// asserts that for EVERY built income-kind drill-down page of rows >= 3 (DE and EN), the URL slug equals
+	// slugifyIncomeKindLabel of the kind title actually displayed in the page's <h1>!
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m1-slugs-"));
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(taxesApiRoot, apiCopy, { recursive: true });
+		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
+		unitJson.tables[0].lines.push(
+			{
+				row: 4,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: ["43"],
+				label: "Öffentlich-rechtliche Leistungsentgelte",
+				page: 96,
+				amounts: [200_000, 210_000, 220_000, 220_000],
+			},
+			{
+				row: 4,
+				item: "4311000",
+				breakdown: true,
+				total: false,
+				groups: ["43"],
+				label: "Verwaltungsgebühren",
+				page: 96,
+				amounts: [200_000, 210_000, 220_000, 220_000],
+			},
+			{
+				row: 7,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: ["45"],
+				label: "Sonstige ordentliche Erträge",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+			{
+				row: 7,
+				item: "4591000",
+				breakdown: true,
+				total: false,
+				groups: ["45"],
+				label: "Erstattungen aus Vorjahren",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+		);
+		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+
+		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
+
+		for (const [locale, dirRel, expectedSlugs] of [
+			["de", "2026/einnahmen", ["gebuehren-und-beitraege", "sonstige-ertraege"]],
+			["en", "en/2026/income", ["fees-and-contributions", "other-income"]],
+		]) {
+			for (const slug of expectedSlugs) {
+				const html = await readFile(path.join(distDir, dirRel, slug, "index.html"), "utf8");
+				assert.doesNotMatch(html, /http-equiv="refresh"/i, `${locale}/${slug}: must be canonical content page`);
+				const h1Raw = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
+				const h1Text = stripTags(h1Raw);
+				const quoted = h1Text.match(/[„“]([^“”]+)[“”]/)?.[1]?.trim();
+				assert.ok(quoted, `${locale}/${slug}: could not extract kind label from H1 "${h1Text}"`);
+				assert.equal(
+					slugifyIncomeKindLabel(quoted),
+					slug,
+					`M1 (${locale}): URL slug "${slug}" must equal slugifyIncomeKindLabel of displayed H1 label "${quoted}"`,
+				);
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
 test("Finding 5 & hh-web-polish Req 7 (unit): linked flow band labels and mobile keys carry non-colour cues", async () => {
 	const flowSrc = await readFile(path.join(pkgRoot, "src/components/BudgetFlow.svelte"), "utf8");
 	const deskRule = flowSrc.match(/\.flow-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
