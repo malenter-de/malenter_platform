@@ -1407,7 +1407,11 @@ def _evaluate_plans(
             )
 
     # Validates every amend entry against effective tables; raises CorrectionsError if invalid.
-    matched_amends = match_amends(all_effective_refs, amends)
+    matched_amends = match_amends(
+        all_effective_refs,
+        amends,
+        overall_level=OVERALL_PLAN_UNIT.level,
+    )
     amended_records_by_load: dict[int, list[AmendedCell]] = {plan.load_id: [] for plan in plans}
     if matched_amends:
         amended_table_ids = [

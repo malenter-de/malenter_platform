@@ -821,6 +821,8 @@ class AmendedTableResult:
 def match_amends(
     tables: Sequence[TableRef],
     amends: Sequence[Amend],
+    *,
+    overall_level: str | None = None,
 ) -> dict[int, tuple[Amend, ...]]:
     """Match reviewed ``[[amend]]`` entries against loaded budget-plan tables.
 
@@ -831,6 +833,10 @@ def match_amends(
         tables: Loaded tables across all plans considered for release (after
             refiles have moved tables to their effective units).
         amends: Validated :class:`Amend` entries from ``corrections.toml``.
+        overall_level: Optional level name used for overall plan tables; when an
+            amend targets this level for a loaded plan that contains no table at
+            this level, the error names the stale load instead of blaming the
+            correction entry.
 
     Returns:
         Mapping from table index (into ``tables``) to the matching
@@ -857,6 +863,26 @@ def match_amends(
             and entry.page in table.pages
         ]
         if not table_indices:
+            if (
+                overall_level is not None
+                and entry.level == overall_level
+                and any(
+                    table.kind != "annual_accounts" and table.plan_year == entry.plan_year
+                    for table in tables
+                )
+                and not any(
+                    table.kind != "annual_accounts"
+                    and table.plan_year == entry.plan_year
+                    and table.level == overall_level
+                    for table in tables
+                )
+            ):
+                msg = (
+                    f"Stale load for plan {entry.plan_year}: loaded tables lack the overall "
+                    f"{overall_level!r} table (reload the plan PDF with the current budget_pdf "
+                    f"reader before releasing): {entry.describe()}"
+                )
+                raise CorrectionsError(msg)
             msg = (
                 "Unknown amend entry in corrections.toml (matches no loaded table): "
                 f"{entry.describe()}"

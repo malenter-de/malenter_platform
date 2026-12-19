@@ -4,7 +4,7 @@
 # the uv workspace like every package here (docs/monorepo.md).
 [project]
 name = "budget_pdf"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read the partial plans of German municipal budget PDFs and check their printed totals"
 readme = "README.md"
 authors = [
