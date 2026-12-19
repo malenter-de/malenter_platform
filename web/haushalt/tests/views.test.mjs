@@ -1216,7 +1216,6 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		// 5. Data, Method, Glossary content checks in both languages.
 		for (const locale of locales) {
-			const t = locale === "de" ? de : en;
 			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
 			assert.ok(dataHtml.includes("2026-01-15.1"));
 			assert.ok(dataHtml.includes("CC-BY-4.0"));
@@ -1249,52 +1248,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					.replace(/<[^>]+>/g, "")
 					.replace(/\s+/g, " ")
 					.trim();
-				const corrCount = doc.corrections?.length;
-				const heldBackText =
-					doc.held_back > 0 && doc.held_back_tables !== undefined
-						? (() => {
-								const resCount = doc.held_back_tables.filter((h) => h.statement === "result").length;
-								const finCount = doc.held_back_tables.filter((h) => h.statement === "financial").length;
-								const ov = t.overview;
-								const totalText =
-									doc.held_back === 1
-										? ov.heldBackTableOne
-										: ov.heldBackTableMany.replace("{count}", String(doc.held_back));
-								const parts = [];
-								if (resCount > 0) {
-									parts.push(
-										resCount === 1 ? ov.heldBackResultOne : ov.heldBackResultMany.replace("{count}", String(resCount)),
-									);
-								}
-								if (finCount > 0) {
-									parts.push(
-										finCount === 1
-											? ov.heldBackFinancialOne
-											: ov.heldBackFinancialMany.replace("{count}", String(finCount)),
-									);
-								}
-								const detail =
-									parts.length > 0
-										? ov.heldBackCountWithParts.replace("{total}", totalText).replace("{parts}", parts.join(", "))
-										: totalText;
-								return t.pages.data.docsTablesHeldBackDetail.replace("{detail}", detail);
-							})()
-						: t.pages.data.docsTablesHeldBackShort.replace("{count}", String(doc.held_back));
-				const expectedParts = [
-					t.pages.data.docsTablesReleasedShort.replace("{count}", String(doc.tables)),
-					heldBackText,
-					...(corrCount !== undefined
-						? [
-								corrCount === 1
-									? t.pages.data.docsCorrectionsShortOne
-									: t.pages.data.docsCorrectionsShortMany.replace("{count}", String(corrCount)),
-							]
-						: []),
-				];
+				const expectedCountsByYear =
+					locale === "de"
+						? {
+								2026: "17 freigegeben · 1 Tabelle: 1 Teilfinanzplan zurückgehalten · 4 Korrekturen",
+								2025: "6 freigegeben · 0 Tabellen zurückgehalten · 0 Korrekturen",
+							}
+						: {
+								2026: "17 released · 1 table: 1 partial financial plan held back · 4 corrections",
+								2025: "6 released · 0 tables held back · 0 corrections",
+							};
 				assert.equal(
 					actualCounts,
-					expectedParts.join(" · "),
-					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4)`,
+					expectedCountsByYear[doc.plan_year],
+					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4 / review_2 L4)`,
 				);
 				assert.ok(
 					rowMatch[1].includes(`href="${doc.official_url}"`),

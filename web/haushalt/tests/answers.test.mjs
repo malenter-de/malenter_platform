@@ -22,6 +22,7 @@ import { buildPlanningDeficitSummary, formatResultSequence } from "../src/lib/co
 import { computeBridge, computeComposition } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { countHeldBackBreakdown, planColumnResultHeldBackCount } from "../src/lib/held-back.ts";
+import { extractDistrictStateLevies, prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { prepareInvestmentUnits } from "../src/lib/investments.ts";
 import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -645,7 +646,8 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 		ensureKind(root2026, 20, "Zinsen und sonstige Finanzerträge", 1, 22, 108_200);
 		ensureKind(root2026, 21, "Zinsen und sonstige Finanzaufwendungen", -1, 22, 908_200);
 
-		// Give another unit (produktbudget-11101) row 21 interest = 528_200 € so whole-budget breakdown names it!
+		// Give another unit (produktbudget-11101) row 21 interest = 708_200 € (908_200 root - 200_000 in 6.1.2)
+		// so the unit breakdown sums cleanly to whole-budget gross interest.
 		const otherUnit2026 = task2026.nodes.find((n) => n.unit?.slug === "produktbudget-11101");
 		const u2026Idx = otherUnit2026.figures.findIndex((f) => f.fiscal_year === 2026 && f.role === "plan");
 		if (otherUnit2026.kinds) {
@@ -660,7 +662,7 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 				};
 				otherUnit2026.kinds.push(uk21);
 			}
-			uk21.amounts[u2026Idx] = 528_200;
+			uk21.amounts[u2026Idx] = 708_200;
 		}
 
 		// --- Setup Req 2: Investment payments on 2026 leaf units (2 major >= 1%, 2 minor < 1%, summing to exact 2_500_000) ---
@@ -1284,6 +1286,209 @@ test("Review 1 F5 & F7.3 (built): committed fixture card arithmetic adds up via 
 			remTextDe.includes("dazu Zinsen und Verrechnungen:"),
 			`F7.3: without root kinds proving interest-only, remainder must say "dazu Zinsen und Verrechnungen:" (got "${remTextDe}")`,
 		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 2 L2 (unit): residual interest row names a single other unit only when that unit owns the residual amount", () => {
+	const col = { fiscalYear: 2026, role: "plan" };
+	const financeUnit = {
+		id: "unit-fin",
+		parent: "root",
+		kind: "unit",
+		label: "Allgemeine Finanzwirtschaft",
+		code: "6.1.2",
+		unit: { slug: "produktbudget-61200", level: "Produktbudget", key: "61200", name: "Allgemeine Finanzwirtschaft" },
+		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: -200_000 }],
+		kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [200_000] }],
+	};
+	const details = new Map([
+		[
+			"produktbudget-61200",
+			{
+				release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+				area: { ars: "999990000000", name: "Musterstadt" },
+				plan_year: 2026,
+				unit: financeUnit.unit,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "Plan 2026",
+					official_url: "https://example.invalid/2026.pdf",
+					sha256: "a".repeat(64),
+					pages: 100,
+					tables: 10,
+					held_back: 0,
+					held_back_tables: [],
+					fetched_at: "2026-01-01T00:00:00Z",
+				},
+				tables: [
+					{
+						statement: "result",
+						part: 1,
+						detailed: true,
+						pages: [10],
+						columns: [{ fiscal_year: 2026, role: "plan" }],
+						lines: [
+							{
+								row: 21,
+								item: "5517000",
+								label: "Zinsaufwendungen an Kreditinstitute",
+								is_total: false,
+								groups: [],
+								amounts: [200_000],
+								page: 10,
+							},
+						],
+					},
+				],
+			},
+		],
+	]);
+
+	// Exact match: single unit owns 708,200 EUR (= 908,200 - 200,000) -> names the unit.
+	const exactLevies = extractDistrictStateLevies([], [financeUnit], details, col, 10_000_000, {
+		total: 908_200,
+		otherUnits: [{ name: "Gremien und Verwaltung", amount: 708_200 }],
+	});
+	const exactView = prepareDistrictStateLeviesView({
+		levies: exactLevies,
+		locale: "de",
+		fiscalYear: 2026,
+		subpageView: "default",
+		municipality: "Musterstadt",
+	});
+	const exactOtherRow = exactView.interest.rows.find((r) => r.id.endsWith("-other-units"));
+	assert.ok(
+		exactOtherRow.label.includes("Gremien und Verwaltung"),
+		`L2: exact residual match must name the single owning unit (got "${exactOtherRow.label}")`,
+	);
+
+	// Mismatch: single unit owns only 528,200 EUR while residual is 708,200 EUR (180,000 EUR unattributed)
+	// -> must NOT attribute 708,200 EUR to "Gremien und Verwaltung"; must use generic label.
+	const gapLevies = extractDistrictStateLevies([], [financeUnit], details, col, 10_000_000, {
+		total: 908_200,
+		otherUnits: [{ name: "Gremien und Verwaltung", amount: 528_200 }],
+	});
+	const gapView = prepareDistrictStateLeviesView({
+		levies: gapLevies,
+		locale: "de",
+		fiscalYear: 2026,
+		subpageView: "default",
+		municipality: "Musterstadt",
+	});
+	const gapOtherRow = gapView.interest.rows.find((r) => r.id.endsWith("-other-units"));
+	assert.ok(
+		!gapOtherRow.label.includes("Gremien und Verwaltung"),
+		`L2: mismatched residual must NOT misattribute 708,200 EUR to Gremien und Verwaltung (got "${gapOtherRow.label}")`,
+	);
+	assert.equal(
+		gapOtherRow.label,
+		de.income.levies.interestOtherUnitsGeneric,
+		"L2: mismatched residual must fall back to generic label",
+	);
+});
+
+test("Review 2 L1 (built): held-back wording is uniform across /daten/, /methode/, /, /verlauf/aufgabe/ and year pages on committed fixture-taxes, including 0 tables", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-answers-r2-l1-"));
+	const distTaxes = path.join(tmpBase, "dist-taxes");
+
+	try {
+		runAstroBuild(taxesApiRoot, distTaxes);
+		for (const [locale, dataRoute, methodRoute, expectedZero] of [
+			["de", "/daten/", "/methode/", "0 Tabellen zurückgehalten"],
+			["en", "/en/data/", "/en/method/", "0 tables held back"],
+		]) {
+			const dataHtml = await readFile(routeToDistFile(distTaxes, dataRoute), "utf8");
+			const methodHtml = await readFile(routeToDistFile(distTaxes, methodRoute), "utf8");
+			assert.ok(
+				dataHtml.includes(expectedZero),
+				`L1 (${locale}): ${dataRoute} must use "${expectedZero}" matching ${methodRoute}`,
+			);
+			assert.ok(methodHtml.includes(expectedZero), `L1 (${locale}): ${methodRoute} must use "${expectedZero}"`);
+		}
+		// Collect every "Haushaltsplan YYYY: … zurückgehalten" mention across all DE pages on committed fixture-taxes
+		// and verify each plan year has at most one distinct wording.
+		const wordingsByYear = new Map();
+		for (const route of ["/", "/verlauf/aufgabe/", "/daten/", "/methode/", "/2025/", "/2026/"]) {
+			const text = stripTags(await readFile(routeToDistFile(distTaxes, route), "utf8"));
+			for (const m of text.matchAll(/Haushaltsplan (\d{4}):\s*([^.,;()]+?zurückgehalten)/g)) {
+				const yr = m[1];
+				const phrase = m[2].replace(/\s+/g, " ").trim();
+				if (!wordingsByYear.has(yr)) wordingsByYear.set(yr, new Set());
+				wordingsByYear.get(yr).add(phrase);
+			}
+		}
+		assert.ok(wordingsByYear.size >= 1, "L1: expected held-back mentions on committed fixture-taxes");
+		for (const [yr, set] of wordingsByYear) {
+			assert.equal(
+				set.size,
+				1,
+				`L1: plan ${yr} must have one uniform held-back wording across all pages (got: ${[...set].join(" | ")})`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 2 L3 (built): accounts card remainder uses neutral label when non-interest items account for the gap", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-answers-r2-l3-"));
+	const apiExtra = path.join(tmpBase, "api-extra");
+	const distExtra = path.join(tmpBase, "dist-extra");
+
+	try {
+		// Annual accounts where result - (income - expenses) does NOT match the accounts' interest rows
+		// (e.g. extraordinary result of +300,000 EUR) must NOT falsely label the remainder "dazu Zinsen:" / "plus interest:".
+		await cp(taxesApiRoot, apiExtra, { recursive: true });
+		const ars = "999990000000";
+		const budgetPath = path.join(apiExtra, `v1/budget/${ars}.json`);
+		const acc2025Path = path.join(apiExtra, `v1/budget/${ars}/accounts/2025.json`);
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const acc2025 = JSON.parse(await readFile(acc2025Path, "utf8"));
+		const y2025 = budget.years.find((y) => y.fiscal_year === 2025);
+		// income=20_000_000, expenses=19_000_000, interest=-500_000, extraordinary=+300_000 -> result=+800_000 (diff = -200_000 != -500_000)
+		y2025.accounts.totals = {
+			fiscal_year: 2025,
+			role: "actual",
+			income: 20_000_000,
+			expenses: 19_000_000,
+			result: 800_000,
+		};
+		const closingIdx = acc2025.columns.findIndex((c) => c.fiscal_year === 2025 && c.role === "actual");
+		for (const row of acc2025.result) {
+			if (row.feeds === 21) {
+				row.amounts[closingIdx] = row.sign === 1 ? 100_000 : 600_000;
+			}
+		}
+		await Promise.all([
+			writeFile(budgetPath, JSON.stringify(budget, null, "\t")),
+			writeFile(acc2025Path, JSON.stringify(acc2025, null, "\t")),
+		]);
+		runAstroBuild(apiExtra, distExtra);
+
+		for (const [locale, homeRoute, forbidden, expected] of [
+			["de", "/", "dazu Zinsen:", "dazu Zinsen und weitere Posten:"],
+			["en", "/en/", "plus interest:", "plus interest and other items:"],
+		]) {
+			const htmlHome = await readFile(routeToDistFile(distExtra, homeRoute), "utf8");
+			const actualCard =
+				htmlHome.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			const remText = stripTags(actualCard.match(/<p\b[^>]*data-card-remainder[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+			assert.ok(
+				!remText.includes(forbidden),
+				`L3 (${locale}): accounts card with non-interest gap must NOT say "${forbidden}" (got "${remText}")`,
+			);
+			assert.ok(
+				remText.includes(expected),
+				`L3 (${locale}): accounts card with non-interest gap must say "${expected}" (got "${remText}")`,
+			);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
