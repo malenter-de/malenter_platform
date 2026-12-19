@@ -293,23 +293,63 @@ test("prepareFinanceStatsPageModel reads labels and units strictly from the answ
 	assert.equal(decodedCsv.includes(MINUS), false, "CSV must not contain U+2212");
 });
 
-test("selectNewestDebtPerResident and selectDebtPerResidentForYear prefer statistical office and fall back to Wegweiser, returning null for uncovered years", async () => {
+test("F2: start card, year-root line, and headline debt chart use one consistent series without silent publisher jumps", async () => {
 	const stats = await loadFixtureStats();
+	const pop = await loadFixturePop();
+	const modelDe = prepareFinanceStatsPageModel(stats, pop, "de");
+	const modelEn = prepareFinanceStatsPageModel(stats, pop, "en");
+
+	// Start-page card newest value MUST equal the newest bar of the headline chart on /statistik/.
 	const newestDe = selectNewestDebtPerResident(stats, "de");
-	assert.ok(newestDe);
+	const newestEn = selectNewestDebtPerResident(stats, "en");
+	const chartLastDe = modelDe.debtChart?.slots.find((s) => s.year === 2024);
+	const chartLastEn = modelEn.debtChart?.slots.find((s) => s.year === 2024);
+	assert.ok(newestDe && newestEn && chartLastDe && chartLastEn);
 	assert.equal(newestDe.fiscalYear, 2024);
-	assert.equal(newestDe.formatted, `1.289${NBSP}€`);
-	assert.equal(newestDe.exact, `1.289,22${NBSP}€`);
+	assert.equal(
+		newestDe.formatted,
+		chartLastDe.actualShort,
+		"DE start-page card must match /statistik/ headline chart 2024 bar",
+	);
+	assert.equal(
+		newestEn.formatted,
+		chartLastEn.actualShort,
+		"EN start-page card must match /en/statistics/ headline chart 2024 bar",
+	);
+	assert.equal(newestDe.formatted, `1.286${NBSP}€`);
+	assert.equal(newestDe.exact, `1.285,50${NBSP}€`);
 
-	// 2024 & 2023 covered via debt_core_per_resident; 2021 falls back to wegweiser_debt_core_per_resident.
-	const y2023 = selectDebtPerResidentForYear(stats, 2023, "en");
-	assert.ok(y2023);
-	assert.equal(y2023.formatted, "€1,280");
-
+	// 2021 and 2022 year-root lines stay on the SAME publisher/series (no silent 2021->2022 publisher jump).
 	const y2021 = selectDebtPerResidentForYear(stats, 2021, "de");
-	assert.ok(y2021);
+	const y2022 = selectDebtPerResidentForYear(stats, 2022, "de");
+	const y2023 = selectDebtPerResidentForYear(stats, 2023, "en");
+	assert.ok(y2021 && y2022 && y2023);
+	assert.equal(y2021.sourcePublisher, y2022.sourcePublisher, "2021 and 2022 must not silently switch publishers");
+	assert.equal(y2021.seriesLabel, y2022.seriesLabel, "2021 and 2022 must come from the same series");
+	assert.equal(y2023.formatted, "€1,275");
 	assert.equal(y2021.formatted, `1.198${NBSP}€`);
 	assert.equal(y2021.exact, `1.198,20${NBSP}€`);
+
+	// Euro-debt side panel carries an explanation note when both per-resident series exist.
+	assert.ok(
+		modelDe.euroDebt?.comparisonNote && modelDe.euroDebt.comparisonNote.length > 0,
+		"DE euro debt panel must explain small per-resident differences to the headline chart",
+	);
+	assert.ok(
+		modelEn.euroDebt?.comparisonNote && modelEn.euroDebt.comparisonNote.length > 0,
+		"EN euro debt panel must explain small per-resident differences to the headline chart",
+	);
+
+	// Fallback when Wegweiser is absent: card, year line, and chart all fall back together to debt_core_per_resident.
+	const statOnlyStats = {
+		...stats,
+		indicators: stats.indicators.filter((i) => i.code !== "wegweiser_debt_core_per_resident"),
+	};
+	const statOnlyCard = selectNewestDebtPerResident(statOnlyStats, "de");
+	const statOnlyModel = prepareFinanceStatsPageModel(statOnlyStats, pop, "de");
+	assert.equal(statOnlyCard?.formatted, `1.289${NBSP}€`);
+	assert.equal(statOnlyCard?.formatted, statOnlyModel.debtChart?.slots.find((s) => s.year === 2024)?.actualShort);
+	assert.equal(statOnlyModel.euroDebt?.comparisonNote, null);
 
 	// 2025 & 2026 are not covered -> null.
 	assert.equal(selectDebtPerResidentForYear(stats, 2025, "de"), null);
