@@ -99,6 +99,7 @@ const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 const explorer = prepareIncomeKindExplorer({
 	row,
 	kindLabel,
+	kindLabelLang,
 	extracted,
 	parentIncomeKinds,
 	drilldownRows,
@@ -108,7 +109,7 @@ const explorer = prepareIncomeKindExplorer({
 	subpageView: incomeKindView,
 });
 
-const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, row, locale);
+const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, row, locale, kindLabel);
 
 // Check whether released annual accounts report a different whole-budget row
 // amount than the plan's actual column for the same year (e.g. provisional vs final).
@@ -175,7 +176,7 @@ const primaryApiPath = primaryUnitSlug
 
 const expensesHref = yearRoute(locale, fiscalYear, rootView);
 const incomeOverviewHref = incomeRoute(locale, fiscalYear, rootView);
-const currentHref = incomeKindRoute(locale, fiscalYear, row, ctx.view);
+const currentHref = incomeKindRoute(locale, fiscalYear, row, ctx.view, kindLabel);
 
 const trailSteps: TrailStep[] = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -211,7 +212,7 @@ controlBarGroups.push({
 });
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
-const alternates = incomeKindAlternates(fiscalYear, row, ctx.view);
+const alternates = incomeKindAlternates(fiscalYear, row, ctx.view, kindLabel);
 const statusTag = planHeader.basisLabel ?? (isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
 const pageTitle = fill(inc.metaTitleKind, { kindName: kindLabel, year: fiscalYear, status: statusTag });
 const description = fill(inc.metaDescriptionKind[mode], {

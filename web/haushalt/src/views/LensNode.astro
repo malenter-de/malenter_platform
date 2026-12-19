@@ -67,11 +67,13 @@ import {
 import {
 	hasTrendRowForYear,
 	isTaskTrackableKind,
+	loadAccountsDocuments,
 	loadPlanSnapshots,
 	prepareLeadCompare,
 	preparePartsCompare,
 } from "../lib/compare.ts";
 import {
+	accountsResultCorrections,
 	buildAncestorSummaryLinks,
 	collectCorrectionGlossaryIds,
 	correctionTouchesColumn,
@@ -230,7 +232,12 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
+const [snapshots, accountsDocsByYear] = await Promise.all([
+	loadPlanSnapshots(selected.area.ars, budget),
+	loadAccountsDocuments(selected.area.ars, budget),
+]);
+const accountsHeroExpensesCorr =
+	useAccountsAtHero && accounts ? accountsResultCorrections(accounts.document, fiscalYear, "expenses") : [];
 const leadCompareEntries = prepareLeadCompare(
 	currentNode,
 	ctx,
@@ -241,15 +248,21 @@ const leadCompareEntries = prepareLeadCompare(
 		? {
 				currentExpensesOverride: nodeExpenses,
 				currentHeldBackOverride: 0,
+				currentCorrectedOverride: {
+					count: accountsHeroExpensesCorr.length,
+					doc: accountsHeroExpensesCorr.length > 0 && accounts ? accounts.document : undefined,
+				},
 				currentBasisOverride: "actual",
 				pageIndex: index,
+				accountsDocsByYear,
 			}
 		: {
 				currentBasisOverride: heroIsActual ? "actual" : "plan",
 				pageIndex: index,
+				accountsDocsByYear,
 			},
 );
-const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale);
+const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale, accountsDocsByYear);
 const explorer = prepareLevelExplorer(
 	index,
 	currentNode,
@@ -811,6 +824,8 @@ const primaryApiPath =
 					heldBackShortAlt={partsCompare.heldBackShortAlt}
 					heldBackDiffAlt={partsCompare.heldBackDiffAlt}
 					heldBackNotes={partsCompare.heldBackNotes}
+					correctedAlt={partsCompare.correctedAlt}
+					correctedNotes={partsCompare.correctedNotes}
 					rows={partsCompare.rows}
 					csvHref={partsCompare.csvHref}
 					csvFileName={partsCompare.csvFileName}
@@ -1118,27 +1133,32 @@ const primaryApiPath =
 /* A phone: compact head so the strip sits above 560 px and the ring starts above 700 px. */
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.4rem 0.2rem;
+		padding-block: 0.14rem 0.08rem;
 	}
 
 	.hero-stack {
-		gap: 0.34rem;
+		gap: 0.18rem;
+	}
+
+	.hero-stack h1 {
+		line-height: 1.08;
 	}
 
 	.picture-section {
-		padding-top: 0.15rem;
+		padding-top: 0.08rem;
 	}
 
 	.picture-section .section-stack {
-		gap: 0.45rem;
+		gap: 0.22rem;
 	}
 
 	.picture-head {
-		gap: 0.1rem 0.45rem;
+		gap: 0.08rem 0.45rem;
 	}
 
 	.picture-head .display-md {
 		font-size: 1.15rem;
+		line-height: 1.1;
 	}
 
 	.picture-view-link {

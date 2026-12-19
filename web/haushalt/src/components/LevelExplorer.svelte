@@ -7,7 +7,7 @@
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 export interface ExplorerRow {
@@ -200,11 +200,12 @@ function estimateTextWidth(text: string, fontPx: number): number {
 			units += 0.6;
 		}
 	}
-	return units * fontPx + 4;
+	// Include stroke-width halo (3.5px paint-order stroke) so labels never overhang the SVG box.
+	return units * fontPx + 6;
 }
 
-const innerRadius = $derived(outerRing ? 122 : 132);
-const outerRadius = $derived(outerRing ? 148 : 158);
+const innerRadius = $derived(outerRing ? 138 : 144);
+const outerRadius = $derived(outerRing ? 160 : 164);
 
 const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
@@ -216,7 +217,7 @@ const ringData = $derived.by(() => {
 		.outerRadius(outerRadius)
 		.padAngle(0.014);
 
-	const edgeR = outerRing ? 158 : 158;
+	const edgeR = 164;
 	const ringClearR = edgeR + 6;
 	const padY = 8;
 	const gapY = 6;
@@ -253,12 +254,12 @@ const ringData = $derived.by(() => {
 		let boxH: number;
 		if (showFullLabel) {
 			nameLines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel) : [];
-			boxH = nameLines.length > 0 ? nameLines.length * 22 + 25 : 22;
+			boxH = nameLines.length > 0 ? nameLines.length * 23 + 26 : 23;
 		} else {
 			smallNumber = nextSmallNum;
 			nextSmallNum += 1;
 			smallNumberBySegKey.set(datum.data.key, smallNumber);
-			boxH = 22;
+			boxH = 23;
 		}
 
 		return {
@@ -340,10 +341,10 @@ const ringData = $derived.by(() => {
 
 		const estW = item.showFullLabel
 			? Math.max(
-					...item.nameLines.map((l) => estimateTextWidth(l, 19.2)),
-					estimateTextWidth(item.segment.shareDirectLabel, 19.6),
+					...item.nameLines.map((l) => estimateTextWidth(l, 20.0)),
+					estimateTextWidth(item.segment.shareDirectLabel, 20.4),
 				)
-			: estimateTextWidth(String(item.smallNumber ?? ""), 19.6);
+			: estimateTextWidth(String(item.smallNumber ?? ""), 20.4);
 		if (item.side === "right") {
 			padRight = Math.max(padRight, item.labelX + estW + 4 - RING_WIDTH);
 		} else {
@@ -371,8 +372,8 @@ const ringData = $derived.by(() => {
 	}
 
 	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
-	const centreHalfW = outerRing ? 96 : 104;
-	const centreHalfH = outerRing ? 70 : 78;
+	const centreHalfW = outerRing ? 104 : 112;
+	const centreHalfH = outerRing ? 88 : 90;
 	const centreStyle =
 		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
 			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
@@ -383,8 +384,8 @@ const ringData = $derived.by(() => {
 
 const outerPaths = $derived.by(() => {
 	if (!outerRing) return null;
-	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(152).outerRadius(156).padAngle(0.01);
-	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(151).outerRadius(158);
+	const mutedGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(162).outerRadius(165).padAngle(0.01);
+	const hlGen = d3Arc<{ startAngle: number; endAngle: number }>().innerRadius(161).outerRadius(166);
 	return {
 		muted: outerRing.slices.map((s) => ({
 			path: mutedGen(s) ?? "",
@@ -431,6 +432,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						aria-hidden="true"
 						focusable="false"
 					>
+						<defs>
+							<pattern id={`${blockId}-unassigned-dots`} width="7" height="7" patternUnits="userSpaceOnUse">
+								<rect width="7" height="7" class="unassigned-dot-bg" />
+								<circle cx="3.5" cy="3.5" r="1.8" class="unassigned-dot" />
+							</pattern>
+						</defs>
 						<g transform={`translate(${ringData.ringCx}, ${ringData.ringCy})`}>
 							{#if outerPaths}
 								{#each outerPaths.muted as slice, idx (idx)}
@@ -455,12 +462,18 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									{#if outerPaths.highlightTitle}
 										<title lang={outerPaths.highlightTitleLang}>{outerPaths.highlightTitle}</title>
 									{/if}
-									<path class={`ring-hl slot-${outerPaths.colorSlot}`} d={outerPaths.highlight} />
+									<path
+										class={`ring-hl slot-${outerPaths.colorSlot}`}
+										d={outerPaths.highlight}
+										fill={outerPaths.colorSlot === "unassigned" ? `url(#${blockId}-unassigned-dots)` : undefined}
+										data-unassigned-pattern={outerPaths.colorSlot === "unassigned" ? "" : undefined}
+									/>
 								</g>
 							{/if}
 
 							{#each ringData.arcs as item (item.segment.key)}
 								{@const segHref = item.segment.href ?? (item.segment.isOther ? "#rest" : undefined)}
+								{@const isUnassignedPattern = item.segment.colorSlot === "unassigned" && !item.segment.colorShade}
 								{#if segHref}
 									<!-- biome-ignore lint/a11y/useAnchorContent: pointer-only ring segment link; keyboard and screen-reader navigation uses the ranked BarRow list -->
 									<a
@@ -476,6 +489,8 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 										<path
 											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
 											d={item.path}
+											fill={isUnassignedPattern ? `url(#${blockId}-unassigned-dots)` : undefined}
+											data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
 										/>
 									</a>
 								{:else}
@@ -486,6 +501,8 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 										<path
 											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
 											d={item.path}
+											fill={isUnassignedPattern ? `url(#${blockId}-unassigned-dots)` : undefined}
+											data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
 										/>
 									</g>
 								{/if}
@@ -594,6 +611,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									href={row.href}
 									colorSlot={row.colorSlot}
 									colorShade={row.colorShade}
+									foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 									segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
 									subLabel={row.subLabel}
 									ringSubLabel={row.ringSubLabel}
@@ -615,6 +633,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								href={row.href}
 								colorSlot={row.colorSlot}
 								colorShade={row.colorShade}
+								foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 								segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
 								subLabel={row.subLabel}
 								ringSubLabel={row.ringSubLabel}
@@ -830,15 +849,19 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	.level-explorer
 	:global(.bar-fill-scaled),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-fill-scaled) {
-	display: inline;
+	display: block;
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-mark),
+.level-explorer:has(input[value="bars"]:checked) :global(.folded-swatch),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring-only),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-num),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-mark),
+:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+	.level-explorer
+	:global(.folded-swatch),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
 	.level-explorer
 	:global(.bar-sub-ring),
@@ -847,6 +870,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	:global(.bar-sub-ring-only),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-num),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-mark),
+:global(html[data-picture="bars"]) .level-explorer :global(.folded-swatch),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring-only) {
 	display: none;
@@ -869,10 +893,26 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	height: auto;
 }
 
-.ring-seg {
+.unassigned-dot-bg {
+	fill: var(--surface);
+}
+
+.unassigned-dot {
+	fill: var(--hh-unassigned);
+}
+
+.ring-seg:not([data-unassigned-pattern]) {
 	fill: var(--hh-color);
+}
+
+.ring-seg {
 	stroke: var(--ground);
 	stroke-width: 2;
+}
+
+.ring-seg[data-unassigned-pattern] {
+	stroke: var(--hh-unassigned);
+	stroke-width: 1.5;
 }
 
 .ring-rest {
@@ -889,9 +929,17 @@ a.ring-rest-slice:hover .ring-rest {
 	fill: var(--blue);
 }
 
-.ring-hl {
+.ring-hl:not([data-unassigned-pattern]) {
 	fill: var(--hh-color);
+}
+
+.ring-hl {
 	stroke: var(--ground);
+	stroke-width: 1.5;
+}
+
+.ring-hl[data-unassigned-pattern] {
+	stroke: var(--hh-unassigned);
 	stroke-width: 1.5;
 }
 
@@ -905,7 +953,7 @@ a.ring-rest-slice:hover .ring-rest {
 
 .ring-label {
 	fill: var(--ink);
-	font-size: 19.4px;
+	font-size: 20px;
 	font-weight: 600;
 	font-family: var(--body);
 	paint-order: stroke;
@@ -915,38 +963,38 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-label-name {
-	font-size: 19.4px;
+	font-size: 20px;
 	font-weight: 560;
 }
 
 .ring-label-pct {
-	font-size: 19.8px;
+	font-size: 20.4px;
 	font-weight: 650;
 }
 
 .ring-label-num {
-	font-size: 19.8px;
+	font-size: 20.4px;
 	font-weight: 700;
 }
 
 .ring-centre {
 	position: absolute;
-	inset: 33% 30.7%;
+	inset: 30.4% 29.3%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 0.04rem;
+	gap: 0.02rem;
 	pointer-events: none;
 }
 
 .ring-box-outer .ring-centre {
-	inset: 34.8% 32.2%;
+	inset: 30.9% 30.7%;
 }
 
 .rc-amt {
-	font-size: clamp(0.62rem, 3.1cqi, 1.02rem);
+	font-size: clamp(0.75rem, 3.1cqi, 1.02rem);
 	font-weight: 650;
 	line-height: 1.2;
 	letter-spacing: -0.02em;
@@ -956,7 +1004,7 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .rc-lbl {
-	font-size: clamp(0.56rem, 2.95cqi, 0.76rem);
+	font-size: clamp(0.75rem, 2.95cqi, 0.8rem);
 	line-height: 1.22;
 	color: var(--muted);
 	max-width: 100%;
@@ -965,10 +1013,10 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .rc-secondary {
-	margin-top: 0.14rem;
-	padding-top: 0.14rem;
+	margin-top: 0.1rem;
+	padding-top: 0.1rem;
 	border-top: 1px solid var(--arbo-hairline);
-	font-size: clamp(0.54rem, 2.7cqi, 0.74rem);
+	font-size: clamp(0.75rem, 2.7cqi, 0.78rem);
 	font-weight: 600;
 	line-height: 1.2;
 	color: var(--ink);
@@ -982,14 +1030,14 @@ a.ring-rest-slice:hover .ring-rest {
 
 .rc-parent {
 	pointer-events: auto;
-	padding: 0.03rem 0.1rem;
+	padding: 0;
 	margin-top: 0.02rem;
-	font-size: clamp(0.56rem, 2.95cqi, 0.78rem);
+	font-size: clamp(0.75rem, 2.95cqi, 0.8rem);
 	line-height: 1.22;
 	font-weight: 600;
 	color: var(--blue);
 	text-decoration: underline;
-	text-underline-offset: 0.14em;
+	text-underline-offset: 0.12em;
 	max-width: 100%;
 	overflow-wrap: break-word;
 	hyphens: auto;

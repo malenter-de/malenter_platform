@@ -169,7 +169,7 @@ export function prepareDirectory(params: {
 			if (node.kind === "unassigned" && singleUnassignedNode !== null) continue;
 
 			const colorSlot = nodeColour(taskIndex, node.id).slot;
-			if (colorSlot === "other") hasUnassignedEntry = true;
+			if (colorSlot === "unassigned") hasUnassignedEntry = true;
 
 			if (node.kind === "unit" && node.unit) {
 				if (seenUnitSlugs.has(node.unit.slug)) continue;
@@ -339,7 +339,7 @@ export function prepareDirectory(params: {
 			id: "unassigned",
 			label: dirCopy.areaLegendUnassigned,
 			labelLang: undefined,
-			colorSlot: "other",
+			colorSlot: "unassigned",
 		});
 	}
 	if (hasDepartmentOnlyEntry) {

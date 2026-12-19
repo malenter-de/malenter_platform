@@ -3,6 +3,7 @@
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
 import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
@@ -12,10 +13,10 @@ import TrendPartsList from "../components/TrendPartsList.svelte";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
+import { directoryRoute, glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
-import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
@@ -39,8 +40,11 @@ const [budget, population] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 ]);
-const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
-const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population);
+const [snapshots, accountsDocsByYear] = await Promise.all([
+	loadPlanSnapshots(selected.area.ars, budget),
+	loadAccountsDocuments(selected.area.ars, budget),
+]);
+const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
@@ -552,6 +556,12 @@ const distributionLink = {
 			{trend.perCapitaNote && (
 				<PerCapitaNote {...trend.perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />
 			)}
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, trend.newestLevelYear)}
+			/>
 		</div>
 	</section>
 

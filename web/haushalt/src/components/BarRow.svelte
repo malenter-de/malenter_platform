@@ -7,7 +7,7 @@
 // mode via pure CSS). Imports no catalogue and knows no language.
 import { scaleLinear } from "d3-scale";
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 interface Props {
@@ -30,10 +30,12 @@ interface Props {
 	maxShare?: number;
 	/** Optional target URL; when present the label renders as a stretched link over the whole row. */
 	href?: string;
-	/** Optional chart colour slot ("1".."8", "other", or "neutral") matching a ring segment. */
+	/** Optional chart colour slot ("1".."8", "other", "unassigned", or "neutral") matching a ring segment. */
 	colorSlot?: ChartSlot;
 	/** Optional shade step (1..5) for children of an area or neutral department entries. */
 	colorShade?: ShadeStep;
+	/** True when a top-level area with its own colour is folded into the grey "Übrige" ring segment. */
+	foldedInOther?: boolean;
 	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
 	segmentNumber?: number;
 	/** Optional secondary note below the bar (e.g. share of the whole budget). */
@@ -59,6 +61,7 @@ const {
 	href,
 	colorSlot,
 	colorShade,
+	foldedInOther = false,
 	segmentNumber,
 	subLabel,
 	ringSubLabel,
@@ -74,6 +77,7 @@ const barMaxWidth = $derived(
 const colourClasses = $derived(
 	`${colorSlot ? `slot-${colorSlot}` : "slot-neutral"}${colorShade ? ` shade-${colorShade}` : ""}`,
 );
+const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 </script>
 
 <div
@@ -84,7 +88,14 @@ const colourClasses = $derived(
 >
 	<div class="bar-label">
 		{#if colorSlot}
-			<span class={`bar-mark ${colourClasses}`} aria-hidden="true"></span>
+			{#if foldedInOther}
+				<span class="folded-swatch" data-folded-swatch aria-hidden="true">
+					<span class={`bar-mark ${colourClasses}`}></span>
+					<span class="folded-other-ring"></span>
+				</span>
+			{:else}
+				<span class={`bar-mark ${colourClasses}`} aria-hidden="true"></span>
+			{/if}
 		{/if}
 		{#if segmentNumber !== undefined}
 			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
@@ -117,12 +128,42 @@ const colourClasses = $derived(
 			<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
 				<rect class="bar-track" x="0" y="0" width="100" height="10" />
 				{#if barWidth > 0}
-					<rect class={`bar-fill bar-fill-share ${colourClasses}`} x="0" y="0" width={barWidth} height="10" />
+					<rect
+						class={`bar-fill bar-fill-share ${colourClasses}`}
+						x="0"
+						y="0"
+						width={barWidth}
+						height="10"
+						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+					/>
 				{/if}
 				{#if barMaxWidth > 0}
-					<rect class={`bar-fill bar-fill-scaled ${colourClasses}`} x="0" y="0" width={barMaxWidth} height="10" />
+					<rect
+						class={`bar-fill bar-fill-scaled ${colourClasses}`}
+						x="0"
+						y="0"
+						width={barMaxWidth}
+						height="10"
+						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+					/>
 				{/if}
 			</svg>
+			{#if isUnassignedPattern}
+				{#if barWidth > 0}
+					<span
+						class={`bar-dots bar-fill-share ${colourClasses}`}
+						style={`width: ${barWidth}%`}
+						aria-hidden="true"
+					></span>
+				{/if}
+				{#if barMaxWidth > 0}
+					<span
+						class={`bar-dots bar-fill-scaled ${colourClasses}`}
+						style={`width: ${barMaxWidth}%`}
+						aria-hidden="true"
+					></span>
+				{/if}
+			{/if}
 		</div>
 	{/if}
 	{#if subLabel || ringSubLabel}
@@ -191,6 +232,22 @@ const colourClasses = $derived(
 	height: 0.85rem;
 	border-radius: 3px;
 	background: var(--hh-color);
+}
+
+.folded-swatch {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.22rem;
+}
+
+.folded-other-ring {
+	flex: none;
+	width: 0.72rem;
+	height: 0.72rem;
+	border-radius: 999px;
+	border: 2.5px solid var(--hh-other);
+	background: transparent;
 }
 
 .bar-num {
@@ -295,6 +352,7 @@ const colourClasses = $derived(
 }
 
 .bar-track-wrap {
+	position: relative;
 	grid-area: track;
 	width: 100%;
 	height: 0.65rem;
@@ -316,6 +374,21 @@ const colourClasses = $derived(
 
 .bar-fill {
 	fill: var(--hh-color);
+}
+
+.bar-fill[data-unassigned-pattern] {
+	fill: var(--surface);
+}
+
+.bar-dots {
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	background-color: var(--surface);
+	background-image: radial-gradient(var(--hh-color) 1.35px, transparent 1.35px);
+	background-size: 4.5px 4.5px;
+	box-shadow: inset 0 0 0 1.5px var(--hh-color);
+	pointer-events: none;
 }
 
 .bar-fill-scaled {

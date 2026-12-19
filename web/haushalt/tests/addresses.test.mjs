@@ -23,6 +23,7 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
@@ -141,6 +142,37 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 		const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
 		const sitemapFiles = allFiles.filter((f) => /sitemap.*\.xml$/i.test(f));
 		const sitemapTexts = await Promise.all(sitemapFiles.map((f) => readFile(path.join(distDir, f), "utf8")));
+
+		// hh-web-polish Req 12: every redirect stub stays under 3 KB, carries no full page CSS,
+		// and names its target (not only the year for subpage redirects).
+		for (const [route, target] of redirectTargetByRoute) {
+			const html = htmlByRoute.get(route);
+			const bytes = Buffer.byteLength(html, "utf8");
+			assert.ok(bytes < 3072, `${label}:${route}: redirect stub must stay below 3 KB (got ${bytes} B)`);
+			assert.doesNotMatch(
+				html,
+				/<link\b[^>]*rel="stylesheet"/i,
+				`${label}:${route}: redirect stub must carry no external full-page stylesheet`,
+			);
+			const linkMatch = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+			assert.ok(linkMatch, `${label}:${route}: redirect stub must contain a target link`);
+			assert.equal(linkMatch[1], target, `${label}:${route}: redirect link href must match meta refresh target`);
+			const linkText = stripTags(linkMatch[2]);
+			assert.ok(linkText.length > 0, `${label}:${route}: redirect target link text must be non-empty`);
+			assert.match(
+				html,
+				route.startsWith("/en/") ? /Continue to:/ : /Weiter zu:/,
+				`${label}:${route}: redirect stub must lead into the target title`,
+			);
+			const isYearRootTarget = /^\/(?:en\/)?\d{4}\/(?:plan\/)?$/.test(target);
+			if (!isYearRootTarget) {
+				assert.doesNotMatch(
+					linkText,
+					/^(?:Haushalt|Budget)\s+\d{4}(?:\s*\((?:geplant|planned)\))?$/,
+					`${label}:${route}: subpage redirect to ${target} must name its target, not only the year (got "${linkText}")`,
+				);
+			}
+		}
 
 		let comparedPairs = 0;
 		let planRedirectsChecked = 0;
@@ -399,6 +431,37 @@ test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /202
 		false,
 		"/2025/plan/ must not link to /2025/plan/amt/ redirect",
 	);
+});
+
+test("hh-web-polish Req 13 (addresses on fixture-taxes): income and investment pages obey one-address, zero-link-to-redirect, <3 KB stub and honest year-menu invariants", async () => {
+	const { htmlByRoute, redirectTargetByRoute } = await verifyBuiltSiteAddresses(taxesApiRoot, "taxes");
+
+	for (const contentRoute of [
+		"/2026/einnahmen/",
+		"/2026/einnahmen/steuern/",
+		"/2026/einnahmen/zuwendungen/",
+		"/2026/investitionen/",
+		"/en/2026/income/",
+		"/en/2026/income/taxes/",
+		"/en/2026/income/transfers/",
+		"/en/2026/investments/",
+	]) {
+		assert.ok(htmlByRoute.has(contentRoute), `taxes: missing ${contentRoute}`);
+		assert.equal(redirectTargetByRoute.has(contentRoute), false, `taxes: ${contentRoute} must be a content page`);
+	}
+	for (const [planStub, stdTarget] of [
+		["/2026/plan/einnahmen/", "/2026/einnahmen/"],
+		["/2026/plan/einnahmen/steuern/", "/2026/einnahmen/steuern/"],
+		["/2026/plan/investitionen/", "/2026/investitionen/"],
+		["/en/2026/plan/income/taxes/", "/en/2026/income/taxes/"],
+		["/en/2026/plan/investments/", "/en/2026/investments/"],
+	]) {
+		assert.equal(
+			redirectTargetByRoute.get(planStub),
+			stdTarget,
+			`taxes: duplicate ${planStub} must redirect to ${stdTarget}`,
+		);
+	}
 });
 
 test("Requirement 5 & concept doc: docs/ideas/haushalt-portal.md documents one address per content, honest year menu, and Escape/outside-click dismissal", async () => {

@@ -506,16 +506,16 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		/data-flow-id="area-2"[^>]*>[\s\S]*?<text\b[^>]*class="mob-lbl[^"]*"[^>]*>[\s\S]*Schule/,
 		"M1/M3: wide bottom bar (Schule und Kultur) must show its label directly beside the bar in mobile SVG",
 	);
-	// Narrow bars (e.g. Sonstige ordentliche Erträge 0.5%, Überschuss 2.4%) fall back to number keys in the mobile SVG.
+	// Narrow unlinked bars (e.g. Sonstige ordentliche Erträge 0.5% without href, Überschuss 2.4%) fall back to plain number keys in the mobile SVG.
 	assert.match(
 		mobSvg,
-		/data-flow-id="inc-7"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key[^"]*"[^>]*>\s*6\s*<\/text>/,
-		"M1/M3: narrow bar must fall back to its number key in mobile SVG",
+		/data-flow-id="inc-7"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key tnum[^"]*"[^>]*>\s*6\s*<\/text>/,
+		"M1/M3: narrow unlinked bar must fall back to its plain number key in mobile SVG",
 	);
 	assert.match(
 		mobSvg,
-		/data-flow-id="surplus"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key[^"]*"[^>]*>\s*10\s*<\/text>/,
-		"M1/M3: narrow surplus bar must fall back to its number key in mobile SVG",
+		/data-flow-id="surplus"[^>]*>[\s\S]*?<text\b[^>]*class="mob-key tnum[^"]*"[^>]*>\s*10\s*<\/text>/,
+		"M1/M3: unlinked narrow surplus bar must fall back to plain number key in mobile SVG",
 	);
 
 	// Check rendered font sizes of mobile SVG text classes at a 320 px viewport (~260 px inner SVG width).
@@ -863,11 +863,19 @@ test("Review 3 M1: phone layout labels every >= 5% band beside its bar on a real
 				band.label,
 				`M1: ${band.id} must render full name "${band.label}", got "${renderedName}"`,
 			);
+		} else if (band.href) {
+			assert.match(
+				inner,
+				new RegExp(
+					`<text\\b[^>]*class="mob-key mob-key-link[^"]*"[^>]*>\\s*${band.key}<tspan[^>]*>\\s*→\\s*<\\/tspan>\\s*<\\/text>`,
+				),
+				`M1/Req 7: linked thin band ${band.id} (${(band.share * 100).toFixed(1)}%) should render underlined key ${band.key} with arrow`,
+			);
 		} else {
 			assert.match(
 				inner,
 				new RegExp(`<text\\b[^>]*class="mob-key[^"]*"[^>]*>\\s*${band.key}\\s*<\\/text>`),
-				`M1: thin band ${band.id} (${(band.share * 100).toFixed(1)}%) should fall back to number key ${band.key}`,
+				`M1: unlinked thin band ${band.id} (${(band.share * 100).toFixed(1)}%) should fall back to plain key ${band.key}`,
 			);
 		}
 	}

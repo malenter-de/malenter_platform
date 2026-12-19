@@ -7,8 +7,10 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
-import type { Correction, Document, HeldBackTable, LensId, Node, Role, Statement } from "./api/index.ts";
+import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
+import type { Correction, Document, HeldBackTable, KindFigures, LensId, Node, Role, Statement } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, getTrail, type LensIndex } from "./budget.ts";
+import { FEEDS_ORDINARY_EXPENSES, FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { formatEuroExact } from "./format.ts";
 import { fill } from "./text.ts";
 
@@ -199,6 +201,82 @@ export function nodeResultCorrections(
 		if (nodeId === "root") return true;
 		return getTrail(index, unitNode.id).some((ancestor) => ancestor.id === nodeId);
 	});
+}
+
+export type ResultTotalKind = "income" | "expenses" | "result";
+
+/**
+ * Whether a result-statement correction affects a specific total figure:
+ * - `refile` moves the whole table, affecting income, expenses and result.
+ * - `amend` with `row === null` conservatively affects all three.
+ * - When `kinds` metadata (e.g. `Node.kinds` or `AnnualAccounts.result`) is supplied and
+ *   holds the row, its `feeds` pointer against the shared subtotal constants determines
+ *   whether the row feeds ordinary income, ordinary expenses, or result only.
+ * - When `kinds` metadata is unavailable (e.g. summary-level `budget.json`), falls back
+ *   to the shared subtotal row bounds from `explain.ts` / `accounts-kinds.ts`.
+ */
+export function correctionAffectsTotal(
+	correction: Correction,
+	total: ResultTotalKind,
+	docKind?: string,
+	kinds?: readonly KindFigures[] | null,
+): boolean {
+	if (correction.statement !== "result") return false;
+	if (correction.kind === "refile" || correction.row === null) return true;
+	const isAccounts = docKind === "annual_accounts";
+	const incomeFeedRow = isAccounts ? ACCOUNTS_FEEDS_INCOME : FEEDS_ORDINARY_INCOME;
+	const expensesFeedRow = isAccounts ? ACCOUNTS_FEEDS_EXPENSES : FEEDS_ORDINARY_EXPENSES;
+	if (kinds && kinds.length > 0) {
+		const matched = kinds.find((k) => k.row === correction.row);
+		if (matched) {
+			if (matched.feeds === incomeFeedRow) return total === "income" || total === "result";
+			if (matched.feeds === expensesFeedRow) return total === "expenses" || total === "result";
+			return total === "result";
+		}
+	}
+	if (correction.row >= 1 && correction.row <= incomeFeedRow) {
+		return total === "income" || total === "result";
+	}
+	if (correction.row > incomeFeedRow && correction.row <= expensesFeedRow) {
+		return total === "expenses" || total === "result";
+	}
+	return total === "result";
+}
+
+/**
+ * Return all `result` corrections in `doc` that touch `col`, feed `nodeId`'s
+ * displayed figures in `index`, and affect `total` (e.g. `"expenses"`).
+ */
+export function nodeResultTotalCorrections(
+	doc: Document | undefined | null,
+	index: LensIndex | null,
+	nodeId: string,
+	col: ColumnRef,
+	total: ResultTotalKind,
+): readonly Correction[] {
+	const kinds = index?.byId.get(nodeId)?.kinds ?? index?.root.kinds ?? null;
+	return nodeResultCorrections(doc, index, nodeId, col).filter((entry) =>
+		correctionAffectsTotal(entry, total, doc?.kind, kinds),
+	);
+}
+
+/**
+ * Return all `result` corrections in an annual-accounts `doc` that touch
+ * `fiscalYear` (actual column), optionally narrowed to those affecting `total`.
+ */
+export function accountsResultCorrections(
+	doc: Document | undefined | null,
+	fiscalYear: number,
+	total?: ResultTotalKind,
+	kinds?: readonly KindFigures[] | null,
+): readonly Correction[] {
+	const col: ColumnRef = { fiscalYear, role: "actual" };
+	return getDocumentCorrections(doc).filter(
+		(entry) =>
+			entry.statement === "result" &&
+			correctionTouchesColumn(entry, col) &&
+			(total === undefined || correctionAffectsTotal(entry, total, doc?.kind, kinds)),
+	);
 }
 
 /**

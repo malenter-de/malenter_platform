@@ -298,19 +298,19 @@ a.control-option:hover {
 
 @media (max-width: 47.99rem) {
 	.control-bar-wrap {
-		gap: 0.18rem;
+		gap: 0.16rem;
 	}
 
 	.basis-note {
-		font-size: 0.78rem;
-		line-height: 1.2;
+		font-size: 0.875rem;
+		line-height: 1.18;
 	}
 
 	.control-bar {
 		display: grid;
 		grid-template-columns: max-content minmax(0, 1fr);
 		align-items: stretch;
-		gap: 0.16rem 0.24rem;
+		gap: 0.14rem 0.22rem;
 	}
 
 	.control-bar:has(> .control-group:last-child:nth-child(odd)) > .control-group:last-child {
@@ -319,14 +319,14 @@ a.control-option:hover {
 	}
 
 	.control-group {
-		padding: 0.05rem 0.1rem 0.06rem;
-		gap: 0.04rem;
+		padding: 0.04rem 0.1rem 0.05rem;
+		gap: 0.02rem;
 	}
 
 	.control-group-label {
-		padding: 0 0.06rem;
-		font-size: 0.7rem;
-		line-height: 1.08;
+		padding: 0 0.08rem;
+		font-size: 0.875rem;
+		line-height: 1.06;
 	}
 
 	.control-options {
@@ -334,15 +334,18 @@ a.control-option:hover {
 		flex-wrap: nowrap;
 		padding: 0.04rem;
 		gap: 0.04rem;
+		min-width: 0;
 	}
 
 	.control-option {
 		min-width: var(--arbo-target);
-		padding: 0.06rem 0.16rem;
-		font-size: 0.73rem;
-		line-height: 1.12;
-		letter-spacing: -0.015em;
+		flex: 1 1 auto;
+		padding: 0.06rem 0.22rem;
+		font-size: 0.875rem;
+		line-height: 1.08;
+		letter-spacing: -0.02em;
 		text-align: center;
+		overflow-wrap: break-word;
 	}
 
 	.control-option.is-current::before,
@@ -352,7 +355,18 @@ a.control-option:hover {
 		.control-radio-option:has(input[value="bars"])
 		span::before {
 		content: "✓";
-		margin-right: 0.08rem;
+		margin-right: 0.06rem;
+	}
+}
+
+@media (max-width: 22.99rem) {
+	.control-bar {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.control-options {
+		flex-wrap: wrap;
 	}
 }
 </style>

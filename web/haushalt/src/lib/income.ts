@@ -21,7 +21,14 @@ import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { incomeKindAnchorId, incomeKindRoute, incomeRoute, unitRoute, type YearViewMode } from "../i18n/routes.ts";
+import {
+	incomeKindAnchorId,
+	incomeKindRoute,
+	incomeRoute,
+	plainIncomeKindLabel,
+	unitRoute,
+	type YearViewMode,
+} from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import { type AnnualAccounts, getUnit, type Node, type Table, type UnitDetail } from "./api/index.ts";
 import {
@@ -558,9 +565,12 @@ export function buildIncomeBandHrefs(
 	const baseIncomeRoute = incomeRoute(locale, fiscalYear, rootView);
 	for (const item of incomeKinds.positiveItems) {
 		if (drilldownRows.has(item.row)) {
-			hrefs.set(item.row, `${incomeKindRoute(locale, fiscalYear, item.row, subpageView)}#${PICTURE_ANCHOR}`);
+			hrefs.set(
+				item.row,
+				`${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`,
+			);
 		} else {
-			hrefs.set(item.row, `${baseIncomeRoute}#${incomeKindAnchorId(item.row, locale)}`);
+			hrefs.set(item.row, `${baseIncomeRoute}#${incomeKindAnchorId(item.row, locale, item.label)}`);
 		}
 	}
 	return hrefs;
@@ -628,11 +638,11 @@ export function prepareIncomeOverviewExplorer(params: {
 		}
 		const href =
 			reported && drilldownRows.has(item.row)
-				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView)}#${PICTURE_ANCHOR}`
+				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`
 				: undefined;
 		return {
 			id: `income-kind-${item.row}`,
-			anchorId: incomeKindAnchorId(item.row, locale),
+			anchorId: incomeKindAnchorId(item.row, locale, item.label),
 			label: item.label,
 			labelLang: dataLang,
 			amountShort: reported ? formatAmtShort(amt) : t.lensView.notReported,
@@ -677,7 +687,7 @@ export function prepareIncomeOverviewExplorer(params: {
 			colorSlot: c.slot,
 			colorShade: c.shade,
 			href: drilldownRows.has(item.row)
-				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView)}#${PICTURE_ANCHOR}`
+				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`
 				: undefined,
 		});
 	}
@@ -750,6 +760,7 @@ export function prepareIncomeOverviewExplorer(params: {
 export function prepareIncomeKindExplorer(params: {
 	row: number;
 	kindLabel: string;
+	kindLabelLang?: string;
 	extracted: ExtractedRowAccounts;
 	parentIncomeKinds: ExtractedIncomeKinds;
 	drilldownRows: ReadonlySet<number>;
@@ -758,11 +769,22 @@ export function prepareIncomeKindExplorer(params: {
 	rootView: YearViewMode;
 	subpageView: YearViewMode;
 }): PreparedLevelExplorer {
-	const { row, kindLabel, extracted, parentIncomeKinds, drilldownRows, locale, fiscalYear, rootView, subpageView } =
-		params;
+	const {
+		row,
+		kindLabel,
+		kindLabelLang,
+		extracted,
+		parentIncomeKinds,
+		drilldownRows,
+		locale,
+		fiscalYear,
+		rootView,
+		subpageView,
+	} = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const dataLang = locale === "de" ? undefined : "de";
+	const effectiveKindLang = kindLabelLang ?? (plainIncomeKindLabel(row, locale) ? undefined : dataLang);
 
 	const accounts = extracted.accounts;
 	const positiveAccounts = accounts.filter((a) => a.amount > 0);
@@ -802,10 +824,11 @@ export function prepareIncomeKindExplorer(params: {
 			}
 			segmentKey = inOther ? "other" : String(idx);
 		}
-		const subLabel =
-			multiUnit && acc.unitCode
-				? fill(inc.accountWithUnitSubLabel, { item: acc.item, code: acc.unitCode })
-				: fill(inc.accountSubLabel, { item: acc.item });
+		const subLabel = multiUnit
+			? acc.unitCode
+				? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName: acc.unitName, code: acc.unitCode })
+				: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName: acc.unitName })
+			: fill(inc.accountSubLabel, { item: acc.item });
 		return {
 			id: `acc-${acc.unitSlug}-${acc.item}`,
 			label: acc.label,
@@ -908,8 +931,8 @@ export function prepareIncomeKindExplorer(params: {
 			const sliceHref = isCurrent
 				? undefined
 				: drilldownRows.has(item.row)
-					? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView)}#${PICTURE_ANCHOR}`
-					: `${incomeRoute(locale, fiscalYear, rootView)}#${incomeKindAnchorId(item.row, locale)}`;
+					? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`
+					: `${incomeRoute(locale, fiscalYear, rootView)}#${incomeKindAnchorId(item.row, locale, item.label)}`;
 			slices.push({ startAngle, endAngle, title, titleLang: dataLang, href: sliceHref });
 			if (isCurrent) {
 				highlight = { startAngle, endAngle, title, titleLang: dataLang };
@@ -922,7 +945,7 @@ export function prepareIncomeKindExplorer(params: {
 				highlight,
 				colorSlot: incomeColour().slot,
 				nodeName: kindLabel,
-				nodeNameLang: dataLang,
+				nodeNameLang: effectiveKindLang,
 				shareNoteAfter: fill(inc.outerRingNote, { share: formatPct(shareOfWhole) }),
 			};
 		}
@@ -941,7 +964,7 @@ export function prepareIncomeKindExplorer(params: {
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
 		centreLabel: kindLabel,
-		centreLabelLang: dataLang,
+		centreLabelLang: effectiveKindLang,
 		parentHref: incomeRootHref,
 		parentLabel: fill(inc.ringParentLabel, { year: fiscalYear }),
 		parentLabelLang: undefined,
@@ -1116,15 +1139,23 @@ export function resolveIncomeKindLabel(
 	extracted: Pick<ExtractedRowAccounts, "rowLabel">,
 	row: number,
 	locale: Locale,
-): { label: string; labelLang?: string } {
+): { label: string; labelLang?: string; printedLabel?: string } {
 	const printed = kindEntry?.label ?? extracted.rowLabel;
-	if (printed) {
-		return { label: printed, labelLang: locale === "de" ? undefined : "de" };
+	if (!printed) {
+		return {
+			label: fill(copy[locale].income.kindFallbackLabel, { row }),
+			labelLang: undefined,
+		};
 	}
-	return {
-		label: fill(copy[locale].income.kindFallbackLabel, { row }),
-		labelLang: undefined,
-	};
+	const plain = plainIncomeKindLabel(row, locale);
+	if (plain) {
+		return {
+			label: plain,
+			labelLang: undefined,
+			printedLabel: printed !== plain ? printed : undefined,
+		};
+	}
+	return { label: printed, labelLang: locale === "de" ? undefined : "de" };
 }
 
 export { isOtherIncomeKind };

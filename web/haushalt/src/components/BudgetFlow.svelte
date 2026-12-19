@@ -11,7 +11,7 @@ import type { PreparedAccountsKinds } from "../lib/accounts-kinds.ts";
 import AccountsKinds from "./AccountsKinds.svelte";
 
 export type FlowBandKind = "income" | "shortfall" | "expense" | "surplus";
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 
 export interface FlowBandView {
 	id: string;
@@ -465,6 +465,7 @@ const deskIds = $derived(
 				desc: `${model.idPrefix}-desk-desc`,
 				shortfallPat: `${model.idPrefix}-desk-flow-hatch-shortfall`,
 				surplusPat: `${model.idPrefix}-desk-flow-hatch-surplus`,
+				unassignedPat: `${model.idPrefix}-desk-unassigned-dots`,
 			}
 		: null,
 );
@@ -476,6 +477,7 @@ const mobIds = $derived(
 				desc: `${model.idPrefix}-mob-desc`,
 				shortfallPat: `${model.idPrefix}-mob-flow-hatch-shortfall`,
 				surplusPat: `${model.idPrefix}-mob-flow-hatch-surplus`,
+				unassignedPat: `${model.idPrefix}-mob-unassigned-dots`,
 			}
 		: null,
 );
@@ -555,6 +557,10 @@ const mobIds = $derived(
 						>
 							<rect width="10" height="10" class="pat-surplus-bg" />
 							<line x1="0" y1="0" x2="0" y2="10" class="pat-surplus-line" />
+						</pattern>
+						<pattern id={deskIds.unassignedPat} width="6" height="6" patternUnits="userSpaceOnUse">
+							<rect width="6" height="6" class="pat-unassigned-bg" />
+							<circle cx="3" cy="3" r="1.5" class="pat-unassigned-dot" />
 						</pattern>
 					</defs>
 
@@ -677,6 +683,7 @@ const mobIds = $derived(
 
 					<!-- Tab order 3: Right bands (task areas largest first, plus optional surplus) -->
 					{#each desk.rightItems as item (item.band.id)}
+						{@const isUnassignedPat = item.band.colorSlot === "unassigned"}
 						{#if item.band.href}
 							<a
 								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
@@ -693,6 +700,8 @@ const mobIds = $derived(
 								<path
 									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									d={item.path}
+									fill={isUnassignedPat ? `url(#${deskIds.unassignedPat})` : undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								<rect
 									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
@@ -700,6 +709,8 @@ const mobIds = $derived(
 									y={item.barY}
 									width={DESK_BAR_W}
 									height={item.barH}
+									fill={isUnassignedPat ? `url(#${deskIds.unassignedPat})` : undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								{#if item.needsLeader}
 									<line
@@ -746,7 +757,12 @@ const mobIds = $derived(
 								<path
 									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									d={item.path}
-									fill={item.band.kind === "surplus" ? `url(#${deskIds.surplusPat})` : undefined}
+									fill={item.band.kind === "surplus"
+										? `url(#${deskIds.surplusPat})`
+										: isUnassignedPat
+											? `url(#${deskIds.unassignedPat})`
+											: undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								<rect
 									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
@@ -754,7 +770,12 @@ const mobIds = $derived(
 									y={item.barY}
 									width={DESK_BAR_W}
 									height={item.barH}
-									fill={item.band.kind === "surplus" ? `url(#${deskIds.surplusPat})` : undefined}
+									fill={item.band.kind === "surplus"
+										? `url(#${deskIds.surplusPat})`
+										: isUnassignedPat
+											? `url(#${deskIds.unassignedPat})`
+											: undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								{#if item.needsLeader}
 									<line
@@ -813,6 +834,10 @@ const mobIds = $derived(
 							<rect width="10" height="10" class="pat-surplus-bg" />
 							<line x1="0" y1="0" x2="0" y2="10" class="pat-surplus-line" />
 						</pattern>
+						<pattern id={mobIds.unassignedPat} width="6" height="6" patternUnits="userSpaceOnUse">
+							<rect width="6" height="6" class="pat-unassigned-bg" />
+							<circle cx="3" cy="3" r="1.5" class="pat-unassigned-dot" />
+						</pattern>
 					</defs>
 
 					<text class="mob-side-hdr" x={MOB_LABEL_X} y="14" text-anchor="start">{model.sideFromLabel}</text>
@@ -855,13 +880,14 @@ const mobIds = $derived(
 									</text>
 								{:else}
 									<text
-										class="mob-key tnum"
+										class="mob-key mob-key-link tnum"
 										x={MOB_LABEL_X}
 										y={item.labelCenterY}
 										text-anchor="start"
 										dominant-baseline="middle"
 									>
 										{item.band.key}
+										<tspan class="mob-key-arrow" aria-hidden="true">→</tspan>
 									</text>
 								{/if}
 							</a>
@@ -938,6 +964,7 @@ const mobIds = $derived(
 					</g>
 
 					{#each mob.botItems as item (item.band.id)}
+						{@const isUnassignedPat = item.band.colorSlot === "unassigned"}
 						{#if item.band.href}
 							<a
 								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
@@ -954,6 +981,8 @@ const mobIds = $derived(
 								<path
 									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									d={item.path}
+									fill={isUnassignedPat ? `url(#${mobIds.unassignedPat})` : undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								<rect
 									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
@@ -961,6 +990,8 @@ const mobIds = $derived(
 									y={item.barY}
 									width={MOB_BAR_W}
 									height={item.barH}
+									fill={isUnassignedPat ? `url(#${mobIds.unassignedPat})` : undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								{#if item.labelLines}
 									<text
@@ -978,13 +1009,14 @@ const mobIds = $derived(
 									</text>
 								{:else}
 									<text
-										class="mob-key tnum"
+										class="mob-key mob-key-link tnum"
 										x={MOB_LABEL_X}
 										y={item.labelCenterY}
 										text-anchor="start"
 										dominant-baseline="middle"
 									>
 										{item.band.key}
+										<tspan class="mob-key-arrow" aria-hidden="true">→</tspan>
 									</text>
 								{/if}
 							</a>
@@ -1010,7 +1042,12 @@ const mobIds = $derived(
 								<path
 									class={`flow-ribbon ribbon-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 									d={item.path}
-									fill={item.band.kind === "surplus" ? `url(#${mobIds.surplusPat})` : undefined}
+									fill={item.band.kind === "surplus"
+										? `url(#${mobIds.surplusPat})`
+										: isUnassignedPat
+											? `url(#${mobIds.unassignedPat})`
+											: undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								<rect
 									class={`flow-bar bar-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
@@ -1018,7 +1055,12 @@ const mobIds = $derived(
 									y={item.barY}
 									width={MOB_BAR_W}
 									height={item.barH}
-									fill={item.band.kind === "surplus" ? `url(#${mobIds.surplusPat})` : undefined}
+									fill={item.band.kind === "surplus"
+										? `url(#${mobIds.surplusPat})`
+										: isUnassignedPat
+											? `url(#${mobIds.unassignedPat})`
+											: undefined}
+									data-unassigned-pattern={isUnassignedPat ? "" : undefined}
 								/>
 								{#if item.labelLines}
 									<text
@@ -1261,6 +1303,14 @@ const mobIds = $derived(
 	stroke-width: 2;
 }
 
+.pat-unassigned-bg {
+	fill: var(--surface);
+}
+
+.pat-unassigned-dot {
+	fill: var(--hh-unassigned);
+}
+
 .flow-ribbon {
 	stroke: var(--surface);
 	stroke-width: 1.5;
@@ -1271,9 +1321,15 @@ const mobIds = $derived(
 	fill: var(--hh-income);
 }
 
-.ribbon-expense,
-.bar-expense {
+.ribbon-expense:not([data-unassigned-pattern]),
+.bar-expense:not([data-unassigned-pattern]) {
 	fill: var(--hh-color);
+}
+
+.ribbon-expense[data-unassigned-pattern],
+.bar-expense[data-unassigned-pattern] {
+	stroke: var(--hh-unassigned);
+	stroke-width: 1.5;
 }
 
 .ribbon-shortfall,
@@ -1363,6 +1419,12 @@ const mobIds = $derived(
 	font-family: var(--body);
 	font-size: 12.5px;
 	font-weight: 680;
+}
+
+.mob-key-link {
+	fill: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .mob-key.is-warn {

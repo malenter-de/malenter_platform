@@ -54,7 +54,7 @@ function routeToDistFile(distDir, routePath) {
 function stripTags(html) {
 	return html
 		.replace(
-			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*(?:<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>\s*)?<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
 			"$1",
 		)
 		.replace(/<[^>]+>/g, " ")
@@ -273,7 +273,7 @@ test("Req 1 (unit): directory routes, letter folding, deduplication, swatches, a
 	const fwUnit = allDe.find((e) => e.href.includes("/einheit/produkt-12601/"));
 	assert.equal(fwUnit?.colorSlot, "1");
 	const soloUnit = allDe.find((e) => e.href.includes("/einheit/produktbudget-90001/"));
-	assert.equal(soloUnit?.colorSlot, "other");
+	assert.equal(soloUnit?.colorSlot, "unassigned");
 	assert.equal(soloUnit?.note, de.lensView.unassignedSingleNote);
 	const deptBranch = allDe.find((e) => e.label === "Bauamt");
 	assert.equal(deptBranch?.colorSlot, "neutral");
@@ -1501,7 +1501,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					const rootColours = await browser.eval(`(() => {
 						document.documentElement.dataset.theme = ${JSON.stringify(theme)};
 						const out = {};
-						for (const slot of ["1", "2", "other"]) {
+						for (const slot of ["1", "2", "unassigned"]) {
 							const el = document.querySelector(".bar-mark.slot-" + slot);
 							if (el) out[slot] = getComputedStyle(el).backgroundColor;
 						}
@@ -1511,7 +1511,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					const dirColours = await browser.eval(`(() => {
 						document.documentElement.dataset.theme = ${JSON.stringify(theme)};
 						const out = {};
-						for (const slot of ["1", "2", "other"]) {
+						for (const slot of ["1", "2", "unassigned"]) {
 							const el = document.querySelector("[data-directory-row] .dir-swatch.slot-" + slot);
 							if (el) out[slot] = getComputedStyle(el).backgroundColor;
 						}
@@ -1520,7 +1520,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					st.diagnostic(
 						`swatch colours (${theme}): root=${JSON.stringify(rootColours)} dir=${JSON.stringify(dirColours)}`,
 					);
-					for (const slot of ["1", "2", "other"]) {
+					for (const slot of ["1", "2", "unassigned"]) {
 						assert.ok(rootColours[slot], `${theme}: missing root .bar-mark.slot-${slot}`);
 						assert.equal(
 							dirColours[slot],
@@ -1542,6 +1542,29 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 // ---------------------------------------------------------------------------
 // 6. Concept doc route table invariant (machine-decidable addresses only; L2)
 // ---------------------------------------------------------------------------
+
+test("hh-web-polish Req 11 (built site): trend pages carry the A–Z directory prompt linking to the newest year directory", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-dir-trend-"));
+	try {
+		runAstroBuild(fixtureApiRoot, distDir);
+		for (const [route, expectedPrompt, expectedHref] of [
+			["/verlauf/aufgabe/", de.directory.prompt, "/2026/verzeichnis/"],
+			["/verlauf/aufgabe/area-1/", de.directory.prompt, "/2026/verzeichnis/"],
+			["/en/trend/task/", en.directory.prompt, "/en/2026/index/"],
+			["/en/trend/task/area-1/", en.directory.prompt, "/en/2026/index/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const dirBlock = html.match(/<p\b[^>]*data-directory-prompt[^>]*>([\s\S]*?)<\/p>/i)?.[0] ?? "";
+			assert.ok(dirBlock, `${route}: trend page must carry data-directory-prompt`);
+			assert.ok(dirBlock.includes(expectedPrompt), `${route}: missing prompt "${expectedPrompt}"`);
+			assert.ok(dirBlock.includes(`href="${expectedHref}"`), `${route}: must link to ${expectedHref}`);
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
 
 test("Concept doc docs/ideas/haushalt-portal.md views table lists the DE and EN directory routes", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");

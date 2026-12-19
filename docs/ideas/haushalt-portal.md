@@ -134,12 +134,23 @@ first screen is simple, and nothing is hidden behind it.
    names or cross-reference numbers, and a list that names every part.
 4. **Every view has an address — one address per content.** Year, lens
    and unit are in the path, so a view can be linked, shared and cited.
+   Income-kind drill-down addresses use readable slugs rather than form
+   row numbers: rows 1 and 2 keep their live addresses (`steuern` /
+   `taxes`, `zuwendungen` / `transfers`), while rows 3 and up derive
+   their slug from the displayed kind title (`sonstige-ertraege` /
+   `other-income`, `gebuehren-und-beitraege` / `fees-and-contributions`,
+   etc., never `zeile-{row}` or `row-{row}` in canonical pages or
+   internal links); retired `zeile-{row}` / `row-{row}` addresses stay
+   as redirect stubs to their readable target.
    An address without `/plan/` shows the best figure known (actual result
    where released annual accounts or a plan's result column hold one,
    otherwise the plan in force); `/plan/` carries a page of its own only
    where its content differs from the standard address, and otherwise
    redirects to the standard address (`noindex`, omitted from the sitemap
    and `/llms.txt`) with no internal link pointing at the redirect.
+   Every redirect stub is a minimal HTML document (under 3 KB, no site
+   layout or external stylesheet) that names the target page in its
+   title, body and fallback link.
 5. **Plan and actual are named in words**, never by colour alone:
    every year page and year-menu entry carries one of four exact status
    words matching `<main data-basis>` — *Plan*, *Ergebnis*,
@@ -268,8 +279,11 @@ first screen is simple, and nothing is hidden behind it.
    panel without JavaScript (dismissed by Escape or an outside click)
    carrying that one-sentence explanation and a link (*"im Glossar"* /
    *"in the glossary"*) to the term's anchor (`/glossar/#<id>` /
-   `/en/glossary/#<id>`). Every page holds at most one closed glossary
-   fold at the bottom (no second fold on unit pages).
+   `/en/glossary/#<id>`); in browsers without the Popover API, the term
+   renders as a plain link to its glossary anchor and prints nothing
+   inline (`@supports selector(:popover-open)`). Every page holds at
+   most one closed glossary fold at the bottom (no second fold on unit
+   pages).
 9. **Every number shows where it comes from:** the document, the page,
    the date of the release, and a link to the publisher's own file with
    the notice that it leaves malenter.de. What a check found is said
@@ -331,21 +345,20 @@ first screen is simple, and nothing is hidden behind it.
     directory (*Alle Aufgaben von A bis Z* / *All tasks from A to Z*)
     stands below every picture block, in the phone menu, on `/404.html`
     and in the footer — never in the desktop or year header. Below 48 rem,
-    the brand row holds the brand, a `<details>` *Menü* (*Menu*) with
-    the same desktop links plus *Methode* (*Method*) and *Alle Aufgaben von
-    A bis Z* (*All tasks from A to Z*) — closing on Escape
-    and on a click outside — the other language and the theme button,
-    and scrolls away with the page while `.header-context` (the year
-    menu and status word, at most 48 px tall) stays sticky at `top: 0`
-    with matching `scroll-margin-top` on `#bild` and headings (`<header>`
-    uses `display: contents` below 48 rem so `.header-context` sticks
-    across the whole document while carrying an explicit `role="banner"`
-    for older Safari/Firefox builds); in DOM
-    order `.header-context` stands before `.nav-tools` so keyboard
-    readers reach the year menu within 5 tab stops on a phone (language
-    and theme follow immediately after it, trading row-1 visual order
-    below 48 rem for direct year access while matching desktop left-to-right
-    order). One
+    row 1 holds the brand and a `<details>` *Menü* (*Menu*) with the same
+    desktop links plus *Methode* (*Method*) and *Alle Aufgaben von A bis
+    Z* (*All tasks from A to Z*) — closing on Escape and on a click
+    outside — and scrolls away with the page, row 2 (`.header-context`,
+    the year menu and status word, at most 48 px tall) stays sticky at
+    `top: 0` with matching `scroll-margin-top` on `#bild` and headings
+    (`<header>` uses `display: contents` below 48 rem so
+    `.header-context` sticks across the whole document while carrying an
+    explicit `role="banner"` for older Safari/Firefox builds), and row 3
+    holds `.nav-tools` (the other language and the theme button) so visual
+    reading order and Tab order match on every width (the year menu
+    precedes language and theme on every width and is reachable within 5
+    tab stops on a phone, and the glossary link is reachable within 6 tab
+    stops). One
     footer navigation, directly reachable via a second skip link,
     arranges the rest in three groups whose group labels are `<p>`
     elements linked to their `<ul>` via `aria-labelledby` (no `<h2>` in
@@ -394,15 +407,25 @@ first screen is simple, and nothing is hidden behind it.
     1. *A task area's colour is fixed by its framework code.* The
        top-level node with one-segment code `n` takes slot `n` across
        every year, basis, lens page, chart and language. A top-level node
-       without a code ("Ohne Zuordnung") and the combined "Übrige" ring
-       segment take `other`; when small top-level areas (< 2 %) fold into
-       that ring segment, each area's own list swatch, bar and flow band
-       still keep its fixed slot `n`.
+       without a code ("Ohne Zuordnung") takes its own distinct warm-stone
+       neutral (`unassigned`, `--hh-unassigned`, at least 3:1 against
+       `--ground`, `--surface` and `--hh-other` in both themes) paired
+       with a neutral dot pattern over `--surface` (separate from diagonal
+       shortfall/surplus hatching) so it stays visually distinct and at
+       least 3:1 against every adjacent solid area colour as well as
+       the cool dark grey of the combined "Übrige" ring segment
+       (`other`, `--hh-other`); when small top-level areas (< 2 %) fold
+       into that ring segment, each area's own list swatch, bar and flow
+       band keep its fixed slot `n` while its list row pairs its swatch
+       with a small `--hh-other` ring next to it and carries the ring-only
+       text note (*"in der Grafik unter „Übrige“"* / *"grouped under
+       “Other” in the chart"*).
     2. *Everything below an area carries the area's hue* in five
        lightness steps by rank (each at least 3:1 contrast against
        `--ground` in both themes and adjacent shades at least 8 points of
-       OKLCH lightness apart); the highlighted outer context arc uses the
-       area's base colour.
+       OKLCH lightness apart, with a precomputed plain sRGB fallback
+       declared before every `oklch(from …)` rule for older browsers); the
+       highlighted outer context arc uses the area's base colour.
     3. *A chart about one area, group or unit is drawn in that area's
        colour; a chart about the whole budget in a neutral* (`--hh-whole`,
        backed by `--arbo-cat-slate`): overview year chart, root trend
@@ -459,7 +482,7 @@ finance.
 | **Explore** | `/{year}/aufgabe/{node}/`, `/{year}/amt/[{node}/]` (and `/{year}/plan/…` where it differs from the standard address, otherwise a redirect to it; English `task` / `department`; `/{year}/aufgabe/` redirects to `/{year}/`) | Same fixed level-page anatomy without the flow picture, headed *"Woraus besteht „{name}“?"* below root (on `/…/amt/`, lens label *Nach Zuständigkeit* and H1 *"Welcher Sachbereich verantwortet {year} wie viel?"*, the control bar holds *Gliederung* on root, one sentence below the list explains that departments are not yet linked across years, and "Was steckt dahinter?" keeps all four parts including composition and coverage); after "Was steckt dahinter?" one compact line shows the level's own investing and loan figures verbatim and links to `/{year}/investitionen/` | 1 |
 | **A unit** (area, group, product) | `/{year}/einheit/{slug}/` (and `/{year}/plan/einheit/{slug}/` where it differs, otherwise a redirect; English `unit`) | Primary breadcrumb trail (last entry as text) plus one compact *"auch erreichbar über: …"* / *"also reachable via: …"* line for the second lens; plain-language eyebrow (*"Produkt im Bereich …"*, with key and framework code moved to the source block); the same totals strip (*Einnahmen*, *Ausgaben*, *Ergebnis* with its word, without per-resident figures); a quiet one-line notice where `manifest.json` `assigned[]` records that its product-framework code was assigned rather than printed; the ring/bars picture block broken down by kind of ordinary expense (with the A–Z directory prompt below); "Was steckt dahinter?" with internal charges in the bridge *Von den Einnahmen zum Ergebnis* (step chart + closed six-row table, linking to `/{year}/investitionen/`); one compact line with the unit's own investing and loan figures linking to `/{year}/investitionen/`; the rows of its plans with every column the source plan prints (marking the view's column in tables and chart, visible table captions outside the horizontal scroller, and non-total rows that are zero in every column folded behind *"Auch leere Zeilen zeigen (n)"* / *"Show empty rows too (n)"* without JavaScript); the source block with key, framework code, page and column; the check's verdict; inline `Term` popovers per section and one closed glossary fold at the bottom | 1 |
 | **Directory A–Z** | `/{year}/verzeichnis/` (`/en/{year}/index/`) | Every node and unit of the fiscal year across both lenses (deduplicated by slug) in alphabetical order without JavaScript: area colour swatch (`nodeColour`), name (`lang="de"` on English pages), plain-language kind, amount (or *nicht ausgewiesen*), link, A–Z jump marks and area colour legend; linked below every picture block, in the phone menu, on `/404.html` and in the footer (not in the desktop or year header) | 1 |
-| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, planning years in a column of their own and as dashed outlines in the chart without links, per resident with planning-year `*` mark, same-year difference, plans read, explanatory sentence on financial planning, plus a one-sentence explanation whenever the newest navigable year is `0 €` or absent — never `0 €` for an absent year), with *Verteilung {year}* linked at the picture's caption, parts over at most ten years and CSV download; on the root trend page, an additional section (`#investitionen` / `#investments`) shows whole-budget investments and loans across all years (including planning years) as a two-panel chart and a closed `<details>` exact table with CSV download | 1 for areas and groups, 2 for units |
+| **Over the years** | `/verlauf/aufgabe/…` (`/en/trend/task/…`; `/verlauf/` and `/en/trend/` redirect here) | One task level (whole budget, product area, product group) across all fiscal years as chart and table (actual, planned, planning years in a column of their own and as dashed outlines in the chart without links, per resident with planning-year `*` mark, same-year difference, plans read, explanatory sentence on financial planning, plus a one-sentence explanation whenever the newest navigable year is `0 €` or absent — never `0 €` for an absent year), with *Verteilung {year}* linked at the picture's caption, the A–Z directory prompt below the picture block, parts over at most ten years and CSV download; on the root trend page, an additional section (`#investitionen` / `#investments`) shows whole-budget investments and loans across all years (including planning years) as a two-panel chart and a closed `<details>` exact table with CSV download | 1 for areas and groups, 2 for units |
 | **Official statistics** | `/statistik/` (`/en/statistics/`, built when `FINANZSTATISTIK_API_DIR` is set) | External official finance statistics clearly apart from the municipality's own budget plans and annual accounts, with every indicator's label and unit read from the frozen `finanzstatistik` answer: one-sentence intro and sources with licences → core-budget debt per resident (2006–2024 bar chart in `--hh-whole` `.is-actual` with census breaks 2011/2022 and folded table + CSV) beside statistical-office debt in euros (2022–2024 total debt and 2021 labelled strictly as non-public-sector debt, never total debt) → seven small per-resident indicator charts (revenue in `--hh-income`, spending in `--hh-whole`, missing years left empty) → local tax assessment rates step chart (*Hebesatz Grundsteuer B* and *Gewerbesteuer*, percent) → folded table of every indicator and year with CSV download. Linked from the header and phone menu, a compact *"Schulden laut amtlicher Statistik"* card on `/`, and one quiet line on covered year root pages | 2 |
 | **Data** | `/daten/` (`/en/data/`) | Downloads of the budget release and, where present, the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/`, answers, licence) and `finanzstatistik` official finance-statistics release (`/daten/finanzstatistik/{label}/`, answers, licences), the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, all official documents in one table (document, year, pages, released / held back / corrected, link) sorted by year descending with plan before accounts within a year, one leaving-the-portal notice above the table, held-back and correction notes below, SHA-256 checksums inside a closed `<details>` fold, visible table captions outside horizontal scrollers, the API, the licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time, plus how non-binding financial planning years are kept distinct), how investments and loans are shown separately from running operations (result plan vs financial plan), where the numbers come from, how they are checked, held-back and released tables per document, how per-resident figures are computed (official count on 31 December of the year before, census break, second homes), official finance statistics in plain words (publishers, why they can differ from plans and accounts, 2011/2022 census breaks, 2021 narrower non-public debt figure), where single taxes, transfers, district/state levies and interest come from (and why whole-budget totals can be larger or annual accounts omit individual accounts), what is missing, what was corrected | 1 |

@@ -9,7 +9,7 @@ import type { TermTextSegment } from "../lib/terms.ts";
 import Term from "./Term.svelte";
 
 type ColumnRole = "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
+type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 
 export interface UnitColumnBar {
 	fiscalYear: number;

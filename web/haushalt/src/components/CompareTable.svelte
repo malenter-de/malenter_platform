@@ -13,12 +13,14 @@ export type CompareCell =
 			amountShort: string;
 			amountExact: string;
 			amountHeldBack: boolean;
+			amountCorrected?: boolean;
 			/** Basis word shown when year-before has only the other basis (rule 2, no diff). */
 			basisWord: string | null;
 			diffShort: string | null;
 			diffExact: string | null;
 			diffPct: string | null;
 			diffHeldBack: boolean;
+			diffCorrected?: boolean;
 	  }
 	| {
 			comparable: false;
@@ -34,6 +36,7 @@ export interface CompareRow {
 	currentAmountShort: string | null;
 	currentAmountExact: string | null;
 	currentHeldBack: boolean;
+	currentCorrected?: boolean;
 	currentMissingLabel: string;
 	currentMissingReason: string | null;
 	otherBasis: CompareCell | null;
@@ -52,6 +55,8 @@ interface Props {
 	heldBackShortAlt: string;
 	heldBackDiffAlt: string;
 	heldBackNotes: readonly string[];
+	correctedAlt?: string;
+	correctedNotes?: readonly string[];
 	rows: readonly CompareRow[];
 	csvHref?: string;
 	csvFileName?: string;
@@ -71,6 +76,8 @@ const {
 	heldBackShortAlt,
 	heldBackDiffAlt,
 	heldBackNotes,
+	correctedAlt = "",
+	correctedNotes = [],
 	rows,
 	csvHref,
 	csvFileName,
@@ -90,6 +97,13 @@ const {
 						{" "}
 						<span aria-hidden="true">⚠</span>
 						<span class="sr-only"> {heldBackShortAlt}:</span> {heldBackNotes.join("; ")}
+					</span>
+				{/if}
+				{#if correctedNotes.length > 0}
+					<span class="cap-corrected" data-corrected-mark>
+						{" "}
+						<span aria-hidden="true">*</span>
+						<span class="sr-only"> {correctedAlt}:</span> {correctedNotes.join("; ")}
 					</span>
 				{/if}
 			</p>
@@ -134,6 +148,13 @@ const {
 												<span class="sr-only"> {heldBackShortAlt}</span>
 											</span>
 										{/if}
+										{#if row.currentCorrected}
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {correctedAlt}</span>
+											</span>
+										{/if}
 									{:else}
 										<span class="cmp-na">{row.currentMissingLabel}</span>
 										{#if row.currentMissingReason}
@@ -156,12 +177,33 @@ const {
 													<span class="sr-only"> {heldBackShortAlt}</span>
 												</span>
 											{/if}
+											{#if row.otherBasis.amountCorrected}
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {correctedAlt}</span>
+												</span>
+											{/if}
 											{#if row.otherBasis.diffPct}
 												<span class="cmp-pct" data-compare-diff title={row.otherBasis.diffExact ?? undefined}>
 													{" "}({row.otherBasis.diffPct})
 												</span>
+												{#if row.otherBasis.diffCorrected && !row.otherBasis.amountCorrected}
+													<span class="corrected-mark" data-corrected-mark>
+														{" "}
+														<span aria-hidden="true">*</span>
+														<span class="sr-only"> {correctedAlt}</span>
+													</span>
+												{/if}
 											{:else if row.otherBasis.diffShort && row.otherBasis.diffExact === null}
 												<span class="cmp-pct" data-compare-diff> ({row.otherBasis.diffShort})</span>
+												{#if row.otherBasis.diffCorrected && !row.otherBasis.amountCorrected}
+													<span class="corrected-mark" data-corrected-mark>
+														{" "}
+														<span aria-hidden="true">*</span>
+														<span class="sr-only"> {correctedAlt}</span>
+													</span>
+												{/if}
 											{:else if row.otherBasis.diffHeldBack}
 												<span class="held-back-mark" data-held-back-mark>
 													{" "}
@@ -192,12 +234,33 @@ const {
 												<span class="sr-only"> {heldBackShortAlt}</span>
 											</span>
 										{/if}
+										{#if row.prevYear.amountCorrected}
+											<span class="corrected-mark" data-corrected-mark>
+												{" "}
+												<span aria-hidden="true">*</span>
+												<span class="sr-only"> {correctedAlt}</span>
+											</span>
+										{/if}
 										{#if row.prevYear.diffPct}
 											<span class="cmp-pct" data-compare-diff title={row.prevYear.diffExact ?? undefined}>
 												{" "}({row.prevYear.diffPct})
 											</span>
+											{#if row.prevYear.diffCorrected && !row.prevYear.amountCorrected}
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {correctedAlt}</span>
+												</span>
+											{/if}
 										{:else if row.prevYear.diffShort && row.prevYear.diffExact === null}
 											<span class="cmp-pct" data-compare-diff> ({row.prevYear.diffShort})</span>
+											{#if row.prevYear.diffCorrected && !row.prevYear.amountCorrected}
+												<span class="corrected-mark" data-corrected-mark>
+													{" "}
+													<span aria-hidden="true">*</span>
+													<span class="sr-only"> {correctedAlt}</span>
+												</span>
+											{/if}
 										{:else if row.prevYear.diffHeldBack}
 											<span class="held-back-mark" data-held-back-mark>
 												{" "}
@@ -314,6 +377,12 @@ const {
 
 .cap-held-back {
 	color: var(--hh-held-back);
+	font-weight: 600;
+}
+
+.cap-corrected,
+.corrected-mark {
+	color: var(--hh-corrected);
 	font-weight: 600;
 }
 

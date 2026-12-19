@@ -1,10 +1,12 @@
 ---
 // "/en/{year}/plan/income/": income overview page in English (planned view),
 // or a redirect to "/en/{year}/income/" when the standard address already shows the same plan.
+import { copy } from "../../../../../copy/index.ts";
 import { incomeRoute } from "../../../../../i18n/routes.ts";
+import { renderRedirectResponse } from "../../../../../lib/redirect.ts";
 import { getIncomePaths } from "../../../../../lib/static-paths.ts";
+import { fill } from "../../../../../lib/text.ts";
 import IncomeOverview from "../../../../../views/IncomeOverview.astro";
-import RedirectPage from "../../../../../views/RedirectPage.astro";
 
 export const getStaticPaths = () => getIncomePaths("plan");
 
@@ -14,10 +16,14 @@ interface Props {
 }
 
 const { fiscalYear, isDistinct } = Astro.props;
+if (!isDistinct) {
+	return renderRedirectResponse({
+		locale: "en",
+		fiscalYear,
+		target: incomeRoute("en", fiscalYear, "default"),
+		linkLabel: fill(copy.en.income.ringParentLabel, { year: fiscalYear }),
+	});
+}
 ---
 
-{isDistinct ? (
-	<IncomeOverview locale="en" fiscalYear={fiscalYear} view="plan" />
-) : (
-	<RedirectPage locale="en" fiscalYear={fiscalYear} target={incomeRoute("en", fiscalYear, "default")} />
-)}
+<IncomeOverview locale="en" fiscalYear={fiscalYear} view="plan" />

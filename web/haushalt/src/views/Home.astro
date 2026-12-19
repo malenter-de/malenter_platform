@@ -36,9 +36,11 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getFinanceStats, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { hasAccountsResult, hasPlanActualColumn, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
-import { loadPlanSnapshots } from "../lib/compare.ts";
+import { loadAccountsDocuments, loadPlanSnapshots } from "../lib/compare.ts";
 import {
+	accountsResultCorrections,
 	buildAncestorSummaryLinks,
+	correctionAffectsTotal,
 	descendantCorrectedUnits,
 	formatCorrectionDetail,
 	nodeResultCorrections,
@@ -78,10 +80,13 @@ const [budget, population, financeStats] = await Promise.all([
 	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
-const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
+const [snapshots, accountsDocsByYear] = await Promise.all([
+	loadPlanSnapshots(selected.area.ars, budget),
+	loadAccountsDocuments(selected.area.ars, budget),
+]);
 const taskIndicesByPlanYear = new Map([...snapshots.entries()].map(([planYear, snap]) => [planYear, snap.taskIndex]));
 const highlights = selectOverviewHighlights(budget);
-const overviewYears = prepareOverviewYears(budget, locale, population, taskIndicesByPlanYear);
+const overviewYears = prepareOverviewYears(budget, locale, population, taskIndicesByPlanYear, accountsDocsByYear);
 const unitQuery = overviewPerCapitaQuery[locale];
 
 const { newestPlan, newestActual, featuredYear } = highlights;
@@ -97,14 +102,18 @@ const planHeldBack = planHeldBackCount > 0;
 const planHeldBackDetail =
 	newestPlan && planHeldBack ? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale) : null;
 const planDoc = newestPlan ? planDocByYear.get(newestPlan.best.plan_year) : undefined;
-const planCorrectedCount =
+const planCorrections =
 	newestPlan && planDoc
 		? nodeResultCorrections(planDoc, taskIndicesByPlanYear.get(newestPlan.best.plan_year) ?? null, "root", {
 				fiscalYear: newestPlan.fiscal_year,
 				role: newestPlan.best.role,
-			}).length
-		: 0;
-const planCorrected = planCorrectedCount > 0;
+			})
+		: [];
+const planIncomeCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "income", planDoc?.kind));
+const planExpensesCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "expenses", planDoc?.kind));
+const planResultCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "result", planDoc?.kind));
+const planCorrectedCount = planCorrections.length;
+const planCorrected = planIncomeCorrected || planExpensesCorrected || planResultCorrected;
 const planCorrectedDetail =
 	planDoc && planCorrected ? formatCorrectionDetail(planDoc, planCorrectedCount, locale) : null;
 const planResultWord = resultWordFor(planTotals?.result ?? null);
@@ -171,27 +180,46 @@ if (
 }
 const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
 const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
-const actualBestDoc = !actualFromAccounts && newestActual ? planDocByYear.get(newestActual.best.plan_year) : undefined;
-const actualBestCorrectedCount =
+const actualBestDoc = newestActual
+	? actualFromAccounts
+		? accountsDocsByYear.get(newestActual.fiscal_year)
+		: planDocByYear.get(newestActual.best.plan_year)
+	: undefined;
+const actualBestCorrections =
 	newestActual && actualBestDoc
-		? nodeResultCorrections(actualBestDoc, taskIndicesByPlanYear.get(newestActual.best.plan_year) ?? null, "root", {
-				fiscalYear: newestActual.fiscal_year,
-				role: newestActual.best.role,
-			}).length
-		: 0;
-const actualBestCorrected = actualBestCorrectedCount > 0;
+		? actualFromAccounts
+			? accountsResultCorrections(actualBestDoc, newestActual.fiscal_year)
+			: nodeResultCorrections(actualBestDoc, taskIndicesByPlanYear.get(newestActual.best.plan_year) ?? null, "root", {
+					fiscalYear: newestActual.fiscal_year,
+					role: newestActual.best.role,
+				})
+		: [];
+const actualIncomeCorrected = actualBestCorrections.some((c) =>
+	correctionAffectsTotal(c, "income", actualBestDoc?.kind),
+);
+const actualExpensesCorrected = actualBestCorrections.some((c) =>
+	correctionAffectsTotal(c, "expenses", actualBestDoc?.kind),
+);
+const actualResultCorrected = actualBestCorrections.some((c) =>
+	correctionAffectsTotal(c, "result", actualBestDoc?.kind),
+);
+const actualBestCorrectedCount = actualBestCorrections.length;
+const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
-const actualPlannedCorrectedCount =
+const actualPlannedCorrections =
 	newestActual?.planned && actualPlannedDoc
 		? nodeResultCorrections(
 				actualPlannedDoc,
 				taskIndicesByPlanYear.get(newestActual.planned.plan_year) ?? null,
 				"root",
 				{ fiscalYear: newestActual.fiscal_year, role: newestActual.planned.role },
-			).length
-		: 0;
-const actualPlannedCorrected = actualPlannedCorrectedCount > 0;
-const actualDiffCorrected = actualDiff !== null && (actualBestCorrected || actualPlannedCorrected);
+			)
+		: [];
+const actualPlannedExpensesCorrections = actualPlannedCorrections.filter((c) =>
+	correctionAffectsTotal(c, "expenses", actualPlannedDoc?.kind),
+);
+const actualPlannedCorrected = actualPlannedExpensesCorrections.length > 0;
+const actualDiffCorrected = actualDiff !== null && (actualExpensesCorrected || actualPlannedCorrected);
 const actualCorrectedParts: string[] = [];
 if (actualBestDoc && actualBestCorrected) {
 	actualCorrectedParts.push(formatCorrectionDetail(actualBestDoc, actualBestCorrectedCount, locale));
@@ -200,9 +228,10 @@ if (
 	actualPlannedDoc &&
 	actualPlannedCorrected &&
 	newestActual?.planned &&
+	actualDiff !== null &&
 	(actualFromAccounts || newestActual.planned.plan_year !== newestActual.best.plan_year)
 ) {
-	actualCorrectedParts.push(formatCorrectionDetail(actualPlannedDoc, actualPlannedCorrectedCount, locale));
+	actualCorrectedParts.push(formatCorrectionDetail(actualPlannedDoc, actualPlannedExpensesCorrections.length, locale));
 }
 const actualCorrectedDetail = actualCorrectedParts.length > 0 ? actualCorrectedParts.join("; ") : null;
 const actualDiffPct =
@@ -342,7 +371,7 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{planCorrected && (
+											{planIncomeCorrected && (
 												<span class="corrected-mark" data-corrected-mark>
 													{" "}
 													<span aria-hidden="true">*</span>
@@ -379,7 +408,7 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{planCorrected && (
+											{planExpensesCorrected && (
 												<span class="corrected-mark" data-corrected-mark>
 													{" "}
 													<span aria-hidden="true">*</span>
@@ -411,7 +440,7 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{planCorrected && (
+											{planResultCorrected && (
 												<span class="corrected-mark" data-corrected-mark>
 													{" "}
 													<span aria-hidden="true">*</span>
@@ -482,7 +511,7 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{actualBestCorrected && (
+											{actualIncomeCorrected && (
 												<span class="corrected-mark" data-corrected-mark>
 													{" "}
 													<span aria-hidden="true">*</span>
@@ -519,7 +548,7 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{actualBestCorrected && (
+											{actualExpensesCorrected && (
 												<span class="corrected-mark" data-corrected-mark>
 													{" "}
 													<span aria-hidden="true">*</span>
@@ -551,7 +580,7 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{actualBestCorrected && (
+											{actualResultCorrected && (
 												<span class="corrected-mark" data-corrected-mark>
 													{" "}
 													<span aria-hidden="true">*</span>
@@ -1352,11 +1381,11 @@ const onwardLinks = [
 
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.55rem 0.75rem;
+		padding-block: 0.45rem 0.6rem;
 	}
 
 	.hero-inner {
-		gap: 0.5rem;
+		gap: 0.45rem;
 	}
 
 	.hero-inner h1 {
@@ -1367,7 +1396,7 @@ const onwardLinks = [
 	.areas-section,
 	.years-section,
 	.links-section {
-		padding-block: 0.7rem;
+		padding-block: 0.55rem;
 	}
 
 	.section-stack {

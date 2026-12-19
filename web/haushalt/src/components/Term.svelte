@@ -23,7 +23,9 @@ const { data }: Props = $props();
 		style={`anchor-name: --${data.id}`}
 	>
 		{data.label}
-	</button><span
+	</button><a class="term-fallback-link" href={data.href} data-term-fallback={data.termId} lang={data.lang}
+		>{data.label}</a
+	><span
 		id={data.id}
 		popover="auto"
 		class="term-popover arbo-surface"
@@ -44,9 +46,12 @@ const { data }: Props = $props();
 	display: inline;
 }
 
+/* Fallback for browsers without the Popover API (hh-web-polish Req 10):
+   render a plain link to the glossary anchor and hide the popover panel so no
+   definition prints inline. */
 .term-trigger {
 	appearance: none;
-	display: inline;
+	display: none;
 	padding: 0.3rem 0;
 	margin: -0.3rem 0;
 	border: 0;
@@ -71,7 +76,24 @@ const { data }: Props = $props();
 	text-decoration-style: solid;
 }
 
+.term-fallback-link {
+	display: inline;
+	color: inherit;
+	text-decoration-line: underline;
+	text-decoration-style: dotted;
+	text-decoration-thickness: 1.5px;
+	text-underline-offset: 0.2em;
+	text-decoration-color: var(--blue);
+	border-radius: 2px;
+}
+
+.term-fallback-link:hover {
+	color: var(--blue);
+	text-decoration-style: solid;
+}
+
 .term-popover {
+	display: none;
 	margin: auto;
 	padding: 0.85rem 1rem;
 	width: max-content;
@@ -92,9 +114,19 @@ const { data }: Props = $props();
 	overflow-wrap: anywhere;
 }
 
-.term-popover:popover-open {
-	display: grid;
-	gap: 0.35rem;
+@supports selector(:popover-open) {
+	.term-trigger {
+		display: inline;
+	}
+
+	.term-fallback-link {
+		display: none;
+	}
+
+	.term-popover:popover-open {
+		display: grid;
+		gap: 0.35rem;
+	}
 }
 
 .term-popover::backdrop {

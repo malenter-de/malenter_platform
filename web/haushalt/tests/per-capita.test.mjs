@@ -615,7 +615,7 @@ test("Req 4, 5, 6: Data page lists population release & planning mark, llms.txt 
 			// with a mark, and the column header explicitly states that expenses are divided.
 			const fyTable = html.match(/<table\b[^>]*data-fiscal-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
 			const fyThead = fyTable.match(/<thead[^>]*>([\s\S]*?)<\/thead>/i)?.[1] ?? "";
-			const expectedColHeader = locale === "de" ? "Aufwendungen je Einwohnerin und Einwohner" : "Expenses per resident";
+			const expectedColHeader = locale === "de" ? "Ausgaben je Einwohnerin und Einwohner" : "Expenses per resident";
 			assert.ok(
 				stripTags(fyThead).includes(expectedColHeader),
 				`${route}: fiscal-years table header must say "${expectedColHeader}" (got: ${stripTags(fyThead)})`,

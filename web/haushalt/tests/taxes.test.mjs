@@ -27,12 +27,16 @@ import { en } from "../src/copy/en.ts";
 import {
 	incomeAlternates,
 	incomeKindAlternates,
+	incomeKindAnchorId,
 	incomeKindRoute,
 	incomeKindSlug,
 	incomeRoute,
+	legacyIncomeKindSlug,
+	slugifyIncomeKindLabel,
 } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { INCOME_SLOT, incomeColour } from "../src/lib/colours.ts";
+import { formatEuroShort, formatSignedChange } from "../src/lib/format.ts";
 import {
 	extractDistrictStateLevies,
 	extractRowAccounts,
@@ -591,6 +595,259 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				assert.equal(headerBasis, mainBasis, `${rel}: header basis must match <main data-basis>`);
 			}
 		});
+
+		await t.test(
+			"hh-web-polish Req 3 & 5 (built fixture-taxes): no ledger jargon and rounded intro/strip/investment figures agree with formatEuroShort",
+			async () => {
+				const parseExactEuro = (text) => {
+					const cleaned = text.replace(/\u2212/g, "-").replace(/[^0-9-]/g, "");
+					return cleaned === "" ? null : Number.parseInt(cleaned, 10);
+				};
+
+				const allHtml = await collectHtmlFiles(distTaxes);
+				let checkedIncomePages = 0;
+				let checkedInvestmentPages = 0;
+				let checkedTotalsStripItems = 0;
+				let checkedRingCentres = 0;
+				let checkedBarAmounts = 0;
+				let checkedMetaDescriptions = 0;
+				let checkedLeviesIntros = 0;
+				let checkedLevyCells = 0;
+				let checkedInvestmentBars = 0;
+				let checkedInvestmentBalances = 0;
+				let checkedExplainAmounts = 0;
+
+				for (const rel of allHtml) {
+					const html = await readFile(path.join(distTaxes, rel), "utf8");
+					if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+					const locale = rel.startsWith("en/") ? "en" : "de";
+					const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+
+					// Req 5 / review_1 L2: verify every rounded euro figure in Explain intro/coverage/change paragraphs
+					// across year roots and level pages matches formatEuroShort / formatSignedChange of its exact title.
+					for (const blockMatch of mainHtml.matchAll(/<section\b[^>]*data-explain\b[^>]*>([\s\S]*?)<\/section>/gi)) {
+						for (const amtMatch of blockMatch[1].matchAll(
+							/<span\b[^>]*class="amt\b[^"]*"[^>]*title="([^"]*€[^"]*)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/gi,
+						)) {
+							const exactNum = parseExactEuro(amtMatch[1]);
+							assert.notEqual(exactNum, null, `${rel}: could not parse Explain exact amount "${amtMatch[1]}"`);
+							const displayed = amtMatch[2].trim().replace(/\u00A0/g, " ");
+							const expectedUnsigned = formatEuroShort(exactNum, locale)
+								.replaceAll("-", "\u2212")
+								.replace(/\u00A0/g, " ");
+							const expectedSigned = formatSignedChange(exactNum, locale)
+								.replaceAll("-", "\u2212")
+								.replace(/\u00A0/g, " ");
+							assert.ok(
+								displayed === expectedUnsigned || displayed === expectedSigned,
+								`${rel}: Explain rounded figure "${displayed}" must equal "${expectedUnsigned}" or "${expectedSigned}" for ${exactNum}`,
+							);
+							checkedExplainAmounts += 1;
+						}
+					}
+
+					// Req 5 / review_1 L2: every TotalsStrip figure's short text equals formatEuroShort / formatSignedChange of its exact title.
+					const stripHtml = mainHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+					for (const itemMatch of stripHtml.matchAll(
+						/<div\b[^>]*data-totals-item="(income|expenses|result)"[^>]*>([\s\S]*?)<\/div>/gi,
+					)) {
+						const kind = itemMatch[1];
+						const ddMatch = itemMatch[2].match(
+							/<dd\b[^>]*class="fig-amount[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						if (!ddMatch) continue;
+						const exactNum = parseExactEuro(ddMatch[1]);
+						const shortDisplayed = ddMatch[2].trim();
+						assert.notEqual(exactNum, null, `${rel}: could not parse exact totals strip amount "${ddMatch[1]}"`);
+						const expectedShort = (
+							kind === "result" ? formatSignedChange(exactNum, locale) : formatEuroShort(exactNum, locale)
+						).replaceAll("-", "\u2212");
+						assert.equal(
+							shortDisplayed,
+							expectedShort,
+							`${rel}: TotalsStrip ${kind} short "${shortDisplayed}" must match helper "${expectedShort}" for ${exactNum}`,
+						);
+						checkedTotalsStripItems += 1;
+					}
+
+					const isIncome = rel.includes("/einnahmen/") || rel.includes("/income/");
+					const isInvestment = rel.includes("/investitionen/") || rel.includes("/investments/");
+					if (!isIncome && !isInvestment) continue;
+					// Strip printed official German names inside lang="de", and the closed glossary fold.
+					const uiMain = mainHtml
+						.replace(/<details\b[^>]*class="term-notes[^"]*"[\s\S]*?<\/details>/gi, "")
+						.replace(/<span\b[^>]*\blang="de"[^>]*>[\s\S]*?<\/span>/gi, "");
+					const uiText = stripTags(uiMain);
+
+					// Req 3: no ledger jargon in any section of built income or investment pages.
+					assert.doesNotMatch(uiText, /\bKonten\b/, `${rel}: built page must not use ledger jargon "Konten"`);
+					assert.doesNotMatch(
+						uiText,
+						/\b(?:Produkt|Product)\s+\d/,
+						`${rel}: built page must not print bare "Produkt {code}"`,
+					);
+					assert.doesNotMatch(
+						uiText,
+						/\bAbgaben an Kreis und Land\b/,
+						`${rel}: levies subheading must not claim "Abgaben an Kreis und Land"`,
+					);
+
+					if (isIncome) {
+						checkedIncomePages += 1;
+						// Ring centre short amount unconditionally agrees with formatEuroShort(exact).
+						const centreMatch = mainHtml.match(
+							/<span\b[^>]*class="rc-amt[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						assert.ok(centreMatch, `${rel}: income page must render ring centre short/exact amount`);
+						const exactCentre = parseExactEuro(centreMatch[1]);
+						assert.notEqual(exactCentre, null, `${rel}: could not parse exact centre amount "${centreMatch[1]}"`);
+						const expectedCentreShort = formatEuroShort(exactCentre, locale).replaceAll("-", "\u2212");
+						assert.equal(
+							centreMatch[2].trim(),
+							expectedCentreShort,
+							`${rel}: ring centre short figure must match formatEuroShort`,
+						);
+						checkedRingCentres += 1;
+
+						// Meta description carries the exact same rounded figure as the ring centre (or TotalsStrip income).
+						const metaDesc = html.match(/<meta\b[^>]*name="description"[^>]*content="([^"]+)"/i)?.[1] ?? "";
+						assert.ok(
+							metaDesc.replace(/\u00A0/g, " ").includes(expectedCentreShort.replace(/\u00A0/g, " ")),
+							`${rel}: <meta name="description"> ("${metaDesc}") must match rounded figure "${expectedCentreShort}"`,
+						);
+						checkedMetaDescriptions += 1;
+
+						// Every BarRow short amount matches formatEuroShort of its exact title.
+						for (const rowAmtMatch of mainHtml.matchAll(
+							/<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/gi,
+						)) {
+							const exactRow = parseExactEuro(rowAmtMatch[1]);
+							assert.notEqual(exactRow, null, `${rel}: could not parse BarRow exact amount "${rowAmtMatch[1]}"`);
+							const expectedRowShort = formatEuroShort(exactRow, locale).replaceAll("-", "\u2212");
+							assert.equal(
+								rowAmtMatch[2].trim(),
+								expectedRowShort,
+								`${rel}: BarRow short amount "${rowAmtMatch[2].trim()}" must equal "${expectedRowShort}" for ${exactRow}`,
+							);
+							checkedBarAmounts += 1;
+						}
+
+						// Unconditional check of levies intro sentence AND levy table amounts whenever a levies section exists.
+						const leviesSection = mainHtml.match(/<section\b[^>]*data-levies-section[^>]*>([\s\S]*?)<\/section>/i)?.[1];
+						if (leviesSection) {
+							const leviesIntro = stripTags(
+								leviesSection.match(/<p\b[^>]*class="levies-intro[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+							);
+							assert.ok(leviesIntro.length > 0, `${rel}: levies section must render .levies-intro`);
+							const introAmtMatch = leviesIntro.match(/\(([^)]*(?:€|million|thousand|Mio\.|Tsd\.)[^)]*)\)/);
+							assert.ok(
+								introAmtMatch,
+								`${rel}: levies intro "${leviesIntro}" must include rounded tax figure in parentheses`,
+							);
+							const introAmt = introAmtMatch[1].trim();
+							// Verify the levies intro rounded tax figure equals formatEuroShort of the taxes row (exact) on same basis.
+							const taxRowMatch = mainHtml.match(
+								/Steuern und ähnliche Abgaben[\s\S]*?<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>/i,
+							);
+							assert.ok(taxRowMatch, `${rel}: income overview with levies must render Taxes bar row`);
+							const exactTaxes = parseExactEuro(taxRowMatch[1]);
+							assert.notEqual(exactTaxes, null, `${rel}: could not parse exact taxes "${taxRowMatch[1]}"`);
+							const expectedShort = formatEuroShort(exactTaxes, locale).replace(/\u00A0/g, " ");
+							assert.equal(
+								introAmt.replace(/\u00A0/g, " "),
+								expectedShort,
+								`${rel}: levies intro tax figure "${introAmt}" must equal formatEuroShort(${exactTaxes}) = "${expectedShort}"`,
+							);
+							checkedLeviesIntros += 1;
+
+							// Every levy row and total cell in the levies section matches formatEuroShort of its exact title.
+							for (const cellMatch of leviesSection.matchAll(
+								/<td\b[^>]*title="([^"]*€[^"]*)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/gi,
+							)) {
+								const exactCell = parseExactEuro(cellMatch[1]);
+								assert.notEqual(exactCell, null, `${rel}: could not parse levy exact amount "${cellMatch[1]}"`);
+								const expectedCellShort = formatEuroShort(exactCell, locale).replaceAll("-", "\u2212");
+								assert.equal(
+									cellMatch[2].trim(),
+									expectedCellShort,
+									`${rel}: levy cell short "${cellMatch[2].trim()}" must equal "${expectedCellShort}" for ${exactCell}`,
+								);
+								checkedLevyCells += 1;
+							}
+						}
+					}
+
+					if (isInvestment) {
+						checkedInvestmentPages += 1;
+						// Compare every table row's exact figure against the SVG bar value and balance line.
+						const exactByKey = new Map();
+						for (const rowMatch of mainHtml.matchAll(
+							/<tr\b[^>]*data-inv-row="([^"]+)"[^>]*>[\s\S]*?<td\b[^>]*class="num[^"]*"[^>]*>([\s\S]*?)<\/td>/gi,
+						)) {
+							const key = rowMatch[1];
+							const exactNum = parseExactEuro(stripTags(rowMatch[2]));
+							if (exactNum !== null) exactByKey.set(key, exactNum);
+						}
+						for (const barMatch of mainHtml.matchAll(
+							/<g\b[^>]*data-inv-bar="([^"]+)"[^>]*>[\s\S]*?<text\b[^>]*class="bar-val[^"]*"[^>]*>([^<]+)<\/text>/gi,
+						)) {
+							const key = barMatch[1];
+							const exactNum = exactByKey.get(key);
+							assert.notEqual(exactNum, undefined, `${rel}: bar ${key} must match an exact table row`);
+							assert.equal(
+								barMatch[2].trim(),
+								formatEuroShort(exactNum, locale),
+								`${rel}: investments bar ${key} must match formatEuroShort`,
+							);
+							checkedInvestmentBars += 1;
+						}
+						const balMatch = mainHtml.match(
+							/<p\b[^>]*data-investments-balance[^>]*>[\s\S]*?<strong\b[^>]*title="([^"]+)"[^>]*>[\s\S]*?<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i,
+						);
+						if (balMatch) {
+							const exactBal = parseExactEuro(balMatch[1]);
+							assert.notEqual(exactBal, null);
+							assert.equal(
+								balMatch[2].trim(),
+								formatSignedChange(exactBal, locale),
+								`${rel}: investments balance line must match formatSignedChange`,
+							);
+							checkedInvestmentBalances += 1;
+						}
+					}
+				}
+
+				assert.ok(checkedIncomePages >= 6, `expected >= 6 built income pages checked, got ${checkedIncomePages}`);
+				assert.ok(
+					checkedInvestmentPages >= 6,
+					`expected >= 6 built investment pages checked, got ${checkedInvestmentPages}`,
+				);
+				assert.ok(
+					checkedTotalsStripItems >= 12,
+					`expected >= 12 TotalsStrip items checked, got ${checkedTotalsStripItems}`,
+				);
+				assert.ok(checkedRingCentres >= 10, `expected >= 10 income ring centres checked, got ${checkedRingCentres}`);
+				assert.ok(checkedBarAmounts >= 40, `expected >= 40 income BarRow amounts checked, got ${checkedBarAmounts}`);
+				assert.ok(
+					checkedMetaDescriptions >= 10,
+					`expected >= 10 income meta descriptions checked, got ${checkedMetaDescriptions}`,
+				);
+				assert.ok(checkedLeviesIntros >= 4, `expected >= 4 levies intros checked, got ${checkedLeviesIntros}`);
+				assert.ok(checkedLevyCells >= 12, `expected >= 12 levy table cells checked, got ${checkedLevyCells}`);
+				assert.ok(checkedInvestmentBars >= 16, `expected >= 16 investment bars checked, got ${checkedInvestmentBars}`);
+				assert.ok(
+					checkedInvestmentBalances >= 4,
+					`expected >= 4 investment balance lines checked, got ${checkedInvestmentBalances}`,
+				);
+				assert.ok(
+					checkedExplainAmounts >= 10,
+					`expected >= 10 ExplainBlock rounded amounts checked, got ${checkedExplainAmounts}`,
+				);
+				t.diagnostic(
+					`Req 5 verified: incomePages=${checkedIncomePages} invPages=${checkedInvestmentPages} totalsStrip=${checkedTotalsStripItems} ringCentres=${checkedRingCentres} barAmts=${checkedBarAmounts} metaDescs=${checkedMetaDescriptions} leviesIntros=${checkedLeviesIntros} levyCells=${checkedLevyCells} invBars=${checkedInvestmentBars} invBalances=${checkedInvestmentBalances} explainAmts=${checkedExplainAmounts}`,
+				);
+			},
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
@@ -692,30 +949,84 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 		labelLang: "de",
 	});
 
-	// Finding 2: resident-facing copy in income notes, levies, and method section must avoid result-form row numbers
-	// and unexplained specialist jargon.
+	// Finding 2 + hh-web-polish Req 2 & Req 3:
+	// 1) Every caption key across de.ts & en.ts uses everyday words (no unbracketed Aufwendungen/Erträge).
+	// 2) Every section of income and investments copy (not just levies/notes) avoids ledger jargon.
+	function collectCatalogueStrings(obj, prefix = "") {
+		const out = [];
+		for (const [k, v] of Object.entries(obj)) {
+			const keyPath = prefix ? `${prefix}.${k}` : k;
+			if (typeof v === "string") {
+				out.push([keyPath, v]);
+			} else if (v && typeof v === "object" && !Array.isArray(v)) {
+				out.push(...collectCatalogueStrings(v, keyPath));
+			}
+		}
+		return out;
+	}
+
+	const stripBracketed = (s) => s.replace(/\([^)]*\)/g, "");
+
 	for (const [locale, cat] of [
 		["de", de],
 		["en", en],
 	]) {
-		const leviesStrings = Object.values(cat.income.levies).filter((v) => typeof v === "string");
-		for (const str of [
-			...leviesStrings,
-			cat.income.otherUnitsMoreNote,
-			cat.income.otherUnitsDiffNote,
-			cat.income.unitGapNote,
-		]) {
+		// Req 2: every caption / chart-alt / per-capita expenses header key uses everyday words.
+		const allStrings = collectCatalogueStrings(cat);
+		const captionEntries = allStrings.filter(
+			([k]) =>
+				/caption|chartAlt|ChartAlt|dataTableColExpensesPerCapita/i.test(k) &&
+				!k.startsWith("pages.glossary") &&
+				!k.startsWith("llms."),
+		);
+		assert.ok(
+			captionEntries.length >= 20,
+			`${locale}: expected >= 20 caption keys checked, got ${captionEntries.length}`,
+		);
+		for (const [keyPath, value] of captionEntries) {
+			assert.doesNotMatch(
+				stripBracketed(value),
+				/\b(?:Aufwendungen|Erträge)\b/,
+				`${locale}.${keyPath}: caption must use everyday words Ausgaben/Einnahmen (technical term at most once in brackets): "${value}"`,
+			);
+		}
+
+		// Req 3: every section of income and investments copy avoids ledger jargon.
+		const incomeEntries = collectCatalogueStrings(cat.income, "income");
+		const investEntries = collectCatalogueStrings(cat.investments, "investments");
+		for (const [keyPath, str] of [...incomeEntries, ...investEntries]) {
 			assert.doesNotMatch(
 				str,
 				/\b(?:Zeile|row)\s+(?:\d|\{row\})/i,
-				`${locale}: resident-facing copy must not print result-form row numbers ("${str}")`,
+				`${locale}.${keyPath}: resident-facing copy must not print result-form row numbers ("${str}")`,
 			);
 			assert.doesNotMatch(
 				str,
-				/\b(?:Produkt|Product)\s+\d/i,
-				`${locale}: levy/note copy must not hard-code product numbers ("${str}")`,
+				/\b(?:Produkt|Product)\s+(?:\d|\{code\}|\{unit\})/i,
+				`${locale}.${keyPath}: resident-facing copy must not print bare "Produkt {code}" ("${str}")`,
+			);
+			assert.doesNotMatch(
+				str,
+				/\bKonten\b|\bindividual accounts\b/i,
+				`${locale}.${keyPath}: income/investments copy must not use ledger jargon "Konten"/"individual accounts" ("${str}")`,
+			);
+			assert.doesNotMatch(
+				stripBracketed(str),
+				/\b(?:Aufwendungen|Erträge)\b/,
+				`${locale}.${keyPath}: income/investments copy must use everyday words ("${str}")`,
 			);
 		}
+		assert.doesNotMatch(
+			cat.income.levies.transfersHeading,
+			/Abgaben an Kreis und Land|Payments to the district and the state/i,
+			`${locale}: levies transfersHeading must name what is shown (e.g. "Umlagen und Abgaben")`,
+		);
+		assert.match(
+			cat.income.accountWithUnitSubLabel,
+			/\{unitName\}/,
+			`${locale}: accountWithUnitSubLabel must name the unit in everyday words`,
+		);
+
 		const methodIncome = cat.pages.method.sections.find((s) => s.id === "income-accounts");
 		assert.ok(methodIncome, `${locale}: method page must have income-accounts section`);
 		const methodText = `${methodIncome.heading} ${methodIncome.body}`;
@@ -734,15 +1045,239 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 	}
 });
 
-test("Finding 5 (unit): linked flow band labels carry non-colour underline styling", async () => {
+test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no zeile- in canonical addresses, legacy zeile-7 redirect stub < 3 KB", async () => {
+	// Unit checks: every row 1..9 has a unique readable slug, stable across years, with no zeile-/row-.
+	for (const locale of ["de", "en"]) {
+		const seen = new Set();
+		for (let row = 1; row <= 9; row++) {
+			const slug = incomeKindSlug(row, locale);
+			assert.match(
+				slug,
+				/^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+				`${locale} row ${row}: slug "${slug}" must be URL-safe kebab-case`,
+			);
+			assert.doesNotMatch(slug, /^(?:zeile|row)-/, `${locale} row ${row}: slug must not use row numbers`);
+			assert.equal(seen.has(slug), false, `${locale} row ${row}: slug "${slug}" must be unique`);
+			seen.add(slug);
+			const anchor = incomeKindAnchorId(row, locale);
+			assert.doesNotMatch(anchor, /(?:zeile|row)-/, `${locale} row ${row}: anchor id must not use row numbers`);
+		}
+	}
+	assert.equal(incomeKindSlug(7, "de"), "sonstige-ertraege");
+	assert.equal(incomeKindSlug(7, "en"), "other-income");
+	assert.equal(legacyIncomeKindSlug(7, "de"), "zeile-7");
+	assert.equal(legacyIncomeKindSlug(7, "en"), "row-7");
+	assert.equal(legacyIncomeKindSlug(1, "de"), null);
+	assert.equal(legacyIncomeKindSlug(2, "en"), null);
+	assert.equal(slugifyIncomeKindLabel("Sonstige ordentliche Erträge"), "sonstige-ordentliche-ertraege");
+	assert.equal(slugifyIncomeKindLabel("Gebühren & Beiträge (netto)"), "gebuehren-beitraege");
+	assert.equal(incomeKindSlug(99, "de", "Sonderabgaben"), "sonderabgaben");
+
+	// Built-site check on synthetic fixture with a row-7 ("Sonstige ordentliche Erträge") account in 6.1.1.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-slugs-"));
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(taxesApiRoot, apiCopy, { recursive: true });
+		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
+		unitJson.tables[0].lines.push(
+			{
+				row: 7,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: ["45"],
+				label: "Sonstige ordentliche Erträge",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+			{
+				row: 7,
+				item: "4591000",
+				breakdown: true,
+				total: false,
+				groups: ["45"],
+				label: "Erstattungen aus Vorjahren",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+		);
+		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+
+		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
+
+		// Canonical row-7 pages exist at readable slugs.
+		for (const [canonicalRoute, legacyRoute, expectedKind] of [
+			["/2026/einnahmen/sonstige-ertraege/", "/2026/einnahmen/zeile-7/", "Sonstige Erträge"],
+			["/en/2026/income/other-income/", "/en/2026/income/row-7/", "Other income"],
+		]) {
+			const canonicalHtml = await readFile(routeToDistFile(distDir, canonicalRoute), "utf8");
+			assert.match(canonicalHtml, /<main\b/i, `${canonicalRoute}: must be a full content page`);
+			assert.doesNotMatch(canonicalHtml, /http-equiv="refresh"/i, `${canonicalRoute}: must not be a redirect`);
+			assert.ok(canonicalHtml.includes("Erstattungen aus Vorjahren"), `${canonicalRoute}: must list row-7 account`);
+
+			// Legacy redirect stub exists, points to readable slug, names target, and stays < 3 KB.
+			const legacyHtml = await readFile(routeToDistFile(distDir, legacyRoute), "utf8");
+			const bytes = Buffer.byteLength(legacyHtml, "utf8");
+			assert.ok(bytes < 3072, `${legacyRoute}: legacy redirect stub must stay below 3 KB (got ${bytes} B)`);
+			assert.match(
+				legacyHtml,
+				new RegExp(`http-equiv="refresh"[^>]*content="0;\\s*url=${canonicalRoute.replaceAll("/", "\\/")}"`, "i"),
+				`${legacyRoute}: must redirect to ${canonicalRoute}`,
+			);
+			assert.match(legacyHtml, /name="robots"[^>]*content="noindex,\s*nofollow"/i, `${legacyRoute}: must be noindex`);
+			assert.doesNotMatch(legacyHtml, /<link\b[^>]*rel="stylesheet"/i, `${legacyRoute}: no external stylesheet`);
+			assert.ok(legacyHtml.includes(expectedKind), `${legacyRoute}: must name its target "${expectedKind}"`);
+		}
+
+		// Walk every built HTML file: no canonical (non-redirect) route or link anywhere may contain zeile- or row-.
+		async function walkHtml(dir, base = dir) {
+			const out = [];
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				const full = path.join(dir, entry.name);
+				if (entry.isDirectory()) out.push(...(await walkHtml(full, base)));
+				else if (entry.isFile() && entry.name.endsWith(".html")) {
+					out.push(path.relative(base, full).split(path.sep).join("/"));
+				}
+			}
+			return out;
+		}
+		for (const rel of await walkHtml(distDir)) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const isRedirect = /<meta\b[^>]*http-equiv="refresh"/i.test(html);
+			if (isRedirect) continue;
+			assert.doesNotMatch(
+				rel,
+				/(?:^|\/)(?:zeile|row)-\d+(?:\/|$)/i,
+				`canonical route ${rel} must not contain zeile-/row-`,
+			);
+			for (const m of html.matchAll(/\bhref="([^"]+)"/gi)) {
+				assert.doesNotMatch(
+					m[1],
+					/(?:\/|#einnahmen-|#income-)(?:zeile|row)-\d+/i,
+					`${rel}: canonical page must not link to legacy slug "${m[1]}"`,
+				);
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for rows >= 3 and incomeKindRoute agrees with static paths for custom rows", async () => {
+	// L5: incomeKindRoute must accept and use the label so custom rows (>= 10) never produce broken links.
+	assert.equal(
+		incomeKindRoute("de", 2026, 99, "default", "Sonderabgaben"),
+		"/2026/einnahmen/sonderabgaben/",
+		"L5: incomeKindRoute must derive slug from label for rows outside 1..9",
+	);
+	assert.equal(
+		incomeKindRoute("en", 2026, 99, "default", "Special levies"),
+		"/en/2026/income/special-levies/",
+		"L5: EN incomeKindRoute must derive slug from label for rows outside 1..9",
+	);
+
+	// M1: synthetic build with row 4 ("Öffentlich-rechtliche Leistungsentgelte") and row 7 ("Sonstige ordentliche Erträge")
+	// asserts that for EVERY built income-kind drill-down page of rows >= 3 (DE and EN), the URL slug equals
+	// slugifyIncomeKindLabel of the kind title actually displayed in the page's <h1>!
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m1-slugs-"));
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(taxesApiRoot, apiCopy, { recursive: true });
+		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
+		unitJson.tables[0].lines.push(
+			{
+				row: 4,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: ["43"],
+				label: "Öffentlich-rechtliche Leistungsentgelte",
+				page: 96,
+				amounts: [200_000, 210_000, 220_000, 220_000],
+			},
+			{
+				row: 4,
+				item: "4311000",
+				breakdown: true,
+				total: false,
+				groups: ["43"],
+				label: "Verwaltungsgebühren",
+				page: 96,
+				amounts: [200_000, 210_000, 220_000, 220_000],
+			},
+			{
+				row: 7,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: ["45"],
+				label: "Sonstige ordentliche Erträge",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+			{
+				row: 7,
+				item: "4591000",
+				breakdown: true,
+				total: false,
+				groups: ["45"],
+				label: "Erstattungen aus Vorjahren",
+				page: 96,
+				amounts: [85_000, 90_000, 120_000, 120_000],
+			},
+		);
+		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+
+		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
+
+		for (const [locale, dirRel, expectedSlugs] of [
+			["de", "2026/einnahmen", ["gebuehren-und-beitraege", "sonstige-ertraege"]],
+			["en", "en/2026/income", ["fees-and-contributions", "other-income"]],
+		]) {
+			for (const slug of expectedSlugs) {
+				const html = await readFile(path.join(distDir, dirRel, slug, "index.html"), "utf8");
+				assert.doesNotMatch(html, /http-equiv="refresh"/i, `${locale}/${slug}: must be canonical content page`);
+				const h1Raw = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
+				const h1Text = stripTags(h1Raw);
+				const quoted = h1Text.match(/[„“]([^“”]+)[“”]/)?.[1]?.trim();
+				assert.ok(quoted, `${locale}/${slug}: could not extract kind label from H1 "${h1Text}"`);
+				assert.equal(
+					slugifyIncomeKindLabel(quoted),
+					slug,
+					`M1 (${locale}): URL slug "${slug}" must equal slugifyIncomeKindLabel of displayed H1 label "${quoted}"`,
+				);
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Finding 5 & hh-web-polish Req 7 (unit): linked flow band labels and mobile keys carry non-colour cues", async () => {
 	const flowSrc = await readFile(path.join(pkgRoot, "src/components/BudgetFlow.svelte"), "utf8");
 	const deskRule = flowSrc.match(/\.flow-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
 	const mobRule = flowSrc.match(/\.mob-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
+	const mobKeyRule = flowSrc.match(/\.mob-key-link\s*\{([^}]*)\}/)?.[1] ?? "";
 	assert.match(deskRule, /text-decoration\s*:\s*underline/i, ".flow-lbl-link must underline linked band labels");
 	assert.match(
 		mobRule,
 		/text-decoration\s*:\s*underline/i,
 		".mob-lbl-link must underline linked band labels on mobile",
+	);
+	assert.match(
+		mobKeyRule,
+		/text-decoration\s*:\s*underline/i,
+		".mob-key-link must underline linked thin-band keys on mobile (WCAG 1.4.1)",
 	);
 });
 
