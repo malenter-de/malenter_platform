@@ -681,7 +681,7 @@ export const de = {
 		lead: "{count} Einträge im Haushalt {year} ({status}), alphabetisch nach Name geordnet.",
 		searchLandmarkLabel: "Suche im Verzeichnis",
 		searchLabel: "Suchen im Verzeichnis",
-		searchPlaceholder: "z. B. Feuerwehr, Kita, Schwimmbad, 1.2.6",
+		searchPlaceholder: "z. B. Feuerwehr, Kita, Schwimmbad",
 		searchHint: "Filtert nach Name, Produktschlüssel und Alltagswörtern.",
 		searchClear: "Suche leeren",
 		searchStatusAll: "Alle {count} Einträge angezeigt.",

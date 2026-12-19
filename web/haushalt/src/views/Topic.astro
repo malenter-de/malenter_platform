@@ -92,27 +92,35 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 });
 
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const isIncomeTopic = (topic.measure ?? "expenses") === "income";
 const incomePerCapita = computePerCapitaAmount(resolved.totalIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(resolved.totalExpenses, popDenom, locale, false);
-const resultPerCapita = computePerCapitaAmount(resolved.totalResult, popDenom, locale, true);
 
 const heroTermTracker = createSectionTermTracker(locale, `topic-hero-${fiscalYear}-${topic.id}`);
 const pictureTermTracker = createSectionTermTracker(locale, `topic-pic-${fiscalYear}-${topic.id}`);
 
-const totalsStrip = buildTotalsStripItems({
+// Topic pages show strictly the topic's declared measure (expenses or income) in the totals strip,
+// omitting the opposite side and omitting unbridged result figures (which carry ILV/interest without a bridge).
+const allStrip = buildTotalsStripItems({
 	income: resolved.totalIncome,
 	expenses: resolved.totalExpenses,
-	result: resolved.totalResult,
+	result: null,
 	fiscalYear,
 	isActual,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
-	resultPerCapita,
 	termTracker: heroTermTracker,
 });
+const primaryKind = isIncomeTopic ? "income" : "expenses";
+const totalsStrip = {
+	ariaLabel: allStrip.ariaLabel,
+	items: allStrip.items
+		.filter((item) => item.kind === primaryKind)
+		.map((item) => ({ ...item, isHeadline: item.amountShort !== null })),
+};
 
-const hasAnyFigures = resolved.totalIncome !== null || resolved.totalExpenses !== null || resolved.totalResult !== null;
+const hasAnyFigures = isIncomeTopic ? resolved.totalIncome !== null : resolved.totalExpenses !== null;
 const perCapitaNote =
 	population && popDenom && hasAnyFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 const perCapitaBeforeSegments = perCapitaNote
@@ -154,11 +162,8 @@ const parentStep = trailSteps[trailSteps.length - 2];
 
 const termIds: GlossaryTermId[] = [
 	"haushaltsplan",
-	"ertraege",
-	"aufwendungen",
+	isIncomeTopic ? "ertraege" : "aufwendungen",
 	"ordentlicher-haushalt",
-	"ergebnis",
-	"fehlbetrag-ueberschuss",
 	"ist-ergebnis",
 	"ansatz",
 	"produktbereich-produktgruppe",
@@ -171,7 +176,6 @@ if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
 const termNotes = buildTermNotes(termIds, locale);
-const isIncomeTopic = (topic.measure ?? "expenses") === "income";
 const headingTpl = isIncomeTopic
 	? isActual
 		? tp.headingIncomeActual

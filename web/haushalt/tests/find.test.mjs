@@ -523,11 +523,11 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 	assert.equal(yearsModel.show, true);
 	assert.equal(yearsModel.rows.length, 3);
 	assert.equal(yearsModel.rows[0].year, 2024);
-	assert.equal(yearsModel.rows[0].actualExpenses, 1_093_941, "2024 actual (best) must equal 943,941 + 150,000");
-	assert.equal(yearsModel.rows[0].plannedExpenses, 910_400, "2024 planned column preserved alongside actual");
+	assert.equal(yearsModel.rows[0].actualAmount, 1_093_941, "2024 actual (best) must equal 943,941 + 150,000");
+	assert.equal(yearsModel.rows[0].plannedAmount, 910_400, "2024 planned column preserved alongside actual");
 	assert.equal(yearsModel.slots[0].actualExpenses, 1_093_941, "2024 chart slot carries actual (best) figure");
-	assert.equal(yearsModel.rows[1].plannedExpenses, 919_400);
-	assert.equal(yearsModel.rows[2].plannedExpenses, 1_100_100);
+	assert.equal(yearsModel.rows[1].plannedAmount, 919_400);
+	assert.equal(yearsModel.rows[2].plannedAmount, 1_100_100);
 	assert.equal(yearsModel.hasPartCountVariation, true, "1 part in 2025 vs 2 parts in 2026 triggers scope note");
 	const decodedUnitCsv = decodeURIComponent(yearsModel.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
 	assert.ok(decodedUnitCsv.includes("2024,1093941,910400"), `CSV must carry 2024 actual & planned:\n${decodedUnitCsv}`);
@@ -1468,19 +1468,22 @@ unit_names = []
 							const ringRadio = document.querySelector('input[data-picture-choice][value="ring"]');
 							const barsRadio = document.querySelector('input[data-picture-choice][value="bars"]');
 							const pics = document.querySelector(".pics");
+							const track = document.querySelector(".bar-track-wrap");
 							const ringDisplayBefore = getComputedStyle(pics).display;
 							barsRadio.click();
 							barsRadio.dispatchEvent(new Event("change", { bubbles: true }));
 							const barsDisplay = getComputedStyle(pics).display;
+							const barsTrackH = track ? Math.round(track.getBoundingClientRect().height) : 0;
 							ringRadio.click();
 							ringRadio.dispatchEvent(new Event("change", { bubbles: true }));
 							const ringDisplayAfter = getComputedStyle(pics).display;
-							return { ringDisplayBefore, barsDisplay, ringDisplayAfter };
+							return { ringDisplayBefore, barsDisplay, barsTrackH, ringDisplayAfter };
 						})()`);
-						assert.equal(
-							switchCheck.barsDisplay,
-							"block",
-							`${width}px: bars switch must display bars view on topic page`,
+						assert.notEqual(switchCheck.ringDisplayBefore, "none", `${width}px: ring view visible initially`);
+						assert.equal(switchCheck.barsDisplay, "none", `${width}px: bars switch hides ring (.pics) on topic page`);
+						assert.ok(
+							switchCheck.barsTrackH >= 16,
+							`${width}px: bars switch expands bar tracks (${switchCheck.barsTrackH}px)`,
 						);
 						assert.equal(switchCheck.ringDisplayAfter, switchCheck.ringDisplayBefore);
 					}
@@ -2608,8 +2611,8 @@ codes = ["6.1.1"]
 	]);
 	const yearsDe = prepareTopicYears(parsed[0], budget, snapshots, "de", resolved.colorSlot);
 	assert.equal(yearsDe.show, true);
-	assert.equal(yearsDe.rows[0].plannedExpenses, 19_000_000);
-	assert.equal(yearsDe.rows[1].plannedExpenses, 20_000_000);
+	assert.equal(yearsDe.rows[0].plannedAmount, 19_000_000);
+	assert.equal(yearsDe.rows[1].plannedAmount, 20_000_000);
 	const csvDe = decodeURIComponent(yearsDe.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
 	assert.match(csvDe, /Einnahmen/, `DE income CSV header must name Einnahmen:\n${csvDe}`);
 	assert.ok(csvDe.includes("2026,,20000000"), `DE income CSV must carry 20000000:\n${csvDe}`);

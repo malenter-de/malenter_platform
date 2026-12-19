@@ -255,7 +255,10 @@ export function prepareDirectory(params: {
 			colorSlot: resolved.colorSlot,
 			searchText: buildTopicSearchText(resolved),
 		});
-		const topicTerms = [topic.nameDe, topic.nameEn, ...topic.synonymsDe, ...topic.synonymsEn];
+		// Attach only the topic's canonical names (not part-specific synonyms such as
+		// "Sporthalle" or "Zinsen") to covered A–Z rows so sibling entries do not pick up
+		// false synonym hits; all topic synonyms remain indexed on the curated topic row itself.
+		const topicTerms = [topic.nameDe, topic.nameEn];
 		for (const coveredId of resolved.coveredNodeIds) {
 			let set = synonymsByNodeId.get(coveredId);
 			if (!set) {

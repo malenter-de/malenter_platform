@@ -606,13 +606,13 @@ export interface TopicYearRow {
 	year: number;
 	isPlanning: boolean;
 	href?: string;
-	actualExpenses: number | null;
+	actualAmount: number | null;
 	actualShort: string | null;
 	actualExact: string | null;
-	plannedExpenses: number | null;
+	plannedAmount: number | null;
 	plannedShort: string | null;
 	plannedExact: string | null;
-	planningExpenses: number | null;
+	planningAmount: number | null;
 	planningShort: string | null;
 	planningExact: string | null;
 	partCount: number;
@@ -660,8 +660,8 @@ export function prepareTopicYears(
 
 	const isIncome = (topic.measure ?? "expenses") === "income";
 	for (const fy of navigable) {
-		let actualExpenses: number | null = null;
-		let plannedExpenses: number | null = null;
+		let actualAmount: number | null = null;
+		let plannedAmount: number | null = null;
 		let bestPartCount = 0;
 
 		if (hasPlanActualColumn(fy)) {
@@ -672,7 +672,7 @@ export function prepareTopicYears(
 					role: fy.best.role,
 				});
 				if (res.parts.length > 0) {
-					actualExpenses = resolvedTopicTotal(res);
+					actualAmount = resolvedTopicTotal(res);
 					bestPartCount = res.parts.length;
 				}
 			}
@@ -686,24 +686,24 @@ export function prepareTopicYears(
 					role: fy.planned.role,
 				});
 				if (res.parts.length > 0) {
-					plannedExpenses = resolvedTopicTotal(res);
+					plannedAmount = resolvedTopicTotal(res);
 					if (bestPartCount === 0) bestPartCount = res.parts.length;
 				}
 			}
 		}
 
-		if (actualExpenses === null && plannedExpenses === null) continue;
+		if (actualAmount === null && plannedAmount === null) continue;
 		rowsByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
 			isPlanning: false,
 			href: topicRoute(locale, fy.fiscal_year, topic.id),
-			actualExpenses,
-			actualShort: actualExpenses !== null ? formatEuroShort(actualExpenses, locale) : null,
-			actualExact: actualExpenses !== null ? formatEuroExact(actualExpenses, locale) : null,
-			plannedExpenses,
-			plannedShort: plannedExpenses !== null ? formatEuroShort(plannedExpenses, locale) : null,
-			plannedExact: plannedExpenses !== null ? formatEuroExact(plannedExpenses, locale) : null,
-			planningExpenses: null,
+			actualAmount,
+			actualShort: actualAmount !== null ? formatEuroShort(actualAmount, locale) : null,
+			actualExact: actualAmount !== null ? formatEuroExact(actualAmount, locale) : null,
+			plannedAmount,
+			plannedShort: plannedAmount !== null ? formatEuroShort(plannedAmount, locale) : null,
+			plannedExact: plannedAmount !== null ? formatEuroExact(plannedAmount, locale) : null,
+			planningAmount: null,
 			planningShort: null,
 			planningExact: null,
 			partCount: bestPartCount,
@@ -722,13 +722,13 @@ export function prepareTopicYears(
 		rowsByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
 			isPlanning: true,
-			actualExpenses: null,
+			actualAmount: null,
 			actualShort: null,
 			actualExact: null,
-			plannedExpenses: null,
+			plannedAmount: null,
 			plannedShort: null,
 			plannedExact: null,
-			planningExpenses: planningTotal,
+			planningAmount: planningTotal,
 			planningShort: formatEuroShort(planningTotal, locale),
 			planningExact: formatEuroExact(planningTotal, locale),
 			partCount: res.parts.length,
@@ -773,11 +773,11 @@ export function prepareTopicYears(
 				year: y,
 				present: true,
 				href: row.href,
-				actualExpenses: row.actualExpenses,
+				actualExpenses: row.actualAmount,
 				actualShort: row.actualShort,
-				plannedExpenses: row.plannedExpenses,
+				plannedExpenses: row.plannedAmount,
 				plannedShort: row.plannedShort,
-				planningExpenses: row.planningExpenses,
+				planningExpenses: row.planningAmount,
 				planningShort: row.planningShort,
 				hasHeldBack: false,
 				heldBackText: null,
@@ -796,13 +796,7 @@ export function prepareTopicYears(
 	const csvLines = [
 		csvHeader.map(csvCell).join(","),
 		...rows.map((row) =>
-			[
-				row.year,
-				row.actualExpenses,
-				row.plannedExpenses,
-				...(hasAnyPlanning ? [row.planningExpenses] : []),
-				row.partCount,
-			]
+			[row.year, row.actualAmount, row.plannedAmount, ...(hasAnyPlanning ? [row.planningAmount] : []), row.partCount]
 				.map(csvCell)
 				.join(","),
 		),

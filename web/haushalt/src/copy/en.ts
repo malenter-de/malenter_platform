@@ -631,7 +631,7 @@ export const en: Copy = {
 		lead: "{count} entries in the {year} budget ({status}), sorted alphabetically by name.",
 		searchLandmarkLabel: "Search the directory",
 		searchLabel: "Search the directory",
-		searchPlaceholder: "e.g. fire brigade, childcare, swimming, 1.2.6",
+		searchPlaceholder: "e.g. fire brigade, childcare, swimming",
 		searchHint: "Filters by name, product code and everyday words.",
 		searchClear: "Clear search",
 		searchStatusAll: "Showing all {count} entries.",
