@@ -47,12 +47,16 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const financeStatsFixtureApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, extraEnv = {}) {
 	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir, ...extraEnv };
 	if (!("BEVOELKERUNG_API_DIR" in extraEnv)) {
 		delete env.BEVOELKERUNG_API_DIR;
+	}
+	if (!("FINANZSTATISTIK_API_DIR" in extraEnv)) {
+		delete env.FINANZSTATISTIK_API_DIR;
 	}
 	if (!("HAUSHALT_TOPICS_FILE" in extraEnv)) {
 		delete env.HAUSHALT_TOPICS_FILE;
@@ -810,6 +814,26 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 				expenses: 0,
 				income: 0,
 			},
+			{
+				id: "unit-produktbudget-331501",
+				parent: "area-2",
+				label: "Tageseinrichtungen für Kinder",
+				code: "3.6.5.00",
+				key: "331501",
+				slug: "produktbudget-331501",
+				expenses: 650_000,
+				income: 300_000,
+			},
+			{
+				id: "unit-produktbudget-410201",
+				parent: "area-2",
+				label: "Gemeindestraßen",
+				code: "5.4.1.00",
+				key: "410201",
+				slug: "produktbudget-410201",
+				expenses: 520_000,
+				income: 40_000,
+			},
 		];
 
 		for (const u of extraUnits2026) {
@@ -841,10 +865,21 @@ name_de = "Feuerwehr"
 name_en = "Fire brigade"
 description_de = "Brandschutz, Sicherheit und Feuerwehrgebäude."
 description_en = "Fire protection, safety and fire station buildings."
-synonyms_de = ["Feuerwehr", "Brandschutz", "Gerätehaus", "Löschwesen", "Kita", "Straße"]
+synonyms_de = ["Feuerwehr", "Brandschutz", "Gerätehaus", "Löschwesen"]
 synonyms_en = ["fire brigade", "fire station", "fire protection"]
 codes = ["1.2"]
 unit_names = ["Gebäude Feuerwehren"]
+
+[[topics]]
+id = "kinderbetreuung"
+name_de = "Kinderbetreuung"
+name_en = "Childcare"
+description_de = "Tageseinrichtungen für Kinder."
+description_en = "Daycare facilities for children."
+synonyms_de = ["Kita", "Kindergarten", "Kinderbetreuung", "Tageseinrichtungen für Kinder"]
+synonyms_en = ["childcare", "daycare", "nursery", "kita"]
+codes = ["3.6.5"]
+unit_names = []
 
 [[topics]]
 id = "baden"
@@ -867,10 +902,24 @@ synonyms_de = ["Schule", "Schulen", "Grundschule", "Bildung"]
 synonyms_en = ["school", "schools", "education"]
 codes = ["2.1"]
 unit_names = []
+
+[[topics]]
+id = "strassen"
+name_de = "Straßen"
+name_en = "Roads and streets"
+description_de = "Gemeindestraßen und Straßenunterhalt."
+description_en = "Municipal roads and road maintenance."
+synonyms_de = ["Straße", "Straßen", "Gemeindestraßen", "Verkehr"]
+synonyms_en = ["roads", "streets", "traffic"]
+codes = ["5.4.1"]
+unit_names = []
 `;
 		await writeFile(path.join(synthRoot, "topics.toml"), topicsToml.trim(), "utf8");
 
-		runAstroBuild(synthApi, distSynth, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
+		runAstroBuild(synthApi, distSynth, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: financeStatsFixtureApiRoot,
+		});
 
 		// --- A. Start page shows "Häufig gesucht" / "Frequently searched" topic links ---
 		for (const [route, expectedHeading, expectedHref] of [
@@ -1049,6 +1098,61 @@ unit_names = []
 				const server = await startDistServer(distSynth);
 				const browser = await launchCdpBrowser(chromeBin);
 				try {
+					// review_2 M1: With FINANZSTATISTIK_API_DIR set (production header with 6 links on year pages),
+					// desktop header at 1280 px must stay single-row (<= 70 px) with all nav links and nav-tools
+					// on one line, and at 768 px must stay <= 2 rows (<= 120 px, not 3 rows / 159 px).
+					for (const [vpW, vpH, maxHeaderH, requireSingleRow] of [
+						[1280, 800, 70, true],
+						[768, 800, 120, false],
+					]) {
+						await browser.setViewport(vpW, vpH);
+						for (const route of ["/2026/", "/en/2026/"]) {
+							await browser.goto(`${server.origin}${route}`);
+							const hdr = await browser.eval(`(() => {
+								const header = document.querySelector("header.site-nav");
+								const navLinks = [...document.querySelectorAll("nav.nav-links a")];
+								const tools = document.querySelector(".nav-tools");
+								const tops = navLinks.map((a) => Math.round(a.getBoundingClientRect().top));
+								const minTop = Math.min(...tops);
+								const maxTop = Math.max(...tops);
+								const hRect = header.getBoundingClientRect();
+								const tRect = tools.getBoundingClientRect();
+								return {
+									headerH: Math.round(hRect.height),
+									linkCount: navLinks.length,
+									navLinkTopSpread: maxTop - minTop,
+									toolsSameRowAsNav: Math.abs(Math.round(tRect.top) - minTop) <= 8,
+									sw: document.documentElement.scrollWidth,
+									vw: document.documentElement.clientWidth,
+								};
+							})()`);
+							st.diagnostic(
+								`M1 ${vpW}px ${route}: headerH=${hdr.headerH}px links=${hdr.linkCount} spread=${hdr.navLinkTopSpread}px toolsSameRow=${hdr.toolsSameRowAsNav} sw=${hdr.sw}/${hdr.vw}`,
+							);
+							assert.equal(
+								hdr.linkCount,
+								6,
+								`${vpW}px ${route}: expected 6 desktop links incl. Statistik + Verzeichnis`,
+							);
+							assert.ok(hdr.sw <= hdr.vw, `${vpW}px ${route}: horizontal overflow ${hdr.sw} > ${hdr.vw}`);
+							assert.ok(
+								hdr.headerH <= maxHeaderH,
+								`${vpW}px ${route}: header height ${hdr.headerH}px exceeds ${maxHeaderH}px (M1 regression)`,
+							);
+							assert.ok(
+								hdr.navLinkTopSpread <= 2,
+								`${vpW}px ${route}: .nav-links wrapped across rows (spread=${hdr.navLinkTopSpread}px)`,
+							);
+							if (requireSingleRow) {
+								assert.equal(
+									hdr.toolsSameRowAsNav,
+									true,
+									`${vpW}px ${route}: .nav-tools dropped below .nav-links onto row 2`,
+								);
+							}
+						}
+					}
+
 					for (const [width, height] of [
 						[1280, 800],
 						[375, 812],
@@ -1089,10 +1193,12 @@ unit_names = []
 							input.focus();
 							input.value = q;
 							input.dispatchEvent(new Event("input", { bubbles: true }));
-							const firstVisibleTopic = [...document.querySelectorAll("[data-directory-topic-row]")].find((el) => !el.hidden);
+							const visibleTopicEls = [...document.querySelectorAll("[data-directory-topic-row]")].filter((el) => !el.hidden);
+							const firstVisibleTopic = visibleTopicEls[0];
 							const firstVisibleRow = [...document.querySelectorAll("[data-directory-row]")].find((el) => !el.hidden);
 							return {
-								topics: visibleCount("[data-directory-topic-row]"),
+								topics: visibleTopicEls.length,
+								topicHrefs: visibleTopicEls.map((el) => el.querySelector("a")?.getAttribute("href") ?? ""),
 								rows: visibleCount("[data-directory-row]"),
 								groups: visibleCount("[data-dir-group]"),
 								alphaHidden: alpha.hidden,
@@ -1155,8 +1261,16 @@ unit_names = []
 							`${width}px: aria-live announces hits + topic`,
 						);
 
-						assert.equal(searchCheck.qKita.topics, 1, `${width}px: "Kita" matches synonym`);
-						assert.equal(searchCheck.qStrasse.topics, 1, `${width}px: "Strasse" matches "Straße" (ß -> ss)`);
+						assert.deepEqual(
+							searchCheck.qKita.topicHrefs,
+							["/2026/themen/kinderbetreuung/"],
+							`${width}px: "Kita" must match ONLY kinderbetreuung (review_2 L4)`,
+						);
+						assert.deepEqual(
+							searchCheck.qStrasse.topicHrefs,
+							["/2026/themen/strassen/"],
+							`${width}px: "Strasse" must match ONLY strassen via ß -> ss (review_2 L4)`,
+						);
 						assert.equal(
 							searchCheck.qAccent.topics,
 							1,
@@ -2112,4 +2226,86 @@ test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude 
 		"Topic explorer must not label non-building 1.1.1 as Gebäude",
 	);
 	assert.ok(row11101?.label.includes("Zentrale Verwaltung"));
+});
+
+// ---------------------------------------------------------------------------
+// 7. Review 2 reproducing tests (L2, L3; M1 & L4 live in built-site CDP test)
+// ---------------------------------------------------------------------------
+
+test("review_2 L2: loadTopics warns when instances/ exists but no instance.toml matches the requested ARS", async () => {
+	const prevTopics = process.env.HAUSHALT_TOPICS_FILE;
+	const prevApi = process.env.HAUSHALT_API_DIR;
+	delete process.env.HAUSHALT_TOPICS_FILE;
+	delete process.env.HAUSHALT_API_DIR;
+	try {
+		const warnings = [];
+		const result = await loadTopics("999", {
+			cwd: repoRoot,
+			warn: (msg) => warnings.push(msg),
+		});
+		assert.deepEqual(result, []);
+		assert.ok(
+			warnings.some((w) => w.includes("999") && w.includes("instances") && w.includes("HAUSHALT_TOPICS_FILE")),
+			`Expected warning naming unmatched ARS "999", instances dir, and HAUSHALT_TOPICS_FILE; got: ${JSON.stringify(warnings)}`,
+		);
+	} finally {
+		if (prevTopics === undefined) delete process.env.HAUSHALT_TOPICS_FILE;
+		else process.env.HAUSHALT_TOPICS_FILE = prevTopics;
+		if (prevApi === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevApi;
+	}
+});
+
+test("review_2 L3: parseTopicsToml agrees with Python tomllib on instances/malente/topics.toml and rejects invalid TOML scalars", async () => {
+	const realTomlPath = path.join(repoRoot, "instances/malente/topics.toml");
+	const raw = await readFile(realTomlPath, "utf8");
+	const tsTopics = parseTopicsToml(raw);
+
+	// 1. Differential parity check against Python 3 stdlib tomllib on the real topics.toml.
+	const pyRes = spawnSync(
+		"python3",
+		[
+			"-c",
+			`import json, pathlib, sys, tomllib; d = tomllib.loads(pathlib.Path(sys.argv[1]).read_text("utf-8")); print(json.dumps(d["topics"]))`,
+			realTomlPath,
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(pyRes.status, 0, `python3 tomllib check failed: ${pyRes.stderr}`);
+	const pyTopics = JSON.parse(pyRes.stdout);
+	assert.equal(tsTopics.length, pyTopics.length);
+	for (let i = 0; i < pyTopics.length; i++) {
+		const p = pyTopics[i];
+		const t = tsTopics[i];
+		assert.equal(t.id, p.id);
+		assert.equal(t.nameDe, p.name_de);
+		assert.equal(t.nameEn, p.name_en);
+		assert.equal(t.descriptionDe, p.description_de);
+		assert.equal(t.descriptionEn, p.description_en);
+		assert.deepEqual(t.synonymsDe, p.synonyms_de);
+		assert.deepEqual(t.synonymsEn, p.synonyms_en);
+		assert.deepEqual(t.codes, p.codes);
+		assert.deepEqual(t.unitNames, p.unit_names);
+	}
+
+	// 2. Corpus of invalid TOML inputs that Python tomllib rejects must also be rejected by parseTopicsToml.
+	const invalidCorpus = [
+		`[[topics]]\nid = "x"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\nenabled = tru\n`,
+		`[[topics]]\nid = bareword\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\n`,
+		`[[topics]]\nid = "x"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\ncount = 12abc\n`,
+		`[[topics]]\nid = "x"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\nbad = "\\q"\n`,
+		`[[topics]]\nid = "x"\nname_de = "unterminated\nname_en = "B"\ncodes = ["1"]\n`,
+		`[[topics]]\nid = "x"\nname_de = "A"\nname_de = "Dup"\nname_en = "B"\ncodes = ["1"]\n`,
+	];
+	for (const sample of invalidCorpus) {
+		const pyInvalid = spawnSync("python3", ["-c", `import sys, tomllib; tomllib.loads(sys.stdin.read())`], {
+			input: sample,
+			encoding: "utf8",
+		});
+		assert.notEqual(pyInvalid.status, 0, `Sanity: Python tomllib must reject sample:\n${sample}`);
+		assert.throws(
+			() => parseTopicsToml(sample),
+			`parseTopicsToml must reject invalid TOML sample rejected by tomllib:\n${sample}`,
+		);
+	}
 });
