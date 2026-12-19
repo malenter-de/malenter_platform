@@ -5040,3 +5040,146 @@ def test_release_blocks_when_overall_result_plan_is_held_back_on_check_failure(
     )
     assert accepted_reviewed.summary.released is True
     assert any(h.unit_slug == "gesamthaushalt" for h in accepted_reviewed.summary.held_back_tables)
+
+
+def test_release_rejects_stale_parser_version_load_without_overall_table(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """A pre-0.2.0 load without an overall result plan is rejected even when no overall amends exist."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import AreaConfig, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _fetch_current_plans
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    partial_only_pages = [
+        sheet("result", 2023, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+        .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+        .page(20),
+    ]
+    mapped_partial_only = map_reading(read_tables(partial_only_pages))
+
+    ov_page = (
+        sheet("result", 2022, units=())
+        .rows(
+            _overall_result_rows_with_plan_offset(
+                row1=100_000,
+                row5=0,
+                row11=110_000,
+                row13=0,
+                plan_year_offset=0,
+            )
+        )
+        .page(10)
+    )
+    ov_page.lines[0].words[0].text = "Ergebnisplan"
+    mapped_with_overall = map_reading(
+        read_tables(
+            [
+                ov_page,
+                sheet("result", 2022, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+                .rows(
+                    _partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0)
+                )
+                .page(20),
+            ]
+        )
+    )
+
+    class _CurrentLoadCursor:
+        def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+            self._rows = rows
+
+        def execute(self, _query: str, _params: tuple[Any, ...] = ()) -> _CurrentLoadCursor:
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    plans = _fetch_current_plans(
+        _CurrentLoadCursor(
+            [
+                # 1. Stale 2023 load (parser_version 0.1.0), partial tables only -> must reject.
+                (
+                    1,
+                    1,
+                    1,
+                    2023,
+                    "budget_plan",
+                    "Haushaltsplan 2023",
+                    "https://example.invalid/2023.pdf",
+                    "a" * 64,
+                    40,
+                    now,
+                    "0.1.0",
+                ),
+                # 2. Current 2023 load (parser_version 0.2.0), partial tables only -> allowed.
+                (
+                    2,
+                    2,
+                    1,
+                    2023,
+                    "budget_plan",
+                    "Haushaltsplan 2023",
+                    "https://example.invalid/2023b.pdf",
+                    "b" * 64,
+                    40,
+                    now,
+                    "0.2.0",
+                ),
+                # 3. Older 2022 load (parser_version 0.1.0) that already carries Gesamthaushalt -> allowed.
+                (
+                    3,
+                    3,
+                    1,
+                    2022,
+                    "budget_plan",
+                    "Haushaltsplan 2022",
+                    "https://example.invalid/2022.pdf",
+                    "c" * 64,
+                    40,
+                    now,
+                    "0.1.0",
+                ),
+            ]
+        ),  # type: ignore[arg-type]
+        instance.area.ars,
+    )
+
+    stale_plan, current_plan, old_with_overall_plan = plans
+    [ev_stale] = _evaluate_plans(
+        mapped_load_cursor({1: mapped_partial_only}),
+        [stale_plan],
+        instance,
+        hold_backs=(),
+    )
+    assert ev_stale.summary.released is False
+    assert ev_stale.summary.rejection_reason is not None
+    reason_lower = ev_stale.summary.rejection_reason.lower()
+    assert "stale load" in reason_lower
+    assert "reload" in reason_lower
+    assert "0.1.0" in ev_stale.summary.rejection_reason
+
+    [ev_current] = _evaluate_plans(
+        mapped_load_cursor({2: mapped_partial_only}),
+        [current_plan],
+        instance,
+        hold_backs=(),
+    )
+    assert ev_current.summary.released is True
+
+    [ev_old_with_overall] = _evaluate_plans(
+        mapped_load_cursor({3: mapped_with_overall}),
+        [old_with_overall_plan],
+        instance,
+        hold_backs=(),
+    )
+    assert ev_old_with_overall.summary.released is True
