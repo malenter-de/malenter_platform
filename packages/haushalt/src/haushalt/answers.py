@@ -31,6 +31,7 @@ from haushalt.kinds import (
     resolve_statement_leaves,
     supplemental_financing_rows,
 )
+from haushalt.load import OVERALL_PLAN_UNIT
 from haushalt.years import fiscal_years
 from malenter.freeze import (
     ProblemError,
@@ -70,6 +71,11 @@ _RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = (
     ("income", RESULT_INCOME_ROW),
     ("expenses", RESULT_EXPENSES_ROW),
     ("result", RESULT_TOTAL_ROW),
+)
+_OVERALL_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = (
+    ("income", RESULT_INCOME_ROW),
+    ("expenses", ACCOUNTS_RESULT_EXPENSES_ROW),
+    ("result", ACCOUNTS_RESULT_TOTAL_ROW),
 )
 _RESULT_FIELD_NAMES: tuple[str, ...] = tuple(name for name, _ in _RESULT_ROW_FIELDS)
 
@@ -1266,8 +1272,13 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             first_part = min(result_parts)
             first_rows = tuple(result_parts[first_part])
             first_result_by_unit[slug] = first_rows
+            result_row_fields = (
+                _OVERALL_RESULT_ROW_FIELDS
+                if units_by_slug[slug].level == OVERALL_PLAN_UNIT.level
+                else _RESULT_ROW_FIELDS
+            )
             own_figures[slug] = _extract_unit_statement_figures(
-                first_rows, plan_year, _RESULT_ROW_FIELDS, include_commitment=False
+                first_rows, plan_year, result_row_fields, include_commitment=False
             )
             result_table_columns.append(_extract_table_columns(first_rows, plan_year))
 
@@ -2028,7 +2039,13 @@ def get_lens(
         if row.unit_slug != ACCOUNTS_UNIT_SLUG
         and ctx.documents_by_sha.get(row.document_sha256, ctx.document).kind != "annual_accounts"
     )
-    nodes = attach_kinds(nodes, plan_amounts, ars=data.release.ars, plan_year=plan_year)
+    nodes = attach_kinds(
+        nodes,
+        plan_amounts,
+        ars=data.release.ars,
+        plan_year=plan_year,
+        overall_levels=(OVERALL_PLAN_UNIT.level,),
+    )
     nodes = attach_kinds(
         nodes,
         plan_amounts,

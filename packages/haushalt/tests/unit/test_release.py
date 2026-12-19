@@ -4653,3 +4653,226 @@ def test_release_assign_follows_task_lens_leaf_rule_with_financial_only_child(
         )
     assert child_assign.describe() in str(exc_child.value)
     assert "result table" in str(exc_child.value)
+
+
+def test_release_rejects_plan_whose_leaves_differ_from_printed_overall_result_plan_until_amended(
+    tmp_path: Path,
+) -> None:
+    """Release blocks when summed leaves differ from the printed overall result plan, and passes once amended."""
+    from haushalt.instance import Amend, AreaConfig, InstanceConfig
+    from haushalt.release import _evaluate_plans, _LoadedPlan, blocks_release
+    from haushalt.structure import ColumnKey, ResultTotals
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    # Overall Muster 1 result table (page 10) prints +50,000 in rows 5, 10, 13, 17
+    # compared with the sum of its two leaf partial plans (same net result -10,000).
+    overall_rows: list[tuple[int, str, int]] = [
+        (1, "Steuern", 100_000),
+        (2, "Zuwendungen", 0),
+        (3, "sonstige Transferertraege", 0),
+        (4, "oeff.-rechtl. Entgelte", 0),
+        (5, "privatrechtl. Leistungsentgelte", 80_000),
+        (6, "Kostenerstattungen", 0),
+        (7, "sonstige Ertraege", 0),
+        (8, "aktivierte Eigenleistungen", 0),
+        (9, "Bestandsveraenderungen", 0),
+        (10, "Ertraege", 180_000),
+        (11, "Personalaufwendungen", 100_000),
+        (12, "Versorgungsaufwendungen", 0),
+        (13, "Sach- u. Dienstleistungen", 90_000),
+        (14, "Abschreibungen", 0),
+        (15, "Transferaufwendungen", 0),
+        (16, "sonstige Aufwendungen", 0),
+        (17, "Aufwendungen", 190_000),
+        (18, "Ergebnis lfd. VT", -10_000),
+        (19, "Finanzertraege", 0),
+        (20, "Zinsen", 0),
+        (21, "Finanzergebnis", 0),
+        (22, "Jahresergebnis", -10_000),
+    ]
+
+    class _OverallMismatchCursor:
+        def __init__(self) -> None:
+            self._all: list[Any] = []
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> _OverallMismatchCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                self._all = [
+                    (1, "gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+                    (2, "budgetgruppe-1001", "Budgetgruppe", "1001", "1.1.1", "Verwaltung", None),
+                    (3, "budgetgruppe-4001", "Budgetgruppe", "4001", "1.1.1", "Gebaeude", None),
+                ]
+            elif "FROM haushalt.plan_table" in q:
+                self._all = [
+                    (100, 1, "result", 1, "exact", None, [10]),
+                    (101, 2, "result", 1, "exact", None, [20]),
+                    (102, 3, "result", 1, "exact", None, [30]),
+                ]
+            elif "l.position" in q:
+                # Full line/amount fetch for apply_amends_to_table (only called for table 100).
+                tids = set(params[0])
+                rows: list[tuple[Any, ...]] = []
+                if 100 in tids:
+                    for pos, (rno, label, val) in enumerate(overall_rows, start=1):
+                        rows.append(
+                            (
+                                100,
+                                1000 + pos,
+                                pos,
+                                rno,
+                                None,
+                                None,
+                                rno in (10, 17, 18, 21, 22),
+                                [],
+                                label,
+                                10,
+                                6,
+                                "plan",
+                                2024,
+                                val,
+                            )
+                        )
+                self._all = rows
+            elif "FROM haushalt.line" in q:
+                tids = set(params[0])
+                rows = []
+                if 100 in tids:
+                    rows.extend(
+                        [
+                            (100, 10, "plan", 2024, 180_000),
+                            (100, 17, "plan", 2024, 190_000),
+                            (100, 22, "plan", 2024, -10_000),
+                        ]
+                    )
+                if 101 in tids:
+                    # Leaf 1: income 100,000, expenses 110,000, result -10,000
+                    rows.extend(
+                        [
+                            (101, 10, "plan", 2024, 100_000),
+                            (101, 18, "plan", 2024, 110_000),
+                            (101, 26, "plan", 2024, -10_000),
+                        ]
+                    )
+                if 102 in tids:
+                    # Leaf 2: income 30,000, expenses 30,000, result 0
+                    # Leaves sum to 130,000 / 140,000 / -10,000 (50,000 below overall 180,000 / 190,000).
+                    rows.extend(
+                        [
+                            (102, 10, "plan", 2024, 30_000),
+                            (102, 18, "plan", 2024, 30_000),
+                            (102, 26, "plan", 2024, 0),
+                        ]
+                    )
+                self._all = rows
+            else:
+                self._all = []
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return list(self._all)
+
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan.pdf",
+        sha256="b" * 64,
+        pages=40,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+
+    # 1. Without amends: release fails because summed leaves differ from printed overall result plan.
+    [rejected] = _evaluate_plans(
+        _OverallMismatchCursor(),  # type: ignore[arg-type]
+        [plan],
+        instance,
+        hold_backs=(),
+    )
+    assert rejected.summary.released is False
+    assert rejected.summary.rejection_reason == "structure check failed"
+    blocking = blocks_release(rejected.summary.structure_mismatches, 2024)
+    assert len(blocking) == 1
+    assert blocking[0].unit.slug == "gesamthaushalt"
+    assert blocking[0].mismatches[0].column == ColumnKey(kind="plan", fiscal_year=2024)
+    assert blocking[0].mismatches[0].printed == ResultTotals(180_000, 190_000, -10_000)
+    assert blocking[0].mismatches[0].computed == ResultTotals(130_000, 140_000, -10_000)
+
+    # 2. With proven amends on the overall result plan: release succeeds and records the amends.
+    amends = (
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=5,
+            column=6,
+            printed=80_000,
+            corrected=30_000,
+            note="Veralteter Druckstand in Zeile 5 (S. 10).",
+        ),
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=10,
+            column=6,
+            printed=180_000,
+            corrected=130_000,
+            note="Folgekorrektur aus Zeile 5 (S. 10).",
+        ),
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=13,
+            column=6,
+            printed=90_000,
+            corrected=40_000,
+            note="Veralteter Druckstand in Zeile 13 (S. 10).",
+        ),
+        Amend(
+            plan_year=2024,
+            statement="result",
+            level="Gesamthaushalt",
+            key=None,
+            page=10,
+            row=17,
+            column=6,
+            printed=190_000,
+            corrected=140_000,
+            note="Folgekorrektur aus Zeile 13 (S. 10).",
+        ),
+    )
+    [accepted] = _evaluate_plans(
+        _OverallMismatchCursor(),  # type: ignore[arg-type]
+        [plan],
+        instance,
+        hold_backs=(),
+        amends=amends,
+    )
+    assert accepted.summary.released is True
+    assert accepted.summary.rejection_reason is None
+    assert accepted.summary.structure_mismatches == ()
+    assert accepted.summary.plan_year_totals == ResultTotals(130_000, 140_000, -10_000)
+    assert [
+        (c.unit_slug, c.row, c.printed, c.corrected) for c in accepted.summary.amended_cells
+    ] == [
+        ("gesamthaushalt", 5, 80_000, 30_000),
+        ("gesamthaushalt", 10, 180_000, 130_000),
+        ("gesamthaushalt", 13, 90_000, 40_000),
+        ("gesamthaushalt", 17, 190_000, 140_000),
+    ]
