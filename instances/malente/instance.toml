@@ -22,6 +22,10 @@ key_levels = ["Produktgruppe", "Produkt"]
 # The name a release's LICENSE.txt asks to be credited.
 name = "malenter.de"
 
+[portal]
+# Languages the static reading portal publishes for this instance.
+languages = ["de", "en"]
+
 [datasets.haushalt]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.

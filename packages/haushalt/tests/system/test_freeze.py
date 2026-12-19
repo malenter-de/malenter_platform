@@ -106,6 +106,7 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 held.statement,
                 held.part,
                 held.reason,
+                held.note_en,
             )
             for doc in sample.documents
             for held in doc.held_back_tables
@@ -114,10 +115,63 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             cur.executemany(
                 """
                 INSERT INTO published.haushalt_held_back
-                    (release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    (release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason,
+                     note_en)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 held_back_rows,
+            )
+        correction_rows = [
+            (
+                rel.release_id,
+                doc.sha256,
+                pos,
+                corr.kind,
+                corr.unit_slug,
+                corr.unit_level,
+                corr.unit_key,
+                corr.unit_name,
+                corr.statement,
+                corr.part,
+                corr.page,
+                corr.printed_level,
+                corr.printed_key,
+                corr.printed_name,
+                corr.row_no,
+                corr.item_no,
+                corr.label,
+                corr.column_no,
+                corr.fiscal_year,
+                corr.column_kind,
+                corr.printed_eur,
+                corr.corrected_eur,
+                corr.note,
+                corr.note_en,
+            )
+            for doc in sample.documents
+            for pos, corr in enumerate(doc.corrections, start=1)
+        ]
+        if correction_rows:
+            cur.executemany(
+                """
+                INSERT INTO published.haushalt_correction (
+                    release_id, sha256, position, kind,
+                    unit_slug, unit_level, unit_key, unit_name,
+                    statement, part, page,
+                    printed_level, printed_key, printed_name,
+                    row_no, item_no, label, column_no, fiscal_year, column_kind,
+                    printed_eur, corrected_eur, note, note_en
+                )
+                VALUES (
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s
+                )
+                """,
+                correction_rows,
             )
         cur.executemany(
             """
@@ -320,3 +374,83 @@ def test_answers_and_freeze_against_published_under_malenter_api(
             == json.dumps(expected_payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         )
         validator.validate(op_id, address, parsed)
+
+
+@pytest.mark.timeout(30)
+def test_freeze_roundtrips_note_en_through_published_tables(
+    database_url: str,
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """published.haushalt_correction and haushalt_held_back round-trip note_en into frozen JSON."""
+    from dataclasses import replace
+
+    from haushalt.answers import CorrectionRow, HeldBackRow
+
+    db.upgrade(database_url, "head")
+    doc0 = sample_release.documents[0]
+    enriched = replace(
+        sample_release,
+        documents=(
+            replace(
+                doc0,
+                held_back=1,
+                held_back_tables=(
+                    HeldBackRow(
+                        unit_slug="budgetgruppe-3103",
+                        level="Budgetgruppe",
+                        key="3103",
+                        unit_name="Brandschutz",
+                        statement="result",
+                        part=1,
+                        reason="whole budget printed",
+                        note_en="Prints whole budget totals under this unit.",
+                    ),
+                ),
+                corrections=(
+                    CorrectionRow(
+                        kind="amend",
+                        unit_slug="produktbudget-11110",
+                        unit_level="Produktbudget",
+                        unit_key="11110",
+                        unit_name="Steuerung",
+                        statement="result",
+                        part=1,
+                        page=106,
+                        printed_level=None,
+                        printed_key=None,
+                        printed_name=None,
+                        row_no=24,
+                        item_no=None,
+                        label="Interne Erträge",
+                        column_no=6,
+                        fiscal_year=2026,
+                        column_kind="plan",
+                        printed_eur=-300,
+                        corrected_eur=0,
+                        note="Im Plan stehen versehentlich -300 EUR.",
+                        note_en="The plan erroneously prints -€300.",
+                    ),
+                ),
+            ),
+            *sample_release.documents[1:],
+        ),
+    )
+    with psycopg.connect(database_url) as conn:
+        _seed_published_release(conn, enriched)
+
+    out_dir = tmp_path / "api"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = enriched.release.ars
+    docs_json = json.loads((out_dir / f"v1/budget/{ars}/documents.json").read_text("utf-8"))
+    assert docs_json["documents"][0]["corrections"][0]["note_en"] == (
+        "The plan erroneously prints -€300."
+    )
+    assert docs_json["documents"][0]["held_back_tables"][0]["note_en"] == (
+        "Prints whole budget totals under this unit."
+    )

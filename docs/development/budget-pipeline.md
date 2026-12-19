@@ -24,6 +24,7 @@ municipality:
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 | `root_levels` | no | Levels identifying the whole-budget root unit (default `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. |
 | `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). |
+| `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When `"en"` is listed, every entry in `corrections.toml` must provide `note_en`. |
 
 ### `sources/<id>.toml` and `<stem>.state.json`
 
@@ -58,6 +59,7 @@ PDFs themselves. Four kinds exist; pick the narrowest one the evidence supports:
 | `key` | no | Printed unit key. Omit `key` (without `slug`) to match a unit that has no key (e.g. `Gesamtbudget`). |
 | `slug` | no | Unit slug (e.g. `"1203-produktgruppe-551"`) to single out one unit when two units share level and key, or to target a unit directly. |
 | `statement` | no | `"result"` or `"financial"`. Omit to hold back both statements of the unit. |
+| `note_en` | when `[portal] languages` includes `"en"` | Plain English note for readers explaining why the table was held back. |
 
 Every `[[hold_back]]` entry must match at least one loaded table; an unmatched
 entry aborts the release so stale corrections are caught.
@@ -77,6 +79,7 @@ in `manifest.json` under `refiled` and in `published.haushalt_correction`:
 | `slug` | no | That unit's slug, when two units share level and key. |
 | `reason` | yes | The evidence, shown in the release summary and `manifest.json`. |
 | `note` | yes | Plain German sentence for the portal's readers naming the printed heading and where the figures belong. |
+| `note_en` | when `[portal] languages` includes `"en"` | Faithful English rendering of `note` for English portal pages. |
 
 An entry that matches no table of a budget plan, or whose unit is not in that
 plan's load, aborts the release. Annual accounts are never refiled.
@@ -102,6 +105,7 @@ under `amended` and in `published.haushalt_correction`:
 | `printed` | unless cell is blank | Printed amount in whole euros as read by the reader; omit when the document prints nothing in that cell. Checked strictly so stale entries abort instead of silently overwriting re-read values. |
 | `corrected` | yes | Proven amount in whole euros shown in the release (must differ from `printed`). |
 | `note` | yes | One or two sentences in plain German for the portal's readers explaining why the corrected amount is right. |
+| `note_en` | when `[portal] languages` includes `"en"` | Faithful English rendering of `note` for English portal pages. |
 
 An amend whose table, line or column does not exist, whose `printed` value does
 not match the current load, that duplicates another entry for the same cell, or
@@ -126,6 +130,7 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 | `key` | no | Printed unit key; omit (without `slug`) to match a unit that prints no key. |
 | `code` | yes | Dot-separated product-framework code (`1` to 4 numeric parts whose first digit is a known product area from `frameworks/product_areas.toml`, e.g. `"1.2.6.00"`). |
 | `reason` | yes | Human-readable evidence (framework name, the unit's code in another plan, the products it contains) shown in the release summary and `manifest.json`. |
+| `note_en` | when `[portal] languages` includes `"en"` | Plain English note for readers explaining why the framework code was assigned. |
 
 An `[[assign]]` entry whose unit does not exist in that plan's load, matches
 multiple units ambiguously, duplicates another assignment for the same unit,
