@@ -357,6 +357,31 @@ test("F2: start card, year-root line, and headline debt chart use one consistent
 	assert.equal(selectNewestDebtPerResident(null, "de"), null);
 });
 
+test("F5: non-public euro debt heading is built from the actual non-public-only row years, never hard-coded to 2021", async () => {
+	const stats = await loadFixtureStats();
+	const pop = await loadFixturePop();
+
+	// Default fixture has only 2021 as non-public-only -> heading names 2021.
+	const defaultDe = prepareFinanceStatsPageModel(stats, pop, "de");
+	const defaultEn = prepareFinanceStatsPageModel(stats, pop, "en");
+	assert.match(defaultDe.euroDebt?.nonPublicHeading ?? "", /\b2021\b/);
+	assert.match(defaultEn.euroDebt?.nonPublicHeading ?? "", /\b2021\b/);
+
+	// Mutated stats with 2025 (and no 2021) as non-public-only -> heading must name 2025 and NEVER 2021.
+	const shifted = {
+		...stats,
+		indicators: stats.indicators.map((ind) =>
+			ind.code === "debt_non_public_total" ? { ...ind, values: [{ fiscal_year: 2025, value: 11_500_000 }] } : ind,
+		),
+	};
+	const shiftedDe = prepareFinanceStatsPageModel(shifted, pop, "de");
+	const shiftedEn = prepareFinanceStatsPageModel(shifted, pop, "en");
+	assert.match(shiftedDe.euroDebt?.nonPublicHeading ?? "", /\b2025\b/, "DE heading must name 2025");
+	assert.doesNotMatch(shiftedDe.euroDebt?.nonPublicHeading ?? "", /\b2021\b/, "DE heading must not hard-code 2021");
+	assert.match(shiftedEn.euroDebt?.nonPublicHeading ?? "", /\b2025\b/, "EN heading must name 2025");
+	assert.doesNotMatch(shiftedEn.euroDebt?.nonPublicHeading ?? "", /\b2021\b/, "EN heading must not hard-code 2021");
+});
+
 test("routes and glossary define /statistik/, /en/statistics/, Kernhaushalt and Hebesatz with single-sentence short explanations", () => {
 	assert.equal(statisticsRoute("de"), "/statistik/");
 	assert.equal(statisticsRoute("en"), "/en/statistics/");
