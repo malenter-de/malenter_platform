@@ -10,19 +10,24 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
+import { prepareAccountsKindsModel } from "../src/lib/accounts-kinds.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
 import { buildPlanningDeficitSummary, formatResultSequence } from "../src/lib/compare.ts";
 import { computeBridge, computeComposition } from "../src/lib/explain.ts";
+import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { countHeldBackBreakdown, planColumnResultHeldBackCount } from "../src/lib/held-back.ts";
-import { formatHeldBackCount } from "../src/lib/view-helpers.ts";
+import { prepareInvestmentUnits } from "../src/lib/investments.ts";
+import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const popApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
@@ -57,6 +62,20 @@ function stripTags(html) {
 function parseExactEuro(text) {
 	const cleaned = text.replace(/\u2212/g, "-").replace(/[^0-9-]/g, "");
 	return Number.parseInt(cleaned, 10);
+}
+
+async function collectHtmlFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await collectHtmlFiles(full, baseDir)));
+		} else if (entry.isFile() && entry.name.endsWith(".html")) {
+			files.push(path.relative(baseDir, full).split(path.sep).join("/"));
+		}
+	}
+	return files.sort();
 }
 
 // ---------------------------------------------------------------------------
@@ -200,6 +219,262 @@ test("Req 7 (unit): computeBridge and computeComposition surface roundingDiff an
 	assert.equal(comp.totalExpenses, 29_000_000);
 	assert.equal(comp.nodeExpenses, 29_000_002);
 	assert.equal(comp.roundingDiff, 2);
+});
+
+const reviewSmallDriftNode = {
+	id: "area-1",
+	parent: "root",
+	kind: "area",
+	label: "Bereich 1",
+	code: "1",
+	unit: null,
+	figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 7_000_002, result: -6_900_002 }],
+	kinds: [
+		{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [100_000] },
+		{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [5_000_000] },
+		{ row: 13, label: "Sachleistungen", sign: -1, feeds: 18, amounts: [2_000_000] },
+	],
+};
+
+test("Review 1 F1 (unit): German composition rounding note fills all placeholders cleanly", () => {
+	const smallDe = prepareExplainProps(reviewSmallDriftNode, null, "de", 2026, "task", "exp", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
+	assert.ok(smallDe?.composition?.roundingDiffNote, "genuine 2 EUR rounding diff across 2 rows must show note");
+	assert.doesNotMatch(
+		smallDe.composition.roundingDiffNote,
+		/\{\w+\}/,
+		`F1: German rounding note must not contain raw placeholder (got "${smallDe.composition.roundingDiffNote}")`,
+	);
+	assert.match(smallDe.composition.roundingDiffNote, /7\.000\.000\s*€/);
+	assert.match(smallDe.composition.roundingDiffNote, /7\.000\.002\s*€/);
+});
+
+test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and never fire on missing kinds or structural gaps", () => {
+	// Unprinted (null) expense kind with 300,000 EUR gap MUST NOT be called a rounding difference.
+	const missingKindNode = {
+		...reviewSmallDriftNode,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 1_000_000, result: -900_000 }],
+		kinds: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [100_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [700_000] },
+			{ row: 13, label: "Sachleistungen", sign: -1, feeds: 18, amounts: [null] },
+		],
+	};
+	const missingProps = prepareExplainProps(missingKindNode, null, "de", 2026, "task", "exp", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
+	assert.equal(
+		missingProps?.composition?.roundingDiffNote ?? null,
+		null,
+		"F2: missing/unprinted expense kind (300,000 EUR gap) must NOT emit a Rundungsdifferenz note",
+	);
+
+	// Large gap (300,000 EUR) across printed kinds without nulls MUST NOT be called a rounding difference.
+	const largeGapNode = {
+		...reviewSmallDriftNode,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 1_000_000, result: -900_000 }],
+		kinds: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [100_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [500_000] },
+			{ row: 13, label: "Sachleistungen", sign: -1, feeds: 18, amounts: [200_000] },
+		],
+	};
+	const largeGapProps = prepareExplainProps(largeGapNode, null, "de", 2026, "task", "exp", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
+	assert.equal(
+		largeGapProps?.composition?.roundingDiffNote ?? null,
+		null,
+		"F2: 300,000 EUR structural gap must NOT emit a Rundungsdifferenz note",
+	);
+
+	// Large gap in bridge (e.g. unprinted internal charges of 50,000 EUR) MUST NOT emit a rounding note.
+	const bridgeGapNode = {
+		...reviewSmallDriftNode,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 1_000_000, expenses: 900_000, result: 50_000 }],
+		kinds: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [1_000_000] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [900_000] },
+		],
+	};
+	const bridgeGapProps = prepareExplainProps(bridgeGapNode, null, "de", 2026, "task", "exp", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
+	assert.equal(
+		bridgeGapProps?.bridge?.roundingDiffNote ?? null,
+		null,
+		"F2: 50,000 EUR bridge gap must NOT emit a Rundungsdifferenz note",
+	);
+
+	// 50,000 EUR gap in annual accounts-kinds must NOT emit a Rundungsdifferenz note.
+	const accGapModel = prepareAccountsKindsModel(
+		{
+			release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			fiscal_year: 2025,
+			document: {
+				plan_year: 2025,
+				kind: "annual_accounts",
+				title: "JA 2025",
+				official_url: "https://example.invalid/ja2025.pdf",
+				sha256: "a".repeat(64),
+				pages: 20,
+				tables: 2,
+				held_back: 0,
+				fetched_at: "2026-01-01T00:00:00Z",
+			},
+			columns: [{ fiscal_year: 2025, role: "actual" }],
+			result: [
+				{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [950_000] },
+				{ row: 11, label: "Personal", sign: -1, feeds: 17, amounts: [900_000] },
+			],
+			financial: [],
+			checks: { previous_year: null, plan_comparisons: [] },
+		},
+		{
+			sha256: "a".repeat(64),
+			totals: { fiscal_year: 2025, role: "actual", income: 1_000_000, expenses: 900_000, result: 100_000 },
+			financial: null,
+		},
+		"de",
+	);
+	assert.equal(
+		accGapModel?.roundingNote ?? null,
+		null,
+		"F2: 50,000 EUR gap in accounts-kinds must NOT emit a Rundungsdifferenz note",
+	);
+});
+
+test("Review 1 F7.1 (unit): computeBridge only aligns ordinary totals within rounding bounds, never overwriting structural gaps", () => {
+	const bigIncomeGapBridge = computeBridge(
+		[
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [950_000] },
+			{ row: 11, label: "Personal", sign: -1, feeds: 18, amounts: [900_000] },
+		],
+		0,
+		{ fiscal_year: 2026, role: "plan", income: 1_000_000, expenses: 900_000, result: 100_000 },
+	);
+	assert.equal(
+		bigIncomeGapBridge.ordinaryIncome,
+		950_000,
+		"F7.1: computeBridge must not silently overwrite a 50,000 EUR non-rounding kinds gap",
+	);
+});
+
+test("Review 1 F4 (unit): prepareInvestmentUnits handles both pageTotal > unitsSum (undistributed row) and pageTotal < unitsSum (diffNote)", () => {
+	const tree = {
+		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{ id: "root", parent: null, kind: "root", label: "Musterstadt", code: null, unit: null, figures: [] },
+			{ id: "area-1", parent: "root", kind: "area", label: "Bereich 1", code: "1", unit: null, figures: [] },
+			{
+				id: "unit-a",
+				parent: "area-1",
+				kind: "unit",
+				label: "Vorhaben A",
+				code: "1.1",
+				unit: { slug: "u-a", level: "Produkt", key: "11", name: "Vorhaben A" },
+				figures: [],
+				financial: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						operating_in: null,
+						operating_out: null,
+						operating: null,
+						investing_in: 0,
+						investing_out: 1_500_000,
+						investing: -1_500_000,
+						balance: null,
+						borrowing: 0,
+						repayment: 0,
+					},
+				],
+			},
+			{
+				id: "unit-b",
+				parent: "area-1",
+				kind: "unit",
+				label: "Vorhaben B",
+				code: "1.2",
+				unit: { slug: "u-b", level: "Produkt", key: "12", name: "Vorhaben B" },
+				figures: [],
+				financial: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						operating_in: null,
+						operating_out: null,
+						operating: null,
+						investing_in: 0,
+						investing_out: 1_000_000,
+						investing: -1_000_000,
+						balance: null,
+						borrowing: 0,
+						repayment: 0,
+					},
+				],
+			},
+		],
+	};
+	const idx = indexLensTree(tree);
+	const col = { fiscalYear: 2026, role: "plan" };
+
+	// Case A: pageTotal (3.0M) > unitsSum (2.5M) -> explicit undistributed row (500k) makes list sum 3.0M.
+	const above = prepareInvestmentUnits({
+		index: idx,
+		col,
+		fiscalYear: 2026,
+		sourcePlanYear: 2026,
+		unitView: "default",
+		pageTotal: 3_000_000,
+		isAccountsFallback: false,
+		isProvisionalPlan: false,
+		locale: "de",
+	});
+	const plugRow = above.major.find((r) => r.id === "undistributed");
+	assert.ok(plugRow, "F4: pageTotal > unitsSum must show explicit undistributed row");
+	assert.equal(plugRow.amount, 500_000);
+	assert.equal(above.totalAmount, 3_000_000);
+
+	// Case B: pageTotal (2.0M) < unitsSum (2.5M) on a plan year -> must emit an explicit diffNote explaining the mismatch.
+	const below = prepareInvestmentUnits({
+		index: idx,
+		col,
+		fiscalYear: 2026,
+		sourcePlanYear: 2026,
+		unitView: "default",
+		pageTotal: 2_000_000,
+		isAccountsFallback: false,
+		isProvisionalPlan: false,
+		locale: "de",
+	});
+	assert.ok(below.diffNote, "F4: pageTotal < unitsSum on plan year must emit diffNote instead of silently differing");
+	assert.match(below.diffNote, /2\.500\.000\s*€/);
+	assert.match(below.diffNote, /2\.000\.000\s*€/);
+});
+
+test("Review 1 F7.2 (unit): buildTermNotes returns strictly the requested term IDs without hidden additions", () => {
+	const items = buildTermNotes(["interne-leistungsbeziehungen"], "de");
+	assert.deepEqual(
+		items.map((i) => i.id),
+		["interne-leistungsbeziehungen"],
+		"F7.2: buildTermNotes must not silently append unrequested glossary terms",
+	);
+	const resItems = buildTermNotes(["ergebnis"], "de");
+	assert.deepEqual(
+		resItems.map((i) => i.id),
+		["ergebnis"],
+		"F7.2: buildTermNotes must not silently append unrequested glossary terms",
+	);
 });
 
 test("Req 6 (unit): glossary entries for Fehlbetrag/Überschuss and Ordentlicher Haushalt exist in DE and EN with 1-sentence short", () => {
@@ -676,15 +951,20 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 				const inc = itemVal("income");
 				const exp = itemVal("expenses");
 				const res = itemVal("result");
-				const remMatch = card.match(/data-remainder-eur="(-?\d+)"/);
-				const rem = remMatch ? Number(remMatch[1]) : 0;
+				// Review 1 F5: parse remainder from the visible/sr-only rendered text inside data-card-remainder,
+				// not only from a synthetic data-* attribute.
+				const remBlock = card.match(/<p\b[^>]*data-card-remainder[^>]*>([\s\S]*?)<\/p>/i);
+				assert.ok(remBlock, `${homePath}:${kind}: must render visible remainder line`);
+				const remSr = remBlock[1].match(/<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/i)?.[1] ?? "";
+				const remVis = remBlock[1].match(/<span\b[^>]*aria-hidden="true"[^>]*>([^<]+)<\/span>/i)?.[1] ?? "";
+				assert.ok(remVis.trim().length > 0, `${homePath}:${kind}: remainder must have visible text`);
+				const rem = parseExactEuro(remSr);
 				assert.equal(
 					inc - exp + rem,
 					res,
-					`${homePath}:${kind}: income (${inc}) - expenses (${exp}) + remainder (${rem}) must equal result (${res})`,
+					`${homePath}:${kind}: income (${inc}) - expenses (${exp}) + visible remainder (${rem}) must equal result (${res})`,
 				);
 				assert.ok(rem !== 0, `${homePath}:${kind}: expected non-zero remainder line in enriched fixture`);
-				assert.match(card, /data-card-remainder/, `${homePath}:${kind}: must render visible remainder line`);
 			}
 
 			const actualCard =
@@ -850,6 +1130,19 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			"/2026/aufgabe/area-1/: 2 EUR composition rounding diff must emit note",
 		);
 		assert.ok(area1De.includes("Rundungsdifferenz"), "/2026/aufgabe/area-1/: note must say Rundungsdifferenz");
+		// Review 1 F1 & F5: verify NO built HTML page anywhere in distDir leaks an unresolved {placeholder} token.
+		const builtHtmlFiles = await collectHtmlFiles(distDir);
+		for (const rel of builtHtmlFiles) {
+			const pageHtml = await readFile(path.join(distDir, rel), "utf8");
+			const visibleMain = stripTags(
+				(pageHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "").replace(/<script\b[\s\S]*?<\/script>/gi, ""),
+			);
+			assert.doesNotMatch(
+				visibleMain,
+				/\{\w+\}/,
+				`F1: built page ${rel} contains unresolved placeholder token in main text`,
+			);
+		}
 
 		// ---- Live Chromium CDP verification at 1280 px and 375 px ----
 		const chromeBin = findHeadlessChrome();
@@ -917,6 +1210,79 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 					await server.close();
 				}
 			},
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 F5 & F7.3 (built): committed fixture card arithmetic adds up via visible text, and missing root kinds never falsely labels remainder as interest-only", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-answers-f7-"));
+	const distStd = path.join(tmpBase, "dist-std");
+	const apiNoKinds = path.join(tmpBase, "api-no-kinds");
+	const distNoKinds = path.join(tmpBase, "dist-no-kinds");
+
+	try {
+		// F5: verify committed standard fixture start-page cards add up using visible/sr-only text only.
+		runAstroBuild(fixtureApiRoot, distStd);
+		for (const homePath of ["/", "/en/"]) {
+			const htmlHome = await readFile(routeToDistFile(distStd, homePath), "utf8");
+			for (const kind of ["plan", "actual"]) {
+				const card =
+					htmlHome.match(
+						new RegExp(`<article\\b[^>]*data-overview-card="${kind}"[^>]*>([\\s\\S]*?)<\\/article>`, "i"),
+					)?.[1] ?? "";
+				const itemVal = (item) => {
+					const m = card.match(
+						new RegExp(
+							`<div\\b[^>]*data-card-item="${item}"[^>]*>[\\s\\S]*?<span\\b[^>]*class="sr-only"[^>]*>([^<]+)<\\/span>`,
+							"i",
+						),
+					);
+					assert.ok(m, `std ${homePath}:${kind}: missing ${item}`);
+					return parseExactEuro(m[1]);
+				};
+				const inc = itemVal("income");
+				const exp = itemVal("expenses");
+				const res = itemVal("result");
+				const remBlock = card.match(/<p\b[^>]*data-card-remainder[^>]*>([\s\S]*?)<\/p>/i);
+				const rem = remBlock
+					? parseExactEuro(remBlock[1].match(/<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/i)?.[1] ?? "0")
+					: 0;
+				assert.equal(
+					inc - exp + rem,
+					res,
+					`std ${homePath}:${kind}: income (${inc}) - expenses (${exp}) + visible remainder (${rem}) must equal result (${res})`,
+				);
+			}
+		}
+
+		// F7.3: when a plan has a non-zero remainder (result != income - expenses) AND root.kinds is absent,
+		// the card must NOT falsely claim "dazu Zinsen:" alone (it must use "dazu Zinsen und Verrechnungen:").
+		await cp(fixtureApiRoot, apiNoKinds, { recursive: true });
+		const ars = "999990000000";
+		const budgetPath = path.join(apiNoKinds, `v1/budget/${ars}.json`);
+		const task2026Path = path.join(apiNoKinds, `v1/budget/${ars}/plans/2026/lenses/task.json`);
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const task2026 = JSON.parse(await readFile(task2026Path, "utf8"));
+		const y2026 = budget.years.find((y) => y.fiscal_year === 2026);
+		y2026.best.totals.result = y2026.best.totals.income - y2026.best.totals.expenses - 500_000;
+		const root2026 = task2026.nodes.find((n) => n.id === "root");
+		delete root2026.kinds;
+		await Promise.all([
+			writeFile(budgetPath, JSON.stringify(budget, null, "\t")),
+			writeFile(task2026Path, JSON.stringify(task2026, null, "\t")),
+		]);
+		runAstroBuild(apiNoKinds, distNoKinds);
+
+		const htmlDe = await readFile(routeToDistFile(distNoKinds, "/"), "utf8");
+		const planCardDe = htmlDe.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+		const remTextDe = stripTags(planCardDe.match(/<p\b[^>]*data-card-remainder[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+		assert.ok(
+			remTextDe.includes("dazu Zinsen und Verrechnungen:"),
+			`F7.3: without root kinds proving interest-only, remainder must say "dazu Zinsen und Verrechnungen:" (got "${remTextDe}")`,
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
