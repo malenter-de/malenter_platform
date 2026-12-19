@@ -519,15 +519,16 @@ test("no raw colour literals exist outside src/styles/arbo/, theme.css, and allo
 		const content = await readFile(filePath, "utf8");
 		const rel = path.relative(pkgRoot, filePath);
 		if (filePath === chartColoursCss) {
-			// In chart-colours.css, raw colour literals are strictly confined to --hh-unassigned OKLCH
-			// declarations, precomputed --hh-color: #rrggbb sRGB shade fallbacks, and the @supports probe.
+			// In chart-colours.css, raw colour literals are strictly confined to portal chart OKLCH
+			// tokens (--hh-slot-*, --hh-other, --hh-unassigned), precomputed --hh-color: #rrggbb
+			// sRGB shade fallbacks, and the @supports probe.
 			const stripped = content.replace(/\/\*[\s\S]*?\*\//g, "");
 			const lines = stripped.split("\n");
 			for (let idx = 0; idx < lines.length; idx++) {
 				const line = lines[idx];
 				if (!colorPattern.test(line)) continue;
 				const allowed =
-					/^\s*--hh-unassigned:\s*oklch\([\d.]+%\s+[\d.]+\s+[\d.]+\);\s*$/.test(line) ||
+					/^\s*--hh-(?:slot-[1-8]|other|unassigned):\s*oklch\([\d.]+%\s+[\d.]+\s+[\d.]+\);\s*$/.test(line) ||
 					/^\s*--hh-color:\s*#[0-9a-f]{6};\s*$/i.test(line) ||
 					/^\s*@supports\s*\(\s*color:\s*oklch\(from\s+white\s+l\s+c\s+h\)\s*\)\s*\{\s*$/.test(line);
 				assert.ok(allowed, `Disallowed raw colour literal in ${rel}: ${line.trim()}`);

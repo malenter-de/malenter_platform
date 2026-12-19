@@ -89,6 +89,7 @@ const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 
 const homeHref = routes.home[locale];
+const otherLocales = locales.filter((code) => code !== locale);
 
 const selectedMunicipality = await resolveMunicipality();
 const financeStats = await getFinanceStats(selectedMunicipality.area.ars, selectedMunicipality.area.name);
@@ -232,20 +233,42 @@ const footerGroups: FooterGroup[] = [
 					</a>
 					<details class="phone-menu" data-phone-menu>
 						<summary class="phone-menu-summary">{t.ui.phoneMenu}</summary>
-						<nav class="phone-menu-panel" aria-label={t.ui.phoneMenuNav}>
-							<ul class="phone-menu-list">
-								{phoneMenuItems.map((item) => (
-									<li>
-										<a
-											href={item.href}
-											aria-current={activeNav === item.key ? (item.href === currentPath ? "page" : "true") : undefined}
-										>
-											{item.label}
-										</a>
-									</li>
+						<div class="phone-menu-panel">
+							<nav class="phone-menu-nav" aria-label={t.ui.phoneMenuNav}>
+								<ul class="phone-menu-list">
+									{phoneMenuItems.map((item) => (
+										<li>
+											<a
+												href={item.href}
+												aria-current={
+													activeNav === item.key ? (item.href === currentPath ? "page" : "true") : undefined
+												}
+											>
+												{item.label}
+											</a>
+										</li>
+									))}
+								</ul>
+							</nav>
+							<div class="phone-menu-tools" data-phone-menu-tools>
+								{otherLocales.map((code) => (
+									<a
+										class="phone-menu-lang"
+										href={altUrls[code]}
+										hreflang={code}
+										lang={localeInfo[code].htmlLang}
+										aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
+									>
+										{localeInfo[code].name}
+									</a>
 								))}
-							</ul>
-						</nav>
+								<ThemeToggle
+									label={t.ui.themeToggle}
+									labelDark={t.ui.themeToggleToDark}
+									labelLight={t.ui.themeToggleToLight}
+								/>
+							</div>
+						</div>
 					</details>
 				</div>
 
@@ -602,11 +625,11 @@ const footerGroups: FooterGroup[] = [
 	}
 }
 
-/* Below 48 rem: row 1 (.brand-cluster: brand + phone <details> menu) scrolls
-   away, row 2 (.header-context: year menu + status word, <= 48 px tall) sticks
-   to top: 0 for the full document, and row 3 (.nav-tools: other language +
-   theme toggle) follows directly after it so visual reading order and Tab
-   order match on every width (year menu before language and theme). */
+/* Below 48 rem: at most two header rows — row 1 (.brand-cluster: brand +
+   phone <details> menu holding nav links, language switch and theme button)
+   scrolls away, and row 2 (.header-context: year menu + status word, <= 48 px
+   tall) sticks to top: 0 for the full document so the year menu stays ahead of
+   language/theme in Tab order and visual reading order matches Tab order. */
 @media (max-width: 47.99rem) {
 	.site-nav,
 	.nav-inner {
@@ -734,19 +757,49 @@ const footerGroups: FooterGroup[] = [
 		font-weight: 650;
 	}
 
-	.nav-tools {
-		grid-row: 3;
-		grid-column: 1 / -1;
-		justify-content: flex-end;
-		padding: 0 0.75rem;
-		background: var(--surface);
-		border-bottom: 1px solid var(--arbo-hairline);
-		z-index: 10;
+	.phone-menu-tools {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-top: 0.35rem;
+		padding-top: 0.35rem;
+		border-top: 1px solid var(--arbo-hairline);
 	}
 
-	/* The switch offers the other language; the one being read needs no
-	   button of its own where every pixel of the row counts. */
-	.nav-tools :global(.lang a[aria-current="true"]) {
+	.phone-menu-lang {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--arbo-target);
+		min-width: var(--arbo-target);
+		padding: 0 0.65rem;
+		border-radius: var(--radius);
+		color: var(--ink);
+		text-decoration: none;
+		font-size: 0.9rem;
+		font-weight: 560;
+	}
+
+	.phone-menu-lang:hover {
+		background: var(--surface-2);
+	}
+
+	.phone-menu-tools :global(.theme-toggle) {
+		min-width: var(--arbo-target);
+		min-height: var(--arbo-target);
+		padding: 0;
+		border: 1px solid var(--arbo-hairline-strong);
+		border-radius: var(--radius);
+		background: none;
+		color: var(--muted);
+	}
+
+	.phone-menu-tools :global(.theme-toggle:hover) {
+		color: var(--ink);
+		background: var(--surface-2);
+	}
+
+	.nav-tools {
 		display: none;
 	}
 

@@ -41,6 +41,8 @@ import {
 	hasDistinctPlanSubpages,
 	hasPlanView,
 	indexLensTree,
+	MAX_INDIVIDUAL_SEGMENTS,
+	MAX_SHADED_SEGMENTS,
 	selectStartYear,
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
@@ -987,7 +989,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				(sum, c) => sum + Math.max(0, getColumnExpenses(c, page.column)),
 				0,
 			);
-			const headCount = countIndividualSegments(reportedChildren, page.column, reportedTotal);
+			const maxIndividual = page.lens === "task" && page.isRoot ? MAX_INDIVIDUAL_SEGMENTS : MAX_SHADED_SEGMENTS;
+			const headCount = countIndividualSegments(reportedChildren, page.column, reportedTotal, maxIndividual);
 			const hasOther = reportedChildren.length > headCount;
 			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
 			const expectedSegments = hasOther ? headCount + 1 : headCount;

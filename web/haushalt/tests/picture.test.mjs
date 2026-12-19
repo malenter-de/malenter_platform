@@ -20,6 +20,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { compile } from "svelte/compiler";
+import { render } from "svelte/server";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
 import { findHeadlessChrome } from "./helpers/chrome.mjs";
@@ -310,7 +312,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				assert.notEqual(href, `${routesSpec.area}#bild`, `${locale} outer-ring must not link slice to current page`);
 			}
 
-			// Group-2-1 page (9 children -> 7 + Other, small segments < 5.6 % get numbers matching their list rows, Other jumps to #rest).
+			// Group-2-1 page (9 children on a shaded level -> 5 unique shades + Other (4), Other jumps to #rest).
 			const groupHtml = await readFile(routeToDistFile(distDir, routesSpec.group), "utf8");
 			assert.match(groupHtml, /<a\b[^>]*href="#rest"[^>]*data-ring-segment="other"/, `${locale} Other jumps to #rest`);
 			assert.match(groupHtml, /<li\b[^>]*id="rest"[^>]*data-seg="other"/, `${locale} first Other row has id="rest"`);
@@ -320,7 +322,6 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			const smallRowNums = [...groupHtml.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map(
 				(m) => m[1],
 			);
-			assert.ok(smallRingNums.length >= 1, `${locale} group-2-1 should have small segments with numbers`);
 			for (const n of smallRingNums) {
 				assert.ok(smallRowNums.includes(n), `${locale} small ring number ${n} must stand before its list row`);
 			}
@@ -506,6 +507,135 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			`M1 (Req 4): every part link must end in #bild; found ${missingBildLinks.length} without #bild:\n${missingBildLinks.slice(0, 10).join("\n")}`,
 		);
 
+		// Req 6 (SSR): segments < 5.6 % render cross-reference numbers on both the ring and their list rows.
+		{
+			const loadSvelteComponent = async (relPath, extraDeps = {}) => {
+				const abs = path.join(pkgRoot, relPath);
+				const src = await readFile(abs, "utf8");
+				const compiled = compile(src, { filename: abs, generate: "server", css: "injected" });
+				let code = compiled.js.code;
+				const replacements = new Map([
+					["svelte/internal/server", import.meta.resolve("svelte/internal/server")],
+					["d3-shape", import.meta.resolve("d3-shape")],
+					["d3-scale", import.meta.resolve("d3-scale")],
+					...Object.entries(extraDeps),
+				]);
+				for (const [spec, resolved] of replacements) {
+					code = code
+						.replaceAll(`'${spec}'`, JSON.stringify(resolved))
+						.replaceAll(`"${spec}"`, JSON.stringify(resolved));
+				}
+				return `data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`;
+			};
+			const barRowUrl = await loadSvelteComponent("src/components/BarRow.svelte");
+			const explorerUrl = await loadSvelteComponent("src/components/LevelExplorer.svelte", {
+				"./BarRow.svelte": barRowUrl,
+			});
+			const LevelExplorer = (await import(explorerUrl)).default;
+			const { body } = render(LevelExplorer, {
+				props: {
+					pictureSwitchLegend: "Form",
+					pictureRingLabel: "Kreis",
+					pictureBarsLabel: "Balken",
+					centreAmountShort: "1,0 Mio. €",
+					centreAmountExact: "1.000.000 €",
+					centreLabel: "Test",
+					sumSummaryPrefix: "Summe:",
+					sumSummaryAmount: "1,0 Mio. €",
+					sumSummaryDetail: "(1.000.000 €)",
+					rows: [
+						{
+							id: "r0",
+							label: "Groß",
+							amountShort: "930 Tsd. €",
+							amountExact: "930.000 €",
+							shareLabel: "93,0 %",
+							share: 0.93,
+							colorSlot: "2",
+							colorShade: 1,
+							segmentKey: "0",
+						},
+						{
+							id: "r1",
+							label: "Klein A",
+							amountShort: "40 Tsd. €",
+							amountExact: "40.000 €",
+							shareLabel: "4,0 %",
+							share: 0.04,
+							colorSlot: "2",
+							colorShade: 2,
+							segmentKey: "1",
+						},
+						{
+							id: "r2",
+							label: "Klein B",
+							amountShort: "30 Tsd. €",
+							amountExact: "30.000 €",
+							shareLabel: "3,0 %",
+							share: 0.03,
+							colorSlot: "2",
+							colorShade: 3,
+							segmentKey: "2",
+						},
+					],
+					segments: [
+						{
+							key: "0",
+							label: "Groß",
+							shortLabel: "Groß",
+							isOther: false,
+							amountShort: "930 Tsd. €",
+							amountExact: "930.000 €",
+							shareLabel: "93,0 %",
+							shareDirectLabel: "93 %",
+							share: 0.93,
+							value: 930_000,
+							colorSlot: "2",
+							colorShade: 1,
+						},
+						{
+							key: "1",
+							label: "Klein A",
+							shortLabel: "Klein A",
+							isOther: false,
+							amountShort: "40 Tsd. €",
+							amountExact: "40.000 €",
+							shareLabel: "4,0 %",
+							shareDirectLabel: "4 %",
+							share: 0.04,
+							value: 40_000,
+							colorSlot: "2",
+							colorShade: 2,
+						},
+						{
+							key: "2",
+							label: "Klein B",
+							shortLabel: "Klein B",
+							isOther: false,
+							amountShort: "30 Tsd. €",
+							amountExact: "30.000 €",
+							shareLabel: "3,0 %",
+							shareDirectLabel: "3 %",
+							share: 0.03,
+							value: 30_000,
+							colorSlot: "2",
+							colorShade: 3,
+						},
+					],
+				},
+			});
+			const ssrRingNums = [...body.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi)].map(
+				(m) => m[1],
+			);
+			const ssrRowNums = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
+			assert.deepEqual(ssrRingNums, ["1", "2"], "Req 6: segments < 5.6 % must carry numbered callouts on the ring");
+			assert.deepEqual(
+				ssrRowNums,
+				["1", "2"],
+				"Req 6: matching cross-reference numbers must stand before their list rows",
+			);
+		}
+
 		// Live 375 px Chromium layout check in ring & bars modes plus L2 pre-paint persistence check.
 		// Missing Chromium is never silent: fails in CI and emits an explicit skipped subtest locally (L3).
 		await t.test("Chromium 375 px layout and pre-paint bars persistence (Req 3, L2, L3)", async (st) => {
@@ -523,7 +653,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				".js": "text/javascript; charset=utf-8",
 				".svg": "image/svg+xml",
 			};
-			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;let minEff=999,parentEff=999,clipped=0;const svg=document.querySelector(".ring-svg");if(svg){const sr=svg.getBoundingClientRect();const vb=svg.viewBox.baseVal;const scale=vb&&vb.width?sr.width/vb.width:1;for(const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")){const ef=parseFloat(getComputedStyle(el).fontSize)*scale;if(ef<minEff)minEff=ef;}for(const t of svg.querySelectorAll("text[data-ring-label]")){const r=t.getBoundingClientRect();if(r.width>0&&(r.left<sr.left-2||r.right>sr.right+2||r.top<sr.top-2||r.bottom>sr.bottom+2))clipped++;}const par=document.querySelector(".rc-parent");if(par)parentEff=parseFloat(getComputedStyle(par).fontSize);}const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1,strayRing="";if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12&&vr.left>=tr.right-2?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;const listText=list?list.innerText:"";const rm=listText.match(/\\b(?:Ring|Grafik|chart)\\b|Übrige|“Other”/i);strayRing=rm?rm[0]:"";}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine+" minEff="+minEff.toFixed(1)+" parEff="+parentEff.toFixed(1)+" clip="+clipped+" stray="+strayRing;});</script>`;
+			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;let minEff=999,parentEff=999,clipped=0;const svg=document.querySelector(".ring-svg");if(svg){const sr=svg.getBoundingClientRect();const vb=svg.viewBox.baseVal;const scale=vb&&vb.width?sr.width/vb.width:1;for(const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")){const ef=parseFloat(getComputedStyle(el).fontSize)*scale;if(ef<minEff)minEff=ef;}for(const t of svg.querySelectorAll("text[data-ring-label]")){const r=t.getBoundingClientRect();if(r.width>0&&(r.left<sr.left-2||r.right>sr.right+2||r.top<sr.top-2||r.bottom>sr.bottom+2))clipped++;}const par=document.querySelector(".rc-parent");if(par)parentEff=parseFloat(getComputedStyle(par).fontSize);}const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1,strayRing="",markVis=1;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12&&vr.left>=tr.right-2?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;const listText=list?list.innerText:"";const rm=listText.match(/\\b(?:Ring|Grafik|chart)\\b|Übrige|“Other”/i);strayRing=rm?rm[0]:"";const marks=[...document.querySelectorAll(".bar-mark")];markVis=marks.length>0&&marks.every((el)=>{const r=el.getBoundingClientRect();return getComputedStyle(el).display!=="none"&&r.width>=10&&r.height>=10;})?1:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine+" minEff="+minEff.toFixed(1)+" parEff="+parentEff.toFixed(1)+" clip="+clipped+" markVis="+markVis+" stray="+strayRing;});</script>`;
 			const server = http.createServer(async (req, res) => {
 				try {
 					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -775,7 +905,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
 					);
 					const m = stdout.match(
-						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+) sameLine=(\d) minEff=([0-9.]+) parEff=([0-9.]+) clip=(\d+) stray=([^<]*)<\/title>/,
+						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+) sameLine=(\d) minEff=([0-9.]+) parEff=([0-9.]+) clip=(\d+) markVis=(\d) stray=([^<]*)<\/title>/,
 					);
 					assert.ok(m, `${route}: Chromium probe did not report metrics`);
 					const vw = Number(m[1]);
@@ -789,7 +919,8 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					const minEff = Number(m[9]);
 					const parEff = Number(m[10]);
 					const clipped = Number(m[11]);
-					const strayRing = m[12];
+					const markVis = Number(m[12]);
+					const strayRing = m[13];
 					assert.ok(swRing <= vw, `${route}: ring mode overflows 375 px (${swRing} > ${vw})`);
 					assert.ok(swBars <= vw, `${route}: bars mode overflows 375 px (${swBars} > ${vw})`);
 					if (!route.startsWith("/verlauf/")) {
@@ -800,6 +931,11 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 							`${route}: bars mode list width (${listW}) must fill explorer width (${wrapW})`,
 						);
 						assert.equal(sameLine, 1, `${route}: bars mode amount/share must sit on the bar's line`);
+						assert.equal(
+							markVis,
+							1,
+							`${route}: hh-web-colours-2 Req 3: every row in bar mode must keep a visible .bar-mark swatch beside its name`,
+						);
 						assert.ok(
 							minEff >= 10,
 							`${route}: Review 2 M1: ring label effective font size at 375 px must be >= 10 px, got ${minEff} px`,

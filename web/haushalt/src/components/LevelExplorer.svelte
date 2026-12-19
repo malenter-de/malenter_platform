@@ -437,6 +437,16 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								<rect width="7" height="7" class="unassigned-dot-bg" />
 								<circle cx="3.5" cy="3.5" r="1.8" class="unassigned-dot" />
 							</pattern>
+							<pattern
+								id={`${blockId}-other-stripes`}
+								width="6"
+								height="6"
+								patternUnits="userSpaceOnUse"
+								patternTransform="rotate(45)"
+							>
+								<rect width="6" height="6" class="other-stripe-bg" />
+								<line x1="0" y1="0" x2="0" y2="6" class="other-stripe-line" />
+							</pattern>
 						</defs>
 						<g transform={`translate(${ringData.ringCx}, ${ringData.ringCy})`}>
 							{#if outerPaths}
@@ -474,6 +484,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							{#each ringData.arcs as item (item.segment.key)}
 								{@const segHref = item.segment.href ?? (item.segment.isOther ? "#rest" : undefined)}
 								{@const isUnassignedPattern = item.segment.colorSlot === "unassigned" && !item.segment.colorShade}
+								{@const isOtherPattern = item.segment.colorSlot === "other" && !item.segment.colorShade}
+								{@const segFill = isUnassignedPattern
+									? `url(#${blockId}-unassigned-dots)`
+									: isOtherPattern
+										? `url(#${blockId}-other-stripes)`
+										: undefined}
 								{#if segHref}
 									<!-- biome-ignore lint/a11y/useAnchorContent: pointer-only ring segment link; keyboard and screen-reader navigation uses the ranked BarRow list -->
 									<a
@@ -489,8 +505,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 										<path
 											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
 											d={item.path}
-											fill={isUnassignedPattern ? `url(#${blockId}-unassigned-dots)` : undefined}
+											fill={segFill}
 											data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+											data-other-pattern={isOtherPattern ? "" : undefined}
 										/>
 									</a>
 								{:else}
@@ -501,8 +518,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 										<path
 											class={`ring-seg slot-${item.segment.colorSlot}${item.segment.colorShade ? ` shade-${item.segment.colorShade}` : ""}`}
 											d={item.path}
-											fill={isUnassignedPattern ? `url(#${blockId}-unassigned-dots)` : undefined}
+											fill={segFill}
 											data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+											data-other-pattern={isOtherPattern ? "" : undefined}
 										/>
 									</g>
 								{/if}
@@ -581,7 +599,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 				{/if}
 				{#if otherNote}
 					<p class="ring-other-note" data-other-note>
-						<span class="other-swatch" aria-hidden="true"></span>
+						<span class="other-swatch slot-other" aria-hidden="true"></span>
 						<span>{otherNote}</span>
 					</p>
 				{/if}
@@ -852,16 +870,16 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	display: block;
 }
 
+/* In bar mode, hide ring-only cross-reference numbers, the folded-in-ring indicator
+   and ring-only notes while keeping each row's .bar-mark segment swatch beside its name. */
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-num),
-.level-explorer:has(input[value="bars"]:checked) :global(.bar-mark),
-.level-explorer:has(input[value="bars"]:checked) :global(.folded-swatch),
+.level-explorer:has(input[value="bars"]:checked) :global(.folded-other-ring),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring),
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-sub-ring-only),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-num),
-:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked)) .level-explorer :global(.bar-mark),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
 	.level-explorer
-	:global(.folded-swatch),
+	:global(.folded-other-ring),
 :global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
 	.level-explorer
 	:global(.bar-sub-ring),
@@ -869,8 +887,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	.level-explorer
 	:global(.bar-sub-ring-only),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-num),
-:global(html[data-picture="bars"]) .level-explorer :global(.bar-mark),
-:global(html[data-picture="bars"]) .level-explorer :global(.folded-swatch),
+:global(html[data-picture="bars"]) .level-explorer :global(.folded-other-ring),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-sub-ring-only) {
 	display: none;
@@ -901,7 +918,16 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	fill: var(--hh-unassigned);
 }
 
-.ring-seg:not([data-unassigned-pattern]) {
+.other-stripe-bg {
+	fill: var(--hh-other);
+}
+
+.other-stripe-line {
+	stroke: var(--hh-other-stripe);
+	stroke-width: 2.4;
+}
+
+.ring-seg:not([data-unassigned-pattern]):not([data-other-pattern]) {
 	fill: var(--hh-color);
 }
 
@@ -912,6 +938,11 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 .ring-seg[data-unassigned-pattern] {
 	stroke: var(--hh-unassigned);
+	stroke-width: 1.5;
+}
+
+.ring-seg[data-other-pattern] {
+	stroke: var(--hh-other-stripe);
 	stroke-width: 1.5;
 }
 
@@ -1084,7 +1115,6 @@ a.ring-rest-slice:hover .ring-rest {
 	width: 0.75rem;
 	height: 0.75rem;
 	border-radius: 3px;
-	background: var(--hh-other);
 }
 
 .explorer-list {

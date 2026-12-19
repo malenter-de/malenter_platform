@@ -27,9 +27,9 @@ import type {
 	YearSource,
 } from "./api/index.ts";
 
-import { type ChartSlot, nodeColour, type ShadeStep } from "./colours.ts";
+import { type ChartSlot, MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep } from "./colours.ts";
 
-export { CHART_SLOTS, type ChartSlot, type ShadeStep } from "./colours.ts";
+export { CHART_SLOTS, type ChartSlot, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
 
 export const MAX_INDIVIDUAL_SEGMENTS = 7;
 export const MIN_SEGMENT_SHARE = 0.02;
@@ -742,14 +742,20 @@ function sumNodeFigures(nodes: readonly Node[]): ResultFigures[] {
 
 /**
  * Determine how many leading non-negative amounts receive their own ring segment:
- * an entry qualifies if it is among the first 7 AND at least 2 % of `totalExpenses`;
- * the remaining entries form "Übrige (n)" with n >= 2 (never a rest of one).
+ * an entry qualifies if it is among the first `maxIndividual` (7 for top-level
+ * task areas with distinct hues, 5 for shaded rings so no two named segments
+ * share a shade) AND at least 2 % of `totalExpenses`; the remaining entries
+ * form "Übrige (n)" with n >= 2 (never a rest of one).
  */
-export function countIndividualByAmounts(amounts: readonly number[], totalExpenses: number): number {
+export function countIndividualByAmounts(
+	amounts: readonly number[],
+	totalExpenses: number,
+	maxIndividual = MAX_INDIVIDUAL_SEGMENTS,
+): number {
 	const n = amounts.length;
 	if (n <= 1) return n;
 
-	const cap = Math.min(n, MAX_INDIVIDUAL_SEGMENTS);
+	const cap = Math.min(n, maxIndividual);
 	let qualifying = 0;
 	if (totalExpenses > 0) {
 		for (let i = 0; i < cap; i++) {
@@ -767,20 +773,27 @@ export function countIndividualByAmounts(amounts: readonly number[], totalExpens
 	const restCount = n - qualifying;
 	if (restCount === 0) return n;
 	if (restCount === 1) {
-		return n <= MAX_INDIVIDUAL_SEGMENTS ? n : MAX_INDIVIDUAL_SEGMENTS - 1;
+		return n <= maxIndividual ? n : maxIndividual - 1;
 	}
 	return qualifying;
 }
 
 /**
  * Determine how many leading reported entries receive their own ring segment:
- * an entry qualifies if it is among the first 7 AND at least 2 % of the level;
- * the remaining entries form "Übrige (n)" with n >= 2 (never a rest of one).
+ * an entry qualifies if it is among the first `maxIndividual` AND at least 2 %
+ * of the level; the remaining entries form "Übrige (n)" with n >= 2 (never a
+ * rest of one).
  */
-export function countIndividualSegments(reportedNodes: readonly Node[], col: ColumnRef, totalExpenses: number): number {
+export function countIndividualSegments(
+	reportedNodes: readonly Node[],
+	col: ColumnRef,
+	totalExpenses: number,
+	maxIndividual = MAX_INDIVIDUAL_SEGMENTS,
+): number {
 	return countIndividualByAmounts(
 		reportedNodes.map((node) => Math.max(0, getColumnExpenses(node, col))),
 		totalExpenses,
+		maxIndividual,
 	);
 }
 
@@ -806,7 +819,11 @@ export function groupLevelChildren(
 	const reportedNodes = sorted.filter((node) => getColumnExpensesOrNull(node, col) !== null);
 	const childrenSum = reportedNodes.reduce((sum, node) => sum + Math.max(0, getColumnExpenses(node, col)), 0);
 	const totalExpenses = levelTotalExpenses ?? childrenSum;
-	const headCount = countIndividualSegments(reportedNodes, col, totalExpenses);
+	// Top-level task areas each carry a distinct hue slot (up to 7); every shaded level
+	// (departments, task descendants) caps at 5 so no two named segments share a shade.
+	const isTopLevelTaskLevel = index.lens === "task" && reportedNodes.every((node) => node.parent === index.root.id);
+	const maxIndividual = isTopLevelTaskLevel ? MAX_INDIVIDUAL_SEGMENTS : MAX_SHADED_SEGMENTS;
+	const headCount = countIndividualSegments(reportedNodes, col, totalExpenses, maxIndividual);
 	const otherCount = reportedNodes.length - headCount;
 	const overflow = otherCount > 0;
 
@@ -924,7 +941,8 @@ export function computeOuterRingContext(index: LensIndex, nodeId: string, col: C
 	if (trail.length < 2) return null;
 
 	const topChildren = sortChildrenByExpenses(index.childrenByParent.get(index.root.id) ?? [], col);
-	const headCount = countIndividualSegments(topChildren, col, rootExpenses);
+	const topMaxIndividual = index.lens === "task" ? MAX_INDIVIDUAL_SEGMENTS : MAX_SHADED_SEGMENTS;
+	const headCount = countIndividualSegments(topChildren, col, rootExpenses, topMaxIndividual);
 	const overflow = topChildren.length > headCount;
 
 	const slices: OuterRingArc[] = [];
