@@ -222,16 +222,19 @@ first screen is simple, and nothing is hidden behind it.
    smaller differences in the source block) and otherwise stay labelled
    as planned with one sentence saying so. Held-back table marks (`⚠`) appear only on
    figures actually fed by a table named in `Document.held_back_tables`
-   whose column total is not independently confirmed complete by a clean
-   plan or overall plan, never on figures read from annual accounts; a
+   whose column total is not independently confirmed complete by another
+   clean plan (zero held-back result tables) or read from annual accounts
+   (the frozen API carries no overall-plan completeness flag on
+   `PlanSummary.totals`), never on figures read from annual accounts; a
    document whose answer predates that field still marks every figure it
    feeds. Every page words a document's held-back count identically from
    `held_back_tables` (for example *"4 Tabellen: 2 Teilergebnispläne,
    2 Teilfinanzpläne"*), and whole-budget correction counts on
-   `/verlauf/aufgabe/` and `/` agree with `/daten/`. Wherever rounded
-   kind or statement rows differ from a printed total shown on the same
-   page, a one-line *"Rundungsdifferenz"* (*"Rounding difference"*) note
-   explains the gap.
+   `/verlauf/aufgabe/` and `/` agree with `/daten/`. Where rounded kind
+   or statement rows in the flow picture, annual-accounts statement table,
+   expense composition or result bridge differ from a printed total
+   within cent-to-euro rounding bounds, a one-line *"Rundungsdifferenz"*
+   (*"Rounding difference"*) note explains the gap.
    **Comparison on the page, and the course over all years on a page of
    its own:** a level names the same year's other basis and the year
    before on the same basis, both for itself and for its parts; the

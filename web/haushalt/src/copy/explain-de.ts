@@ -47,7 +47,7 @@ export const explainDe = {
 		zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		roundingDiffNote:
-			"Rundungsdifferenz: Die gerundeten Ausgabenarten ergeben zusammen {rowsTotal}; die ausgewiesene Gesamtsumme oben beträgt {nodeTotal} (Rundungsdifferenz: {diff}).",
+			"Rundungsdifferenz: Die gerundeten Ausgabenarten ergeben zusammen {kindsTotal}; die ausgewiesene Gesamtsumme oben beträgt {nodeTotal} (Rundungsdifferenz: {diff}).",
 		modes: {
 			planned: {
 				heading: "Woraus bestehen die geplanten Ausgaben {year}?",

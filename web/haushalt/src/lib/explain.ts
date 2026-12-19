@@ -51,6 +51,8 @@ export interface Composition {
 	nodeExpenses: number;
 	/** nodeExpenses - totalExpenses; non-zero when rounded kind rows differ from the printed total. */
 	roundingDiff: number;
+	/** True only when all expense kinds are printed and |roundingDiff| fits cent-to-euro rounding bounds. */
+	isRoundingDiff: boolean;
 	items: CompositionItem[];
 	/** Count of expense kinds explicitly printed as 0 EUR in the plan year. */
 	omittedZeroCount: number;
@@ -205,6 +207,8 @@ export interface ResultBridge {
 	result: number;
 	/** result - computedResult; non-zero when rounded blocks differ from the printed result. */
 	roundingDiff: number;
+	/** True only when all bridge kinds are printed and |roundingDiff| fits cent-to-euro rounding bounds. */
+	isRoundingDiff: boolean;
 	rows: BridgeRow[];
 }
 
@@ -338,6 +342,9 @@ export function computeComposition(
 	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
 	const nodeExpenses = nodeExpensesOverride ?? totalExpenses;
 	const roundingDiff = nodeExpenses - totalExpenses;
+	const printedExpenseRows = nonZero.length + omittedZeroCount;
+	const isRoundingDiff =
+		omittedUnprintedCount === 0 && roundingDiff !== 0 && Math.abs(roundingDiff) <= Math.max(1, printedExpenseRows);
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
 	const roundedShares = totalExpenses > 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
@@ -352,6 +359,7 @@ export function computeComposition(
 		totalExpenses,
 		nodeExpenses,
 		roundingDiff,
+		isRoundingDiff,
 		items,
 		omittedZeroCount,
 		omittedUnprintedCount,
@@ -364,14 +372,43 @@ export function computeBridge(
 	planIndex: number,
 	planFigure: ResultFigures,
 ): ResultBridge {
+	const countKinds = (feeds: number) => {
+		let printed = 0;
+		let unprinted = 0;
+		for (const kind of kinds) {
+			if (kind.feeds !== feeds) continue;
+			if (kindAmountAt(kind, planIndex) === null) unprinted += 1;
+			else printed += 1;
+		}
+		return { printed, unprinted };
+	};
+	const incCounts = countKinds(FEEDS_ORDINARY_INCOME);
+	const expCounts = countKinds(FEEDS_ORDINARY_EXPENSES);
+	const finCounts = countKinds(FEEDS_FINANCIAL);
+	const intCounts = countKinds(FEEDS_INTERNAL);
+
 	const kindsIncome = sumKindsRaw(kinds, FEEDS_ORDINARY_INCOME, planIndex);
 	const kindsExpenses = sumKindsRaw(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
-	const ordinaryIncome = planFigure.income ?? kindsIncome;
-	const ordinaryExpenses = planFigure.expenses ?? kindsExpenses;
-	const ordinaryIncomeSigned =
-		planFigure.income !== null ? planFigure.income : sumKindsSigned(kinds, FEEDS_ORDINARY_INCOME, planIndex);
-	const ordinaryExpensesSigned =
-		planFigure.expenses !== null ? -planFigure.expenses : sumKindsSigned(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
+	const kindsIncomeSigned = sumKindsSigned(kinds, FEEDS_ORDINARY_INCOME, planIndex);
+	const kindsExpensesSigned = sumKindsSigned(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
+
+	// Align ordinary income/expenses to the printed figure only when all feeding rows
+	// are printed and the gap lies within cent-to-euro rounding bounds (<= N rows).
+	const alignIncome =
+		planFigure.income !== null &&
+		incCounts.printed > 0 &&
+		incCounts.unprinted === 0 &&
+		Math.abs(planFigure.income - kindsIncome) <= Math.max(1, incCounts.printed);
+	const alignExpenses =
+		planFigure.expenses !== null &&
+		expCounts.printed > 0 &&
+		expCounts.unprinted === 0 &&
+		Math.abs(planFigure.expenses - kindsExpenses) <= Math.max(1, expCounts.printed);
+
+	const ordinaryIncome = alignIncome ? (planFigure.income as number) : kindsIncome;
+	const ordinaryExpenses = alignExpenses ? (planFigure.expenses as number) : kindsExpenses;
+	const ordinaryIncomeSigned = alignIncome ? (planFigure.income as number) : kindsIncomeSigned;
+	const ordinaryExpensesSigned = alignExpenses ? -(planFigure.expenses as number) : kindsExpensesSigned;
 	const ordinaryBalance = ordinaryIncomeSigned + ordinaryExpensesSigned;
 
 	const interestReceived = sumKindsBySign(kinds, FEEDS_FINANCIAL, 1, planIndex);
@@ -385,6 +422,9 @@ export function computeBridge(
 	const computedResult = ordinaryBalance + financialResult + internalResult;
 	const result = planFigure.result ?? computedResult;
 	const roundingDiff = result - computedResult;
+	const hasUnprintedBridgeKind =
+		incCounts.unprinted > 0 || expCounts.unprinted > 0 || finCounts.unprinted > 0 || intCounts.unprinted > 0;
+	const isRoundingDiff = !hasUnprintedBridgeKind && roundingDiff !== 0 && Math.abs(roundingDiff) <= 4;
 
 	const rows: BridgeRow[] = [
 		{ kind: "ordinary_income", amount: ordinaryIncomeSigned, isSubtotal: false, isTotal: false },
@@ -409,6 +449,7 @@ export function computeBridge(
 		computedResult,
 		result,
 		roundingDiff,
+		isRoundingDiff,
 		rows,
 	};
 }

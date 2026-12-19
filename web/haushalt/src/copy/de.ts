@@ -786,6 +786,8 @@ export const de = {
 			"Der Jahresabschluss {year} nennt nur Gesamtsummen. Die Aufteilung nach Einheit zeigt deshalb die vorläufigen Werte aus dem Haushaltsplan {sourcePlanYear}:",
 		unitsAccountsDiffNote:
 			"Die aufgeführten Einheiten ergeben {unitsExact}; die Gesamtfinanzrechnung {year} weist {totalExact} aus (Differenz: {diffExact}).",
+		unitsPlanDiffNote:
+			"Die aufgeführten Einheiten ergeben {unitsExact}; der Finanzplan weist {totalExact} aus (Differenz: {diffExact}).",
 		unitsUndistributedLabel: "Nicht einzelnen Einheiten zugeordnet",
 		unitsColUnit: "Vorhaben / Einheit",
 		unitsColAmount: "Auszahlungen",

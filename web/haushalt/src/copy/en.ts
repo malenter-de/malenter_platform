@@ -736,6 +736,8 @@ export const en: Copy = {
 			"The {year} annual accounts report totals only. The breakdown by unit therefore shows provisional figures from the {sourcePlanYear} budget plan:",
 		unitsAccountsDiffNote:
 			"The listed units add up to {unitsExact}; the {year} overall financial statement reports {totalExact} (difference: {diffExact}).",
+		unitsPlanDiffNote:
+			"The listed units add up to {unitsExact}; the financial plan reports {totalExact} (difference: {diffExact}).",
 		unitsUndistributedLabel: "Not assigned to individual units",
 		unitsColUnit: "Project / unit",
 		unitsColAmount: "Payments out",

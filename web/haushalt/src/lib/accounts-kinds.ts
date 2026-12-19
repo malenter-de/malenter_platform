@@ -216,10 +216,16 @@ export function prepareAccountsKindsModel(
 	const expRowsSum = sumRaw(expenseRaw);
 	const driftValues: number[] = [];
 	if (incRowsSum !== null && summary.totals.income !== null && incRowsSum !== summary.totals.income) {
-		driftValues.push(summary.totals.income - incRowsSum);
+		const incDrift = summary.totals.income - incRowsSum;
+		if (Math.abs(incDrift) <= Math.max(1, incomeRaw.length)) {
+			driftValues.push(incDrift);
+		}
 	}
 	if (expRowsSum !== null && summary.totals.expenses !== null && expRowsSum !== summary.totals.expenses) {
-		driftValues.push(summary.totals.expenses - expRowsSum);
+		const expDrift = summary.totals.expenses - expRowsSum;
+		if (Math.abs(expDrift) <= Math.max(1, expenseRaw.length)) {
+			driftValues.push(expDrift);
+		}
 	}
 	if (
 		summary.totals.income !== null &&
@@ -228,7 +234,7 @@ export function prepareAccountsKindsModel(
 		summary.totals.result !== null
 	) {
 		const resDrift = summary.totals.result - (summary.totals.income - summary.totals.expenses + finBalance);
-		if (resDrift !== 0) driftValues.push(resDrift);
+		if (resDrift !== 0 && Math.abs(resDrift) <= 4) driftValues.push(resDrift);
 	}
 	const uniqueDrifts = [...new Set(driftValues.map((d) => formatEuroExact(Math.abs(d), locale)))];
 	const roundingNote = uniqueDrifts.length > 0 ? fill(ak.roundingNote, { diff: uniqueDrifts.join(" / ") }) : null;

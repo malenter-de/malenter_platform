@@ -352,16 +352,9 @@ export function sortDocumentsForDisplay<T extends { kind: string; plan_year: num
 /** Resolve glossary term ids into pre-formatted TermNoteItems (one sentence + glossary anchor link). */
 export function buildTermNotes(ids: readonly GlossaryTermId[], locale: Locale): TermNoteItem[] {
 	const entries = new Map(copy[locale].pages.glossary.terms.map((entry) => [entry.id, entry]));
-	const expanded: GlossaryTermId[] = [...ids];
-	if (expanded.includes("ergebnis") && !expanded.includes("fehlbetrag-ueberschuss")) {
-		expanded.push("fehlbetrag-ueberschuss");
-	}
-	if (expanded.includes("interne-leistungsbeziehungen") && !expanded.includes("ordentlicher-haushalt")) {
-		expanded.push("ordentlicher-haushalt");
-	}
 	const seen = new Set<GlossaryTermId>();
 	const items: TermNoteItem[] = [];
-	for (const id of expanded) {
+	for (const id of ids) {
 		if (seen.has(id)) continue;
 		seen.add(id);
 		const entry = entries.get(id);

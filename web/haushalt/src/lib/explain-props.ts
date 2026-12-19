@@ -608,23 +608,21 @@ export function prepareExplainProps(
 		steps: stepData,
 	};
 
-	const compositionRoundingNote =
-		data.composition.roundingDiff !== 0
-			? fill(t.composition.roundingDiffNote, {
-					kindsTotal: formatEuroExact(data.composition.totalExpenses, locale),
-					nodeTotal: formatEuroExact(data.composition.nodeExpenses, locale),
-					diff: formatSignedChangeExact(data.composition.roundingDiff, locale),
-				})
-			: null;
+	const compositionRoundingNote = data.composition.isRoundingDiff
+		? fill(t.composition.roundingDiffNote, {
+				kindsTotal: formatEuroExact(data.composition.totalExpenses, locale),
+				nodeTotal: formatEuroExact(data.composition.nodeExpenses, locale),
+				diff: formatSignedChangeExact(data.composition.roundingDiff, locale),
+			})
+		: null;
 
-	const bridgeRoundingNote =
-		data.bridge.roundingDiff !== 0
-			? fill(t.bridge.roundingDiffNote, {
-					computed: formatSignedChangeExact(data.bridge.computedResult, locale),
-					result: formatSignedChangeExact(data.bridge.result, locale),
-					diff: formatSignedChangeExact(data.bridge.roundingDiff, locale),
-				})
-			: null;
+	const bridgeRoundingNote = data.bridge.isRoundingDiff
+		? fill(t.bridge.roundingDiffNote, {
+				computed: formatSignedChangeExact(data.bridge.computedResult, locale),
+				result: formatSignedChangeExact(data.bridge.result, locale),
+				diff: formatSignedChangeExact(data.bridge.roundingDiff, locale),
+			})
+		: null;
 
 	return {
 		headingId,

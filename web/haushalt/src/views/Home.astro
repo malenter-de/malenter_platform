@@ -37,6 +37,7 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getFinanceStats, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import {
+	getColumnFigureIndex,
 	getPlanningYears,
 	hasAccountsResult,
 	hasPlanActualColumn,
@@ -53,7 +54,7 @@ import {
 	getDocumentCorrections,
 	nodeResultCorrections,
 } from "../lib/corrections.ts";
-import { extractInternalCharges } from "../lib/explain.ts";
+import { extractInternalCharges, FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
 import {
 	formatEuroExact,
@@ -155,13 +156,32 @@ const buildCardRemainder = (
 	if (income === null || expenses === null || result === null) return null;
 	const diff = result - (income - expenses);
 	if (diff === 0) return null;
-	let tpl = ov.cardRemainderInterest;
-	if (!fromAccounts && rootNode && col) {
-		const internal = extractInternalCharges(rootNode, col);
-		if (internal !== null) {
-			const netInternal = (internal.chargedToOthers ?? 0) - (internal.chargedInternally ?? 0);
-			if (netInternal !== 0) {
-				tpl = diff - netInternal !== 0 ? ov.cardRemainderBoth : ov.cardRemainderInternal;
+	let tpl = fromAccounts ? ov.cardRemainderInterest : ov.cardRemainderBoth;
+	if (!fromAccounts && rootNode?.kinds && rootNode.kinds.length > 0 && col) {
+		const colIdx = getColumnFigureIndex(rootNode.figures, col);
+		if (colIdx >= 0) {
+			let financialSum = 0;
+			let internalSum = 0;
+			let completeFinancial = true;
+			let completeInternal = true;
+			for (const kind of rootNode.kinds) {
+				const val = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+				if (kind.feeds === FEEDS_FINANCIAL) {
+					if (val === null) completeFinancial = false;
+					else financialSum += kind.sign * val;
+				} else if (kind.feeds === FEEDS_INTERNAL) {
+					if (val === null) completeInternal = false;
+					else internalSum += kind.sign * val;
+				}
+			}
+			if (completeFinancial && completeInternal) {
+				const hasFinancial = financialSum !== 0;
+				const hasInternal = internalSum !== 0;
+				if (hasFinancial && !hasInternal && Math.abs(diff - financialSum) <= 4) {
+					tpl = ov.cardRemainderInterest;
+				} else if (!hasFinancial && hasInternal && Math.abs(diff - internalSum) <= 4) {
+					tpl = ov.cardRemainderInternal;
+				}
 			}
 		}
 	}

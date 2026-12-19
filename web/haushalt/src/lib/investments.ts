@@ -919,11 +919,18 @@ export function prepareInvestmentUnits(params: {
 	const diffNote =
 		isAccountsFallback && pageTotal !== null && unitsSum > 0 && pageTotal !== unitsSum
 			? fill(inv.unitsAccountsDiffNote, {
+					year: fiscalYear,
 					unitsExact: formatEuroExact(unitsSum, locale),
 					totalExact: formatEuroExact(pageTotal, locale),
 					diffExact: formatSignedChangeExact(pageTotal - unitsSum, locale),
 				})
-			: null;
+			: !isAccountsFallback && pageTotal !== null && unitsSum > 0 && pageTotal < unitsSum
+				? fill(inv.unitsPlanDiffNote, {
+						unitsExact: formatEuroExact(unitsSum, locale),
+						totalExact: formatEuroExact(pageTotal, locale),
+						diffExact: formatSignedChangeExact(pageTotal - unitsSum, locale),
+					})
+				: null;
 
 	return {
 		heading: inv.unitsHeading,
