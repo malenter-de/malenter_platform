@@ -602,9 +602,11 @@ const footerGroups: FooterGroup[] = [
 	}
 }
 
-/* Below 48 rem: the brand row (brand, phone <details> menu, other language,
-   theme toggle) scrolls away with the page while .header-context (the year
-   menu + status word, <= 48 px tall) sticks to top: 0 for the full document. */
+/* Below 48 rem: row 1 (.brand-cluster: brand + phone <details> menu) scrolls
+   away, row 2 (.header-context: year menu + status word, <= 48 px tall) sticks
+   to top: 0 for the full document, and row 3 (.nav-tools: other language +
+   theme toggle) follows directly after it so visual reading order and Tab
+   order match on every width (year menu before language and theme). */
 @media (max-width: 47.99rem) {
 	.site-nav,
 	.nav-inner {
@@ -613,11 +615,11 @@ const footerGroups: FooterGroup[] = [
 
 	.brand-cluster {
 		grid-row: 1;
-		grid-column: 1;
+		grid-column: 1 / -1;
 		position: relative;
 		justify-content: space-between;
 		gap: 0.35rem;
-		padding: 0.2rem 0.25rem 0.2rem 0.75rem;
+		padding: 0.2rem 0.75rem;
 		background: var(--surface);
 		border-bottom: 1px solid var(--arbo-hairline);
 		z-index: 50;
@@ -733,12 +735,13 @@ const footerGroups: FooterGroup[] = [
 	}
 
 	.nav-tools {
-		grid-row: 1;
-		grid-column: 2;
-		padding: 0.2rem 0.75rem 0.2rem 0.2rem;
+		grid-row: 3;
+		grid-column: 1 / -1;
+		justify-content: flex-end;
+		padding: 0.1rem 0.75rem;
 		background: var(--surface);
 		border-bottom: 1px solid var(--arbo-hairline);
-		z-index: 50;
+		z-index: 10;
 	}
 
 	/* The switch offers the other language; the one being read needs no

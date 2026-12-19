@@ -1061,15 +1061,21 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 	}
 });
 
-test("Finding 5 (unit): linked flow band labels carry non-colour underline styling", async () => {
+test("Finding 5 & hh-web-polish Req 7 (unit): linked flow band labels and mobile keys carry non-colour cues", async () => {
 	const flowSrc = await readFile(path.join(pkgRoot, "src/components/BudgetFlow.svelte"), "utf8");
 	const deskRule = flowSrc.match(/\.flow-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
 	const mobRule = flowSrc.match(/\.mob-lbl-link\s*\{([^}]*)\}/)?.[1] ?? "";
+	const mobKeyRule = flowSrc.match(/\.mob-key-link\s*\{([^}]*)\}/)?.[1] ?? "";
 	assert.match(deskRule, /text-decoration\s*:\s*underline/i, ".flow-lbl-link must underline linked band labels");
 	assert.match(
 		mobRule,
 		/text-decoration\s*:\s*underline/i,
 		".mob-lbl-link must underline linked band labels on mobile",
+	);
+	assert.match(
+		mobKeyRule,
+		/text-decoration\s*:\s*underline/i,
+		".mob-key-link must underline linked thin-band keys on mobile (WCAG 1.4.1)",
 	);
 });
 

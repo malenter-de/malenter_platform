@@ -848,6 +848,44 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 	}
 });
 
+test("hh-web-polish Req 10 (unit): Term without Popover API stays a plain glossary link and prints nothing inline", async () => {
+	const termSrc = await readFile(path.join(pkgRoot, "src/components/Term.svelte"), "utf8");
+	const supportsIdx = termSrc.indexOf("@supports selector(:popover-open)");
+	assert.ok(supportsIdx > 0, "Term.svelte must gate Popover UI with @supports selector(:popover-open)");
+	const defaultCss = termSrc.slice(termSrc.indexOf("<style>"), supportsIdx);
+	const enhancedCss = termSrc.slice(supportsIdx);
+
+	// Default CSS (no Popover API): hide trigger button and popover panel, show plain fallback glossary link.
+	assert.match(defaultCss, /\.term-trigger\s*\{[^}]*display\s*:\s*none/s, "default CSS must hide .term-trigger");
+	assert.match(defaultCss, /\.term-popover\s*\{[^}]*display\s*:\s*none/s, "default CSS must hide .term-popover");
+	assert.match(
+		defaultCss,
+		/\.term-fallback-link\s*\{[^}]*display\s*:\s*inline/s,
+		"default CSS must display .term-fallback-link inline",
+	);
+
+	// Enhanced CSS (Popover API supported): swap trigger button in, hide fallback link, show open popover.
+	assert.match(enhancedCss, /\.term-trigger\s*\{[^}]*display\s*:\s*inline/s);
+	assert.match(enhancedCss, /\.term-fallback-link\s*\{[^}]*display\s*:\s*none/s);
+	assert.match(enhancedCss, /\.term-popover:popover-open\s*\{[^}]*display\s*:\s*grid/s);
+
+	// Rendered HTML contains plain fallback <a> pointing straight to the glossary anchor.
+	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
+	const Term = (await import(termUrl)).default;
+	const tracker = createSectionTermTracker("de", "fallback-check");
+	const segs = annotateTextWithTerms("Im Ergebnisplan stehen laufende Ausgaben.", tracker);
+	const termSeg = segs.find((s) => s.kind === "term");
+	assert.ok(termSeg, "expected Ergebnisplan term match");
+	const { body } = render(Term, { props: { data: termSeg.term } });
+	assert.match(
+		body,
+		new RegExp(
+			`<a\\b[^>]*class="term-fallback-link[^"]*"[^>]*href="${glossaryAnchor("de", "ergebnisplan")}"[^>]*>Ergebnisplan<\\/a>`,
+		),
+		"Term must emit a plain fallback link to its glossary anchor",
+	);
+});
+
 test("Concept doc docs/ideas/haushalt-portal.md documents Term popovers, bridge step chart, empty-row fold, /daten/ table and U+2212", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 	assert.match(doc, /popover="auto"/, "concept doc must document native popover='auto'");

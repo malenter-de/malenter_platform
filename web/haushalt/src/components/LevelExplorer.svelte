@@ -191,16 +191,17 @@ function estimateTextWidth(text: string, fontPx: number): number {
 	let units = 0;
 	for (const ch of text) {
 		if (/[iljtfrI1.,:;!|\s]/.test(ch)) {
-			units += 0.4;
+			units += 0.44;
 		} else if (/[MWmwÄÖÜG%–—…]/.test(ch)) {
-			units += 0.84;
+			units += 0.9;
 		} else if (/[A-ZÄÖÜ]/.test(ch)) {
-			units += 0.7;
+			units += 0.74;
 		} else {
-			units += 0.6;
+			units += 0.64;
 		}
 	}
-	return units * fontPx + 4;
+	// Include stroke-width halo (3.5px paint-order stroke) plus breathing room so labels never overhang the SVG box.
+	return units * fontPx + 10;
 }
 
 const innerRadius = $derived(outerRing ? 122 : 132);
@@ -340,14 +341,14 @@ const ringData = $derived.by(() => {
 
 		const estW = item.showFullLabel
 			? Math.max(
-					...item.nameLines.map((l) => estimateTextWidth(l, 19.2)),
-					estimateTextWidth(item.segment.shareDirectLabel, 19.6),
+					...item.nameLines.map((l) => estimateTextWidth(l, 19.6)),
+					estimateTextWidth(item.segment.shareDirectLabel, 20.0),
 				)
-			: estimateTextWidth(String(item.smallNumber ?? ""), 19.6);
+			: estimateTextWidth(String(item.smallNumber ?? ""), 20.0);
 		if (item.side === "right") {
-			padRight = Math.max(padRight, item.labelX + estW + 4 - RING_WIDTH);
+			padRight = Math.max(padRight, item.labelX + estW + 10 - RING_WIDTH);
 		} else {
-			padLeft = Math.max(padLeft, 4 - (item.labelX - estW));
+			padLeft = Math.max(padLeft, 10 - (item.labelX - estW));
 		}
 	}
 
@@ -946,7 +947,7 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .rc-amt {
-	font-size: clamp(0.62rem, 3.1cqi, 1.02rem);
+	font-size: clamp(0.8125rem, 3.1cqi, 1.02rem);
 	font-weight: 650;
 	line-height: 1.2;
 	letter-spacing: -0.02em;
@@ -956,7 +957,7 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .rc-lbl {
-	font-size: clamp(0.56rem, 2.95cqi, 0.76rem);
+	font-size: clamp(0.75rem, 2.95cqi, 0.82rem);
 	line-height: 1.22;
 	color: var(--muted);
 	max-width: 100%;
@@ -968,7 +969,7 @@ a.ring-rest-slice:hover .ring-rest {
 	margin-top: 0.14rem;
 	padding-top: 0.14rem;
 	border-top: 1px solid var(--arbo-hairline);
-	font-size: clamp(0.54rem, 2.7cqi, 0.74rem);
+	font-size: clamp(0.75rem, 2.7cqi, 0.78rem);
 	font-weight: 600;
 	line-height: 1.2;
 	color: var(--ink);
@@ -984,7 +985,7 @@ a.ring-rest-slice:hover .ring-rest {
 	pointer-events: auto;
 	padding: 0.03rem 0.1rem;
 	margin-top: 0.02rem;
-	font-size: clamp(0.56rem, 2.95cqi, 0.78rem);
+	font-size: clamp(0.75rem, 2.95cqi, 0.82rem);
 	line-height: 1.22;
 	font-weight: 600;
 	color: var(--blue);

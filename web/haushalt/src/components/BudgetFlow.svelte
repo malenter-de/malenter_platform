@@ -855,13 +855,14 @@ const mobIds = $derived(
 									</text>
 								{:else}
 									<text
-										class="mob-key tnum"
+										class="mob-key mob-key-link tnum"
 										x={MOB_LABEL_X}
 										y={item.labelCenterY}
 										text-anchor="start"
 										dominant-baseline="middle"
 									>
 										{item.band.key}
+										<tspan class="mob-key-arrow" aria-hidden="true">→</tspan>
 									</text>
 								{/if}
 							</a>
@@ -978,13 +979,14 @@ const mobIds = $derived(
 									</text>
 								{:else}
 									<text
-										class="mob-key tnum"
+										class="mob-key mob-key-link tnum"
 										x={MOB_LABEL_X}
 										y={item.labelCenterY}
 										text-anchor="start"
 										dominant-baseline="middle"
 									>
 										{item.band.key}
+										<tspan class="mob-key-arrow" aria-hidden="true">→</tspan>
 									</text>
 								{/if}
 							</a>
@@ -1363,6 +1365,12 @@ const mobIds = $derived(
 	font-family: var(--body);
 	font-size: 12.5px;
 	font-weight: 680;
+}
+
+.mob-key-link {
+	fill: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .mob-key.is-warn {

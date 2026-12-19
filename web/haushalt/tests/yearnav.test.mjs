@@ -538,12 +538,42 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const phoneMenuHidden = getComputedStyle(document.querySelector("details.phone-menu")).display === "none";
 				const basisEl = document.querySelector("[data-header-basis]");
 				const basisVisible = basisEl ? getComputedStyle(basisEl).display !== "none" && basisEl.getBoundingClientRect().width > 0 : null;
+				// hh-web-polish Req 8: header focus order matches visual reading order on desktop too,
+				// with year menu preceding language & theme tools.
+				const headerFocusables = [...document.querySelectorAll("header a[href], header button, header summary")]
+					.filter((el) => {
+						if (el.closest("details:not([open])") && el.tagName !== "SUMMARY") return false;
+						const cs = getComputedStyle(el);
+						if (cs.display === "none" || cs.visibility === "hidden") return false;
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => {
+						const r = el.getBoundingClientRect();
+						return { top: r.top, left: r.left, isYear: el.matches("summary.year-picker-summary"), inTools: Boolean(el.closest(".nav-tools")) };
+					});
+				const ringOverhangs = (() => {
+					const svg = document.querySelector(".ring-svg");
+					if (!svg) return [];
+					const sr = svg.getBoundingClientRect();
+					const bad = [];
+					for (const lbl of svg.querySelectorAll(".ring-label")) {
+						const lr = lbl.getBoundingClientRect();
+						if (lr.width === 0 && lr.height === 0) continue;
+						if (lr.left < sr.left - 0.1 || lr.right > sr.right + 0.1 || lr.top < sr.top - 0.1 || lr.bottom > sr.bottom + 0.1) {
+							bad.push({ text: lbl.textContent?.trim(), leftDiff: sr.left - lr.left, rightDiff: lr.right - sr.right });
+						}
+					}
+					return bad;
+				})();
 				return {
 					stopsBeforeYear,
 					barHeight,
 					navLinksVisible,
 					phoneMenuHidden,
 					basisVisible,
+					headerFocusables,
+					ringOverhangs,
 					sw: document.documentElement.scrollWidth,
 					vw: document.documentElement.clientWidth,
 				};
@@ -552,6 +582,21 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			t.diagnostic(
 				`1280px ${route}: stopsYear=${metrics.stopsBeforeYear} barHeight=${metrics.barHeight ?? "-"}px sw=${metrics.sw}/${metrics.vw}`,
 			);
+			assert.deepEqual(metrics.ringOverhangs, [], `1280px ${route}: ring labels must not overhang SVG box`);
+			const deskYearIdx = metrics.headerFocusables.findIndex((f) => f.isYear);
+			const deskFirstToolIdx = metrics.headerFocusables.findIndex((f) => f.inTools);
+			assert.ok(
+				deskYearIdx >= 0 && deskFirstToolIdx > deskYearIdx,
+				`1280px ${route}: year menu must precede nav-tools in Tab order`,
+			);
+			for (let i = 1; i < metrics.headerFocusables.length; i++) {
+				const prev = metrics.headerFocusables[i - 1];
+				const curr = metrics.headerFocusables[i];
+				assert.ok(
+					curr.top > prev.top + 4 || (Math.abs(curr.top - prev.top) <= 4 && curr.left >= prev.left - 1),
+					`1280px ${route}: header Tab order must match visual reading order (step ${i})`,
+				);
+			}
 			assert.ok(
 				metrics.stopsBeforeYear >= 0 && metrics.stopsBeforeYear <= 6,
 				`1280px ${route}: tab stops before summary.year-picker-summary = ${metrics.stopsBeforeYear} (max 6)`,
@@ -586,6 +631,33 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const bildEl = document.getElementById("bild");
 				const bildMargin = bildEl ? parseFloat(getComputedStyle(bildEl).scrollMarginTop) : null;
 				const h1Margin = parseFloat(getComputedStyle(document.querySelector("h1")).scrollMarginTop);
+				const headerFocusables = [...document.querySelectorAll("header a[href], header button, header summary")]
+					.filter((el) => {
+						if (el.closest("details:not([open])") && el.tagName !== "SUMMARY") return false;
+						const cs = getComputedStyle(el);
+						if (cs.display === "none" || cs.visibility === "hidden") return false;
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => {
+						const r = el.getBoundingClientRect();
+						return { top: r.top, left: r.left, isYear: el.matches("summary.year-picker-summary"), inTools: Boolean(el.closest(".nav-tools")) };
+					});
+				const optSizes = [...document.querySelectorAll("[data-control-bar] .control-option")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+				const ringOverhangs = (() => {
+					const svg = document.querySelector(".ring-svg");
+					if (!svg) return [];
+					const sr = svg.getBoundingClientRect();
+					const bad = [];
+					for (const lbl of svg.querySelectorAll(".ring-label")) {
+						const lr = lbl.getBoundingClientRect();
+						if (lr.width === 0 && lr.height === 0) continue;
+						if (lr.left < sr.left - 0.1 || lr.right > sr.right + 0.1 || lr.top < sr.top - 0.1 || lr.bottom > sr.bottom + 0.1) {
+							bad.push({ text: lbl.textContent?.trim(), leftDiff: sr.left - lr.left, rightDiff: lr.right - sr.right });
+						}
+					}
+					return bad;
+				})();
 				return {
 					ctxHeight: Math.round(ctxRect.height),
 					stopsBeforeYear,
@@ -594,6 +666,9 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 					basisVisible,
 					bildMargin,
 					h1Margin,
+					headerFocusables,
+					minOptFontPx: optSizes.length > 0 ? Math.min(...optSizes) : null,
+					ringOverhangs,
 					sw: document.documentElement.scrollWidth,
 					vw: document.documentElement.clientWidth,
 					sh: document.documentElement.scrollHeight,
@@ -601,8 +676,34 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			})()`);
 
 			t.diagnostic(
-				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) sw=${beforeScroll.sw}/${beforeScroll.vw}`,
+				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) optFont=${beforeScroll.minOptFontPx ?? "-"}px sw=${beforeScroll.sw}/${beforeScroll.vw}`,
 			);
+			assert.deepEqual(beforeScroll.ringOverhangs, [], `375px ${route}: ring labels must not overhang SVG box`);
+			if (beforeScroll.minOptFontPx !== null) {
+				assert.ok(
+					beforeScroll.minOptFontPx >= 14,
+					`375px ${route}: ControlBar option font ${beforeScroll.minOptFontPx}px must be >= 14px (hh-web-polish Req 6)`,
+				);
+			}
+			// hh-web-polish Req 8: header focus order matches visual reading order on mobile (year menu before language & theme).
+			const mobYearIdx = beforeScroll.headerFocusables.findIndex((f) => f.isYear);
+			const mobFirstToolIdx = beforeScroll.headerFocusables.findIndex((f) => f.inTools);
+			assert.ok(
+				mobYearIdx >= 0 && mobFirstToolIdx > mobYearIdx,
+				`375px ${route}: year menu must precede nav-tools in Tab order`,
+			);
+			assert.ok(
+				beforeScroll.headerFocusables[mobYearIdx].top < beforeScroll.headerFocusables[mobFirstToolIdx].top,
+				`375px ${route}: year menu must precede nav-tools in visual reading order`,
+			);
+			for (let i = 1; i < beforeScroll.headerFocusables.length; i++) {
+				const prev = beforeScroll.headerFocusables[i - 1];
+				const curr = beforeScroll.headerFocusables[i];
+				assert.ok(
+					curr.top > prev.top + 4 || (Math.abs(curr.top - prev.top) <= 4 && curr.left >= prev.left - 1),
+					`375px ${route}: header Tab order must match visual reading order (step ${i}: prev=${JSON.stringify(prev)}, curr=${JSON.stringify(curr)})`,
+				);
+			}
 
 			assert.ok(
 				beforeScroll.ctxHeight <= 48,
@@ -686,6 +787,52 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			assert.equal(phoneChecks.focusRestored, true, `375px ${route}: Escape must return focus to phone menu summary`);
 			assert.equal(phoneChecks.reopened, true, `375px ${route}: phone menu must reopen`);
 			assert.equal(phoneChecks.closedOnOutside, true, `375px ${route}: phone menu must close on click outside`);
+		}
+
+		// --- hh-web-polish Req 6 at 320 px: ControlBar >= 14 px without horizontal scroll,
+		// ring centre label & .rc-parent >= 12 px, and zero ring-label SVG overhang ---
+		await browser.setViewport(320, 640);
+		for (const route of ["/2024/", "/2025/", "/2026/", "/2024/aufgabe/area-1/", "/en/2025/"]) {
+			await browser.goto(`${server.origin}${route}`);
+			const m320 = await browser.eval(`(() => {
+				const optSizes = [...document.querySelectorAll("[data-control-bar] .control-option")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+				const rcLbl = document.querySelector(".rc-lbl");
+				const rcParent = document.querySelector(".rc-parent");
+				const svg = document.querySelector(".ring-svg");
+				const overhangs = [];
+				if (svg) {
+					const sr = svg.getBoundingClientRect();
+					for (const lbl of svg.querySelectorAll(".ring-label")) {
+						const lr = lbl.getBoundingClientRect();
+						if (lr.width === 0 && lr.height === 0) continue;
+						if (lr.left < sr.left - 0.1 || lr.right > sr.right + 0.1 || lr.top < sr.top - 0.1 || lr.bottom > sr.bottom + 0.1) {
+							overhangs.push({ text: lbl.textContent?.trim(), leftDiff: sr.left - lr.left, rightDiff: lr.right - sr.right });
+						}
+					}
+				}
+				return {
+					sw: document.documentElement.scrollWidth,
+					vw: document.documentElement.clientWidth,
+					minOptFontPx: optSizes.length > 0 ? Math.min(...optSizes) : null,
+					rcLblPx: rcLbl ? parseFloat(getComputedStyle(rcLbl).fontSize) : null,
+					rcParentPx: rcParent ? parseFloat(getComputedStyle(rcParent).fontSize) : null,
+					overhangs,
+				};
+			})()`);
+			t.diagnostic(
+				`320px ${route}: sw=${m320.sw}/${m320.vw} optFont=${m320.minOptFontPx ?? "-"}px rcLbl=${m320.rcLblPx ?? "-"}px rcParent=${m320.rcParentPx ?? "-"}px overhangs=${m320.overhangs.length}`,
+			);
+			assert.ok(m320.sw <= m320.vw, `320px ${route}: horizontal overflow ${m320.sw} > ${m320.vw}`);
+			if (m320.minOptFontPx !== null) {
+				assert.ok(m320.minOptFontPx >= 14, `320px ${route}: ControlBar font ${m320.minOptFontPx}px < 14px`);
+			}
+			if (m320.rcLblPx !== null) {
+				assert.ok(m320.rcLblPx >= 12, `320px ${route}: .rc-lbl font ${m320.rcLblPx}px < 12px`);
+			}
+			if (m320.rcParentPx !== null) {
+				assert.ok(m320.rcParentPx >= 12, `320px ${route}: .rc-parent font ${m320.rcParentPx}px < 12px`);
+			}
+			assert.deepEqual(m320.overhangs, [], `320px ${route}: ring labels must not overhang SVG box`);
 		}
 
 		// --- Req 10 (live integrated page): Form radio group lives inside ControlBar on level & unit pages,
