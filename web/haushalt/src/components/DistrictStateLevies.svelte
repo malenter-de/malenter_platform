@@ -58,7 +58,7 @@ const { model }: Props = $props();
 				</tbody>
 			{/if}
 			{#if model.interest}
-				<tbody data-levies-group="interest">
+				<tbody id={model.interest.anchorId} class="levies-anchor-group" data-levies-group="interest">
 					<tr class="group-hdr">
 						<th scope="colgroup" colspan="3">{model.interest.heading}</th>
 					</tr>
@@ -186,6 +186,10 @@ const { model }: Props = $props();
 	font-weight: 650;
 	text-align: left;
 	padding-block: 0.45rem;
+}
+
+.levies-anchor-group {
+	scroll-margin-top: 5rem;
 }
 
 .pos-cell {

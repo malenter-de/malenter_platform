@@ -1,0 +1,332 @@
+// Pure builder for multi-year per-item courses (individual taxes, grants,
+// levies, and income-kind accounts across all released fiscal years).
+// Shared between curated item-level topic pages (`steuern`, `kreisumlage`)
+// and income-kind drill-down pages (`/{year}/einnahmen/steuern/`).
+// Touches no filesystem or environment.
+
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { tableCsvDataHref } from "../i18n/routes.ts";
+import type { ChartSlot, ShadeStep } from "./colours.ts";
+import { formatEuroExact, formatEuroShort } from "./format.ts";
+import { fill } from "./text.ts";
+
+export type ItemCourseBasis = "actual" | "plan" | "planning";
+
+export interface RawItemCourseYear {
+	year: number;
+	basis: ItemCourseBasis;
+	isCurrentYear?: boolean;
+}
+
+export interface RawItemCourseSeries {
+	id: string;
+	itemCode: string | null;
+	label: string;
+	labelLang?: string;
+	isOtherGroup?: boolean;
+	colorSlot: ChartSlot;
+	colorShade?: ShadeStep;
+	/** Exact euro amount per entry in `years`, or null when not reported in that year. */
+	amountsByYear: ReadonlyMap<number, number | null>;
+}
+
+export interface ItemsCourseYearView {
+	year: number;
+	basis: ItemCourseBasis;
+	basisLabel: string;
+	basisShort: string;
+	isCurrentYear: boolean;
+}
+
+export interface ItemsCourseSparkPoint {
+	fiscalYear: number;
+	basis: ItemCourseBasis;
+	x: number;
+	y: number;
+}
+
+export interface ItemsCourseCellView {
+	year: number;
+	basis: ItemCourseBasis;
+	amount: number | null;
+	amountShort: string | null;
+	amountExact: string | null;
+}
+
+export interface ItemsCourseSummaryEntry {
+	year: number;
+	basis: ItemCourseBasis;
+	label: string;
+	amountShort: string;
+	amountExact: string;
+}
+
+export interface ItemsCourseSeriesView {
+	id: string;
+	itemCode: string | null;
+	label: string;
+	labelLang?: string;
+	isOtherGroup: boolean;
+	colorSlot: ChartSlot;
+	colorShade?: ShadeStep;
+	summaryEntries: ItemsCourseSummaryEntry[];
+	cells: ItemsCourseCellView[];
+	sparkPaths: string[];
+	sparkPoints: ItemsCourseSparkPoint[];
+	sparkAlt: string;
+}
+
+export interface PreparedItemsCourse {
+	show: boolean;
+	heading: string;
+	lead: string;
+	tableSummary: string;
+	tableCaption: string;
+	tableRegionLabel: string;
+	colPosition: string;
+	colAccount: string;
+	showAccountCol: boolean;
+	legendActual: string;
+	legendPlan: string;
+	legendPlanning: string;
+	hasAnyPlan: boolean;
+	hasAnyPlanning: boolean;
+	years: ItemsCourseYearView[];
+	items: ItemsCourseSeriesView[];
+	csvHref: string;
+	csvFileName: string;
+	csvLabel: string;
+	csvMeta: string;
+}
+
+const SPARK_W = 108;
+const SPARK_H = 30;
+const SPARK_PAD_X = 6;
+const SPARK_PAD_Y = 5;
+
+function csvCell(value: string | number | null | undefined): string {
+	if (value === null || value === undefined) return "";
+	const str = String(value);
+	if (/[",\r\n]/.test(str)) {
+		return `"${str.replaceAll('"', '""')}"`;
+	}
+	return str;
+}
+
+function buildSparkGeometry(
+	years: readonly RawItemCourseYear[],
+	amountsByYear: ReadonlyMap<number, number | null>,
+): { paths: string[]; points: ItemsCourseSparkPoint[] } {
+	const numericValues: number[] = [];
+	for (const y of years) {
+		const v = amountsByYear.get(y.year);
+		if (v !== null && v !== undefined) numericValues.push(v);
+	}
+	if (numericValues.length === 0) {
+		return { paths: [], points: [] };
+	}
+	const minVal = Math.min(...numericValues);
+	const maxVal = Math.max(...numericValues);
+	const span = maxVal - minVal;
+	const n = years.length;
+	const innerW = SPARK_W - SPARK_PAD_X * 2;
+	const innerH = SPARK_H - SPARK_PAD_Y * 2;
+
+	const xFor = (idx: number) => Math.round((n <= 1 ? SPARK_W / 2 : SPARK_PAD_X + (idx / (n - 1)) * innerW) * 10) / 10;
+	const yFor = (val: number) => {
+		if (span === 0) return Math.round((SPARK_H / 2) * 10) / 10;
+		const frac = (val - minVal) / span;
+		return Math.round((SPARK_PAD_Y + (1 - frac) * innerH) * 10) / 10;
+	};
+
+	const points: ItemsCourseSparkPoint[] = [];
+	const paths: string[] = [];
+	let currentPath: string[] = [];
+
+	for (let i = 0; i < years.length; i++) {
+		const y = years[i];
+		const val = amountsByYear.get(y.year) ?? null;
+		if (val === null) {
+			if (currentPath.length >= 2) {
+				paths.push(currentPath.join(" "));
+			}
+			currentPath = [];
+			continue;
+		}
+		const px = xFor(i);
+		const py = yFor(val);
+		points.push({ fiscalYear: y.year, basis: y.basis, x: px, y: py });
+		currentPath.push(currentPath.length === 0 ? `M${px},${py}` : `L${px},${py}`);
+	}
+	if (currentPath.length >= 2) {
+		paths.push(currentPath.join(" "));
+	}
+	return { paths, points };
+}
+
+/**
+ * Prepare a reusable multi-year per-item course view model for
+ * `ItemsYearsCourse.svelte` (sparkline cards + exact multi-year table + CSV).
+ */
+export function prepareItemsCourseModel(params: {
+	locale: Locale;
+	heading: string;
+	lead: string;
+	tableSummary: string;
+	tableCaption: string;
+	tableRegionLabel: string;
+	csvLabel: string;
+	csvFileName: string;
+	years: readonly RawItemCourseYear[];
+	series: readonly RawItemCourseSeries[];
+}): PreparedItemsCourse {
+	const {
+		locale,
+		heading,
+		lead,
+		tableSummary,
+		tableCaption,
+		tableRegionLabel,
+		csvLabel,
+		csvFileName,
+		years: rawYears,
+		series: rawSeries,
+	} = params;
+	const t = copy[locale];
+	const tp = t.topics;
+
+	const basisLabelFor = (basis: ItemCourseBasis): string =>
+		basis === "actual" ? tp.itemsBasisActual : basis === "plan" ? tp.itemsBasisPlan : tp.itemsBasisPlanning;
+	const basisShortFor = (basis: ItemCourseBasis): string =>
+		basis === "actual"
+			? tp.itemsBasisActualShort
+			: basis === "plan"
+				? tp.itemsBasisPlanShort
+				: tp.itemsBasisPlanningShort;
+
+	const sortedYears = [...rawYears].sort((a, b) => a.year - b.year);
+	const years: ItemsCourseYearView[] = sortedYears.map((y) => ({
+		year: y.year,
+		basis: y.basis,
+		basisLabel: basisLabelFor(y.basis),
+		basisShort: basisShortFor(y.basis),
+		isCurrentYear: y.isCurrentYear === true,
+	}));
+
+	const hasAnyPlan = years.some((y) => y.basis === "plan");
+	const hasAnyPlanning = years.some((y) => y.basis === "planning");
+	const showAccountCol = rawSeries.some((s) => Boolean(s.itemCode));
+
+	const items: ItemsCourseSeriesView[] = rawSeries
+		.filter((s) => years.some((y) => s.amountsByYear.get(y.year) != null))
+		.map((s) => {
+			const cells: ItemsCourseCellView[] = years.map((y) => {
+				const raw = s.amountsByYear.get(y.year) ?? null;
+				return {
+					year: y.year,
+					basis: y.basis,
+					amount: raw,
+					amountShort: raw !== null ? formatEuroShort(raw, locale) : null,
+					amountExact: raw !== null ? formatEuroExact(raw, locale) : null,
+				};
+			});
+
+			// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (deduplicated).
+			const reportedCells = cells.filter((c) => c.amount !== null && c.amountShort !== null && c.amountExact !== null);
+			const earliest = reportedCells[0] ?? null;
+			const latestActual = [...reportedCells].reverse().find((c) => c.basis === "actual") ?? null;
+			const latestPlan = [...reportedCells].reverse().find((c) => c.basis === "plan") ?? null;
+			const latestAny = reportedCells[reportedCells.length - 1] ?? null;
+
+			const pickedYears = new Set<number>();
+			const summaryEntries: ItemsCourseSummaryEntry[] = [];
+			const pushCell = (cell: ItemsCourseCellView | null) => {
+				if (!cell || pickedYears.has(cell.year) || !cell.amountShort || !cell.amountExact) return;
+				pickedYears.add(cell.year);
+				summaryEntries.push({
+					year: cell.year,
+					basis: cell.basis,
+					label: `${cell.year} (${basisLabelFor(cell.basis)})`,
+					amountShort: cell.amountShort,
+					amountExact: cell.amountExact,
+				});
+			};
+			pushCell(earliest);
+			pushCell(latestActual);
+			pushCell(latestPlan);
+			if (summaryEntries.length < 2 && latestAny) {
+				pushCell(latestAny);
+			}
+			summaryEntries.sort((a, b) => a.year - b.year);
+
+			const spark = buildSparkGeometry(sortedYears, s.amountsByYear);
+			const pointTexts = cells.map((c) => {
+				if (c.amountShort === null) {
+					return fill(tp.itemsPointMissing, { year: c.year });
+				}
+				const tpl =
+					c.basis === "actual" ? tp.itemsPointActual : c.basis === "plan" ? tp.itemsPointPlan : tp.itemsPointPlanning;
+				return fill(tpl, { year: c.year, amount: c.amountShort });
+			});
+
+			return {
+				id: s.id,
+				itemCode: s.itemCode,
+				label: s.label,
+				labelLang: s.labelLang,
+				isOtherGroup: s.isOtherGroup === true,
+				colorSlot: s.colorSlot,
+				colorShade: s.colorShade,
+				summaryEntries,
+				cells,
+				sparkPaths: spark.paths,
+				sparkPoints: spark.points,
+				sparkAlt: fill(tp.itemsSparkAlt, { label: s.label, points: pointTexts.join(", ") }),
+			};
+		});
+
+	const show = years.length >= 2 && items.length >= 1;
+
+	const csvHeader = [
+		tp.itemsColPosition,
+		...(showAccountCol ? [tp.itemsColAccount] : []),
+		...years.map((y) => `${y.year} (${y.basisLabel}, EUR)`),
+	];
+	const csvLines = [
+		csvHeader.map(csvCell).join(","),
+		...items.map((item) =>
+			[
+				item.label,
+				...(showAccountCol ? [item.itemCode ?? ""] : []),
+				...item.cells.map((c) => (c.amount === null ? "" : c.amount)),
+			]
+				.map(csvCell)
+				.join(","),
+		),
+	];
+	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
+
+	return {
+		show,
+		heading,
+		lead,
+		tableSummary,
+		tableCaption,
+		tableRegionLabel,
+		colPosition: tp.itemsColPosition,
+		colAccount: tp.itemsColAccount,
+		showAccountCol,
+		legendActual: t.chartTextures.actual,
+		legendPlan: t.chartTextures.plan,
+		legendPlanning: t.chartTextures.planning,
+		hasAnyPlan,
+		hasAnyPlanning,
+		years,
+		items,
+		csvHref: tableCsvDataHref(csvText),
+		csvFileName,
+		csvLabel,
+		csvMeta: t.compare.csvMeta,
+	};
+}

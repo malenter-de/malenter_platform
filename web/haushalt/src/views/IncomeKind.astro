@@ -7,6 +7,7 @@
 // difference note when other units also book the same income kind.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
+import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -36,6 +37,7 @@ import {
 	PICTURE_ANCHOR,
 	resolveYearContext,
 } from "../lib/budget.ts";
+import { loadPlanSnapshots } from "../lib/compare.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
 import {
 	collectDrilldownIncomeRows,
@@ -44,8 +46,10 @@ import {
 	extractRowAccounts,
 	findGeneralFinanceUnits,
 	getRootKindAmount,
+	loadGeneralFinanceDetailsByPlanYear,
 	loadGeneralFinanceUnitDetails,
 	prepareIncomeKindExplorer,
+	prepareIncomeKindItemsCourse,
 	resolveIncomeKindLabel,
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
@@ -69,9 +73,10 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree] = await Promise.all([
+const [plan, tree, snapshots] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
+	loadPlanSnapshots(selected.area.ars, budget),
 ]);
 const index = indexLensTree(tree);
 
@@ -80,7 +85,10 @@ if (!parentIncomeKinds) {
 	throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in plan ${sourcePlanYear}.`);
 }
 const gfUnits = findGeneralFinanceUnits(index);
-const details = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
+const [details, gfDetailsByPlanYear] = await Promise.all([
+	loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits),
+	loadGeneralFinanceDetailsByPlanYear(selected.area.ars, snapshots),
+]);
 const extracted = extractRowAccounts(gfUnits.allUnits, details, row, ctx.column);
 if (extracted.accounts.length === 0) {
 	throw new Error(`No reported account lines for row ${row} in ${fiscalYear} (${view}, plan ${sourcePlanYear}).`);
@@ -89,6 +97,15 @@ if (extracted.accounts.length === 0) {
 const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
 const { label: kindLabel, labelLang: kindLabelLang } = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
 const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column));
+const itemsCourse = prepareIncomeKindItemsCourse({
+	row,
+	kindLabel,
+	fiscalYear,
+	budget,
+	snapshots,
+	detailsByPlanYear: gfDetailsByPlanYear,
+	locale,
+});
 
 const isActual = ctx.isPartsActual;
 const mode: FigureMode = isActual ? "actual" : "planned";
@@ -367,6 +384,22 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			)}
 		</div>
 	</section>
+
+	{itemsCourse.show && (
+		<section
+			id="verlauf"
+			class="section rule-top items-course-section"
+			aria-labelledby="income-kind-years-heading"
+			data-income-kind-years
+		>
+			<div class="wrap section-stack">
+				<h2 id="income-kind-years-heading" class="display-md">
+					{itemsCourse.heading}
+				</h2>
+				<ItemsYearsCourse idPrefix={`income-kind-${row}-${locale}`} model={itemsCourse} />
+			</div>
+		</section>
+	)}
 
 	<section class="section rule-top" data-source-section>
 		<div class="wrap section-stack">

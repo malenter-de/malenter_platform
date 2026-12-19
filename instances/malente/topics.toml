@@ -12,34 +12,6 @@
 # against all released plan years at deploy build time.
 
 [[topics]]
-id = "feuerwehr"
-name_de = "Feuerwehr"
-name_en = "Fire brigade"
-description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser."
-description_en = "Fire protection, civil protection and fire station buildings."
-measure = "expenses"
-synonyms_de = [
-    "Feuerwehr",
-    "Freiwillige Feuerwehr",
-    "Brandschutz",
-    "Katastrophenschutz",
-    "Feuerwehrhaus",
-    "Feuerwehrgerätehaus",
-    "Gerätehaus",
-    "Löschwesen",
-]
-synonyms_en = [
-    "fire brigade",
-    "fire service",
-    "fire department",
-    "fire station",
-    "fire protection",
-    "civil protection",
-]
-codes = ["1.2.6", "1.2.8", "1.1.1.82"]
-unit_names = ["Gebäude Feuerwehren"]
-
-[[topics]]
 id = "kinderbetreuung"
 name_de = "Kinderbetreuung"
 name_en = "Childcare"
@@ -67,37 +39,6 @@ synonyms_en = [
 ]
 codes = ["3.6.5"]
 unit_names = ["KiTa"]
-
-[[topics]]
-id = "baden-und-schwimmen"
-name_de = "Baden und Schwimmen"
-name_en = "Swimming and bathing"
-description_de = "Strandbad am Dieksee, sonstige Badeanstalten und die zugehörigen Gebäude."
-description_en = "Dieksee lakeside lido, other bathing facilities and their buildings."
-measure = "expenses"
-synonyms_de = [
-    "Schwimmbad",
-    "Freibad",
-    "Hallenbad",
-    "Schwimmhalle",
-    "Strandbad",
-    "Strandbad am Dieksee",
-    "Badeanstalt",
-    "Badeanstalten",
-    "Baden",
-    "Schwimmen",
-    "Bäder",
-]
-synonyms_en = [
-    "swimming",
-    "swimming pool",
-    "lido",
-    "bathing",
-    "beach",
-    "dieksee",
-]
-codes = []
-unit_names = ["Strandbad", "Badeanstalten", "Schwimmhalle"]
 
 [[topics]]
 id = "schulen"
@@ -132,6 +73,65 @@ codes = ["2.1", "2.2", "2.4"]
 unit_names = ["Gebäude Grundschule", "Gebäude Schule", "Gebäude Sporthalle"]
 
 [[topics]]
+id = "feuerwehr"
+name_de = "Feuerwehr"
+name_en = "Fire brigade"
+description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser."
+description_en = "Fire protection, civil protection and fire station buildings."
+measure = "expenses"
+synonyms_de = [
+    "Feuerwehr",
+    "Freiwillige Feuerwehr",
+    "Brandschutz",
+    "Katastrophenschutz",
+    "Feuerwehrhaus",
+    "Feuerwehrgerätehaus",
+    "Gerätehaus",
+    "Löschwesen",
+]
+synonyms_en = [
+    "fire brigade",
+    "fire service",
+    "fire department",
+    "fire station",
+    "fire protection",
+    "civil protection",
+]
+codes = ["1.2.6", "1.2.8", "1.1.1.82"]
+unit_names = ["Gebäude Feuerwehren"]
+
+[[topics]]
+id = "baden-und-schwimmen"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and bathing"
+description_de = "Strandbad am Dieksee, sonstige Badeanstalten und die zugehörigen Gebäude."
+description_en = "Dieksee lakeside lido, other bathing facilities and their buildings."
+measure = "expenses"
+synonyms_de = [
+    "Schwimmbad",
+    "Freibad",
+    "Hallenbad",
+    "Schwimmhalle",
+    "Strandbad",
+    "Strandbad am Dieksee",
+    "Badeanstalt",
+    "Badeanstalten",
+    "Baden",
+    "Schwimmen",
+    "Bäder",
+]
+synonyms_en = [
+    "swimming",
+    "swimming pool",
+    "lido",
+    "bathing",
+    "beach",
+    "dieksee",
+]
+codes = []
+unit_names = ["Strandbad", "Badeanstalten", "Schwimmhalle"]
+
+[[topics]]
 id = "tourismus-und-kur"
 name_de = "Tourismus und Kur"
 name_en = "Tourism and spa"
@@ -161,12 +161,107 @@ codes = ["5.7.5", "4.1.8"]
 unit_names = ["Kureinrichtungen"]
 
 [[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+description_de = "Grundsteuer, Gewerbesteuer, Anteile an Einkommen- und Umsatzsteuer sowie allgemeine Zuweisungen."
+description_en = "Property tax, trade tax, shared income and VAT revenue, and general grants."
+measure = "income"
+synonyms_de = [
+    "Grundsteuer",
+    "Grundsteuer A",
+    "Grundsteuer B",
+    "Gewerbesteuer",
+    "Einkommensteuer",
+    "Umsatzsteuer",
+    "Steuern",
+    "Steuereinnahmen",
+    "Zuweisungen",
+    "Schlüsselzuweisungen",
+]
+synonyms_en = [
+    "taxes",
+    "property tax",
+    "trade tax",
+    "income tax",
+    "vat",
+    "tax revenue",
+    "grants",
+    "transfers",
+]
+codes = ["6.1.1"]
+unit_names = []
+items = [
+    "Grundsteuer A",
+    "Grundsteuer B",
+    "Gewerbesteuer",
+    "Einkommensteuer",
+    "Umsatzsteuer",
+    "Schlüsselzuweisungen",
+]
+items_group_rest = true
+
+[[topics]]
+id = "kreisumlage"
+name_de = "Kreisumlage und andere Umlagen"
+name_en = "District levy and other levies"
+description_de = "Kreisumlage, Gewerbesteuerumlage und weitere allgemeine Umlagen aus den laufenden Ausgaben."
+description_en = "District levy, trade tax levy and other general levies paid from running expenses."
+measure = "expenses"
+synonyms_de = [
+    "Kreisumlage",
+    "Amtsumlage",
+    "Gewerbesteuerumlage",
+    "Umlage",
+    "Umlagen",
+    "Abgaben an Kreis und Land",
+]
+synonyms_en = [
+    "district levy",
+    "trade tax levy",
+    "levy",
+    "levies",
+    "payments to district and state",
+]
+codes = ["6.1.1"]
+unit_names = []
+items = ["Umlage"]
+
+[[topics]]
+id = "zinsen"
+name_de = "Zinsen für Kredite"
+name_en = "Interest on loans"
+description_de = "Gezahlte Kreditzinsen im gesamten Haushalt, Zinserträge und der daraus verbleibende Nettobetrag."
+description_en = "Gross loan interest paid across the whole budget, interest income and the resulting net figure."
+measure = "interest"
+synonyms_de = [
+    "Zinsen",
+    "Kreditzinsen",
+    "Zinsaufwendungen",
+    "Zinserträge",
+    "Finanzergebnis",
+    "Schuldzinsen",
+    "Darlehenszinsen",
+]
+synonyms_en = [
+    "interest",
+    "loan interest",
+    "interest expenses",
+    "interest income",
+    "debt interest",
+    "financial result",
+]
+codes = ["6.1.2"]
+unit_names = []
+
+[[topics]]
 id = "strassen"
 name_de = "Straßen"
 name_en = "Roads and streets"
 description_de = "Gemeindestraßen, Straßenbeleuchtung und kommunale Parkeinrichtungen."
 description_en = "Municipal roads, street lighting and public parking facilities."
 measure = "expenses"
+featured = false
 synonyms_de = [
     "Straße",
     "Straßen",
@@ -189,59 +284,4 @@ synonyms_en = [
     "road maintenance",
 ]
 codes = ["5.4.1", "5.4.6"]
-unit_names = []
-
-[[topics]]
-id = "steuern"
-name_de = "Steuern und Zuweisungen"
-name_en = "Taxes and grants"
-description_de = "Grundsteuer, Gewerbesteuer, Anteile an Einkommen- und Umsatzsteuer sowie allgemeine Zuweisungen."
-description_en = "Property tax, trade tax, shared income and VAT revenue, and general grants."
-measure = "income"
-synonyms_de = [
-    "Grundsteuer",
-    "Gewerbesteuer",
-    "Einkommensteuer",
-    "Steuern",
-    "Steuereinnahmen",
-    "Zuweisungen",
-    "Schlüsselzuweisungen",
-]
-synonyms_en = [
-    "taxes",
-    "property tax",
-    "trade tax",
-    "income tax",
-    "tax revenue",
-    "grants",
-    "transfers",
-]
-codes = ["6.1.1"]
-unit_names = []
-
-[[topics]]
-id = "kreisumlage"
-name_de = "Kreisumlage und Zinsen"
-name_en = "District levy and interest"
-description_de = "Kreisumlage, allgemeine Umlagen und Zinsausgaben der allgemeinen Finanzwirtschaft."
-description_en = "District levy, general levies and interest expenses of general financial management."
-measure = "expenses"
-synonyms_de = [
-    "Kreisumlage",
-    "Amtsumlage",
-    "Umlage",
-    "Umlagen",
-    "Zinsen",
-    "Kreditzinsen",
-    "Finanzwirtschaft",
-]
-synonyms_en = [
-    "district levy",
-    "levy",
-    "levies",
-    "interest",
-    "loan interest",
-    "general finance",
-]
-codes = ["6.1.1", "6.1.2"]
 unit_names = []

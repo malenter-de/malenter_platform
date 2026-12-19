@@ -23,11 +23,20 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, getPlan, loadTopics, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getBudget,
+	getLens,
+	getPlan,
+	getUnit,
+	loadTopics,
+	resolveMunicipality,
+	type UnitDetail,
+} from "../lib/api/index.ts";
 import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareDirectory } from "../lib/directory.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
 import { fill } from "../lib/text.ts";
+import { collectTopicLeafUnits, isTopicItemsMode, resolveTopicParts } from "../lib/topics.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -53,6 +62,22 @@ const [taskTree, deptTree] = await Promise.all([
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
 const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
+const unitDetailsBySlug = new Map<string, UnitDetail>();
+if (taskIndex && topics.some((tp) => isTopicItemsMode(tp))) {
+	const slugs = new Set<string>();
+	for (const tp of topics) {
+		if (!isTopicItemsMode(tp)) continue;
+		const resolved = resolveTopicParts(tp, taskIndex, ctx.column);
+		for (const u of collectTopicLeafUnits(resolved, taskIndex)) {
+			if (u.unit?.slug) slugs.add(u.unit.slug);
+		}
+	}
+	const loaded = await Promise.all([...slugs].map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)));
+	for (const detail of loaded) {
+		unitDetailsBySlug.set(detail.unit.slug, detail);
+	}
+}
+
 const { planHeader, basisControl } = buildDirectoryContext(budget, ctx, locale);
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 const statusTag = planHeader.basisLabel ?? (ctx.isPartsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
@@ -70,6 +95,7 @@ const directory = prepareDirectory({
 	fiscalYear,
 	locale,
 	topics,
+	unitDetailsBySlug,
 });
 
 const alternates = directoryAlternates(fiscalYear);

@@ -28,6 +28,9 @@ export interface OverviewChartSlotInput {
 	heldBackText: string | null;
 	hasCorrected?: boolean;
 	correctedText?: string | null;
+	compositionChanged?: boolean;
+	compositionText?: string | null;
+	missingNote?: string | null;
 	markAlt: string;
 }
 
@@ -56,6 +59,12 @@ interface Props {
 	hasAnyHeldBack?: boolean;
 	legendCorrected?: string;
 	hasAnyCorrected?: boolean;
+	legendComposition?: string;
+	hasAnyCompositionChange?: boolean;
+	/** Optional plain-text summary below the SVG listing years with changed composition (e.g. Neu-M4). */
+	compositionNote?: string;
+	/** Optional plain-text summary below the SVG explaining empty bars for missing years (e.g. Neu-M3). */
+	emptyBarsNote?: string;
 	/** Optional census-break vertical dividers positioned between `year - 1` and `year`. */
 	censusBreaks?: readonly OverviewChartCensusBreak[];
 	legendCensusBreak?: string;
@@ -89,6 +98,10 @@ const {
 	hasAnyHeldBack = false,
 	legendCorrected,
 	hasAnyCorrected = false,
+	legendComposition,
+	hasAnyCompositionChange = false,
+	compositionNote,
+	emptyBarsNote,
 	censusBreaks = [],
 	legendCensusBreak,
 	yTicks = [],
@@ -302,6 +315,17 @@ const layout = $derived.by(() => {
 		})
 		.filter((entry): entry is { year: number; label: string; x: number } => entry !== null);
 
+	const compositionBreakLines = slots
+		.filter((s) => s.present && s.compositionChanged)
+		.map((s) => {
+			const currX = xScale(s.year);
+			const prevX = xScale(s.year - 1);
+			if (currX === undefined || prevX === undefined) return null;
+			const x = Math.round(((prevX + bandW + currX) / 2) * 10) / 10;
+			return { year: s.year, x };
+		})
+		.filter((entry): entry is { year: number; x: number } => entry !== null);
+
 	const gridTicks = yTicks.map((yt) => ({
 		value: yt.value,
 		label: yt.label,
@@ -316,6 +340,7 @@ const layout = $derived.by(() => {
 		resultZeroY,
 		items,
 		breakLines,
+		compositionBreakLines,
 		gridTicks,
 	};
 });
@@ -412,6 +437,18 @@ const descId = $derived(`${idPrefix}-desc`);
 			</text>
 		</g>
 	{/if}
+	{#if item.slot.compositionChanged && item.slot.compositionText}
+		<g data-composition-mark={item.slot.year}>
+			<title>{item.slot.compositionText}</title>
+			<text class="year-composition" x={item.centerX} y={item.warnY} text-anchor="middle">≠</text>
+		</g>
+	{/if}
+	{#if !item.slot.present && item.slot.missingNote}
+		<g data-missing-bar={item.slot.year}>
+			<title>{item.slot.markAlt}</title>
+			<text class="year-missing-mark" x={item.centerX} y={layout.zeroY - 6} text-anchor="middle">–</text>
+		</g>
+	{/if}
 	{#if item.showTick}
 		<text class="year-tick tnum" x={item.centerX} y={layout.height - 16} text-anchor="middle">
 			{item.slot.year}
@@ -447,6 +484,11 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/if}
 			{#if hasAnyCorrected && legendCorrected}
 				<span class="leg-item"><span class="leg-corrected" aria-hidden="true">*</span>{legendCorrected}</span>
+			{/if}
+			{#if hasAnyCompositionChange && legendComposition}
+				<span class="leg-item" data-composition-legend>
+					<span class="leg-composition" aria-hidden="true">≠</span>{legendComposition}
+				</span>
 			{/if}
 			{#if layout.breakLines.length > 0 && legendCensusBreak}
 				<span class="leg-item" data-census-break-legend>
@@ -511,6 +553,17 @@ const descId = $derived(`${idPrefix}-desc`);
 				</g>
 			{/each}
 
+			{#each layout.compositionBreakLines as cbrk (cbrk.year)}
+				<line
+					x1={cbrk.x}
+					x2={cbrk.x}
+					y1={PAD_TOP - 6}
+					y2={layout.zeroY}
+					class="composition-break-line"
+					data-composition-break-line={cbrk.year}
+				/>
+			{/each}
+
 			{#each layout.items as item (item.slot.year)}
 				<g
 					class="year-slot"
@@ -518,6 +571,7 @@ const descId = $derived(`${idPrefix}-desc`);
 					data-year-present={item.slot.present ? "true" : "false"}
 					data-held-back={item.slot.hasHeldBack ? "true" : undefined}
 					data-corrected={item.slot.hasCorrected ? "true" : undefined}
+					data-composition-changed={item.slot.compositionChanged ? "true" : undefined}
 				>
 					{#if item.slot.present && item.slot.href}
 						<a
@@ -540,6 +594,17 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 		</svg>
 	</section>
+	{#if compositionNote}
+		<p class="chart-footnote" data-composition-note>
+			<span class="leg-composition" aria-hidden="true">≠</span>{" "}
+			{compositionNote}
+		</p>
+	{/if}
+	{#if emptyBarsNote}
+		<p class="chart-footnote" data-empty-bars-note>
+			{emptyBarsNote}
+		</p>
+	{/if}
 </figure>
 
 <style>
@@ -642,6 +707,19 @@ const descId = $derived(`${idPrefix}-desc`);
 	font-weight: 700;
 }
 
+.leg-composition {
+	color: var(--ink);
+	font-weight: 700;
+}
+
+.chart-footnote {
+	margin: 0.6rem 0 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
 .chart-scroll {
 	max-width: 100%;
 	overflow-x: auto;
@@ -707,6 +785,26 @@ const descId = $derived(`${idPrefix}-desc`);
 	fill: var(--hh-corrected);
 	font-size: 15px;
 	font-weight: 700;
+	font-family: var(--body);
+}
+
+.years-chart :global(.year-composition) {
+	fill: var(--ink);
+	font-size: 13px;
+	font-weight: 700;
+	font-family: var(--body);
+}
+
+.years-chart :global(.composition-break-line) {
+	stroke: var(--muted);
+	stroke-width: 1.15;
+	stroke-dasharray: 3 3;
+}
+
+.years-chart :global(.year-missing-mark) {
+	fill: var(--muted);
+	font-size: 13px;
+	font-weight: 600;
 	font-family: var(--body);
 }
 

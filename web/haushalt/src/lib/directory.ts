@@ -11,7 +11,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { lensRoute, topicRoute, unitRoute } from "../i18n/routes.ts";
-import type { Node } from "./api/index.ts";
+import type { Node, UnitDetail } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getColumnExpensesOrNull,
@@ -27,8 +27,10 @@ import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	buildDeptTrailBySlug,
 	buildTopicSearchText,
+	extractTopicAccountParts,
 	isBuildingUnitTwin,
 	isCentralPropertyCode,
+	isTopicItemsMode,
 	parseMovedUnitReference,
 	resolvedTopicTotal,
 	resolveTopicParts,
@@ -223,8 +225,9 @@ export function prepareDirectory(params: {
 	fiscalYear: number;
 	locale: Locale;
 	topics?: readonly TopicConfig[];
+	unitDetailsBySlug?: ReadonlyMap<string, UnitDetail>;
 }): PreparedDirectory {
-	const { taskIndex, deptIndex, col, fiscalYear, locale, topics = [] } = params;
+	const { taskIndex, deptIndex, col, fiscalYear, locale, topics = [], unitDetailsBySlug } = params;
 	const t = copy[locale];
 	const dirCopy = t.directory;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -235,25 +238,41 @@ export function prepareDirectory(params: {
 	for (const topic of topics) {
 		const resolved = resolveTopicParts(topic, taskIndex, col);
 		if (resolved.parts.length === 0) continue;
+		const accountParts =
+			taskIndex && unitDetailsBySlug && isTopicItemsMode(topic)
+				? extractTopicAccountParts({
+						topic,
+						resolved,
+						taskIndex,
+						detailsBySlug: unitDetailsBySlug,
+						col,
+						locale,
+					})
+				: null;
 		const name = topicDisplayName(topic, locale);
 		const description = topicDisplayDescription(topic, locale);
-		const primaryTotal = resolvedTopicTotal(resolved);
+		const primaryTotal = accountParts ? accountParts.totalAmount : resolvedTopicTotal(resolved);
+		const count = accountParts ? accountParts.entries.length : resolved.parts.length;
+		const partsLabel = accountParts
+			? count === 1
+				? t.topics.dirItemsOne
+				: fill(t.topics.dirItemsMany, { count })
+			: count === 1
+				? dirCopy.topicsPartsOne
+				: fill(dirCopy.topicsPartsMany, { count });
 		topicEntries.push({
 			id: topic.id,
 			name,
 			description,
-			partCount: resolved.parts.length,
-			partsLabel:
-				resolved.parts.length === 1
-					? dirCopy.topicsPartsOne
-					: fill(dirCopy.topicsPartsMany, { count: resolved.parts.length }),
+			partCount: count,
+			partsLabel,
 			amount: primaryTotal,
 			amountShort: primaryTotal !== null ? formatEuroShort(primaryTotal, locale) : null,
 			amountExact: primaryTotal !== null ? formatEuroExact(primaryTotal, locale) : null,
 			notReportedLabel: t.lensView.notReported,
 			href: topicRoute(locale, fiscalYear, topic.id),
 			colorSlot: resolved.colorSlot,
-			searchText: buildTopicSearchText(resolved),
+			searchText: buildTopicSearchText(resolved, accountParts),
 		});
 		// Attach only the topic's canonical names (not part-specific synonyms such as
 		// "Sporthalle" or "Zinsen") to covered A–Z rows so sibling entries do not pick up

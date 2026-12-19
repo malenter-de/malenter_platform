@@ -143,13 +143,13 @@ test("Req 1 (unit): case- and accent-insensitive search normalization and multi-
 	assert.equal(matchesSearchQuery(roadsHay, "5.4.1"), true);
 });
 
-test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all 8 curated topics in DE and EN", async () => {
+test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all 9 curated topics in DE and EN", async () => {
 	const instToml = await readFile(path.join(repoRoot, "instances/malente/instance.toml"), "utf8");
 	assert.equal(extractInstanceArs(instToml), "010550028028");
 
 	const topicsToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
 	const topics = parseTopicsToml(topicsToml);
-	assert.equal(topics.length, 8);
+	assert.equal(topics.length, 9);
 
 	const byId = new Map(topics.map((tp) => [tp.id, tp]));
 	for (const id of [
@@ -161,6 +161,7 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 		"strassen",
 		"steuern",
 		"kreisumlage",
+		"zinsen",
 	]) {
 		const tp = byId.get(id);
 		assert.ok(tp, `Missing topic "${id}" in instances/malente/topics.toml`);
@@ -169,12 +170,20 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 		assert.ok(tp.codes.length > 0 || tp.unitNames.length > 0, `Topic "${id}" must specify codes or unit_names`);
 	}
 
-	// Review 3 M1: steuern uses measure="income" (6.1.1), kreisumlage uses measure="expenses" (6.1.1 + 6.1.2).
+	// hh-web-topics2: steuern uses measure="income" (6.1.1 + items + items_group_rest),
+	// kreisumlage uses measure="expenses" (6.1.1 + items=["Umlage"]), zinsen uses measure="interest" (6.1.2).
 	assert.equal(byId.get("steuern")?.measure, "income");
 	assert.deepEqual(byId.get("steuern")?.codes, ["6.1.1"]);
+	assert.ok((byId.get("steuern")?.items?.length ?? 0) >= 6);
+	assert.equal(byId.get("steuern")?.itemsGroupRest, true);
 	assert.equal(byId.get("kreisumlage")?.measure, "expenses");
-	assert.deepEqual(byId.get("kreisumlage")?.codes, ["6.1.1", "6.1.2"]);
+	assert.deepEqual(byId.get("kreisumlage")?.codes, ["6.1.1"]);
+	assert.deepEqual(byId.get("kreisumlage")?.items, ["Umlage"]);
+	assert.equal(byId.get("zinsen")?.measure, "interest");
+	assert.deepEqual(byId.get("zinsen")?.codes, ["6.1.2"]);
 	assert.equal(byId.get("feuerwehr")?.measure, "expenses");
+	// At most 8 featured topics on start page.
+	assert.ok(topics.filter((tp) => tp.featured !== false).length <= 8);
 
 	// Verify key framework codes required by the brief.
 	assert.ok(byId.get("feuerwehr")?.codes.includes("1.2.6"));
@@ -530,7 +539,10 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 	assert.equal(yearsModel.rows[2].plannedAmount, 1_100_100);
 	assert.equal(yearsModel.hasPartCountVariation, true, "1 part in 2025 vs 2 parts in 2026 triggers scope note");
 	const decodedUnitCsv = decodeURIComponent(yearsModel.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
-	assert.ok(decodedUnitCsv.includes("2024,1093941,910400"), `CSV must carry 2024 actual & planned:\n${decodedUnitCsv}`);
+	assert.ok(
+		decodedUnitCsv.includes("2024,1093941,") && decodedUnitCsv.includes(",910400,"),
+		`CSV must carry 2024 actual & planned (plus own income, subsidy, core & composition diff):\n${decodedUnitCsv}`,
+	);
 });
 
 // ---------------------------------------------------------------------------
@@ -989,17 +1001,18 @@ unit_names = []
 				stripBlock.includes(expectedExact),
 				`${route}: TotalsStrip must directly show exact sum of parts (${expectedExact})`,
 			);
-			// Review 1 (r4) M1: expenses topic shows ONLY expenses in TotalsStrip (omits unbridged result & unrelated income).
+			// hh-web-topics2 (Neu-M3): expense topics show expenses, own income, and municipal subsidy (= expenses − income).
 			assert.match(stripBlock, /data-totals-item="expenses"/, `${route}: expenses topic must show expenses card`);
-			assert.doesNotMatch(
+			assert.match(stripBlock, /data-totals-item="income"/, `${route}: expenses topic must show own income card`);
+			assert.match(
 				stripBlock,
 				/data-totals-item="result"/,
-				`${route}: topic TotalsStrip must omit unbridged result card (M1)`,
+				`${route}: expenses topic must show municipal subsidy card`,
 			);
-			assert.doesNotMatch(
-				stripBlock,
-				/data-totals-item="income"/,
-				`${route}: expenses topic must not present parts' income in its headline strip (M1)`,
+			assert.match(
+				html,
+				/data-topic-subsidy-summary/,
+				`${route}: expenses topic must carry plain-language subsidy sentence`,
 			);
 			assert.match(html, /data-level-explorer/, `${route}: missing LevelExplorer ring/list`);
 			if (route.includes("feuerwehr")) {
@@ -1065,22 +1078,23 @@ unit_names = []
 			}
 		}
 
-		// --- B2. Review 3 M1 & Review 1 (r4) M1: Income topic (/2026/themen/steuern/) shows income only;
-		// schulen topic with ILV gap (result != income - expenses) omits unbridged result ---
+		// --- B2. Review 3 M1 & hh-web-topics2 (Neu-M3): Income topic (/2026/themen/steuern/) shows income only;
+		// schulen topic with ILV gap (result != income - expenses) shows honest Zuschuss = expenses - income
+		// (8,000,000 €) and never the unbridged ILV result (-8,150,000 €) ---
 		{
 			const schulenHtml = await readFile(routeToDistFile(distSynth, "/2026/themen/schulen/"), "utf8");
 			const schulenStrip = schulenHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[0] ?? "";
 			assert.ok(schulenStrip, "/2026/themen/schulen/: missing TotalsStrip");
 			assert.match(schulenStrip, /data-totals-item="expenses"/);
-			assert.doesNotMatch(
-				schulenStrip,
-				/data-totals-item="result"/,
-				"/2026/themen/schulen/: topic with result != income - expenses must omit unbridged result",
+			assert.match(schulenStrip, /data-totals-item="income"/);
+			assert.match(schulenStrip, /data-totals-item="result"/);
+			assert.ok(
+				schulenStrip.includes("8.000.000"),
+				"/2026/themen/schulen/: strip must show Zuschuss = expenses − income (8.000.000 €)",
 			);
-			assert.doesNotMatch(
-				schulenStrip,
-				/data-totals-item="income"/,
-				"/2026/themen/schulen/: expenses topic must not show income in its totals strip",
+			assert.ok(
+				!schulenStrip.includes("8.150.000"),
+				"/2026/themen/schulen/: strip must never show unbridged ILV result (−8.150.000 €)",
 			);
 		}
 		for (const [route, expectedCentre, forbiddenHeadingWord, expectedCsvCol] of [
@@ -2050,7 +2064,7 @@ test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synt
 	);
 	assert.equal(resolveTopicParts(byId.get("strassen"), malente2026, col2026).totalExpenses, 1_081_400 + 12_900);
 	assert.equal(resolveTopicParts(byId.get("steuern"), malente2026, col2026).totalIncome, 20_000_000);
-	assert.equal(resolveTopicParts(byId.get("kreisumlage"), malente2026, col2026).totalExpenses, 4_842_400 + 900_200);
+	assert.equal(resolveTopicParts(byId.get("kreisumlage"), malente2026, col2026).totalExpenses, 4_842_400);
 });
 
 test("review_1 F2: topics-toml parser supports valid TOML 1.0 multiline strings, \\U escapes, dotted keys and inline tables", () => {
@@ -2094,7 +2108,7 @@ test("review_1 F3: loadTopics finds instances/ when cwd is outside repo and warn
 	try {
 		// 1. Even with cwd outside the repo, default module-relative lookup still locates instances/malente/topics.toml.
 		const foundOutsideCwd = await loadTopics("010550028028", { cwd: "/tmp" });
-		assert.equal(foundOutsideCwd.length, 8, "loadTopics must locate instances/ relative to package even from /tmp");
+		assert.equal(foundOutsideCwd.length, 9, "loadTopics must locate instances/ relative to package even from /tmp");
 
 		// 2. When instances/ genuinely cannot be found anywhere, loadTopics warns explicitly instead of vanishing silently.
 		const warnings = [];

@@ -66,6 +66,8 @@ export interface TopicJsonEntry {
 	};
 	codes: string[];
 	unit_names: string[];
+	items?: string[];
+	items_group_rest?: boolean;
 	pages: TopicPageJson[];
 }
 
@@ -177,6 +179,8 @@ export function buildTopicsJson(
 			},
 			codes: [...topic.codes],
 			unit_names: [...topic.unitNames],
+			...(topic.items && topic.items.length > 0 ? { items: [...topic.items] } : {}),
+			...(topic.itemsGroupRest ? { items_group_rest: true } : {}),
 			pages,
 		};
 	});
