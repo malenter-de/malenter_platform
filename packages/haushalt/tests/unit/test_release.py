@@ -4938,3 +4938,103 @@ def test_release_names_stale_load_when_overall_amend_has_no_loaded_overall_table
     assert "stale load" in message
     assert "reload" in message
     assert "2024" in message
+
+
+def test_release_blocks_when_overall_result_plan_is_held_back_on_check_failure(
+    tmp_path: Path,
+    sheet: Any,
+    mapped_load_cursor: Any,
+) -> None:
+    """A held-back overall result plan must never silently disable the overall-vs-leaves check."""
+    from budget_pdf.plans import read_tables
+    from haushalt.instance import AreaConfig, HoldBack, InstanceConfig
+    from haushalt.load import map_reading
+    from haushalt.release import _evaluate_plans, _LoadedPlan, blocks_release
+    from haushalt.structure import ColumnKey, ResultTotals
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+    )
+
+    def _build_plan(plan_year_offset: int) -> Any:
+        ov_rows = _overall_result_rows_with_plan_offset(
+            row1=100_000,
+            row5=30_000,
+            row11=110_000,
+            row13=30_000,
+            plan_year_offset=plan_year_offset,
+        )
+        # Corrupt col 4 (prior-year actuals, index 0) row 10 by -7 so Muster 1 sum check fails.
+        ov_rows[10][0] -= 7
+        ov_page = sheet("result", 2024, units=()).rows(ov_rows).page(10)
+        ov_page.lines[0].words[0].text = "Ergebnisplan"
+        pages = [
+            ov_page,
+            sheet("result", 2024, units=(("Budgetgruppe", "1001", "1.1.1", "Verwaltung"),))
+            .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
+            .page(20),
+            sheet("result", 2024, units=(("Budgetgruppe", "4001", "1.1.1", "Gebaeude"),))
+            .rows(_partial_result_rows_with_totals(row1=0, row5=30_000, row11=0, row13=30_000))
+            .page(30),
+        ]
+        return map_reading(read_tables(pages))
+
+    plan = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan.pdf",
+        sha256="d" * 64,
+        pages=40,
+        fetched_at=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+
+    # 1. Failed overall check + 50,000 EUR plan-year offset: must still catch the mismatch and block.
+    [rejected_mismatch] = _evaluate_plans(
+        mapped_load_cursor({1: _build_plan(plan_year_offset=50_000)}),
+        [plan],
+        instance,
+        hold_backs=(),
+    )
+    assert rejected_mismatch.summary.released is False
+    assert rejected_mismatch.summary.rejection_reason == "structure check failed"
+    blocking = blocks_release(rejected_mismatch.summary.structure_mismatches, 2024)
+    assert [m.unit.slug for m in blocking] == ["gesamthaushalt"]
+    assert blocking[0].mismatches[0].column == ColumnKey(kind="plan", fiscal_year=2024)
+    assert blocking[0].mismatches[0].printed == ResultTotals(180_000, 190_000, -10_000)
+    assert blocking[0].mismatches[0].computed == ResultTotals(130_000, 140_000, -10_000)
+    assert any(h.unit_slug == "gesamthaushalt" for h in rejected_mismatch.summary.held_back_tables)
+
+    # 2. Failed overall check even with 0 plan-year offset: still blocks unless explicitly held back.
+    mapped_zero_offset = _build_plan(plan_year_offset=0)
+    [rejected_held_back] = _evaluate_plans(
+        mapped_load_cursor({1: mapped_zero_offset}),
+        [plan],
+        instance,
+        hold_backs=(),
+    )
+    assert rejected_held_back.summary.released is False
+    assert rejected_held_back.summary.rejection_reason == "overall result plan held back"
+
+    # 3. With a reviewed [[hold_back]] on the overall result table, release is allowed and recorded.
+    [accepted_reviewed] = _evaluate_plans(
+        mapped_load_cursor({1: mapped_zero_offset}),
+        [plan],
+        instance,
+        hold_backs=(
+            HoldBack(
+                plan_year=2024,
+                statement="result",
+                level="Gesamthaushalt",
+                key=None,
+                reason="Reviewed: prior-year column misprint prevents releasing overall page",
+            ),
+        ),
+    )
+    assert accepted_reviewed.summary.released is True
+    assert any(h.unit_slug == "gesamthaushalt" for h in accepted_reviewed.summary.held_back_tables)
