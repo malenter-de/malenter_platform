@@ -239,6 +239,7 @@ export interface ReleaseManifestAssigned {
 	};
 	code: string;
 	reason: string;
+	note_en?: string;
 }
 
 export interface ReleaseManifest {
@@ -302,6 +303,7 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 				unit?: unknown;
 				code?: unknown;
 				reason?: unknown;
+				note_en?: unknown;
 			};
 			if (
 				typeof item.plan_year !== "number" ||
@@ -316,7 +318,7 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 			if (typeof unit.slug !== "string" || typeof unit.level !== "string" || typeof unit.name !== "string") {
 				continue;
 			}
-			assigned.push({
+			const assignedEntry: ReleaseManifestAssigned = {
 				plan_year: item.plan_year,
 				unit: {
 					slug: unit.slug,
@@ -326,7 +328,11 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 				},
 				code: item.code,
 				reason: item.reason,
-			});
+			};
+			if (typeof item.note_en === "string" && item.note_en.trim() !== "") {
+				assignedEntry.note_en = item.note_en.trim();
+			}
+			assigned.push(assignedEntry);
 		}
 	}
 	const result: ReleaseManifest = { files, assigned };
