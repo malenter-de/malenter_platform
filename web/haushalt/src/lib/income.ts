@@ -38,7 +38,7 @@ import {
 	type LensIndex,
 	PICTURE_ANCHOR,
 } from "./budget.ts";
-import { type ChartSlot, incomeColour, type ShadeStep } from "./colours.ts";
+import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "./flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare, formatShareRounded } from "./format.ts";
@@ -601,6 +601,7 @@ export function prepareIncomeOverviewExplorer(params: {
 	const headCount = countIndividualByAmounts(
 		positiveItems.map((item) => item.amount),
 		positiveTotal,
+		MAX_SHADED_SEGMENTS,
 	);
 	const otherCount = positiveItems.length - headCount;
 	const overflow = otherCount > 0;
@@ -792,6 +793,7 @@ export function prepareIncomeKindExplorer(params: {
 	const headCount = countIndividualByAmounts(
 		positiveAccounts.map((a) => a.amount),
 		positiveTotal,
+		MAX_SHADED_SEGMENTS,
 	);
 	const otherCount = positiveAccounts.length - headCount;
 	const overflow = otherCount > 0;

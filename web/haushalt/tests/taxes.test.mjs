@@ -465,8 +465,8 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				assert.match(explorerSection, /data-ring-parent/, `${route}: ring centre must link back up to income root`);
 				assert.match(
 					explorerSection,
-					locale === "de" ? /Übrige \(3\)/ : /Other \(3\)/,
-					`${route}: accounts below 2% must fold into Other (3) in ring while keeping all 9 list rows`,
+					locale === "de" ? /Übrige \(4\)/ : /Other \(4\)/,
+					`${route}: accounts beyond 5 shaded segments or below 2% must fold into Other (4) in ring while keeping all 9 list rows`,
 				);
 				const rows = [...explorerSection.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>/gi)];
 				assert.equal(rows.length, 9, `${route}: list must show all 9 tax accounts`);

@@ -93,7 +93,7 @@ import {
 	PICTURE_ANCHOR,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
-import { nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
+import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import { accountsResultCorrections, formatCorrectionDetail, nodeResultTotalCorrections } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -980,6 +980,7 @@ export function prepareUnitKindExplorer(
 	const headCount = countIndividualByAmounts(
 		positiveItems.map((item) => item.amount),
 		positiveTotal,
+		MAX_SHADED_SEGMENTS,
 	);
 	const otherCount = positiveItems.length - headCount;
 	const overflow = otherCount > 0;

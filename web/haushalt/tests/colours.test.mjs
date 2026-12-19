@@ -130,13 +130,23 @@ function srgbBytesToLinearRgb([r, g, b]) {
 	return [srgbByteToLinear(r), srgbByteToLinear(g), srgbByteToLinear(b)];
 }
 
-function linearRgbToOklch([r, g, b]) {
+function linearRgbToOklab([r, g, b]) {
 	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
 	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
 	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-	const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-	const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-	const bLab = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	return [
+		0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+	];
+}
+
+function oklabDistance(a, b) {
+	return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function linearRgbToOklch(rgb) {
+	const [L, a, bLab] = linearRgbToOklab(rgb);
 	const out = oklabToOklch(L, a, bLab);
 	return { L: out.L * 100, C: out.C, h: out.h };
 }
@@ -338,7 +348,7 @@ test("Req 2: chart-colours.css is the sole file under src/ (outside styles/arbo/
 	}
 });
 
-test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8 L spacing in both themes; dark --hh-corrected differs from every slot by >= 15 L or >= 60 deg hue", async () => {
+test("Req 4, Req 8 & hh-web-colours-2 Req 1–4 (colour math): all slot pairs >= ΔE_OK 0.10, area 6 vs income >= 0.12 & distinct hue, light shade-1 >= 32% L, >= 8 L spacing, --hh-other >= 8 L from all shades, dark --hh-corrected separation", async () => {
 	const tokensCss = await readFile(path.join(srcDir, "styles/arbo/tokens.css"), "utf8");
 	const chartCss = await readFile(path.join(srcDir, "styles/chart-colours.css"), "utf8");
 
@@ -355,11 +365,14 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 	const darkChartBlock = chartCss.slice(darkChartIdx, chartCss.indexOf("}", darkChartIdx) + 1);
 	const lightChartTok = parseOklchMap(lightChartBlock);
 	const darkChartTok = parseOklchMap(darkChartBlock);
-	const lightUnassigned = lightChartTok.get("--hh-unassigned");
-	const darkUnassigned = darkChartTok.get("--hh-unassigned");
-	assert.ok(lightUnassigned && darkUnassigned, "chart-colours.css must declare --hh-unassigned in light and dark");
-	lightTok.set("--hh-unassigned", lightUnassigned);
-	darkTok.set("--hh-unassigned", darkUnassigned);
+	for (const [k, v] of lightChartTok) lightTok.set(k, v);
+	for (const [k, v] of darkChartTok) darkTok.set(k, v);
+	for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
+		if (!lightTok.has(`--hh-slot-${slot}`)) lightTok.set(`--hh-slot-${slot}`, lightTok.get(`--arbo-chart-${slot}`));
+		if (!darkTok.has(`--hh-slot-${slot}`)) darkTok.set(`--hh-slot-${slot}`, darkTok.get(`--arbo-chart-${slot}`));
+	}
+	assert.ok(lightTok.has("--hh-unassigned") && darkTok.has("--hh-unassigned"), "missing --hh-unassigned");
+	assert.ok(lightTok.has("--hh-other") && darkTok.has("--hh-other"), "missing --hh-other");
 
 	const parseShadeLs = (block) =>
 		SHADE_STEPS.map((step) => {
@@ -380,16 +393,19 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 	const lightShadeCs = parseShadeCs(lightChartBlock);
 	const darkShadeCs = parseShadeCs(darkChartBlock);
 
+	// hh-web-colours-2 Req 3: darkest light-theme shade step must be >= 32 % OKLab L.
+	assert.ok(Math.min(...lightShadeLs) >= 32.0, `light darkest shade L (${Math.min(...lightShadeLs)}%) must be >= 32 %`);
+
 	const baseTokens = [
-		"--arbo-chart-1",
-		"--arbo-chart-2",
-		"--arbo-chart-3",
-		"--arbo-chart-4",
-		"--arbo-chart-5",
-		"--arbo-chart-6",
-		"--arbo-chart-7",
-		"--arbo-chart-8",
-		"--arbo-chart-other",
+		"--hh-slot-1",
+		"--hh-slot-2",
+		"--hh-slot-3",
+		"--hh-slot-4",
+		"--hh-slot-5",
+		"--hh-slot-6",
+		"--hh-slot-7",
+		"--hh-slot-8",
+		"--hh-other",
 		"--hh-unassigned",
 		"--arbo-cat-slate",
 	];
@@ -413,11 +429,41 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 		const groundRgb = gamutMapOklchToLinearRgb(ground.L / 100, ground.C, ground.h);
 		const surfaceRgb = gamutMapOklchToLinearRgb(surface.L / 100, surface.C, surface.h);
 
-		// hh-web-polish Req 8a: --hh-unassigned meets >= 3:1 against --ground, --surface, and --arbo-chart-other.
+		// hh-web-colours-2 Req 2 & Req 4: every pair of chart slots 1..8 differs by >= ΔE_OK 0.10,
+		// every slot keeps >= 3:1 vs --ground and --surface, and slot 6 vs income (slot 8) clears >= 0.12 & >= 60 deg hue.
+		const slotLabs = new Map();
+		const slotChs = new Map();
+		for (const s of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
+			const st = tok.get(`--hh-slot-${s}`);
+			assert.ok(st, `${themeName}: missing --hh-slot-${s}`);
+			const rgb = gamutMapOklchToLinearRgb(st.L / 100, st.C, st.h);
+			assert.ok(
+				contrastRatio(rgb, groundRgb) >= 3.0,
+				`${themeName}: slot-${s} vs --ground contrast ${contrastRatio(rgb, groundRgb).toFixed(2)}:1 < 3:1`,
+			);
+			assert.ok(
+				contrastRatio(rgb, surfaceRgb) >= 3.0,
+				`${themeName}: slot-${s} vs --surface contrast ${contrastRatio(rgb, surfaceRgb).toFixed(2)}:1 < 3:1`,
+			);
+			slotLabs.set(s, linearRgbToOklab(rgb));
+			slotChs.set(s, linearRgbToOklch(rgb));
+		}
+		for (let i = 1; i <= 8; i++) {
+			for (let j = i + 1; j <= 8; j++) {
+				const a = String(i);
+				const b = String(j);
+				const dist = oklabDistance(slotLabs.get(a), slotLabs.get(b));
+				assert.ok(dist >= 0.1, `${themeName}: slot-${a} vs slot-${b} ΔE_OK = ${dist.toFixed(4)} (must be >= 0.10)`);
+			}
+		}
+		const dist68 = oklabDistance(slotLabs.get("6"), slotLabs.get("8"));
+		const dh68 = hueDiff(slotChs.get("6").h, slotChs.get("8").h);
+		assert.ok(dist68 >= 0.12, `${themeName}: slot-6 vs income slot-8 ΔE_OK = ${dist68.toFixed(4)} (< 0.12)`);
+		assert.ok(dh68 >= 60, `${themeName}: slot-6 vs income slot-8 hue diff = ${dh68.toFixed(1)} deg (< 60 deg)`);
+
+		// hh-web-polish Req 8a: --hh-unassigned meets >= 3:1 against --ground and --surface.
 		const unTok = tok.get("--hh-unassigned");
-		const othTok = tok.get("--arbo-chart-other");
 		const unRgb = gamutMapOklchToLinearRgb(unTok.L / 100, unTok.C, unTok.h);
-		const othRgb = gamutMapOklchToLinearRgb(othTok.L / 100, othTok.C, othTok.h);
 		assert.ok(
 			contrastRatio(unRgb, groundRgb) >= 3.0,
 			`${themeName}: --hh-unassigned vs --ground must be >= 3:1 (got ${contrastRatio(unRgb, groundRgb).toFixed(2)}:1)`,
@@ -426,9 +472,25 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 			contrastRatio(unRgb, surfaceRgb) >= 3.0,
 			`${themeName}: --hh-unassigned vs --surface must be >= 3:1 (got ${contrastRatio(unRgb, surfaceRgb).toFixed(2)}:1)`,
 		);
+
+		// hh-web-colours-2 Req 1: --hh-other differs from every shade step by >= 8 OKLab L points,
+		// and its striped effective luminance (40% --arbo-cat-slate-text stripe over --hh-other) clears >= 3:1 vs --ground/--surface.
+		const othTok = tok.get("--hh-other");
+		const stripeTok = tok.get("--arbo-cat-slate-text");
+		const othRgb = gamutMapOklchToLinearRgb(othTok.L / 100, othTok.C, othTok.h);
+		const stripeRgb = gamutMapOklchToLinearRgb(stripeTok.L / 100, stripeTok.C, stripeTok.h);
+		const othL = linearRgbToOklch(othRgb).L;
+		const effOthLum = 0.6 * relativeLuminance(othRgb) + 0.4 * relativeLuminance(stripeRgb);
+		const effVsGround =
+			(Math.max(effOthLum, relativeLuminance(groundRgb)) + 0.05) /
+			(Math.min(effOthLum, relativeLuminance(groundRgb)) + 0.05);
+		const effVsSurface =
+			(Math.max(effOthLum, relativeLuminance(surfaceRgb)) + 0.05) /
+			(Math.min(effOthLum, relativeLuminance(surfaceRgb)) + 0.05);
+		assert.ok(effVsGround >= 3.0, `${themeName}: striped --hh-other vs --ground = ${effVsGround.toFixed(2)}:1 < 3:1`);
 		assert.ok(
-			contrastRatio(unRgb, othRgb) >= 3.0,
-			`${themeName}: --hh-unassigned vs --hh-other must be >= 3:1 (got ${contrastRatio(unRgb, othRgb).toFixed(2)}:1)`,
+			effVsSurface >= 3.0,
+			`${themeName}: striped --hh-other vs --surface = ${effVsSurface.toFixed(2)}:1 < 3:1`,
 		);
 
 		for (const name of baseTokens) {
@@ -451,6 +513,16 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 					`${themeName}: ${name} shade-${s + 1} (L=${shadeLs[s]}%) vs --surface contrast ${vsSurface.toFixed(2)}:1 < 3:1`,
 				);
 				const clippedL = linearRgbToOklch(clippedRgb).L;
+				if (themeName === "light" && s === 0) {
+					assert.ok(
+						clippedL >= 32.0,
+						`${themeName}: ${name} shade-1 clipped L = ${clippedL.toFixed(2)}% (must be >= 32.0%)`,
+					);
+				}
+				assert.ok(
+					Math.abs(clippedL - othL) >= 8.0,
+					`${themeName}: ${name} shade-${s + 1} (L=${clippedL.toFixed(2)}) too close to --hh-other (L=${othL.toFixed(2)})`,
+				);
 				if (prevClippedL !== null) {
 					const deltaL = Math.abs(clippedL - prevClippedL);
 					assert.ok(deltaL >= 8.0, `${themeName}: ${name} shade-${s}→${s + 1} clipped ΔL = ${deltaL.toFixed(2)} < 8.0`);
@@ -475,7 +547,7 @@ test("Req 4 & Req 8 (colour math): every shade meets >= 3:1 vs --ground and >= 8
 	const darkCorr = oklabToOklch(w1 * L1 + (1 - w1) * L2, w1 * a1 + (1 - w1) * a2, w1 * b1 + (1 - w1) * b2);
 
 	for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other"]) {
-		const sc = darkTok.get(`--arbo-chart-${slot}`);
+		const sc = slot === "other" ? darkTok.get("--hh-other") : darkTok.get(`--hh-slot-${slot}`);
 		const dL = Math.abs(darkCorr.L - sc.L);
 		const dh = hueDiff(darkCorr.h, sc.h);
 		assert.ok(
@@ -559,11 +631,62 @@ test("Req 10 (unit): segment cutoff requires first 7 AND >= 2 %, rest is 'Übrig
 		assert.equal(g.rows[5].colorSlot, "other");
 	}
 
-	// Case 3: 8 entries all >= 2% (12.5% each) -> max 7 AND rest >= 2 -> 6 individual + "Übrige (2)".
+	// Case 3: 8 shaded siblings under area-2 all >= 2% -> max 5 shaded segments + "Übrige (3)" (no duplicate shades).
 	{
 		const idx = makeTree([125, 125, 125, 125, 125, 125, 125, 125]);
 		const kids = idx.childrenByParent.get("area-2");
 		const g = groupLevelChildren(kids, idx, "de", 2026, "task", "Übrige", col);
+		assert.equal(g.rows.length, 8);
+		assert.equal(g.segments.length, 6);
+		assert.equal(g.otherCount, 3);
+		assert.equal(g.segments[5].isOther, true);
+		const namedShades = g.segments.filter((s) => !s.isOther).map((s) => s.colorShade);
+		assert.deepEqual(namedShades, [1, 2, 3, 4, 5], "each named sibling segment gets a unique shade 1..5");
+	}
+
+	// Case 3b: 6 shaded siblings all >= 2% -> never a rest of 1 -> 4 individual + "Übrige (2)".
+	{
+		const idx = makeTree([200, 180, 170, 160, 150, 140]);
+		const kids = idx.childrenByParent.get("area-2");
+		const g = groupLevelChildren(kids, idx, "de", 2026, "task", "Übrige", col);
+		assert.equal(g.rows.length, 6);
+		assert.equal(g.segments.length, 5);
+		assert.equal(g.otherCount, 2);
+		assert.equal(g.segments[4].isOther, true);
+	}
+
+	// Case 3c: 8 top-level task areas all >= 2% -> max 7 distinct hue slots AND rest >= 2 -> 6 individual + "Übrige (2)".
+	{
+		const total = 1000;
+		const rootCol = { fiscal_year: 2026, role: "plan", income: 0, expenses: total, result: -total };
+		const rootIdx = indexLensTree({
+			release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			plan_year: 2026,
+			lens: "task",
+			nodes: [
+				{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [rootCol] },
+				...[1, 2, 3, 4, 5, 6, 7].map((n) => ({
+					id: `area-${n}`,
+					parent: "root",
+					kind: "area",
+					label: `Bereich ${n}`,
+					code: String(n),
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 125, result: -125 }],
+				})),
+				{
+					id: "unassigned",
+					parent: "root",
+					kind: "unassigned",
+					label: "Ohne Zuordnung",
+					code: null,
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 125, result: -125 }],
+				},
+			],
+		});
+		const g = groupLevelChildren(rootIdx.childrenByParent.get("root"), rootIdx, "de", 2026, "task", "Übrige", col);
 		assert.equal(g.rows.length, 8);
 		assert.equal(g.segments.length, 7);
 		assert.equal(g.otherCount, 2);
@@ -743,15 +866,15 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		const root2026Html = await readFile(routeToDistFile(tmpOut, "/2026/"), "utf8");
 		assert.doesNotMatch(root2026Html, /in der Grafik unter „Übrige“/, "/2026/ root has no Übrige segment");
 
-		// Req 4 & Req 10 on child level /2026/aufgabe/group-2-1/ (under area-2, 9 children -> 7 + Übrige(2)).
+		// Req 4 & Req 10 on child level /2026/aufgabe/group-2-1/ (under area-2, 9 children -> 5 unique shades + Übrige(4)).
 		const group21Html = await readFile(routeToDistFile(tmpOut, "/2026/aufgabe/group-2-1/"), "utf8");
 		const { ringBySeg: g21Ring, rows: g21Rows } = extractRingAndBarClasses(group21Html);
-		assert.equal(g21Ring.size, 8, "group-2-1 has 7 individual segments + Übrige(2)");
+		assert.equal(g21Ring.size, 6, "group-2-1 has 5 individual segments + Übrige(4)");
 		assert.equal(g21Rows.length, 9, "group-2-1 list keeps all 9 rows");
-		for (let i = 0; i < 7; i++) {
+		for (let i = 0; i < 5; i++) {
 			const seg = g21Ring.get(String(i));
 			assert.equal(seg.slot, "2", `group-2-1 segment ${i} must use area-2 slot-2`);
-			assert.equal(seg.shade, String((i % 5) + 1), `group-2-1 segment ${i} shade`);
+			assert.equal(seg.shade, String(i + 1), `group-2-1 segment ${i} unique shade`);
 		}
 		assert.equal(g21Ring.get("other").slot, "other");
 		assert.equal(g21Ring.get("other").shade, null);
@@ -1304,6 +1427,20 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 		if(flowA2) out.flowA2=getComputedStyle(flowA2).fill;
 		if(flowMid) out.flowMid=getComputedStyle(flowMid).fill;
 		if(flowInc) out.flowInc=getComputedStyle(flowInc).fill;
+		if(params.get("bars")==="1"){
+			const barsRadio=document.querySelector('input[type="radio"][value="bars"]');
+			if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));}
+			out.barMarks=[...document.querySelectorAll("li[data-seg] .bar-mark")].map((el)=>{
+				const r=el.getBoundingClientRect();
+				return {
+					seg: el.closest("li[data-seg]")?.getAttribute("data-seg"),
+					display: getComputedStyle(el).display,
+					width: Math.round(r.width),
+					height: Math.round(r.height),
+					bg: getComputedStyle(el).backgroundColor,
+				};
+			});
+		}
 		if(params.get("matrix")==="1"){
 			const cv=document.createElement("canvas");
 			cv.width=1;cv.height=1;
@@ -1311,6 +1448,7 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 			const toRgb=(c)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle="#000";ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const d=ctx.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];};
 			const measure=(cls,bg)=>{const el=document.createElement("div");if(cls) el.className=cls;el.style.backgroundColor=bg;document.body.appendChild(el);const comp=getComputedStyle(el).backgroundColor;el.remove();return toRgb(comp);};
 			out.groundRgb=measure("","var(--ground)");
+			out.surfaceRgb=measure("","var(--surface)");
 			out.surface2Rgb=measure("","var(--arbo-surface-2)");
 			out.correctedRgb=measure("","var(--hh-corrected)");
 			out.baseSlots={};
@@ -1358,8 +1496,8 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address();
 
-		const probe = async (route, dark = false, matrix = false) => {
-			const url = `http://127.0.0.1:${port}${route}?probe=1${dark ? "&dark=1" : ""}${matrix ? "&matrix=1" : ""}`;
+		const probe = async (route, dark = false, matrix = false, bars = false) => {
+			const url = `http://127.0.0.1:${port}${route}?probe=1${dark ? "&dark=1" : ""}${matrix ? "&matrix=1" : ""}${bars ? "&bars=1" : ""}`;
 			const { stdout } = await execFileAsync(
 				chromeBin,
 				["--headless", "--disable-gpu", "--no-sandbox", "--window-size=1280,900", "--dump-dom", url],
@@ -1392,6 +1530,44 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 			assert.equal(rChild.hl, rRoot.seg0, `dark=${dark}: outer ring highlight must match area-2 base colour`);
 
 			const groundLin = srgbBytesToLinearRgb(rRoot.groundRgb);
+			const surfaceLin = srgbBytesToLinearRgb(rRoot.surfaceRgb);
+			const otherL = linearRgbToOklch(srgbBytesToLinearRgb(rRoot.baseSlots.other)).L;
+
+			// hh-web-colours-2 Req 2 & Req 4 (Chromium): every pair of slots 1..8 clears ΔE_OK >= 0.10,
+			// every slot clears >= 3:1 vs --ground and --surface, and slot 6 vs income (slot 8) clears >= 0.12 & >= 60 deg hue.
+			const renderedSlotLabs = new Map();
+			const renderedSlotChs = new Map();
+			for (const s of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
+				const lin = srgbBytesToLinearRgb(rRoot.baseSlots[s]);
+				assert.ok(
+					contrastRatio(lin, groundLin) >= 3.0,
+					`Chromium dark=${dark} slot-${s} contrast vs --ground = ${contrastRatio(lin, groundLin).toFixed(2)}:1 < 3:1`,
+				);
+				assert.ok(
+					contrastRatio(lin, surfaceLin) >= 3.0,
+					`Chromium dark=${dark} slot-${s} contrast vs --surface = ${contrastRatio(lin, surfaceLin).toFixed(2)}:1 < 3:1`,
+				);
+				renderedSlotLabs.set(s, linearRgbToOklab(lin));
+				renderedSlotChs.set(s, linearRgbToOklch(lin));
+			}
+			for (let i = 1; i <= 8; i++) {
+				for (let j = i + 1; j <= 8; j++) {
+					const a = String(i);
+					const b = String(j);
+					const dist = oklabDistance(renderedSlotLabs.get(a), renderedSlotLabs.get(b));
+					assert.ok(
+						dist >= 0.1,
+						`Chromium dark=${dark} slot-${a} vs slot-${b} ΔE_OK = ${dist.toFixed(4)} (must be >= 0.10)`,
+					);
+				}
+			}
+			const renderedDist68 = oklabDistance(renderedSlotLabs.get("6"), renderedSlotLabs.get("8"));
+			const renderedDh68 = hueDiff(renderedSlotChs.get("6").h, renderedSlotChs.get("8").h);
+			assert.ok(
+				renderedDist68 >= 0.12 && renderedDh68 >= 60,
+				`Chromium dark=${dark} slot-6 vs income slot-8 must clear ΔE_OK >= 0.12 & Δh >= 60 deg (got ΔE=${renderedDist68.toFixed(4)}, Δh=${renderedDh68.toFixed(1)} deg)`,
+			);
+
 			for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "unassigned", "neutral"]) {
 				const renderedShades = rRoot.shades[slot];
 				assert.equal(renderedShades.length, 5, `dark=${dark} slot-${slot}: expected 5 rendered shades`);
@@ -1404,6 +1580,16 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 						`Chromium dark=${dark} slot-${slot} shade-${i + 1} contrast vs --ground = ${ratio.toFixed(2)}:1 (must be >= 3:1)`,
 					);
 					const renderedL = linearRgbToOklch(shadeLin).L;
+					if (!dark && i === 0) {
+						assert.ok(
+							renderedL >= 32.0,
+							`Chromium light slot-${slot} shade-1 rendered L = ${renderedL.toFixed(2)}% (must be >= 32.0%)`,
+						);
+					}
+					assert.ok(
+						Math.abs(renderedL - otherL) >= 8.0,
+						`Chromium dark=${dark} slot-${slot} shade-${i + 1} (L=${renderedL.toFixed(2)}) too close to --hh-other (L=${otherL.toFixed(2)})`,
+					);
 					if (prevL !== null) {
 						assert.notDeepEqual(
 							renderedShades[i],
@@ -1419,6 +1605,26 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 					prevL = renderedL;
 				}
 			}
+
+			// hh-web-colours-2 Req 3 (Chromium): in bar mode, every row keeps a visible .bar-mark swatch beside its name.
+			const rChildBars = await probe("/2026/aufgabe/group-2-1/", dark, false, true);
+			assert.equal(
+				rChildBars.barMarks.length,
+				9,
+				`dark=${dark}: group-2-1 must keep all 9 .bar-mark swatches in bar mode`,
+			);
+			for (const bm of rChildBars.barMarks) {
+				assert.notEqual(bm.display, "none", `dark=${dark}: .bar-mark must stay visible in bar mode (seg=${bm.seg})`);
+				assert.ok(
+					bm.width >= 10 && bm.height >= 10,
+					`dark=${dark}: .bar-mark must render with visible size (${bm.width}x${bm.height})`,
+				);
+			}
+			assert.equal(
+				rChildBars.barMarks[0].bg,
+				rChild.seg0,
+				`dark=${dark}: bar-mode .bar-mark must match ring segment colour`,
+			);
 
 			if (dark) {
 				const corrLin = srgbBytesToLinearRgb(rRoot.correctedRgb);
@@ -1443,5 +1649,195 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 	} finally {
 		if (server) await new Promise((resolve) => server.close(resolve));
 		await rm(tmpOut, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-colours-2 Req 1 (live Chromium, 7-department fixture): no two named ring segments share a colour, all pairs differ by >= 8 L, and Übrige differs from every named segment by >= 8 L in both themes", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		if (process.env.REQUIRE_CHROMIUM === "1") {
+			assert.fail("REQUIRE_CHROMIUM=1 is set but no headless Chromium binary was found");
+		}
+		t.skip("No headless Chromium binary found; skipping live 7-department Chromium verification");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-colours-dept7-"));
+	const tmpApi = path.join(tmpBase, "api");
+	const tmpOut = path.join(tmpBase, "dist");
+
+	const DEPT_PROBE_SCRIPT = `<script>addEventListener("load",()=>{
+		const params=new URLSearchParams(location.search);
+		if(params.get("dark")==="1") document.documentElement.dataset.theme="dark";
+		const cv=document.createElement("canvas");
+		cv.width=1;cv.height=1;
+		const ctx=cv.getContext("2d",{willReadFrequently:true});
+		const toRgb=(c)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle="#000";ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const d=ctx.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];};
+		const namedSegs=[];
+		let otherSeg=null;
+		for(const wrap of document.querySelectorAll("[data-ring-segment]")){
+			const key=wrap.getAttribute("data-ring-segment");
+			const pathEl=wrap.querySelector(".ring-seg");
+			if(!pathEl) continue;
+			if(key==="other"){
+				const bgRect=document.querySelector(".other-stripe-bg");
+				otherSeg={
+					key,
+					hasPattern: pathEl.hasAttribute("data-other-pattern"),
+					fillAttr: pathEl.getAttribute("fill")||"",
+					rgb: bgRect ? toRgb(getComputedStyle(bgRect).fill) : toRgb(getComputedStyle(pathEl).fill),
+				};
+			} else {
+				namedSegs.push({
+					key,
+					rgb: toRgb(getComputedStyle(pathEl).fill),
+				});
+			}
+		}
+		const listRowCount=document.querySelectorAll("li[data-seg]").length;
+		const barsRadio=document.querySelector('input[type="radio"][value="bars"]');
+		if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));}
+		const barMarksVisible=[...document.querySelectorAll("li[data-seg] .bar-mark")].every((el)=>{
+			const r=el.getBoundingClientRect();
+			return getComputedStyle(el).display!=="none"&&r.width>=10&&r.height>=10;
+		});
+		document.title="DEPT7 "+JSON.stringify({namedSegs,otherSeg,listRowCount,barMarksVisible});
+	});</script>`;
+
+	const MIME = {
+		".html": "text/html; charset=utf-8",
+		".css": "text/css; charset=utf-8",
+		".js": "text/javascript; charset=utf-8",
+		".svg": "image/svg+xml",
+		".woff2": "font/woff2",
+	};
+
+	let server;
+	try {
+		await cp(fixtureApiRoot, tmpApi, { recursive: true });
+		const dept2026Path = path.join(tmpApi, "v1/budget/999990000000/plans/2026/lenses/department.json");
+		const dept2026 = JSON.parse(await readFile(dept2026Path, "utf8"));
+		const rootNode = dept2026.nodes.find((n) => n.kind === "root");
+		assert.ok(rootNode, "Expected root node in department.json");
+		const shares = [0.28, 0.22, 0.17, 0.13, 0.09, 0.06, 0.05];
+		const deptNames = [
+			"Sachbereich 1 Hauptamt",
+			"Sachbereich 2 Finanzen",
+			"Sachbereich 3 Bürgerservice",
+			"Sachbereich 4 Bauen und Umwelt",
+			"Sachbereich 5 Schulen und Jugend",
+			"Sachbereich 6 Kultur und Sport",
+			"Sachbereich 7 Kurbetrieb",
+		];
+		const newDeptNodes = deptNames.map((label, idx) => ({
+			id: `dept-${idx + 1}`,
+			parent: rootNode.id,
+			kind: "department",
+			label,
+			code: String(idx + 1),
+			unit: null,
+			figures: rootNode.figures.map((f) => {
+				const exp = f.expenses === null ? null : Math.round(f.expenses * shares[idx]);
+				const inc = f.income === null ? null : Math.round(f.income * shares[idx]);
+				return {
+					fiscal_year: f.fiscal_year,
+					role: f.role,
+					income: inc,
+					expenses: exp,
+					result: inc !== null && exp !== null ? inc - exp : null,
+				};
+			}),
+		}));
+		// Keep existing non-root nodes reparented under dept-1 so unit pages still resolve cleanly.
+		const keptDescendants = dept2026.nodes
+			.filter((n) => n.kind !== "root")
+			.map((n) => (n.parent === rootNode.id ? { ...n, parent: "dept-1" } : n));
+		dept2026.nodes = [rootNode, ...newDeptNodes, ...keptDescendants];
+		await writeFile(dept2026Path, `${JSON.stringify(dept2026, null, "\t")}\n`, "utf8");
+
+		runAstroBuild(tmpApi, tmpOut);
+
+		server = http.createServer(async (req, res) => {
+			try {
+				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+				let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+				if (rel === "" || rel.endsWith("/")) rel += "index.html";
+				const filePath = path.resolve(tmpOut, rel);
+				if (!filePath.startsWith(tmpOut)) {
+					res.writeHead(403).end();
+					return;
+				}
+				const ext = path.extname(filePath).toLowerCase();
+				let buf = await readFile(filePath);
+				if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
+					buf = Buffer.from(buf.toString("utf8").replace("</body>", `${DEPT_PROBE_SCRIPT}</body>`), "utf8");
+				}
+				res.writeHead(200, { "Content-Type": MIME[ext] ?? "application/octet-stream" });
+				res.end(buf);
+			} catch {
+				res.writeHead(404).end();
+			}
+		});
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address();
+
+		for (const dark of [false, true]) {
+			const url = `http://127.0.0.1:${port}/2026/amt/?probe=1${dark ? "&dark=1" : ""}`;
+			const { stdout } = await execFileAsync(
+				chromeBin,
+				["--headless", "--disable-gpu", "--no-sandbox", "--window-size=1280,900", "--dump-dom", url],
+				{ maxBuffer: 16 * 1024 * 1024 },
+			);
+			const m = stdout.match(/<title>DEPT7 (\{[\s\S]*?\})<\/title>/);
+			assert.ok(m, `Missing DEPT7 probe output (dark=${dark})`);
+			const data = JSON.parse(m[1].replaceAll("&quot;", '"'));
+
+			assert.equal(data.listRowCount, 7, `dark=${dark}: all 7 departments must appear in list`);
+			assert.equal(data.namedSegs.length, 5, `dark=${dark}: 5 named segments on ring (more than 5 fold into Übrige)`);
+			assert.ok(data.otherSeg, `dark=${dark}: Übrige segment must be rendered for 7 departments`);
+			assert.equal(data.otherSeg.hasPattern, true, `dark=${dark}: Übrige segment must carry stripe pattern`);
+			assert.match(data.otherSeg.fillAttr, /other-stripes/, `dark=${dark}: Übrige fill must use other-stripes pattern`);
+			assert.equal(
+				data.barMarksVisible,
+				true,
+				`dark=${dark}: all 7 department rows keep visible .bar-mark in bar mode`,
+			);
+
+			// No two named segments share a rendered RGB, and EVERY pair (adjacent & non-adjacent) differs by >= 8 OKLab L.
+			const rgbKeys = data.namedSegs.map((s) => s.rgb.join(","));
+			assert.equal(
+				new Set(rgbKeys).size,
+				data.namedSegs.length,
+				`dark=${dark}: no two named department segments may share a rendered RGB (${rgbKeys.join(" | ")})`,
+			);
+			const namedLs = data.namedSegs.map((s) => linearRgbToOklch(srgbBytesToLinearRgb(s.rgb)).L);
+			for (let i = 0; i < namedLs.length; i++) {
+				for (let j = i + 1; j < namedLs.length; j++) {
+					const diff = Math.abs(namedLs[i] - namedLs[j]);
+					assert.ok(
+						diff >= 8.0,
+						`dark=${dark}: department segments ${i} (L=${namedLs[i].toFixed(2)}) and ${j} (L=${namedLs[j].toFixed(2)}) differ by ${diff.toFixed(2)} < 8.0 L`,
+					);
+				}
+			}
+
+			// Übrige differs from EVERY named segment by >= 8 OKLab L points.
+			const otherL = linearRgbToOklch(srgbBytesToLinearRgb(data.otherSeg.rgb)).L;
+			for (let i = 0; i < namedLs.length; i++) {
+				const diff = Math.abs(otherL - namedLs[i]);
+				assert.ok(
+					diff >= 8.0,
+					`dark=${dark}: Übrige (L=${otherL.toFixed(2)}) vs department segment ${i} (L=${namedLs[i].toFixed(2)}) differs by ${diff.toFixed(2)} < 8.0 L`,
+				);
+			}
+			t.diagnostic(
+				`dept7 dark=${dark}: namedLs=[${namedLs.map((x) => x.toFixed(1)).join(", ")}] otherL=${otherL.toFixed(1)}`,
+			);
+		}
+	} finally {
+		if (server) await new Promise((resolve) => server.close(resolve));
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });

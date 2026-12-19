@@ -396,8 +396,13 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			const phoneMenuHtml = html.match(/<details\b[^>]*data-phone-menu[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			const phoneSummary = stripTags(phoneMenuHtml.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "");
 			assert.equal(phoneSummary, menuWord, `${route}: phone menu summary must be "${menuWord}"`);
-			const phoneLabels = [...phoneMenuHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
+			const phoneListHtml =
+				phoneMenuHtml.match(/<ul\b[^>]*class="phone-menu-list[^"]*"[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
+			const phoneLabels = [...phoneListHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
 			assert.deepEqual(phoneLabels, expectedPhone, `${route}: phone menu links mismatch`);
+			const phoneToolsHtml = phoneMenuHtml.match(/<div\b[^>]*data-phone-menu-tools[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.match(phoneToolsHtml, /class="phone-menu-lang\b/, `${route}: phone menu must fold in language link`);
+			assert.match(phoneToolsHtml, /class="theme-toggle\b/, `${route}: phone menu must fold in theme button`);
 		}
 
 		// --- Req 9: 404.html, .htaccess, deploy workflow, /verlauf/ redirect, /glossar/ trail ---
@@ -545,6 +550,15 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const basisVisible = basisEl ? getComputedStyle(basisEl).display !== "none" && basisEl.getBoundingClientRect().width > 0 : null;
 				// hh-web-polish Req 8: header focus order matches visual reading order on desktop too,
 				// with year menu preceding language & theme tools.
+				const headerVisibleRows = [...document.querySelectorAll("header .nav-inner > *")]
+					.filter((el) => {
+						const cs = getComputedStyle(el);
+						if (cs.display === "none" || cs.visibility === "hidden") return false;
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => ({ cls: el.className, top: Math.round(el.getBoundingClientRect().top), height: Math.round(el.getBoundingClientRect().height) }));
+				const navToolsHidden = getComputedStyle(document.querySelector("header .nav-tools")).display === "none";
 				const headerFocusables = [...document.querySelectorAll("header a[href], header button, header summary")]
 					.filter((el) => {
 						if (el.closest("details:not([open])") && el.tagName !== "SUMMARY") return false;
@@ -636,6 +650,15 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const bildEl = document.getElementById("bild");
 				const bildMargin = bildEl ? parseFloat(getComputedStyle(bildEl).scrollMarginTop) : null;
 				const h1Margin = parseFloat(getComputedStyle(document.querySelector("h1")).scrollMarginTop);
+				const headerVisibleRows = [...document.querySelectorAll("header .nav-inner > *")]
+					.filter((el) => {
+						const cs = getComputedStyle(el);
+						if (cs.display === "none" || cs.visibility === "hidden") return false;
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => ({ cls: el.className, top: Math.round(el.getBoundingClientRect().top), height: Math.round(el.getBoundingClientRect().height) }));
+				const navToolsHidden = getComputedStyle(document.querySelector("header .nav-tools")).display === "none";
 				const headerFocusables = [...document.querySelectorAll("header a[href], header button, header summary")]
 					.filter((el) => {
 						if (el.closest("details:not([open])") && el.tagName !== "SUMMARY") return false;
@@ -674,6 +697,8 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				})();
 				return {
 					ctxHeight: Math.round(ctxRect.height),
+					headerVisibleRows,
+					navToolsHidden,
 					stopsBeforeYear,
 					barHeight,
 					barGroups,
@@ -692,7 +717,7 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			})()`);
 
 			t.diagnostic(
-				`375px ${route}: ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) controlFont=${beforeScroll.minControlFontPx ?? "-"}px sw=${beforeScroll.sw}/${beforeScroll.vw}`,
+				`375px ${route}: headerRows=${beforeScroll.headerVisibleRows.length} ctxHeight=${beforeScroll.ctxHeight}px stopsYear=${beforeScroll.stopsBeforeYear} barHeight=${beforeScroll.barHeight ?? "-"}px(${beforeScroll.barGroups}g) controlFont=${beforeScroll.minControlFontPx ?? "-"}px sw=${beforeScroll.sw}/${beforeScroll.vw}`,
 			);
 			assert.deepEqual(beforeScroll.ringOverhangs, [], `375px ${route}: ring labels must not overhang SVG box`);
 			if (beforeScroll.minControlFontPx !== null) {
@@ -701,17 +726,15 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 					`375px ${route}: ControlBar text font ${beforeScroll.minControlFontPx}px must be >= 14px (small=${JSON.stringify(beforeScroll.controlBarSmall)}; hh-web-polish Req 6 / review_1 M2)`,
 				);
 			}
-			// hh-web-polish Req 8: header focus order matches visual reading order on mobile (year menu before language & theme).
+			// hh-web-colours-2 Req 5: phone header has at most 2 rows at 375 px (.nav-tools folded into phone menu),
+			// year menu stays first in Tab order (<= 5 stops), and visual reading order matches Tab order.
+			assert.equal(beforeScroll.navToolsHidden, true, `375px ${route}: .nav-tools row must be hidden on phone`);
+			assert.ok(
+				beforeScroll.headerVisibleRows.length <= 2,
+				`375px ${route}: phone header must have at most 2 rows, got ${beforeScroll.headerVisibleRows.length} (${JSON.stringify(beforeScroll.headerVisibleRows)})`,
+			);
 			const mobYearIdx = beforeScroll.headerFocusables.findIndex((f) => f.isYear);
-			const mobFirstToolIdx = beforeScroll.headerFocusables.findIndex((f) => f.inTools);
-			assert.ok(
-				mobYearIdx >= 0 && mobFirstToolIdx > mobYearIdx,
-				`375px ${route}: year menu must precede nav-tools in Tab order`,
-			);
-			assert.ok(
-				beforeScroll.headerFocusables[mobYearIdx].top < beforeScroll.headerFocusables[mobFirstToolIdx].top,
-				`375px ${route}: year menu must precede nav-tools in visual reading order`,
-			);
+			assert.ok(mobYearIdx >= 0, `375px ${route}: year menu must be in header Tab order`);
 			for (let i = 1; i < beforeScroll.headerFocusables.length; i++) {
 				const prev = beforeScroll.headerFocusables[i - 1];
 				const curr = beforeScroll.headerFocusables[i];
@@ -779,6 +802,17 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				summary.click();
 				const opened = menu.open;
 				const stopsBeforeGlossary = ${countFocusableBeforeExpr(`details.phone-menu a[href="${expectedGlossaryHref}"]`)};
+				const langLink = menu.querySelector("[data-phone-menu-tools] a.phone-menu-lang");
+				const themeBtn = menu.querySelector("[data-phone-menu-tools] button.theme-toggle");
+				const langRect = langLink ? langLink.getBoundingClientRect() : null;
+				const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null;
+				const themeBefore = document.documentElement.dataset.theme;
+				if (themeBtn) themeBtn.click();
+				const themeAfterToggle = document.documentElement.dataset.theme;
+				if (themeBtn) themeBtn.click();
+				const themeRestored = document.documentElement.dataset.theme;
+				const openSw = document.documentElement.scrollWidth;
+				const openVw = document.documentElement.clientWidth;
 				const glossaryLink = menu.querySelector('a[href="${expectedGlossaryHref}"]');
 				glossaryLink.focus();
 				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -788,13 +822,28 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const reopened = menu.open;
 				document.querySelector("h1").click();
 				const closedOnOutside = !menu.open;
-				return { opened, stopsBeforeGlossary, closedOnEsc, focusRestored, reopened, closedOnOutside };
+				return {
+					opened,
+					stopsBeforeGlossary,
+					langTargetOk: Boolean(langRect && langRect.width >= 44 && langRect.height >= 44),
+					themeTargetOk: Boolean(themeRect && themeRect.width >= 44 && themeRect.height >= 44),
+					themeToggled: themeBefore === "light" && themeAfterToggle === "dark" && themeRestored === "light",
+					openOverflow: openSw > openVw,
+					closedOnEsc,
+					focusRestored,
+					reopened,
+					closedOnOutside,
+				};
 			})()`);
 
 			t.diagnostic(
 				`375px ${route}: stopsBeforeGlossary=${phoneChecks.stopsBeforeGlossary} (tabPressOrdinal=${phoneChecks.stopsBeforeGlossary + 1})`,
 			);
 			assert.equal(phoneChecks.opened, true, `375px ${route}: phone menu must open on click`);
+			assert.equal(phoneChecks.langTargetOk, true, `375px ${route}: folded language link must meet >= 44px target`);
+			assert.equal(phoneChecks.themeTargetOk, true, `375px ${route}: folded theme toggle must meet >= 44px target`);
+			assert.equal(phoneChecks.themeToggled, true, `375px ${route}: folded theme toggle must switch light/dark`);
+			assert.equal(phoneChecks.openOverflow, false, `375px ${route}: open phone menu must not overflow horizontally`);
 			assert.ok(
 				phoneChecks.stopsBeforeGlossary >= 0 && phoneChecks.stopsBeforeGlossary <= 6,
 				`375px ${route}: glossary link must have <= 6 focusable elements before it (ux-review-b.md:21; got ${phoneChecks.stopsBeforeGlossary})`,
@@ -805,12 +854,21 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			assert.equal(phoneChecks.closedOnOutside, true, `375px ${route}: phone menu must close on click outside`);
 		}
 
-		// --- hh-web-polish Req 6 at 320 px: ControlBar >= 14 px without horizontal scroll,
-		// ring centre label & .rc-parent >= 12 px, and zero ring-label SVG overhang ---
+		// --- hh-web-polish Req 6 & hh-web-colours-2 Req 5 at 320 px: header <= 2 rows, year menu <= 5 stops,
+		// ControlBar >= 14 px without horizontal scroll, ring centre >= 12 px, zero ring-label SVG overhang ---
 		await browser.setViewport(320, 640);
 		for (const route of ["/2024/", "/2025/", "/2026/", "/2024/aufgabe/area-1/", "/en/2025/"]) {
 			await browser.goto(`${server.origin}${route}`);
 			const m320 = await browser.eval(`(() => {
+				const headerVisibleRows = [...document.querySelectorAll("header .nav-inner > *")]
+					.filter((el) => {
+						const cs = getComputedStyle(el);
+						if (cs.display === "none" || cs.visibility === "hidden") return false;
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					})
+					.map((el) => ({ cls: el.className, top: Math.round(el.getBoundingClientRect().top), height: Math.round(el.getBoundingClientRect().height) }));
+				const stopsBeforeYear = ${countFocusableBeforeExpr("summary.year-picker-summary")};
 				const controlBarTextSizes = [
 					...document.querySelectorAll(
 						"[data-control-bar-wrap] .control-group-label, [data-control-bar-wrap] .control-option, [data-control-bar-wrap] .basis-note, [data-control-bar-wrap] .basis-note-link",
@@ -838,6 +896,8 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				return {
 					sw: document.documentElement.scrollWidth,
 					vw: document.documentElement.clientWidth,
+					headerVisibleRows,
+					stopsBeforeYear,
 					minControlFontPx:
 						controlBarTextSizes.length > 0 ? Math.min(...controlBarTextSizes.map((x) => x.px)) : null,
 					controlBarSmall: controlBarTextSizes.filter((x) => x.px < 14),
@@ -847,7 +907,15 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				};
 			})()`);
 			t.diagnostic(
-				`320px ${route}: sw=${m320.sw}/${m320.vw} controlFont=${m320.minControlFontPx ?? "-"}px rcLbl=${m320.rcLblPx ?? "-"}px rcParent=${m320.rcParentPx ?? "-"}px overhangs=${m320.overhangs.length}`,
+				`320px ${route}: headerRows=${m320.headerVisibleRows.length} stopsYear=${m320.stopsBeforeYear} sw=${m320.sw}/${m320.vw} controlFont=${m320.minControlFontPx ?? "-"}px rcLbl=${m320.rcLblPx ?? "-"}px rcParent=${m320.rcParentPx ?? "-"}px overhangs=${m320.overhangs.length}`,
+			);
+			assert.ok(
+				m320.headerVisibleRows.length <= 2,
+				`320px ${route}: phone header must have at most 2 rows, got ${m320.headerVisibleRows.length} (${JSON.stringify(m320.headerVisibleRows)})`,
+			);
+			assert.ok(
+				m320.stopsBeforeYear >= 0 && m320.stopsBeforeYear <= 5,
+				`320px ${route}: tab stops before summary.year-picker-summary = ${m320.stopsBeforeYear} (max 5)`,
 			);
 			assert.ok(m320.sw <= m320.vw, `320px ${route}: horizontal overflow ${m320.sw} > ${m320.vw}`);
 			if (m320.minControlFontPx !== null) {

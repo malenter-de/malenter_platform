@@ -300,16 +300,16 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			navLinksHiddenRule,
 			"Built CSS must hide .nav-links with display:none inside a max-width <= 48rem media query",
 		);
-		const activeLangHiddenOnPhone = cssRules.find((r) => {
-			if (!r.media || !/\.lang\s+a\[aria-current=.*true/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
+		const navToolsHiddenOnPhone = cssRules.find((r) => {
+			if (!r.media || !/\.nav-tools\b/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
 				return false;
 			}
 			const m = r.media.match(/(?:max-width\s*:\s*|width\s*<=\s*)([\d.]+)rem/i);
 			return m !== null && Number.parseFloat(m[1]) <= 48;
 		});
 		assert.ok(
-			activeLangHiddenOnPhone,
-			"Built CSS must hide the current language link on a phone so only the other language shows",
+			navToolsHiddenOnPhone,
+			"Built CSS must hide .nav-tools on a phone so language and theme sit inside the phone menu (<= 2 header rows)",
 		);
 
 		// Requirement 4 + hh-web-yearnav Req 5: no rule gives .nav-links overflow-x or flex-wrap: nowrap;
@@ -423,13 +423,28 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 
 			const phoneMenuMatch = headerHtml.match(/<details\b[^>]*class="phone-menu"[^>]*>([\s\S]*?)<\/details>/i);
 			assert.ok(phoneMenuMatch, `${label}: missing phone <details class="phone-menu">`);
-			const phoneMenuLinks = parseAnchors(phoneMenuMatch[1]);
+			const phoneNavMatch = phoneMenuMatch[1].match(/<ul\b[^>]*class="phone-menu-list"[^>]*>([\s\S]*?)<\/ul>/i);
+			assert.ok(phoneNavMatch, `${label}: missing phone menu navigation list`);
+			const phoneMenuLinks = parseAnchors(phoneNavMatch[1]);
 			assert.deepEqual(
 				phoneMenuLinks.map((a) => a.text),
 				locale === "de"
 					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"]
 					: ["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"],
 				`${label}: phone menu must hold the 4 desktop links plus Method and Directory`,
+			);
+			const phoneToolsMatch = phoneMenuMatch[1].match(/<div\b[^>]*data-phone-menu-tools[^>]*>([\s\S]*?)<\/div>/i);
+			assert.ok(phoneToolsMatch, `${label}: phone menu must hold language and theme tools`);
+			const phoneToolLangLinks = parseAnchors(phoneToolsMatch[1]);
+			assert.deepEqual(
+				phoneToolLangLinks.map((a) => a.text),
+				[locale === "de" ? "English" : "Deutsch"],
+				`${label}: phone menu tools must link to the other language`,
+			);
+			assert.match(
+				phoneToolsMatch[1],
+				/class="theme-toggle\b/,
+				`${label}: phone menu tools must include theme toggle button`,
 			);
 
 			// Requirement 1: no header link reads Erkunden, Explore, Glossar or Glossary.

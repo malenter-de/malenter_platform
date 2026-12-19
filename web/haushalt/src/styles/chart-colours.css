@@ -7,90 +7,115 @@
 :root {
 	--hh-income: var(--arbo-chart-8);
 	--hh-whole: var(--arbo-cat-slate);
-	--hh-other: var(--arbo-chart-other);
+	--hh-slot-1: var(--arbo-chart-1);
+	--hh-slot-2: var(--arbo-chart-2);
+	--hh-slot-3: var(--arbo-chart-3);
+	--hh-slot-4: var(--arbo-chart-4);
+	--hh-slot-5: var(--arbo-chart-5);
+	/* Area 6 ("Zentrale Finanzleistungen") uses crimson rather than emerald green so
+	   --hh-income remains the sole green across the portal (ΔE_OK >= 0.12, Δh >= 100 deg). */
+	--hh-slot-6: oklch(54.0% 0.185 20);
+	--hh-slot-7: var(--arbo-chart-7);
+	--hh-slot-8: var(--hh-income);
+	/* Lighter cool grey for combined "Übrige" ("Other") segments, >= 8 OKLab L
+	   points above every light shade step; paired with --hh-other-stripe diagonal
+	   stripes and outline to clear >= 3:1 against --ground and --surface. */
+	--hh-other: oklch(74.5% 0.01 255);
+	--hh-other-stripe: var(--arbo-cat-slate-text);
 	/* Distinct warm-stone neutral for top-level unassigned nodes ("Ohne Zuordnung"),
-	   separate from --hh-other ("Übrige"): >= 3:1 vs --ground, --surface, and --hh-other. */
+	   separate from --hh-other ("Übrige"): >= 3:1 vs --ground and --surface, paired
+	   with a dot pattern over --surface. */
 	--hh-unassigned: oklch(63.5% 0.016 95);
 	--hh-held-back: var(--arbo-warning-text);
 	--hh-corrected: var(--arbo-info-text);
 	--hh-slot: var(--hh-whole);
 	--hh-color: var(--hh-slot);
-	/* Five OKLCH lightness + chroma steps: rendered sRGB keeps >= 8 OKLab L
-	   points between adjacent shades and >= 3:1 contrast vs --ground/--surface
-	   in every slot (lowering chroma at the extremes avoids sRGB clipping L-shift). */
-	--hh-shade-1-l: 26%;
-	--hh-shade-2-l: 35%;
-	--hh-shade-3-l: 44%;
-	--hh-shade-4-l: 53%;
-	--hh-shade-5-l: 62%;
-	--hh-shade-1-c: 0.55;
-	--hh-shade-2-c: 0.8;
-	--hh-shade-3-c: 1;
-	--hh-shade-4-c: 1;
-	--hh-shade-5-c: 0.9;
+	/* Five OKLCH lightness + chroma steps: darkest step stays >= 32 % OKLab L so
+	   area hues stay recognisable, adjacent shades differ by >= 8 OKLab L points,
+	   every shade clears >= 3:1 against --ground/--surface, and --hh-other sits
+	   >= 8 L points above shade-5. */
+	--hh-shade-1-l: 32.15%;
+	--hh-shade-2-l: 40.35%;
+	--hh-shade-3-l: 48.55%;
+	--hh-shade-4-l: 56.75%;
+	--hh-shade-5-l: 64.9%;
+	--hh-shade-1-c: 0.5;
+	--hh-shade-2-c: 0.65;
+	--hh-shade-3-c: 0.75;
+	--hh-shade-4-c: 0.88;
+	--hh-shade-5-c: 0.45;
 }
 
 [data-theme$="dark"] {
+	/* Re-spaced dark-theme blue (slot 1) and aqua-teal (slot 3), plus crimson slot 6,
+	   so every pair of chart slots 1..8 clears ΔE_OK >= 0.10 and >= 3:1 vs background. */
+	--hh-slot-1: oklch(76.0% 0.125 255);
+	--hh-slot-3: oklch(82.0% 0.105 190);
+	--hh-slot-6: oklch(64.0% 0.165 20);
+	/* Quieter cool slate for "Übrige" ("Other") in dark theme: >= 3:1 vs --ground
+	   and --surface on its own, >= 8 OKLab L points below every dark shade step. */
+	--hh-other: oklch(52.0% 0.012 255);
+	--hh-other-stripe: var(--arbo-cat-slate-text);
 	/* Distinct warm light stone neutral for unassigned nodes in dark theme:
 	   >= 3:1 vs --ground, --surface, and --hh-other, and >= 60 deg hue from --hh-corrected. */
 	--hh-unassigned: oklch(84.0% 0.016 95);
 	/* Distinct in dark theme from every chart slot 1..8 and other by >= 15 L or >= 60 deg hue,
 	   while keeping >= 4.5:1 text contrast against bg, surface and surface-2. */
 	--hh-corrected: color-mix(in oklab, var(--arbo-cat-scarlet-text) 65%, var(--arbo-text));
-	--hh-shade-1-l: 90%;
-	--hh-shade-2-l: 81%;
-	--hh-shade-3-l: 72%;
-	--hh-shade-4-l: 63%;
-	--hh-shade-5-l: 54%;
-	--hh-shade-1-c: 0.45;
-	--hh-shade-2-c: 0.75;
-	--hh-shade-3-c: 1;
-	--hh-shade-4-c: 1;
+	--hh-shade-1-l: 93.5%;
+	--hh-shade-2-l: 85.2%;
+	--hh-shade-3-l: 76.9%;
+	--hh-shade-4-l: 68.6%;
+	--hh-shade-5-l: 60.3%;
+	--hh-shade-1-c: 0.22;
+	--hh-shade-2-c: 0.45;
+	--hh-shade-3-c: 0.75;
+	--hh-shade-4-c: 0.95;
 	--hh-shade-5-c: 0.9;
 }
 
 .slot-1 {
-	--hh-slot: var(--arbo-chart-1);
+	--hh-slot: var(--hh-slot-1);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-2 {
-	--hh-slot: var(--arbo-chart-2);
+	--hh-slot: var(--hh-slot-2);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-3 {
-	--hh-slot: var(--arbo-chart-3);
+	--hh-slot: var(--hh-slot-3);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-4 {
-	--hh-slot: var(--arbo-chart-4);
+	--hh-slot: var(--hh-slot-4);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-5 {
-	--hh-slot: var(--arbo-chart-5);
+	--hh-slot: var(--hh-slot-5);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-6 {
-	--hh-slot: var(--arbo-chart-6);
+	--hh-slot: var(--hh-slot-6);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-7 {
-	--hh-slot: var(--arbo-chart-7);
+	--hh-slot: var(--hh-slot-7);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-8 {
-	--hh-slot: var(--arbo-chart-8);
+	--hh-slot: var(--hh-slot-8);
 	--hh-color: var(--hh-slot);
 }
 
 .slot-other {
-	--hh-slot: var(--arbo-chart-other);
+	--hh-slot: var(--hh-other);
 	--hh-color: var(--hh-slot);
 }
 
@@ -108,387 +133,387 @@
    syntax: generic neutral ramp plus per-slot light and dark ramps so every
    area keeps its hue and five distinct shades (>= 3:1 vs --ground/--surface). */
 .shade-1 {
-	--hh-color: #202529;
+	--hh-color: #2f3438;
 }
 .shade-2 {
-	--hh-color: #343b43;
+	--hh-color: #444950;
 }
 .shade-3 {
-	--hh-color: #4a545d;
+	--hh-color: #596068;
 }
 .shade-4 {
-	--hh-color: #636d77;
+	--hh-color: #707881;
 }
 .shade-5 {
-	--hh-color: #7e8791;
+	--hh-color: #8c9095;
 }
 
 [data-theme$="dark"] .shade-1 {
-	--hh-color: #dcdee1;
+	--hh-color: #e8eaeb;
 }
 [data-theme$="dark"] .shade-2 {
-	--hh-color: #bdc1c6;
+	--hh-color: #cccfd1;
 }
 [data-theme$="dark"] .shade-3 {
-	--hh-color: #a0a5ab;
+	--hh-color: #b0b4b9;
 }
 [data-theme$="dark"] .shade-4 {
-	--hh-color: #858a8f;
+	--hh-color: #969ba0;
 }
 [data-theme$="dark"] .shade-5 {
-	--hh-color: #6b6f74;
+	--hh-color: #7d8286;
 }
 
 .slot-1.shade-1 {
-	--hh-color: #002649;
+	--hh-color: #073657;
 }
 .slot-1.shade-2 {
-	--hh-color: #003d74;
+	--hh-color: #084c79;
 }
 .slot-1.shade-3 {
-	--hh-color: #00559e;
+	--hh-color: #16649a;
 }
 .slot-1.shade-4 {
-	--hh-color: #0071bb;
+	--hh-color: #1d7dbf;
 }
 .slot-1.shade-5 {
-	--hh-color: #2e8dd1;
+	--hh-color: #6d94b7;
 }
 
 .slot-2.shade-1 {
-	--hh-color: #3f0737;
+	--hh-color: #4f1d46;
 }
 .slot-2.shade-2 {
-	--hh-color: #650658;
+	--hh-color: #6e2a62;
 }
 .slot-2.shade-3 {
-	--hh-color: #8a0d7a;
+	--hh-color: #8d3b7e;
 }
 .slot-2.shade-4 {
-	--hh-color: #a83396;
+	--hh-color: #af4a9d;
 }
 .slot-2.shade-5 {
-	--hh-color: #c158ae;
+	--hh-color: #b07ca4;
 }
 
 .slot-3.shade-1 {
-	--hh-color: #002c2f;
+	--hh-color: #063b3e;
 }
 .slot-3.shade-2 {
-	--hh-color: #00464b;
+	--hh-color: #055357;
 }
 .slot-3.shade-3 {
-	--hh-color: #006269;
+	--hh-color: #146c71;
 }
 .slot-3.shade-4 {
-	--hh-color: #007d83;
+	--hh-color: #1b878c;
 }
 .slot-3.shade-5 {
-	--hh-color: #2e979c;
+	--hh-color: #6e999b;
 }
 
 .slot-4.shade-1 {
-	--hh-color: #391b05;
+	--hh-color: #482c18;
 }
 .slot-4.shade-2 {
-	--hh-color: #5a2c04;
+	--hh-color: #653e23;
 }
 .slot-4.shade-3 {
-	--hh-color: #7d4009;
+	--hh-color: #815332;
 }
 .slot-4.shade-4 {
-	--hh-color: #995a2a;
+	--hh-color: #a16840;
 }
 .slot-4.shade-5 {
-	--hh-color: #b2764d;
+	--hh-color: #a78975;
 }
 
 .slot-5.shade-1 {
-	--hh-color: #26164f;
+	--hh-color: #34295d;
 }
 .slot-5.shade-2 {
-	--hh-color: #3d237e;
+	--hh-color: #4a3a82;
 }
 .slot-5.shade-3 {
-	--hh-color: #5634ac;
+	--hh-color: #604ea5;
 }
 .slot-5.shade-4 {
-	--hh-color: #6e51ca;
+	--hh-color: #7862cc;
 }
 .slot-5.shade-5 {
-	--hh-color: #8771df;
+	--hh-color: #8f87be;
 }
 
 .slot-6.shade-1 {
-	--hh-color: #002d19;
+	--hh-color: #591a1f;
 }
 .slot-6.shade-2 {
-	--hh-color: #004929;
+	--hh-color: #7d262c;
 }
 .slot-6.shade-3 {
-	--hh-color: #00653b;
+	--hh-color: #9f363d;
 }
 .slot-6.shade-4 {
-	--hh-color: #0b8054;
+	--hh-color: #c4454e;
 }
 .slot-6.shade-5 {
-	--hh-color: #439970;
+	--hh-color: #bd7b7a;
 }
 
 .slot-7.shade-1 {
-	--hh-color: #312100;
+	--hh-color: #40310f;
 }
 .slot-7.shade-2 {
-	--hh-color: #4f3600;
+	--hh-color: #5a4516;
 }
 .slot-7.shade-3 {
-	--hh-color: #6d4c00;
+	--hh-color: #745c24;
 }
 .slot-7.shade-4 {
-	--hh-color: #886608;
+	--hh-color: #90722f;
 }
 .slot-7.shade-5 {
-	--hh-color: #a1813c;
+	--hh-color: #9d8e6f;
 }
 
 .slot-8.shade-1 {
-	--hh-color: #152b00;
+	--hh-color: #253b06;
 }
 .slot-8.shade-2 {
-	--hh-color: #224600;
+	--hh-color: #355307;
 }
 .slot-8.shade-3 {
-	--hh-color: #336100;
+	--hh-color: #486c14;
 }
 .slot-8.shade-4 {
-	--hh-color: #4b7c00;
+	--hh-color: #5b871b;
 }
 .slot-8.shade-5 {
-	--hh-color: #69972c;
+	--hh-color: #81996a;
 }
 
 .slot-other.shade-1 {
-	--hh-color: #222427;
+	--hh-color: #313336;
 }
 .slot-other.shade-2 {
-	--hh-color: #373b40;
+	--hh-color: #46494c;
 }
 .slot-other.shade-3 {
-	--hh-color: #4e5359;
+	--hh-color: #5d6064;
 }
 .slot-other.shade-4 {
-	--hh-color: #676c73;
+	--hh-color: #74777c;
 }
 .slot-other.shade-5 {
-	--hh-color: #82878d;
+	--hh-color: #8e9092;
 }
 
 .slot-unassigned.shade-1 {
-	--hh-color: #25241f;
+	--hh-color: #34332f;
 }
 .slot-unassigned.shade-2 {
-	--hh-color: #3c3b33;
+	--hh-color: #4a4943;
 }
 .slot-unassigned.shade-3 {
-	--hh-color: #555349;
+	--hh-color: #615f58;
 }
 .slot-unassigned.shade-4 {
-	--hh-color: #6f6c62;
+	--hh-color: #79776e;
 }
 .slot-unassigned.shade-5 {
-	--hh-color: #89867d;
+	--hh-color: #91908b;
 }
 
 .slot-neutral.shade-1 {
-	--hh-color: #202529;
+	--hh-color: #2f3438;
 }
 .slot-neutral.shade-2 {
-	--hh-color: #343b43;
+	--hh-color: #444950;
 }
 .slot-neutral.shade-3 {
-	--hh-color: #4a545d;
+	--hh-color: #596068;
 }
 .slot-neutral.shade-4 {
-	--hh-color: #636d77;
+	--hh-color: #707881;
 }
 .slot-neutral.shade-5 {
-	--hh-color: #7e8791;
+	--hh-color: #8c9095;
 }
 
 [data-theme$="dark"] .slot-1.shade-1 {
-	--hh-color: #c6e2fb;
+	--hh-color: #deebfc;
 }
 [data-theme$="dark"] .slot-1.shade-2 {
-	--hh-color: #98c7ef;
+	--hh-color: #b6d1f3;
 }
 [data-theme$="dark"] .slot-1.shade-3 {
-	--hh-color: #6dabdf;
+	--hh-color: #8bb7ef;
 }
 [data-theme$="dark"] .slot-1.shade-4 {
-	--hh-color: #518fc2;
+	--hh-color: #669de2;
 }
 [data-theme$="dark"] .slot-1.shade-5 {
-	--hh-color: #3d74a0;
+	--hh-color: #5083c3;
 }
 
 [data-theme$="dark"] .slot-2.shade-1 {
-	--hh-color: #fbcef0;
+	--hh-color: #f8e2f2;
 }
 [data-theme$="dark"] .slot-2.shade-2 {
-	--hh-color: #eea5de;
+	--hh-color: #ebbee0;
 }
 [data-theme$="dark"] .slot-2.shade-3 {
-	--hh-color: #dd7eca;
+	--hh-color: #e198d0;
 }
 [data-theme$="dark"] .slot-2.shade-4 {
-	--hh-color: #bf62ad;
+	--hh-color: #cf76bd;
 }
 [data-theme$="dark"] .slot-2.shade-5 {
-	--hh-color: #9d4c8d;
+	--hh-color: #b15fa1;
 }
 
 [data-theme$="dark"] .slot-3.shade-1 {
-	--hh-color: #c3e6e7;
+	--hh-color: #d9efed;
 }
 [data-theme$="dark"] .slot-3.shade-2 {
-	--hh-color: #93cdd0;
+	--hh-color: #acd9d5;
 }
 [data-theme$="dark"] .slot-3.shade-3 {
-	--hh-color: #63b4b8;
+	--hh-color: #75c4bf;
 }
 [data-theme$="dark"] .slot-3.shade-4 {
-	--hh-color: #45989c;
+	--hh-color: #3eaea8;
 }
 [data-theme$="dark"] .slot-3.shade-5 {
-	--hh-color: #327b7f;
+	--hh-color: #26938e;
 }
 
 [data-theme$="dark"] .slot-4.shade-1 {
-	--hh-color: #f4d8c5;
+	--hh-color: #f5e6dd;
 }
 [data-theme$="dark"] .slot-4.shade-2 {
-	--hh-color: #e4b698;
+	--hh-color: #e4c8b6;
 }
 [data-theme$="dark"] .slot-4.shade-3 {
-	--hh-color: #d1966d;
+	--hh-color: #d6a98b;
 }
 [data-theme$="dark"] .slot-4.shade-4 {
-	--hh-color: #b37a53;
+	--hh-color: #c48c66;
 }
 [data-theme$="dark"] .slot-4.shade-5 {
-	--hh-color: #93623f;
+	--hh-color: #a77451;
 }
 
 [data-theme$="dark"] .slot-5.shade-1 {
-	--hh-color: #ddd8ff;
+	--hh-color: #e9e7fc;
 }
 [data-theme$="dark"] .slot-5.shade-2 {
-	--hh-color: #c0b6fc;
+	--hh-color: #cdc9f3;
 }
 [data-theme$="dark"] .slot-5.shade-3 {
-	--hh-color: #a495f0;
+	--hh-color: #b3aaee;
 }
 [data-theme$="dark"] .slot-5.shade-4 {
-	--hh-color: #897ad2;
+	--hh-color: #998ce1;
 }
 [data-theme$="dark"] .slot-5.shade-5 {
-	--hh-color: #6e61ad;
+	--hh-color: #8174c2;
 }
 
 [data-theme$="dark"] .slot-6.shade-1 {
-	--hh-color: #c0ead2;
+	--hh-color: #ffe1df;
 }
 [data-theme$="dark"] .slot-6.shade-2 {
-	--hh-color: #8cd3ad;
+	--hh-color: #fcbcba;
 }
 [data-theme$="dark"] .slot-6.shade-3 {
-	--hh-color: #57bc8a;
+	--hh-color: #f99293;
 }
 [data-theme$="dark"] .slot-6.shade-4 {
-	--hh-color: #379f70;
+	--hh-color: #eb6d71;
 }
 [data-theme$="dark"] .slot-6.shade-5 {
-	--hh-color: #248158;
+	--hh-color: #ca565b;
 }
 
 [data-theme$="dark"] .slot-7.shade-1 {
-	--hh-color: #eddcba;
+	--hh-color: #f1e9d8;
 }
 [data-theme$="dark"] .slot-7.shade-2 {
-	--hh-color: #d9bd84;
+	--hh-color: #ddcdab;
 }
 [data-theme$="dark"] .slot-7.shade-3 {
-	--hh-color: #c49f4f;
+	--hh-color: #ccb077;
 }
 [data-theme$="dark"] .slot-7.shade-4 {
-	--hh-color: #a78331;
+	--hh-color: #b7954a;
 }
 [data-theme$="dark"] .slot-7.shade-5 {
-	--hh-color: #886a20;
+	--hh-color: #9c7c35;
 }
 
 [data-theme$="dark"] .slot-8.shade-1 {
-	--hh-color: #d4e5c6;
+	--hh-color: #e5edde;
 }
 [data-theme$="dark"] .slot-8.shade-2 {
-	--hh-color: #b1cb98;
+	--hh-color: #c5d5b6;
 }
 [data-theme$="dark"] .slot-8.shade-3 {
-	--hh-color: #90b16d;
+	--hh-color: #a4be8b;
 }
 [data-theme$="dark"] .slot-8.shade-4 {
-	--hh-color: #759553;
+	--hh-color: #87a666;
 }
 [data-theme$="dark"] .slot-8.shade-5 {
-	--hh-color: #5d793f;
+	--hh-color: #6f8c51;
 }
 
 [data-theme$="dark"] .slot-other.shade-1 {
-	--hh-color: #dcdee2;
+	--hh-color: #e8e9eb;
 }
 [data-theme$="dark"] .slot-other.shade-2 {
-	--hh-color: #bdc1c7;
+	--hh-color: #cccfd2;
 }
 [data-theme$="dark"] .slot-other.shade-3 {
-	--hh-color: #a0a5ac;
+	--hh-color: #b0b4ba;
 }
 [data-theme$="dark"] .slot-other.shade-4 {
-	--hh-color: #848a90;
+	--hh-color: #959ba1;
 }
 [data-theme$="dark"] .slot-other.shade-5 {
-	--hh-color: #6b6f75;
+	--hh-color: #7d8288;
 }
 
 [data-theme$="dark"] .slot-unassigned.shade-1 {
-	--hh-color: #dfded9;
+	--hh-color: #eae9e7;
 }
 [data-theme$="dark"] .slot-unassigned.shade-2 {
-	--hh-color: #c3c1b8;
+	--hh-color: #d0cec9;
 }
 [data-theme$="dark"] .slot-unassigned.shade-3 {
-	--hh-color: #a7a59a;
+	--hh-color: #b6b4ac;
 }
 [data-theme$="dark"] .slot-unassigned.shade-4 {
-	--hh-color: #8c897f;
+	--hh-color: #9d9a90;
 }
 [data-theme$="dark"] .slot-unassigned.shade-5 {
-	--hh-color: #716f65;
+	--hh-color: #848178;
 }
 
 [data-theme$="dark"] .slot-neutral.shade-1 {
-	--hh-color: #dcdee1;
+	--hh-color: #e8eaeb;
 }
 [data-theme$="dark"] .slot-neutral.shade-2 {
-	--hh-color: #bdc1c6;
+	--hh-color: #cccfd1;
 }
 [data-theme$="dark"] .slot-neutral.shade-3 {
-	--hh-color: #a0a5ab;
+	--hh-color: #b0b4b9;
 }
 [data-theme$="dark"] .slot-neutral.shade-4 {
-	--hh-color: #858a8f;
+	--hh-color: #969ba0;
 }
 [data-theme$="dark"] .slot-neutral.shade-5 {
-	--hh-color: #6b6f74;
+	--hh-color: #7d8286;
 }
 
 /* Relative-colour shade computation where supported (gated by @supports so
@@ -524,7 +549,7 @@
 			.slot-unassigned,
 			.slot-neutral
 		).shade-1 {
-		--hh-color: #202529;
+		--hh-color: #2f3439;
 		/* biome-ignore lint/suspicious/noDuplicateCustomProperties: plain precomputed fallback before relative colour declaration */
 		--hh-color: oklch(from var(--hh-slot) var(--hh-shade-1-l) calc(c * var(--hh-shade-1-c)) h);
 	}
@@ -558,7 +583,7 @@
 			.slot-unassigned,
 			.slot-neutral
 		).shade-2 {
-		--hh-color: #343b43;
+		--hh-color: #434950;
 		/* biome-ignore lint/suspicious/noDuplicateCustomProperties: plain precomputed fallback before relative colour declaration */
 		--hh-color: oklch(from var(--hh-slot) var(--hh-shade-2-l) calc(c * var(--hh-shade-2-c)) h);
 	}
@@ -592,7 +617,7 @@
 			.slot-unassigned,
 			.slot-neutral
 		).shade-3 {
-		--hh-color: #4a545d;
+		--hh-color: #596068;
 		/* biome-ignore lint/suspicious/noDuplicateCustomProperties: plain precomputed fallback before relative colour declaration */
 		--hh-color: oklch(from var(--hh-slot) var(--hh-shade-3-l) calc(c * var(--hh-shade-3-c)) h);
 	}
@@ -626,7 +651,7 @@
 			.slot-unassigned,
 			.slot-neutral
 		).shade-4 {
-		--hh-color: #636d77;
+		--hh-color: #6f7881;
 		/* biome-ignore lint/suspicious/noDuplicateCustomProperties: plain precomputed fallback before relative colour declaration */
 		--hh-color: oklch(from var(--hh-slot) var(--hh-shade-4-l) calc(c * var(--hh-shade-4-c)) h);
 	}
@@ -660,7 +685,7 @@
 			.slot-unassigned,
 			.slot-neutral
 		).shade-5 {
-		--hh-color: #7e8791;
+		--hh-color: #8a9096;
 		/* biome-ignore lint/suspicious/noDuplicateCustomProperties: plain precomputed fallback before relative colour declaration */
 		--hh-color: oklch(from var(--hh-slot) var(--hh-shade-5-l) calc(c * var(--hh-shade-5-c)) h);
 	}
@@ -670,9 +695,9 @@
 .leg-expense-tasks {
 	background: linear-gradient(
 		90deg,
-		var(--arbo-chart-1) 0 33.3%,
-		var(--arbo-chart-2) 33.3% 66.6%,
-		var(--arbo-chart-3) 66.6% 100%
+		var(--hh-slot-1) 0 33.3%,
+		var(--hh-slot-2) 33.3% 66.6%,
+		var(--hh-slot-3) 66.6% 100%
 	);
 }
 
@@ -731,7 +756,7 @@ svg circle.is-planning {
 }
 
 /* Neutral dot pattern for top-level unassigned swatches ("Ohne Zuordnung"):
-   the --surface interior clears >= 3:1 against every solid area slot 1..8 and --hh-other,
+   the --surface interior clears >= 3:1 against every solid area slot 1..8,
    while the --hh-unassigned dots and outline clear >= 3:1 against --ground and --surface. */
 span.bar-mark.slot-unassigned:not([class*="shade-"]),
 span.dir-swatch.slot-unassigned {
@@ -739,4 +764,14 @@ span.dir-swatch.slot-unassigned {
 	background-image: radial-gradient(var(--hh-color) 1.35px, transparent 1.35px);
 	background-size: 4px 4px;
 	box-shadow: inset 0 0 0 1.5px var(--hh-color);
+}
+
+/* Fine diagonal stripe pattern for combined "Übrige" ("Other") swatches:
+   --hh-other stays >= 8 OKLab L points apart from every shade step in both themes,
+   while the --hh-other-stripe lines and inset border clear >= 3:1 against --ground and --surface. */
+span.bar-mark.slot-other:not([class*="shade-"]),
+span.other-swatch {
+	background-color: var(--hh-other);
+	background-image: repeating-linear-gradient(-45deg, var(--hh-other-stripe) 0 1.5px, transparent 1.5px 4.5px);
+	box-shadow: inset 0 0 0 1px var(--hh-other-stripe);
 }

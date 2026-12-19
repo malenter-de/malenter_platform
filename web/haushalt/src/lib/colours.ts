@@ -26,6 +26,9 @@ export const INCOME_SLOT: ChartSlot = "8";
 export const SHADE_STEPS = [1, 2, 3, 4, 5] as const;
 export type ShadeStep = (typeof SHADE_STEPS)[number];
 
+/** Maximum individual segments on any shaded ring (departments, task descendants, income, unit kinds). */
+export const MAX_SHADED_SEGMENTS = SHADE_STEPS.length;
+
 export interface NodeColour {
 	slot: ChartSlot;
 	shade?: ShadeStep;

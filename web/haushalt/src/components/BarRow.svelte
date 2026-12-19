@@ -78,6 +78,7 @@ const colourClasses = $derived(
 	`${colorSlot ? `slot-${colorSlot}` : "slot-neutral"}${colorShade ? ` shade-${colorShade}` : ""}`,
 );
 const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
+const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 </script>
 
 <div
@@ -135,6 +136,7 @@ const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 						width={barWidth}
 						height="10"
 						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+						data-other-pattern={isOtherPattern ? "" : undefined}
 					/>
 				{/if}
 				{#if barMaxWidth > 0}
@@ -145,6 +147,7 @@ const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 						width={barMaxWidth}
 						height="10"
 						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
+						data-other-pattern={isOtherPattern ? "" : undefined}
 					/>
 				{/if}
 			</svg>
@@ -159,6 +162,21 @@ const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 				{#if barMaxWidth > 0}
 					<span
 						class={`bar-dots bar-fill-scaled ${colourClasses}`}
+						style={`width: ${barMaxWidth}%`}
+						aria-hidden="true"
+					></span>
+				{/if}
+			{:else if isOtherPattern}
+				{#if barWidth > 0}
+					<span
+						class={`bar-stripes bar-fill-share ${colourClasses}`}
+						style={`width: ${barWidth}%`}
+						aria-hidden="true"
+					></span>
+				{/if}
+				{#if barMaxWidth > 0}
+					<span
+						class={`bar-stripes bar-fill-scaled ${colourClasses}`}
 						style={`width: ${barMaxWidth}%`}
 						aria-hidden="true"
 					></span>
@@ -246,7 +264,7 @@ const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 	width: 0.72rem;
 	height: 0.72rem;
 	border-radius: 999px;
-	border: 2.5px solid var(--hh-other);
+	border: 2.5px solid var(--hh-other-stripe);
 	background: transparent;
 }
 
@@ -380,6 +398,10 @@ const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 	fill: var(--surface);
 }
 
+.bar-fill[data-other-pattern] {
+	fill: var(--hh-other);
+}
+
 .bar-dots {
 	position: absolute;
 	inset-block: 0;
@@ -388,6 +410,16 @@ const isUnassignedPattern = $derived(colorSlot === "unassigned" && !colorShade);
 	background-image: radial-gradient(var(--hh-color) 1.35px, transparent 1.35px);
 	background-size: 4.5px 4.5px;
 	box-shadow: inset 0 0 0 1.5px var(--hh-color);
+	pointer-events: none;
+}
+
+.bar-stripes {
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	background-color: var(--hh-other);
+	background-image: repeating-linear-gradient(-45deg, var(--hh-other-stripe) 0 2px, transparent 2px 5px);
+	box-shadow: inset 0 0 0 1px var(--hh-other-stripe);
 	pointer-events: none;
 }
 

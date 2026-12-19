@@ -90,9 +90,12 @@ first screen is simple, and nothing is hidden behind it.
    one is. Segments from 5.6 % carry a short name and percentage,
    smaller ones carry a number matching their list row; a level entry
    receives a ring segment of its own only if it is among the first seven
-   **and** at least 2 % of the level, and everything else is drawn as one
-   "Übrige (n)" / "Other (n)" segment with n ≥ 2 (never a rest of one)
-   jumping to `#rest` while every entry stays a single row in the list. On a
+   at the top-level task root (or the first five on any shaded ring —
+   departments, task sub-levels, income and unit expense kinds — so no
+   two named segments share a shade) **and** at least 2 % of the level,
+   and everything else is drawn as one "Übrige (n)" / "Other (n)" segment
+   with n ≥ 2 (never a rest of one) jumping to `#rest` while every entry
+   stays a single row in the list. On a
    unit page the same block shows ordinary expenses by kind instead of
    duplicating that list inside "What is behind this figure?". The list
    reads without JavaScript, on a phone and with a
@@ -107,10 +110,12 @@ first screen is simple, and nothing is hidden behind it.
    `html[data-picture="bars"]` before the first paint). In bar mode the
    ring — including its centre `↑ {parent}` link and outer sibling slices
    — steps out of the layout while the breadcrumb trail keeps the way up,
-   the list spans the full width, and thick bars (at least 1 rem) scale to
-   the largest value with the amount aligned at the end of each bar's
-   track — a second form of the same list rather than a duplicate picture
-   beside it. Between levels, `#bild` carries `scroll-margin-top` and
+   the list spans the full width, each row keeps a small swatch of its
+   segment colour beside its name (linking row and ring without keeping
+   ring-only numbers or folded-ring badges), and thick bars (at least
+   1 rem) scale to the largest value with the amount aligned at the end
+   of each bar's track — a second form of the same list rather than a
+   duplicate picture beside it. Between levels, `#bild` carries `scroll-margin-top` and
    `@view-transition` softens page switches unless
    `prefers-reduced-motion: reduce` is set. On the overview (`/`) and on
    trend pages, each present column and year tick label of the year
@@ -345,20 +350,22 @@ first screen is simple, and nothing is hidden behind it.
     directory (*Alle Aufgaben von A bis Z* / *All tasks from A to Z*)
     stands below every picture block, in the phone menu, on `/404.html`
     and in the footer — never in the desktop or year header. Below 48 rem,
-    row 1 holds the brand and a `<details>` *Menü* (*Menu*) with the same
-    desktop links plus *Methode* (*Method*) and *Alle Aufgaben von A bis
-    Z* (*All tasks from A to Z*) — closing on Escape and on a click
-    outside — and scrolls away with the page, row 2 (`.header-context`,
-    the year menu and status word, at most 48 px tall) stays sticky at
-    `top: 0` with matching `scroll-margin-top` on `#bild` and headings
-    (`<header>` uses `display: contents` below 48 rem so
+    the header stays at most two rows at 375 px and 320 px: row 1 holds the
+    brand and a `<details>` *Menü* (*Menu*) with the same desktop links
+    plus *Methode* (*Method*) and *Alle Aufgaben von A bis Z* (*All tasks
+    from A to Z*), followed at the bottom of the open panel by the other
+    language link and the theme button (`.nav-tools` is hidden below 48 rem
+    so no third header row sits before the content) — closing on Escape and
+    on a click outside — and scrolls away with the page, while row 2
+    (`.header-context`, the year menu and status word, at most 48 px tall)
+    stays sticky at `top: 0` with matching `scroll-margin-top` on `#bild`
+    and headings (`<header>` uses `display: contents` below 48 rem so
     `.header-context` sticks across the whole document while carrying an
-    explicit `role="banner"` for older Safari/Firefox builds), and row 3
-    holds `.nav-tools` (the other language and the theme button) so visual
-    reading order and Tab order match on every width (the year menu
-    precedes language and theme on every width and is reachable within 5
-    tab stops on a phone, and the glossary link is reachable within 6 tab
-    stops). One
+    explicit `role="banner"` for older Safari/Firefox builds). Visual
+    reading order and Tab order match on every width: the year menu
+    precedes language and theme on desktop and stays ahead of the folded
+    tools on phones (reachable within 5 tab stops on a phone, and the
+    glossary link inside the open phone menu within 6 tab stops). One
     footer navigation, directly reachable via a second skip link,
     arranges the rest in three groups whose group labels are `<p>`
     elements linked to their `<ul>` via `aria-labelledby` (no `<h2>` in
@@ -399,56 +406,75 @@ first screen is simple, and nothing is hidden behind it.
     enters or leaves the single middle node — no band runs directly from
     a kind of income to a task — because general municipal income (taxes,
     general grants) is not tied to a single task (*Gesamtdeckungsprinzip*).
-16. **One thing, one colour** (2026-12-18): colour names what a thing is,
-    never its rank in a sorted list. `src/lib/colours.ts` is the only
-    place that maps a node to a slot and shade, and
-    `src/styles/chart-colours.css` is the only file outside
-    `styles/arbo/` referencing `--arbo-chart-*`:
-    1. *A task area's colour is fixed by its framework code.* The
-       top-level node with one-segment code `n` takes slot `n` across
-       every year, basis, lens page, chart and language. A top-level node
+16. **One thing, one colour** (2026-12-18; refined 2026-12-19): colour names
+    what a thing is, never its rank in a sorted list, and two different things
+    never look alike. `src/lib/colours.ts` is the only place that maps a node
+    to a slot and shade, and `src/styles/chart-colours.css` is the only file
+    outside `styles/arbo/` referencing `--arbo-chart-*`:
+    1. *A task area's colour is fixed by its framework code, and every slot
+       pair stays distinct in both themes.* The top-level node with
+       one-segment code `n` takes slot `n` across every year, basis, lens
+       page, chart and language. Every pair of chart slots `1–8` differs by
+       at least ΔE_OK 0.10 (OKLab Euclidean distance) in both light and dark
+       themes while keeping ≥ 3:1 contrast against the background (in dark
+       theme, blue slot `1` and aqua-teal slot `3` are re-spaced apart in
+       `chart-colours.css`). Area 6 (*Zentrale Finanzleistungen*) uses crimson
+       rather than emerald green so `--hh-income` stays the sole green across
+       the portal (ΔE_OK ≥ 0.12 and a clear hue difference). A top-level node
        without a code ("Ohne Zuordnung") takes its own distinct warm-stone
        neutral (`unassigned`, `--hh-unassigned`, at least 3:1 against
-       `--ground`, `--surface` and `--hh-other` in both themes) paired
-       with a neutral dot pattern over `--surface` (separate from diagonal
-       shortfall/surplus hatching) so it stays visually distinct and at
-       least 3:1 against every adjacent solid area colour as well as
-       the cool dark grey of the combined "Übrige" ring segment
-       (`other`, `--hh-other`); when small top-level areas (< 2 %) fold
-       into that ring segment, each area's own list swatch, bar and flow
-       band keep its fixed slot `n` while its list row pairs its swatch
-       with a small `--hh-other` ring next to it and carries the ring-only
-       text note (*"in der Grafik unter „Übrige“"* / *"grouped under
-       “Other” in the chart"*).
-    2. *Everything below an area carries the area's hue* in five
-       lightness steps by rank (each at least 3:1 contrast against
-       `--ground` in both themes and adjacent shades at least 8 points of
-       OKLCH lightness apart, with a precomputed plain sRGB fallback
-       declared before every `oklch(from …)` rule for older browsers); the
-       highlighted outer context arc uses the area's base colour.
+       `--ground` and `--surface` in both themes) paired with a neutral dot
+       pattern over `--surface` so it stays visually distinct and at least 3:1
+       against every adjacent solid area colour. The combined "Übrige" ring
+       segment (`other`, `--hh-other`) uses its own lighter grey in light
+       theme and quieter slate in dark theme — differing by at least 8 OKLab L
+       points from every shade step — paired with fine diagonal stripes
+       (`--hh-other-stripe`) and a crisp border so it clears ≥ 3:1 contrast
+       and reads unmistakably apart from every named segment; when small
+       top-level areas (< 2 %) fold into that ring segment, each area's own
+       list swatch, bar and flow band keep its fixed slot `n` while its list
+       row pairs its swatch with a small `--hh-other-stripe` ring next to it
+       (in ring mode) and carries the ring-only text note (*"in der Grafik
+       unter „Übrige“"* / *"grouped under “Other” in the chart"*).
+    2. *Everything below an area carries the area's hue* in five lightness
+       steps by rank (darkest step no darker than L 32 % in light theme so
+       swatches stay recognisable as the area's hue, each shade at least 3:1
+       contrast against `--ground` and `--surface` in both themes, adjacent
+       shades at least 8 OKLab L points apart, with a precomputed plain sRGB
+       fallback declared before every `oklch(from …)` rule for older
+       browsers). More than five siblings fold into "Übrige" (with n ≥ 2) so
+       no two named segments on one ring share a colour; in bar mode each row
+       keeps its small segment colour swatch beside its name; the highlighted
+       outer context arc uses the area's base colour.
     3. *A chart about one area, group or unit is drawn in that area's
        colour; a chart about the whole budget in a neutral* (`--hh-whole`,
        backed by `--arbo-cat-slate`): overview year chart, root trend
        chart, flow middle bar and by-kind expense bands.
-    4. *Income has one colour of its own* that no task area uses
-       (`--hh-income`, slot 8), in the flow picture, the unit chart,
-       in shades of `--hh-income` (`shade-1..5`, never task-area slots
-       `1–6`) on the income overview and income-kind account drill-down
-       pages, for incoming payments (investing receipts and
-       borrowing) in investments-and-loans charts (paired with
+    4. *Income has one colour of its own — the sole green —* that no task
+       area uses (`--hh-income`, slot 8, differing from every area slot
+       including area 6 by ΔE_OK ≥ 0.12 and a clear hue step), in the flow
+       picture, the unit chart, in shades of `--hh-income` (`shade-1..5`,
+       never task-area slots `1–6`) on the income overview and income-kind
+       account drill-down pages, for incoming payments (investing receipts
+       and borrowing) in investments-and-loans charts (paired with
        `--hh-whole` for investing outflows and loan repayment — no new
        hue), and for revenue indicators and local tax rates on
        `/statistik/` (paired with `--hh-whole` for debt and spending,
        actual years `.is-actual`, no new hue).
-    5. *The "Nach Zuständigkeit" (by department) lens is not a task classification
-       and takes no area colour:* a five-step neutral ramp of
-       `--arbo-cat-slate`, repeated across segments, never slots 1–8.
+    5. *The "Nach Zuständigkeit" (by department) lens is not a task
+       classification and takes no area colour:* a five-step neutral ramp of
+       `--arbo-cat-slate` capped at five named segments per ring (more than
+       five departments fold into "Übrige" with n ≥ 2), never slots 1–8.
+       Every named segment on one ring is distinct (≥ 8 OKLab L points apart),
+       and "Übrige" (`--hh-other` + fine stripes) differs from every named
+       segment by ≥ 8 OKLab L points.
     6. *Actual, planned and planning are never hues, always the same
        texture* across every chart and legend from one catalogue entry:
        filled (`.is-actual`, "tatsächlich (gefüllt)"), outline
        (`.is-plan`, "geplant (Umriss)"), dashed outline (`.is-planning`,
-       "Finanzplanung (gestrichelt)"). Hatching is reserved for the
-       shortfall and surplus bands of the flow picture.
+       "Finanzplanung (gestrichelt)"). Wide shortfall/surplus hatching stays
+       in the flow picture; warm-stone dots mark `unassigned`, and fine
+       slate stripes mark combined "Übrige".
     7. *Held-back (`⚠`) and corrected (`*`) marks use named semantic
        tokens* (`--hh-held-back` from warning, `--hh-corrected` from info
        in light theme and distinct in dark theme from every chart slot by
