@@ -46,9 +46,11 @@ from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import (
     _evaluate_plans,
     _LoadedPlan,
+    blocks_release,
     resolve_unit_code,
     write_release_files,
 )
+from haushalt.structure import ResultTotals
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -127,6 +129,31 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         assigns,
     )
     assert all(ev.summary.released for ev in evaluated)
+    assert all(ev.tree.root_slug is not None for ev in evaluated), (
+        "Every archived plan must carry a whole-budget root verified by check_structure"
+    )
+
+    ev_2024 = next(ev for ev in evaluated if ev.loaded.plan_year == 2024)
+    assert ev_2024.summary.plan_year_totals == ResultTotals(
+        income=27_161_900,
+        expenses=30_151_800,
+        result=-3_382_900,
+    )
+    assert len(ev_2024.summary.amended_cells) == 16
+    assert {c.unit_slug for c in ev_2024.summary.amended_cells} == {"gesamthaushalt"}
+
+    # Without the 2024 overall amends, Plan 2024 must be rejected by the overall-vs-leaves check.
+    plan_2024 = next(p for p in plans if p.plan_year == 2024)
+    [unamended_2024] = _evaluate_plans(
+        mapped_load_cursor({plan_2024.load_id: loads[plan_2024.load_id]}),  # type: ignore[arg-type]
+        [plan_2024],
+        instance,
+        hold_backs=(),
+    )
+    assert unamended_2024.summary.released is False
+    assert unamended_2024.summary.rejection_reason == "structure check failed"
+    blocking_2024 = blocks_release(unamended_2024.summary.structure_mismatches, 2024)
+    assert [m.unit.slug for m in blocking_2024] == ["gesamthaushalt"]
 
     applied_assigns = [asgn for ev in evaluated for asgn in ev.summary.assigned_codes]
     assert len(applied_assigns) == len(assigns)
