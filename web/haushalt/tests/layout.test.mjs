@@ -337,11 +337,79 @@ async function createRealisticApiFixture(targetDir) {
 			node.unit.name = "Friedhofs-und Bestattungswesen";
 		}
 	}
+	// Add 4 more top-level product areas on 2026 task lens so `/` matches live scale (6 areas + unassigned = 7 rows).
+	const extraAreas = [
+		{ id: "area-3", code: "3", label: "Soziales und Jugend", exp: 3_600_000 },
+		{ id: "area-4", code: "4", label: "Gesundheit und Sport", exp: 1_400_000 },
+		{ id: "area-5", code: "5", label: "Gestaltung der Umwelt", exp: 2_800_000 },
+		{ id: "area-6", code: "6", label: "Zentrale Finanzleistungen", exp: 2_400_000 },
+	];
+	for (const ea of extraAreas) {
+		if (!taskLens2026.nodes.some((n) => n.id === ea.id)) {
+			taskLens2026.nodes.push({
+				id: ea.id,
+				parent: "root",
+				kind: "area",
+				label: ea.label,
+				code: ea.code,
+				unit: null,
+				figures: [
+					{
+						fiscal_year: 2024,
+						role: "actual",
+						income: Math.round(ea.exp * 0.4),
+						expenses: Math.round(ea.exp * 0.95),
+						result: -Math.round(ea.exp * 0.55),
+					},
+					{
+						fiscal_year: 2025,
+						role: "previous_plan",
+						income: Math.round(ea.exp * 0.4),
+						expenses: Math.round(ea.exp * 0.98),
+						result: -Math.round(ea.exp * 0.58),
+					},
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: Math.round(ea.exp * 0.4),
+						expenses: ea.exp,
+						result: -Math.round(ea.exp * 0.6),
+					},
+					{
+						fiscal_year: 2027,
+						role: "planning",
+						income: Math.round(ea.exp * 0.4),
+						expenses: Math.round(ea.exp * 1.02),
+						result: -Math.round(ea.exp * 0.62),
+					},
+				],
+			});
+		}
+	}
 	await writeFile(taskLens2026Path, JSON.stringify(taskLens2026));
 	const soleUnitPath = path.join(budgetRoot, "plans/2026/units/produktbudget-12101.json");
 	const soleUnitDetail = JSON.parse(await readFile(soleUnitPath, "utf8"));
 	soleUnitDetail.unit.name = "Friedhofs-und Bestattungswesen";
 	await writeFile(soleUnitPath, JSON.stringify(soleUnitDetail));
+
+	// Write an 8-topic topics.toml so realistic `/` renders the full "Häufig gesucht" pill row (review_2 F2).
+	const topicDefs = [
+		["verwaltung", "Verwaltung", "Administration", "1.1.1"],
+		["personal", "Personal und Service", "Staff and service", "1.1.2"],
+		["ordnung", "Sicherheit und Ordnung", "Safety and order", "1.2.1"],
+		["schulen", "Schulen und Bildung", "Schools and education", "2.1.1"],
+		["soziales", "Soziales und Jugend", "Social affairs and youth", "3"],
+		["sport", "Gesundheit und Sport", "Health and sport", "4"],
+		["umwelt", "Umwelt und Bau", "Environment and works", "5"],
+		["finanzen", "Steuern und Finanzen", "Taxes and finance", "6"],
+	];
+	const topicsToml = topicDefs
+		.map(
+			([id, deName, enName, code]) =>
+				`[[topics]]\nid = "${id}"\nname_de = "${deName}"\nname_en = "${enName}"\ndescription_de = "Beschreibung für ${deName}."\ndescription_en = "Description for ${enName}."\nmeasure = "expenses"\nsynonyms_de = ["${deName}"]\nsynonyms_en = ["${enName}"]\ncodes = ["${code}"]\n`,
+		)
+		.join("\n");
+	await writeFile(path.join(targetDir, "topics.toml"), topicsToml);
 
 	// Build a real-shaped heavy unit page (250 rows x 9 columns, like sachbereichs-sonderbudget-3)
 	// on 2026/produktbudget-11101 so we can measure real-shaped N2 page weight and M8 #bild y.
@@ -424,6 +492,16 @@ test("Req 2 (unit): resolveUnitShareSentenceKind omits tautological 100 % and sa
 		"nested",
 		"genuine sub-unit (< 100 % of parent and < 100 % of whole) keeps nested sentence",
 	);
+	assert.equal(
+		resolveUnitShareSentenceKind({
+			unitName: "Kultur",
+			parentLabel: "Kultur",
+			shareOfParent: 0.6,
+			shareOfWhole: 0.1,
+		}),
+		"nested",
+		"review_2 F6: same-name parent with < 100 % share is not a 100 % tautology and keeps nested sentence",
+	);
 });
 
 test("Req 5 (unit): --hh-shortfall is distinct from area 4 and all slots (Delta E_OK >= 0.10) with >= 3:1 hatched contrast in light and dark themes", async () => {
@@ -473,6 +551,11 @@ test("Req 5 (unit): --hh-shortfall is distinct from area 4 and all slots (Delta 
 		for (let i = 1; i <= 8; i++) {
 			const d = deltaEOk(shortfall, resolveOklch(map, `--hh-slot-${i}`));
 			assert.ok(d >= 0.1, `${mode}: --hh-shortfall vs --hh-slot-${i} Delta E_OK=${d.toFixed(3)} must be >= 0.10`);
+		}
+		// review_2 F4: also keep --hh-shortfall distinct from --hh-unassigned, --hh-other, --hh-income, --hh-held-back.
+		for (const extraTok of ["--hh-unassigned", "--hh-other", "--hh-income", "--hh-held-back"]) {
+			const d = deltaEOk(shortfall, resolveOklch(map, extraTok));
+			assert.ok(d >= 0.1, `${mode}: --hh-shortfall vs ${extraTok} Delta E_OK=${d.toFixed(3)} must be >= 0.10`);
 		}
 
 		// Hatched area mixes 80 % --hh-shortfall + 20 % --surface (10 px repeat with 2 px surface stroke).
@@ -545,57 +628,109 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 		runAstroBuild(realisticApi, distRealistic, {
 			BEVOELKERUNG_API_DIR: fixturePopApi,
 			FINANZSTATISTIK_API_DIR: fixtureStatsApi,
+			HAUSHALT_TOPICS_FILE: path.join(realisticApi, "topics.toml"),
 		});
 		runAstroBuild(taxesApiRoot, distTaxes);
 
-		// --- Req 6 (N2) & review_1 F8: Structural weight & single-CSS-bundle checks ---
-		await t.test("Req 6 (N2) & review_1 F8: zero SSR comments, zero CSV files, single cached CSS bundle", async () => {
-			for (const [label, dir] of [
-				["fixture", distFixture],
-				["realistic", distRealistic],
-			]) {
-				const allFiles = (await readdir(dir, { recursive: true })).map((f) => String(f));
-				const csvFiles = allFiles.filter((f) => f.endsWith(".csv"));
-				assert.deepEqual(csvFiles, [], `${label}: build must write no CSV files`);
-				const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
-				assert.equal(
-					cssFiles.length,
-					1,
-					`${label}: review_1 F8 — stylesheets must bundle into 1 cached CSS file, got ${cssFiles.length}: ${cssFiles.slice(0, 5).join(", ")}`,
-				);
+		// --- Req 6 (N2) & review_2 F1: Structural weight & first-view (HTML + linked CSS) budget checks ---
+		await t.test(
+			"Req 6 (N2) & review_2 F1: zero SSR comments, zero CSV files, bounded per-page CSS & smaller first-view totals",
+			async () => {
+				for (const [label, dir] of [
+					["fixture", distFixture],
+					["realistic", distRealistic],
+				]) {
+					const allFiles = (await readdir(dir, { recursive: true })).map((f) => String(f));
+					const csvFiles = allFiles.filter((f) => f.endsWith(".csv"));
+					assert.deepEqual(csvFiles, [], `${label}: build must write no CSV files`);
+					const cssSizeByHref = new Map();
+					for (const rel of allFiles.filter((f) => f.endsWith(".css"))) {
+						const buf = await readFile(path.join(dir, rel));
+						cssSizeByHref.set(`/${rel}`, buf.length);
+					}
 
-				const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
-				const sizes = [];
-				for (const rel of htmlFiles) {
-					const html = await readFile(path.join(dir, rel), "utf8");
-					assert.doesNotMatch(
-						html,
-						/<!--(?:\[-?\d*|\])?-->/,
-						`${label}/${rel}: built HTML must not contain Svelte SSR hydration anchor comments`,
-					);
-					const linkStylesheets = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/gi)];
+					const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
+					const sizes = [];
+					for (const rel of htmlFiles) {
+						const html = await readFile(path.join(dir, rel), "utf8");
+						assert.doesNotMatch(
+							html,
+							/<!--(?:\[-?\d*|\])?-->/,
+							`${label}/${rel}: built HTML must not contain Svelte SSR hydration anchor comments`,
+						);
+						const linkedHrefs = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/gi)].map(
+							(m) => m[1],
+						);
+						assert.ok(
+							linkedHrefs.length <= 6,
+							`${label}/${rel}: expected <= 6 stylesheet <link> tags, got ${linkedHrefs.length}`,
+						);
+						const linkedCssBytes = linkedHrefs.reduce((s, h) => s + (cssSizeByHref.get(h) ?? 0), 0);
+						const htmlBytes = Buffer.byteLength(html, "utf8");
+						sizes.push({ rel, bytes: htmlBytes, cssBytes: linkedCssBytes, totalBytes: htmlBytes + linkedCssBytes });
+					}
+					const byRel = new Map(sizes.map((s) => [s.rel, s]));
+					const p404 = byRel.get("404.html");
+					assert.ok(p404, `${label}: missing 404.html`);
 					assert.ok(
-						linkStylesheets.length <= 1,
-						`${label}/${rel}: review_1 F8 — expected <= 1 stylesheet <link>, got ${linkStylesheets.length}`,
+						p404.cssBytes <= 60 * 1024,
+						`${label}/404.html: review_2 F1 — linked CSS (${(p404.cssBytes / 1024).toFixed(1)} KB) must stay <= 60 KB (no site-wide monolith CSS)`,
 					);
-					sizes.push({ rel, bytes: Buffer.byteLength(html, "utf8") });
+					const pStats = byRel.get("statistik/index.html");
+					assert.ok(pStats, `${label}: missing statistik/index.html`);
+					assert.ok(
+						pStats.totalBytes <= 260 * 1024,
+						`${label}/statistik/: review_2 F1 — first-view total HTML+CSS (${(pStats.totalBytes / 1024).toFixed(1)} KB) must shrink below 260 KB (base ~311 KB)`,
+					);
+
+					sizes.sort((a, b) => b.bytes - a.bytes);
+					t.diagnostic(
+						`${label} top 5 heaviest HTML pages: ${sizes
+							.slice(0, 5)
+							.map((s) => `${s.rel}=${(s.bytes / 1024).toFixed(1)}KB (+${(s.cssBytes / 1024).toFixed(1)}KB css)`)
+							.join(", ")}`,
+					);
 				}
-				sizes.sort((a, b) => b.bytes - a.bytes);
-				t.diagnostic(
-					`${label} top 5 heaviest HTML pages: ${sizes
-						.slice(0, 5)
-						.map((s) => `${s.rel}=${(s.bytes / 1024).toFixed(1)}KB`)
-						.join(", ")}`,
+				const heavyUnitHtml = await readFile(
+					routeToDistFile(distRealistic, "/2026/einheit/produktbudget-11101/"),
+					"utf8",
 				);
-			}
-			const heavyUnitHtml = await readFile(
-				routeToDistFile(distRealistic, "/2026/einheit/produktbudget-11101/"),
-				"utf8",
-			);
-			t.diagnostic(
-				`realistic 250-row heavy unit page: ${(Buffer.byteLength(heavyUnitHtml, "utf8") / 1024).toFixed(1)}KB`,
-			);
-		});
+				t.diagnostic(
+					`realistic 250-row heavy unit page: ${(Buffer.byteLength(heavyUnitHtml, "utf8") / 1024).toFixed(1)}KB`,
+				);
+			},
+		);
+
+		// --- Req 4 (M6) & review_2 F5: /statistik/ tables match their charts' chronological ascending order ---
+		await t.test(
+			"Req 4 (M6) & review_2 F5: /statistik/ charts and year tables share ascending chronological order",
+			async () => {
+				for (const route of ["/statistik/", "/en/statistics/"]) {
+					const html = await readFile(routeToDistFile(distRealistic, route), "utf8");
+					const debtTable = html.match(/<table\b[^>]*data-debt-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+					const debtRowYears = [...debtTable.matchAll(/data-debt-row-year="(\d{4})"/g)].map((m) => Number(m[1]));
+					assert.ok(debtRowYears.length >= 4, `${route}: expected >= 4 debt table rows, got ${debtRowYears.length}`);
+					for (let i = 1; i < debtRowYears.length; i++) {
+						assert.ok(
+							debtRowYears[i] > debtRowYears[i - 1],
+							`F5 ${route}: debt table years must be ascending like the chart, got ${debtRowYears.join(",")}`,
+						);
+					}
+					const allTable = html.match(/<table\b[^>]*data-stats-all-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+					const allHead = allTable.match(/<thead[\s\S]*?<\/thead>/i)?.[0] ?? "";
+					const allYears = [...allHead.matchAll(/<th\b[^>]*class="num[^"]*"[^>]*>\s*(\d{4})\s*<\/th>/gi)].map((m) =>
+						Number(m[1]),
+					);
+					assert.ok(allYears.length >= 4, `${route}: expected >= 4 all-table year columns, got ${allYears.length}`);
+					for (let i = 1; i < allYears.length; i++) {
+						assert.ok(
+							allYears[i] > allYears[i - 1],
+							`F5 ${route}: all-indicators table years must be ascending like the charts, got ${allYears.join(",")}`,
+						);
+					}
+				}
+			},
+		);
 
 		// --- Req 1 (M1) & Req 2 (M8) structural tests behind pixel measures (review_1 F2, F3) ---
 		// 1) Header DOM order (.brand-cluster < .header-context < .nav-links < .nav-tools) and link count
@@ -1014,7 +1149,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				);
 			}
 
-			// 2) Req 2 (M8): Unit pages at 1,280 px — #bild starts above y = 650 px, Form switch at picture
+			// 2) Req 2 (M8) & review_2 F3: Unit pages at 1,280 px — #bild starts above y = 650 px, Form switch at picture
 			await browser.setViewport(1280, 900);
 			for (const route of [
 				"/2026/einheit/produktbudget-11101/",
@@ -1022,22 +1157,27 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				"/2026/einheit/produktbudget-12101/",
 			]) {
 				await browser.goto(`${srvRealistic.origin}${route}`);
+				await browser.eval(`localStorage.clear()`);
+				await browser.goto(`${srvRealistic.origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const pic = document.querySelector("#bild") || document.querySelector("[data-unit-picture-section]");
 					const formInHero = document.querySelector("[data-control-bar] fieldset[data-control-group='form']");
 					const formAtPic = document.querySelector("[data-unit-picture-section] fieldset[data-control-group='form']");
 					const share = document.querySelector(".share-sentence")?.textContent?.trim() ?? "";
+					const picsEl = document.querySelector("[data-unit-picture-section] .pics");
+					const ringVisibleBefore = picsEl ? getComputedStyle(picsEl).display !== "none" : false;
 					const barsRadio = formAtPic?.querySelector('input[type="radio"][value="bars"]');
 					let switchedToBars = false;
 					if (barsRadio) {
 						barsRadio.click();
-						const pics = document.querySelector("[data-unit-picture-section] .pics");
-						switchedToBars = pics ? getComputedStyle(pics).display === "none" : false;
+						switchedToBars = picsEl ? getComputedStyle(picsEl).display === "none" : false;
 					}
+					localStorage.clear();
 					return {
 						bildTop: Math.round(pic?.getBoundingClientRect().top ?? 9999),
 						hasFormInHero: Boolean(formInHero),
 						hasFormAtPic: Boolean(formAtPic),
+						ringVisibleBefore,
 						switchedToBars,
 						share,
 					};
@@ -1046,9 +1186,43 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				assert.ok(m.bildTop < 650, `M8 1280px ${route}: #bild starts at y=${m.bildTop}px, expected < 650px`);
 				assert.equal(m.hasFormInHero, false, `M8 ${route}: Form switch must not sit in hero ControlBar`);
 				assert.equal(m.hasFormAtPic, true, `M8 ${route}: Form switch must sit at the unit picture`);
+				assert.equal(m.ringVisibleBefore, true, `M8 / F3 ${route}: ring must be visible before clicking Bars`);
 				assert.equal(m.switchedToBars, true, `M8 ${route}: clicking Bars radio must switch picture`);
 				assert.ok(m.share.length > 0, `M8 / F2 ${route}: expected non-empty .share-sentence`);
 				assert.doesNotMatch(m.share, /100(?:[,.]0)?\s*%/, `M8 ${route}: tautological 100% sentence: "${m.share}"`);
+			}
+
+			// 2b) Req 5 (M7) & review_2 F4: Rendered computed colours in Chromium for light and dark themes
+			await browser.goto(`${srvFixture.origin}/2026/`);
+			const renderedColours = await browser.eval(`(() => {
+				const out = {};
+				for (const theme of ["light", "dark"]) {
+					document.documentElement.dataset.theme = theme;
+					const cs = getComputedStyle(document.documentElement);
+					const sf = document.querySelector(".pat-shortfall-bg");
+					const s4 = document.querySelector(".slot-4");
+					out[theme] = {
+						shortfallFill: sf ? getComputedStyle(sf).fill : "",
+						shortfallToken: cs.getPropertyValue("--hh-shortfall").trim(),
+						slot4Color: s4 ? getComputedStyle(s4).getPropertyValue("--hh-color").trim() : "",
+						unassignedToken: cs.getPropertyValue("--hh-unassigned").trim(),
+					};
+				}
+				document.documentElement.dataset.theme = "light";
+				return out;
+			})()`);
+			for (const theme of ["light", "dark"]) {
+				assert.ok(renderedColours[theme].shortfallFill, `M7 ${theme}: .pat-shortfall-bg must have computed fill`);
+				assert.notEqual(
+					renderedColours[theme].shortfallToken,
+					renderedColours[theme].slot4Color,
+					`M7 ${theme}: shortfall colour must differ from slot 4`,
+				);
+				assert.notEqual(
+					renderedColours[theme].shortfallToken,
+					renderedColours[theme].unassignedToken,
+					`M7 / F4 ${theme}: shortfall colour must differ from unassigned`,
+				);
 			}
 
 			// 3) Req 3 (M4): /daten/ height < 5,000 px at 1,280 px with everything closed
@@ -1112,22 +1286,36 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				`N6 TotalsStrip amounts misaligned across cards: ${JSON.stringify(stripMetrics.tops)}`,
 			);
 
-			// 6) Req 7 / N6: Start page / mobile height < 3,500 px at 375 px
+			// 6) Req 7 / N6 & review_2 F2: Start page / mobile height < 3,500 px at 375 px in DEFAULT RING MODE
+			// (including live-scale 7 areas + 8 topics + finance-stats card on realistic build)
 			await browser.setViewport(375, 812);
 			for (const [label, origin, route] of [
 				["fixture DE", srvFixture.origin, "/"],
 				["fixture EN", srvFixture.origin, "/en/"],
-				["realistic DE", srvRealistic.origin, "/"],
-				["realistic EN", srvRealistic.origin, "/en/"],
+				["realistic 7-area+8-topic DE", srvRealistic.origin, "/"],
+				["realistic 7-area+8-topic EN", srvRealistic.origin, "/en/"],
 			]) {
 				await browser.goto(`${origin}${route}`);
-				const m = await browser.eval(`({
-					h: document.documentElement.scrollHeight,
-					sw: document.documentElement.scrollWidth,
-					cw: document.documentElement.clientWidth,
-				})`);
-				t.diagnostic(`N6 375px ${label} ${route}: height=${m.h}px (< 3500px), overflow=${m.sw}/${m.cw}`);
-				assert.ok(m.h < 3500, `N6 375px ${label} ${route}: start page height ${m.h}px must be < 3500px`);
+				await browser.eval(`localStorage.clear()`);
+				await browser.goto(`${origin}${route}`);
+				const m = await browser.eval(`(() => {
+					const pics = document.querySelector("#bild .pics");
+					return {
+						h: document.documentElement.scrollHeight,
+						sw: document.documentElement.scrollWidth,
+						cw: document.documentElement.clientWidth,
+						picAttr: document.documentElement.dataset.picture ?? "ring",
+						ringVisible: pics ? getComputedStyle(pics).display !== "none" : false,
+						topicCount: document.querySelectorAll(".home-topic-link").length,
+						areaCount: document.querySelectorAll("#bild .bar-row").length,
+					};
+				})()`);
+				t.diagnostic(
+					`N6 375px ${label} ${route} (mode=${m.picAttr}, areas=${m.areaCount}, topics=${m.topicCount}): height=${m.h}px (< 3500px), overflow=${m.sw}/${m.cw}`,
+				);
+				assert.equal(m.picAttr, "ring", `N6 / F2 ${label}: must measure default ring mode, not persisted bars`);
+				assert.equal(m.ringVisible, true, `N6 / F2 ${label}: ring chart must be visible in default mode`);
+				assert.ok(m.h < 3500, `N6 375px ${label} ${route}: start page ring-mode height ${m.h}px must be < 3500px`);
 				assert.ok(m.sw <= m.cw, `N6 375px ${label} ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
 			}
 		} finally {
