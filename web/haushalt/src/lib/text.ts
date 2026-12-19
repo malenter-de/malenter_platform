@@ -24,3 +24,25 @@ export function tokenize(text: string): TextToken[] {
 	}
 	return tokens;
 }
+
+/**
+ * Normalize missing spaces carried over from printed product-framework names
+ * (e.g. "Kur-und Badeeinrichtungen" -> "Kur- und Badeeinrichtungen",
+ * "Soziale Einrichtungen(ohne …)" -> "Soziale Einrichtungen (ohne …)").
+ */
+export function normalizePrintedLabel(text: string): string {
+	return text
+		.trim()
+		.replace(/(\p{L})-(und|oder)\b/gu, "$1- $2")
+		.replace(/(\p{L})\((?![ens]\)|er\)|innen\))/gu, "$1 (")
+		.replace(/\s{2,}/g, " ");
+}
+
+/**
+ * Normalize printed account labels for citizen-facing views: applies
+ * `normalizePrintedLabel` and expands known 50-character GemHVO-Doppik
+ * truncations (e.g. "… öffentlichen Sonderr" -> "… öffentlichen Sonderrechnungen").
+ */
+export function normalizeAccountLabel(text: string): string {
+	return normalizePrintedLabel(text).replace(/\bSonderr\.?$/, "Sonderrechnungen");
+}

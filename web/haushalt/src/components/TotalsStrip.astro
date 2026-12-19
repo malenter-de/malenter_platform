@@ -12,9 +12,16 @@ interface Props {
 }
 
 const { ariaLabel, items } = Astro.props;
+const hasPerCapita = items.some((item) => Boolean(item.perCapita));
 ---
 
-<dl class="fig-strip tnum" aria-label={ariaLabel} data-totals-strip data-count={items.length}>
+<dl
+	class="fig-strip tnum"
+	aria-label={ariaLabel}
+	data-totals-strip
+	data-count={items.length}
+	data-has-per-capita={hasPerCapita ? "" : undefined}
+>
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
 			<dt>{item.labelSegments ? <TermText segments={item.labelSegments} /> : item.label}</dt>
@@ -48,7 +55,12 @@ const { ariaLabel, items } = Astro.props;
 	margin: 0;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 0.7rem;
+	grid-template-rows: auto auto;
+	gap: 0.15rem 0.7rem;
+}
+
+.fig-strip[data-has-per-capita] {
+	grid-template-rows: auto auto auto;
 }
 
 .fig-strip[data-count="1"] {
@@ -58,11 +70,18 @@ const { ariaLabel, items } = Astro.props;
 .fig-card {
 	padding: 0.65rem 0.9rem;
 	display: grid;
-	gap: 0.15rem;
+	grid-row: span 2;
+	grid-template-rows: subgrid;
+	row-gap: 0.15rem;
 	min-width: 0;
 }
 
+.fig-strip[data-has-per-capita] .fig-card {
+	grid-row: span 3;
+}
+
 .fig-card dt {
+	align-self: start;
 	font-size: 0.82rem;
 	line-height: 1.25;
 	color: var(--muted);
@@ -75,6 +94,7 @@ const { ariaLabel, items } = Astro.props;
 }
 
 .fig-card .fig-amount {
+	align-self: baseline;
 	font-size: clamp(1.18rem, 2vw, 1.48rem);
 	font-weight: 650;
 	line-height: 1.2;
@@ -116,12 +136,17 @@ const { ariaLabel, items } = Astro.props;
 /* On a phone, each total is one compact row (label left, amount right) with any
    per-resident figure directly beneath, keeping all three totals above the fold. */
 @media (max-width: 47.99rem) {
-	.fig-strip {
+	.fig-strip,
+	.fig-strip[data-has-per-capita] {
 		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto;
 		gap: 0.2rem;
 	}
 
-	.fig-card {
+	.fig-card,
+	.fig-strip[data-has-per-capita] .fig-card {
+		grid-row: auto;
+		grid-template-rows: auto;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: baseline;
 		gap: 0.06rem 0.65rem;

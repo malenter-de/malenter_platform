@@ -2104,6 +2104,11 @@ export function prepareTrendPage(
 		});
 	}
 
+	// Single chronological order everywhere (chart, table, CSV, and correction lines: oldest -> newest).
+	rows.sort((a, b) => a.year - b.year);
+	csvRows.sort((a, b) => a.year - b.year);
+	correctionRows.sort((a, b) => a.year - b.year);
+
 	const navigableRowCount = rows.filter((r) => !r.isPlanning).length;
 	const showChart = navigableRowCount >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlotInput[] = [];
@@ -2137,8 +2142,9 @@ export function prepareTrendPage(
 		.map((s) => s.markAlt)
 		.join("; ")}.`;
 
-	const newestActualRow = rows.find((r) => r.actualExpenses !== null) ?? null;
-	const newestPlanRow = rows.find((r) => r.plannedExpenses !== null) ?? null;
+	const rowsNewestFirst = [...rows].reverse();
+	const newestActualRow = rowsNewestFirst.find((r) => r.actualExpenses !== null) ?? null;
+	const newestPlanRow = rowsNewestFirst.find((r) => r.plannedExpenses !== null) ?? null;
 	const newestActual: TrendLeadFigure | null =
 		newestActualRow?.actualShort && newestActualRow.actualExact
 			? {
@@ -2164,7 +2170,7 @@ export function prepareTrendPage(
 				}
 			: null;
 
-	const firstNavigableRow = rows.find((r) => !r.isPlanning && r.href);
+	const firstNavigableRow = rowsNewestFirst.find((r) => !r.isPlanning && r.href);
 	const newestLevelYear = firstNavigableRow?.year ?? navigable[0].fiscal_year;
 	const newestLevelHref = firstNavigableRow?.href ?? yearRoute(locale, newestLevelYear, "default");
 

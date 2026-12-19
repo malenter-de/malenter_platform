@@ -83,409 +83,423 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	bleed={true}
 	alternateJsonHref={primaryApiUrl}
 >
-	<section class="section hero">
-		<div class="wrap hero-stack">
-			<Trail items={trail} ariaLabel={t.ui.breadcrumb} />
-			<p class="eyebrow mono">{fill(fs.eyebrow, { firstYear: model.firstYear, lastYear: model.lastYear })}</p>
-			<h1 class="display-lg">{fs.pageHeading}</h1>
-			<p class="lead" data-stats-lead>{fs.lead}</p>
+	<div data-stats-page>
+		<section class="section hero">
+			<div class="wrap hero-stack">
+				<Trail items={trail} ariaLabel={t.ui.breadcrumb} />
+				<p class="eyebrow mono">{fill(fs.eyebrow, { firstYear: model.firstYear, lastYear: model.lastYear })}</p>
+				<h1 class="display-lg">{fs.pageHeading}</h1>
+				<p class="lead" data-stats-lead>{fs.lead}</p>
 
-			<div class="sources-strip arbo-surface" data-stats-sources>
-				<p class="sources-title">{fs.sourcesHeading}</p>
-				<ul class="sources-list">
-					{model.sources.map((src) => (
-						<li data-stats-source={src.key}>
-							<span class="source-publisher" lang={dataLang}>
-								{src.publisher}
-							</span>
-							{": "}
-							<a class="source-link" href={src.address} rel="noopener noreferrer external">
-								{src.linkLabel}
-							</a>
-							{" · "}
-							<span class="source-licence mono">{src.licenceNote}</span>
-						</li>
-					))}
-				</ul>
-				<p class="sources-leaving">{t.source.leavingNotice}</p>
+				<div class="sources-strip arbo-surface" data-stats-sources>
+					<p class="sources-title">{fs.sourcesHeading}</p>
+					<ul class="sources-list">
+						{model.sources.map((src) => (
+							<li data-stats-source={src.key}>
+								<span class="source-publisher" lang={dataLang}>
+									{src.publisher}
+								</span>
+								{": "}
+								<a class="source-link" href={src.address} rel="noopener noreferrer external">
+									{src.linkLabel}
+								</a>
+								{" · "}
+								<span class="source-licence mono">{src.licenceNote}</span>
+							</li>
+						))}
+					</ul>
+					<p class="sources-leaving">{t.source.leavingNotice}</p>
+				</div>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	{(model.debtChart || model.euroDebt) && (
-		<section class="section rule-top" aria-labelledby="stats-debt-heading" data-stats-debt-section>
-			<div class="wrap section-stack">
-				<h2 id="stats-debt-heading" class="display-md">
-					<TermText segments={debtHeadingSegments} />
-				</h2>
+		{(model.debtChart || model.euroDebt) && (
+			<section class="section rule-top" aria-labelledby="stats-debt-heading" data-stats-debt-section>
+				<div class="wrap section-stack">
+					<h2 id="stats-debt-heading" class="display-md">
+						<TermText segments={debtHeadingSegments} />
+					</h2>
 
-				<div class="debt-grid">
-					{model.debtChart && (
-						<div class="debt-main">
-							<YearsOverviewChart
-								idPrefix={`stats-debt-${locale}`}
-								captionTitle={model.debtChart.label}
-								description={model.debtChart.sentence}
-								altSentence={model.debtChart.altSentence}
-								legendActual={t.chartTextures.actual}
-								censusBreaks={model.debtChart.censusBreaks}
-								legendCensusBreak={fs.censusBreakLegend}
-								yTicks={model.debtChart.yTicks}
-								colorSlot={model.debtChart.colorSlot}
-								slots={model.debtChart.slots}
-							/>
+					<div class="debt-grid">
+						{model.debtChart && (
+							<div class="debt-main">
+								<YearsOverviewChart
+									idPrefix={`stats-debt-${locale}`}
+									captionTitle={model.debtChart.label}
+									description={model.debtChart.sentence}
+									altSentence={model.debtChart.altSentence}
+									legendActual={t.chartTextures.actual}
+									censusBreaks={model.debtChart.censusBreaks}
+									legendCensusBreak={fs.censusBreakLegend}
+									yTicks={model.debtChart.yTicks}
+									colorSlot={model.debtChart.colorSlot}
+									slots={model.debtChart.slots}
+								/>
 
-							{model.debtChart.censusBreakNote && (
-								<p class="census-note" data-stats-census-note>
-									{model.debtChart.censusBreakNote}
-								</p>
-							)}
-						</div>
-					)}
+								{model.debtChart.censusBreakNote && (
+									<p class="census-note" data-stats-census-note>
+										{model.debtChart.censusBreakNote}
+									</p>
+								)}
+							</div>
+						)}
 
-					{model.euroDebt && (
-						<aside class="euro-debt-card arbo-surface" aria-labelledby="euro-debt-heading" data-euro-debt-panel>
-							<h3 id="euro-debt-heading" class="euro-debt-heading">
-								{fs.euroDebtHeading}
-							</h3>
-							<p class="euro-debt-lead">{fs.euroDebtLead}</p>
+						{model.euroDebt && (
+							<aside class="euro-debt-card arbo-surface" aria-labelledby="euro-debt-heading" data-euro-debt-panel>
+								<h3 id="euro-debt-heading" class="euro-debt-heading">
+									{fs.euroDebtHeading}
+								</h3>
+								<p class="euro-debt-lead">{fs.euroDebtLead}</p>
 
-							{model.euroDebt.totalRows.length > 0 && (
-								<div class="euro-debt-block" data-euro-debt-total>
-									<p class="euro-debt-subhead">{model.euroDebt.totalSeriesLabel ?? fs.euroDebtTotalHeading}</p>
-									<dl class="euro-debt-list tnum">
-										{model.euroDebt.totalRows.map((row) => (
-											<div class="euro-debt-row" data-euro-debt-year={row.fiscalYear}>
-												<dt>{row.fiscalYear}</dt>
-												<dd>
-													<strong class="euro-debt-amt" title={row.totalExact}>
-														<span aria-hidden="true">{row.totalShort}</span>
-														<span class="sr-only">{row.totalExact}</span>
+								{model.euroDebt.totalRows.length > 0 && (
+									<div class="euro-debt-block" data-euro-debt-total>
+										<p class="euro-debt-subhead">{model.euroDebt.totalSeriesLabel ?? fs.euroDebtTotalHeading}</p>
+										<dl class="euro-debt-list tnum">
+											{model.euroDebt.totalRows.map((row) => (
+												<div class="euro-debt-row" data-euro-debt-year={row.fiscalYear}>
+													<dt>{row.fiscalYear}</dt>
+													<dd>
+														<strong class="euro-debt-amt" title={row.totalExact}>
+															<span aria-hidden="true">{row.totalShort}</span>
+															<span class="sr-only">{row.totalExact}</span>
+														</strong>
+														{(row.perResidentFormatted || row.yoyFormatted) && (
+															<span class="euro-debt-meta">
+																{row.perResidentFormatted && row.perResidentExact && (
+																	<span title={row.perResidentExact}>{row.perResidentFormatted}</span>
+																)}
+																{row.perResidentFormatted && row.yoyFormatted && " · "}
+																{row.yoyFormatted && row.yoyExact && (
+																	<span title={row.yoyExact}>{row.yoyFormatted}</span>
+																)}
+															</span>
+														)}
+													</dd>
+												</div>
+											))}
+										</dl>
+									</div>
+								)}
+
+								{model.euroDebt.nonPublicOnlyRows.length > 0 && (
+									<div class="euro-debt-block euro-debt-non-public" data-euro-debt-non-public>
+										{model.euroDebt.nonPublicHeading && (
+											<p class="euro-debt-subhead">{model.euroDebt.nonPublicHeading}</p>
+										)}
+										{model.euroDebt.nonPublicOnlyRows.map((row) => (
+											<div class="euro-debt-np-item" data-euro-debt-non-public-year={row.fiscalYear}>
+												<p class="euro-debt-np-label">{row.seriesLabel}</p>
+												<p class="euro-debt-np-val tnum">
+													<span>{row.fiscalYear}:</span>{" "}
+													<strong title={row.amountExact}>
+														<span aria-hidden="true">{row.amountShort}</span>
+														<span class="sr-only">{row.amountExact}</span>
 													</strong>
-													{(row.perResidentFormatted || row.yoyFormatted) && (
-														<span class="euro-debt-meta">
-															{row.perResidentFormatted && row.perResidentExact && (
-																<span title={row.perResidentExact}>{row.perResidentFormatted}</span>
-															)}
-															{row.perResidentFormatted && row.yoyFormatted && " · "}
-															{row.yoyFormatted && row.yoyExact && <span title={row.yoyExact}>{row.yoyFormatted}</span>}
-														</span>
-													)}
-												</dd>
+												</p>
+												<p class="euro-debt-np-note">{row.note}</p>
 											</div>
 										))}
-									</dl>
-								</div>
-							)}
+									</div>
+								)}
 
-							{model.euroDebt.nonPublicOnlyRows.length > 0 && (
-								<div class="euro-debt-block euro-debt-non-public" data-euro-debt-non-public>
-									{model.euroDebt.nonPublicHeading && (
-										<p class="euro-debt-subhead">{model.euroDebt.nonPublicHeading}</p>
-									)}
-									{model.euroDebt.nonPublicOnlyRows.map((row) => (
-										<div class="euro-debt-np-item" data-euro-debt-non-public-year={row.fiscalYear}>
-											<p class="euro-debt-np-label">{row.seriesLabel}</p>
-											<p class="euro-debt-np-val tnum">
-												<span>{row.fiscalYear}:</span>{" "}
-												<strong title={row.amountExact}>
-													<span aria-hidden="true">{row.amountShort}</span>
-													<span class="sr-only">{row.amountExact}</span>
-												</strong>
-											</p>
-											<p class="euro-debt-np-note">{row.note}</p>
-										</div>
-									))}
-								</div>
-							)}
+								{model.euroDebt.comparisonNote && (
+									<p class="euro-debt-comparison" data-euro-debt-comparison-note>
+										{model.euroDebt.comparisonNote}
+									</p>
+								)}
 
-							{model.euroDebt.comparisonNote && (
-								<p class="euro-debt-comparison" data-euro-debt-comparison-note>
-									{model.euroDebt.comparisonNote}
+								{model.euroDebt.sourcePublisher && (
+									<p class="euro-debt-source">
+										{fill(fs.euroDebtSourceLine, {
+											publisher: model.euroDebt.sourcePublisher,
+											licence: model.euroDebt.sourceLicence,
+										})}
+									</p>
+								)}
+							</aside>
+						)}
+					</div>
+
+					{model.debtChart && (
+						<details class="stats-table-details arbo-surface" data-debt-table-details>
+							<summary class="stats-table-summary">{fs.debtTableSummary}</summary>
+							<div class="stats-table-body">
+								<p class="table-caption" data-table-caption aria-hidden="true">
+									{fs.debtTableCaption}
 								</p>
-							)}
-
-							{model.euroDebt.sourcePublisher && (
-								<p class="euro-debt-source">
-									{fill(fs.euroDebtSourceLine, {
-										publisher: model.euroDebt.sourcePublisher,
-										licence: model.euroDebt.sourceLicence,
-									})}
-								</p>
-							)}
-						</aside>
-					)}
-				</div>
-
-				{model.debtChart && (
-					<details class="stats-table-details arbo-surface" data-debt-table-details>
-						<summary class="stats-table-summary">{fs.debtTableSummary}</summary>
-						<div class="stats-table-body">
-							<p class="table-caption" data-table-caption aria-hidden="true">
-								{fs.debtTableCaption}
-							</p>
-							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-							<section class="stats-table-wrap" tabindex="0" aria-label={fs.debtTableRegionLabel}>
-								<table class="stats-table tnum" data-debt-table>
-									<caption class="sr-only">{fs.debtTableCaption}</caption>
-									<thead>
-										<tr>
-											<th scope="col">{fs.debtTableColYear}</th>
-											{model.debtChart.colWegweiserLabel && (
-												<th scope="col" class="num">
-													{model.debtChart.colWegweiserLabel}
-												</th>
-											)}
-											{model.debtChart.colStatOfficePerResidentLabel && (
-												<th scope="col" class="num">
-													{model.debtChart.colStatOfficePerResidentLabel}
-												</th>
-											)}
-											{model.debtChart.colTotalEurLabel && (
-												<th scope="col" class="num">
-													{model.debtChart.colTotalEurLabel}
-												</th>
-											)}
-											{model.debtChart.colNonPublicEurLabel && (
-												<th scope="col" class="num">
-													{model.debtChart.colNonPublicEurLabel}
-												</th>
-											)}
-										</tr>
-									</thead>
-									<tbody>
-										{model.debtChart.tableRows.map((row) => (
-											<tr data-debt-row-year={row.fiscalYear}>
-												<th scope="row">{row.fiscalYear}</th>
-												{model.debtChart?.colWegweiserLabel && (
-													<td class="num">
-														{row.wegweiserPerResident ? (
-															<span title={row.wegweiserPerResident.exact}>
-																<span aria-hidden="true">{row.wegweiserPerResident.display}</span>
-																<span class="sr-only">{row.wegweiserPerResident.exact}</span>
-															</span>
-														) : (
-															<>
-																<span class="muted-cell" aria-hidden="true">
-																	–
-																</span>
-																<span class="sr-only">{fs.missingCellAlt}</span>
-															</>
-														)}
-													</td>
+								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+								<section class="stats-table-wrap" tabindex="0" aria-label={fs.debtTableRegionLabel}>
+									<table class="stats-table tnum" data-debt-table>
+										<caption class="sr-only">{fs.debtTableCaption}</caption>
+										<thead>
+											<tr>
+												<th scope="col">{fs.debtTableColYear}</th>
+												{model.debtChart.colWegweiserLabel && (
+													<th scope="col" class="num">
+														{model.debtChart.colWegweiserLabel}
+													</th>
 												)}
-												{model.debtChart?.colStatOfficePerResidentLabel && (
-													<td class="num">
-														{row.statOfficePerResident ? (
-															<span title={row.statOfficePerResident.exact}>
-																<span aria-hidden="true">{row.statOfficePerResident.display}</span>
-																<span class="sr-only">{row.statOfficePerResident.exact}</span>
-															</span>
-														) : (
-															<>
-																<span class="muted-cell" aria-hidden="true">
-																	–
-																</span>
-																<span class="sr-only">{fs.missingCellAlt}</span>
-															</>
-														)}
-													</td>
+												{model.debtChart.colStatOfficePerResidentLabel && (
+													<th scope="col" class="num">
+														{model.debtChart.colStatOfficePerResidentLabel}
+													</th>
 												)}
-												{model.debtChart?.colTotalEurLabel && (
-													<td class="num" data-debt-total-cell>
-														{row.totalEur ? (
-															<span title={row.totalEur.exact}>{row.totalEur.display}</span>
-														) : (
-															<>
-																<span class="muted-cell" aria-hidden="true">
-																	–
-																</span>
-																<span class="sr-only">{fs.missingCellAlt}</span>
-															</>
-														)}
-													</td>
+												{model.debtChart.colTotalEurLabel && (
+													<th scope="col" class="num">
+														{model.debtChart.colTotalEurLabel}
+													</th>
 												)}
-												{model.debtChart?.colNonPublicEurLabel && (
-													<td class="num" data-debt-non-public-cell>
-														{row.nonPublicEur ? (
-															<span title={row.nonPublicEur.exact}>{row.nonPublicEur.display}</span>
-														) : (
-															<>
-																<span class="muted-cell" aria-hidden="true">
-																	–
-																</span>
-																<span class="sr-only">{fs.missingCellAlt}</span>
-															</>
-														)}
-													</td>
+												{model.debtChart.colNonPublicEurLabel && (
+													<th scope="col" class="num">
+														{model.debtChart.colNonPublicEurLabel}
+													</th>
 												)}
 											</tr>
-										))}
-									</tbody>
-								</table>
-							</section>
-							<p class="csv-row">
-								<a class="csv-link" href={model.debtChart.csvHref} download={model.debtChart.csvFileName}>
-									{fs.debtCsvLabel}
-								</a>
-								<span class="csv-meta">{fs.csvMeta}</span>
-							</p>
-						</div>
-					</details>
-				)}
-			</div>
-		</section>
-	)}
-
-	{model.indicatorCharts.length > 0 && (
-		<section class="section rule-top" aria-labelledby="stats-indicators-heading" data-stats-indicators-section>
-			<div class="wrap section-stack">
-				<h2 id="stats-indicators-heading" class="display-md">
-					{fill(fs.indicatorsSectionHeading, { firstYear: model.firstYear, lastYear: model.lastYear })}
-				</h2>
-				<p class="section-lead">{fs.indicatorsSectionLead}</p>
-
-				<div class="indicators-grid">
-					{model.indicatorCharts.map((chart) => (
-						<div class="indicator-card" data-indicator-card={chart.code}>
-							<YearsOverviewChart
-								idPrefix={`stats-ind-${chart.code}-${locale}`}
-								captionTitle={chart.label}
-								description={chart.sentence}
-								altSentence={chart.altSentence}
-								legendActual={chart.latestTag}
-								censusBreaks={chart.censusBreaks}
-								legendCensusBreak={fs.censusBreakLegend}
-								yTicks={chart.yTicks}
-								compact={true}
-								colorSlot={chart.colorSlot}
-								slots={chart.slots}
-							/>
-						</div>
-					))}
+										</thead>
+										<tbody>
+											{model.debtChart.tableRows.map((row) => (
+												<tr data-debt-row-year={row.fiscalYear}>
+													<th scope="row">{row.fiscalYear}</th>
+													{model.debtChart?.colWegweiserLabel && (
+														<td class={`num${row.wegweiserPerResident ? "" : " muted-cell"}`}>
+															{row.wegweiserPerResident ? (
+																row.wegweiserPerResident.display === row.wegweiserPerResident.exact ? (
+																	row.wegweiserPerResident.display
+																) : (
+																	<span title={row.wegweiserPerResident.exact}>
+																		<span aria-hidden="true">{row.wegweiserPerResident.display}</span>
+																		<span class="sr-only">{row.wegweiserPerResident.exact}</span>
+																	</span>
+																)
+															) : (
+																<>
+																	<span aria-hidden="true">–</span>
+																	<span class="sr-only">{fs.missingCellAlt}</span>
+																</>
+															)}
+														</td>
+													)}
+													{model.debtChart?.colStatOfficePerResidentLabel && (
+														<td class={`num${row.statOfficePerResident ? "" : " muted-cell"}`}>
+															{row.statOfficePerResident ? (
+																row.statOfficePerResident.display === row.statOfficePerResident.exact ? (
+																	row.statOfficePerResident.display
+																) : (
+																	<span title={row.statOfficePerResident.exact}>
+																		<span aria-hidden="true">{row.statOfficePerResident.display}</span>
+																		<span class="sr-only">{row.statOfficePerResident.exact}</span>
+																	</span>
+																)
+															) : (
+																<>
+																	<span aria-hidden="true">–</span>
+																	<span class="sr-only">{fs.missingCellAlt}</span>
+																</>
+															)}
+														</td>
+													)}
+													{model.debtChart?.colTotalEurLabel && (
+														<td class={`num${row.totalEur ? "" : " muted-cell"}`} data-debt-total-cell>
+															{row.totalEur ? (
+																row.totalEur.display === row.totalEur.exact ? (
+																	row.totalEur.display
+																) : (
+																	<span title={row.totalEur.exact}>{row.totalEur.display}</span>
+																)
+															) : (
+																<>
+																	<span aria-hidden="true">–</span>
+																	<span class="sr-only">{fs.missingCellAlt}</span>
+																</>
+															)}
+														</td>
+													)}
+													{model.debtChart?.colNonPublicEurLabel && (
+														<td class={`num${row.nonPublicEur ? "" : " muted-cell"}`} data-debt-non-public-cell>
+															{row.nonPublicEur ? (
+																row.nonPublicEur.display === row.nonPublicEur.exact ? (
+																	row.nonPublicEur.display
+																) : (
+																	<span title={row.nonPublicEur.exact}>{row.nonPublicEur.display}</span>
+																)
+															) : (
+																<>
+																	<span aria-hidden="true">–</span>
+																	<span class="sr-only">{fs.missingCellAlt}</span>
+																</>
+															)}
+														</td>
+													)}
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</section>
+								<p class="csv-row">
+									<a class="csv-link" href={model.debtChart.csvHref} download={model.debtChart.csvFileName}>
+										{fs.debtCsvLabel}
+									</a>
+									<span class="csv-meta">{fs.csvMeta}</span>
+								</p>
+							</div>
+						</details>
+					)}
 				</div>
-			</div>
-		</section>
-	)}
+			</section>
+		)}
 
-	{model.taxRatesChart && (
-		<section class="section rule-top" aria-labelledby="stats-tax-rates-heading" data-stats-tax-rates-section>
+		{model.indicatorCharts.length > 0 && (
+			<section class="section rule-top" aria-labelledby="stats-indicators-heading" data-stats-indicators-section>
+				<div class="wrap section-stack">
+					<h2 id="stats-indicators-heading" class="display-md">
+						{fill(fs.indicatorsSectionHeading, { firstYear: model.firstYear, lastYear: model.lastYear })}
+					</h2>
+					<p class="section-lead">{fs.indicatorsSectionLead}</p>
+
+					<div class="indicators-grid">
+						{model.indicatorCharts.map((chart) => (
+							<div class="indicator-card" data-indicator-card={chart.code}>
+								<YearsOverviewChart
+									idPrefix={`stats-ind-${chart.code}-${locale}`}
+									captionTitle={chart.label}
+									description={chart.sentence}
+									altSentence={chart.altSentence}
+									legendActual={chart.latestTag}
+									censusBreaks={chart.censusBreaks}
+									legendCensusBreak={fs.censusBreakLegend}
+									yTicks={chart.yTicks}
+									compact={true}
+									colorSlot={chart.colorSlot}
+									slots={chart.slots}
+								/>
+							</div>
+						))}
+					</div>
+				</div>
+			</section>
+		)}
+
+		{model.taxRatesChart && (
+			<section class="section rule-top" aria-labelledby="stats-tax-rates-heading" data-stats-tax-rates-section>
+				<div class="wrap section-stack">
+					<h2 id="stats-tax-rates-heading" class="display-md">
+						<TermText segments={ratesHeadingSegments} />
+					</h2>
+					<StepSeriesChart
+						idPrefix={`stats-rates-${locale}`}
+						captionTitle={model.taxRatesChart.captionTitle}
+						description={model.taxRatesChart.sentence}
+						altSentence={model.taxRatesChart.altSentence}
+						years={model.taxRatesChart.years}
+						yTicks={model.taxRatesChart.yTicks}
+						series={model.taxRatesChart.series}
+					/>
+				</div>
+			</section>
+		)}
+
+		<section class="section rule-top" aria-labelledby="stats-all-heading" data-stats-all-section>
 			<div class="wrap section-stack">
-				<h2 id="stats-tax-rates-heading" class="display-md">
-					<TermText segments={ratesHeadingSegments} />
+				<h2 id="stats-all-heading" class="display-md">
+					{fs.allTableSectionHeading}
 				</h2>
-				<StepSeriesChart
-					idPrefix={`stats-rates-${locale}`}
-					captionTitle={model.taxRatesChart.captionTitle}
-					description={model.taxRatesChart.sentence}
-					altSentence={model.taxRatesChart.altSentence}
-					years={model.taxRatesChart.years}
-					yTicks={model.taxRatesChart.yTicks}
-					series={model.taxRatesChart.series}
-				/>
-			</div>
-		</section>
-	)}
 
-	<section class="section rule-top" aria-labelledby="stats-all-heading" data-stats-all-section>
-		<div class="wrap section-stack">
-			<h2 id="stats-all-heading" class="display-md">
-				{fs.allTableSectionHeading}
-			</h2>
-
-			<details class="stats-table-details arbo-surface" data-stats-all-table-details>
-				<summary class="stats-table-summary">
-					{fill(fs.allTableSummary, { count: model.allTable.rows.length })}
-				</summary>
-				<div class="stats-table-body">
-					<p class="table-caption" data-table-caption aria-hidden="true">
-						{fs.allTableCaption}
-					</p>
-					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for wide multi-year table (WCAG 2.1.1) -->
-					<section class="stats-table-wrap" tabindex="0" aria-label={fs.allTableRegionLabel}>
-						<table class="stats-table stats-all-table tnum" data-stats-all-table>
-							<caption class="sr-only">
-								{fs.allTableCaption}
-							</caption>
-							<thead>
-								<tr>
-									<th scope="col">{fs.allTableColIndicator}</th>
-									<th scope="col">{fs.allTableColUnit}</th>
-									<th scope="col">{fs.allTableColSource}</th>
-									{model.allTable.yearsDesc.map((yr) => (
-										<th scope="col" class="num">
-											{yr}
-										</th>
-									))}
-								</tr>
-							</thead>
-							<tbody>
-								{model.allTable.rows.map((row) => (
-									<tr data-indicator-row={row.code}>
-										<th scope="row" class="ind-col">
-											{row.label}
-										</th>
-										<td class="unit-col">{row.unitLabel}</td>
-										<td class="source-col" lang={dataLang}>
-											{row.sourcePublisher}
-										</td>
-										{row.cells.map((cell) => (
-											<td class="num">
-												{cell ? (
-													<span title={cell.exact}>
-														<span aria-hidden="true">{cell.display}</span>
-														<span class="sr-only">{cell.exact}</span>
-													</span>
-												) : (
-													<>
-														<span class="muted-cell" aria-hidden="true">
-															–
-														</span>
-														<span class="sr-only">{fs.missingCellAlt}</span>
-													</>
-												)}
-											</td>
+				<details class="stats-table-details arbo-surface" data-stats-all-table-details>
+					<summary class="stats-table-summary">
+						{fill(fs.allTableSummary, { count: model.allTable.rows.length })}
+					</summary>
+					<div class="stats-table-body">
+						<p class="table-caption" data-table-caption aria-hidden="true">
+							{fs.allTableCaption}
+						</p>
+						<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for wide multi-year table (WCAG 2.1.1) -->
+						<section class="stats-table-wrap" tabindex="0" aria-label={fs.allTableRegionLabel}>
+							<table class="stats-table stats-all-table tnum" data-stats-all-table>
+								<caption class="sr-only">
+									{fs.allTableCaption}
+								</caption>
+								<thead>
+									<tr>
+										<th scope="col">{fs.allTableColIndicator}</th>
+										<th scope="col">{fs.allTableColUnit}</th>
+										<th scope="col">{fs.allTableColSource}</th>
+										{model.allTable.yearsDesc.map((yr) => (
+											<th scope="col" class="num">
+												{yr}
+											</th>
 										))}
 									</tr>
-								))}
-							</tbody>
-						</table>
-					</section>
-					<p class="csv-row">
-						<a class="csv-link" href={model.allTable.csvHref} download={model.allTable.csvFileName}>
-							{fs.allTableCsvLabel}
-						</a>
-						<span class="csv-meta">{fs.csvMeta}</span>
-					</p>
-				</div>
-			</details>
+								</thead>
+								<tbody>
+									{model.allTable.rows.map((row) => (
+										<tr data-indicator-row={row.code}>
+											<th scope="row" class="ind-col">
+												{row.label}
+											</th>
+											<td class="unit-col">{row.unitLabel}</td>
+											<td class="source-col" lang={dataLang}>
+												{row.sourcePublisher}
+											</td>
+											{row.cells.map((cell) => (
+												<td class={`num${cell ? "" : " muted-cell"}`}>
+													{cell ? (
+														cell.display === cell.exact ? (
+															cell.display
+														) : (
+															<span title={cell.exact}>
+																<span aria-hidden="true">{cell.display}</span>
+																<span class="sr-only">{cell.exact}</span>
+															</span>
+														)
+													) : (
+														<>
+															<span aria-hidden="true">–</span>
+															<span class="sr-only">{fs.missingCellAlt}</span>
+														</>
+													)}
+												</td>
+											))}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="csv-row">
+							<a class="csv-link" href={model.allTable.csvHref} download={model.allTable.csvFileName}>
+								{fs.allTableCsvLabel}
+							</a>
+							<span class="csv-meta">{fs.csvMeta}</span>
+						</p>
+					</div>
+				</details>
 
-			<p class="api-note">
-				<strong>{t.source.apiLabel}</strong>{" "}
-				<a class="source-link" href={primaryApiUrl} data-finance-stats-api-link>
-					<code>{primaryApiUrl}</code>
-				</a>{" "}
-				· <a class="source-link" href={routes.data[locale]}>{t.overview.sourceLineDataLink}</a> ·{" "}
-				<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
-			</p>
+				<p class="api-note">
+					<strong>{t.source.apiLabel}</strong>{" "}
+					<a class="source-link" href={primaryApiUrl} data-finance-stats-api-link>
+						<code>{primaryApiUrl}</code>
+					</a>{" "}
+					· <a class="source-link" href={routes.data[locale]}>{t.overview.sourceLineDataLink}</a> ·{" "}
+					<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+				</p>
 
-			<TermNotes heading={t.ui.termsHeading} items={termNotes} />
-		</div>
-	</section>
+				<TermNotes heading={t.ui.termsHeading} items={termNotes} />
+			</div>
+		</section>
+	</div>
 </Layout>
 
-<style>
-.hero {
+<style is:global>
+[data-stats-page] .hero {
 	padding-block: clamp(1rem, 2.2vw, 1.5rem);
 }
 
-.hero-stack,
-.section-stack {
+[data-stats-page] .hero-stack,
+[data-stats-page] .section-stack {
 	display: grid;
 	gap: 0.9rem;
 }
 
-.eyebrow {
+[data-stats-page] .eyebrow {
 	margin: 0;
 	font-size: 0.8rem;
 	font-weight: 600;
@@ -494,38 +508,38 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	color: var(--area-text);
 }
 
-.lead,
-.section-lead,
-.census-note {
+[data-stats-page] .lead,
+[data-stats-page] .section-lead,
+[data-stats-page] .census-note {
 	margin: 0;
 	color: var(--muted);
 	max-width: 72ch;
 	line-height: 1.55;
 }
 
-.lead {
+[data-stats-page] .lead {
 	font-size: 1.02rem;
 	color: var(--ink);
 }
 
-.census-note {
+[data-stats-page] .census-note {
 	font-size: 0.86rem;
 }
 
-.sources-strip {
+[data-stats-page] .sources-strip {
 	padding: 0.9rem 1.1rem;
 	display: grid;
 	gap: 0.45rem;
 }
 
-.sources-title {
+[data-stats-page] .sources-title {
 	margin: 0;
 	font-size: 0.86rem;
 	font-weight: 650;
 	color: var(--ink);
 }
 
-.sources-list {
+[data-stats-page] .sources-list {
 	margin: 0;
 	padding-inline-start: 1.15rem;
 	display: grid;
@@ -534,23 +548,23 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	color: var(--muted);
 }
 
-.source-publisher {
+[data-stats-page] .source-publisher {
 	color: var(--ink);
 	font-weight: 560;
 }
 
-.source-licence {
+[data-stats-page] .source-licence {
 	font-size: 0.82rem;
 }
 
-.sources-leaving {
+[data-stats-page] .sources-leaving {
 	margin: 0;
 	font-size: 0.82rem;
 	color: var(--muted);
 }
 
-.source-link,
-.csv-link {
+[data-stats-page] .source-link,
+[data-stats-page] .csv-link {
 	display: inline-block;
 	min-height: 1.5rem;
 	padding-block: 0.2rem;
@@ -559,12 +573,12 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	text-underline-offset: 0.2em;
 }
 
-.source-link:hover,
-.csv-link:hover {
+[data-stats-page] .source-link:hover,
+[data-stats-page] .csv-link:hover {
 	color: var(--blue-hover);
 }
 
-.debt-grid {
+[data-stats-page] .debt-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 1.15rem;
@@ -572,143 +586,143 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 }
 
 @media (min-width: 60rem) {
-	.debt-grid {
+	[data-stats-page] .debt-grid {
 		grid-template-columns: minmax(0, 1.55fr) minmax(19rem, 1fr);
 	}
 }
 
-.debt-main {
+[data-stats-page] .debt-main {
 	display: grid;
 	gap: 0.65rem;
 	min-width: 0;
 }
 
-.euro-debt-card {
+[data-stats-page] .euro-debt-card {
 	padding: 1rem 1.15rem;
 	display: grid;
 	gap: 0.75rem;
 	min-width: 0;
 }
 
-.euro-debt-heading {
+[data-stats-page] .euro-debt-heading {
 	margin: 0;
 	font-size: 1.02rem;
 	font-weight: 640;
 	color: var(--ink);
 }
 
-.euro-debt-lead,
-.euro-debt-source,
-.euro-debt-np-note {
+[data-stats-page] .euro-debt-lead,
+[data-stats-page] .euro-debt-source,
+[data-stats-page] .euro-debt-np-note {
 	margin: 0;
 	font-size: 0.84rem;
 	line-height: 1.45;
 	color: var(--muted);
 }
 
-.euro-debt-block {
+[data-stats-page] .euro-debt-block {
 	display: grid;
 	gap: 0.4rem;
 	padding-top: 0.65rem;
 	border-top: 1px solid var(--arbo-hairline);
 }
 
-.euro-debt-subhead {
+[data-stats-page] .euro-debt-subhead {
 	margin: 0;
 	font-size: 0.82rem;
 	font-weight: 640;
 	color: var(--ink);
 }
 
-.euro-debt-list {
+[data-stats-page] .euro-debt-list {
 	margin: 0;
 	display: grid;
 	gap: 0.45rem;
 }
 
-.euro-debt-row {
+[data-stats-page] .euro-debt-row {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
 	gap: 0.5rem 0.9rem;
 }
 
-.euro-debt-row dt {
+[data-stats-page] .euro-debt-row dt {
 	font-weight: 640;
 	color: var(--ink);
 }
 
-.euro-debt-row dd {
+[data-stats-page] .euro-debt-row dd {
 	margin: 0;
 	display: grid;
 	justify-items: end;
 	gap: 0.1rem;
 }
 
-.euro-debt-amt {
+[data-stats-page] .euro-debt-amt {
 	font-size: 1.04rem;
 	font-weight: 660;
 	color: var(--ink);
 }
 
-.euro-debt-meta {
+[data-stats-page] .euro-debt-meta {
 	font-size: 0.78rem;
 	color: var(--muted);
 }
 
-.euro-debt-non-public {
+[data-stats-page] .euro-debt-non-public {
 	background: var(--surface-2);
 	padding: 0.7rem 0.8rem;
 	border-radius: var(--radius);
 	border-top: 0;
 }
 
-.euro-debt-np-item {
+[data-stats-page] .euro-debt-np-item {
 	display: grid;
 	gap: 0.2rem;
 }
 
-.euro-debt-np-label {
+[data-stats-page] .euro-debt-np-label {
 	margin: 0;
 	font-size: 0.84rem;
 	font-weight: 600;
 	color: var(--ink);
 }
 
-.euro-debt-np-val {
+[data-stats-page] .euro-debt-np-val {
 	margin: 0;
 	font-size: 0.96rem;
 	color: var(--ink);
 }
 
-.euro-debt-comparison {
+[data-stats-page] .euro-debt-comparison {
 	margin: 0;
 	font-size: 0.8rem;
 	line-height: 1.45;
 	color: var(--muted);
 }
 
-.indicators-grid {
+[data-stats-page] .indicators-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 1rem;
 }
 
 @media (min-width: 54rem) {
-	.indicators-grid {
+	[data-stats-page] .indicators-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 
-.indicator-card {
+[data-stats-page] .indicator-card {
 	min-width: 0;
 }
 
-.stats-table-details {
+[data-stats-page] .stats-table-details {
 	min-width: 0;
 }
 
-.stats-table-summary {
+[data-stats-page] .stats-table-summary {
 	display: flex;
 	align-items: center;
 	gap: 0.45rem;
@@ -720,20 +734,20 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	cursor: pointer;
 }
 
-.stats-table-body {
+[data-stats-page] .stats-table-body {
 	padding: 0 1rem 1rem;
 	display: grid;
 	gap: 0.75rem;
 }
 
-.table-caption {
+[data-stats-page] .table-caption {
 	margin: 0;
 	font-size: 0.86rem;
 	color: var(--muted);
 	max-width: 72ch;
 }
 
-.stats-table-wrap {
+[data-stats-page] .stats-table-wrap {
 	position: relative;
 	width: 100%;
 	min-width: 0;
@@ -743,21 +757,21 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	border-radius: var(--radius);
 }
 
-.stats-table {
+[data-stats-page] .stats-table {
 	width: 100%;
 	border-collapse: collapse;
 	font-size: 0.88rem;
 }
 
-.stats-table th,
-.stats-table td {
+[data-stats-page] .stats-table th,
+[data-stats-page] .stats-table td {
 	padding: 0.48rem 0.7rem;
 	border-top: 1px solid var(--arbo-hairline);
 	text-align: left;
 	vertical-align: top;
 }
 
-.stats-table thead th {
+[data-stats-page] .stats-table thead th {
 	border-top: 0;
 	font-size: 0.8rem;
 	font-weight: 620;
@@ -765,29 +779,29 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	background: var(--surface-2);
 }
 
-.stats-table .num {
+[data-stats-page] .stats-table .num {
 	text-align: right;
 	white-space: nowrap;
 }
 
-.stats-all-table .ind-col {
+[data-stats-page] .stats-all-table .ind-col {
 	min-width: 14rem;
 	font-weight: 560;
 	color: var(--ink);
 }
 
-.stats-all-table .unit-col,
-.stats-all-table .source-col {
+[data-stats-page] .stats-all-table .unit-col,
+[data-stats-page] .stats-all-table .source-col {
 	min-width: 8rem;
 	font-size: 0.82rem;
 	color: var(--muted);
 }
 
-.muted-cell {
+[data-stats-page] .muted-cell {
 	color: var(--muted);
 }
 
-.csv-row {
+[data-stats-page] .csv-row {
 	margin: 0;
 	display: flex;
 	flex-wrap: wrap;
@@ -796,19 +810,19 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	font-size: 0.86rem;
 }
 
-.csv-link {
+[data-stats-page] .csv-link {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
 	font-weight: 600;
 }
 
-.csv-meta {
+[data-stats-page] .csv-meta {
 	color: var(--muted);
 	font-size: 0.82rem;
 }
 
-.api-note {
+[data-stats-page] .api-note {
 	margin: 0;
 	padding-top: 0.75rem;
 	border-top: 1px solid var(--arbo-hairline);
@@ -818,7 +832,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	overflow-wrap: anywhere;
 }
 
-.api-note strong {
+[data-stats-page] .api-note strong {
 	color: var(--ink);
 }
 </style>

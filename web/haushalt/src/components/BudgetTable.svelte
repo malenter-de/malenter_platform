@@ -193,7 +193,11 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 							{#if row.isTotal}
 								<span class="sr-only">{totalSrPrefix}: </span>
 							{/if}
-							<span lang={row.labelLang}>{row.label}</span>
+							{#if row.labelLang}
+								<span lang={row.labelLang}>{row.label}</span>
+							{:else}
+								{row.label}
+							{/if}
 							{#if row.breakdown === false && notSummedLabel}
 								{" "}
 								<span class="row-not-summed" data-non-breakdown-tag>({notSummedLabel})</span>
@@ -308,11 +312,11 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 }
 
 /* Fold rows that are 0 in every column until the reader checks the toggle (no JS). */
-.table-block:has(.empty-rows-input) tbody tr.is-empty-row {
+.table-block:has(.empty-rows-input) :global(tbody tr.is-empty-row) {
 	display: none;
 }
 
-.table-block:has(.empty-rows-input:checked) tbody tr.is-empty-row {
+.table-block:has(.empty-rows-input:checked) :global(tbody tr.is-empty-row) {
 	display: table-row;
 }
 
@@ -352,15 +356,15 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 	text-underline-offset: 0.2em;
 }
 
-.budget-table th,
-.budget-table td {
+.budget-table :global(th),
+.budget-table :global(td) {
 	padding: 0.42rem 0.55rem;
 	border-top: 1px solid var(--arbo-hairline);
 	vertical-align: baseline;
 	background: var(--surface);
 }
 
-.budget-table thead th {
+.budget-table :global(thead th) {
 	vertical-align: bottom;
 	padding-block: 0.6rem;
 	font-weight: 620;
@@ -368,23 +372,23 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 	border-bottom: 1px solid var(--arbo-border-strong);
 }
 
-.budget-table tbody tr:first-child > * {
+.budget-table :global(tbody tr:first-child > *) {
 	border-top: 0;
 }
 
-.col-row,
-.col-item,
-.col-groups,
-.col-label,
-.col-page {
+.budget-table :global(.col-row),
+.budget-table :global(.col-item),
+.budget-table :global(.col-groups),
+.budget-table :global(.col-label),
+.budget-table :global(.col-page) {
 	text-align: left;
 }
 
 /* Figures: right-aligned, every digit the same width, no unit in the cell
    (the caption names it), so units stand under units and thousands under
    thousands down the whole column. */
-.col-amount,
-.cell-amount {
+.budget-table :global(.col-amount),
+.budget-table :global(.cell-amount) {
 	text-align: right;
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums lining-nums;
@@ -393,19 +397,19 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 		"lnum" 1;
 }
 
-.cell-amount {
+.budget-table :global(.cell-amount) {
 	min-width: 5.6rem;
 	color: var(--ink);
 }
 
 /* A nought is a figure of the plan and stays, but steps back so the
    amounts that are not nought can be found. */
-.cell-amount.is-zero {
+.budget-table :global(.cell-amount.is-zero) {
 	color: var(--muted);
 	font-weight: 450;
 }
 
-.th-year {
+.budget-table :global(.th-year) {
 	display: block;
 	font-weight: 650;
 	font-size: 0.95rem;
@@ -413,7 +417,7 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 
 /* A long role ("Verpflichtungsermächtigung") is hyphenated, never cut in
    the middle of a syllable. */
-.th-role {
+.budget-table :global(.th-role) {
 	display: block;
 	font-size: 0.76rem;
 	font-weight: 450;
@@ -423,28 +427,28 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 	hyphens: auto;
 }
 
-.budget-table .is-active {
+.budget-table :global(.is-active) {
 	background: var(--surface-2);
 }
 
-thead th.is-active .th-role {
+.budget-table :global(thead th.is-active .th-role) {
 	color: var(--ink);
 }
 
-tbody td.is-active {
+.budget-table :global(tbody td.is-active) {
 	font-weight: 600;
 }
 
-.cell-row,
-.cell-item,
-.cell-groups,
-.cell-page {
+.budget-table :global(.cell-row),
+.budget-table :global(.cell-item),
+.budget-table :global(.cell-groups),
+.budget-table :global(.cell-page) {
 	font-size: 0.8rem;
 	color: var(--muted);
 	white-space: nowrap;
 }
 
-.row-not-summed {
+.budget-table :global(.row-not-summed) {
 	font-size: 0.78rem;
 	font-weight: 450;
 	color: var(--muted);
@@ -452,15 +456,15 @@ tbody td.is-active {
 
 /* The label stays in place while the figures scroll under it, so a figure
    far to the right can still be read against its row. */
-.col-label,
-.cell-label {
+.budget-table :global(.col-label),
+.budget-table :global(.cell-label) {
 	position: sticky;
 	left: 0;
 	z-index: 1;
 	border-inline-end: 1px solid var(--arbo-hairline);
 }
 
-.cell-label {
+.budget-table :global(.cell-label) {
 	text-align: left;
 	font-weight: 450;
 	color: var(--ink);
@@ -468,29 +472,29 @@ tbody td.is-active {
 	max-width: 24rem;
 }
 
-tr.is-item .cell-label {
+.budget-table :global(tr.is-item .cell-label) {
 	padding-inline-start: 1.6rem;
 	color: var(--muted);
 }
 
-tr.is-item .cell-row {
+.budget-table :global(tr.is-item .cell-row) {
 	padding-inline-start: 1.25rem;
 }
 
-tr.is-total th,
-tr.is-total td {
+.budget-table :global(tr.is-total th),
+.budget-table :global(tr.is-total td) {
 	font-weight: 680;
 	border-top: 1px solid var(--arbo-border-strong);
 	border-bottom: 1px solid var(--arbo-border-strong);
 	color: var(--ink);
 }
 
-tr.is-total + tr > * {
+.budget-table :global(tr.is-total + tr > *) {
 	border-top: 0;
 }
 
 /* The row under the pointer is marked across its whole width. */
-tbody tr:hover > * {
+.budget-table :global(tbody tr:hover > *) {
 	background: var(--area-soft);
 }
 
@@ -563,10 +567,10 @@ tbody tr:hover > * {
 /* A phone: the row number and the account groups step aside and the label
    narrows, so two or three columns of figures fit beside it. */
 @media (max-width: 39.99rem) {
-	.col-row,
-	.cell-row,
-	.col-groups,
-	.cell-groups {
+	.budget-table :global(.col-row),
+	.budget-table :global(.cell-row),
+	.budget-table :global(.col-groups),
+	.budget-table :global(.cell-groups) {
 		display: none;
 	}
 
@@ -574,23 +578,23 @@ tbody tr:hover > * {
 		font-size: 0.82rem;
 	}
 
-	.budget-table th,
-	.budget-table td {
+	.budget-table :global(th),
+	.budget-table :global(td) {
 		padding: 0.4rem 0.45rem;
 	}
 
-	.cell-label {
+	.budget-table :global(.cell-label) {
 		min-width: 9.5rem;
 		max-width: 10.5rem;
 		hyphens: auto;
 		overflow-wrap: break-word;
 	}
 
-	.cell-amount {
+	.budget-table :global(.cell-amount) {
 		min-width: 5.4rem;
 	}
 
-	tr.is-item .cell-label {
+	.budget-table :global(tr.is-item .cell-label) {
 		padding-inline-start: 0.9rem;
 	}
 }

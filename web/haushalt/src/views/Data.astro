@@ -7,6 +7,7 @@
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
+import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -238,13 +239,35 @@ const docCorrectionLines = sortedDocuments.map((doc, docIdx) => {
 	);
 });
 const docsWithDetails = sortedDocuments
-	.map((doc, docIdx) => ({
-		doc,
-		uniqueLabel: docUniqueLabels[docIdx],
-		heldBackUnits: docHeldBackUnits[docIdx],
-		correctionLines: docCorrectionLines[docIdx],
-	}))
+	.map((doc, docIdx) => {
+		const heldBackUnits = docHeldBackUnits[docIdx];
+		const correctionLines = docCorrectionLines[docIdx];
+		const summaryParts: string[] = [];
+		if (heldBackUnits.length > 0) {
+			summaryParts.push(fill(t.pages.data.docsTablesHeldBackDetail, { detail: formatHeldBackCount(doc, locale) }));
+		}
+		if (correctionLines.length > 0) {
+			summaryParts.push(
+				correctionLines.length === 1
+					? t.pages.data.docsCorrectionsShortOne
+					: fill(t.pages.data.docsCorrectionsShortMany, { count: correctionLines.length }),
+			);
+		}
+		return {
+			doc,
+			uniqueLabel: docUniqueLabels[docIdx],
+			summaryLabel:
+				summaryParts.length > 0 ? `${docUniqueLabels[docIdx]} – ${summaryParts.join(", ")}` : docUniqueLabels[docIdx],
+			heldBackUnits,
+			correctionLines,
+		};
+	})
 	.filter((entry) => entry.heldBackUnits.length > 0 || entry.correctionLines.length > 0);
+
+const dataTrail = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: t.pages.data.heading, href: routes.data[locale] },
+];
 
 function mediaTypeForFile(fileName: string): string {
 	if (fileName.endsWith(".csv")) return "text/csv";
@@ -419,594 +442,632 @@ if (samplePlanYear !== undefined) {
 	description={dataDescription}
 	municipality={selected.area.name}
 	release={docList.release}
+	bleed={true}
 	jsonLd={datasetJsonLd}
 	extraJsonLd={extraDatasetsJsonLd}
 >
-	<h1>{t.pages.data.heading}</h1>
-	<p class="lead">{t.pages.data.lead}</p>
+	<div class="wrap data-page">
+		<Trail items={dataTrail} ariaLabel={t.ui.breadcrumb} />
+		<h1>{t.pages.data.heading}</h1>
+		<p class="lead">{t.pages.data.lead}</p>
 
-	<section class="data-section" aria-labelledby="release-heading">
-		<h2 id="release-heading" class="display-md">{t.pages.data.releaseHeading}</h2>
-		<dl class="meta-grid arbo-surface">
-			<div>
-				<dt>{t.pages.data.releaseLabel}</dt>
-				<dd class="mono">{docList.release.label}</dd>
-			</div>
-			<div>
-				<dt>{t.pages.data.releaseDate}</dt>
-				<dd>{releaseDate}</dd>
-			</div>
-			<div>
-				<dt>{t.pages.data.releaseLicence}</dt>
-				<dd class="mono">{docList.release.licence}</dd>
-			</div>
-			<div>
-				<dt>{t.pages.data.releaseArs}</dt>
-				<dd class="mono" data-ars>{selected.area.ars}</dd>
-			</div>
-		</dl>
-	</section>
+		<section id="downloads" class="data-section" aria-labelledby="downloads-heading" data-downloads-section>
+			<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
+			<p class="downloads-intro">{fill(t.pages.data.downloadsIntro, { licence: docList.release.licence })}</p>
+			{releaseFiles.length > 0 && (
+				<ul class="dataset-list">
+					{releaseFiles.map((fileName) => (
+						<li class="dataset-item arbo-surface">
+							<a
+								class="dataset-link mono"
+								href={datasetFileRoute(docList.release.label, fileName)}
+								data-dataset-file-link
+							>
+								{fileName}
+							</a>
+							<p class="dataset-desc">
+								{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+									licence: docList.release.licence,
+								})}
+							</p>
+						</li>
+					))}
+				</ul>
+			)}
+		</section>
 
-	{fiscalYears.length > 0 && (
-		<section class="data-section" aria-labelledby="years-heading">
-			<h2 id="years-heading" class="display-md">
-				{t.pages.data.yearsHeading}
-			</h2>
-			<p class="table-caption" data-table-caption aria-hidden="true">
-				{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
-			</p>
-			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.yearsRegionLabel}>
-				<table class="years-table tnum" data-fiscal-years-table>
-					<caption class="sr-only">
-						{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">{t.pages.data.yearsColYear}</th>
-							<th scope="col">{t.pages.data.yearsColBest}</th>
-							<th scope="col">{t.pages.data.yearsColPlan}</th>
-							{hasDataPerCapita && (
-								<>
-									<th scope="col" class="num">
-										{t.perCapita.dataTableColExpensesPerCapita}
-									</th>
-									<th scope="col">{t.perCapita.tableColResidents}</th>
-								</>
-							)}
-						</tr>
-					</thead>
-					<tbody>
-						{fiscalYearPopRows.map(({ fy, fromAccounts, denom, pcAmount, dateFormatted, residentsFormatted }) => (
-							<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
-								<th scope="row">
-									{fy.status === "actual" || fy.status === "plan" ? (
-										<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
-											{fy.fiscal_year}
-										</a>
-									) : (
-										<span>{fy.fiscal_year}</span>
-									)}
-								</th>
-								<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
-								<td>
-									{fromAccounts && fy.accounts ? (
-										<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
-											{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
-										</a>
-									) : (
-										fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
-											planYear: fy.best.plan_year,
-										})
-									)}
-								</td>
+		<section id="api" class="data-section" aria-labelledby="api-heading" data-api-section>
+			<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
+			<p class="data-prose">{t.pages.data.apiIntro}</p>
+			<p class="api-search-note" data-api-search-note>{t.pages.data.apiSearchNote}</p>
+			<p class="api-search-note" data-api-stability-note>{t.pages.data.apiStabilityNote}</p>
+			<ul class="dataset-list">
+				<li class="dataset-item arbo-surface">
+					<a class="dataset-link mono" href="/openapi.yaml" data-machine-link>/openapi.yaml</a>
+					<p class="dataset-desc">{t.pages.data.openApiDesc}</p>
+				</li>
+				<li class="dataset-item arbo-surface">
+					<a class="dataset-link mono" href="/llms.txt" data-machine-link>/llms.txt</a>
+					<p class="dataset-desc">{t.pages.data.llmsTxtDesc}</p>
+				</li>
+			</ul>
+			<dl class="api-list">
+				{apiEndpoints.map((ep) => {
+					const epUrl = frozenApiUrl(Astro.site, docList.release.label, ep.path);
+					return (
+						<div class="api-item arbo-surface">
+							<dt>
+								<a class="api-link" href={epUrl} data-frozen-api-link>
+									<code>{epUrl}</code>
+								</a>
+							</dt>
+							<dd>{ep.description}</dd>
+						</div>
+					);
+				})}
+			</dl>
+		</section>
+
+		<section class="data-section" aria-labelledby="release-heading" data-release-section>
+			<h2 id="release-heading" class="display-md">{t.pages.data.releaseHeading}</h2>
+			<dl class="meta-grid arbo-surface">
+				<div>
+					<dt>{t.pages.data.releaseLabel}</dt>
+					<dd class="mono">{docList.release.label}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseDate}</dt>
+					<dd>{releaseDate}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseLicence}</dt>
+					<dd class="mono">{docList.release.licence}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseArs}</dt>
+					<dd class="mono" data-ars>{selected.area.ars}</dd>
+				</div>
+			</dl>
+		</section>
+
+		{fiscalYears.length > 0 && (
+			<section class="data-section" aria-labelledby="years-heading">
+				<h2 id="years-heading" class="display-md">
+					{t.pages.data.yearsHeading}
+				</h2>
+				<p class="table-caption" data-table-caption aria-hidden="true">
+					{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
+				</p>
+				<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.yearsRegionLabel}>
+					<table class="years-table tnum" data-fiscal-years-table>
+						<caption class="sr-only">
+							{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">{t.pages.data.yearsColYear}</th>
+								<th scope="col">{t.pages.data.yearsColBest}</th>
+								<th scope="col">{t.pages.data.yearsColPlan}</th>
 								{hasDataPerCapita && (
 									<>
-										<td class="num">
-											{pcAmount ? (
-												<>
-													<span title={pcAmount.exactLabel}>
-														<span aria-hidden="true">{pcAmount.roundedFormatted}</span>
-														<span class="sr-only">{pcAmount.exactLabel}</span>
-													</span>
-													{denom?.isPlanning && dateFormatted && (
-														<span class="planning-pop-mark" data-planning-pop-mark>
-															<span aria-hidden="true">*</span>
-															<span class="sr-only">
-																{" "}
-																({fill(t.perCapita.planningMarkAlt, { date: dateFormatted })})
-															</span>
-														</span>
-													)}
-												</>
-											) : (
-												<>
-													<span class="muted-cell" aria-hidden="true">
-														–
-													</span>
-													<span class="sr-only">{t.perCapita.noPopulationForYear}</span>
-												</>
-											)}
-										</td>
-										<td>
-											{residentsFormatted && dateFormatted ? (
-												fill(t.perCapita.residentsWithDate, {
-													residents: residentsFormatted,
-													date: dateFormatted,
-												})
-											) : (
-												<span class="muted-cell">–</span>
-											)}
-										</td>
+										<th scope="col" class="num">
+											{t.perCapita.dataTableColExpensesPerCapita}
+										</th>
+										<th scope="col">{t.perCapita.tableColResidents}</th>
 									</>
 								)}
 							</tr>
-						))}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{fiscalYearPopRows.map(({ fy, fromAccounts, denom, pcAmount, dateFormatted, residentsFormatted }) => (
+								<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
+									<th scope="row">
+										{fy.status === "actual" || fy.status === "plan" ? (
+											<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
+												{fy.fiscal_year}
+											</a>
+										) : (
+											<span>{fy.fiscal_year}</span>
+										)}
+									</th>
+									<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
+									<td>
+										{fromAccounts && fy.accounts ? (
+											<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
+												{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
+											</a>
+										) : (
+											fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
+												planYear: fy.best.plan_year,
+											})
+										)}
+									</td>
+									{hasDataPerCapita && (
+										<>
+											<td class="num">
+												{pcAmount ? (
+													<>
+														<span title={pcAmount.exactLabel}>
+															<span aria-hidden="true">{pcAmount.roundedFormatted}</span>
+															<span class="sr-only">{pcAmount.exactLabel}</span>
+														</span>
+														{denom?.isPlanning && dateFormatted && (
+															<span class="planning-pop-mark" data-planning-pop-mark>
+																<span aria-hidden="true">*</span>
+																<span class="sr-only">
+																	{" "}
+																	({fill(t.perCapita.planningMarkAlt, { date: dateFormatted })})
+																</span>
+															</span>
+														)}
+													</>
+												) : (
+													<>
+														<span class="muted-cell" aria-hidden="true">
+															–
+														</span>
+														<span class="sr-only">{t.perCapita.noPopulationForYear}</span>
+													</>
+												)}
+											</td>
+											<td>
+												{residentsFormatted && dateFormatted ? (
+													fill(t.perCapita.residentsWithDate, {
+														residents: residentsFormatted,
+														date: dateFormatted,
+													})
+												) : (
+													<span class="muted-cell">–</span>
+												)}
+											</td>
+										</>
+									)}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+				{planningLegendText && (
+					<p class="checks-lead tnum" data-planning-pop-legend>
+						{planningLegendText}
+					</p>
+				)}
+				{dataPerCapitaNote && <PerCapitaNote {...dataPerCapitaNote} />}
 			</section>
-			{planningLegendText && (
-				<p class="checks-lead tnum" data-planning-pop-legend>
-					{planningLegendText}
-				</p>
-			)}
-			{dataPerCapitaNote && <PerCapitaNote {...dataPerCapitaNote} />}
-		</section>
-	)}
+		)}
 
-	{checkRows.length > 0 && (
-		<section id="checks" class="data-section" aria-labelledby="checks-heading" data-accounts-checks>
-			<h2 id="checks-heading" class="display-md">
-				{t.pages.data.checksHeading}
-			</h2>
-			<p class="checks-lead">{t.pages.data.checksLead}</p>
-			<p class="table-caption" data-table-caption aria-hidden="true">
-				{t.pages.data.checksCaption}
+		{checkRows.length > 0 && (
+			<section id="checks" class="data-section" aria-labelledby="checks-heading" data-accounts-checks>
+				<h2 id="checks-heading" class="display-md">
+					{t.pages.data.checksHeading}
+				</h2>
+				<p class="checks-lead">{t.pages.data.checksLead}</p>
+				<p class="table-caption" data-table-caption aria-hidden="true">
+					{t.pages.data.checksCaption}
+				</p>
+				<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.checksRegionLabel}>
+					<table class="years-table tnum" data-accounts-checks-table>
+						<caption class="sr-only">{t.pages.data.checksCaption}</caption>
+						<thead>
+							<tr>
+								<th scope="col">{t.pages.data.checksColYear}</th>
+								<th scope="col">{t.pages.data.checksColPlan}</th>
+								<th scope="col" class="num">
+									{t.pages.data.checksColIncomeDiff}
+								</th>
+								<th scope="col" class="num">
+									{t.pages.data.checksColExpensesDiff}
+								</th>
+								<th scope="col" class="num">
+									{t.pages.data.checksColResultDiff}
+								</th>
+								<th scope="col">{t.pages.data.checksColPrevYear}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{checkRows.map((row) => (
+								<tr data-check-year={row.year}>
+									<th scope="row">
+										{row.accountsAnchorHref ? (
+											<a class="source-doc-link" href={row.accountsAnchorHref}>
+												{formatDocumentKindYear("annual_accounts", row.year, locale)}
+											</a>
+										) : (
+											<span>{formatDocumentKindYear("annual_accounts", row.year, locale)}</span>
+										)}
+									</th>
+									<td>
+										{row.planLabel ? (
+											row.planAnchorHref ? (
+												<a class="source-doc-link" href={row.planAnchorHref}>
+													{row.planLabel}
+												</a>
+											) : (
+												row.planLabel
+											)
+										) : (
+											<span class="muted-cell">{t.pages.data.checksNoPlanComparison}</span>
+										)}
+									</td>
+									<td class="num">{row.incomeDiff ?? "–"}</td>
+									<td class="num">{row.expensesDiff ?? "–"}</td>
+									<td class="num">{row.resultDiff ?? "–"}</td>
+									<td>{row.prevYearText}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+			</section>
+		)}
+
+		<section id="documents" class="data-section" aria-labelledby="documents-heading">
+			<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
+			<p class="docs-leaving-note" data-docs-leaving-note>
+				{t.source.leavingNotice}{" "}
+				<a class="source-doc-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
 			</p>
+			<p class="table-caption" data-table-caption aria-hidden="true">{t.pages.data.docsCaption}</p>
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.checksRegionLabel}>
-				<table class="years-table tnum" data-accounts-checks-table>
-					<caption class="sr-only">{t.pages.data.checksCaption}</caption>
+			<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.docsRegionLabel}>
+				<table class="years-table docs-table tnum" data-documents-table>
+					<caption class="sr-only">
+						{t.pages.data.docsCaption}
+					</caption>
 					<thead>
 						<tr>
-							<th scope="col">{t.pages.data.checksColYear}</th>
-							<th scope="col">{t.pages.data.checksColPlan}</th>
-							<th scope="col" class="num">
-								{t.pages.data.checksColIncomeDiff}
-							</th>
-							<th scope="col" class="num">
-								{t.pages.data.checksColExpensesDiff}
-							</th>
-							<th scope="col" class="num">
-								{t.pages.data.checksColResultDiff}
-							</th>
-							<th scope="col">{t.pages.data.checksColPrevYear}</th>
+							<th scope="col">{t.pages.data.docsColDocument}</th>
+							<th scope="col" class="num">{t.pages.data.docsColYear}</th>
+							<th scope="col" class="num">{t.pages.data.docsColPages}</th>
+							<th scope="col">{t.pages.data.docsColTables}</th>
+							<th scope="col">{t.pages.data.docsColLink}</th>
 						</tr>
 					</thead>
 					<tbody>
-						{checkRows.map((row) => (
-							<tr data-check-year={row.year}>
-								<th scope="row">
-									{row.accountsAnchorHref ? (
-										<a class="source-doc-link" href={row.accountsAnchorHref}>
-											{formatDocumentKindYear("annual_accounts", row.year, locale)}
+						{sortedDocuments.map((doc, docIdx) => {
+							const corrCount = doc.corrections?.length;
+							const heldBackPart = fill(t.pages.data.docsTablesHeldBackDetail, {
+								detail: formatHeldBackCount(doc, locale),
+							});
+							const countParts = [
+								fill(t.pages.data.docsTablesReleasedShort, { count: doc.tables }),
+								heldBackPart,
+								...(corrCount !== undefined
+									? [
+											corrCount === 1
+												? t.pages.data.docsCorrectionsShortOne
+												: fill(t.pages.data.docsCorrectionsShortMany, { count: corrCount }),
+										]
+									: []),
+							];
+							return (
+								<tr
+									id={documentAnchorId(doc.sha256)}
+									data-doc-kind={doc.kind}
+									data-doc-year={doc.plan_year}
+									data-doc-row
+								>
+									<th scope="row" class="doc-cell-title">
+										<span class="doc-kind mono">{formatDocumentKindYear(doc.kind, doc.plan_year, locale)}</span>
+										<span class="doc-title-text" lang={dataLang}>
+											{doc.title}
+										</span>
+										<span class="doc-fetched-meta">
+											{t.pages.data.docFetched}: {formatDate(doc.fetched_at, locale)}
+										</span>
+									</th>
+									<td class="num">{doc.plan_year}</td>
+									<td class="num">{doc.pages}</td>
+									<td class="doc-cell-counts">{countParts.join(" · ")}</td>
+									<td class="doc-cell-link">
+										<a class="source-doc-link doc-ext-link" href={doc.official_url} rel="noopener noreferrer external">
+											{docLinkLabels[docIdx]}
 										</a>
-									) : (
-										<span>{formatDocumentKindYear("annual_accounts", row.year, locale)}</span>
-									)}
-								</th>
-								<td>
-									{row.planLabel ? (
-										row.planAnchorHref ? (
-											<a class="source-doc-link" href={row.planAnchorHref}>
-												{row.planLabel}
-											</a>
-										) : (
-											row.planLabel
-										)
-									) : (
-										<span class="muted-cell">{t.pages.data.checksNoPlanComparison}</span>
-									)}
-								</td>
-								<td class="num">{row.incomeDiff ?? "–"}</td>
-								<td class="num">{row.expensesDiff ?? "–"}</td>
-								<td class="num">{row.resultDiff ?? "–"}</td>
-								<td>{row.prevYearText}</td>
-							</tr>
-						))}
+									</td>
+								</tr>
+							);
+						})}
 					</tbody>
 				</table>
 			</section>
-		</section>
-	)}
 
-	<section id="documents" class="data-section" aria-labelledby="documents-heading">
-		<h2 id="documents-heading" class="display-md">{t.pages.data.documentsHeading}</h2>
-		<p class="docs-leaving-note" data-docs-leaving-note>
-			{t.source.leavingNotice}{" "}
-			<a class="source-doc-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
-		</p>
-		<p class="table-caption" data-table-caption aria-hidden="true">{t.pages.data.docsCaption}</p>
-		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-		<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.docsRegionLabel}>
-			<table class="years-table docs-table tnum" data-documents-table>
-				<caption class="sr-only">
-					{t.pages.data.docsCaption}
-				</caption>
-				<thead>
-					<tr>
-						<th scope="col">{t.pages.data.docsColDocument}</th>
-						<th scope="col" class="num">{t.pages.data.docsColYear}</th>
-						<th scope="col" class="num">{t.pages.data.docsColPages}</th>
-						<th scope="col">{t.pages.data.docsColTables}</th>
-						<th scope="col">{t.pages.data.docsColLink}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{sortedDocuments.map((doc, docIdx) => {
-						const corrCount = doc.corrections?.length;
-						const heldBackPart = fill(t.pages.data.docsTablesHeldBackDetail, {
-							detail: formatHeldBackCount(doc, locale),
-						});
-						const countParts = [
-							fill(t.pages.data.docsTablesReleasedShort, { count: doc.tables }),
-							heldBackPart,
-							...(corrCount !== undefined
-								? [
-										corrCount === 1
-											? t.pages.data.docsCorrectionsShortOne
-											: fill(t.pages.data.docsCorrectionsShortMany, { count: corrCount }),
-									]
-								: []),
-						];
-						return (
-							<tr id={documentAnchorId(doc.sha256)} data-doc-kind={doc.kind} data-doc-year={doc.plan_year} data-doc-row>
-								<th scope="row" class="doc-cell-title">
-									<span class="doc-kind mono">{formatDocumentKindYear(doc.kind, doc.plan_year, locale)}</span>
-									<span class="doc-title-text" lang={dataLang}>
-										{doc.title}
-									</span>
-									<span class="doc-fetched-meta">
-										{t.pages.data.docFetched}: {formatDate(doc.fetched_at, locale)}
-									</span>
-								</th>
-								<td class="num">{doc.plan_year}</td>
-								<td class="num">{doc.pages}</td>
-								<td class="doc-cell-counts">{countParts.join(" · ")}</td>
-								<td class="doc-cell-link">
-									<a class="source-doc-link doc-ext-link" href={doc.official_url} rel="noopener noreferrer external">
-										{docLinkLabels[docIdx]}
-									</a>
-								</td>
-							</tr>
-						);
-					})}
-				</tbody>
-			</table>
+			{docsWithDetails.length > 0 && (
+				<div class="doc-details-list" data-doc-details>
+					<h3 class="sub-heading">{t.pages.data.docsDetailsHeading}</h3>
+					{docsWithDetails.map(({ summaryLabel, heldBackUnits, correctionLines }) => (
+						<details class="doc-detail-fold arbo-surface" data-doc-detail-fold>
+							<summary class="doc-detail-summary">{summaryLabel}</summary>
+							<div class="doc-detail-body">
+								{heldBackUnits.length > 0 && (
+									<div class="doc-held-back" data-doc-held-back>
+										<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
+										<ul class="doc-held-back-list">
+											{heldBackUnits.map((unit) => (
+												<li>
+													<span lang={dataLang}>{unit.name}</span>: {unit.statements.join(", ")}
+												</li>
+											))}
+										</ul>
+									</div>
+								)}
+								{correctionLines.length > 0 && (
+									<CorrectionNotice
+										items={correctionLines}
+										heading={t.corrections.docCorrectionsListHeading}
+										scope="data-document"
+									/>
+								)}
+							</div>
+						</details>
+					))}
+				</div>
+			)}
+
+			{sortedDocuments.length > 0 && (
+				<details class="doc-sha-details arbo-surface" data-doc-sha-details>
+					<summary class="doc-sha-summary">
+						{fill(t.pages.data.docsShaSummary, { count: sortedDocuments.length })}
+					</summary>
+					<dl class="doc-sha-list">
+						{sortedDocuments.map((doc, docIdx) => (
+							<div class="doc-sha-item">
+								<dt>{docUniqueLabels[docIdx]}</dt>
+								<dd>
+									<code>{doc.sha256}</code>
+								</dd>
+							</div>
+						))}
+					</dl>
+				</details>
+			)}
 		</section>
 
-		{docsWithDetails.length > 0 && (
-			<div class="doc-details-list" data-doc-details>
-				<h3 class="sub-heading">{t.pages.data.docsDetailsHeading}</h3>
-				{docsWithDetails.map(({ uniqueLabel, heldBackUnits, correctionLines }) => (
-					<div class="doc-detail-card arbo-surface">
-						<p class="doc-subhead">{uniqueLabel}</p>
-						{heldBackUnits.length > 0 && (
-							<div class="doc-held-back" data-doc-held-back>
-								<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
-								<ul class="doc-held-back-list">
-									{heldBackUnits.map((unit) => (
-										<li>
-											<span lang={dataLang}>{unit.name}</span>: {unit.statements.join(", ")}
+		{(population || financeStats) && (
+			<div class="secondary-releases">
+				{population && (
+					<section
+						id="population"
+						class="data-section"
+						aria-labelledby="population-release-heading"
+						data-population-release
+					>
+						<h2 id="population-release-heading" class="display-md">
+							{t.pages.data.population.heading}
+						</h2>
+						<p class="checks-lead">{t.pages.data.population.lead}</p>
+						<dl class="meta-grid arbo-surface">
+							<div>
+								<dt>{t.pages.data.releaseLabel}</dt>
+								<dd class="mono">{population.release.label}</dd>
+							</div>
+							<div>
+								<dt>{t.pages.data.releaseDate}</dt>
+								<dd>{formatDate(population.release.released_at, locale)}</dd>
+							</div>
+							<div>
+								<dt>{t.pages.data.releaseLicence}</dt>
+								<dd class="mono">{population.release.licence}</dd>
+							</div>
+							<div>
+								<dt>{t.pages.data.population.publisherLabel}</dt>
+								<dd lang={dataLang}>{population.source.publisher}</dd>
+							</div>
+							{populationCoverageText && (
+								<div>
+									<dt>{t.pages.data.population.coverageLabel}</dt>
+									<dd>{populationCoverageText}</dd>
+								</div>
+							)}
+						</dl>
+						<div class="doc-card arbo-surface">
+							<p class="doc-kind">{t.pages.data.population.sourceLabel}</p>
+							<h3 class="doc-title" lang={dataLang}>
+								{population.source.title}
+							</h3>
+							<p class="downloads-intro">
+								<a class="source-doc-link" href={population.source.address} rel="noopener noreferrer external">
+									{fill(t.pages.data.population.sourceLinkLabel, {
+										title: population.source.title,
+										host: urlHost(population.source.address),
+									})}
+								</a>
+							</p>
+							<p class="dataset-desc">{t.source.leavingNotice}</p>
+						</div>
+
+						{populationFiles.length > 0 && (
+							<>
+								<h3 class="sub-heading">{t.pages.data.population.downloadsHeading}</h3>
+								<p class="downloads-intro">
+									{fill(t.pages.data.population.downloadsIntro, { licence: population.release.licence })}
+								</p>
+								<ul class="dataset-list">
+									{populationFiles.map((fileName) => (
+										<li class="dataset-item arbo-surface">
+											<a
+												class="dataset-link mono"
+												href={populationDatasetFileRoute(population.release.label, fileName)}
+												aria-label={fill(t.pages.data.population.fileLinkAriaLabel, { fileName })}
+												data-population-file-link
+											>
+												{fileName}
+											</a>
+											<p class="dataset-desc">
+												{fill(t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+													licence: population.release.licence,
+												})}
+											</p>
 										</li>
 									))}
 								</ul>
-							</div>
+							</>
 						)}
-						{correctionLines.length > 0 && (
-							<CorrectionNotice
-								items={correctionLines}
-								heading={t.corrections.docCorrectionsListHeading}
-								scope="data-document"
-							/>
-						)}
-					</div>
-				))}
-			</div>
-		)}
 
-		{sortedDocuments.length > 0 && (
-			<details class="doc-sha-details arbo-surface" data-doc-sha-details>
-				<summary class="doc-sha-summary">
-					{fill(t.pages.data.docsShaSummary, { count: sortedDocuments.length })}
-				</summary>
-				<dl class="doc-sha-list">
-					{sortedDocuments.map((doc, docIdx) => (
-						<div class="doc-sha-item">
-							<dt>{docUniqueLabels[docIdx]}</dt>
-							<dd>
-								<code>{doc.sha256}</code>
-							</dd>
-						</div>
-					))}
-				</dl>
-			</details>
-		)}
-	</section>
-
-	<section class="data-section" aria-labelledby="downloads-heading">
-		<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
-		<p class="downloads-intro">{fill(t.pages.data.downloadsIntro, { licence: docList.release.licence })}</p>
-		{releaseFiles.length > 0 && (
-			<ul class="dataset-list">
-				{releaseFiles.map((fileName) => (
-					<li class="dataset-item arbo-surface">
-						<a
-							class="dataset-link mono"
-							href={datasetFileRoute(docList.release.label, fileName)}
-							data-dataset-file-link
-						>
-							{fileName}
-						</a>
-						<p class="dataset-desc">
-							{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-								licence: docList.release.licence,
+						<h3 class="sub-heading">{t.pages.data.population.apiHeading}</h3>
+						<dl class="api-list">
+							{populationApiEndpoints.map((ep) => {
+								const epUrl = populationFrozenApiUrl(Astro.site, population.release.label, ep.path);
+								return (
+									<div class="api-item arbo-surface">
+										<dt>
+											<a class="api-link" href={epUrl} data-population-api-link>
+												<code>{epUrl}</code>
+											</a>
+										</dt>
+										<dd>{ep.description}</dd>
+									</div>
+								);
 							})}
-						</p>
-					</li>
-				))}
-			</ul>
+						</dl>
+					</section>
+				)}
+
+				{financeStats && (
+					<section
+						id="finanzstatistik"
+						class="data-section"
+						aria-labelledby="finance-stats-release-heading"
+						data-finance-stats-release
+					>
+						<h2 id="finance-stats-release-heading" class="display-md">
+							{t.pages.data.financeStats.heading}
+						</h2>
+						<p class="checks-lead">{t.pages.data.financeStats.lead}</p>
+						<dl class="meta-grid arbo-surface">
+							<div>
+								<dt>{t.pages.data.releaseLabel}</dt>
+								<dd class="mono">{financeStats.release.label}</dd>
+							</div>
+							<div>
+								<dt>{t.pages.data.releaseDate}</dt>
+								<dd>{formatDate(financeStats.release.released_at, locale)}</dd>
+							</div>
+							<div>
+								<dt>{t.pages.data.releaseLicence}</dt>
+								<dd class="mono">{financeStats.release.licence}</dd>
+							</div>
+							{financeStatsCoverageText && (
+								<div>
+									<dt>{t.pages.data.financeStats.coverageLabel}</dt>
+									<dd>{financeStatsCoverageText}</dd>
+								</div>
+							)}
+						</dl>
+
+						<h3 class="sub-heading">{t.pages.data.financeStats.sourcesHeading}</h3>
+						<p class="docs-leaving-note">{t.source.leavingNotice}</p>
+						<div class="doc-list">
+							{financeStats.sources.map((src) => (
+								<div class="doc-card arbo-surface" data-finance-stats-source={src.key}>
+									<p class="doc-kind mono">{src.licence}</p>
+									<h4 class="doc-title" lang={dataLang}>
+										{src.title}
+									</h4>
+									<p class="dataset-desc">
+										{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span>
+									</p>
+									<p class="downloads-intro">
+										<a class="source-doc-link" href={src.address} rel="noopener noreferrer external">
+											{fill(t.pages.data.financeStats.sourceLinkLabel, {
+												title: src.title,
+												host: urlHost(src.address),
+											})}
+										</a>
+									</p>
+								</div>
+							))}
+						</div>
+
+						{financeStatsFiles.length > 0 && (
+							<>
+								<h3 class="sub-heading">{t.pages.data.financeStats.downloadsHeading}</h3>
+								<p class="downloads-intro">
+									{fill(t.pages.data.financeStats.downloadsIntro, { licence: financeStats.release.licence })}
+								</p>
+								<ul class="dataset-list">
+									{financeStatsFiles.map((fileName) => (
+										<li class="dataset-item arbo-surface">
+											<a
+												class="dataset-link mono"
+												href={financeStatsDatasetFileRoute(financeStats.release.label, fileName)}
+												aria-label={fill(t.pages.data.financeStats.fileLinkAriaLabel, { fileName })}
+												data-finance-stats-file-link
+											>
+												{fileName}
+											</a>
+											<p class="dataset-desc">
+												{fill(t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+													licence: financeStats.release.licence,
+												})}
+											</p>
+										</li>
+									))}
+								</ul>
+							</>
+						)}
+
+						<h3 class="sub-heading">{t.pages.data.financeStats.apiHeading}</h3>
+						<dl class="api-list">
+							{financeStatsApiEndpoints.map((ep) => {
+								const epUrl = financeStatsFrozenApiUrl(Astro.site, financeStats.release.label, ep.path);
+								return (
+									<div class="api-item arbo-surface">
+										<dt>
+											<a class="api-link" href={epUrl} data-finance-stats-api-link>
+												<code>{epUrl}</code>
+											</a>
+										</dt>
+										<dd>{ep.description}</dd>
+									</div>
+								);
+							})}
+						</dl>
+					</section>
+				)}
+			</div>
 		)}
-	</section>
 
-	<section class="data-section" aria-labelledby="api-heading">
-		<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
-		<p>{t.pages.data.apiIntro}</p>
-		<p class="api-search-note" data-api-search-note>{t.pages.data.apiSearchNote}</p>
-		<p class="api-search-note" data-api-stability-note>{t.pages.data.apiStabilityNote}</p>
-		<ul class="dataset-list">
-			<li class="dataset-item arbo-surface">
-				<a class="dataset-link mono" href="/openapi.yaml" data-machine-link>/openapi.yaml</a>
-				<p class="dataset-desc">{t.pages.data.openApiDesc}</p>
-			</li>
-			<li class="dataset-item arbo-surface">
-				<a class="dataset-link mono" href="/llms.txt" data-machine-link>/llms.txt</a>
-				<p class="dataset-desc">{t.pages.data.llmsTxtDesc}</p>
-			</li>
-		</ul>
-		<dl class="api-list">
-			{apiEndpoints.map((ep) => {
-				const epUrl = frozenApiUrl(Astro.site, docList.release.label, ep.path);
-				return (
-					<div class="api-item arbo-surface">
-						<dt>
-							<a class="api-link" href={epUrl} data-frozen-api-link>
-								<code>{epUrl}</code>
-							</a>
-						</dt>
-						<dd>{ep.description}</dd>
-					</div>
-				);
-			})}
-		</dl>
-	</section>
-
-	{population && (
-		<section id="population" class="data-section" aria-labelledby="population-release-heading" data-population-release>
-			<h2 id="population-release-heading" class="display-md">
-				{t.pages.data.population.heading}
-			</h2>
-			<p class="checks-lead">{t.pages.data.population.lead}</p>
-			<dl class="meta-grid arbo-surface">
-				<div>
-					<dt>{t.pages.data.releaseLabel}</dt>
-					<dd class="mono">{population.release.label}</dd>
-				</div>
-				<div>
-					<dt>{t.pages.data.releaseDate}</dt>
-					<dd>{formatDate(population.release.released_at, locale)}</dd>
-				</div>
-				<div>
-					<dt>{t.pages.data.releaseLicence}</dt>
-					<dd class="mono">{population.release.licence}</dd>
-				</div>
-				<div>
-					<dt>{t.pages.data.population.publisherLabel}</dt>
-					<dd lang={dataLang}>{population.source.publisher}</dd>
-				</div>
-				{populationCoverageText && (
-					<div>
-						<dt>{t.pages.data.population.coverageLabel}</dt>
-						<dd>{populationCoverageText}</dd>
-					</div>
-				)}
-			</dl>
-			<div class="doc-card arbo-surface">
-				<p class="doc-kind">{t.pages.data.population.sourceLabel}</p>
-				<h3 class="doc-title" lang={dataLang}>
-					{population.source.title}
-				</h3>
-				<p class="downloads-intro">
-					<a class="source-doc-link" href={population.source.address} rel="noopener noreferrer external">
-						{fill(t.pages.data.population.sourceLinkLabel, {
-							title: population.source.title,
-							host: urlHost(population.source.address),
-						})}
-					</a>
-				</p>
-				<p class="dataset-desc">{t.source.leavingNotice}</p>
-			</div>
-
-			{populationFiles.length > 0 && (
-				<>
-					<h3 class="sub-heading">{t.pages.data.population.downloadsHeading}</h3>
-					<p class="downloads-intro">
-						{fill(t.pages.data.population.downloadsIntro, { licence: population.release.licence })}
-					</p>
-					<ul class="dataset-list">
-						{populationFiles.map((fileName) => (
-							<li class="dataset-item arbo-surface">
-								<a
-									class="dataset-link mono"
-									href={populationDatasetFileRoute(population.release.label, fileName)}
-									aria-label={fill(t.pages.data.population.fileLinkAriaLabel, { fileName })}
-									data-population-file-link
-								>
-									{fileName}
-								</a>
-								<p class="dataset-desc">
-									{fill(t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-										licence: population.release.licence,
-									})}
-								</p>
-							</li>
-						))}
-					</ul>
-				</>
-			)}
-
-			<h3 class="sub-heading">{t.pages.data.population.apiHeading}</h3>
-			<dl class="api-list">
-				{populationApiEndpoints.map((ep) => {
-					const epUrl = populationFrozenApiUrl(Astro.site, population.release.label, ep.path);
-					return (
-						<div class="api-item arbo-surface">
-							<dt>
-								<a class="api-link" href={epUrl} data-population-api-link>
-									<code>{epUrl}</code>
-								</a>
-							</dt>
-							<dd>{ep.description}</dd>
-						</div>
-					);
-				})}
-			</dl>
-		</section>
-	)}
-
-	{financeStats && (
-		<section
-			id="finanzstatistik"
-			class="data-section"
-			aria-labelledby="finance-stats-release-heading"
-			data-finance-stats-release
-		>
-			<h2 id="finance-stats-release-heading" class="display-md">
-				{t.pages.data.financeStats.heading}
-			</h2>
-			<p class="checks-lead">{t.pages.data.financeStats.lead}</p>
-			<dl class="meta-grid arbo-surface">
-				<div>
-					<dt>{t.pages.data.releaseLabel}</dt>
-					<dd class="mono">{financeStats.release.label}</dd>
-				</div>
-				<div>
-					<dt>{t.pages.data.releaseDate}</dt>
-					<dd>{formatDate(financeStats.release.released_at, locale)}</dd>
-				</div>
-				<div>
-					<dt>{t.pages.data.releaseLicence}</dt>
-					<dd class="mono">{financeStats.release.licence}</dd>
-				</div>
-				{financeStatsCoverageText && (
-					<div>
-						<dt>{t.pages.data.financeStats.coverageLabel}</dt>
-						<dd>{financeStatsCoverageText}</dd>
-					</div>
-				)}
-			</dl>
-
-			<h3 class="sub-heading">{t.pages.data.financeStats.sourcesHeading}</h3>
-			<p class="docs-leaving-note">{t.source.leavingNotice}</p>
-			<div class="doc-list">
-				{financeStats.sources.map((src) => (
-					<div class="doc-card arbo-surface" data-finance-stats-source={src.key}>
-						<p class="doc-kind mono">{src.licence}</p>
-						<h4 class="doc-title" lang={dataLang}>
-							{src.title}
-						</h4>
-						<p class="dataset-desc">
-							{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span>
-						</p>
-						<p class="downloads-intro">
-							<a class="source-doc-link" href={src.address} rel="noopener noreferrer external">
-								{fill(t.pages.data.financeStats.sourceLinkLabel, {
-									title: src.title,
-									host: urlHost(src.address),
-								})}
-							</a>
-						</p>
-					</div>
-				))}
-			</div>
-
-			{financeStatsFiles.length > 0 && (
-				<>
-					<h3 class="sub-heading">{t.pages.data.financeStats.downloadsHeading}</h3>
-					<p class="downloads-intro">
-						{fill(t.pages.data.financeStats.downloadsIntro, { licence: financeStats.release.licence })}
-					</p>
-					<ul class="dataset-list">
-						{financeStatsFiles.map((fileName) => (
-							<li class="dataset-item arbo-surface">
-								<a
-									class="dataset-link mono"
-									href={financeStatsDatasetFileRoute(financeStats.release.label, fileName)}
-									aria-label={fill(t.pages.data.financeStats.fileLinkAriaLabel, { fileName })}
-									data-finance-stats-file-link
-								>
-									{fileName}
-								</a>
-								<p class="dataset-desc">
-									{fill(t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-										licence: financeStats.release.licence,
-									})}
-								</p>
-							</li>
-						))}
-					</ul>
-				</>
-			)}
-
-			<h3 class="sub-heading">{t.pages.data.financeStats.apiHeading}</h3>
-			<dl class="api-list">
-				{financeStatsApiEndpoints.map((ep) => {
-					const epUrl = financeStatsFrozenApiUrl(Astro.site, financeStats.release.label, ep.path);
-					return (
-						<div class="api-item arbo-surface">
-							<dt>
-								<a class="api-link" href={epUrl} data-finance-stats-api-link>
-									<code>{epUrl}</code>
-								</a>
-							</dt>
-							<dd>{ep.description}</dd>
-						</div>
-					);
-				})}
-			</dl>
-		</section>
-	)}
-
-	<div class="data-terms">
-		<TermNotes heading={t.ui.termsHeading} items={dataTermNotes} />
+		<div class="data-terms">
+			<TermNotes heading={t.ui.termsHeading} items={dataTermNotes} />
+		</div>
 	</div>
 </Layout>
 
 <style>
+.data-page {
+	padding-block: clamp(1rem, 2.5vw, 1.5rem) clamp(1.5rem, 3vw, 2.25rem);
+}
+
+.data-page h1 {
+	margin: 0.35rem 0 0.5rem;
+	font-size: clamp(1.75rem, 3.6vw, 2.25rem);
+	font-weight: 650;
+	letter-spacing: -0.035em;
+	line-height: 1.12;
+}
+
+.data-prose {
+	margin: 0;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
 .data-section {
-	margin-top: 2.5rem;
+	margin-top: 1.35rem;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
-	gap: 1rem;
+	gap: 0.48rem;
 }
 
 .meta-grid {
 	margin: 0;
-	padding: 1.15rem 1.3rem;
+	padding: 0.55rem 0.85rem;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-	gap: 0.9rem 1.5rem;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 0.45rem 1rem;
 }
 
 .meta-grid dt,
@@ -1049,12 +1110,12 @@ if (samplePlanYear !== undefined) {
 .years-table {
 	width: 100%;
 	border-collapse: collapse;
-	font-size: 0.92rem;
+	font-size: 0.86rem;
 }
 
 .years-table th,
 .years-table td {
-	padding: 0.6rem 1rem;
+	padding: 0.24rem 0.6rem;
 	border-top: 1px solid var(--arbo-hairline);
 	text-align: left;
 	vertical-align: middle;
@@ -1069,8 +1130,10 @@ if (samplePlanYear !== undefined) {
 }
 
 .doc-cell-title {
-	display: grid;
-	gap: 0.12rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.08rem 0.45rem;
 	min-width: 13rem;
 }
 
@@ -1080,19 +1143,19 @@ if (samplePlanYear !== undefined) {
 }
 
 .doc-fetched-meta {
-	font-size: 0.78rem;
+	font-size: 0.76rem;
 	font-weight: 420;
 	color: var(--muted);
 }
 
 .doc-cell-counts {
 	min-width: 11rem;
-	font-size: 0.86rem;
+	font-size: 0.82rem;
 	color: var(--muted);
 }
 
 .doc-cell-link {
-	min-width: 12rem;
+	min-width: 11rem;
 }
 
 .doc-ext-link {
@@ -1104,14 +1167,44 @@ if (samplePlanYear !== undefined) {
 
 .doc-details-list {
 	display: grid;
-	gap: 0.85rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+	gap: 0.4rem;
+	align-items: start;
 }
 
-.doc-detail-card {
+.doc-details-list > .sub-heading {
+	grid-column: 1 / -1;
+}
+
+.doc-detail-fold {
 	min-width: 0;
-	padding: 1rem 1.15rem;
+	padding: 0.05rem 0.8rem;
+}
+
+.doc-detail-fold[open] {
+	padding-bottom: 0.85rem;
+}
+
+.doc-detail-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: var(--arbo-target);
+	font-size: 0.9rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.doc-detail-summary:hover {
+	color: var(--blue-hover);
+}
+
+.doc-detail-body {
+	margin-top: 0.45rem;
 	display: grid;
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .doc-sha-details {
@@ -1228,14 +1321,15 @@ if (samplePlanYear !== undefined) {
 
 .doc-list {
 	display: grid;
-	gap: 1.25rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+	gap: 0.75rem;
 }
 
 .doc-card {
 	min-width: 0;
-	padding: 1.25rem 1.35rem;
+	padding: 0.55rem 0.85rem;
 	display: grid;
-	gap: 1rem;
+	gap: 0.3rem;
 	scroll-margin-top: 4rem;
 }
 
@@ -1301,6 +1395,8 @@ if (samplePlanYear !== undefined) {
 
 .downloads-intro {
 	margin: 0;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .dataset-list {
@@ -1308,13 +1404,15 @@ if (samplePlanYear !== undefined) {
 	margin: 0;
 	padding: 0;
 	display: grid;
-	gap: 0.75rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+	gap: 0.45rem;
 }
 
 .dataset-item {
-	padding: 0.95rem 1.15rem;
+	padding: 0.42rem 0.75rem;
 	display: grid;
-	gap: 0.25rem;
+	align-content: start;
+	gap: 0.1rem;
 }
 
 .dataset-link {
@@ -1322,7 +1420,7 @@ if (samplePlanYear !== undefined) {
 	align-items: center;
 	min-height: var(--arbo-target);
 	width: fit-content;
-	font-size: 0.92rem;
+	font-size: 0.86rem;
 	font-weight: 600;
 	color: var(--blue);
 	text-decoration-line: underline;
@@ -1348,28 +1446,32 @@ if (samplePlanYear !== undefined) {
 .api-search-note {
 	margin: 0;
 	color: var(--muted);
+	max-width: 72ch;
 }
 
 .dataset-desc {
 	margin: 0;
 	color: var(--muted);
-	font-size: 0.92rem;
+	font-size: 0.82rem;
+	line-height: 1.38;
 }
 
 .api-list {
 	margin: 0;
 	display: grid;
-	gap: 0.75rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+	gap: 0.45rem;
 }
 
 .api-item {
-	padding: 0.95rem 1.15rem;
+	padding: 0.42rem 0.75rem;
 	display: grid;
-	gap: 0.35rem;
+	align-content: start;
+	gap: 0.12rem;
 }
 
 .api-item dt code {
-	font-size: 0.88rem;
+	font-size: 0.78rem;
 	font-weight: 600;
 	color: var(--ink);
 	overflow-wrap: anywhere;
@@ -1378,12 +1480,13 @@ if (samplePlanYear !== undefined) {
 .api-item dd {
 	margin: 0;
 	color: var(--muted);
-	font-size: 0.92rem;
+	font-size: 0.82rem;
+	line-height: 1.38;
 }
 
 .sub-heading {
-	margin: 0.6rem 0 0;
-	font-size: 1.08rem;
+	margin: 0.35rem 0 0;
+	font-size: 1rem;
 	font-weight: 620;
 	color: var(--ink);
 }
@@ -1393,7 +1496,148 @@ if (samplePlanYear !== undefined) {
 	font-weight: 700;
 }
 
+.secondary-releases {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.35rem;
+	margin-top: 1.35rem;
+	align-items: start;
+}
+
+.secondary-releases > .data-section {
+	margin-top: 0;
+}
+
+@media (min-width: 64rem) {
+	.data-page {
+		padding-block: 0.85rem 1.4rem;
+	}
+
+	.data-page h1 {
+		margin: 0.2rem 0 0.35rem;
+		font-size: 2rem;
+	}
+
+	.data-section {
+		margin-top: 0.9rem;
+		gap: 0.32rem;
+	}
+
+	.data-section > .display-md {
+		font-size: 1.28rem;
+		margin: 0;
+	}
+
+	.meta-grid {
+		padding: 0.38rem 0.7rem;
+		gap: 0.3rem 0.8rem;
+	}
+
+	.years-table {
+		font-size: 0.8rem;
+		line-height: 1.24;
+	}
+
+	.years-table th,
+	.years-table td {
+		padding: 0.14rem 0.48rem;
+	}
+
+	.doc-cell-title {
+		gap: 0.02rem 0.38rem;
+		min-width: 11rem;
+	}
+
+	.doc-kind {
+		font-size: 0.72rem;
+	}
+
+	.doc-fetched-meta {
+		font-size: 0.72rem;
+	}
+
+	.doc-cell-counts {
+		font-size: 0.76rem;
+		line-height: 1.2;
+		min-width: 10rem;
+	}
+
+	.doc-details-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(18.5rem, 100%), 1fr));
+		gap: 0.25rem;
+	}
+
+	.doc-detail-fold {
+		padding: 0 0.6rem;
+	}
+
+	.doc-detail-summary,
+	.doc-sha-summary {
+		min-height: 1.85rem;
+		padding-block: 0.16rem;
+		font-size: 0.8rem;
+		line-height: 1.22;
+	}
+
+	.dataset-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+		gap: 0.3rem;
+	}
+
+	.dataset-item,
+	.api-item,
+	.doc-card {
+		padding: 0.3rem 0.6rem;
+	}
+
+	.api-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));
+		gap: 0.3rem;
+	}
+
+	.api-item dt code {
+		font-size: 0.74rem;
+		line-height: 1.25;
+	}
+
+	.dataset-desc,
+	.api-item dd {
+		font-size: 0.76rem;
+		line-height: 1.28;
+	}
+
+	.secondary-releases {
+		grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr));
+		gap: 1rem;
+		margin-top: 0.9rem;
+	}
+
+	.secondary-releases .doc-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+		gap: 0.35rem;
+	}
+
+	.secondary-releases .dataset-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+	}
+
+	.secondary-releases .api-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	}
+
+	.years-table .year-link,
+	.years-table .doc-ext-link,
+	.dataset-link,
+	.api-link {
+		min-height: 1.5rem;
+	}
+
+	.data-terms {
+		margin-top: 0.9rem;
+	}
+}
+
 .data-terms {
-	margin-top: 2rem;
+	margin-top: 1.35rem;
 }
 </style>

@@ -1,9 +1,10 @@
 ---
 // Shared method page view rendered for every supported locale (requirement 5).
 import TermNotes from "../components/TermNotes.astro";
+import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { externalLinks } from "../i18n/routes.ts";
+import { externalLinks, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getAccounts, getFinanceStats, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatEuroExact } from "../lib/format.ts";
@@ -132,6 +133,10 @@ const methodTermNotes = buildTermNotes(
 	],
 	locale,
 );
+const methodTrail = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: t.pages.method.heading, href: routes.method[locale] },
+];
 ---
 
 <Layout
@@ -142,6 +147,7 @@ const methodTermNotes = buildTermNotes(
 	municipality={selected.area.name}
 	release={selected.release}
 >
+	<Trail items={methodTrail} ariaLabel={t.ui.breadcrumb} />
 	<h1>{t.pages.method.heading}</h1>
 	<p class="lead">{t.pages.method.lead}</p>
 

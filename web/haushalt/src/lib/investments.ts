@@ -644,10 +644,9 @@ export function prepareTrendInvestments(
 
 	const navigableRecords = navigable.map(buildRecord);
 	const planningRecords = planning.map(buildRecord);
-	// Table order: navigable newest first, then planning years after plan years (oldest first).
-	const tableRecords = [...navigableRecords, ...planningRecords];
-	// Chart order: chronological oldest -> newest (navigable then planning).
-	const chartRecords = [...[...navigableRecords].reverse(), ...planningRecords];
+	// Single chronological order everywhere (chart, table, and CSV: oldest -> newest).
+	const chartRecords = [...[...navigableRecords].reverse(), ...planningRecords].sort((a, b) => a.year - b.year);
+	const tableRecords = chartRecords;
 
 	const hasAnyData = tableRecords.some((r) => hasAnyInvestmentFigure(r.figures));
 	const hasAnyPlanning = planningRecords.length > 0;

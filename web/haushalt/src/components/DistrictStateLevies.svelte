@@ -39,9 +39,6 @@ const { model }: Props = $props();
 						<tr data-levy-row={row.item || "row"}>
 							<th scope="row" class="pos-cell">
 								<span class="pos-name" lang={row.labelLang}>{row.label}</span>
-								{#if row.item}
-									<span class="pos-item mono">{row.item}</span>
-								{/if}
 							</th>
 							<td class="num-cell" title={row.amountExact}>
 								<span aria-hidden="true">{row.amountShort}</span>
@@ -69,9 +66,6 @@ const { model }: Props = $props();
 						<tr data-levy-row={row.item || "row"}>
 							<th scope="row" class="pos-cell">
 								<span class="pos-name" lang={row.labelLang}>{row.label}</span>
-								{#if row.item}
-									<span class="pos-item mono">{row.item}</span>
-								{/if}
 							</th>
 							<td class="num-cell" title={row.amountExact}>
 								<span aria-hidden="true">{row.amountShort}</span>
@@ -202,14 +196,6 @@ const { model }: Props = $props();
 	overflow-wrap: break-word;
 }
 
-.pos-item {
-	display: inline-block;
-	margin-left: 0.45rem;
-	font-size: 0.8rem;
-	font-weight: 460;
-	color: var(--muted);
-}
-
 .share-cell {
 	color: var(--muted);
 }
@@ -262,13 +248,6 @@ const { model }: Props = $props();
 	.levies-table th,
 	.levies-table td {
 		padding: 0.45rem 0.45rem;
-	}
-
-	.pos-item {
-		display: block;
-		margin-left: 0;
-		margin-top: 0.1rem;
-		font-size: 0.76rem;
 	}
 }
 </style>

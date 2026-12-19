@@ -26,6 +26,10 @@
 	   separate from --hh-other ("Übrige"): >= 3:1 vs --ground and --surface, paired
 	   with a dot pattern over --surface. */
 	--hh-unassigned: oklch(63.5% 0.016 95);
+	/* Neutral anthracite for the flow picture's shortfall ("Nicht gedeckt vor Zinsen")
+	   band and hatch: >= 3:1 hatched contrast and ΔE_OK >= 0.10 from every area slot
+	   (distinct from area 4 brown) and --hh-whole. */
+	--hh-shortfall: oklch(36.0% 0.014 255);
 	--hh-held-back: var(--arbo-warning-text);
 	--hh-corrected: var(--arbo-info-text);
 	--hh-slot: var(--hh-whole);
@@ -59,6 +63,9 @@
 	/* Distinct warm light stone neutral for unassigned nodes in dark theme:
 	   >= 3:1 vs --ground, --surface, and --hh-other, and >= 60 deg hue from --hh-corrected. */
 	--hh-unassigned: oklch(84.0% 0.016 95);
+	/* Bright cool neutral for the flow shortfall band and hatch in dark theme:
+	   >= 3:1 hatched contrast and ΔE_OK >= 0.10 from every area slot and --hh-whole. */
+	--hh-shortfall: oklch(84.0% 0.01 255);
 	/* Distinct in dark theme from every chart slot 1..8 and other by >= 15 L or >= 60 deg hue,
 	   while keeping >= 4.5:1 text contrast against bg, surface and surface-2. */
 	--hh-corrected: color-mix(in oklab, var(--arbo-cat-scarlet-text) 65%, var(--arbo-text));

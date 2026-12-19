@@ -121,7 +121,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 
 export interface TotalsStripModel {
 	ariaLabel: string;
@@ -249,6 +249,34 @@ export function buildUnitEyebrow(
 	};
 }
 
+export type UnitShareSentenceKind = "nested" | "top" | "none";
+
+/**
+ * Decide which share sentence a unit page should print (M8):
+ * - Omit tautological "100 %" of the whole budget (`"none"`).
+ * - Omit the parent-share clause when the parent shares the unit's name or
+ *   when the unit accounts for ~100.0 % of its parent (`"top"` instead of `"nested"`).
+ */
+export function resolveUnitShareSentenceKind(params: {
+	unitName: string;
+	parentLabel: string | null;
+	shareOfParent: number;
+	shareOfWhole: number;
+}): UnitShareSentenceKind {
+	const { unitName, parentLabel, shareOfParent, shareOfWhole } = params;
+	if (shareOfWhole >= 0.9995) {
+		return "none";
+	}
+	if (
+		parentLabel !== null &&
+		parentLabel.trim().toLowerCase() !== unitName.trim().toLowerCase() &&
+		shareOfParent < 0.9995
+	) {
+		return "nested";
+	}
+	return "top";
+}
+
 export interface DisplayedNodeLabel {
 	/** Full display label (e.g. "Allgemeine Finanzwirtschaft (im Plan ohne Zuordnung)" for single-child unassigned). */
 	label: string;
@@ -279,10 +307,11 @@ export function displayNodeLabel(
 		if (soleChild) {
 			const note = copy[locale].lensView.unassignedSingleNote;
 			const baseLabelLang = locale === "de" ? undefined : "de";
+			const childLabel = normalizePrintedLabel(soleChild.label);
 			return {
-				label: `${soleChild.label} (${note})`,
+				label: `${childLabel} (${note})`,
 				labelLang: baseLabelLang,
-				baseLabel: soleChild.label,
+				baseLabel: childLabel,
 				baseLabelLang,
 				note,
 			};
@@ -291,7 +320,7 @@ export function displayNodeLabel(
 	if (node.kind === "unassigned" && locale !== "de") {
 		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
 	}
-	return { label: node.label, labelLang: locale === "de" ? undefined : "de" };
+	return { label: normalizePrintedLabel(node.label), labelLang: locale === "de" ? undefined : "de" };
 }
 
 /** Map a budget column role to its corresponding glossary term id, or null if none applies. */

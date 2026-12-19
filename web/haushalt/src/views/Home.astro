@@ -1665,36 +1665,36 @@ const onwardLinks = [
 
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.45rem 0.6rem;
+		padding-block: 0.35rem 0.45rem;
 	}
 
 	.hero-inner {
-		gap: 0.45rem;
+		gap: 0.35rem;
 	}
 
 	.hero-inner h1 {
-		font-size: 1.38rem;
+		font-size: 1.35rem;
 		line-height: 1.12;
 	}
 
 	.areas-section,
 	.years-section,
 	.links-section {
-		padding-block: 0.55rem;
+		padding-block: 0.4rem;
 	}
 
 	.section-stack {
-		gap: 0.45rem;
+		gap: 0.35rem;
 	}
 
 	.overview-cards {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.45rem;
+		gap: 0.35rem;
 	}
 
 	.overview-card {
-		padding: 0.2rem 0.75rem 0.45rem;
-		gap: 0.24rem;
+		padding: 0.16rem 0.7rem 0.35rem;
+		gap: 0.16rem;
 	}
 
 	.card-head {
@@ -1714,23 +1714,23 @@ const onwardLinks = [
 	}
 
 	.card-figures {
-		gap: 0.18rem;
+		gap: 0.12rem;
 	}
 
 	.card-fig {
-		padding-top: 0.18rem;
+		padding-top: 0.12rem;
 		gap: 0.02rem 0.5rem;
 	}
 
 	.card-fig dt {
 		font-size: 0.8rem;
-		line-height: 1.2;
+		line-height: 1.18;
 	}
 
 	.card-fig .card-amount,
 	.card-fig .card-missing {
 		font-size: 0.98rem;
-		line-height: 1.2;
+		line-height: 1.18;
 	}
 
 	.card-fig-primary .card-amount {
@@ -1747,7 +1747,7 @@ const onwardLinks = [
 
 	.card-fig .card-per-capita {
 		font-size: 0.72rem;
-		line-height: 1.15;
+		line-height: 1.12;
 	}
 
 	.card-plan-diff,
@@ -1758,16 +1758,24 @@ const onwardLinks = [
 	.card-held-back,
 	.card-corrected {
 		font-size: 0.74rem;
-		line-height: 1.18;
+		line-height: 1.16;
 	}
 
 	.card-plan-diff {
+		padding-top: 0.1rem;
+	}
+
+	.card-result-diff {
+		padding-top: 0.16rem;
+	}
+
+	.card-planning-line {
 		padding-top: 0.14rem;
 	}
 
 	.prototype-hint {
 		font-size: 0.78rem;
-		line-height: 1.3;
+		line-height: 1.28;
 	}
 
 	.areas-head {
@@ -1785,54 +1793,87 @@ const onwardLinks = [
 	}
 
 	.areas-section :global(.level-explorer) {
-		gap: 0.55rem;
+		gap: 0.38rem;
 	}
 
-	.areas-section :global(.explorer-main) {
-		gap: 0.65rem;
+	.areas-section :global(.explorer-grid) {
+		gap: 0.45rem;
 	}
 
 	/* Each bar row stretches its link over the full row (>= 44 px tall), so tighter
 	   row padding keeps a 7-area start page well under 3,500 px at 375 px. */
 	.areas-section :global(.bar-row) {
-		padding-block: 0.26rem;
-		gap: 0.14rem 0.5rem;
+		padding-block: 0.18rem;
+		gap: 0.1rem 0.45rem;
 		min-height: var(--arbo-target);
 		font-size: 0.9rem;
 	}
 
 	.areas-section :global(.bar-link) {
 		min-height: 0;
-		line-height: 1.2;
+		line-height: 1.18;
 	}
 
 	.areas-section :global(.rank-sum) {
-		margin-top: 0.35rem;
+		margin-top: 0.25rem;
 		font-size: 0.82rem;
-		line-height: 1.3;
+		line-height: 1.28;
+	}
+
+	.areas-section :global(.ring-basis-details) {
+		margin-top: 0.2rem;
+	}
+
+	.home-topics {
+		gap: 0.22rem;
+		padding-top: 0.3rem;
+	}
+
+	.home-topics-list {
+		gap: 0.25rem 0.35rem;
+	}
+
+	.home-topic-link {
+		min-height: 2rem;
+		padding: 0.1rem 0.58rem;
+		font-size: 0.82rem;
 	}
 
 	.years-head {
-		gap: 0.35rem 0.75rem;
+		gap: 0.25rem 0.6rem;
 	}
 
 	.years-unit-view {
-		gap: 0.6rem;
+		gap: 0.4rem;
 	}
 
 	.years-section :global(.years-chart) {
-		padding: 0.65rem 0.75rem;
+		padding: 0.5rem 0.65rem;
 	}
 
 	.years-section :global(.years-chart figcaption) {
-		margin-bottom: 0.45rem;
-		gap: 0.25rem 0.75rem;
+		margin-bottom: 0.3rem;
+		gap: 0.2rem 0.65rem;
+		font-size: 0.84rem;
+	}
+
+	.stats-home-wrap {
+		margin-top: 0.45rem;
+	}
+
+	.stats-home-card {
+		padding: 0.5rem 0.75rem;
+		gap: 0.2rem 0.85rem;
+	}
+
+	.stats-home-link {
+		min-height: 2rem;
 		font-size: 0.84rem;
 	}
 
 	.planning-note {
 		font-size: 0.78rem;
-		line-height: 1.32;
+		line-height: 1.28;
 	}
 
 	.unit-switch a {
@@ -1841,19 +1882,19 @@ const onwardLinks = [
 	}
 
 	.overview-links {
-		gap: 0.1rem 1rem;
-		font-size: 0.88rem;
+		gap: 0.05rem 0.9rem;
+		font-size: 0.86rem;
 	}
 
 	.overview-source {
-		padding-top: 0.45rem;
-		font-size: 0.8rem;
-		line-height: 1.4;
+		padding-top: 0.35rem;
+		font-size: 0.78rem;
+		line-height: 1.35;
 	}
 
 	.links-section :global([data-per-capita-note]) {
 		font-size: 0.76rem;
-		line-height: 1.34;
+		line-height: 1.3;
 	}
 }
 
@@ -1897,5 +1938,21 @@ const onwardLinks = [
 .home-topic-link:hover {
 	background: var(--surface-2);
 	color: var(--blue-hover);
+}
+
+@media (max-width: 47.99rem) {
+	.home-topics {
+		gap: 0.22rem;
+		padding-top: 0.35rem;
+	}
+
+	.home-topics-list {
+		gap: 0.22rem 0.32rem;
+	}
+
+	.home-topic-link {
+		padding: 0.08rem 0.56rem;
+		font-size: 0.8rem;
+	}
 }
 </style>

@@ -588,12 +588,16 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 
 	// Rule 8 & Review 1 L4: verify solid band tokens, text tokens, AND effective hatched fill contrast (>= 3:1) in both themes.
 	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
+	const chartColoursCss = await readFile(path.join(pkgRoot, "src/styles/chart-colours.css"), "utf8");
+	const chartDarkIdx = chartColoursCss.indexOf('[data-theme$="dark"]');
+	const chartLightTok = parseOklchTokens(chartColoursCss.slice(0, chartDarkIdx));
+	const chartDarkTok = parseOklchTokens(chartColoursCss.slice(chartDarkIdx));
 	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
 	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
 	const darkIdx = tokensCss.indexOf('[data-theme$="dark"]');
 	const sharedIdx = tokensCss.indexOf("[data-theme] {");
-	const lightTok = parseOklchTokens(tokensCss.slice(lightIdx, mediaDarkIdx));
-	const darkTok = parseOklchTokens(tokensCss.slice(darkIdx, sharedIdx));
+	const lightTok = new Map([...parseOklchTokens(tokensCss.slice(lightIdx, mediaDarkIdx)), ...chartLightTok]);
+	const darkTok = new Map([...parseOklchTokens(tokensCss.slice(darkIdx, sharedIdx)), ...chartDarkTok]);
 
 	// Read actual hatch pattern geometry (tile width & stripe stroke-width) and token classes from rendered SVG/CSS.
 	const sfPatMatch = deskSvg.match(/<pattern\b[^>]*flow-hatch-shortfall[^>]*width="([\d.]+)"/i);

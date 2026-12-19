@@ -973,11 +973,12 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 		assert.equal(formLive.storedAfterBars, "bars", "Req 10: selecting Balken persists in localStorage");
 		assert.equal(formLive.rootAttrAfterBars, "bars", "Req 10: root dataset.picture set to bars");
 
-		// Navigate to unit page: persisted bars mode is active immediately and switching back to Kreis restores ring.
+		// Navigate to unit page: Form switch sits directly at the picture (M8), persisted bars mode is active immediately,
+		// and switching back to Kreis restores the ring.
 		await browser.goto(`${server.origin}/2026/einheit/produktbudget-11101/`);
 		const unitFormLive = await browser.eval(`(() => {
-			const bar = document.querySelector("[data-control-bar]");
-			const formFs = bar.querySelector('fieldset[data-control-group="form"][data-control-kind="radios"]');
+			const pic = document.querySelector("[data-unit-picture-section]");
+			const formFs = pic.querySelector('fieldset[data-control-group="form"][data-control-kind="radios"]');
 			const picsInitial = getComputedStyle(document.querySelector(".pics")).display;
 			const barsChecked = formFs.querySelector('input[value="bars"]').checked;
 			const ringInput = formFs.querySelector('input[value="ring"]');

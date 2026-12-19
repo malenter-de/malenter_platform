@@ -392,9 +392,9 @@ function resolveCorrectionNote(correction: Correction, locale: Locale): { note: 
 		if (enNote) {
 			return { note: enNote, noteLang: undefined };
 		}
-		return { note: correction.note, noteLang: "de" };
+		return { note: correction.note.trim(), noteLang: "de" };
 	}
-	return { note: correction.note, noteLang: undefined };
+	return { note: correction.note.trim(), noteLang: undefined };
 }
 
 /**
@@ -425,16 +425,16 @@ export function formatCorrectionLine(
 
 	const unitContext = options?.includeUnitContext
 		? {
-				contextUnitName: correction.unit.name,
+				contextUnitName: correction.unit.name.trim(),
 				contextUnitLang: dataLang,
-				contextStatement: t.statements[correction.statement],
+				contextStatement: t.statements[correction.statement].trim(),
 			}
 		: {};
 
 	if (correction.kind === "refile") {
-		const heading = correction.printed_unit
-			? formatPrintedHeading(correction.printed_unit, options?.unitNodes)
-			: correction.unit.name;
+		const heading = (
+			correction.printed_unit ? formatPrintedHeading(correction.printed_unit, options?.unitNodes) : correction.unit.name
+		).trim();
 		return {
 			kind: "refile",
 			...unitContext,
@@ -478,7 +478,7 @@ export function formatCorrectionLine(
 			pageHref,
 			pageAriaLabel,
 			afterPageBeforeQuote: `${afterPageCore}${c.amendOpenQuote}`,
-			quotedText: correction.label,
+			quotedText: correction.label.trim(),
 			quotedLang: dataLang,
 			afterQuote: `${c.amendCloseQuote}${afterLabelCore}`,
 			...resolvedNote,
