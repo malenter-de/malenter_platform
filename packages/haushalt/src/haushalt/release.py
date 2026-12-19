@@ -93,6 +93,30 @@ from malenter.release import (
 
 DATASET_ID = "haushalt"
 ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
+MIN_OVERALL_PLAN_PARSER_VERSION: tuple[int, ...] = (0, 2, 0)
+
+
+def _is_stale_parser_version(version: str | None) -> bool:
+    """Return True when a recorded parser version is below ``MIN_OVERALL_PLAN_PARSER_VERSION``."""
+    if not version:
+        return False
+    parts: list[int] = []
+    for chunk in version.strip().split("."):
+        digits = ""
+        for ch in chunk:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        if not digits:
+            break
+        parts.append(int(digits))
+    if not parts:
+        return False
+    while len(parts) < len(MIN_OVERALL_PLAN_PARSER_VERSION):
+        parts.append(0)
+    return tuple(parts[: len(MIN_OVERALL_PLAN_PARSER_VERSION)]) < MIN_OVERALL_PLAN_PARSER_VERSION
+
 
 AMOUNTS_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -495,6 +519,7 @@ class _LoadedPlan:
     sha256: str
     pages: int | None
     fetched_at: datetime
+    parser_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -862,7 +887,8 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             d.official_url,
             d.sha256,
             d.pages,
-            d.fetched_at
+            d.fetched_at,
+            cl.parser_version
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -887,6 +913,7 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             sha256=str(row[7]).strip(),
             pages=None if row[8] is None else int(row[8]),
             fetched_at=ensure_utc(row[9]),
+            parser_version=None if len(row) <= 10 or row[10] is None else str(row[10]),
         )
         for row in rows
     ]
@@ -1407,7 +1434,11 @@ def _evaluate_plans(
             )
 
     # Validates every amend entry against effective tables; raises CorrectionsError if invalid.
-    matched_amends = match_amends(all_effective_refs, amends)
+    matched_amends = match_amends(
+        all_effective_refs,
+        amends,
+        overall_level=OVERALL_PLAN_UNIT.level,
+    )
     amended_records_by_load: dict[int, list[AmendedCell]] = {plan.load_id: [] for plan in plans}
     if matched_amends:
         amended_table_ids = [
@@ -1491,7 +1522,7 @@ def _evaluate_plans(
         msg = f"Table matched by both hold_back and amend entries in corrections.toml: {details}"
         raise CorrectionsError(msg)
 
-    effective_root_levels = (*instance.root_levels, OVERALL_PLAN_UNIT.level)
+    effective_root_levels = (OVERALL_PLAN_UNIT.level, *instance.root_levels)
 
     evaluated: list[_EvaluatedPlan] = []
     for plan in plans:
@@ -1502,6 +1533,7 @@ def _evaluate_plans(
 
         candidate_tables: list[_LoadedTable] = []
         held_back_records: list[HeldBackTable] = []
+        unreviewed_held_back_overall_result: list[_LoadedTable] = []
 
         for table in tables:
             unit = unit_by_id[table.unit_id]
@@ -1540,13 +1572,25 @@ def _evaluate_plans(
                         unit_name=unit.name,
                     )
                 )
+                if (
+                    plan.kind != "annual_accounts"
+                    and unit.level == OVERALL_PLAN_UNIT.level
+                    and table.statement == "result"
+                ):
+                    unreviewed_held_back_overall_result.append(table)
                 continue
             candidate_tables.append(table)
 
         # First candidate result table (lowest part) per unit provides headline totals.
+        # Unreviewed held-back overall result tables are also inspected by check_structure
+        # (never published in candidate_tables) so a failed check in another column cannot
+        # silently suppress a plan-year overall-vs-leaves mismatch.
         primary_result_table_by_unit: dict[int, int] = {}
         for table in candidate_tables:
             if table.statement == "result" and table.unit_id not in primary_result_table_by_unit:
+                primary_result_table_by_unit[table.unit_id] = table.table_id
+        for table in unreviewed_held_back_overall_result:
+            if table.unit_id not in primary_result_table_by_unit:
                 primary_result_table_by_unit[table.unit_id] = table.table_id
 
         if plan.kind == "annual_accounts":
@@ -1662,12 +1706,33 @@ def _evaluate_plans(
             )
         assigned_records.sort(key=lambda item: item.unit_slug)
 
+        has_loaded_overall_result = any(
+            unit_by_id[table.unit_id].level == OVERALL_PLAN_UNIT.level
+            and table.statement == "result"
+            for table in tables
+        )
+        stale_parser_load = (
+            plan.kind != "annual_accounts"
+            and not has_loaded_overall_result
+            and _is_stale_parser_version(plan.parser_version)
+        )
+
         if not candidate_tables:
             plan_released = False
             rejection_reason: str | None = "no releasable tables"
+        elif stale_parser_load:
+            plan_released = False
+            min_ver = ".".join(str(p) for p in MIN_OVERALL_PLAN_PARSER_VERSION)
+            rejection_reason = (
+                f"stale load (parser_version {plan.parser_version} < {min_ver} "
+                "lacks overall result plan; reload PDF)"
+            )
         elif plan.kind != "annual_accounts" and blocks_release(mismatches, plan.plan_year):
             plan_released = False
             rejection_reason = "structure check failed"
+        elif plan.kind != "annual_accounts" and unreviewed_held_back_overall_result:
+            plan_released = False
+            rejection_reason = "overall result plan held back"
         else:
             plan_released = True
             rejection_reason = None

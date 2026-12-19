@@ -14,6 +14,7 @@ from typing import Any, Literal, Protocol
 
 from budget_pdf.forms import (
     FINANCING_ROW_LABELS,
+    OVERALL_RESULT_BASE,
     RULES,
     Rule,
     financing_row_for_account,
@@ -614,6 +615,7 @@ def attach_kinds(
     leaf_units: Collection[str] | None = None,
     extra_leaves: Mapping[str, Sequence[str]] | None = None,
     extra_leaf_columns: Mapping[str, Sequence[ColumnKey]] | None = None,
+    overall_levels: Collection[str] = (),
 ) -> list[dict[str, Any]]:
     """Return a copy of a lens tree with ``kinds`` or ``financial_kinds`` attached.
 
@@ -646,6 +648,12 @@ def attach_kinds(
     """
     valid_statement = _require_statement(statement)
     specs = form_kinds(rules, statement=valid_statement)
+    overall_specs = (
+        form_kinds(OVERALL_RESULT_BASE, statement="result")
+        if valid_statement == "result" and rules is None and overall_levels
+        else specs
+    )
+    overall_level_set = frozenset(overall_levels)
     include_commitment = valid_statement == "financial"
     figures_key = "figures" if valid_statement == "result" else "financial"
     kinds_key = "kinds" if valid_statement == "result" else "financial_kinds"
@@ -674,13 +682,14 @@ def attach_kinds(
     }
     unit_kinds_by_slug: dict[str, list[dict[str, Any]]] = {}
 
-    def _get_unit_kinds(slug: str) -> list[dict[str, Any]]:
-        cached = unit_kinds_by_slug.get(slug)
-        if cached is not None:
-            return cached
+    def _get_unit_kinds(slug: str, *, overall: bool = False) -> list[dict[str, Any]]:
+        if not overall:
+            cached = unit_kinds_by_slug.get(slug)
+            if cached is not None:
+                return cached
         computed = _unit_kinds_from_specs(
             first_rows_by_unit[slug],
-            specs,
+            overall_specs if overall else specs,
             include_commitment=include_commitment,
             supplemental=(
                 supplemental_financing_rows(rows_by_unit[slug])
@@ -688,7 +697,8 @@ def attach_kinds(
                 else None
             ),
         )
-        unit_kinds_by_slug[slug] = computed
+        if not overall:
+            unit_kinds_by_slug[slug] = computed
         return computed
 
     def _get_leaf_columns(slug: str) -> tuple[ColumnKey, ...]:
@@ -699,9 +709,23 @@ def attach_kinds(
     kinds_by_id: dict[str, list[dict[str, Any]]] = {}
     for node in nodes:
         node_id = str(node["id"])
-        if tree.has_own[node_id]:
+        unit = node["unit"]
+        is_overall_result = (
+            valid_statement == "result"
+            and node["kind"] == "unit"
+            and unit is not None
+            and unit["level"] in overall_level_set
+        )
+        if is_overall_result and tree.descendant_leaves[node_id]:
+            leaf_slugs = tree.descendant_leaves[node_id]
+            kinds_by_id[node_id] = sum_kinds(
+                [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
+                leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
+                target_columns=_figure_columns(node[figures_key]),
+            )
+        elif tree.has_own[node_id]:
             slug = str(node["unit"]["slug"])
-            kinds_by_id[node_id] = _get_unit_kinds(slug)
+            kinds_by_id[node_id] = _get_unit_kinds(slug, overall=is_overall_result)
         elif tree.descendant_leaves[node_id]:
             leaf_slugs = tree.descendant_leaves[node_id]
             kinds_by_id[node_id] = sum_kinds(
