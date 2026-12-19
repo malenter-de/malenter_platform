@@ -92,33 +92,43 @@ assumes, and by shortcuts that are now debts:
 
 ### Where the work stands
 
-*(2026-12-18, 00:45. Each lane holds the packages that change the same
+*(2026-12-19, 06:00. Each lane holds the packages that change the same
 files; a lane runs one package at a time, the lanes run side by side.)*
 
-| Lane | Merged today | Running | Waiting, in order |
-|---|---|---|---|
-| The portal, `web/haushalt/` | `hh-web-ux1`, `hh-explain-web`, `hh-web-nav`, `hh-web-actual`, `hh-web-context`, `hh-web-overview`, `hh-web-compare`, `hh-web-ux2`, `hh-web-flow`, `hh-docs-state`, `hh-web-accounts`; by hand: the method page in plain language, the prototype note on the start page | — | `hh-web-percapita`, `hh-web-taxes`, the check report's page, `hh-web-planning`, then `hh-web-ux3`, a directory per year, a browser test; the two open low findings of `hh-web-accounts` (the plan-versus-accounts sentence weighs expenses only; on a department page a comparison figure from the page's own plan looks up its held-back mark in the task tree) |
-| The reader, `packages/budget_pdf/` | `hh-supplement-reader`, `hh-supplement-outlines`; `hh-accounts`, `hh-reader-older`, `hh-reader-older-2`, `hh-loans-reader`; by an agent session: a row printed with the number of the row above it | — | then the overall plans, the memo rows, and the slow read of outlined annex pages |
-| Answers and release, `packages/haushalt/` | `hh-kinds-api`, `hh-harden-pipeline`, `hh-years-api`, `hh-release-files`, `hh-finance-api`, `hh-amend`; by hand: the tables held back, by name | (touched by `hh-accounts`) | the check report's interface: the cross-document checks of `hh-accounts`, the structure differences of every release, the reader's notes, the held-back and the refiled tables as one answer; then this lane's open low findings |
-| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | `hh-harden-core`, `hh-residents-db`, `hh-residents-release` | | the roles' open findings; from the review of `hh-residents-release`: tests for `male` and `female` in an answer, a release label passed through the `freeze` command, and a second source that is no part of a budget release |
-| Deploy, `.github/` and `scripts/` | by hand: 120 minutes for the upload; the frozen answers under `/daten/<label>/api/`; `daten/` only added to; the population release under `/daten/bevoelkerung/<label>/` | | `hh-deploy-harden` has passed and is held back: its upload has never met the real server and tidies the webspace on its first run |
+| Lane | Merged on 2026-12-18/19 | Waiting, in order |
+|---|---|---|
+| The portal, `web/haushalt/` | `hh-web-percapita`, `hh-web-addresses`, `hh-web-corrections`, `hh-web-order`, `hh-web-picture`, `hh-web-colours`, `hh-web-yearnav`, `hh-web-totals`, `hh-web-home`, `hh-web-taxes`, `hh-web-planning`, `hh-web-directory`, `hh-web-terms`, `hh-web-stats`, `hh-web-polish`, `hh-web-colours-2`; both usability reviews of 2026-12-18 checked point by point against the built site: every finding done or solved otherwise | the open low findings below; the start page is 3,868 px tall on a phone against 3,500, `/daten/` 25,500 px |
+| Answers and release, `packages/haushalt/` | `hh-assign` (three `[[assign]]` entries: the fire brigade under 1.2.6, plans 2024 to 2026) | Kyell reviews the `[[assign]]`, `[[amend]]` and `[[refile]]` entries; the open low findings below |
+| Finance statistics, `packages/finanzstatistik/` | `hh-stats-db`, `hh-stats-release`; release `2026-12-18.1` (575 rows, 2006 to 2024) | the open low findings below |
+| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | | the roles' open findings; tests for `male` and `female` in an answer, a release label passed through `freeze` |
+| Deploy, `.github/` and `scripts/` | the input `finance_stats` | `hh-deploy-harden` has passed and is held back: its upload has never met the real server |
 
-Live at `https://haushalt.malenter.de` on 2026-12-18 (indexable by
-search engines and marked a prototype since commit `82b9d24`): plans
-2021 and 2023 to 2026 (fiscal years 2019 to 2029, German and English),
-data release `2026-12-17.7` of `haushalt` with its files and frozen
-read-API answers under `/daten/2026-12-17.7/`, data release
-`2026-12-17.1` of `bevoelkerung` with its files and frozen answers under
-`/daten/bevoelkerung/2026-12-17.1/`, plus `/openapi.yaml` and
-`/llms.txt`.
+Open low findings of the final reviews, none medium or higher. Visible
+to a resident: on the department view and in the dark theme the colours
+of `hh-web-colours-2` are measured, not yet seen by a person; corrected
+figures from another plan are marked since `hh-web-polish`. Behind the
+pages:
 
-The portal's structure of year, result and plan, order and comparison
-was worked out on 2026-12-17 after the owner rejected a header that
-listed every year: a study of eight products, three models, and an
-adversarial review by a model of the other family, whose findings
-replaced two parts of the first draft. The three packages
-`hh-web-context`, `hh-web-overview` and `hh-web-compare` build it; the
-study lies with their briefs.
+- tests that cannot fail: the sitemap and `llms.txt` assertions, the
+  archive proof of `hh-assign` step 2, two answer tests of
+  `finanzstatistik`, the caption-scroll checks of `hh-web-terms`; the
+  Chromium subtests skip silently outside CI;
+- `budget_pdf`/`haushalt`: an assigned leaf with a codeless child that
+  has a financial plan only loses that plan; the area check turns
+  itself off on an empty table and accepts `1.26.0`;
+- `finanzstatistik`: the debt reader reads a table in "Tsd. Euro" as
+  euros (the file of 2026-12-18 is in euros); values leave the answers
+  as floats; an old release breaks once an indicator is renamed;
+- `web/haushalt`: trend links are paired with units by index; income
+  catch-all recognised by label text; hard-coded row numbers in
+  `investments.ts`; the slot policy partly outside `colours.ts`.
+
+Live at `https://haushalt.malenter.de` on 2026-12-19 (indexable, marked
+a prototype): plans 2021 and 2023 to 2026 (fiscal years 2019 to 2029,
+German and English), data release `2026-12-18.5` of `haushalt`,
+`2026-12-17.1` of `bevoelkerung` and `2026-12-18.1` of `finanzstatistik`
+under `/daten/`, plus `/openapi.yaml` and `/llms.txt`. The web packages
+`hh-web-polish` and `hh-web-colours-2` are merged and not yet deployed.
 
 ### The platform strand: work packages
 
