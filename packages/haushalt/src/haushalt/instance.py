@@ -591,6 +591,11 @@ def _require_note_en_if_needed(
         )
 
 
+def _declares_english(portal_languages: Collection[str]) -> bool:
+    """Return True when ``portal_languages`` declares English (``"en"`` or ``"en-*"``)."""
+    return any(lang == "en" or lang.startswith("en-") for lang in portal_languages)
+
+
 def validate_corrections(
     corrections: Sequence[Correction],
     instance: InstanceConfig,
@@ -599,8 +604,9 @@ def validate_corrections(
 ) -> None:
     """Validate correction entries against an instance's declared portal languages.
 
-    When ``instance.portal.languages`` includes ``"en"``, every ``hold_back``,
-    ``refile``, ``amend`` and ``assign`` entry must carry a non-empty ``note_en``.
+    When ``instance.portal.languages`` includes English (``"en"`` or ``"en-*"``),
+    every ``hold_back``, ``refile``, ``amend`` and ``assign`` entry must carry a
+    non-empty ``note_en``.
 
     Args:
         corrections: Correction entries to validate.
@@ -610,7 +616,7 @@ def validate_corrections(
     Raises:
         CorrectionsError: If any entry lacks ``note_en`` when English is declared.
     """
-    if "en" not in instance.portal.languages:
+    if not _declares_english(instance.portal.languages):
         return
     source_path = instance.root / "corrections.toml" if path is None else path
     counts: dict[str, int] = {}
@@ -658,7 +664,7 @@ def parse_corrections(
     Raises:
         CorrectionsError: If any top-level key, entry or field is invalid or unknown.
     """
-    require_note_en = "en" in portal_languages
+    require_note_en = _declares_english(portal_languages)
     unknown_top = sorted(set(raw) - _CORRECTION_SECTIONS)
     if unknown_top:
         allowed_top = ", ".join(f"{name!r}" for name in sorted(_CORRECTION_SECTIONS))
