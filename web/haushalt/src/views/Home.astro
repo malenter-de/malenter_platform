@@ -42,6 +42,7 @@ import {
 	getFinanceStats,
 	getLens,
 	getPopulation,
+	loadTopics,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -75,6 +76,7 @@ import { planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
+import { prepareHomeTopics } from "../lib/topics.ts";
 import {
 	buildTermNotes,
 	formatHeldBackDetail,
@@ -93,10 +95,11 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats] = await Promise.all([
+const [budget, population, financeStats, configuredTopics] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
+	loadTopics(selected.area.ars),
 ]);
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const [snapshots, accountsDocsByYear] = await Promise.all([
@@ -460,6 +463,13 @@ const featuredExplorer = prepareLevelExplorer(
 );
 
 const featuredInternalCharges = extractInternalCharges(featuredTaskIndex.root, featuredCol);
+const homeTopics = prepareHomeTopics(
+	configuredTopics,
+	featuredTaskIndex,
+	featuredCol,
+	featuredYear.fiscal_year,
+	locale,
+);
 const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
 	year: featuredYear.fiscal_year,
 });
@@ -944,6 +954,23 @@ const onwardLinks = [
 				label={t.directory.linkLabel}
 				href={directoryRoute(locale, featuredYear.fiscal_year)}
 			/>
+
+			{homeTopics.length > 0 && (
+				<nav class="home-topics" aria-labelledby="home-topics-heading" data-home-topics>
+					<h3 id="home-topics-heading" class="home-topics-heading">
+						{ov.topicsHeading}
+					</h3>
+					<ul class="home-topics-list">
+						{homeTopics.map((topic) => (
+							<li>
+								<a class="home-topic-link" href={topic.href} data-home-topic-link={topic.id}>
+									{topic.name}
+								</a>
+							</li>
+						))}
+					</ul>
+				</nav>
+			)}
 		</div>
 	</section>
 
@@ -1804,5 +1831,47 @@ const onwardLinks = [
 		font-size: 0.76rem;
 		line-height: 1.34;
 	}
+}
+
+.home-topics {
+	display: grid;
+	gap: 0.35rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.home-topics-heading {
+	margin: 0;
+	font-size: 0.86rem;
+	font-weight: 620;
+	color: var(--muted);
+}
+
+.home-topics-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 0.45rem;
+}
+
+.home-topic-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.15rem 0.72rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--blue);
+	font-size: 0.88rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.home-topic-link:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
 }
 </style>

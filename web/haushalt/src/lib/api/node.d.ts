@@ -2,8 +2,16 @@
 // (@types/node is not in devDependencies).
 
 declare module "node:fs/promises" {
+	export interface Dirent {
+		readonly name: string;
+		isDirectory(): boolean;
+		isFile(): boolean;
+	}
+	export function readdir(path: string, options: { withFileTypes: true }): Promise<Dirent[]>;
 	export function readFile(path: string, encoding: "utf8"): Promise<string>;
-	export function stat(path: string): Promise<{ mtimeMs: number; size: number }>;
+	export function stat(
+		path: string,
+	): Promise<{ mtimeMs: number; size: number; isDirectory(): boolean; isFile(): boolean }>;
 }
 
 declare module "node:path" {

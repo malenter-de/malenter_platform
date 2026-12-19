@@ -11,6 +11,7 @@ import {
 	getLens,
 	getPlan,
 	type LensId,
+	loadTopics,
 	resolveMunicipality,
 } from "./api/index.ts";
 import {
@@ -34,6 +35,7 @@ import {
 	loadGeneralFinanceUnitDetails,
 	resolveIncomeKindLabel,
 } from "./income.ts";
+import { resolveTopicParts } from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 interface ViewEntry {
@@ -324,4 +326,32 @@ export async function getDirectoryPaths() {
 			fiscalYear: entry.fiscalYear,
 		},
 	}));
+}
+
+/** Static paths for per-year curated topic pages: /{year}/themen/{topic}/ and /en/{year}/topics/{topic}/. */
+export async function getTopicPaths() {
+	const selected = await resolveMunicipality();
+	const [budget, topics] = await Promise.all([getBudget(selected.area.ars), loadTopics(selected.area.ars)]);
+	if (topics.length === 0) return [];
+	const paths: {
+		params: { year: string; topic: string };
+		props: { fiscalYear: number; topicId: string };
+	}[] = [];
+
+	for (const entry of collectViewEntries(budget, "default")) {
+		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
+		if (!plan.lenses.includes("task")) continue;
+		const tree = await getLens(budget.area.ars, entry.sourcePlanYear, "task");
+		const taskIndex = indexLensTree(tree);
+		const col = { fiscalYear: entry.fiscalYear, role: entry.fy.best.role };
+		for (const topic of topics) {
+			const resolved = resolveTopicParts(topic, taskIndex, col);
+			if (resolved.parts.length === 0) continue;
+			paths.push({
+				params: { year: String(entry.fiscalYear), topic: topic.id },
+				props: { fiscalYear: entry.fiscalYear, topicId: topic.id },
+			});
+		}
+	}
+	return paths;
 }

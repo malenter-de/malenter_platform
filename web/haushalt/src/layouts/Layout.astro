@@ -103,6 +103,7 @@ const resolvedPlanHeader: PlanHeaderData =
 	planHeader ?? buildNeutralPlanHeader(await getBudget(selectedMunicipality.area.ars), locale);
 
 // Active fiscal year on year pages, else newest navigable year from the year menu.
+const isYearPage = resolvedPlanHeader.fiscalYear !== null;
 const directoryYear =
 	resolvedPlanHeader.fiscalYear ??
 	resolvedPlanHeader.items[0]?.year ??
@@ -110,22 +111,28 @@ const directoryYear =
 	null;
 const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryYear) : null;
 
-// Requirement 8: header links at 48 rem and wider (directory stays out of the desktop/year header).
-// When official finance statistics are present, statistics sits after glossary so glossary keeps <= 6 tab stops in the phone menu.
+// Desktop header links at 48 rem and wider:
+// - Always: Start · Über die Jahre · Begriffe · [Amtliche Statistik] · Quellen und Daten
+// - On every year page: also links "Verzeichnis" / "Directory" (placed after Begriffe/Terms
+//   so glossary keeps <= 6 tab stops in the phone menu).
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
 	{ key: "glossary", href: routes.glossary[locale], label: t.nav.glossary },
 	...(financeStats ? [{ key: "statistics" as const, href: statisticsRoute(locale), label: t.nav.statistics }] : []),
 	{ key: "data", href: routes.data[locale], label: t.nav.data },
+	...(isYearPage && directoryHref
+		? [{ key: "directory" as const, href: directoryHref, label: t.nav.directoryHeader }]
+		: []),
 ];
 
-// Phone menu holds the four desktop links plus "Methode" and "Alle Aufgaben von A bis Z"
-// (placed after "Begriffe"/"Terms" so glossary stays within 6 tab stops at 375 px).
+// Phone menu holds the desktop links plus "Methode", and on non-year pages also
+// "Alle Aufgaben von A bis Z" (placed after "Begriffe"/"Terms" so glossary stays
+// within 6 tab stops at 375 px; year pages already carry "Verzeichnis"/"Directory" in navItems).
 const phoneMenuItems: { key: NavKey; href: string; label: string }[] = [
 	...navItems,
 	{ key: "method", href: routes.method[locale], label: t.nav.method },
-	...(directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
+	...(!isYearPage && directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
 ];
 
 interface FooterLink {

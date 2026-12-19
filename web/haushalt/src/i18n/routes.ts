@@ -45,6 +45,11 @@ export const directoryPathSegment = {
 	en: "index",
 } as const satisfies Record<Locale, string>;
 
+export const topicPathSegment = {
+	de: "themen",
+	en: "topics",
+} as const satisfies Record<Locale, string>;
+
 export const trendPathSegment = {
 	de: "verlauf",
 	en: "trend",
@@ -280,6 +285,19 @@ export function directoryAlternates(fiscalYear: number): Record<Locale, string> 
 	};
 }
 
+/** Address of a curated everyday topic page for one fiscal year: /{year}/themen/{topic}/ (de) or /en/{year}/topics/{topic}/ (en). */
+export function topicRoute(locale: Locale, fiscalYear: number, topicId: string): string {
+	return `${yearPrefix(locale, fiscalYear, "default")}/${topicPathSegment[locale]}/${topicId}/`;
+}
+
+/** Alternate addresses in all locales for a curated topic page. */
+export function topicAlternates(fiscalYear: number, topicId: string): Record<Locale, string> {
+	return {
+		de: topicRoute("de", fiscalYear, topicId),
+		en: topicRoute("en", fiscalYear, topicId),
+	};
+}
+
 /** Address of a node's trend page across all fiscal years under the lens by task:
  * /verlauf/aufgabe/[{id}/] (de) or /en/trend/task/[{id}/] (en). */
 export function trendRoute(locale: Locale, nodeId?: string): string {
@@ -351,6 +369,11 @@ export function investmentsCsvFileName(locale: Locale, fiscalYear: number): stri
 /** The file name the root trend page's investments and loans over the years table is saved under as CSV. */
 export function trendInvestmentsCsvFileName(locale: Locale): string {
 	return locale === "de" ? "investitionen-verlauf.csv" : "investments-trend.csv";
+}
+
+/** The file name a curated topic's multi-year table is saved under as CSV. */
+export function topicYearsCsvFileName(locale: Locale, topicId: string): string {
+	return locale === "de" ? `thema-${topicId}-verlauf.csv` : `topic-${topicId}-trend.csv`;
 }
 
 /** The file name an official finance-statistics CSV download is saved under. */

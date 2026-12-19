@@ -1,0 +1,211 @@
+# Curated everyday topics for Malente's budget portal.
+# Residents see these German and English names, descriptions and synonyms
+# directly on the start page, in the directory search, and on topic pages.
+# Keeping them here keeps municipality-specific names and building labels
+# out of package code.
+
+[[topics]]
+id = "feuerwehr"
+name_de = "Feuerwehr"
+name_en = "Fire brigade"
+description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser und Löschteiche."
+description_en = "Fire protection, civil protection, fire station buildings and firefighting ponds."
+synonyms_de = [
+    "Feuerwehr",
+    "Freiwillige Feuerwehr",
+    "Brandschutz",
+    "Katastrophenschutz",
+    "Feuerwehrhaus",
+    "Feuerwehrgerätehaus",
+    "Gerätehaus",
+    "Löschwesen",
+    "Löschteiche",
+]
+synonyms_en = [
+    "fire brigade",
+    "fire service",
+    "fire department",
+    "fire station",
+    "fire protection",
+    "civil protection",
+]
+codes = ["1.2.6", "1.2.8"]
+unit_names = ["Gebäude Feuerwehren", "Löschteiche"]
+
+[[topics]]
+id = "kinderbetreuung"
+name_de = "Kinderbetreuung"
+name_en = "Childcare"
+description_de = "Tageseinrichtungen für Kinder und die dazugehörigen Kita-Gebäude."
+description_en = "Daycare facilities for children and the municipal nursery buildings."
+synonyms_de = [
+    "Kita",
+    "KiTa",
+    "Kindergarten",
+    "Kindertagesstätte",
+    "Krippe",
+    "Kinderbetreuung",
+    "Tageseinrichtungen für Kinder",
+    "Tagespflege",
+    "Hort",
+]
+synonyms_en = [
+    "childcare",
+    "daycare",
+    "nursery",
+    "kindergarten",
+    "preschool",
+    "kita",
+]
+codes = ["3.6.5"]
+unit_names = ["KiTa"]
+
+[[topics]]
+id = "baden-und-schwimmen"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and bathing"
+description_de = "Strandbad am Dieksee, sonstige Badeanstalten und die zugehörigen Gebäude."
+description_en = "Dieksee lakeside lido, other bathing facilities and their buildings."
+synonyms_de = [
+    "Schwimmbad",
+    "Freibad",
+    "Hallenbad",
+    "Schwimmhalle",
+    "Strandbad",
+    "Strandbad am Dieksee",
+    "Badeanstalt",
+    "Badeanstalten",
+    "Baden",
+    "Schwimmen",
+    "Bäder",
+]
+synonyms_en = [
+    "swimming",
+    "swimming pool",
+    "lido",
+    "bathing",
+    "beach",
+    "dieksee",
+]
+codes = ["4.2.4.90", "4.2.4.95", "1.1.1.93", "1.1.1.94"]
+unit_names = ["Strandbad", "Badeanstalten", "Schwimmhalle"]
+
+[[topics]]
+id = "schulen"
+name_de = "Schulen"
+name_en = "Schools"
+description_de = "Grundschulen, weiterführende Schulen, Schülerbeförderung und Schulgebäude."
+description_en = "Primary and secondary schools, school transport and school buildings."
+synonyms_de = [
+    "Schule",
+    "Schulen",
+    "Grundschule",
+    "Gemeinschaftsschule",
+    "Gymnasium",
+    "Gymnasien",
+    "Förderschule",
+    "Waldorfschule",
+    "Schülerbeförderung",
+    "Schulbus",
+    "Sporthalle",
+    "Bildung",
+]
+synonyms_en = [
+    "school",
+    "schools",
+    "primary school",
+    "secondary school",
+    "school transport",
+    "education",
+]
+codes = ["2.1", "2.2", "2.4"]
+unit_names = ["Gebäude Grundschule", "Gebäude Schule", "Gebäude Sporthalle"]
+
+[[topics]]
+id = "tourismus-und-kur"
+name_de = "Tourismus und Kur"
+name_en = "Tourism and spa"
+description_de = "Tourismus GmbH, Kur- und Badebetriebe sowie Kureinrichtungen und Liegenschaften."
+description_en = "Tourism company, spa and bathing operations, and spa buildings and properties."
+synonyms_de = [
+    "Tourismus",
+    "Kur",
+    "Kurbetrieb",
+    "Kurverwaltung",
+    "Kurabgabe",
+    "Kureinrichtungen",
+    "Tourismus GmbH",
+    "Fremdenverkehr",
+    "Urlaub",
+    "Gäste",
+]
+synonyms_en = [
+    "tourism",
+    "spa",
+    "resort",
+    "visitor",
+    "tourist tax",
+]
+codes = ["5.7.5", "4.1.8"]
+unit_names = ["Kureinrichtungen", "Tourismus"]
+
+[[topics]]
+id = "strassen"
+name_de = "Straßen"
+name_en = "Roads and streets"
+description_de = "Gemeindestraßen, Straßenbeleuchtung und kommunale Parkeinrichtungen."
+description_en = "Municipal roads, street lighting and public parking facilities."
+synonyms_de = [
+    "Straße",
+    "Straßen",
+    "Gemeindestraßen",
+    "Straßenbau",
+    "Straßenunterhalt",
+    "Straßenbeleuchtung",
+    "Laternen",
+    "Parkplätze",
+    "Parkeinrichtungen",
+    "Verkehr",
+    "Wege",
+]
+synonyms_en = [
+    "roads",
+    "streets",
+    "street lighting",
+    "parking",
+    "traffic",
+    "road maintenance",
+]
+codes = ["5.4.1", "5.4.6"]
+unit_names = []
+
+[[topics]]
+id = "kreisumlage-und-steuern"
+name_de = "Kreisumlage und Steuern"
+name_en = "District levy and taxes"
+description_de = "Steuereinnahmen, allgemeine Zuweisungen, Kreisumlage und allgemeine Finanzwirtschaft."
+description_en = "Tax revenue, general grants, district levy and general financial management."
+synonyms_de = [
+    "Kreisumlage",
+    "Steuern",
+    "Grundsteuer",
+    "Gewerbesteuer",
+    "Einkommensteuer",
+    "Zuweisungen",
+    "Schlüsselzuweisungen",
+    "Umlagen",
+    "Zinsen",
+    "Finanzwirtschaft",
+]
+synonyms_en = [
+    "district levy",
+    "taxes",
+    "property tax",
+    "trade tax",
+    "grants",
+    "transfers",
+    "interest",
+    "general finance",
+]
+codes = ["6.1.1", "6.1.2"]
+unit_names = []

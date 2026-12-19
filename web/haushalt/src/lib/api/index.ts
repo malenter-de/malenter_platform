@@ -88,3 +88,5 @@ export {
 	readPopulationReleaseManifest,
 	resolvePopulationApiDir,
 } from "./population.ts";
+export type { TopicConfig } from "./topics.ts";
+export { loadTopics } from "./topics.ts";
