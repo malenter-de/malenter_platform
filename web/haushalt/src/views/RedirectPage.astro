@@ -5,7 +5,7 @@
 // refresh, noindex, a few inline CSS lines, and one link naming its target.
 import type { Locale } from "../i18n/locales.ts";
 import type { YearViewMode } from "../i18n/routes.ts";
-import { resolveRedirectStub } from "../lib/redirect.ts";
+import { resolveRedirectStub, STUB_INLINE_CSS } from "../lib/redirect.ts";
 
 interface Props {
 	locale: Locale;
@@ -30,29 +30,7 @@ const { htmlLang, destination, linkLabel, linkLabelLang, message, pageTitle } = 
 		<meta name="robots" content="noindex, nofollow">
 		<meta http-equiv="refresh" content={`0; url=${destination}`}>
 		<title>{pageTitle}</title>
-		<style is:inline>
-		body {
-			font-family: system-ui, sans-serif;
-			margin: 2rem auto;
-			max-width: 42rem;
-			padding: 0 1rem;
-			line-height: 1.5;
-			color: #111;
-			background: #fff;
-		}
-		a {
-			color: #0046ad;
-		}
-		@media (prefers-color-scheme: dark) {
-			body {
-				color: #f3f4f6;
-				background: #111318;
-			}
-			a {
-				color: #7cb2ff;
-			}
-		}
-		</style>
+		<style is:inline set:html={STUB_INLINE_CSS}></style>
 	</head>
 	<body>
 		<p>

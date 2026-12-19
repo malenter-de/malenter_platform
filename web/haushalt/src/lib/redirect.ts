@@ -52,7 +52,7 @@ export function resolveRedirectStub(options: RedirectStubOptions): {
 	};
 }
 
-const STUB_INLINE_CSS =
+export const STUB_INLINE_CSS =
 	"body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:42rem;padding:0 1rem;line-height:1.5;color:#111;background:#fff}a{color:#0046ad}@media(prefers-color-scheme:dark){body{color:#f3f4f6;background:#111318}a{color:#7cb2ff}}";
 
 /** Render a standalone, self-contained HTML redirect stub (< 1 KB, zero external stylesheets). */
