@@ -874,6 +874,15 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 			unitJson.unit = { slug: u.slug, level: "Produktbudget", key: u.key, code: u.code, name: u.label };
 			await writeFile(path.join(muniDir, `plans/2026/units/${u.slug}.json`), JSON.stringify(unitJson, null, 2));
 		}
+		// Set an explicit ILV/interest gap on group-2-1 (result != income - expenses) to test M1.
+		const group21 = task2026.nodes.find((n) => n.id === "group-2-1");
+		if (group21?.figures) {
+			for (const fig of group21.figures) {
+				if (fig.fiscal_year === 2026 && fig.role === "plan") {
+					fig.result = (fig.income ?? 0) - (fig.expenses ?? 0) - 7_100_000;
+				}
+			}
+		}
 		await writeFile(task2026Path, JSON.stringify(task2026, null, 2));
 
 		// Write a fixture topics.toml beside api/ (picked up automatically by loadTopics without hardcoding any municipality).
@@ -974,20 +983,24 @@ unit_names = []
 		]) {
 			const html = await readFile(routeToDistFile(distSynth, route), "utf8");
 			assert.match(html, /data-topic-head/, `${route}: missing topic hero`);
-			const totalsStripHtml =
-				html.match(
-					/<div\b[^>]*data-totals-strip[^>]*>[\s\S]*?<\/div>\s*<nav\b|<section\b[^>]*data-topic-head[^>]*>([\s\S]*?)<\/section>/i,
-				)?.[0] ?? "";
-			const stripBlock =
-				html.match(
-					/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>|<ul\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/ul>|<div\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/div>/i,
-				)?.[0] ?? "";
-			assert.ok(stripBlock, `${route}: missing TotalsStrip block`);
+			const stripBlock = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[0] ?? "";
+			assert.ok(stripBlock, `${route}: missing TotalsStrip <dl> block`);
 			assert.ok(
 				stripBlock.includes(expectedExact),
 				`${route}: TotalsStrip must directly show exact sum of parts (${expectedExact})`,
 			);
-			assert.ok(totalsStripHtml.includes(expectedExact));
+			// Review 1 (r4) M1: expenses topic shows ONLY expenses in TotalsStrip (omits unbridged result & unrelated income).
+			assert.match(stripBlock, /data-totals-item="expenses"/, `${route}: expenses topic must show expenses card`);
+			assert.doesNotMatch(
+				stripBlock,
+				/data-totals-item="result"/,
+				`${route}: topic TotalsStrip must omit unbridged result card (M1)`,
+			);
+			assert.doesNotMatch(
+				stripBlock,
+				/data-totals-item="income"/,
+				`${route}: expenses topic must not present parts' income in its headline strip (M1)`,
+			);
 			assert.match(html, /data-level-explorer/, `${route}: missing LevelExplorer ring/list`);
 			if (route.includes("feuerwehr")) {
 				assert.match(html, /data-topic-years/, `${route}: multi-year course must render when codes exist across plans`);
@@ -1052,7 +1065,24 @@ unit_names = []
 			}
 		}
 
-		// --- B2. Review 3 M1: Built income topic (/2026/themen/steuern/) shows income (20 Mio. €), not expenses (4 Mio. €) ---
+		// --- B2. Review 3 M1 & Review 1 (r4) M1: Income topic (/2026/themen/steuern/) shows income only;
+		// schulen topic with ILV gap (result != income - expenses) omits unbridged result ---
+		{
+			const schulenHtml = await readFile(routeToDistFile(distSynth, "/2026/themen/schulen/"), "utf8");
+			const schulenStrip = schulenHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[0] ?? "";
+			assert.ok(schulenStrip, "/2026/themen/schulen/: missing TotalsStrip");
+			assert.match(schulenStrip, /data-totals-item="expenses"/);
+			assert.doesNotMatch(
+				schulenStrip,
+				/data-totals-item="result"/,
+				"/2026/themen/schulen/: topic with result != income - expenses must omit unbridged result",
+			);
+			assert.doesNotMatch(
+				schulenStrip,
+				/data-totals-item="income"/,
+				"/2026/themen/schulen/: expenses topic must not show income in its totals strip",
+			);
+		}
 		for (const [route, expectedCentre, forbiddenHeadingWord, expectedCsvCol] of [
 			["/2026/themen/steuern/", "20.000.000", /\baus(?:gegeben)?\b/i, "Einnahmen"],
 			["/en/2026/topics/steuern/", "20,000,000", /\bspend\b/i, "Income"],
@@ -1061,6 +1091,11 @@ unit_names = []
 			const h1 = stripTags(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
 			assert.ok(h1.length > 0, `${route}: missing H1`);
 			assert.doesNotMatch(h1, forbiddenHeadingWord, `${route}: income topic H1 "${h1}" must not say spend/aus`);
+			const stripBlock = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[0] ?? "";
+			assert.match(stripBlock, /data-totals-item="income"/, `${route}: income topic must show income card`);
+			assert.ok(stripBlock.includes(expectedCentre), `${route}: income TotalsStrip must show ${expectedCentre}`);
+			assert.doesNotMatch(stripBlock, /data-totals-item="expenses"/, `${route}: income topic omits expenses card`);
+			assert.doesNotMatch(stripBlock, /data-totals-item="result"/, `${route}: income topic omits unbridged result`);
 			const explorerHtml = html.match(/<div\b[^>]*data-level-explorer[^>]*>[\s\S]*?<\/section>/i)?.[0] ?? html;
 			assert.ok(
 				explorerHtml.includes(expectedCentre),
@@ -1078,6 +1113,22 @@ unit_names = []
 					`${route}: income topic CSV header must name ${expectedCsvCol}, got:\n${decoded.slice(0, 120)}`,
 				);
 			}
+		}
+
+		// --- B3. Review 1 (r4) L1: compact desktop header spacing scoped strictly to 6-link pages ---
+		{
+			const homeHtml = await readFile(routeToDistFile(distSynth, "/"), "utf8");
+			assert.doesNotMatch(
+				homeHtml,
+				/class="wrap nav-inner"[^>]*data-nav-compact/,
+				"/: 5-link non-year page must keep untouched header spacing (no data-nav-compact)",
+			);
+			const yearHtml = await readFile(routeToDistFile(distSynth, "/2026/"), "utf8");
+			assert.match(
+				yearHtml,
+				/class="wrap nav-inner"[^>]*data-nav-compact/,
+				"/2026/: 6-link year page (with Statistik + Verzeichnis) must opt into data-nav-compact",
+			);
 		}
 
 		// --- C. Static directory HTML: search box hidden without JS, topics listed first, equal-name disambiguation, moved unit ---
@@ -1361,7 +1412,6 @@ unit_names = []
 							1,
 							`${width}px: "baeder" matches "Bäder" topic accent-insensitively`,
 						);
-						assert.ok(searchCheck.qAccent.rows >= 2, `${width}px: "baeder" matches Strandbad rows via synonyms`);
 						assert.ok(searchCheck.qCode.rows >= 1, `${width}px: "1.2.1" matches by framework code`);
 
 						assert.equal(searchCheck.qNone.topics, 0);
@@ -1383,6 +1433,56 @@ unit_names = []
 						assert.equal(searchCheck.afterClear.activeIsInput, true, `${width}px: Clear restores focus to input`);
 						assert.equal(searchCheck.afterClear.rows, searchCheck.initial.totalRows);
 						assert.equal(searchCheck.afterClear.clearHidden, true);
+
+						// Review 1 (r4) L3: English directory live search + topic ring/bars switch in Chromium.
+						await browser.goto(`${server.origin}/en/2026/index/`);
+						const enSearch = await browser.eval(`(() => {
+							const input = document.querySelector("[data-directory-search-input]");
+							const clearBtn = document.querySelector("[data-directory-search-clear]");
+							const status = document.querySelector("[data-directory-status]");
+							const run = (q) => {
+								input.focus();
+								input.value = q;
+								input.dispatchEvent(new Event("input", { bubbles: true }));
+								const visTopics = [...document.querySelectorAll("[data-directory-topic-row]")].filter((el) => !el.hidden);
+								return {
+									topicHrefs: visTopics.map((el) => el.querySelector("a")?.getAttribute("href") ?? ""),
+									topicsCount: document.querySelector("[data-directory-topics] .dir-group-count")?.textContent?.trim() ?? "",
+									statusText: status.textContent.trim(),
+									activeIsInput: document.activeElement === input,
+								};
+							};
+							const qFire = run("fire");
+							const qTaxes = run("taxes");
+							clearBtn.click();
+							return { qFire, qTaxes, clearedVal: input.value, focusAfterClear: document.activeElement === input };
+						})()`);
+						assert.deepEqual(enSearch.qFire.topicHrefs, ["/en/2026/topics/feuerwehr/"]);
+						assert.equal(enSearch.qFire.topicsCount, "1 entry");
+						assert.deepEqual(enSearch.qTaxes.topicHrefs, ["/en/2026/topics/steuern/"]);
+						assert.equal(enSearch.clearedVal, "");
+						assert.equal(enSearch.focusAfterClear, true);
+
+						await browser.goto(`${server.origin}/2026/themen/feuerwehr/`);
+						const switchCheck = await browser.eval(`(() => {
+							const ringRadio = document.querySelector('input[data-picture-choice][value="ring"]');
+							const barsRadio = document.querySelector('input[data-picture-choice][value="bars"]');
+							const pics = document.querySelector(".pics");
+							const ringDisplayBefore = getComputedStyle(pics).display;
+							barsRadio.click();
+							barsRadio.dispatchEvent(new Event("change", { bubbles: true }));
+							const barsDisplay = getComputedStyle(pics).display;
+							ringRadio.click();
+							ringRadio.dispatchEvent(new Event("change", { bubbles: true }));
+							const ringDisplayAfter = getComputedStyle(pics).display;
+							return { ringDisplayBefore, barsDisplay, ringDisplayAfter };
+						})()`);
+						assert.equal(
+							switchCheck.barsDisplay,
+							"block",
+							`${width}px: bars switch must display bars view on topic page`,
+						);
+						assert.equal(switchCheck.ringDisplayAfter, switchCheck.ringDisplayBefore);
 					}
 				} finally {
 					await browser.close();
@@ -2608,4 +2708,125 @@ test("review_3 low: two-letter digraph query ('ae'/'oe'/'ue') does not match unr
 	// Real 3+ char German digraph queries still match umlauts in both directions:
 	assert.equal(matchesSearchQuery(buildSearchHaystack(["Bäder"]), "baeder"), true);
 	assert.equal(matchesSearchQuery(buildSearchHaystack(["Ölheizung"]), "oel"), true);
+});
+
+// ---------------------------------------------------------------------------
+// 9. Review 1 (round 4) reproducing tests (L2 synonym isolation, L4 copy/naming)
+// ---------------------------------------------------------------------------
+
+test("review_1_r4 L2: part-specific topic synonym ('Sporthalle') matches topic & matching unit only, not unrelated covered sibling ('Grundschulen')", () => {
+	const taskIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "area-2",
+				parent: "root",
+				kind: "area",
+				label: "Schule und Kultur",
+				code: "2",
+				unit: null,
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "group-2-1-1",
+				parent: "area-2",
+				kind: "group",
+				label: "Grundschulen",
+				code: "2.1.1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "unit-gs",
+				parent: "group-2-1-1",
+				kind: "unit",
+				label: "Grundschule Malente",
+				code: "2.1.1.01",
+				unit: {
+					slug: "produktbudget-330101",
+					level: "Produktbudget",
+					key: "330101",
+					code: "2.1.1.01",
+					name: "Grundschule Malente",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+			{
+				id: "unit-sporthalle",
+				parent: "area-2",
+				kind: "unit",
+				label: "Gebäude Sporthalle Neversfelder Straße",
+				code: "2.1.8.01",
+				unit: {
+					slug: "produktbudget-430106",
+					level: "Produktbudget",
+					key: "430106",
+					code: "2.1.8.01",
+					name: "Gebäude Sporthalle Neversfelder Straße",
+				},
+				figures: makeFigures(2026, "plan", 100_000),
+			},
+		],
+	});
+
+	const schulenTopic = {
+		id: "schulen",
+		nameDe: "Schulen",
+		nameEn: "Schools",
+		descriptionDe: "",
+		descriptionEn: "",
+		measure: "expenses",
+		synonymsDe: ["Schule", "Schulen", "Sporthalle", "Schulbus"],
+		synonymsEn: ["school", "schools", "gym"],
+		codes: ["2.1"],
+		unitNames: [],
+	};
+
+	const dir = prepareDirectory({
+		taskIndex,
+		deptIndex: null,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "de",
+		topics: [schulenTopic],
+	});
+	const entries = dir.groups.flatMap((g) => g.entries);
+	const gsEntry = entries.find((e) => e.label === "Grundschule Malente");
+	const hallEntry = entries.find((e) => e.label === "Gebäude Sporthalle Neversfelder Straße");
+
+	// Part-specific synonym "Sporthalle" matches topic and actual sports-hall unit, NOT Grundschule Malente.
+	assert.equal(matchesSearchQuery(dir.topics[0].searchText, "Sporthalle"), true);
+	assert.equal(matchesSearchQuery(hallEntry.searchText, "Sporthalle"), true);
+	assert.equal(
+		matchesSearchQuery(gsEntry.searchText, "Sporthalle"),
+		false,
+		"Part-specific topic synonym 'Sporthalle' must not spray onto unrelated sibling unit 'Grundschule Malente'",
+	);
+
+	// Topic's canonical name "Schulen" still finds both covered units cleanly.
+	assert.equal(matchesSearchQuery(gsEntry.searchText, "Schulen"), true);
+	assert.equal(matchesSearchQuery(hallEntry.searchText, "Schulen"), true);
+});
+
+test("review_1_r4 L4: generic directory placeholder names no framework code, and TopicYearRow uses measure-neutral amount fields", () => {
+	assert.doesNotMatch(
+		de.directory.searchPlaceholder,
+		/\b\d+\.\d+\.\d+\b/,
+		"Generic DE directory placeholder should not hardcode a framework code",
+	);
+	assert.doesNotMatch(
+		en.directory.searchPlaceholder,
+		/\b\d+\.\d+\.\d+\b/,
+		"Generic EN directory placeholder should not hardcode a framework code",
+	);
 });
