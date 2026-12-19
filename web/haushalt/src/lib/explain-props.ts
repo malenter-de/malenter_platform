@@ -291,8 +291,10 @@ export function prepareExplainProps(
 		coverageSummarySegments = [...ordinarySegs, { kind: "text", value: " " }, ...resultSegs];
 	}
 
-	const coverageTracker = createSectionTermTracker(locale, `exp-cov-${fiscalYear}-${node.id}`);
-	const annotatedCoverageSummary = annotateInlineSegments(coverageSummarySegments, coverageTracker);
+	// One section tracker for the entire "Was steckt dahinter?" / "What is behind this figure?"
+	// section so each glossary term triggers at most once in Explain (review_1 F5).
+	const explainTracker = createSectionTermTracker(locale, `exp-${fiscalYear}-${node.id}`);
+	const annotatedCoverageSummary = annotateInlineSegments(coverageSummarySegments, explainTracker);
 
 	const coverageItems: ExplainCoverageItem[] = cov.entries.map((entry) => {
 		if (entry.kind === "income" && entry.row !== null && entry.printedLabel !== null) {
@@ -312,7 +314,7 @@ export function prepareExplainProps(
 		if (entry.kind === "internal") {
 			return {
 				everydayName: t.coverage.internalLabel,
-				everydaySegments: annotateTextWithTerms(t.coverage.internalLabel, coverageTracker),
+				everydaySegments: annotateTextWithTerms(t.coverage.internalLabel, explainTracker),
 				amount: signedAmount(entry.amount, locale),
 				isGeneralFunds: false,
 			};
@@ -327,7 +329,6 @@ export function prepareExplainProps(
 	// Part 3: Change against the immediately earlier same-basis column in the same plan.
 	// When no same-basis earlier column exists (no_column or different_basis), leave
 	// the change section out rather than comparing actual against planned (actual L1).
-	const changeTracker = createSectionTermTracker(locale, `exp-chg-${fiscalYear}-${node.id}`);
 	const childrenLead = isUnit ? t.change.childrenLeadUnit : t.change.childrenLead;
 	let changeSection: ExplainChange | null;
 	if (!data.change.available) {
@@ -342,7 +343,7 @@ export function prepareExplainProps(
 				heading: chgMode.heading,
 				available: false,
 				unavailableNote,
-				unavailableSegments: annotateTextWithTerms(unavailableNote, changeTracker),
+				unavailableSegments: annotateTextWithTerms(unavailableNote, explainTracker),
 				summarySegments: [],
 				kindsLead: t.change.kindsLead,
 				kindMovers: [],
@@ -454,8 +455,17 @@ export function prepareExplainProps(
 	}
 
 	// Part 4: Bridge from income to result (step chart + closed exact table).
-	const bridgeVisibleTracker = createSectionTermTracker(locale, `exp-brg-${fiscalYear}-${node.id}`);
-	const bridgeTableTracker = createSectionTermTracker(locale, `exp-tbl-${fiscalYear}-${node.id}`);
+	// Annotate visible bridge notes and footnote BEFORE the closed <details> table rows
+	// so any term's first occurrence lands in visible prose rather than inside a closed fold.
+	const hasInternalCharges = extractInternalCharges(node, col) !== null;
+	const internalNoteSegments = hasInternalCharges
+		? annotateTextWithTerms(t.bridge.internalNote, explainTracker)
+		: undefined;
+	const investmentsNoteSegments = investmentsHref
+		? annotateTextWithTerms(copy[locale].investments.bridgeNote, explainTracker)
+		: undefined;
+	const footnoteSegments = annotateTextWithTerms(t.footnoteText, explainTracker);
+
 	const bridgeRows: ExplainBridgeRow[] = data.bridge.rows.map((row) => {
 		let label: string;
 		let noteSegments: InlineSegment[];
@@ -495,8 +505,8 @@ export function prepareExplainProps(
 		return {
 			kind: row.kind,
 			label,
-			labelSegments: annotateTextWithTerms(label, bridgeTableTracker),
-			noteSegments: annotateInlineSegments(noteSegments, bridgeTableTracker),
+			labelSegments: annotateTextWithTerms(label, explainTracker),
+			noteSegments: annotateInlineSegments(noteSegments, explainTracker),
 			amount: signedAmount(row.amount, locale),
 			isSubtotal: row.isSubtotal,
 			isTotal: row.isTotal,
@@ -581,15 +591,6 @@ export function prepareExplainProps(
 		expensesColorSlot: bridgeExpensesColorSlot,
 		steps: stepData,
 	};
-
-	const hasInternalCharges = extractInternalCharges(node, col) !== null;
-	const internalNoteSegments = hasInternalCharges
-		? annotateTextWithTerms(t.bridge.internalNote, bridgeVisibleTracker)
-		: undefined;
-	const investmentsNoteSegments = investmentsHref
-		? annotateTextWithTerms(copy[locale].investments.bridgeNote, bridgeVisibleTracker)
-		: undefined;
-	const footnoteSegments = annotateTextWithTerms(t.footnoteText, bridgeVisibleTracker);
 
 	return {
 		headingId,

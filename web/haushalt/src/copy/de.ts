@@ -31,6 +31,8 @@ export interface GlossaryEntry {
 	term: string;
 	/** Official German term in brackets on non-German pages; null on German pages. */
 	germanTerm: string | null;
+	/** Strictly one-sentence plain-language explanation for inline Term popovers. */
+	short: string;
 	definition: string;
 }
 
@@ -1216,6 +1218,7 @@ export const de = {
 					id: "haushaltsplan",
 					term: "Haushaltsplan",
 					germanTerm: null,
+					short: "Der beschlossene Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
 					definition:
 						"Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will. Die Gemeindevertretung beschließt ihn.",
 				},
@@ -1223,6 +1226,7 @@ export const de = {
 					id: "ergebnisplan",
 					term: "Ergebnisplan",
 					germanTerm: null,
+					short: "Was der laufende Betrieb in einem Jahr kostet und einbringt, einschließlich Abschreibungen.",
 					definition:
 						"Was der laufende Betrieb in einem Jahr kostet und einbringt, einschließlich Abschreibungen. Er zeigt, ob die Gemeinde von ihrer Substanz lebt.",
 				},
@@ -1230,6 +1234,8 @@ export const de = {
 					id: "finanzplan",
 					term: "Finanzplan",
 					germanTerm: null,
+					short:
+						"Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
 					definition:
 						"Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
 				},
@@ -1237,12 +1243,15 @@ export const de = {
 					id: "ertraege",
 					term: "Erträge",
 					germanTerm: null,
+					short: "Was der Gemeinde in einem Jahr zusteht, zum Beispiel Steuern, Zuweisungen und Gebühren.",
 					definition: "Was der Gemeinde in einem Jahr zusteht, zum Beispiel Steuern, Zuweisungen und Gebühren.",
 				},
 				{
 					id: "aufwendungen",
 					term: "Aufwendungen",
 					germanTerm: null,
+					short:
+						"Was die Gemeinde in einem Jahr verbraucht, zum Beispiel für Personal, Sachleistungen und Abschreibungen.",
 					definition:
 						"Was die Gemeinde in einem Jahr verbraucht, zum Beispiel für Personal, Sachleistungen und Abschreibungen.",
 				},
@@ -1250,6 +1259,8 @@ export const de = {
 					id: "ergebnis",
 					term: "Ergebnis",
 					germanTerm: null,
+					short:
+						"Was am Ende des Jahres bleibt: Erträge minus Aufwendungen, dazu Zinsen und Verrechnungen innerhalb der Verwaltung — positiv ist ein Überschuss, negativ ein Fehlbetrag.",
 					definition:
 						"Was am Ende des Jahres bleibt: Erträge minus Aufwendungen, dazu Zinsen und Verrechnungen innerhalb der Verwaltung. Deshalb ist es nicht einfach die Differenz der beiden Zahlen darüber. Positiv ist ein Überschuss, negativ ein Fehlbetrag.",
 				},
@@ -1257,18 +1268,22 @@ export const de = {
 					id: "ansatz",
 					term: "Ansatz",
 					germanTerm: null,
+					short: "Der für ein Jahr geplante Betrag.",
 					definition: "Der für ein Jahr geplante Betrag.",
 				},
 				{
 					id: "ist-ergebnis",
 					term: "Ist-Ergebnis",
 					germanTerm: null,
+					short: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
 					definition: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
 				},
 				{
 					id: "finanzplanung",
 					term: "Finanzplanung",
 					germanTerm: null,
+					short:
+						"Die unverbindliche Vorschau auf die drei Jahre nach dem Haushaltsjahr, noch kein Beschluss über Ausgaben.",
 					definition:
 						"Die Vorschau auf die drei Jahre nach dem Haushaltsjahr. Sie ist eine Planung, kein Beschluss über Ausgaben.",
 				},
@@ -1276,12 +1291,15 @@ export const de = {
 					id: "teilplan",
 					term: "Teilplan",
 					germanTerm: null,
+					short: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder einen Sachbereich.",
 					definition: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder einen Sachbereich.",
 				},
 				{
 					id: "produkt",
 					term: "Produkt",
 					germanTerm: null,
+					short:
+						"Eine Leistung der Gemeinde, für die der Haushalt Erträge und Aufwendungen ausweist, zum Beispiel eine Schule oder die Feuerwehr.",
 					definition:
 						"Eine Leistung der Gemeinde, für die der Haushalt Erträge und Aufwendungen ausweist, zum Beispiel eine Schule oder die Feuerwehr.",
 				},
@@ -1289,6 +1307,8 @@ export const de = {
 					id: "produktbereich-produktgruppe",
 					term: "Produktbereich und Produktgruppe",
 					germanTerm: null,
+					short:
+						"Die landesweite Ordnung der Produkte, mit der sich Aufgaben über Jahre und zwischen Gemeinden vergleichen lassen.",
 					definition:
 						"Die Ordnung der Produkte, die das Land für alle Gemeinden vorgibt. Damit lassen sich Aufgaben über Jahre und zwischen Gemeinden vergleichen.",
 				},
@@ -1296,6 +1316,8 @@ export const de = {
 					id: "interne-leistungsbeziehungen",
 					term: "Interne Leistungsbeziehungen",
 					germanTerm: null,
+					short:
+						"Verrechnungen zwischen Bereichen derselben Gemeinde, etwa für Gebäude oder zentrale Dienste, die erst im Ergebnis einfließen, damit kein Betrag doppelt gezählt wird.",
 					definition:
 						"Verrechnungen zwischen Bereichen derselben Gemeinde, etwa für Gebäudenutzung oder zentrale Dienste. Sie fließen in das Ergebnis ein, nicht in die ordentlichen Aufwendungen, damit im Gesamthaushalt kein Betrag doppelt gezählt wird.",
 				},
@@ -1303,12 +1325,15 @@ export const de = {
 					id: "verpflichtungsermaechtigung",
 					term: "Verpflichtungsermächtigung",
 					germanTerm: null,
+					short: "Die Erlaubnis, schon jetzt Verträge zu schließen, die erst in späteren Jahren Geld kosten.",
 					definition: "Die Erlaubnis, schon jetzt Verträge zu schließen, die erst in späteren Jahren Geld kosten.",
 				},
 				{
 					id: "einwohner-amtlich",
 					term: "Einwohnerinnen und Einwohner (amtlich)",
 					germanTerm: null,
+					short:
+						"Die amtliche Zahl der Menschen mit Hauptwohnsitz in der Gemeinde zu einem Stichtag, ohne Zweitwohnungen und Gäste.",
 					definition:
 						"Die amtliche Zahl der Menschen mit Hauptwohnsitz in der Gemeinde zu einem Stichtag, fortgeschrieben vom Statistischen Amt auf Grundlage des jeweils letzten Zensus. Zweitwohnungen und Gäste zählen nicht mit.",
 				},

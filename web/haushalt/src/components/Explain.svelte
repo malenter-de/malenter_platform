@@ -165,7 +165,8 @@ const {
 	methodHref,
 }: ExplainProps = $props();
 
-// Horizontal step chart geometry (matches InvestmentsSummary compact scale, 560 units wide).
+// Horizontal step chart geometry (desktop 560 units wide; mobile 280 units wide with
+// stacked label+amount headers above full-width bars so text stays >= 12 px on 375 px phones).
 const WIDTH = 560;
 const LABEL_X = 8;
 const CHART_X = 142;
@@ -176,6 +177,15 @@ const BAR_H = 16;
 const RESULT_GAP = 10;
 const PAD_TOP = 20;
 const PAD_BOTTOM = 10;
+
+const MOB_WIDTH = 280;
+const MOB_CHART_X = 6;
+const MOB_CHART_W = 268;
+const MOB_ROW_H = 44;
+const MOB_BAR_H = 14;
+const MOB_RESULT_GAP = 12;
+const MOB_PAD_TOP = 18;
+const MOB_PAD_BOTTOM = 8;
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -248,7 +258,55 @@ const bridgeLayout = $derived.by(() => {
 	}
 
 	const height = y + PAD_BOTTOM;
-	return { height, xZero, dividerY, items, connectors };
+
+	// Mobile layout: label (left) + amount (right) on line 1, full-width waterfall bar on line 2.
+	const mobScale = scaleLinear()
+		.domain([minVal, maxVal])
+		.range([MOB_CHART_X, MOB_CHART_X + MOB_CHART_W]);
+	const mobXZero = r1(mobScale(0));
+	let mobY = MOB_PAD_TOP;
+	let mobDividerY: number | null = null;
+	const mobItems = steps.map((step) => {
+		if (step.isTotal) {
+			mobDividerY = mobY + MOB_RESULT_GAP / 2;
+			mobY += MOB_RESULT_GAP;
+		}
+		const rowY = mobY;
+		const textY = rowY + 13;
+		const barY = rowY + 20;
+		mobY += MOB_ROW_H;
+
+		const xStart = mobScale(step.start);
+		const xEnd = mobScale(step.end);
+		const rawW = Math.abs(xEnd - xStart);
+		const isZero = step.amount === 0;
+		const barW = isZero ? 0 : Math.max(3, rawW);
+		const barX = isZero ? xStart : xEnd >= xStart ? xStart : xStart - barW;
+		return {
+			step,
+			rowY,
+			textY: r1(textY),
+			barY: r1(barY),
+			barBottom: r1(barY + MOB_BAR_H),
+			xStart: r1(xStart),
+			xEnd: r1(xEnd),
+			barX: r1(barX),
+			barW: r1(barW),
+			isZero,
+		};
+	});
+	const mobConnectors: { x: number; y1: number; y2: number }[] = [];
+	for (let i = 0; i < mobItems.length - 1; i++) {
+		const cur = mobItems[i];
+		const next = mobItems[i + 1];
+		const targetX = next.step.isTotal ? next.xEnd : next.xStart;
+		if (Math.abs(cur.xEnd - targetX) <= 1.5) {
+			mobConnectors.push({ x: cur.xEnd, y1: cur.barBottom, y2: next.barY });
+		}
+	}
+	const mobHeight = mobY + MOB_PAD_BOTTOM;
+
+	return { height, xZero, dividerY, items, connectors, mobHeight, mobXZero, mobDividerY, mobItems, mobConnectors };
 });
 
 const bridgeChartTitleId = $derived(`${bridge.chart.idPrefix}-title`);
@@ -458,11 +516,11 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 				</figcaption>
 
 				<svg
-					class="bridge-svg"
+					class="bridge-svg bridge-svg-desktop"
 					viewBox={`0 0 ${WIDTH} ${bridgeLayout.height}`}
 					role="img"
 					aria-labelledby={`${bridgeChartTitleId} ${bridgeChartDescId}`}
-					data-bridge-svg
+					data-bridge-svg="desktop"
 				>
 					<title id={bridgeChartTitleId}>{bridge.chart.caption}</title>
 					<desc id={bridgeChartDescId}>{bridge.chart.altSentence}</desc>
@@ -520,6 +578,75 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 								/>
 							{/if}
 							<text class="bridge-step-val tnum" x={VALUE_X} y={item.textY}>{item.step.amountShort}</text>
+						</g>
+					{/each}
+				</svg>
+
+				<svg
+					class="bridge-svg bridge-svg-mobile"
+					viewBox={`0 0 ${MOB_WIDTH} ${bridgeLayout.mobHeight}`}
+					role="img"
+					aria-labelledby={`${bridgeChartTitleId}-mob ${bridgeChartDescId}-mob`}
+					data-bridge-svg="mobile"
+				>
+					<title id={`${bridgeChartTitleId}-mob`}>{bridge.chart.caption}</title>
+					<desc id={`${bridgeChartDescId}-mob`}>{bridge.chart.altSentence}</desc>
+
+					<text class="bridge-zero-lbl tnum" x={bridgeLayout.mobXZero} y="11" text-anchor="middle">0</text>
+					<line
+						class="bridge-zero-axis"
+						x1={bridgeLayout.mobXZero}
+						x2={bridgeLayout.mobXZero}
+						y1={MOB_PAD_TOP - 3}
+						y2={bridgeLayout.mobHeight - MOB_PAD_BOTTOM + 2}
+					/>
+
+					{#if bridgeLayout.mobDividerY !== null}
+						<line
+							class="bridge-divider"
+							x1={MOB_CHART_X}
+							x2={MOB_CHART_X + MOB_CHART_W}
+							y1={bridgeLayout.mobDividerY}
+							y2={bridgeLayout.mobDividerY}
+						/>
+					{/if}
+
+					{#each bridgeLayout.mobConnectors as conn, cIdx (cIdx)}
+						<line class="bridge-connector" x1={conn.x} x2={conn.x} y1={conn.y1} y2={conn.y2} />
+					{/each}
+
+					{#each bridgeLayout.mobItems as item (item.step.kind)}
+						<g class:is-total-step={item.step.isTotal} data-bridge-step={item.step.kind}>
+							<title>{item.step.label}: {item.step.amountExact}</title>
+							<text class="bridge-step-lbl" x={MOB_CHART_X} y={item.textY}>{item.step.label}</text>
+							<text class="bridge-step-val tnum" x={MOB_CHART_X + MOB_CHART_W} y={item.textY} text-anchor="end">
+								{item.step.amountShort}
+							</text>
+							<line
+								class="bridge-track"
+								x1={MOB_CHART_X}
+								x2={MOB_CHART_X + MOB_CHART_W}
+								y1={item.barY + MOB_BAR_H / 2}
+								y2={item.barY + MOB_BAR_H / 2}
+							/>
+							{#if item.isZero}
+								<line
+									class="bridge-zero-tick"
+									x1={item.xStart}
+									x2={item.xStart}
+									y1={item.barY + 2}
+									y2={item.barBottom - 2}
+								/>
+							{:else}
+								<rect
+									class={`bridge-bar ${item.step.amount >= 0 ? "bridge-bar-pos" : "bridge-bar-neg"} ${bridge.chart.textureClass}`}
+									x={item.barX}
+									y={item.barY}
+									width={item.barW}
+									height={MOB_BAR_H}
+									rx="2"
+								/>
+							{/if}
 						</g>
 					{/each}
 				</svg>
@@ -824,6 +951,28 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 	width: 100%;
 	max-width: 100%;
 	height: auto;
+}
+
+.bridge-svg-mobile {
+	display: none;
+}
+
+@media (max-width: 47.99rem) {
+	.bridge-svg-desktop {
+		display: none;
+	}
+
+	.bridge-svg-mobile {
+		display: block;
+	}
+
+	.explain-part {
+		padding: 0.85rem 0.9rem;
+	}
+
+	.bridge-chart {
+		padding: 0.65rem 0.65rem;
+	}
 }
 
 .bridge-zero-lbl {

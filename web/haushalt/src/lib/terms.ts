@@ -195,7 +195,7 @@ export function claimTermPopover(
 		termId: entry.id,
 		label,
 		term: entry.term,
-		definition: entry.definition,
+		definition: entry.short,
 		href: glossaryAnchor(tracker.locale, entry.id),
 		linkLabel: t.ui.termPopoverGlossaryLink,
 		linkAriaLabel: fill(t.ui.termPopoverGlossaryAria, { term: entry.term }),

@@ -85,7 +85,8 @@ const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 const hasPages = $derived(Boolean(showPageColumn && pageHeader));
 
 function isAllZeroAmounts(amounts: readonly (string | null)[]): boolean {
-	return amounts.length > 0 && amounts.some((a) => a === "0") && amounts.every((a) => a === "0" || a === null);
+	// Strictly 0 in every column (review_1 F3: rows with null / not-reported cells stay visible).
+	return amounts.length > 0 && amounts.every((a) => a === "0");
 }
 
 const emptyRowFlags = $derived.by(() => {

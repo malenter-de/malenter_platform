@@ -47,8 +47,8 @@ const { data }: Props = $props();
 .term-trigger {
 	appearance: none;
 	display: inline;
-	padding: 0;
-	margin: 0;
+	padding: 0.3rem 0;
+	margin: -0.3rem 0;
 	border: 0;
 	background: transparent;
 	font: inherit;
