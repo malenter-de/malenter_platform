@@ -1,0 +1,247 @@
+# Curated everyday topics for Malente's budget portal.
+# Residents see these German and English names, descriptions and synonyms
+# directly on the start page, in the directory search, and on topic pages.
+# Keeping them here keeps municipality-specific names and building labels
+# out of package code.
+# Framework codes verified against:
+# - release `haushalt 2026-12-18.5` (`plans/2026/lenses/task.json`):
+#   2.1, 2.2, 2.4, 5.4.1, 5.4.6, 5.7.5, 6.1.1, 6.1.2
+# - `instances/malente/corrections.toml`: 1.2.6, 1.2.8, 1.1.1.82, 5.4.6
+# - Malente 2026 budget plan / VV-Produktrahmen: 3.6.5, 4.1.8
+# `validateTopicsAgainstTrees()` checks every code and unit_names entry
+# against all released plan years at deploy build time.
+
+[[topics]]
+id = "feuerwehr"
+name_de = "Feuerwehr"
+name_en = "Fire brigade"
+description_de = "Brandschutz, Katastrophenschutz sowie Feuerwehrhäuser."
+description_en = "Fire protection, civil protection and fire station buildings."
+measure = "expenses"
+synonyms_de = [
+    "Feuerwehr",
+    "Freiwillige Feuerwehr",
+    "Brandschutz",
+    "Katastrophenschutz",
+    "Feuerwehrhaus",
+    "Feuerwehrgerätehaus",
+    "Gerätehaus",
+    "Löschwesen",
+]
+synonyms_en = [
+    "fire brigade",
+    "fire service",
+    "fire department",
+    "fire station",
+    "fire protection",
+    "civil protection",
+]
+codes = ["1.2.6", "1.2.8", "1.1.1.82"]
+unit_names = ["Gebäude Feuerwehren"]
+
+[[topics]]
+id = "kinderbetreuung"
+name_de = "Kinderbetreuung"
+name_en = "Childcare"
+description_de = "Tageseinrichtungen für Kinder und die dazugehörigen Kita-Gebäude."
+description_en = "Daycare facilities for children and the municipal nursery buildings."
+measure = "expenses"
+synonyms_de = [
+    "Kita",
+    "KiTa",
+    "Kindergarten",
+    "Kindertagesstätte",
+    "Krippe",
+    "Kinderbetreuung",
+    "Tageseinrichtungen für Kinder",
+    "Tagespflege",
+    "Hort",
+]
+synonyms_en = [
+    "childcare",
+    "daycare",
+    "nursery",
+    "kindergarten",
+    "preschool",
+    "kita",
+]
+codes = ["3.6.5"]
+unit_names = ["KiTa"]
+
+[[topics]]
+id = "baden-und-schwimmen"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and bathing"
+description_de = "Strandbad am Dieksee, sonstige Badeanstalten und die zugehörigen Gebäude."
+description_en = "Dieksee lakeside lido, other bathing facilities and their buildings."
+measure = "expenses"
+synonyms_de = [
+    "Schwimmbad",
+    "Freibad",
+    "Hallenbad",
+    "Schwimmhalle",
+    "Strandbad",
+    "Strandbad am Dieksee",
+    "Badeanstalt",
+    "Badeanstalten",
+    "Baden",
+    "Schwimmen",
+    "Bäder",
+]
+synonyms_en = [
+    "swimming",
+    "swimming pool",
+    "lido",
+    "bathing",
+    "beach",
+    "dieksee",
+]
+codes = []
+unit_names = ["Strandbad", "Badeanstalten", "Schwimmhalle"]
+
+[[topics]]
+id = "schulen"
+name_de = "Schulen"
+name_en = "Schools"
+description_de = "Grundschulen, weiterführende Schulen, Schülerbeförderung und Schulgebäude."
+description_en = "Primary and secondary schools, school transport and school buildings."
+measure = "expenses"
+synonyms_de = [
+    "Schule",
+    "Schulen",
+    "Grundschule",
+    "Gemeinschaftsschule",
+    "Gymnasium",
+    "Gymnasien",
+    "Förderschule",
+    "Waldorfschule",
+    "Schülerbeförderung",
+    "Schulbus",
+    "Sporthalle",
+    "Bildung",
+]
+synonyms_en = [
+    "school",
+    "schools",
+    "primary school",
+    "secondary school",
+    "school transport",
+    "education",
+]
+codes = ["2.1", "2.2", "2.4"]
+unit_names = ["Gebäude Grundschule", "Gebäude Schule", "Gebäude Sporthalle"]
+
+[[topics]]
+id = "tourismus-und-kur"
+name_de = "Tourismus und Kur"
+name_en = "Tourism and spa"
+description_de = "Tourismus GmbH, Kur- und Badebetriebe sowie Kureinrichtungen und Liegenschaften."
+description_en = "Tourism company, spa and bathing operations, and spa buildings and properties."
+measure = "expenses"
+synonyms_de = [
+    "Tourismus",
+    "Kur",
+    "Kurbetrieb",
+    "Kurverwaltung",
+    "Kurabgabe",
+    "Kureinrichtungen",
+    "Tourismus GmbH",
+    "Fremdenverkehr",
+    "Urlaub",
+    "Gäste",
+]
+synonyms_en = [
+    "tourism",
+    "spa",
+    "resort",
+    "visitor",
+    "tourist tax",
+]
+codes = ["5.7.5", "4.1.8"]
+unit_names = ["Kureinrichtungen"]
+
+[[topics]]
+id = "strassen"
+name_de = "Straßen"
+name_en = "Roads and streets"
+description_de = "Gemeindestraßen, Straßenbeleuchtung und kommunale Parkeinrichtungen."
+description_en = "Municipal roads, street lighting and public parking facilities."
+measure = "expenses"
+synonyms_de = [
+    "Straße",
+    "Straßen",
+    "Gemeindestraßen",
+    "Straßenbau",
+    "Straßenunterhalt",
+    "Straßenbeleuchtung",
+    "Laternen",
+    "Parkplätze",
+    "Parkeinrichtungen",
+    "Verkehr",
+    "Wege",
+]
+synonyms_en = [
+    "roads",
+    "streets",
+    "street lighting",
+    "parking",
+    "traffic",
+    "road maintenance",
+]
+codes = ["5.4.1", "5.4.6"]
+unit_names = []
+
+[[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+description_de = "Grundsteuer, Gewerbesteuer, Anteile an Einkommen- und Umsatzsteuer sowie allgemeine Zuweisungen."
+description_en = "Property tax, trade tax, shared income and VAT revenue, and general grants."
+measure = "income"
+synonyms_de = [
+    "Grundsteuer",
+    "Gewerbesteuer",
+    "Einkommensteuer",
+    "Steuern",
+    "Steuereinnahmen",
+    "Zuweisungen",
+    "Schlüsselzuweisungen",
+]
+synonyms_en = [
+    "taxes",
+    "property tax",
+    "trade tax",
+    "income tax",
+    "tax revenue",
+    "grants",
+    "transfers",
+]
+codes = ["6.1.1"]
+unit_names = []
+
+[[topics]]
+id = "kreisumlage"
+name_de = "Kreisumlage und Zinsen"
+name_en = "District levy and interest"
+description_de = "Kreisumlage, allgemeine Umlagen und Zinsausgaben der allgemeinen Finanzwirtschaft."
+description_en = "District levy, general levies and interest expenses of general financial management."
+measure = "expenses"
+synonyms_de = [
+    "Kreisumlage",
+    "Amtsumlage",
+    "Umlage",
+    "Umlagen",
+    "Zinsen",
+    "Kreditzinsen",
+    "Finanzwirtschaft",
+]
+synonyms_en = [
+    "district levy",
+    "levy",
+    "levies",
+    "interest",
+    "loan interest",
+    "general finance",
+]
+codes = ["6.1.1", "6.1.2"]
+unit_names = []

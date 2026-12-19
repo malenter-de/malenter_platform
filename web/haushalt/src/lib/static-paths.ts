@@ -11,6 +11,7 @@ import {
 	getLens,
 	getPlan,
 	type LensId,
+	loadTopics,
 	resolveMunicipality,
 } from "./api/index.ts";
 import {
@@ -34,6 +35,7 @@ import {
 	loadGeneralFinanceUnitDetails,
 	resolveIncomeKindLabel,
 } from "./income.ts";
+import { resolveTopicParts, validateTopicsAgainstTrees } from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 interface ViewEntry {
@@ -324,4 +326,42 @@ export async function getDirectoryPaths() {
 			fiscalYear: entry.fiscalYear,
 		},
 	}));
+}
+
+/** Static paths for per-year curated topic pages: /{year}/themen/{topic}/ and /en/{year}/topics/{topic}/. */
+export async function getTopicPaths() {
+	const selected = await resolveMunicipality();
+	const [budget, topics] = await Promise.all([getBudget(selected.area.ars), loadTopics(selected.area.ars)]);
+	if (topics.length === 0) return [];
+
+	// Load every released plan's task lens once and validate that no configured
+	// code or unit_name in topics.toml is dead across the release (review_3 M2).
+	const taskIndexByPlanYear = new Map<number, ReturnType<typeof indexLensTree>>();
+	for (const planSummary of budget.plans) {
+		const plan = await getPlan(budget.area.ars, planSummary.plan_year);
+		if (!plan.lenses.includes("task")) continue;
+		const tree = await getLens(budget.area.ars, planSummary.plan_year, "task");
+		taskIndexByPlanYear.set(planSummary.plan_year, indexLensTree(tree));
+	}
+	validateTopicsAgainstTrees(topics, taskIndexByPlanYear);
+
+	const paths: {
+		params: { year: string; topic: string };
+		props: { fiscalYear: number; topicId: string };
+	}[] = [];
+
+	for (const entry of collectViewEntries(budget, "default")) {
+		const taskIndex = taskIndexByPlanYear.get(entry.sourcePlanYear);
+		if (!taskIndex) continue;
+		const col = { fiscalYear: entry.fiscalYear, role: entry.fy.best.role };
+		for (const topic of topics) {
+			const resolved = resolveTopicParts(topic, taskIndex, col);
+			if (resolved.parts.length === 0) continue;
+			paths.push({
+				params: { year: String(entry.fiscalYear), topic: topic.id },
+				props: { fiscalYear: entry.fiscalYear, topicId: topic.id },
+			});
+		}
+	}
+	return paths;
 }

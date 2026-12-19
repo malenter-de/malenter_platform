@@ -1,0 +1,152 @@
+---
+// Progressive enhancement for the directory live search on /{year}/verzeichnis/
+// and /en/{year}/index/. Without JavaScript the search box stays [hidden] and
+// the full A–Z directory and any curated topics remain intact. With JavaScript,
+// this script reveals the search box, filters topics first and A–Z entries
+// live using the single-source matcher from `search-core.js`, announces hit
+// counts via aria-live="polite", and keeps keyboard focus sensible on Escape
+// and Clear. Imports no copy catalogue: templates travel in data-* attrs.
+
+import { createSearchMatcher } from "../lib/search-core.js";
+
+const inlineScript = `(() => {
+	const box = document.querySelector("[data-directory-search]");
+	if (!box) return;
+	const input = box.querySelector("[data-directory-search-input]");
+	const clearBtn = box.querySelector("[data-directory-search-clear]");
+	const statusEl = box.querySelector("[data-directory-status]");
+	if (!input || !statusEl) return;
+
+	const alphaNav = document.querySelector("[data-directory-alpha]");
+	const topicsSection = document.querySelector("[data-directory-topics]");
+	const topicRows = [...document.querySelectorAll("[data-directory-topic-row]")];
+	const groups = [...document.querySelectorAll("[data-dir-group]")];
+	const rows = [...document.querySelectorAll("[data-directory-row]")];
+	const totalEntries = rows.length;
+
+	const matcher = (${createSearchMatcher.toString()})();
+	const fillTpl = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (k in vars ? String(vars[k]) : ""));
+
+	const statusAll = box.dataset.statusAll || "";
+	const statusNone = box.dataset.statusNone || "";
+	const statusOne = box.dataset.statusOne || "";
+	const statusMany = box.dataset.statusMany || "";
+	const statusWithTopicsOne = box.dataset.statusWithTopicsOne || statusMany;
+	const statusWithTopicsMany = box.dataset.statusWithTopicsMany || statusMany;
+	const countOne = box.dataset.countOne || "1";
+	const countMany = box.dataset.countMany || "{count}";
+	const formatGroupCount = (n) => (n === 1 ? countOne : fillTpl(countMany, { count: n }));
+	const topicsCountEl = topicsSection ? topicsSection.querySelector("[data-directory-group-count]") : null;
+
+	const applyFilter = (rawQuery, announce) => {
+		const trimmed = String(rawQuery || "").trim();
+		const normQuery = matcher.normalizeSearchText(trimmed);
+		const isFiltering = normQuery.length > 0;
+
+		if (clearBtn) {
+			clearBtn.hidden = !isFiltering;
+		}
+
+		let visibleTopics = 0;
+		for (const row of topicRows) {
+			const hay = row.dataset.search || "";
+			const show = !isFiltering || matcher.matchesSearchQuery(hay, trimmed);
+			row.hidden = !show;
+			if (show) visibleTopics += 1;
+		}
+		if (topicsSection) {
+			topicsSection.hidden = isFiltering && visibleTopics === 0;
+			if (topicsCountEl) {
+				topicsCountEl.textContent = formatGroupCount(isFiltering ? visibleTopics : topicRows.length);
+			}
+		}
+
+		let visibleRows = 0;
+		for (const group of groups) {
+			const groupRows = [...group.querySelectorAll("[data-directory-row]")];
+			let groupVisible = 0;
+			for (const row of groupRows) {
+				const hay = row.dataset.search || "";
+				const show = !isFiltering || matcher.matchesSearchQuery(hay, trimmed);
+				row.hidden = !show;
+				if (show) {
+					groupVisible += 1;
+					visibleRows += 1;
+				}
+			}
+			group.hidden = isFiltering && groupVisible === 0;
+			const groupCountEl = group.querySelector("[data-directory-group-count]");
+			if (groupCountEl) {
+				groupCountEl.textContent = formatGroupCount(isFiltering ? groupVisible : groupRows.length);
+			}
+		}
+
+		if (alphaNav) {
+			alphaNav.hidden = isFiltering;
+		}
+
+		if (!announce) {
+			statusEl.textContent = "";
+			return;
+		}
+		if (!isFiltering) {
+			statusEl.textContent = fillTpl(statusAll, { count: totalEntries });
+			return;
+		}
+		const totalHits = visibleTopics + visibleRows;
+		if (totalHits === 0) {
+			statusEl.textContent = fillTpl(statusNone, { query: trimmed });
+		} else if (visibleTopics === 1 && totalHits >= 1) {
+			statusEl.textContent = fillTpl(statusWithTopicsOne, {
+				count: totalHits,
+				topics: visibleTopics,
+				query: trimmed,
+			});
+		} else if (visibleTopics > 1) {
+			statusEl.textContent = fillTpl(statusWithTopicsMany, {
+				count: totalHits,
+				topics: visibleTopics,
+				query: trimmed,
+			});
+		} else if (totalHits === 1) {
+			statusEl.textContent = fillTpl(statusOne, { query: trimmed });
+		} else {
+			statusEl.textContent = fillTpl(statusMany, { count: totalHits, query: trimmed });
+		}
+	};
+
+	box.hidden = false;
+
+	const params = new URLSearchParams(window.location.search);
+	const initialQuery = params.get("q");
+	if (initialQuery) {
+		input.value = initialQuery;
+		applyFilter(initialQuery, true);
+	} else {
+		applyFilter("", false);
+	}
+
+	input.addEventListener("input", () => {
+		applyFilter(input.value, true);
+	});
+
+	input.addEventListener("keydown", (event) => {
+		if (event.key === "Escape" && input.value.length > 0) {
+			event.preventDefault();
+			input.value = "";
+			applyFilter("", true);
+			input.focus();
+		}
+	});
+
+	if (clearBtn) {
+		clearBtn.addEventListener("click", () => {
+			input.value = "";
+			applyFilter("", true);
+			input.focus();
+		});
+	}
+})();`;
+---
+
+<script is:inline set:html={inlineScript} />

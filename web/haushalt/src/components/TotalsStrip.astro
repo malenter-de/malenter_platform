@@ -14,7 +14,7 @@ interface Props {
 const { ariaLabel, items } = Astro.props;
 ---
 
-<dl class="fig-strip tnum" aria-label={ariaLabel} data-totals-strip>
+<dl class="fig-strip tnum" aria-label={ariaLabel} data-totals-strip data-count={items.length}>
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
 			<dt>{item.labelSegments ? <TermText segments={item.labelSegments} /> : item.label}</dt>
@@ -49,6 +49,10 @@ const { ariaLabel, items } = Astro.props;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 0.7rem;
+}
+
+.fig-strip[data-count="1"] {
+	grid-template-columns: minmax(0, 26rem);
 }
 
 .fig-card {

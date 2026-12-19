@@ -103,6 +103,7 @@ const resolvedPlanHeader: PlanHeaderData =
 	planHeader ?? buildNeutralPlanHeader(await getBudget(selectedMunicipality.area.ars), locale);
 
 // Active fiscal year on year pages, else newest navigable year from the year menu.
+const isYearPage = resolvedPlanHeader.fiscalYear !== null;
 const directoryYear =
 	resolvedPlanHeader.fiscalYear ??
 	resolvedPlanHeader.items[0]?.year ??
@@ -110,22 +111,30 @@ const directoryYear =
 	null;
 const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryYear) : null;
 
-// Requirement 8: header links at 48 rem and wider (directory stays out of the desktop/year header).
-// When official finance statistics are present, statistics sits after glossary so glossary keeps <= 6 tab stops in the phone menu.
+// Desktop header links at 48 rem and wider:
+// - Always: Start · Über die Jahre · Begriffe · [Amtliche Statistik] · Quellen und Daten
+// - On every year page: also appends "Verzeichnis" / "Directory" at the end (after
+//   Quellen und Daten / Sources and data, keeping Begriffe / Terms within <= 6 tab stops
+//   in the phone menu).
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
 	{ key: "glossary", href: routes.glossary[locale], label: t.nav.glossary },
 	...(financeStats ? [{ key: "statistics" as const, href: statisticsRoute(locale), label: t.nav.statistics }] : []),
 	{ key: "data", href: routes.data[locale], label: t.nav.data },
+	...(isYearPage && directoryHref
+		? [{ key: "directory" as const, href: directoryHref, label: t.nav.directoryHeader }]
+		: []),
 ];
 
-// Phone menu holds the four desktop links plus "Methode" and "Alle Aufgaben von A bis Z"
-// (placed after "Begriffe"/"Terms" so glossary stays within 6 tab stops at 375 px).
+// Phone menu holds the desktop links plus "Methode", and on non-year pages also
+// "Alle Aufgaben von A bis Z" (appended after the desktop links so "Begriffe"/"Terms"
+// stays within 6 tab stops at 375 px; year pages already carry "Verzeichnis"/"Directory"
+// at the end of navItems).
 const phoneMenuItems: { key: NavKey; href: string; label: string }[] = [
 	...navItems,
 	{ key: "method", href: routes.method[locale], label: t.nav.method },
-	...(directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
+	...(!isYearPage && directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
 ];
 
 interface FooterLink {
@@ -225,7 +234,7 @@ const footerGroups: FooterGroup[] = [
 
 		{/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: explicit role="banner" preserves the banner landmark where mobile CSS applies display: contents on <header> */}
 		<header class="site-nav arbo-glass" role="banner">
-			<div class="wrap nav-inner">
+			<div class="wrap nav-inner" data-nav-compact={navItems.length >= 6 ? "" : undefined}>
 				<div class="brand-cluster">
 					<a class="brand" href={homeHref}>
 						<span class="brand-name">{t.portalName}</span>
@@ -397,6 +406,10 @@ const footerGroups: FooterGroup[] = [
 	padding-block: 0.4rem;
 }
 
+.nav-inner[data-nav-compact] {
+	gap: 0.4rem 0.5rem;
+}
+
 .brand-cluster {
 	display: flex;
 	align-items: center;
@@ -434,6 +447,10 @@ const footerGroups: FooterGroup[] = [
 	color: var(--ink);
 }
 
+.nav-inner[data-nav-compact] .brand {
+	gap: 0.12rem 0.35rem;
+}
+
 .brand-name {
 	font-weight: 650;
 	font-size: 1.02rem;
@@ -456,6 +473,10 @@ const footerGroups: FooterGroup[] = [
 	gap: 0.15rem;
 }
 
+.nav-inner[data-nav-compact] .nav-links {
+	gap: 0.05rem;
+}
+
 .nav-links a {
 	display: inline-flex;
 	align-items: center;
@@ -467,6 +488,11 @@ const footerGroups: FooterGroup[] = [
 	font-weight: 520;
 	color: var(--muted);
 	white-space: nowrap;
+}
+
+.nav-inner[data-nav-compact] .nav-links a {
+	padding: 0 0.35rem;
+	font-size: 0.85rem;
 }
 
 .nav-links a:hover {
@@ -486,10 +512,18 @@ const footerGroups: FooterGroup[] = [
 	gap: 0.3rem;
 }
 
+.nav-inner[data-nav-compact] .nav-tools {
+	gap: 0.15rem;
+}
+
 .nav-tools :global(.lang) {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.15rem;
+}
+
+.nav-inner[data-nav-compact] .nav-tools :global(.lang) {
+	gap: 0.1rem;
 }
 
 .nav-tools :global(.lang a) {
@@ -504,6 +538,10 @@ const footerGroups: FooterGroup[] = [
 	font-size: 0.85rem;
 	font-weight: 560;
 	color: var(--muted);
+}
+
+.nav-inner[data-nav-compact] .nav-tools :global(.lang a) {
+	padding: 0 0.35rem;
 }
 
 .nav-tools :global(.lang a:hover) {

@@ -20,6 +20,7 @@
 		"d3-scale": "^4.0.3",
 		"d3-shape": "^3.2.1",
 		"sharp": "^0.35.5",
+		"smol-toml": "^1.9.1",
 		"svelte": "^5.60.2"
 	},
 	"devDependencies": {

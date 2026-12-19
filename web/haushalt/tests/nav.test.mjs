@@ -412,12 +412,18 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const mainNavMatch = headerHtml.match(/<nav\b[^>]*class="nav-links"[^>]*>([\s\S]*?)<\/nav>/i);
 			assert.ok(mainNavMatch, `${label}: missing main <nav class="nav-links">`);
 			const mainNavLinks = parseAnchors(mainNavMatch[1]);
+			const isYearPage = yearMatch !== null;
+			const expectedMainNav = isYearPage
+				? locale === "de"
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Verzeichnis"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Directory"]
+				: locale === "de"
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"]
+					: ["Home", "Over the years", "Terms", "Sources and data"];
 			assert.deepEqual(
 				mainNavLinks.map((a) => a.text),
-				locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"]
-					: ["Home", "Over the years", "Terms", "Sources and data"],
-				`${label}: header main nav must hold the 4 Req 8 entries in order`,
+				expectedMainNav,
+				`${label}: header main nav entries mismatch`,
 			);
 			assert.equal(mainNavLinks[0].href, brandHref, `${label}: Start link and brand link must carry the same href`);
 
@@ -426,12 +432,17 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const phoneNavMatch = phoneMenuMatch[1].match(/<ul\b[^>]*class="phone-menu-list"[^>]*>([\s\S]*?)<\/ul>/i);
 			assert.ok(phoneNavMatch, `${label}: missing phone menu navigation list`);
 			const phoneMenuLinks = parseAnchors(phoneNavMatch[1]);
+			const expectedPhoneMenu = isYearPage
+				? locale === "de"
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Verzeichnis", "Methode"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Directory", "Method"]
+				: locale === "de"
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"];
 			assert.deepEqual(
 				phoneMenuLinks.map((a) => a.text),
-				locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"],
-				`${label}: phone menu must hold the 4 desktop links plus Method and Directory`,
+				expectedPhoneMenu,
+				`${label}: phone menu links mismatch`,
 			);
 			const phoneToolsMatch = phoneMenuMatch[1].match(/<div\b[^>]*data-phone-menu-tools[^>]*>([\s\S]*?)<\/div>/i);
 			assert.ok(phoneToolsMatch, `${label}: phone menu must hold language and theme tools`);

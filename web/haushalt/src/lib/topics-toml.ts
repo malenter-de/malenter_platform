@@ -1,0 +1,108 @@
+// Pure TOML 1.0 schema validator for curated everyday topics (`topics.toml`)
+// and `[area].ars` extraction from `instance.toml`, backed by `smol-toml`.
+// Performs no filesystem or environment access so it stays outside `src/lib/api/`.
+
+import { parse as parseToml } from "smol-toml";
+
+export type TopicMeasure = "expenses" | "income";
+
+export interface TopicConfig {
+	id: string;
+	nameDe: string;
+	nameEn: string;
+	descriptionDe: string;
+	descriptionEn: string;
+	measure: TopicMeasure;
+	synonymsDe: string[];
+	synonymsEn: string[];
+	codes: string[];
+	unitNames: string[];
+}
+
+function asString(value: unknown, field: string, topicId: string): string {
+	if (value === undefined) return "";
+	if (typeof value !== "string") {
+		throw new Error(`Expected string for "${field}" in topic "${topicId}".`);
+	}
+	return value.trim();
+}
+
+function asStringList(value: unknown, field: string, topicId: string): string[] {
+	if (value === undefined) return [];
+	if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+		throw new Error(`Expected array of strings for "${field}" in topic "${topicId}".`);
+	}
+	return (value as string[]).map((s) => s.trim()).filter(Boolean);
+}
+
+function asMeasure(value: unknown, topicId: string): TopicMeasure {
+	if (value === undefined) return "expenses";
+	if (value === "expenses" || value === "income") return value;
+	throw new Error(`Invalid measure "${String(value)}" in topic "${topicId}" (expected "expenses" or "income").`);
+}
+
+/**
+ * Parse a `topics.toml` file containing `[[topics]]` entries.
+ */
+export function parseTopicsToml(raw: string): TopicConfig[] {
+	const doc = parseToml(raw);
+	const rawTopics = doc.topics;
+	if (rawTopics === undefined) return [];
+	if (!Array.isArray(rawTopics)) {
+		throw new Error('Expected "topics" to be an array of tables ([[topics]]) in topics.toml.');
+	}
+
+	const topics: TopicConfig[] = [];
+	const seenIds = new Set<string>();
+	for (const entry of rawTopics) {
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+			throw new Error("Each [[topics]] entry must be a TOML table.");
+		}
+		const rec = entry as Record<string, unknown>;
+		const id = asString(rec.id, "id", "<unnamed>");
+		if (!id || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+			throw new Error(`Invalid or missing topic id "${id}" in topics.toml (expected lowercase kebab-case).`);
+		}
+		if (seenIds.has(id)) {
+			throw new Error(`Duplicate topic id "${id}" in topics.toml.`);
+		}
+		seenIds.add(id);
+
+		const nameDe = asString(rec.name_de, "name_de", id);
+		const nameEn = asString(rec.name_en, "name_en", id);
+		if (!nameDe || !nameEn) {
+			throw new Error(`Topic "${id}" in topics.toml requires both name_de and name_en.`);
+		}
+
+		const codes = asStringList(rec.codes, "codes", id);
+		const unitNames = asStringList(rec.unit_names, "unit_names", id);
+		if (codes.length === 0 && unitNames.length === 0) {
+			throw new Error(`Topic "${id}" in topics.toml must specify at least one code or unit_name.`);
+		}
+
+		topics.push({
+			id,
+			nameDe,
+			nameEn,
+			descriptionDe: asString(rec.description_de, "description_de", id),
+			descriptionEn: asString(rec.description_en, "description_en", id),
+			measure: asMeasure(rec.measure, id),
+			synonymsDe: asStringList(rec.synonyms_de, "synonyms_de", id),
+			synonymsEn: asStringList(rec.synonyms_en, "synonyms_en", id),
+			codes,
+			unitNames,
+		});
+	}
+	return topics;
+}
+
+/** Extract `[area].ars` from an `instance.toml` file (supports table, dotted key and inline table forms). */
+export function extractInstanceArs(raw: string): string | null {
+	const doc = parseToml(raw);
+	const area = doc.area;
+	if (typeof area !== "object" || area === null || Array.isArray(area)) {
+		return null;
+	}
+	const ars = (area as Record<string, unknown>).ars;
+	return typeof ars === "string" && ars.trim() ? ars.trim() : null;
+}

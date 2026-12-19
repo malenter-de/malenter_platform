@@ -1,0 +1,494 @@
+---
+// Shared curated topic view per fiscal year:
+// /{year}/themen/{topic}/ (de) and /en/{year}/topics/{topic}/ (en).
+// Gathers related budget framework codes and building units into one everyday
+// total, shows its parts as ring/bars + ranked list with direct links, and
+// displays its multi-year course whenever the topic's codes exist in >= 2 years.
+import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
+import LevelExplorer from "../components/LevelExplorer.svelte";
+import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import TotalsStrip from "../components/TotalsStrip.astro";
+import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	directoryRoute,
+	frozenApiUrl,
+	type GlossaryTermId,
+	routes,
+	topicAlternates,
+	topicRoute,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { getBudget, getLens, getPlan, getPopulation, loadTopics, resolveMunicipality } from "../lib/api/index.ts";
+import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
+import { loadPlanSnapshots } from "../lib/compare.ts";
+import { buildTopicContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import {
+	prepareTopicExplorer,
+	prepareTopicYears,
+	resolveTopicParts,
+	topicDisplayDescription,
+	topicDisplayName,
+} from "../lib/topics.ts";
+import { buildTermNotes, buildTotalsStripItems, type TrailStep } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	fiscalYear: number;
+	topicId: string;
+}
+
+const { locale, fiscalYear, topicId } = Astro.props;
+const t = copy[locale];
+const tp = t.topics;
+const ov = t.overview;
+const dataLang = locale === "en" ? "de" : undefined;
+
+const selected = await resolveMunicipality();
+const [budget, population, topics] = await Promise.all([
+	getBudget(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+	loadTopics(selected.area.ars),
+]);
+const topic = topics.find((item) => item.id === topicId);
+if (!topic) {
+	throw new Error(`Topic "${topicId}" is not configured for ARS ${selected.area.ars}.`);
+}
+
+const ctx = resolveYearContext(budget, fiscalYear, "default");
+const sourcePlanYear = ctx.source.plan_year;
+const [plan, taskTree, snapshots] = await Promise.all([
+	getPlan(selected.area.ars, sourcePlanYear),
+	getLens(selected.area.ars, sourcePlanYear, "task"),
+	loadPlanSnapshots(selected.area.ars, budget),
+]);
+const deptTree = plan.lenses.includes("department")
+	? await getLens(selected.area.ars, sourcePlanYear, "department")
+	: null;
+const taskIndex = indexLensTree(taskTree);
+const deptIndex = deptTree ? indexLensTree(deptTree) : null;
+const resolved = resolveTopicParts(topic, taskIndex, ctx.column);
+
+const topicName = topicDisplayName(topic, locale);
+const topicDescription = topicDisplayDescription(topic, locale);
+const isActual = ctx.isPartsActual;
+
+const { planHeader, basisControl } = await buildTopicContext(selected.area.ars, budget, ctx, topic, locale);
+const statusTag = planHeader.basisLabel ?? (isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
+	sourcePlanYear,
+	year: fiscalYear,
+});
+
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const isIncomeTopic = (topic.measure ?? "expenses") === "income";
+const incomePerCapita = computePerCapitaAmount(resolved.totalIncome, popDenom, locale, false);
+const expensesPerCapita = computePerCapitaAmount(resolved.totalExpenses, popDenom, locale, false);
+
+const heroTermTracker = createSectionTermTracker(locale, `topic-hero-${fiscalYear}-${topic.id}`);
+const pictureTermTracker = createSectionTermTracker(locale, `topic-pic-${fiscalYear}-${topic.id}`);
+
+// Topic pages show strictly the topic's declared measure (expenses or income) in the totals strip,
+// omitting the opposite side and omitting unbridged result figures (which carry ILV/interest without a bridge).
+const allStrip = buildTotalsStripItems({
+	income: resolved.totalIncome,
+	expenses: resolved.totalExpenses,
+	result: null,
+	fiscalYear,
+	isActual,
+	locale,
+	incomePerCapita,
+	expensesPerCapita,
+	termTracker: heroTermTracker,
+});
+const primaryKind = isIncomeTopic ? "income" : "expenses";
+const totalsStrip = {
+	ariaLabel: allStrip.ariaLabel,
+	items: allStrip.items
+		.filter((item) => item.kind === primaryKind)
+		.map((item) => ({ ...item, isHeadline: item.amountShort !== null })),
+};
+
+const hasAnyFigures = isIncomeTopic ? resolved.totalIncome !== null : resolved.totalExpenses !== null;
+const perCapitaNote =
+	population && popDenom && hasAnyFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+const perCapitaBeforeSegments = perCapitaNote
+	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
+	: undefined;
+
+const explorer = prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
+const yearsModel = prepareTopicYears(topic, budget, snapshots, locale, resolved.colorSlot);
+
+const controlBarGroups: ControlBarGroup[] = [
+	{
+		id: "form",
+		label: t.ui.controlGroupForm,
+		kind: "radios",
+		radioName: `picture-${locale}-${fiscalYear}-topic-${topic.id}`,
+		options: [
+			{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
+			{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
+		],
+	},
+];
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
+
+const alternates = topicAlternates(fiscalYear, topic.id);
+const pageTitle = fill(tp.metaTitle, { topicName, year: fiscalYear, status: statusTag });
+const description = fill(tp.metaDescription, {
+	topicName,
+	year: fiscalYear,
+	municipality: plan.area.name,
+});
+
+const trailSteps: TrailStep[] = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: String(fiscalYear), href: yearRoute(locale, fiscalYear, "default") },
+	{ label: t.directory.breadcrumb, href: directoryRoute(locale, fiscalYear) },
+	{ label: topicName, href: topicRoute(locale, fiscalYear, topic.id) },
+];
+const parentStep = trailSteps[trailSteps.length - 2];
+
+const termIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	isIncomeTopic ? "ertraege" : "aufwendungen",
+	"ordentlicher-haushalt",
+	"ist-ergebnis",
+	"ansatz",
+	"produktbereich-produktgruppe",
+	"produkt",
+];
+if (yearsModel.hasAnyPlanning) {
+	termIds.push("finanzplanung");
+}
+if (perCapitaNote) {
+	termIds.push("einwohner-amtlich");
+}
+const termNotes = buildTermNotes(termIds, locale);
+const headingTpl = isIncomeTopic
+	? isActual
+		? tp.headingIncomeActual
+		: tp.headingIncomePlanned
+	: isActual
+		? tp.headingActual
+		: tp.headingPlanned;
+const yearsChartCaptionTpl = isIncomeTopic ? tp.yearsChartCaptionIncome : tp.yearsChartCaption;
+const yearsTableCaptionTpl = isIncomeTopic ? tp.yearsTableCaptionIncome : tp.yearsTableCaption;
+const yearsTableRegionTpl = isIncomeTopic ? tp.yearsTableRegionLabelIncome : tp.yearsTableRegionLabel;
+---
+
+<Layout
+	locale={locale}
+	alternates={alternates}
+	planHeader={planHeader}
+	title={pageTitle}
+	description={description}
+	municipality={plan.area.name}
+	release={plan.release}
+	bleed={true}
+	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+>
+	<section class="section hero" data-topic-head data-topic-id={topic.id}>
+		<div class="wrap hero-stack">
+			<PageTrails
+				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
+				parentStep={parentStep}
+				parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+				detailsSummary={t.ui.trailSummary}
+			/>
+
+			<p class="eyebrow mono">{fill(tp.eyebrow, { year: fiscalYear })}</p>
+
+			<h1 class="display-lg">
+				{tokenize(headingTpl).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "municipality" ? (
+						dataLang ? (
+							<span lang={dataLang}>{plan.area.name}</span>
+						) : (
+							plan.area.name
+						)
+					) : part.key === "year" ? (
+						String(fiscalYear)
+					) : part.key === "topicName" ? (
+						topicName
+					) : null,
+				)}
+			</h1>
+
+			{topicDescription && (
+				<p class="lead" data-topic-description>
+					{topicDescription}
+				</p>
+			)}
+
+			<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+		</div>
+	</section>
+
+	<section class="section rule-top picture-section" aria-labelledby="topic-parts-heading" data-picture-section>
+		<div class="wrap section-stack">
+			<h2 id="topic-parts-heading" class="display-md">{fill(tp.partsHeading, { topicName })}</h2>
+
+			<LevelExplorer
+				showPictureSwitch={false}
+				pictureSwitchLegend={explorer.pictureSwitchLegend}
+				pictureRingLabel={explorer.pictureRingLabel}
+				pictureBarsLabel={explorer.pictureBarsLabel}
+				centreAmountShort={explorer.centreAmountShort}
+				centreAmountExact={explorer.centreAmountExact}
+				centreLabel={explorer.centreLabel}
+				sumSummaryPrefix={explorer.sumSummaryPrefix}
+				sumSummaryAmount={explorer.sumSummaryAmount}
+				sumSummaryDetail={explorer.sumSummaryDetail}
+				rows={explorer.rows}
+				segments={explorer.segments}
+				otherNote={explorer.otherNote}
+				expensesBasisSummary={explorer.expensesBasisSummary}
+				expensesBasisNote={explorer.expensesBasisNote}
+			/>
+
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />}
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, fiscalYear)}
+			/>
+		</div>
+	</section>
+
+	{yearsModel.show && (
+		<section id="verlauf" class="section rule-top years-section" aria-labelledby="topic-years-heading" data-topic-years>
+			<div class="wrap section-stack">
+				<h2 id="topic-years-heading" class="display-md">
+					{tp.yearsHeading}
+				</h2>
+
+				<YearsOverviewChart
+					idPrefix={`topic-years-${topic.id}-${locale}`}
+					captionTitle={fill(yearsChartCaptionTpl, { topicName })}
+					altSentence={yearsModel.chartAltSentence}
+					legendActual={t.chartTextures.actual}
+					legendPlanned={t.chartTextures.plan}
+					legendPlanning={t.chartTextures.planning}
+					hasAnyPlanning={yearsModel.hasAnyPlanning}
+					colorSlot={yearsModel.colorSlot}
+					slots={yearsModel.slots}
+				/>
+
+				{yearsModel.hasPartCountVariation && (
+					<p class="topic-scope-note" data-topic-scope-note>
+						{tp.yearsScopeNote}
+					</p>
+				)}
+
+				<details class="topic-years-details" data-topic-years-details>
+					<summary class="topic-years-summary">{tp.yearsTableSummary}</summary>
+					<div class="topic-years-panel">
+						<p class="topic-table-caption" aria-hidden="true">
+							{fill(yearsTableCaptionTpl, { topicName })}
+						</p>
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="table-scroll" aria-label={fill(yearsTableRegionTpl, { topicName })} tabindex="0">
+							<table class="topic-years-table tnum">
+								<caption class="sr-only">{fill(yearsTableCaptionTpl, { topicName })}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{ov.tableColYear}</th>
+										<th scope="col" class="num">
+											{ov.tableColActual}
+										</th>
+										<th scope="col" class="num">
+											{ov.tableColPlanned}
+										</th>
+										{yearsModel.hasAnyPlanning && (
+											<th scope="col" class="num">
+												{t.trend.tableColPlanning}
+											</th>
+										)}
+										<th scope="col" class="num">
+											{tp.yearsColParts}
+										</th>
+									</tr>
+								</thead>
+								<tbody>
+									{yearsModel.rows.map((row) => (
+										<tr>
+											<th scope="row">
+												{row.href && row.year !== fiscalYear ? (
+													<a href={row.href} aria-label={`${topicName} (${row.year})`}>
+														{row.year}
+													</a>
+												) : row.year === fiscalYear ? (
+													<span aria-current="page">{row.year}</span>
+												) : (
+													<span>{row.year}</span>
+												)}
+											</th>
+											<td class="num">{row.actualExact ?? "—"}</td>
+											<td class="num">{row.plannedExact ?? "—"}</td>
+											{yearsModel.hasAnyPlanning && <td class="num">{row.planningExact ?? "—"}</td>}
+											<td class="num">{row.partCount}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="topic-csv-row">
+							<a class="topic-csv-link" href={yearsModel.csvHref} download={yearsModel.csvFileName} data-topic-csv>
+								{tp.yearsCsvLabel}
+							</a>{" "}
+							<span class="topic-csv-meta">{t.compare.csvMeta}</span>
+						</p>
+					</div>
+				</details>
+			</div>
+		</section>
+	)}
+
+	<section class="section rule-top" data-source-section>
+		<div class="wrap section-stack">
+			<SourceNotice
+				heading={t.source.heading}
+				documentTitle={plan.document.title}
+				documentTitleLang={dataLang}
+				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
+				columnText={sourceColumnText}
+				actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+				officialUrl={plan.document.official_url}
+				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
+				leavingNotice={t.source.leavingNotice}
+				methodHref={routes.method[locale]}
+				methodLabel={t.source.methodLinkLabel}
+				apiLabel={t.source.apiLabel}
+				apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+			/>
+
+			<TermNotes heading={t.ui.termsHeading} items={termNotes} />
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero-stack {
+	display: grid;
+	gap: 0.9rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.lead {
+	margin: 0;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.topic-scope-note {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.topic-years-details {
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	padding: 0.25rem 0.9rem;
+}
+
+.topic-years-summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 600;
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.topic-years-panel {
+	display: grid;
+	gap: 0.75rem;
+	padding-bottom: 0.85rem;
+}
+
+.topic-table-caption {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.table-scroll {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+.topic-years-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+
+.topic-years-table th,
+.topic-years-table td {
+	padding: 0.5rem 0.65rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	text-align: left;
+	white-space: nowrap;
+}
+
+.topic-years-table th.num,
+.topic-years-table td.num {
+	text-align: right;
+}
+
+.topic-years-table thead th {
+	border-bottom: 2px solid var(--arbo-hairline-strong);
+	color: var(--muted);
+	font-weight: 620;
+}
+
+.topic-years-table a {
+	color: var(--blue);
+	font-weight: 600;
+}
+
+.topic-csv-row {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.topic-csv-link {
+	color: var(--blue);
+	font-weight: 560;
+}
+</style>

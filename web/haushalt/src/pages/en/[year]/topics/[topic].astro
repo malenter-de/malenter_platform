@@ -1,0 +1,12 @@
+---
+import { getTopicPaths } from "../../../../lib/static-paths.ts";
+import Topic from "../../../../views/Topic.astro";
+
+export async function getStaticPaths() {
+	return getTopicPaths();
+}
+
+const { fiscalYear, topicId } = Astro.props;
+---
+
+<Topic locale="en" fiscalYear={fiscalYear} topicId={topicId} />

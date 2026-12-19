@@ -2,9 +2,12 @@
 // Shared alphabetical A–Z directory view per navigable fiscal year:
 // /{year}/verzeichnis/ (de) and /en/{year}/index/ (en).
 // Lists every node and unit of the year alphabetically without JavaScript,
-// carrying each row's area colour swatch from `nodeColour`, kind, amount and link,
-// plus A–Z jump marks and a closed glossary fold.
+// carrying each row's area colour swatch from `nodeColour`, visible equal-name
+// disambiguation (area / "Gebäude"), "umgezogen" badges linking to new units,
+// any curated everyday topics listed first, A–Z jump marks, progressive-
+// enhancement live search (hidden without JS), and a closed glossary fold.
 import ControlBar, { type ControlBarNote } from "../components/ControlBar.astro";
+import DirectorySearchScript from "../components/DirectorySearchScript.astro";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -20,7 +23,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getLens, getPlan, loadTopics, resolveMunicipality } from "../lib/api/index.ts";
 import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareDirectory } from "../lib/directory.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
@@ -37,7 +40,7 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const budget = await getBudget(selected.area.ars);
+const [budget, topics] = await Promise.all([getBudget(selected.area.ars), loadTopics(selected.area.ars)]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
 const plan = await getPlan(selected.area.ars, sourcePlanYear);
@@ -66,6 +69,7 @@ const directory = prepareDirectory({
 	col: ctx.column,
 	fiscalYear,
 	locale,
+	topics,
 });
 
 const alternates = directoryAlternates(fiscalYear);
@@ -128,6 +132,42 @@ const termNotes = buildTermNotes(termIds, locale);
 				{fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag })}
 			</p>
 
+			<search
+				class="dir-search"
+				aria-label={dirCopy.searchLandmarkLabel}
+				data-directory-search
+				data-status-all={dirCopy.searchStatusAll}
+				data-status-none={dirCopy.searchStatusNone}
+				data-status-one={dirCopy.searchStatusOne}
+				data-status-many={dirCopy.searchStatusMany}
+				data-status-with-topics-one={dirCopy.searchStatusWithTopicsOne}
+				data-status-with-topics-many={dirCopy.searchStatusWithTopicsMany}
+				data-count-one={dirCopy.listCountOne}
+				data-count-many={dirCopy.listCountMany}
+				hidden
+			>
+				<label class="dir-search-label" for="dir-search-input">
+					{dirCopy.searchLabel}
+				</label>
+				<div class="dir-search-controls">
+					<input
+						id="dir-search-input"
+						class="dir-search-input"
+						type="search"
+						autocomplete="off"
+						spellcheck="false"
+						placeholder={dirCopy.searchPlaceholder}
+						aria-describedby="dir-search-hint"
+						data-directory-search-input
+					>
+					<button type="button" class="dir-search-clear" data-directory-search-clear hidden>
+						{dirCopy.searchClear}
+					</button>
+				</div>
+				<p id="dir-search-hint" class="dir-search-hint">{dirCopy.searchHint}</p>
+				<p class="dir-search-status" role="status" aria-live="polite" aria-atomic="true" data-directory-status></p>
+			</search>
+
 			{directory.areaLegend.length > 0 && (
 				<ul class="dir-legend" aria-label={dirCopy.areaLegendLabel} data-directory-legend>
 					{directory.areaLegend.map((item) => (
@@ -166,6 +206,58 @@ const termNotes = buildTermNotes(termIds, locale);
 
 	<section class="section rule-top" data-directory-sections>
 		<div class="wrap dir-groups">
+			{directory.topics.length > 0 && (
+				<section
+					id="dir-topics"
+					class="dir-group dir-topics-section"
+					aria-labelledby="dir-topics-heading"
+					data-directory-topics
+				>
+					<div class="dir-group-head">
+						<h2 id="dir-topics-heading" class="dir-topics-title display-md">
+							{dirCopy.topicsHeading}
+						</h2>
+						<span class="dir-group-count" data-directory-group-count>
+							{directory.topics.length === 1
+								? dirCopy.listCountOne
+								: fill(dirCopy.listCountMany, { count: directory.topics.length })}
+						</span>
+					</div>
+
+					<ul class="dir-list">
+						{directory.topics.map((topic) => (
+							<li
+								class="dir-row dir-topic-row"
+								data-directory-topic-row={topic.id}
+								data-search={topic.searchText}
+								data-slot={topic.colorSlot}
+							>
+								<span class={`dir-swatch slot-${topic.colorSlot}`} aria-hidden="true"></span>
+								<div class="dir-main">
+									<a class="dir-link dir-topic-link" href={topic.href} data-directory-topic-link>
+										{topic.name}
+									</a>
+									{topic.description && <p class="dir-topic-desc">{topic.description}</p>}
+								</div>
+								<span class="dir-kind" data-directory-topic-parts>
+									{dirCopy.topicsKind} · {topic.partsLabel}
+								</span>
+								<span class="dir-amount tnum" data-directory-topic-amount>
+									{topic.amountShort && topic.amountExact ? (
+										<span title={topic.amountExact}>
+											<span aria-hidden="true">{topic.amountShort}</span>
+											<span class="sr-only">{topic.amountExact}</span>
+										</span>
+									) : (
+										<span class="dir-amount-missing">{topic.notReportedLabel}</span>
+									)}
+								</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+
 			{directory.groups.map((group) => (
 				<section
 					id={group.anchorId}
@@ -177,7 +269,7 @@ const termNotes = buildTermNotes(termIds, locale);
 						<h2 id={`${group.anchorId}-heading`} class="dir-letter display-md">
 							{group.letter}
 						</h2>
-						<span class="dir-group-count">
+						<span class="dir-group-count" data-directory-group-count>
 							{group.entries.length === 1
 								? dirCopy.listCountOne
 								: fill(dirCopy.listCountMany, { count: group.entries.length })}
@@ -186,7 +278,13 @@ const termNotes = buildTermNotes(termIds, locale);
 
 					<ul class="dir-list">
 						{group.entries.map((entry) => (
-							<li class="dir-row" data-directory-row data-slot={entry.colorSlot}>
+							<li
+								class={`dir-row${entry.moved ? " is-moved" : ""}`}
+								data-directory-row
+								data-search={entry.searchText}
+								data-slot={entry.colorSlot}
+								data-moved={entry.moved ? entry.moved.targetKey : undefined}
+							>
 								<span class={`dir-swatch slot-${entry.colorSlot}`} aria-hidden="true"></span>
 								<div class="dir-main">
 									<a
@@ -199,6 +297,32 @@ const termNotes = buildTermNotes(termIds, locale);
 										{entry.label}
 									</a>
 									{entry.note && <span class="dir-note"> ({entry.note})</span>}
+									{entry.disambiguator && (
+										<span class="dir-context" data-directory-disambiguator>
+											{entry.disambiguator.badge && <span class="dir-badge">{entry.disambiguator.badge}</span>}
+											{entry.disambiguator.context && (
+												<span class="dir-context-text" lang={entry.disambiguator.contextLang}>
+													{entry.disambiguator.context}
+												</span>
+											)}
+										</span>
+									)}
+									{entry.moved && (
+										<span class="dir-moved" data-directory-moved>
+											<span class="dir-badge dir-badge-moved">{entry.moved.badge}</span>
+											<span class="dir-moved-target">
+												{" → "}
+												{entry.moved.targetLabel ? (
+													<>
+														<span lang={entry.moved.targetLabelLang}>{entry.moved.targetLabel}</span> (
+														{entry.moved.targetKey})
+													</>
+												) : (
+													entry.moved.targetKey
+												)}
+											</span>
+										</span>
+									)}
 								</div>
 								<span class="dir-kind" lang={entry.kindLang} data-directory-kind>
 									{entry.kind}
@@ -239,6 +363,8 @@ const termNotes = buildTermNotes(termIds, locale);
 			<TermNotes heading={t.ui.termsHeading} items={termNotes} />
 		</div>
 	</section>
+
+	<DirectorySearchScript />
 </Layout>
 
 <style>
@@ -260,6 +386,87 @@ const termNotes = buildTermNotes(termIds, locale);
 	margin: 0;
 	color: var(--muted);
 	max-width: 68ch;
+}
+
+.dir-search {
+	display: grid;
+	gap: 0.35rem;
+	max-width: 36rem;
+}
+
+.dir-search[hidden] {
+	display: none;
+}
+
+.dir-search-label {
+	font-size: 0.92rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.dir-search-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+	align-items: stretch;
+}
+
+.dir-search-input {
+	flex: 1 1 16rem;
+	min-width: 0;
+	min-height: var(--arbo-target);
+	padding: 0.45rem 0.75rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-size: 1rem;
+}
+
+.dir-search-input::placeholder {
+	color: var(--muted);
+}
+
+.dir-search-input:focus-visible {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.dir-search-clear {
+	flex: none;
+	min-height: var(--arbo-target);
+	padding: 0 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-size: 0.9rem;
+	font-weight: 560;
+	cursor: pointer;
+}
+
+.dir-search-clear[hidden] {
+	display: none;
+}
+
+.dir-search-clear:hover {
+	background: var(--surface-2);
+}
+
+.dir-search-hint {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.dir-search-status {
+	margin: 0;
+	min-height: 1.35em;
+	font-size: 0.9rem;
+	font-weight: 560;
+	color: var(--ink);
 }
 
 .dir-legend {
@@ -290,6 +497,10 @@ const termNotes = buildTermNotes(termIds, locale);
 
 .alpha-nav {
 	margin-top: 0.25rem;
+}
+
+.alpha-nav[hidden] {
+	display: none;
 }
 
 .alpha-list {
@@ -344,6 +555,10 @@ const termNotes = buildTermNotes(termIds, locale);
 	scroll-margin-top: 5.5rem;
 }
 
+.dir-group[hidden] {
+	display: none;
+}
+
 .dir-group-head {
 	display: flex;
 	flex-wrap: wrap;
@@ -353,7 +568,8 @@ const termNotes = buildTermNotes(termIds, locale);
 	padding-bottom: 0.35rem;
 }
 
-.dir-letter {
+.dir-letter,
+.dir-topics-title {
 	margin: 0;
 }
 
@@ -379,6 +595,10 @@ const termNotes = buildTermNotes(termIds, locale);
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
+.dir-row[hidden] {
+	display: none;
+}
+
 .dir-row:hover {
 	background: var(--surface-2);
 }
@@ -397,6 +617,10 @@ const termNotes = buildTermNotes(termIds, locale);
 	grid-area: main;
 	min-width: 0;
 	overflow-wrap: anywhere;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.45rem;
 }
 
 .dir-link {
@@ -423,6 +647,45 @@ const termNotes = buildTermNotes(termIds, locale);
 .dir-note {
 	color: var(--muted);
 	font-size: 0.9rem;
+}
+
+.dir-topic-desc {
+	flex: 1 0 100%;
+	margin: -0.25rem 0 0.2rem;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.dir-context,
+.dir-moved {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.dir-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.08rem 0.45rem;
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface-2);
+	color: var(--ink);
+	font-size: 0.78rem;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.dir-badge-moved {
+	border-color: var(--arbo-warning-text);
+	color: var(--arbo-warning-text);
+}
+
+.dir-row.is-moved .dir-link {
+	color: var(--muted);
 }
 
 .dir-kind {

@@ -10,6 +10,7 @@ import {
 	incomeRoute,
 	investmentsRoute,
 	lensRoute,
+	topicPathSegment,
 	unitRoute,
 	type YearViewMode,
 	yearRoute,
@@ -249,9 +250,10 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 	const defaultInvestments = investmentsRoute(locale, entry.fiscal_year, "default");
 	const planInvestments = investmentsRoute(locale, entry.fiscal_year, "plan");
 	const defaultDirectory = directoryRoute(locale, entry.fiscal_year);
+	const defaultTopicsPrefix = `${defaultRoot}${topicPathSegment[locale]}/`;
 	const isPlan = cleanHref === planRoot || cleanHref.startsWith(planRoot);
 	const viewMode: YearViewMode = isPlan ? "plan" : "default";
-	if (cleanHref === defaultDirectory) {
+	if (cleanHref === defaultDirectory || cleanHref.startsWith(defaultTopicsPrefix)) {
 		return resolvePageBasis(entry, "default", false, true);
 	}
 	if (cleanHref === defaultInvestments || cleanHref === planInvestments) {

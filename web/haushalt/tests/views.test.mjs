@@ -577,7 +577,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const jsonLdScripts = allScripts.filter((s) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
 			const scripts = allScripts.filter((s) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
 			const hasFlowPicture = html.includes('data-flow-svg="desktop"');
-			const expectedScripts = hasFlowPicture ? 2 : 1;
+			const hasDirectorySearch = html.includes("data-directory-search");
+			const expectedScripts = 1 + (hasFlowPicture ? 1 : 0) + (hasDirectorySearch ? 1 : 0);
 			assert.equal(
 				scripts.length,
 				expectedScripts,
@@ -592,6 +593,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			assert.match(scripts[0][2], /theme-toggle/, `${label}: first executable inline script is ThemeScript`);
 			if (hasFlowPicture) {
 				assert.match(scripts[1][2], /data-flow-wrap/, `${label}: second executable inline script is BudgetFlowScript`);
+			}
+			if (hasDirectorySearch) {
+				assert.match(
+					scripts[1][2],
+					/data-directory-search/,
+					`${label}: second executable inline script is DirectorySearchScript`,
+				);
 			}
 
 			// No request leaves the site (no absolute URL in src, stylesheet/preload/icon href).

@@ -1117,10 +1117,15 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 			assert.ok(dirBlock.includes(expectedLabel), `${route}: directory label mismatch`);
 			assert.ok(dirBlock.includes(`href="${expectedHref}"`), `${route}: directory href mismatch`);
 
-			// NOT in desktop .nav-links or .header-context.
+			// In desktop .nav-links on year pages (hh-web-find Req 1), never on non-year pages or in .header-context.
+			const isYearRoute = /^\/(?:en\/)?\d{4}\//.test(route);
 			const navLinksHtml = html.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 			const headerCtxHtml = html.match(/<div\b[^>]*data-header-context[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.equal(navLinksHtml.includes(expectedHref), false, `${route}: desktop header must not hold directory link`);
+			assert.equal(
+				navLinksHtml.includes(expectedHref),
+				isYearRoute,
+				`${route}: desktop header must ${isYearRoute ? "" : "not "}hold directory link`,
+			);
 			assert.equal(
 				headerCtxHtml.includes(expectedHref),
 				false,
@@ -1467,8 +1472,13 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 						st.diagnostic(
 							`${width}px ${route}: sw=${m.sw}/${m.vw} swatches=${m.swatchCount} letterScrollMargin=${m.letterScrollMargin ?? "-"}px alpha=${m.minAlphaW ?? "-"}x${m.minAlphaH ?? "-"}px dirLinkH=${m.minDirRowH ?? "-"}px promptH=${m.promptLinkH ?? "-"}px`,
 						);
+						const isYearRoute = /^\/(?:en\/)?\d{4}\//.test(route);
 						assert.ok(m.sw <= m.vw, `${width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
-						assert.equal(m.dirLinkInNav, false, `${width}px ${route}: directory link must not stand in desktop nav`);
+						assert.equal(
+							m.dirLinkInNav,
+							isYearRoute,
+							`${width}px ${route}: directory link in desktop nav must be ${isYearRoute}`,
+						);
 						assert.equal(m.dirLinkInPhone, true, `${width}px ${route}: directory link must stand in phone menu`);
 						if (route.includes("/verzeichnis/") || route.includes("/index/")) {
 							assert.ok(m.swatchCount >= 5, `${width}px ${route}: expected rendered area swatches`);
