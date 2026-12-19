@@ -1398,8 +1398,10 @@ def test_load_corrections_rejects_blank_or_non_string_note_en(
         ),
     ],
 )
+@pytest.mark.parametrize("english_lang", ["en", "en-gb"])
 def test_load_corrections_requires_note_en_when_instance_declares_english(
     tmp_path: Path,
+    english_lang: str,
     toml_text: str,
     expected_field: str,
     expected_entry_fragment: str,
@@ -1407,7 +1409,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     _write_instance(
         tmp_path,
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
-        '[portal]\nlanguages = ["de", "en"]\n',
+        f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
     )
     corr_path = tmp_path / "corrections.toml"
     corr_path.write_text(toml_text, encoding="utf-8")
@@ -1434,7 +1436,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     _write_instance(
         tmp_path,
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
-        '[portal]\nlanguages = ["de", "en"]\n',
+        f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
     )
     validate_corrections(entries, de_instance)
     with pytest.raises(CorrectionsError, match=expected_entry_fragment):
