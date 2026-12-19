@@ -31,6 +31,7 @@ import {
 	extractTopicAccountParts,
 	MAX_HOME_TOPICS,
 	prepareHomeTopics,
+	prepareTopicExplorer,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
 	resolveTopicParts,
@@ -593,6 +594,21 @@ unit_names = []
 		);
 		assert.match(kreisDe, /data-topic-items-course/, "kreisumlage DE must show per-account multi-year course");
 		assert.match(kreisEn, /data-topic-items-course/, "kreisumlage EN must show per-account multi-year course");
+		// review_2 F3: English ItemsYearsCourse table headers must never repeat basis words ("planned (planned)", "actual (actual)", "planning (financial planning)").
+		const enYearHeaders = [...kreisEn.matchAll(/<th[^>]*data-year-col="(\d{4})"[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
+			m[2]
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim(),
+		);
+		assert.ok(enYearHeaders.length >= 2, "EN kreisumlage course must render year header cells");
+		for (const hdr of enYearHeaders) {
+			assert.doesNotMatch(
+				hdr,
+				/\b([a-z]{3,})\b.*\b\1\b/i,
+				`review_2 F3: EN course header must not repeat words (got "${hdr}")`,
+			);
+		}
 
 		const zinsenDe = await readFile(routeToDistFile(distDir, "/2026/themen/zinsen/"), "utf8");
 		const zinsenEn = await readFile(routeToDistFile(distDir, "/en/2026/topics/zinsen/"), "utf8");
@@ -1748,4 +1764,337 @@ unit_names = []
 	assert.equal(en.rows.find((r) => r.year === 2024)?.bestBasisLabel, "actual");
 	assert.equal(en.rows.find((r) => r.year === 2026)?.bestBasisLabel, "planned");
 	assert.equal(en.rows.find((r) => r.year === 2027)?.bestBasisLabel, "financial planning");
+});
+
+// ---------------------------------------------------------------------------
+// 4. Regression tests for review_2 findings F1–F4
+// ---------------------------------------------------------------------------
+
+test("review_2 F1 (unit): resolveTopicParts and prepareTopicExplorer omit 0 € parts while keeping unreported (null) parts", () => {
+	const topic = parseTopicsToml(`
+[[topics]]
+id = "baden-und-schwimmen"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and bathing"
+measure = "expenses"
+codes = []
+unit_names = ["Strandbad", "Badeanstalten", "Hallenbad"]
+`)[0];
+
+	const tree = indexLensTree({
+		lens: "task",
+		plan_year: 2024,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2024, "actual", 100_000, 20_000),
+			},
+			{
+				id: "area-4",
+				parent: "root",
+				kind: "area",
+				label: "Gesundheit und Sport",
+				code: "4",
+				unit: null,
+				figures: makeFigures(2024, "actual", 100_000, 20_000),
+			},
+			{
+				id: "unit-active",
+				parent: "area-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "1.1.1.82",
+				unit: {
+					slug: "produktbudget-430104",
+					level: "Produktbudget",
+					key: "430104",
+					code: "1.1.1.82",
+					name: "Strandbad am Dieksee",
+				},
+				figures: makeFigures(2024, "actual", 100_000, 0),
+			},
+			{
+				// Future replacement placeholder unit with 0 € expenses and 0 € income (NOT a forwarding label).
+				id: "unit-placeholder-zero",
+				parent: "area-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-440104",
+					level: "Produktbudget",
+					key: "440104",
+					code: "4.2.4",
+					name: "Strandbad am Dieksee",
+				},
+				figures: makeFigures(2024, "actual", 0, 0),
+			},
+			{
+				// Unit with 0 € expenses but 20,000 € own income: must contribute to totalIncome but not render as a 0 € expense row.
+				id: "unit-zero-exp-income",
+				parent: "area-4",
+				kind: "unit",
+				label: "Sonstige Badeanstalten",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-424100",
+					level: "Produktbudget",
+					key: "424100",
+					code: "4.2.4",
+					name: "Sonstige Badeanstalten",
+				},
+				figures: makeFigures(2024, "actual", 0, 20_000),
+			},
+			{
+				// Unreported unit (null expenses): must stay visible as "nicht ausgewiesen".
+				id: "unit-unreported",
+				parent: "area-4",
+				kind: "unit",
+				label: "Hallenbad",
+				code: "4.2.4",
+				unit: {
+					slug: "produktbudget-424200",
+					level: "Produktbudget",
+					key: "424200",
+					code: "4.2.4",
+					name: "Hallenbad",
+				},
+				figures: makeFigures(2024, "actual", null, null),
+			},
+		],
+	});
+
+	const col = { fiscalYear: 2024, role: "actual" };
+	const resolved = resolveTopicParts(topic, tree, col);
+	assert.equal(resolved.totalExpenses, 100_000, "expenses total stays 100,000 €");
+	assert.equal(resolved.totalIncome, 20_000, "own income total preserves unit with 0 € expenses and 20,000 € income");
+	assert.ok(
+		!resolved.parts.some((p) => p.node.id === "unit-placeholder-zero"),
+		"review_2 F1: 0 € / 0 € placeholder unit must be omitted by resolveTopicParts",
+	);
+
+	const explorer = prepareTopicExplorer(resolved, tree, 2024, "de", true);
+	assert.ok(
+		!explorer.rows.some((r) => r.amountExact === "0 €" || r.shareLabel === "0,0 %"),
+		`review_2 F1: prepareTopicExplorer must never render a 0 € / 0,0 % row (got: ${explorer.rows.map((r) => `${r.label}: ${r.amountExact} (${r.shareLabel})`).join("; ")})`,
+	);
+	assert.ok(
+		explorer.rows.some((r) => r.id === "unit-active" && r.amountExact === "100.000 €"),
+		"active unit remains listed with exact amount",
+	);
+	assert.ok(
+		explorer.rows.some((r) => r.id === "unit-unreported" && r.reported === false),
+		"unreported (null) unit stays listed as nicht ausgewiesen",
+	);
+});
+
+test("review_2 F2 (unit): real Malente steuern items do not pull 4565000 Nachzahlungszinsen Gewerbesteuer in as a tax", async () => {
+	const realToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
+	const steuernTopic = parseTopicsToml(realToml).find((tp) => tp.id === "steuern");
+	assert.ok(steuernTopic, "real topics.toml must define steuern");
+
+	const tree2020 = indexLensTree({
+		lens: "task",
+		plan_year: 2020,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2019, "previous_plan", 0, 12_393_900),
+			},
+			{
+				id: "unit-611",
+				parent: "root",
+				kind: "unit",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1",
+				unit: {
+					slug: "produktgruppe-611",
+					level: "Produktgruppe",
+					key: "611",
+					code: "6.1.1",
+					name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				},
+				figures: makeFigures(2019, "previous_plan", 0, 12_393_900),
+			},
+		],
+	});
+
+	// Plan 2020 unit 611 real 2019 previous_plan lines including row 7 account 4565000 "Nachzahlungszinsen Gewerbesteuer".
+	const detail2020 = {
+		unit: {
+			slug: "produktgruppe-611",
+			level: "Produktgruppe",
+			key: "611",
+			code: "6.1.1",
+			name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+		},
+		tables: [
+			{
+				statement: "result",
+				detailed: true,
+				columns: [{ fiscal_year: 2019, role: "previous_plan" }],
+				lines: [
+					{ row: 1, item: "4011000", label: "Grundsteuer A", page: 296, amounts: [75_600] },
+					{ row: 1, item: "4012000", label: "Grundsteuer B", page: 296, amounts: [1_820_900] },
+					{ row: 1, item: "4013000", label: "Gewerbesteuer", page: 296, amounts: [1_600_000] },
+					{ row: 1, item: "4021000", label: "Gemeindeanteil Einkommenssteuer", page: 296, amounts: [4_297_900] },
+					{ row: 1, item: "4022000", label: "Gemeindeanteil Umsatzsteuer", page: 296, amounts: [593_100] },
+					{ row: 2, item: "4111000", label: "Schlüsselzuweisung vom Land", page: 296, amounts: [3_998_200] },
+					{ row: 7, item: "4565000", label: "Nachzahlungszinsen Gewerbesteuer", page: 296, amounts: [5_000] },
+					{ row: 2, item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 296, amounts: [3_200] },
+				],
+			},
+		],
+	};
+
+	const col = { fiscalYear: 2019, role: "previous_plan" };
+	const resolved = resolveTopicParts(steuernTopic, tree2020, col);
+	const extracted = extractTopicAccountParts({
+		topic: steuernTopic,
+		resolved,
+		taskIndex: tree2020,
+		detailsBySlug: new Map([["produktgruppe-611", detail2020]]),
+		col,
+		locale: "de",
+	});
+	assert.ok(extracted);
+	assert.ok(
+		extracted.entries.some((e) => e.itemCode === "4013000" && e.amount === 1_600_000),
+		"4013000 Gewerbesteuer must be listed individually",
+	);
+	assert.ok(
+		!extracted.entries.some((e) => e.itemCode === "4565000" || /Nachzahlungszinsen/i.test(e.label)),
+		`review_2 F2: 4565000 Nachzahlungszinsen Gewerbesteuer must NOT be matched as an individual tax (entries: ${extracted.entries.map((e) => `${e.itemCode} ${e.label}`).join(", ")})`,
+	);
+	const other = extracted.entries.find((e) => e.isOtherGroup);
+	assert.equal(other?.amount, 8_200, "4565000 (5,000 €) and 4131000 (3,200 €) must land together in Sonstige");
+});
+
+test("review_2 F4 (unit): negative subsidy (income > expenses) renders plain-language surplus word in table and sets hasNegativeSubsidy", () => {
+	const topic = parseTopicsToml(`
+[[topics]]
+id = "tourismus-und-kur"
+name_de = "Tourismus und Kur"
+name_en = "Tourism and spa"
+measure = "expenses"
+codes = ["5.7.5"]
+unit_names = []
+`)[0];
+
+	const makeTourTree = (year, role, expenses, income) =>
+		indexLensTree({
+			lens: "task",
+			plan_year: year,
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: makeFigures(year, role, expenses, income),
+				},
+				{
+					id: "group-5-7-5",
+					parent: "root",
+					kind: "group",
+					label: "Wirtschaftsförderung / Tourismus",
+					code: "5.7.5",
+					unit: null,
+					figures: makeFigures(year, role, expenses, income),
+				},
+			],
+		});
+
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [2026, 2024].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/plan.pdf",
+				sha256: `0000${py}`,
+				pages: 100,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 10,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			units: 1,
+			totals: [],
+		})),
+		years: [
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: { plan_year: 2024, role: "actual", totals: makeFigures(2024, "actual", 951_059, 1_011_247)[0] },
+				planned: null,
+			},
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 1_100_000, 900_000)[0] },
+				planned: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 1_100_000, 900_000)[0] },
+			},
+		],
+	};
+
+	const snapshots = new Map([
+		[
+			2024,
+			{
+				planYear: 2024,
+				heldBack: 0,
+				document: budget.plans[1].document,
+				taskIndex: makeTourTree(2024, "actual", 951_059, 1_011_247),
+			},
+		],
+		[
+			2026,
+			{
+				planYear: 2026,
+				heldBack: 0,
+				document: budget.plans[0].document,
+				taskIndex: makeTourTree(2026, "plan", 1_100_000, 900_000),
+			},
+		],
+	]);
+
+	const de = prepareTopicYears(topic, budget, snapshots, "de", "5");
+	const row2024De = de.rows.find((r) => r.year === 2024);
+	assert.equal(de.hasNegativeSubsidy, true, "review_2 F4: model must flag hasNegativeSubsidy when income > expenses");
+	assert.ok(
+		row2024De?.bestSubsidyExact?.includes("Überschuss"),
+		`review_2 F4: negative subsidy in DE table must carry plain-language surplus word (got "${row2024De?.bestSubsidyExact}")`,
+	);
+	assert.ok(
+		!de.rows.find((r) => r.year === 2026)?.bestSubsidyExact?.includes("Überschuss"),
+		"positive subsidy must not carry surplus word",
+	);
+
+	const en = prepareTopicYears(topic, budget, snapshots, "en", "5");
+	const row2024En = en.rows.find((r) => r.year === 2024);
+	assert.equal(en.hasNegativeSubsidy, true);
+	assert.ok(
+		row2024En?.bestSubsidyExact?.includes("surplus"),
+		`review_2 F4: negative subsidy in EN table must carry plain-language surplus word (got "${row2024En?.bestSubsidyExact}")`,
+	);
+
+	// CSV keeps raw numeric -60188 for spreadsheet usability.
+	const csv = decodeURIComponent(de.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	assert.ok(csv.includes("-60188"), "CSV must keep exact numeric -60188");
 });
