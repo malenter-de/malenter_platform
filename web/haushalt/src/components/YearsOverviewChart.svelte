@@ -158,20 +158,21 @@ const layout = $derived.by(() => {
 		let plannedBar: { x: number; y: number; width: number; height: number } | null = null;
 		let planningBar: { x: number; y: number; width: number; height: number } | null = null;
 
+		const singleBarW = compact
+			? Math.min(maxSingleW, Math.max(8, bandW * 0.68))
+			: Math.min(maxSingleW, Math.max(10, bandW * 0.65));
+
 		if (hasBoth && slot.actualExpenses !== null && slot.plannedExpenses !== null) {
 			const bw = Math.min(maxPairBarW, Math.max(8, (bandW - pairGap) / 2));
 			const startX = gx + (bandW - (bw * 2 + pairGap)) / 2;
 			actualBar = makeBar(slot.actualExpenses, startX, bw);
 			plannedBar = makeBar(slot.plannedExpenses, startX + bw + pairGap, bw);
 		} else if (hasActual && slot.actualExpenses !== null) {
-			const bw = Math.min(maxSingleW, Math.max(8, bandW * 0.68));
-			actualBar = makeBar(slot.actualExpenses, gx + (bandW - bw) / 2, bw);
+			actualBar = makeBar(slot.actualExpenses, gx + (bandW - singleBarW) / 2, singleBarW);
 		} else if (hasPlanned && slot.plannedExpenses !== null) {
-			const bw = Math.min(maxSingleW, Math.max(8, bandW * 0.68));
-			plannedBar = makeBar(slot.plannedExpenses, gx + (bandW - bw) / 2, bw);
+			plannedBar = makeBar(slot.plannedExpenses, gx + (bandW - singleBarW) / 2, singleBarW);
 		} else if (hasPlanning && slot.planningExpenses != null) {
-			const bw = Math.min(maxSingleW, Math.max(8, bandW * 0.68));
-			planningBar = makeBar(slot.planningExpenses, gx + (bandW - bw) / 2, bw);
+			planningBar = makeBar(slot.planningExpenses, gx + (bandW - singleBarW) / 2, singleBarW);
 		}
 
 		const topY = Math.min(actualBar?.y ?? zeroY, plannedBar?.y ?? zeroY, planningBar?.y ?? zeroY);
