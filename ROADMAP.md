@@ -124,7 +124,7 @@ pages:
   `investments.ts`; the slot policy partly outside `colours.ts`.
 
 Live at `https://haushalt.malenter.de` on 2026-12-19 (indexable, marked
-a prototype): plans 2021 and 2023 to 2026 (fiscal years 2019 to 2029,
+a prototype): plans 2020 to 2026 and the annual accounts 2019 to 2025 (fiscal years 2019 to 2029,
 German and English), data release `2026-12-18.5` of `haushalt`,
 `2026-12-17.1` of `bevoelkerung` and `2026-12-18.1` of `finanzstatistik`
 under `/daten/`, plus `/openapi.yaml` and `/llms.txt`. The web packages
