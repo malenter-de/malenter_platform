@@ -24,24 +24,37 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	incomeKindAnchorId,
 	incomeKindRoute,
+	incomeKindYearsCsvFileName,
 	incomeRoute,
 	plainIncomeKindLabel,
 	unitRoute,
 	type YearViewMode,
 } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
-import { type AnnualAccounts, getUnit, type Node, type Table, type UnitDetail } from "./api/index.ts";
+import { type AnnualAccounts, type Budget, getUnit, type Node, type Table, type UnitDetail } from "./api/index.ts";
 import {
 	type ColumnRef,
 	countIndividualByAmounts,
 	getColumnFigureIndex,
+	getNavigableYears,
+	getPlanningYears,
+	hasPlanActualColumn,
 	type LensIndex,
 	PICTURE_ANCHOR,
 } from "./budget.ts";
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
+import type { PlanSnapshot } from "./compare.ts";
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "./flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare, formatShareRounded } from "./format.ts";
+import {
+	type ItemCourseBasis,
+	type PreparedItemsCourse,
+	prepareItemsCourseModel,
+	type RawItemCourseSeries,
+	type RawItemCourseYear,
+} from "./items-course.ts";
+import { normalizeSearchText } from "./search.ts";
 import { fill, normalizeAccountLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
@@ -1078,6 +1091,7 @@ export interface LevySourceLinkView {
 }
 
 export interface LevyGroupView {
+	anchorId?: string;
 	heading: string;
 	rows: LevyRowView[];
 	totalLabel: string;
@@ -1131,6 +1145,7 @@ export function prepareDistrictStateLeviesView(params: {
 		heading: string,
 		totalLabel: string,
 		scopeNote: string | null = null,
+		anchorId?: string,
 	): LevyGroupView | null => {
 		if (block.accounts.length === 0) return null;
 		const totalShare = levies.yearTaxes !== null && levies.yearTaxes > 0 ? block.accountsSum / levies.yearTaxes : null;
@@ -1150,6 +1165,7 @@ export function prepareDistrictStateLeviesView(params: {
 					})
 				: null;
 		return {
+			anchorId,
 			heading,
 			rows: block.accounts.map((acc) => {
 				if (acc.isOtherUnitsSummary) {
@@ -1246,6 +1262,7 @@ export function prepareDistrictStateLeviesView(params: {
 			lv.interestHeading,
 			interestIsWhole ? lv.totalInterest : lv.totalInterestFinanceOnly,
 			interestScopeNote,
+			lv.interestSectionId,
 		),
 		sourcePrefix,
 		sources,
@@ -1282,3 +1299,174 @@ export function resolveIncomeKindLabel(
 }
 
 export { isOtherIncomeKind };
+
+/** Load 6.1.1 / 6.1.2 UnitDetail maps across all released plans in `snapshots` (cached per plan year). */
+export async function loadGeneralFinanceDetailsByPlanYear(
+	ars: string,
+	snapshots: ReadonlyMap<number, PlanSnapshot>,
+): Promise<Map<number, Map<string, UnitDetail>>> {
+	const result = new Map<number, Map<string, UnitDetail>>();
+	await Promise.all(
+		[...snapshots.entries()].map(async ([planYear, snap]) => {
+			if (!snap.taskIndex) return;
+			const gf = findGeneralFinanceUnits(snap.taskIndex);
+			if (gf.allUnits.length === 0) return;
+			const details = await loadGeneralFinanceUnitDetails(ars, planYear, gf.allUnits);
+			result.set(planYear, details);
+		}),
+	);
+	return result;
+}
+
+/**
+ * Build the multi-year per-account course for an income-kind drill-down page
+ * (such as `/{year}/einnahmen/steuern/`), covering every released fiscal year
+ * from the earliest actual result through adopted plans and financial planning.
+ * Plan and planning years are explicitly marked by basis; null cells stay null.
+ */
+export function prepareIncomeKindItemsCourse(params: {
+	row: number;
+	kindLabel: string;
+	fiscalYear: number;
+	budget: Budget;
+	snapshots: ReadonlyMap<number, PlanSnapshot>;
+	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
+	locale: Locale;
+}): PreparedItemsCourse {
+	const { row, kindLabel, fiscalYear, budget, snapshots, detailsByPlanYear, locale } = params;
+	const t = copy[locale];
+	const inc = t.income;
+	const dataLang = locale === "de" ? undefined : "de";
+
+	const navigable = getNavigableYears(budget);
+	const planning = getPlanningYears(budget);
+	const allFy = [...navigable, ...planning].sort((a, b) => a.fiscal_year - b.fiscal_year);
+
+	const rawYears: RawItemCourseYear[] = [];
+	const itemMeta = new Map<
+		string,
+		{ itemCode: string | null; label: string; latestAmount: number; latestYear: number }
+	>();
+	const amountsByKey = new Map<string, Map<number, number | null>>();
+	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
+
+	const tryExtractRowForPlan = (planYear: number, col: ColumnRef): ExtractedRowAccounts | null => {
+		const snap = snapshots.get(planYear);
+		const details = detailsByPlanYear.get(planYear);
+		if (!snap?.taskIndex || !details) return null;
+		const gf = findGeneralFinanceUnits(snap.taskIndex);
+		if (gf.allUnits.length === 0) return null;
+		const extracted = extractRowAccounts(gf.allUnits, details, row, col);
+		return extracted.accounts.length > 0 ? extracted : null;
+	};
+
+	const resolveDetailedForFiscalYear = (
+		fy: (typeof allFy)[number],
+	): { extracted: ExtractedRowAccounts; basis: ItemCourseBasis } | null => {
+		if (fy.status === "planning") {
+			const direct = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+			if (direct) return { extracted: direct, basis: "planning" };
+			for (const py of planYearsDesc) {
+				if (py === fy.best.plan_year) continue;
+				const alt = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "planning" });
+				if (alt) return { extracted: alt, basis: "planning" };
+			}
+			return null;
+		}
+
+		// Priority 1: actual column from primary plan or any other detailed plan carrying an actual column for this year.
+		if (hasPlanActualColumn(fy)) {
+			const directActual = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: "actual" });
+			if (directActual) return { extracted: directActual, basis: "actual" };
+		}
+		for (const py of planYearsDesc) {
+			if (hasPlanActualColumn(fy) && py === fy.best.plan_year) continue;
+			const altActual = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "actual" });
+			if (altActual) return { extracted: altActual, basis: "actual" };
+		}
+
+		// Priority 2: planned column from fy.planned or any detailed plan carrying plan / previous_plan for this year
+		// (marked honestly as "plan", never passed off as actual).
+		if (fy.planned) {
+			const directPlan = tryExtractRowForPlan(fy.planned.plan_year, {
+				fiscalYear: fy.fiscal_year,
+				role: fy.planned.role,
+			});
+			if (directPlan) return { extracted: directPlan, basis: "plan" };
+		}
+		for (const role of ["plan", "previous_plan"] as const) {
+			for (const py of planYearsDesc) {
+				const altPlan = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role });
+				if (altPlan) return { extracted: altPlan, basis: "plan" };
+			}
+		}
+		return null;
+	};
+
+	for (const fy of allFy) {
+		const hit = resolveDetailedForFiscalYear(fy);
+		if (!hit) continue;
+		const { extracted, basis } = hit;
+
+		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
+
+		for (const acc of extracted.accounts) {
+			const cleanLabel = normalizeAccountLabel(acc.label);
+			const key = acc.item ? `item:${acc.item}` : `lbl:${normalizeSearchText(cleanLabel)}`;
+			let yearMap = amountsByKey.get(key);
+			if (!yearMap) {
+				yearMap = new Map();
+				amountsByKey.set(key, yearMap);
+			}
+			const prev = yearMap.get(fy.fiscal_year);
+			yearMap.set(fy.fiscal_year, (prev ?? 0) + acc.amount);
+
+			const existing = itemMeta.get(key);
+			if (!existing || fy.fiscal_year >= existing.latestYear) {
+				itemMeta.set(key, {
+					itemCode: acc.item || existing?.itemCode || null,
+					label: cleanLabel,
+					latestAmount: yearMap.get(fy.fiscal_year) ?? acc.amount,
+					latestYear: fy.fiscal_year,
+				});
+			}
+		}
+	}
+
+	// Sort items by active-year amount (fallback: latest-year amount) descending.
+	const sortedKeys = [...itemMeta.keys()].sort((a, b) => {
+		const aCur = amountsByKey.get(a)?.get(fiscalYear) ?? itemMeta.get(a)?.latestAmount ?? 0;
+		const bCur = amountsByKey.get(b)?.get(fiscalYear) ?? itemMeta.get(b)?.latestAmount ?? 0;
+		if (bCur !== aCur) return bCur - aCur;
+		return (itemMeta.get(a)?.label ?? "").localeCompare(itemMeta.get(b)?.label ?? "", "de-DE");
+	});
+
+	const series: RawItemCourseSeries[] = [];
+	for (const [idx, key] of sortedKeys.entries()) {
+		const meta = itemMeta.get(key);
+		if (!meta) continue;
+		const c = incomeColour(idx);
+		series.push({
+			id: key.replace(/[^a-z0-9_-]+/gi, "-"),
+			itemCode: meta.itemCode,
+			label: meta.label,
+			labelLang: dataLang,
+			colorSlot: c.slot,
+			colorShade: c.shade,
+			amountsByYear: amountsByKey.get(key) ?? new Map(),
+		});
+	}
+
+	return prepareItemsCourseModel({
+		locale,
+		heading: inc.itemsCourseHeading,
+		lead: inc.itemsCourseLead,
+		tableSummary: inc.itemsCourseTableSummary,
+		tableCaption: fill(inc.itemsCourseTableCaption, { kindName: kindLabel }),
+		tableRegionLabel: fill(inc.itemsCourseTableRegionLabel, { kindName: kindLabel }),
+		csvLabel: inc.itemsCourseCsvLabel,
+		csvFileName: incomeKindYearsCsvFileName(locale, row, kindLabel),
+		years: rawYears,
+		series,
+	});
+}

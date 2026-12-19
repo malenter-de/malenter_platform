@@ -96,6 +96,7 @@ import {
 	extractDistrictStateLevies,
 	extractIncomeKindsFromAccounts,
 	extractIncomeKindsFromNode,
+	extractWholeBudgetInterest,
 	findDistrictLevyAccount,
 	findGeneralFinanceUnits,
 	getRootKindAmount,
@@ -291,6 +292,7 @@ const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
 const rootIncomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 let incomeBandHrefs: Map<number, string> | undefined;
 let districtLevyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
+let interestKeyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
 if (rootIncomeKinds) {
 	let drilldownRows = new Set<number>();
 	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
@@ -299,12 +301,14 @@ if (rootIncomeKinds) {
 			const gfDetails = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
 			drilldownRows = new Set(collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column));
 			const yearTaxes = getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
+			const wholeBudgetInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
 			const levies = extractDistrictStateLevies(
 				gfUnits.taxTransferUnits,
 				gfUnits.financeUnits,
 				gfDetails,
 				ctx.column,
 				yearTaxes,
+				wholeBudgetInterest,
 			);
 			const kreisumlage = findDistrictLevyAccount(levies);
 			if (kreisumlage && kreisumlage.amount > 0) {
@@ -315,6 +319,16 @@ if (rootIncomeKinds) {
 					exact: fill(t.income.levies.districtLevyKeyFigure, { amount: exactAmt }),
 					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: exactAmt }),
 					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
+				};
+			}
+			if (levies && levies.interest.accounts.length > 0 && levies.interest.accountsSum > 0) {
+				const shortAmt = formatEuroShort(levies.interest.accountsSum, locale);
+				const exactAmt = formatEuroExact(levies.interest.accountsSum, locale);
+				interestKeyLink = {
+					label: fill(t.income.levies.interestKeyFigure, { amount: shortAmt }),
+					exact: fill(t.income.levies.interestKeyFigure, { amount: exactAmt }),
+					ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: exactAmt }),
+					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.interestSectionId}`,
 				};
 			}
 		}
@@ -722,19 +736,37 @@ const primaryApiPath =
 						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
 					)}
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
-					{districtLevyLink && (
-						<p class="key-figure-link tnum" data-district-levy-link>
-							<a
-								class="key-figure-anchor"
-								href={districtLevyLink.href}
-								title={districtLevyLink.exact}
-								aria-label={districtLevyLink.ariaLabel}
-							>
-								<span aria-hidden="true">{districtLevyLink.label}</span>
-								<span class="sr-only">{districtLevyLink.exact}</span>
-								<span aria-hidden="true"> →</span>
-							</a>
-						</p>
+					{(districtLevyLink || interestKeyLink) && (
+						<div class="key-figure-links tnum" data-key-figure-links>
+							{districtLevyLink && (
+								<p class="key-figure-link" data-district-levy-link>
+									<a
+										class="key-figure-anchor"
+										href={districtLevyLink.href}
+										title={districtLevyLink.exact}
+										aria-label={districtLevyLink.ariaLabel}
+									>
+										<span aria-hidden="true">{districtLevyLink.label}</span>
+										<span class="sr-only">{districtLevyLink.exact}</span>
+										<span aria-hidden="true"> →</span>
+									</a>
+								</p>
+							)}
+							{interestKeyLink && (
+								<p class="key-figure-link" data-interest-key-link>
+									<a
+										class="key-figure-anchor"
+										href={interestKeyLink.href}
+										title={interestKeyLink.exact}
+										aria-label={interestKeyLink.ariaLabel}
+									>
+										<span aria-hidden="true">{interestKeyLink.label}</span>
+										<span class="sr-only">{interestKeyLink.exact}</span>
+										<span aria-hidden="true"> →</span>
+									</a>
+								</p>
+							)}
+						</div>
 					)}
 				</>
 			) : (
@@ -1046,8 +1078,16 @@ const primaryApiPath =
 	gap: 0.65rem;
 }
 
-.key-figure-link {
+.key-figure-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 1.25rem;
 	margin: -0.25rem 0 0;
+}
+
+.key-figure-link {
+	margin: 0;
 	font-size: 0.86rem;
 	line-height: 1.3;
 }

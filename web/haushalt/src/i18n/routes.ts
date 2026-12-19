@@ -376,6 +376,17 @@ export function topicYearsCsvFileName(locale: Locale, topicId: string): string {
 	return locale === "de" ? `thema-${topicId}-verlauf.csv` : `topic-${topicId}-trend.csv`;
 }
 
+/** The file name a curated topic's per-account multi-year table is saved under as CSV. */
+export function topicItemsCsvFileName(locale: Locale, topicId: string): string {
+	return locale === "de" ? `thema-${topicId}-posten-verlauf.csv` : `topic-${topicId}-items-trend.csv`;
+}
+
+/** The file name an income-kind drill-down multi-year table is saved under as CSV. */
+export function incomeKindYearsCsvFileName(locale: Locale, row: number, label?: string): string {
+	const slug = incomeKindSlug(row, locale, label);
+	return locale === "de" ? `einnahmen-${slug}-verlauf.csv` : `income-${slug}-trend.csv`;
+}
+
 /** The file name an official finance-statistics CSV download is saved under. */
 export function financeStatsCsvFileName(locale: Locale, kind: "debt" | "all"): string {
 	if (kind === "debt") {

@@ -4,7 +4,7 @@
 
 import { parse as parseToml } from "smol-toml";
 
-export type TopicMeasure = "expenses" | "income";
+export type TopicMeasure = "expenses" | "income" | "interest";
 
 export interface TopicConfig {
 	id: string;
@@ -17,6 +17,12 @@ export interface TopicConfig {
 	synonymsEn: string[];
 	codes: string[];
 	unitNames: string[];
+	/** Optional account numbers or case-insensitive label patterns for breaking down matched units into printed account lines. */
+	items?: string[];
+	/** When true alongside `items`, unmatched reported account lines for the same measure are grouped into one "Sonstige" / "Other" entry. */
+	itemsGroupRest?: boolean;
+	/** Whether the topic is eligible for the start-page "Häufig gesucht" / "Frequently searched" row (defaults to true; capped at 8). */
+	featured?: boolean;
 }
 
 function asString(value: unknown, field: string, topicId: string): string {
@@ -35,10 +41,20 @@ function asStringList(value: unknown, field: string, topicId: string): string[] 
 	return (value as string[]).map((s) => s.trim()).filter(Boolean);
 }
 
+function asOptionalBoolean(value: unknown, field: string, topicId: string, fallback: boolean): boolean {
+	if (value === undefined) return fallback;
+	if (typeof value !== "boolean") {
+		throw new Error(`Expected boolean for "${field}" in topic "${topicId}".`);
+	}
+	return value;
+}
+
 function asMeasure(value: unknown, topicId: string): TopicMeasure {
 	if (value === undefined) return "expenses";
-	if (value === "expenses" || value === "income") return value;
-	throw new Error(`Invalid measure "${String(value)}" in topic "${topicId}" (expected "expenses" or "income").`);
+	if (value === "expenses" || value === "income" || value === "interest") return value;
+	throw new Error(
+		`Invalid measure "${String(value)}" in topic "${topicId}" (expected "expenses", "income" or "interest").`,
+	);
 }
 
 /**
@@ -74,9 +90,13 @@ export function parseTopicsToml(raw: string): TopicConfig[] {
 			throw new Error(`Topic "${id}" in topics.toml requires both name_de and name_en.`);
 		}
 
+		const measure = asMeasure(rec.measure, id);
 		const codes = asStringList(rec.codes, "codes", id);
 		const unitNames = asStringList(rec.unit_names, "unit_names", id);
-		if (codes.length === 0 && unitNames.length === 0) {
+		const items = asStringList(rec.items, "items", id);
+		const itemsGroupRest = asOptionalBoolean(rec.items_group_rest, "items_group_rest", id, false);
+		const featured = asOptionalBoolean(rec.featured, "featured", id, true);
+		if (measure !== "interest" && codes.length === 0 && unitNames.length === 0) {
 			throw new Error(`Topic "${id}" in topics.toml must specify at least one code or unit_name.`);
 		}
 
@@ -86,11 +106,14 @@ export function parseTopicsToml(raw: string): TopicConfig[] {
 			nameEn,
 			descriptionDe: asString(rec.description_de, "description_de", id),
 			descriptionEn: asString(rec.description_en, "description_en", id),
-			measure: asMeasure(rec.measure, id),
+			measure,
 			synonymsDe: asStringList(rec.synonyms_de, "synonyms_de", id),
 			synonymsEn: asStringList(rec.synonyms_en, "synonyms_en", id),
 			codes,
 			unitNames,
+			...(items.length > 0 ? { items } : {}),
+			...(itemsGroupRest ? { itemsGroupRest: true } : {}),
+			...(featured === false ? { featured: false } : {}),
 		});
 	}
 	return topics;

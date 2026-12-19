@@ -10,9 +10,11 @@ import {
 	getBudget,
 	getLens,
 	getPlan,
+	getUnit,
 	type LensId,
 	loadTopics,
 	resolveMunicipality,
+	type UnitDetail,
 } from "./api/index.ts";
 import {
 	getBranchNodes,
@@ -35,7 +37,13 @@ import {
 	loadGeneralFinanceUnitDetails,
 	resolveIncomeKindLabel,
 } from "./income.ts";
-import { resolveTopicParts, validateTopicsAgainstTrees } from "./topics.ts";
+import {
+	collectTopicLeafUnits,
+	isTopicItemsMode,
+	resolveTopicParts,
+	validateTopicItemsAgainstDetails,
+	validateTopicsAgainstTrees,
+} from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 interface ViewEntry {
@@ -344,6 +352,33 @@ export async function getTopicPaths() {
 		taskIndexByPlanYear.set(planSummary.plan_year, indexLensTree(tree));
 	}
 	validateTopicsAgainstTrees(topics, taskIndexByPlanYear);
+
+	// Validate configured `items` selectors against detailed unit tables across all released plans (review_1 F1).
+	const itemsTopics = topics.filter(isTopicItemsMode);
+	if (itemsTopics.length > 0) {
+		const detailsByPlanYear = new Map<number, Map<string, UnitDetail>>();
+		await Promise.all(
+			[...taskIndexByPlanYear.entries()].map(async ([planYear, tree]) => {
+				const slugs = new Set<string>();
+				for (const topic of itemsTopics) {
+					for (const col of tree.root.figures) {
+						const res = resolveTopicParts(topic, tree, { fiscalYear: col.fiscal_year, role: col.role });
+						for (const leaf of collectTopicLeafUnits(res, tree)) {
+							if (leaf.unit?.slug) slugs.add(leaf.unit.slug);
+						}
+					}
+				}
+				if (slugs.size === 0) return;
+				const loaded = await Promise.all([...slugs].map((slug) => getUnit(budget.area.ars, planYear, slug)));
+				const bySlug = new Map<string, UnitDetail>();
+				for (const detail of loaded) {
+					bySlug.set(detail.unit.slug, detail);
+				}
+				detailsByPlanYear.set(planYear, bySlug);
+			}),
+		);
+		validateTopicItemsAgainstDetails(itemsTopics, taskIndexByPlanYear, detailsByPlanYear);
+	}
 
 	const paths: {
 		params: { year: string; topic: string };
