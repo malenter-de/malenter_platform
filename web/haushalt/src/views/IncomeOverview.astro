@@ -44,6 +44,7 @@ import {
 	extractDistrictStateLevies,
 	extractIncomeKindsFromAccounts,
 	extractIncomeKindsFromNode,
+	extractWholeBudgetInterest,
 	findGeneralFinanceUnits,
 	getRootKindAmount,
 	loadGeneralFinanceUnitDetails,
@@ -53,6 +54,7 @@ import {
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, buildTotalsStripItems, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -147,12 +149,14 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 			getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column) ??
 			incomeKinds.items.find((k) => k.row === TAXES_INCOME_ROW)?.amount ??
 			null;
+		const wholeInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
 		const levies = extractDistrictStateLevies(
 			gfUnits.taxTransferUnits,
 			gfUnits.financeUnits,
 			details,
 			ctx.column,
 			yearTaxes,
+			wholeInterest,
 		);
 		if (levies) {
 			leviesView = prepareDistrictStateLeviesView({
@@ -160,6 +164,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				locale,
 				fiscalYear,
 				subpageView: ctx.subpageView,
+				municipality: plan.area.name,
 				provisionalSourcePlanYear: useAccountsAtHero ? sourcePlanYear : null,
 			});
 		}
@@ -191,6 +196,7 @@ const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
+const heroTermTracker = createSectionTermTracker(locale, `income-hero-${fiscalYear}`);
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
@@ -201,6 +207,7 @@ const totalsStrip = buildTotalsStripItems({
 	incomePerCapita,
 	expensesPerCapita,
 	resultPerCapita,
+	termTracker: heroTermTracker,
 });
 const perCapitaNote =
 	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
@@ -281,7 +288,9 @@ const termIds: GlossaryTermId[] = [
 	"ergebnisplan",
 	"ertraege",
 	"aufwendungen",
+	"ordentlicher-haushalt",
 	"ergebnis",
+	"fehlbetrag-ueberschuss",
 	"interne-leistungsbeziehungen",
 	"ist-ergebnis",
 	"ansatz",

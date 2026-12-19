@@ -605,7 +605,8 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			const htmlHome = await readFile(routeToDistFile(distDir, homeRoute), "utf8");
 			const cardMatch = htmlHome.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i);
 			assert.ok(cardMatch, `${locale}:${homeRoute}: missing actual overview card`);
-			const srAmounts = [...cardMatch[1].matchAll(/<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/gi)]
+			const cardHtmlWithoutResultDiff = cardMatch[1].replace(/<p\b[^>]*data-card-result-diff[^>]*>[\s\S]*?<\/p>/gi, "");
+			const srAmounts = [...cardHtmlWithoutResultDiff.matchAll(/<span\b[^>]*class="sr-only"[^>]*>([^<]+)<\/span>/gi)]
 				.map((x) => x[1].trim())
 				.filter((text) => /\d/.test(text))
 				.map((text) => parseExactEuro(text));
@@ -613,6 +614,11 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				srAmounts,
 				[19_000_000, 18_400_000, 600_000, 15_300_000, 3_100_000],
 				`${locale}:${homeRoute}: actual card must hold [income, expenses, result, planned, diff]`,
+			);
+			assert.match(
+				cardMatch[1],
+				/data-card-result-diff/,
+				`${locale}:${homeRoute}: actual card must also compare actual vs planned result`,
 			);
 			assert.ok(
 				cardMatch[1].includes(`href="${expectedYearHref}"`),

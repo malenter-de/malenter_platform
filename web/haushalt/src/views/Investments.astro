@@ -5,6 +5,7 @@
 // /en/{year}/investments/, /en/{year}/plan/investments/.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
+import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -25,11 +26,18 @@ import {
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getAccounts, getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
-import { canonicalYearView, hasDistinctInvestmentsPlan, indexLensTree, resolveYearContext } from "../lib/budget.ts";
+import {
+	canonicalYearView,
+	hasDistinctInvestmentsPlan,
+	hasPlanActualColumn,
+	indexLensTree,
+	resolveYearContext,
+} from "../lib/budget.ts";
 import {
 	extractAccountsInvestmentKinds,
 	extractNodeInvestmentKinds,
 	prepareInvestmentsSummaryModel,
+	prepareInvestmentUnits,
 	resolveRootFinancial,
 } from "../lib/investments.ts";
 import { buildInvestmentsContext } from "../lib/plan-header.ts";
@@ -85,6 +93,34 @@ const kindGroups =
 			? extractNodeInvestmentKinds(index.root, ctx.column, locale)
 			: [];
 
+const unitViewForLinks = canonicalYearView(ctx.entry, ctx.view, "subpage");
+const investmentUnits =
+	rootFin.sourceKind === "plan"
+		? prepareInvestmentUnits({
+				index,
+				col: ctx.column,
+				fiscalYear,
+				sourcePlanYear,
+				unitView: unitViewForLinks,
+				pageTotal: rootFin.figures?.investing_out ?? null,
+				isAccountsFallback: false,
+				isProvisionalPlan: heroIsActual,
+				locale,
+			})
+		: rootFin.sourceKind === "accounts" && hasPlanActualColumn(ctx.entry)
+			? prepareInvestmentUnits({
+					index,
+					col: { fiscalYear, role: ctx.entry.best.role },
+					fiscalYear,
+					sourcePlanYear,
+					unitView: unitViewForLinks,
+					pageTotal: rootFin.figures?.investing_out ?? null,
+					isAccountsFallback: true,
+					isProvisionalPlan: true,
+					locale,
+				})
+			: null;
+
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const yearHref = yearRoute(locale, fiscalYear, rootView);
 const currentHref = investmentsRoute(locale, fiscalYear, ctx.view);
@@ -137,6 +173,7 @@ const termIds: GlossaryTermId[] = [
 	"ertraege",
 	"aufwendungen",
 	"ergebnis",
+	"fehlbetrag-ueberschuss",
 	"ist-ergebnis",
 	"ansatz",
 	"finanzplanung",
@@ -203,6 +240,8 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			</h2>
 
 			<InvestmentsSummary idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`} model={invModel} />
+
+			{investmentUnits && <InvestmentUnitsList model={investmentUnits} />}
 
 			{kindGroups.length > 0 && (
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>

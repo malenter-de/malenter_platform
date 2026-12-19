@@ -1216,7 +1216,6 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		// 5. Data, Method, Glossary content checks in both languages.
 		for (const locale of locales) {
-			const t = locale === "de" ? de : en;
 			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
 			assert.ok(dataHtml.includes("2026-01-15.1"));
 			assert.ok(dataHtml.includes("CC-BY-4.0"));
@@ -1249,22 +1248,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					.replace(/<[^>]+>/g, "")
 					.replace(/\s+/g, " ")
 					.trim();
-				const corrCount = doc.corrections?.length;
-				const expectedParts = [
-					t.pages.data.docsTablesReleasedShort.replace("{count}", String(doc.tables)),
-					t.pages.data.docsTablesHeldBackShort.replace("{count}", String(doc.held_back)),
-					...(corrCount !== undefined
-						? [
-								corrCount === 1
-									? t.pages.data.docsCorrectionsShortOne
-									: t.pages.data.docsCorrectionsShortMany.replace("{count}", String(corrCount)),
-							]
-						: []),
-				];
+				const expectedCountsByYear =
+					locale === "de"
+						? {
+								2026: "17 freigegeben · 1 Tabelle: 1 Teilfinanzplan zurückgehalten · 4 Korrekturen",
+								2025: "6 freigegeben · 0 Tabellen zurückgehalten · 0 Korrekturen",
+							}
+						: {
+								2026: "17 released · 1 table: 1 partial financial plan held back · 4 corrections",
+								2025: "6 released · 0 tables held back · 0 corrections",
+							};
 				assert.equal(
 					actualCounts,
-					expectedParts.join(" · "),
-					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4)`,
+					expectedCountsByYear[doc.plan_year],
+					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4 / review_2 L4)`,
 				);
 				assert.ok(
 					rowMatch[1].includes(`href="${doc.official_url}"`),
@@ -1339,7 +1336,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				finanzplan: /\b(?:Teil)?finanzplan(?:s|es)?\b/i,
 				ertraege: /\bErträge(?:n)?\b/i,
 				aufwendungen: /\bAufwendungen\b/i,
+				"ordentlicher-haushalt": /\bordentliche[rn]?\s+(?:Haushalt(?:s|es)?|Erträge|Aufwendungen)\b/i,
 				ergebnis: /(?<![\p{L}-])Ergebnis(?![\p{L}-])/u,
+				"fehlbetrag-ueberschuss": /\bFehlbetrag(?:s|es)?\b|\bÜberschuss(?:es)?\b/i,
 				ansatz: /\b(?:Vorjahres)?ansatz\b|\bAnsätze(?:n)?\b/i,
 				"ist-ergebnis": /\bIst-Ergebnis(?:se|sen)?\b/i,
 				finanzplanung: /\bFinanzplanung(?:sjahre)?\b/i,
@@ -1358,7 +1357,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				finanzplan: /\b(?:partial )?financial plans?\b/i,
 				ertraege: /\bincome\b/i,
 				aufwendungen: /\bexpenses\b/i,
+				"ordentlicher-haushalt": /\bordinary (?:budget|income|expenses)\b/i,
 				ergebnis: /\b(?<!actual )result(?! plan)\b/i,
+				"fehlbetrag-ueberschuss": /\b(?:deficit|surplus)\b/i,
 				ansatz: /\b(?:planned )?estimates?\b|\bprevious plan\b|\bplan \(planned\)/i,
 				"ist-ergebnis": /\bactual results?\b/i,
 				finanzplanung: /\bfinancial planning\b/i,

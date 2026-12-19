@@ -567,6 +567,10 @@ export function collectCorrectionGlossaryIds(
 		add("ertraege");
 		add("aufwendungen");
 		add("ergebnis");
+		add("fehlbetrag-ueberschuss");
+	}
+	if (seen.has("interne-leistungsbeziehungen")) {
+		add("ordentlicher-haushalt");
 	}
 	return ids;
 }

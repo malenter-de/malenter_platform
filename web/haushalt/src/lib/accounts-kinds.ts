@@ -52,6 +52,7 @@ export interface PreparedAccountsKinds {
 	resultLabel: string;
 	resultPlain: string | null;
 	resultExact: string | null;
+	roundingNote?: string | null;
 	notReportedLabel: string;
 	csvHref: string;
 	csvFileName: string;
@@ -201,6 +202,43 @@ export function prepareAccountsKindsModel(
 	);
 	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
 
+	const sumRaw = (rawRows: readonly KindFigures[]): number | null => {
+		if (rawRows.length === 0) return null;
+		let sum = 0;
+		for (const row of rawRows) {
+			const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
+			if (val === null) return null;
+			sum += val;
+		}
+		return sum;
+	};
+	const incRowsSum = sumRaw(incomeRaw);
+	const expRowsSum = sumRaw(expenseRaw);
+	const driftValues: number[] = [];
+	if (incRowsSum !== null && summary.totals.income !== null && incRowsSum !== summary.totals.income) {
+		const incDrift = summary.totals.income - incRowsSum;
+		if (Math.abs(incDrift) <= Math.max(1, incomeRaw.length)) {
+			driftValues.push(incDrift);
+		}
+	}
+	if (expRowsSum !== null && summary.totals.expenses !== null && expRowsSum !== summary.totals.expenses) {
+		const expDrift = summary.totals.expenses - expRowsSum;
+		if (Math.abs(expDrift) <= Math.max(1, expenseRaw.length)) {
+			driftValues.push(expDrift);
+		}
+	}
+	if (
+		summary.totals.income !== null &&
+		summary.totals.expenses !== null &&
+		finBalance !== null &&
+		summary.totals.result !== null
+	) {
+		const resDrift = summary.totals.result - (summary.totals.income - summary.totals.expenses + finBalance);
+		if (resDrift !== 0 && Math.abs(resDrift) <= 4) driftValues.push(resDrift);
+	}
+	const uniqueDrifts = [...new Set(driftValues.map((d) => formatEuroExact(Math.abs(d), locale)))];
+	const roundingNote = uniqueDrifts.length > 0 ? fill(ak.roundingNote, { diff: uniqueDrifts.join(" / ") }) : null;
+
 	return {
 		sectionId: ak.sectionId,
 		heading: fill(ak.heading, { year }),
@@ -217,6 +255,7 @@ export function prepareAccountsKindsModel(
 		resultLabel: ak.totalResult,
 		resultPlain: summary.totals.result !== null ? formatEuroPlain(summary.totals.result, locale) : null,
 		resultExact: summary.totals.result !== null ? formatSignedChangeExact(summary.totals.result, locale) : null,
+		roundingNote,
 		notReportedLabel: notReported,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: accountsKindsCsvFileName(locale, year),

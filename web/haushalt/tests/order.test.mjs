@@ -533,8 +533,14 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 						`${spec.route}: Req 6 — technical term outside brackets in heading ("${h}")`,
 					);
 				}
-				const ordAufw = [...html.matchAll(/\(ordentliche Aufwendungen[^)]*\)/gi)];
-				const ordErtr = [...html.matchAll(/\(ordentliche Erträge[^)]*\)/gi)];
+				// Exclude only the literal glossary term title "Ordentlicher Haushalt (ordentliche Erträge und Aufwendungen)"
+				// so repeated jargon inside popovers, aria-labels or body copy is still caught (review_2 L5).
+				const withoutGlossaryTermTitle = html.replace(
+					/Ordentlicher Haushalt \(ordentliche Erträge und Aufwendungen\)/g,
+					"Ordentlicher Haushalt",
+				);
+				const ordAufw = [...withoutGlossaryTermTitle.matchAll(/\(ordentliche Aufwendungen[^)]*\)/gi)];
+				const ordErtr = [...withoutGlossaryTermTitle.matchAll(/\(ordentliche Erträge[^)]*\)/gi)];
 				assert.ok(
 					ordAufw.length <= 1,
 					`${spec.route}: Req 6 — (ordentliche Aufwendungen…) appears ${ordAufw.length} times (max 1)`,

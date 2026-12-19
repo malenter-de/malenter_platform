@@ -73,6 +73,9 @@ const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);
 const newestYearNoteSegments = trend.newestYearNote
 	? annotateTextWithTerms(trend.newestYearNote.text, heroTermTracker)
 	: undefined;
+const planningSummarySegments = trend.planningSummarySentence
+	? annotateTextWithTerms(trend.planningSummarySentence, yearsTermTracker)
+	: undefined;
 const planningNoteSegments = trend.hasAnyPlanning
 	? annotateTextWithTerms(ov.planningNote, yearsTermTracker)
 	: undefined;
@@ -94,6 +97,9 @@ const trendTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
 	"ertraege",
 	"aufwendungen",
+	"ordentlicher-haushalt",
+	"ergebnis",
+	"fehlbetrag-ueberschuss",
 	"ist-ergebnis",
 	"ansatz",
 	"produktbereich-produktgruppe",
@@ -244,10 +250,16 @@ const distributionLink = {
 				</a>
 			</div>
 
+			{trend.planningSummarySentence && (
+				<p class="planning-summary tnum" data-trend-planning-summary>
+					{planningSummarySegments ? <TermText segments={planningSummarySegments} /> : trend.planningSummarySentence}
+				</p>
+			)}
+
 			{trend.showChart && (
 				<YearsOverviewChart
 					idPrefix={`trend-years-${locale}-${meta.id}`}
-					captionTitle={tr.chartCaptionTitle}
+					captionTitle={trend.showIncomeAndResult ? tr.chartCaptionWithResult : tr.chartCaptionTitle}
 					altSentence={trend.chartAltSentence}
 					legendActual={t.chartTextures.actual}
 					legendPlanned={t.chartTextures.plan}
@@ -258,6 +270,13 @@ const distributionLink = {
 					legendCorrected={t.corrections.chartLegend}
 					hasAnyCorrected={trend.hasAnyCorrected}
 					colorSlot={meta.colorSlot}
+					showIncomeAndResult={trend.showIncomeAndResult}
+					panelIncomeExpensesLabel={tr.chartPanelIncomeExpenses}
+					panelResultLabel={tr.chartPanelResult}
+					legendIncome={tr.chartLegendIncome}
+					legendExpenses={tr.chartLegendExpenses}
+					legendSurplus={tr.chartLegendSurplus}
+					legendDeficit={tr.chartLegendDeficit}
 					slots={trend.slots}
 				/>
 			)}
@@ -273,7 +292,7 @@ const distributionLink = {
 
 			{trend.rows.length > 0 && (
 				<p class="table-caption" data-table-caption>
-					{tokenize(tr.tableCaption).map((part) =>
+					{tokenize(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption).map((part) =>
 						part.kind === "text" ? (
 							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
 						) : part.key === "nodeName" ? (
@@ -293,10 +312,19 @@ const distributionLink = {
 				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
 					<table class="years-table tnum" data-trend-years-table>
-						<caption class="sr-only">{fill(tr.tableCaption, { nodeName: displayNodeName })}</caption>
+						<caption class="sr-only">
+							{fill(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption, {
+								nodeName: displayNodeName,
+							})}
+						</caption>
 						<thead>
 							<tr>
 								<th scope="col">{ov.tableColYear}</th>
+								{trend.showIncomeAndResult && (
+									<th scope="col" class="num">
+										{tr.tableColIncome}
+									</th>
+								)}
 								<th scope="col" class="num">
 									{ov.tableColActual}
 								</th>
@@ -306,6 +334,11 @@ const distributionLink = {
 								{trend.hasAnyPlanning && (
 									<th scope="col" class="num">
 										{tr.tableColPlanning}
+									</th>
+								)}
+								{trend.showIncomeAndResult && (
+									<th scope="col" class="num">
+										{tr.tableColResult}
 									</th>
 								)}
 								<th scope="col" class="num">
@@ -340,6 +373,23 @@ const distributionLink = {
 											</span>
 										)}
 									</th>
+									{trend.showIncomeAndResult && (
+										<td class="num" data-trend-income-cell>
+											{row.bestIncomeShort && row.bestIncomeExact ? (
+												<span title={row.bestIncomeExact}>
+													<span aria-hidden="true">{row.bestIncomeShort}</span>
+													<span class="sr-only">{row.bestIncomeExact}</span>
+												</span>
+											) : (
+												<>
+													<span class="dash" aria-hidden="true">
+														–
+													</span>
+													<span class="sr-only">{t.lensView.notReported}</span>
+												</>
+											)}
+										</td>
+									)}
 									<td class="num">
 										{row.actualShort && row.actualExact ? (
 											<span title={row.actualExact}>
@@ -426,6 +476,23 @@ const distributionLink = {
 													<span aria-hidden="true">*</span>
 													<span class="sr-only"> {t.corrections.markAlt}</span>
 												</span>
+											)}
+										</td>
+									)}
+									{trend.showIncomeAndResult && (
+										<td class="num" data-trend-result-cell>
+											{row.bestResultShort && row.bestResultExact ? (
+												<span title={row.bestResultExact}>
+													<span aria-hidden="true">{row.bestResultShort}</span>
+													<span class="sr-only">{row.bestResultExact}</span>
+												</span>
+											) : (
+												<>
+													<span class="dash" aria-hidden="true">
+														–
+													</span>
+													<span class="sr-only">{t.lensView.notReported}</span>
+												</>
 											)}
 										</td>
 									)}
@@ -787,6 +854,14 @@ const distributionLink = {
 
 .picture-view-link:hover {
 	color: var(--blue-hover);
+}
+
+.planning-summary {
+	margin: 0;
+	font-size: 0.98rem;
+	font-weight: 560;
+	color: var(--ink);
+	max-width: 72ch;
 }
 
 .years-table-wrap {

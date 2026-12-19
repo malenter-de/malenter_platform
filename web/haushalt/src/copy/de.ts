@@ -417,7 +417,7 @@ export const de = {
 		accountsRightNote:
 			"Der Jahresabschluss {year} schlüsselt die Ausgaben nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Ausgabenarten.",
 		roundingNote:
-			"Hinweis: Die Einzelzeilen sind auf ganze Euro gerundet; ihre Summe weicht rundungsbedingt leicht von der abgedruckten Gesamtsumme ({printed}) ab.",
+			"Rundungsdifferenz: Die Einzelzeilen sind auf ganze Euro gerundet; ihre Summe weicht um {diff} von der abgedruckten Gesamtsumme ({printed}) ab.",
 		footnoteSurplus: "Mit Zinsen und internen Verrechnungen: Überschuss {result}.",
 		footnoteDeficit: "Mit Zinsen und internen Verrechnungen: Fehlbetrag {result}.",
 		footnoteBalanced: "Mit Zinsen und internen Verrechnungen: ausgeglichen ({result}).",
@@ -529,7 +529,7 @@ export const de = {
 			"Darstellung und Anteile zeigen die laufenden Einnahmen (ordentliche Erträge) ohne Zinserträge und interne Verrechnungen.",
 		levies: {
 			sectionId: "kreis-und-land",
-			heading: "Was an Kreis und Land geht",
+			heading: "Was {municipality} an Kreis und Land abgibt",
 			intro:
 				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen und Abgaben sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
 			introNoTaxes: "Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen und Abgaben sowie Zinsen für Kredite.",
@@ -540,7 +540,17 @@ export const de = {
 			colAmount: "Betrag",
 			colTaxShare: "Anteil an Steuern",
 			totalTransfers: "Summe Umlagen und Abgaben",
-			totalInterest: "Summe Zinsen",
+			totalInterest: "Summe Zinsen (gesamter Haushalt)",
+			totalInterestFinanceOnly: "Summe Zinsen (allgemeine Finanzwirtschaft)",
+			interestOtherUnitOne: "Übrige Zinsaufwendungen ({unitName})",
+			interestOtherUnitsMany: "Übrige Zinsaufwendungen ({count} weitere Einheiten)",
+			interestOtherUnitsGeneric: "Übrige Zinsaufwendungen (weitere Bereiche des Haushalts)",
+			interestWholeNote:
+				"Enthält die gesamten Zinsaufwendungen aller Einheiten im Haushalt ({wholeExact}), nicht nur der allgemeinen Finanzwirtschaft.",
+			interestPartialOnlyNote:
+				"Hinweis: Zeigt nur die Zinsaufwendungen der allgemeinen Finanzwirtschaft ({shownExact}); der gesamte Haushalt weist hier keinen abweichenden Gesamtwert aus.",
+			districtLevyKeyFigure: "Kreisumlage {amount}",
+			districtLevyKeyFigureLinkAria: "Kreisumlage {amount} auf der Einnahmenseite ansehen",
 			sourcePrefix: "Quelle:",
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
 			provisionalPlanNote:
@@ -571,6 +581,8 @@ export const de = {
 		totalResult: "Jahresergebnis",
 		planTotalResult: "Gesamtergebnis",
 		planTotalBeforeInternal: "Ergebnis vor internen Verrechnungen",
+		roundingNote:
+			"Rundungsdifferenz: Die auf ganze Euro gerundeten Einzelzeilen weichen um {diff} von den abgedruckten Gesamtsummen ab.",
 		csvLabel: "Diese Tabelle als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 		csvColGroup: "Block",
@@ -592,9 +604,42 @@ export const de = {
 		leadPlanOnly:
 			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
 		chartCaptionTitle: "Ausgaben über alle Jahre (nicht preisbereinigt)",
+		chartCaptionWithResult: "Einnahmen, Ausgaben und Ergebnis über alle Jahre (nicht preisbereinigt)",
+		chartPanelIncomeExpenses: "Einnahmen und Ausgaben",
+		chartPanelResult: "Ergebnis (Überschuss / Fehlbetrag)",
+		chartLegendIncome: "Einnahmen",
+		chartLegendExpenses: "Ausgaben",
+		chartLegendSurplus: "Überschuss",
+		chartLegendDeficit: "Fehlbetrag",
+		chartPointIncome: "Einnahmen {amount}",
+		chartPointResult: "Ergebnis {amount}",
 		tableCaption:
 			"Ausgaben von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionRootWithResult:
+			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
 		tableRegionLabel: "Tabelle der Haushaltsjahre für {nodeName}",
+		tableColIncome: "Einnahmen",
+		tableColResult: "Ergebnis",
+		csvColIncome: "Einnahmen (EUR)",
+		csvColResult: "Ergebnis (EUR)",
+		deficitGrowing:
+			"Das geplante Defizit wächst von {firstYear} bis {lastYear}: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		deficitTurningNegative:
+			"Das geplante Ergebnis kippt von {firstYear} bis {lastYear} ins Minus: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		deficitShrinking:
+			"Das geplante Defizit schrumpft von {firstYear} bis {lastYear}: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		deficitUnchanged:
+			"Das geplante Defizit bleibt von {firstYear} bis {lastYear} unverändert: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		surplusGrowing:
+			"Der geplante Überschuss wächst von {firstYear} bis {lastYear}: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		surplusShrinking:
+			"Der geplante Überschuss sinkt von {firstYear} bis {lastYear}: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		surplusUnchanged:
+			"Der geplante Überschuss bleibt von {firstYear} bis {lastYear} unverändert: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		resultBalanced:
+			"Das geplante Ergebnis bleibt von {firstYear} bis {lastYear} ausgeglichen: {sequence} (Finanzplanung – noch nicht beschlossen).",
+		resultTrajectory:
+			"Geplantes Ergebnis von {firstYear} bis {lastYear}: {sequence} (Finanzplanung – noch nicht beschlossen).",
 		partsHeading: "Die Teile über die Jahre",
 		partsUnitsNote:
 			"Die einzelnen Einheiten dieser Produktgruppe sind über Haushaltspläne hinweg noch nicht verknüpft und haben daher keine eigenen Verlaufsseiten.",
@@ -605,7 +650,7 @@ export const de = {
 		sparkPointPlanned: "{year} geplant {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Verlauf der letzten Jahre (nicht preisbereinigt): {points}.",
-		planningRowTag: "Finanzplanung, nicht beschlossen",
+		planningRowTag: "Finanzplanung – noch nicht beschlossen",
 		tableColPlanning: "Finanzplanung",
 		csvColPlanning: "Finanzplanung (EUR)",
 		newestYearZeroHeldBackOne:
@@ -733,6 +778,26 @@ export const de = {
 		trendCsvColRepayment: "Tilgung (EUR)",
 		trendNoDataNote: "Für diese Veröffentlichung sind keine Finanzplan-Summen über die Jahre ausgewiesen.",
 		accountsFinancialSourceLine: "Jahresabschluss {year}, Gesamtfinanzrechnung",
+		unitsHeading: "Wofür wird investiert?",
+		unitsLead: "Auszahlungen für Investitionen nach Einheit im Haushaltsplan {sourcePlanYear}, absteigend nach Betrag.",
+		unitsLeadProvisional:
+			"Auszahlungen für Investitionen nach Einheit laut vorläufigem Ergebnis im Haushaltsplan {sourcePlanYear}, absteigend nach Betrag.",
+		unitsLeadAccountsFallback:
+			"Der Jahresabschluss {year} nennt nur Gesamtsummen. Die Aufteilung nach Einheit zeigt deshalb die vorläufigen Werte aus dem Haushaltsplan {sourcePlanYear}:",
+		unitsAccountsDiffNote:
+			"Die aufgeführten Einheiten ergeben {unitsExact}; die Gesamtfinanzrechnung {year} weist {totalExact} aus (Differenz: {diffExact}).",
+		unitsPlanDiffNote:
+			"Die aufgeführten Einheiten ergeben {unitsExact}; der Finanzplan weist {totalExact} aus (Differenz: {diffExact}).",
+		unitsUndistributedLabel: "Nicht einzelnen Einheiten zugeordnet",
+		unitsColUnit: "Vorhaben / Einheit",
+		unitsColAmount: "Auszahlungen",
+		unitsColShare: "Anteil",
+		unitsTotalLabel: "Zusammen",
+		unitsFoldOne: "1 weiteres Vorhaben",
+		unitsFoldMany: "weitere {count} Vorhaben",
+		unitsFoldNote: "Einheiten mit weniger als 1 % Anteil an den Investitionsauszahlungen ({amount}, {share}).",
+		unitsEmptyNote: "Für {year} sind bei den einzelnen Einheiten keine Auszahlungen für Investitionen ausgewiesen.",
+		unitsShareBelowMin: "unter 0,1 %",
 	},
 	financeStats: {
 		pageHeading: "Finanzen laut amtlicher Statistik",
@@ -839,6 +904,8 @@ export const de = {
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
 		heldBackOne: "Hinweis: Aus diesem Haushaltsplan ist 1 Tabelle zurückgehalten.",
 		heldBackMany: "Hinweis: Aus diesem Haushaltsplan sind {count} Tabellen zurückgehalten.",
+		heldBackDocOne: "Hinweis: Aus diesem Dokument ist {detail} zurückgehalten.",
+		heldBackDocMany: "Hinweis: Aus diesem Dokument sind {detail} zurückgehalten.",
 		heldBackLinkLabel: "Dokumentdetails auf der Datenseite ansehen",
 		apiLabel: "Eingefrorene Antwort:",
 	},
@@ -888,15 +955,28 @@ export const de = {
 		planCardSurplus: "geplanter Überschuss (mit Zinsen und internen Verrechnungen)",
 		planCardDeficit: "geplanter Fehlbetrag (mit Zinsen und internen Verrechnungen)",
 		planCardBalanced: "geplant ausgeglichen",
+		planCardPlanningDeficit: "Planung bis {lastYear}: Fehlbetrag {amount}",
+		planCardPlanningSurplus: "Planung bis {lastYear}: Überschuss {amount}",
+		planCardPlanningBalanced: "Planung bis {lastYear}: ausgeglichen ({amount})",
+		cardRemainderInterest: "dazu Zinsen: {amount}",
+		cardRemainderInternal: "dazu interne Verrechnungen: {amount}",
+		cardRemainderBoth: "dazu Zinsen und Verrechnungen: {amount}",
+		cardRemainderOther: "dazu Zinsen und weitere Posten: {amount}",
 		actualCardHeading: "Das neueste Ergebnis: {year} · tatsächlich",
 		actualCardExpensesLabel: "Ausgaben, tatsächlich",
 		actualCardExpensesLabelWithTechnical: "Ausgaben (ordentliche Aufwendungen), tatsächlich",
 		actualCardPlannedLabel: "Geplant waren ({year})",
-		actualCardPlannedPrefix: "Geplant:",
+		actualCardPlannedPrefix: "Ausgaben geplant:",
 		actualCardDiffLabel: "Abweichung vom Plan",
 		actualCardDiffLess: "{amount} weniger",
 		actualCardDiffMore: "{amount} mehr",
 		actualCardDiffSame: "wie geplant",
+		actualCardResultPlannedDeficit: "Geplant war ein Fehlbetrag von {planned}",
+		actualCardResultPlannedSurplus: "Geplant war ein Überschuss von {planned}",
+		actualCardResultPlannedBalanced: "Geplant war ein ausgeglichenes Ergebnis",
+		actualCardResultDiffBetter: "{prefix} – das Ergebnis ist {diff} besser.",
+		actualCardResultDiffWorse: "{prefix} – das Ergebnis ist {diff} schlechter.",
+		actualCardResultDiffSame: "{prefix} – genau wie geplant.",
 		actualCardSourceCaveat: "laut Haushaltsplan {planYear}, vorläufig",
 		actualCardSourceAccounts: "laut Jahresabschluss {year}",
 		cardYearLink: "Zum Jahr {year}",
@@ -906,11 +986,11 @@ export const de = {
 		chartAltPrefix: "Säulendiagramm der Ausgaben nach Haushaltsjahr, nicht preisbereinigt:",
 		chartPointActual: "tatsächlich {amount}",
 		chartPointPlanned: "geplant {amount}",
-		chartPointPlanning: "Finanzplanung, nicht beschlossen {amount}",
+		chartPointPlanning: "Finanzplanung – noch nicht beschlossen {amount}",
 		planningNote:
-			"Die gestrichelten Jahre zeigen die Finanzplanung (nicht beschlossen) – eine unverbindliche Vorschau auf die kommenden Jahre, kein beschlossener Haushaltsplan.",
+			"Die gestrichelten Jahre zeigen die Finanzplanung – noch nicht beschlossen – eine unverbindliche Vorschau auf die kommenden Jahre, kein beschlossener Haushaltsplan.",
 		planningGlossaryTerm: "Finanzplanung",
-		sourcePlanPlanning: "Haushaltsplan {planYear} (Finanzplanung, nicht beschlossen)",
+		sourcePlanPlanning: "Haushaltsplan {planYear} (Finanzplanung – noch nicht beschlossen)",
 		tableRegionLabel: "Tabelle der Haushaltsjahre",
 		tableCaption:
 			"Ausgaben je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
@@ -922,8 +1002,16 @@ export const de = {
 		tableDecadeSummary: "{decade}er ({count})",
 		tableDecadeCaption: "Haushaltsjahre der {decade}er",
 		heldBackShortAlt: "unvollständig",
+		heldBackTableOne: "1 Tabelle",
+		heldBackTableMany: "{count} Tabellen",
+		heldBackResultOne: "1 Teilergebnisplan",
+		heldBackResultMany: "{count} Teilergebnispläne",
+		heldBackFinancialOne: "1 Teilfinanzplan",
+		heldBackFinancialMany: "{count} Teilfinanzpläne",
+		heldBackCountWithParts: "{total}: {parts}",
 		heldBackDetailOne: "Haushaltsplan {planYear}: 1 Tabelle zurückgehalten",
 		heldBackDetailMany: "Haushaltsplan {planYear}: {count} Tabellen zurückgehalten",
+		heldBackDetailDoc: "{docLabel}: {detail} zurückgehalten",
 		heldBackDiffAlt: "Abweichung beruht auf unvollständigen Daten; kein Prozentwert ausgewiesen",
 		planYearNoResultYet: "Planjahr, noch kein Ergebnis",
 		planYearNoDiffYet: "Planjahr, noch keine Abweichung",
@@ -1119,6 +1207,7 @@ export const de = {
 			docsColLink: "Originaldokument",
 			docsTablesReleasedShort: "{count} freigegeben",
 			docsTablesHeldBackShort: "{count} zurückgehalten",
+			docsTablesHeldBackDetail: "{detail} zurückgehalten",
 			docsCorrectionsShortOne: "1 Korrektur",
 			docsCorrectionsShortMany: "{count} Korrekturen",
 			docsShaSummary: "Prüfsummen (SHA-256) der gelesenen Dateien anzeigen ({count})",
@@ -1245,6 +1334,7 @@ export const de = {
 			heldBackDocZero: "{docLabel}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
 			heldBackDocOne: "{docLabel}: 1 Tabelle zurückgehalten ({tables} Tabellen freigegeben).",
 			heldBackDocMany: "{docLabel}: {count} Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
+			heldBackDocWithDetail: "{docLabel}: {detail} zurückgehalten ({tables} Tabellen freigegeben).",
 			accountsSections: {
 				firstWithMaxDiff:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung wichen sie bis zu {maxDiff} vom Jahresabschluss ab. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
@@ -1371,6 +1461,15 @@ export const de = {
 						"Was die Gemeinde in einem Jahr verbraucht, zum Beispiel für Personal, Sachleistungen und Abschreibungen.",
 				},
 				{
+					id: "ordentlicher-haushalt",
+					term: "Ordentlicher Haushalt (ordentliche Erträge und Aufwendungen)",
+					germanTerm: null,
+					short:
+						"Der laufende Betrieb der Gemeinde – also regelmäßige Einnahmen und Ausgaben ohne Zinsen, Verrechnungen innerhalb der Verwaltung und einmalige Investitionen.",
+					definition:
+						"Der laufende Betrieb der Gemeinde – also regelmäßige Einnahmen und Ausgaben ohne Zinsen, Verrechnungen innerhalb der Verwaltung und einmalige Investitionen. Im Haushalt heißen diese laufenden Einnahmen ordentliche Erträge (wie Steuern, Zuweisungen und Gebühren) und die laufenden Ausgaben ordentliche Aufwendungen (wie Personal, Sachleistungen, Umlagen und Abschreibungen).",
+				},
+				{
 					id: "ergebnis",
 					term: "Ergebnis",
 					germanTerm: null,
@@ -1378,6 +1477,15 @@ export const de = {
 						"Was am Ende des Jahres bleibt: Erträge minus Aufwendungen, dazu Zinsen und Verrechnungen innerhalb der Verwaltung — positiv ist ein Überschuss, negativ ein Fehlbetrag.",
 					definition:
 						"Was am Ende des Jahres bleibt: Erträge minus Aufwendungen, dazu Zinsen und Verrechnungen innerhalb der Verwaltung. Deshalb ist es nicht einfach die Differenz der beiden Zahlen darüber. Positiv ist ein Überschuss, negativ ein Fehlbetrag.",
+				},
+				{
+					id: "fehlbetrag-ueberschuss",
+					term: "Fehlbetrag und Überschuss",
+					germanTerm: null,
+					short:
+						"Ein Fehlbetrag entsteht, wenn die laufenden Ausgaben samt Zinsen höher sind als die Einnahmen – ein Überschuss, wenn mehr eingenommen als ausgegeben wird.",
+					definition:
+						"Ein Fehlbetrag entsteht, wenn die laufenden Ausgaben samt Zinsen höher sind als die Einnahmen – ein Überschuss, wenn mehr eingenommen als ausgegeben wird. Ein Fehlbetrag (Defizit) muss aus Rücklagen gedeckt werden, während ein Überschuss den Rücklagen zufließt.",
 				},
 				{
 					id: "ansatz",

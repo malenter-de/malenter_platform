@@ -439,15 +439,20 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 			assert.match(planCard[1], /data-result-word/, `${route}: hh-web-home Req 1 — plan card shows result word`);
 			const planLinks = parseAnchors(planCard[1]);
-			assert.equal(planLinks.length, 1, `${route}: Req 1 — plan card must have exactly one link`);
+			assert.equal(
+				planLinks.length,
+				2,
+				`${route}: Req 1 — plan card must have exactly two links (year + trend planning)`,
+			);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
-			// Overview L7: plan 2026 has held_back=1, so the plan card carries the held-back mark and detail.
+			assert.equal(planLinks[1].href, locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/");
+			// Overview L7: plan 2026 has held_back=1 (legacy fixture without held_back_tables), so the plan card carries the exact held-back text.
 			assert.match(planCard[1], /data-held-back-mark/, `${route}: L7 — plan card must carry held-back mark`);
 			assert.ok(
 				planCard[1].includes(
 					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
 				),
-				`${route}: L7 — plan card must name plan 2026 and count 1`,
+				`${route}: L7 — plan card must name plan 2026 and 1 table held back`,
 			);
 
 			// Req 1 & 5 + hh-web-home Req 1 & 6: Actual card holds Einnahmen, Ausgaben, Ergebnis with result word, plus one-line same-year plan deviation (with held-back mark & no % because 2024 actual is from plan 2026 with held_back=1), and 1 link to /2024/.

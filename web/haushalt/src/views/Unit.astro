@@ -76,6 +76,7 @@ import {
 	collectRoleGlossaryIds,
 	displayNodeLabel,
 	formatPages,
+	formatSourceHeldBackNote,
 	prepareUnitKindExplorer,
 } from "../lib/view-helpers.ts";
 
@@ -360,7 +361,9 @@ const unitHeroTermIds: GlossaryTermId[] = [
 	"finanzplan",
 	"ertraege",
 	"aufwendungen",
+	"ordentlicher-haushalt",
 	"ergebnis",
+	"fehlbetrag-ueberschuss",
 	"teilplan",
 	"produkt",
 ];
@@ -823,11 +826,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 					methodLabel={t.source.methodLinkLabel}
 					extraNote={sourceExtraNote}
 					extraNoteSegments={sourceExtraNoteSegments}
-					heldBackNote={unitHeldBackCount > 0
-						? fill(unitHeldBackCount === 1 ? t.source.heldBackOne : t.source.heldBackMany, {
-								count: unitHeldBackCount,
-							})
-						: undefined}
+					heldBackNote={formatSourceHeldBackNote(detail.document, unitHeldBackCount, locale)}
 					heldBackHref={unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}

@@ -469,6 +469,7 @@ export function prepareExplainProps(
 	const bridgeRows: ExplainBridgeRow[] = data.bridge.rows.map((row) => {
 		let label: string;
 		let noteSegments: InlineSegment[];
+		let subRows: ExplainBridgeRow["subRows"];
 		switch (row.kind) {
 			case "financial_result": {
 				const meta = bridgeMode.rows.financial_result;
@@ -480,6 +481,20 @@ export function prepareExplainProps(
 							paid: unsignedAmount(data.bridge.interestPaid, locale),
 						})
 					: [{ kind: "text", value: meta.noteZero }];
+				if (hasFinancial) {
+					subRows = [
+						{
+							kind: "interest_received",
+							label: t.bridge.interestReceivedRowLabel,
+							amount: signedAmount(data.bridge.interestReceived, locale),
+						},
+						{
+							kind: "interest_paid",
+							label: t.bridge.interestPaidRowLabel,
+							amount: signedAmount(-data.bridge.interestPaid, locale),
+						},
+					];
+				}
 				break;
 			}
 			case "internal_charges": {
@@ -510,6 +525,7 @@ export function prepareExplainProps(
 			amount: signedAmount(row.amount, locale),
 			isSubtotal: row.isSubtotal,
 			isTotal: row.isTotal,
+			subRows,
 		};
 	});
 
@@ -592,6 +608,22 @@ export function prepareExplainProps(
 		steps: stepData,
 	};
 
+	const compositionRoundingNote = data.composition.isRoundingDiff
+		? fill(t.composition.roundingDiffNote, {
+				kindsTotal: formatEuroExact(data.composition.totalExpenses, locale),
+				nodeTotal: formatEuroExact(data.composition.nodeExpenses, locale),
+				diff: formatSignedChangeExact(data.composition.roundingDiff, locale),
+			})
+		: null;
+
+	const bridgeRoundingNote = data.bridge.isRoundingDiff
+		? fill(t.bridge.roundingDiffNote, {
+				computed: formatSignedChangeExact(data.bridge.computedResult, locale),
+				result: formatSignedChangeExact(data.bridge.result, locale),
+				diff: formatSignedChangeExact(data.bridge.roundingDiff, locale),
+			})
+		: null;
+
 	return {
 		headingId,
 		heading: t.heading,
@@ -609,6 +641,7 @@ export function prepareExplainProps(
 					emptyNote: compositionItems.length === 0 ? fill(compMode.empty, { year: fiscalYear }) : null,
 					items: compositionItems,
 					zeroOmittedNote,
+					roundingDiffNote: compositionRoundingNote,
 				},
 		coverage: isTaskRoot
 			? null
@@ -629,6 +662,7 @@ export function prepareExplainProps(
 			totalSrPrefix: t.bridge.totalSrPrefix,
 			chart: bridgeChart,
 			rows: bridgeRows,
+			roundingDiffNote: bridgeRoundingNote,
 			internalNote: hasInternalCharges ? t.bridge.internalNote : undefined,
 			internalNoteSegments,
 			internalGlossaryHref: hasInternalCharges ? glossaryAnchor(locale, "interne-leistungsbeziehungen") : undefined,

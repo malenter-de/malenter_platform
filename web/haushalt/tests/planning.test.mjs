@@ -605,7 +605,7 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 				assert.doesNotMatch(slotMatch[1], /<a\b/, `${route}: planning year ${py} must have no link`);
 				const titleText = slotMatch[1].match(/<title>([^<]+)<\/title>/i)?.[1] ?? "";
 				const expectedPlanningLabel =
-					locale === "de" ? "Finanzplanung, nicht beschlossen" : "financial planning, not adopted";
+					locale === "de" ? "Finanzplanung – noch nicht beschlossen" : "financial planning – not yet adopted";
 				assert.ok(
 					titleText.toLowerCase().includes(expectedPlanningLabel.toLowerCase()),
 					`${route}: planning year ${py} title "${titleText}" must label as "${expectedPlanningLabel}"`,
@@ -801,7 +801,7 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 					`${trendRoot}: planning year ${py} in table must be text, not link`,
 				);
 				const expectedPlanningTag =
-					locale === "de" ? "Finanzplanung, nicht beschlossen" : "financial planning, not adopted";
+					locale === "de" ? "Finanzplanung – noch nicht beschlossen" : "financial planning – not yet adopted";
 				assert.ok(
 					stripTags(rowMatch[1]).toLowerCase().includes(expectedPlanningTag.toLowerCase()),
 					`${trendRoot}: planning row ${py} must be labelled "${expectedPlanningTag}"`,

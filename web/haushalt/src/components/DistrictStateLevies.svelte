@@ -101,6 +101,9 @@ const { model }: Props = $props();
 	{#if model.transfers?.unreportedNote}
 		<p class="levies-note" data-levies-unreported-note="transfers">{model.transfers.unreportedNote}</p>
 	{/if}
+	{#if model.interest?.scopeNote}
+		<p class="levies-note" data-levies-scope-note="interest">{model.interest.scopeNote}</p>
+	{/if}
 	{#if model.interest?.gapNote}
 		<p class="levies-note" data-levies-gap-note="interest">{model.interest.gapNote}</p>
 	{/if}
