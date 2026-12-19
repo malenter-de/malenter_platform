@@ -578,7 +578,13 @@ test("lens node with empty or null figures shows a missing-figures note instead 
 			["en", "/en/2026/task/unit-produktbudget-11201/", "€0", en.unitView.noResultPlanNote],
 		]) {
 			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
-			assert.ok(html.includes(noteText), `${locale} lens page with figures:[] must show missing-figures note`);
+			const plainHtml = html
+				.replace(
+					/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+					"$1",
+				)
+				.replace(/<!--[\s\S]*?-->/g, "");
+			assert.ok(plainHtml.includes(noteText), `${locale} lens page with figures:[] must show missing-figures note`);
 			assert.doesNotMatch(
 				html,
 				/<dl\b[^>]*class="fig-strip/,
@@ -648,7 +654,7 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 				de.lensView.notReported,
 				de.unitView.noResultPlanNote,
 				`2.500.000${NBSP}€`,
-				`-2.100.000${NBSP}€`,
+				`\u22122.100.000${NBSP}€`,
 			],
 			[
 				"en",
@@ -657,7 +663,7 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 				en.lensView.notReported,
 				en.unitView.noResultPlanNote,
 				"€2,500,000",
-				"-€2,100,000",
+				"\u2212€2,100,000",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
@@ -682,8 +688,14 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 			);
 
 			const emptyHtml = await readFile(routeToDistFile(emptyRoute, tmpOut), "utf8");
+			const emptyPlain = emptyHtml
+				.replace(
+					/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+					"$1",
+				)
+				.replace(/<!--[\s\S]*?-->/g, "");
 			assert.ok(
-				emptyHtml.includes(noResultNote),
+				emptyPlain.includes(noResultNote),
 				`${locale} unit page with figures:[] must still show no-result-plan note`,
 			);
 		}

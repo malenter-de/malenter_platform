@@ -208,10 +208,13 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>
 					<summary class="inv-kinds-summary">{inv.kindsSummary}</summary>
 					<div class="inv-kinds-body">
+						<p class="inv-kinds-caption" data-table-caption>
+							{kindsCaption}
+						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 						<section class="inv-kinds-table-wrap" tabindex="0" aria-label={kindsRegionLabel}>
 							<table class="inv-kinds-table tnum" data-investments-kinds-table>
-								<caption>{kindsCaption}</caption>
+								<caption class="sr-only">{kindsCaption}</caption>
 								<thead>
 									<tr>
 										<th scope="col">{inv.kindsColRow}</th>
@@ -352,6 +355,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 }
 
 .inv-kinds-table-wrap {
+	position: relative;
 	max-width: 100%;
 	overflow-x: auto;
 }
@@ -362,12 +366,12 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 	font-size: 0.9rem;
 }
 
-.inv-kinds-table caption {
-	text-align: left;
+.inv-kinds-caption {
+	margin: 0;
 	padding: 0.75rem 1rem 0.55rem;
 	font-size: 0.86rem;
 	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
+	max-width: 68ch;
 }
 
 .inv-kinds-table th,

@@ -54,6 +54,10 @@ function routeFromHtmlRel(relPath) {
 
 function stripTags(html) {
 	return html
+		.replace(
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			"$1",
+		)
 		.replace(/<[^>]+>/g, " ")
 		.replaceAll("&#39;", "'")
 		.replaceAll("&apos;", "'")
@@ -65,6 +69,10 @@ function stripTags(html) {
 
 function domText(html) {
 	return html
+		.replace(
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			"$1",
+		)
 		.replace(/<[^>]+>/g, "")
 		.replaceAll("&#39;", "'")
 		.replaceAll("&apos;", "'")

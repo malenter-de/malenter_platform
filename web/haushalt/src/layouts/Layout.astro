@@ -307,7 +307,9 @@ const footerGroups: FooterGroup[] = [
 				<nav id="footer-nav" class="foot-nav" tabindex="-1" aria-label={t.ui.footerNav}>
 					{footerGroups.map((group) => (
 						<div class="foot-group">
-							<h2 id={group.id}>{group.heading}</h2>
+							<p id={group.id} class="foot-group-label">
+								{group.heading}
+							</p>
 							<ul aria-labelledby={group.id}>
 								{group.links.map((item) => (
 									<li>
@@ -534,7 +536,7 @@ const footerGroups: FooterGroup[] = [
 	gap: 0.35rem;
 }
 
-.foot-group h2 {
+.foot-group-label {
 	margin: 0;
 	font-size: 0.84rem;
 	font-weight: 650;

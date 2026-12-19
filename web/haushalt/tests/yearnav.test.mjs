@@ -427,14 +427,18 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		const glossarHtml = await readFile(routeToDistFile(distFixture, "/glossar/"), "utf8");
 		const glossarTrail = glossarHtml.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 		assert.deepEqual(
-			[...glossarTrail.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1])),
+			[...glossarTrail.matchAll(/<(?:a|span\b[^>]*aria-current="page")[^>]*>([\s\S]*?)<\/(?:a|span)>/gi)].map((m) =>
+				stripTags(m[1]),
+			),
 			["Start", "Begriffe"],
 			"/glossar/ must carry the trail Start › Begriffe",
 		);
 		const enGlossaryHtml = await readFile(routeToDistFile(distFixture, "/en/glossary/"), "utf8");
 		const enGlossaryTrail = enGlossaryHtml.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 		assert.deepEqual(
-			[...enGlossaryTrail.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1])),
+			[...enGlossaryTrail.matchAll(/<(?:a|span\b[^>]*aria-current="page")[^>]*>([\s\S]*?)<\/(?:a|span)>/gi)].map((m) =>
+				stripTags(m[1]),
+			),
 			["Home", "Terms"],
 			"/en/glossary/ must carry the trail Home › Terms",
 		);

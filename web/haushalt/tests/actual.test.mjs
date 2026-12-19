@@ -69,6 +69,11 @@ function routeToDistFile(distDir, routePath) {
 
 function stripTags(html) {
 	return html
+		.replace(
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			"$1",
+		)
+		.replace(/<!--[\s\S]*?-->/g, "")
 		.replace(/<[^>]+>/g, " ")
 		.replaceAll("&#39;", "'")
 		.replaceAll("&apos;", "'")
@@ -500,17 +505,18 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 
 				// Requirement 8: source notice names source plan + column, and actual caveat on actual views only.
 				const t = spec.locale === "de" ? de : en;
+				const plainText = stripTags(html);
 				const expectedColText = t.source.sourceColumn[v.source.role]
 					.replace("{sourcePlanYear}", String(v.source.plan_year))
 					.replace("{year}", String(v.fiscalYear));
 				assert.ok(
-					html.includes(expectedColText),
+					plainText.includes(expectedColText),
 					`${label}: source notice must name plan and column "${expectedColText}"`,
 				);
 				if (v.isActual) {
 					const expectedCaveat = t.source.actualCaveat.replace("{sourcePlanYear}", String(v.source.plan_year));
 					assert.ok(
-						html.includes(expectedCaveat),
+						plainText.includes(expectedCaveat),
 						`${label}: actual view source notice must include provisional caveat "${expectedCaveat}"`,
 					);
 				} else {

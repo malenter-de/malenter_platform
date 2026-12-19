@@ -1,0 +1,14 @@
+---
+// Renders an array of pre-annotated text and Term popover segments produced by
+// src/lib/terms.ts. Imports no catalogue or formatter.
+import type { TermTextSegment } from "../lib/terms.ts";
+import Term from "./Term.astro";
+
+interface Props {
+	segments: readonly TermTextSegment[];
+}
+
+const { segments } = Astro.props;
+---
+
+{segments.map((seg) => (seg.kind === "text" ? seg.value : <Term data={seg.term} />))}

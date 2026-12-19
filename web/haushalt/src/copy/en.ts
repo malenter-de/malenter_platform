@@ -71,6 +71,8 @@ export const en: Copy = {
 		themeToggleToLight: "Switch to light view",
 		glossaryLink: "Read in glossary",
 		glossaryTermLink: "Read {term} in glossary",
+		termPopoverGlossaryLink: "in the glossary",
+		termPopoverGlossaryAria: "in the glossary: {term}",
 		termsHeading: "Terms in the glossary",
 		columnTermsHeading: "What the columns mean (glossary)",
 	},
@@ -875,6 +877,8 @@ export const en: Copy = {
 		} as Record<string, string>,
 		trailTaskPrefix: "By task:",
 		trailDepartmentPrefix: "By department:",
+		trailAlsoPrefix: "also reachable via:",
+		showEmptyRows: "Show empty rows too ({count})",
 		noResultPlanNote: "No partial result plan is included for this unit in the released dataset.",
 		chartSectionHeading: "Income and expenses over time",
 		chartCaptionHeading: "Income and expenses by column",
@@ -962,6 +966,20 @@ export const en: Copy = {
 			checksPrevYearDiffers:
 				"differs from {priorYear} (income {incomeDiff}, expenses {expensesDiff}, result {resultDiff})",
 			documentsHeading: "Official source documents",
+			docsRegionLabel: "Official source documents table",
+			docsCaption:
+				"Every budget plan and annual accounts document read, sorted by year descending (plan before annual accounts within a year).",
+			docsColDocument: "Document",
+			docsColYear: "Year",
+			docsColPages: "Pages",
+			docsColTables: "Tables and corrections",
+			docsColLink: "Original document",
+			docsTablesReleasedShort: "{count} released",
+			docsTablesHeldBackShort: "{count} held back",
+			docsCorrectionsShortOne: "1 correction",
+			docsCorrectionsShortMany: "{count} corrections",
+			docsShaSummary: "Show SHA-256 checksums of the files read ({count})",
+			docsDetailsHeading: "Held-back tables and corrections by document",
 			docKind: "Document kind",
 			docPlanYear: "Budget year",
 			docClosingYear: "Closing year",
@@ -1135,6 +1153,8 @@ export const en: Copy = {
 					id: "haushaltsplan",
 					term: "Budget plan",
 					germanTerm: "Haushaltsplan",
+					short:
+						"The adopted plan of the municipality for one year: what it intends to take in and what it plans to spend money on.",
 					definition:
 						"The municipality's plan for one year: what it intends to take in and what it plans to spend money on. The municipal council adopts it.",
 				},
@@ -1142,6 +1162,7 @@ export const en: Copy = {
 					id: "ergebnisplan",
 					term: "Result plan",
 					germanTerm: "Ergebnisplan",
+					short: "What running the municipality costs and brings in over a year, including depreciation.",
 					definition:
 						"What running the municipality costs and brings in over a year, including depreciation. It shows whether the municipality is living off its assets.",
 				},
@@ -1149,18 +1170,22 @@ export const en: Copy = {
 					id: "finanzplan",
 					term: "Financial plan",
 					germanTerm: "Finanzplan",
+					short: "Which payments actually flow in and out during a year, including investments and loans.",
 					definition: "Which payments actually flow in and out during a year, including investments and loans.",
 				},
 				{
 					id: "ertraege",
 					term: "Income",
 					germanTerm: "Erträge",
+					short: "What is due to the municipality in a year, for example taxes, grants and fees.",
 					definition: "What is due to the municipality in a year, for example taxes, grants and fees.",
 				},
 				{
 					id: "aufwendungen",
 					term: "Expenses",
 					germanTerm: "Aufwendungen",
+					short:
+						"What the municipality consumes in a year, for example staff costs, goods and services, and depreciation.",
 					definition:
 						"What the municipality consumes in a year, for example staff costs, goods and services, and depreciation.",
 				},
@@ -1168,6 +1193,8 @@ export const en: Copy = {
 					id: "ergebnis",
 					term: "Result",
 					germanTerm: "Ergebnis",
+					short:
+						"What remains at the end of the year: income minus expenses, plus interest and charges between units of the administration — positive is a surplus, negative a deficit.",
 					definition:
 						"What remains at the end of the year: income minus expenses, plus interest and charges between units of the administration. That is why it is not simply the difference of the two figures above it. A positive figure is a surplus; a negative figure is a deficit.",
 				},
@@ -1175,18 +1202,22 @@ export const en: Copy = {
 					id: "ansatz",
 					term: "Estimate",
 					germanTerm: "Ansatz",
+					short: "The amount planned for a given year.",
 					definition: "The amount planned for a given year.",
 				},
 				{
 					id: "ist-ergebnis",
 					term: "Actual result",
 					germanTerm: "Ist-Ergebnis",
+					short: "The amount that actually occurred in a completed year.",
 					definition: "The amount that actually occurred in a completed year.",
 				},
 				{
 					id: "finanzplanung",
 					term: "Financial planning",
 					germanTerm: "Finanzplanung",
+					short:
+						"The non-binding forecast for the three years following the budget year, not an authorisation to spend.",
 					definition:
 						"The preview of the three years following the budget year. It is a forecast, not an authorisation to spend.",
 				},
@@ -1194,12 +1225,15 @@ export const en: Copy = {
 					id: "teilplan",
 					term: "Partial plan",
 					germanTerm: "Teilplan",
+					short: "The plan for one part of the budget, such as a product or a departmental area.",
 					definition: "The plan for one part of the budget, such as a product or a departmental area.",
 				},
 				{
 					id: "produkt",
 					term: "Product",
 					germanTerm: "Produkt",
+					short:
+						"A service of the municipality for which the budget lists income and expenses, such as a school or the fire brigade.",
 					definition:
 						"A service of the municipality for which the budget lists income and expenses, such as a school or the fire brigade.",
 				},
@@ -1207,6 +1241,8 @@ export const en: Copy = {
 					id: "produktbereich-produktgruppe",
 					term: "Product area and product group",
 					germanTerm: "Produktbereich und Produktgruppe",
+					short:
+						"The classification of products prescribed by the state for all municipalities, allowing tasks to be compared across years and between municipalities.",
 					definition:
 						"The classification of products prescribed by the state for all municipalities, allowing tasks to be compared across years and between municipalities.",
 				},
@@ -1214,6 +1250,8 @@ export const en: Copy = {
 					id: "interne-leistungsbeziehungen",
 					term: "Internal charges",
 					germanTerm: "Interne Leistungsbeziehungen",
+					short:
+						"Charges billed between areas of the same municipality, such as for building use or central services, entering only the result so no amount is counted twice.",
 					definition:
 						"Charges billed between areas of the same municipality, such as for building use or central services. They enter the result rather than ordinary expenses so the municipal total does not count the same money twice.",
 				},
@@ -1221,12 +1259,15 @@ export const en: Copy = {
 					id: "verpflichtungsermaechtigung",
 					term: "Commitment authorisation",
 					germanTerm: "Verpflichtungsermächtigung",
+					short: "Permission to enter into contracts today that will only result in payments in later years.",
 					definition: "Permission to enter into contracts today that will only result in payments in later years.",
 				},
 				{
 					id: "einwohner-amtlich",
 					term: "Residents (official)",
 					germanTerm: "Einwohnerinnen und Einwohner (amtlich)",
+					short:
+						"The official count of people with their main home in the municipality on a reference date, excluding second homes and visitors.",
 					definition:
 						"The official count of people with their main home in the municipality on a reference date, continued by the statistical office from the latest census. Second homes and visitors are not counted.",
 				},

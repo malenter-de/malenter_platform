@@ -677,19 +677,22 @@ test("BudgetTable SSR renders caption, indented items, total sr-only prefix, bla
 	});
 
 	assert.match(body, /<table\b[^>]*class="budget-table/);
-	const captionMatch = body.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/);
-	assert.ok(captionMatch, "BudgetTable must render a <caption>");
-	assert.ok(captionMatch[1].includes("Partial result plan (Part 2, detailed)"), "caption must include title");
-	assert.ok(captionMatch[1].includes("Pages 25–26 · Part 2"), "caption must include pages and part");
+	const outsideCaptionMatch = body.match(/<div\b[^>]*data-table-caption[^>]*>([\s\S]*?)<\/div>/);
+	assert.ok(outsideCaptionMatch, "BudgetTable must render visible caption outside the horizontal scroller");
+	assert.ok(outsideCaptionMatch[1].includes("Partial result plan (Part 2, detailed)"), "caption must include title");
+	assert.ok(outsideCaptionMatch[1].includes("Pages 25–26 · Part 2"), "caption must include pages and part");
 	assert.ok(
-		captionMatch[1].includes("Result plan: what running the municipality costs and brings in over a year."),
+		outsideCaptionMatch[1].includes("Result plan: what running the municipality costs and brings in over a year."),
 		"caption must include the statement explainer sentence (L1)",
 	);
 	assert.match(
-		captionMatch[1],
+		outsideCaptionMatch[1],
 		/<a\b[^>]*href="\/en\/glossary\/#ergebnisplan"/,
 		"caption must include the glossary link beside the statement explainer (L1)",
 	);
+	const srCaptionMatch = body.match(/<caption\b[^>]*class="sr-only[^"]*"[^>]*>([\s\S]*?)<\/caption>/);
+	assert.ok(srCaptionMatch, "BudgetTable must keep an sr-only <caption> inside <table>");
+	assert.ok(srCaptionMatch[1].includes("Partial result plan (Part 2, detailed)"), "sr-only caption must include title");
 	assert.doesNotMatch(
 		body,
 		/<h2\b[^>]*>[\s\S]*Partial result plan/,

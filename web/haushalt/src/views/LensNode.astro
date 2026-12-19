@@ -17,6 +17,7 @@ import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -99,6 +100,7 @@ import {
 	resolveRootFinancial,
 } from "../lib/investments.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildLensTrail,
@@ -201,6 +203,11 @@ const popDenom =
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
+const heroTermTracker = createSectionTermTracker(locale, `lens-hero-${fiscalYear}-${currentNode.id}`);
+const pictureTermTracker = createSectionTermTracker(locale, `lens-pic-${fiscalYear}-${currentNode.id}`);
+const invTermTracker = createSectionTermTracker(locale, `lens-inv-${fiscalYear}-${currentNode.id}`);
+const sourceTermTracker = createSectionTermTracker(locale, `lens-src-${fiscalYear}-${currentNode.id}`);
+
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
@@ -211,9 +218,13 @@ const totalsStrip = buildTotalsStripItems({
 	incomePerCapita,
 	expensesPerCapita,
 	resultPerCapita,
+	termTracker: heroTermTracker,
 });
 const perCapitaNote =
 	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+const perCapitaBeforeSegments = perCapitaNote
+	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
+	: undefined;
 
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
 const leadCompareEntries = prepareLeadCompare(
@@ -441,6 +452,8 @@ const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? bas
 const eyebrowText = currentNode.code
 	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[currentNode.kind], code: currentNode.code })
 	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[currentNode.kind] });
+const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);
+const noResultNoteSegments = !hasColFigures ? annotateTextWithTerms(t.unitView.noResultPlanNote, heroTermTracker) : [];
 
 const unitDetailHref =
 	currentNode.kind === "unit" && currentNode.unit
@@ -514,10 +527,27 @@ const accountsPlanDiffNote =
 				diffExact: formatEuroExact(accountsPlanDiffAbs, locale),
 			})
 		: null;
+const accountsPlanDiffPictureSegments =
+	accountsPlanDiffAboveThreshold && accountsPlanDiffNote
+		? annotateTextWithTerms(accountsPlanDiffNote, pictureTermTracker)
+		: undefined;
+const accountsPlanDiffSourceSegments =
+	accountsPlanDiffNote && !accountsPlanDiffAboveThreshold
+		? annotateTextWithTerms(accountsPlanDiffNote, sourceTermTracker)
+		: undefined;
 const accountsPlanOnlyNote =
 	useAccountsAtHero && ctx.isAccountsOnlyActual
 		? fill(t.lensView.accountsPlanOnlyNote, { year: fiscalYear, sourcePlanYear })
 		: null;
+const accountsPlanOnlySegments = accountsPlanOnlyNote
+	? annotateTextWithTerms(accountsPlanOnlyNote, pictureTermTracker)
+	: undefined;
+const rootInvExplanationSegments = rootInvestmentsModel
+	? annotateTextWithTerms(rootInvestmentsModel.explanationText, invTermTracker)
+	: undefined;
+const lowerInvSummarySegments = lowerInvestmentsLine
+	? annotateTextWithTerms(lowerInvestmentsLine.summaryText, invTermTracker)
+	: undefined;
 
 const heroTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -562,6 +592,14 @@ const sourceColumnText = useAccountsAtHero
 			sourcePlanYear,
 			year: fiscalYear,
 		});
+const sourceColumnSegments = annotateTextWithTerms(sourceColumnText, sourceTermTracker);
+const sourceActualCaveat =
+	!useAccountsAtHero && heroIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined;
+const sourceActualCaveatSegments = sourceActualCaveat
+	? annotateTextWithTerms(sourceActualCaveat, sourceTermTracker)
+	: undefined;
+const sourceExtraNote = !useAccountsAtHero && isRoot ? t.source.partialPlansNote : undefined;
+const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, sourceTermTracker) : undefined;
 const primaryApiPath =
 	useAccountsAtHero && accounts
 		? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`
@@ -588,7 +626,7 @@ const primaryApiPath =
 				detailsSummary={t.ui.trailSummary}
 			/>
 
-			<p class="eyebrow mono">{eyebrowText}</p>
+			<p class="eyebrow mono"><TermText segments={eyebrowSegments} /></p>
 
 			<h1 class="display-lg">
 				{isRoot
@@ -640,7 +678,9 @@ const primaryApiPath =
 			) : (
 				<>
 					{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
-					<p class="no-result-note">{t.unitView.noResultPlanNote}</p>
+					<p class="no-result-note">
+						<TermText segments={noResultNoteSegments} />
+					</p>
 				</>
 			)}
 
@@ -690,7 +730,11 @@ const primaryApiPath =
 
 			{accountsPlanDiffAboveThreshold && accountsPlanDiffNote && (
 				<p class="accounts-breakdown-note" data-accounts-plan-diff-note>
-					{accountsPlanDiffNote}
+					{accountsPlanDiffPictureSegments ? (
+						<TermText segments={accountsPlanDiffPictureSegments} />
+					) : (
+						accountsPlanDiffNote
+					)}
 				</p>
 			)}
 
@@ -736,7 +780,7 @@ const primaryApiPath =
 
 			{accountsPlanOnlyNote && (
 				<p class="accounts-breakdown-note" data-accounts-plan-only-note>
-					{accountsPlanOnlyNote}
+					{accountsPlanOnlySegments ? <TermText segments={accountsPlanOnlySegments} /> : accountsPlanOnlyNote}
 				</p>
 			)}
 
@@ -776,7 +820,7 @@ const primaryApiPath =
 
 			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />}
 
 			{unitDetailHref && (
 				<p class="unit-link-row">
@@ -825,7 +869,11 @@ const primaryApiPath =
 				<h2 id="investments-heading" class="display-md">
 					{rootInvestmentsModel.heading}
 				</h2>
-				<InvestmentsSummary idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`} model={rootInvestmentsModel} />
+				<InvestmentsSummary
+					idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`}
+					model={rootInvestmentsModel}
+					explanationSegments={rootInvExplanationSegments}
+				/>
 			</div>
 		</section>
 	)}
@@ -834,7 +882,8 @@ const primaryApiPath =
 		<div class="section rule-top investments-line-band" data-investments-line>
 			<div class="wrap">
 				<p class="investments-line tnum">
-					<strong>{lowerInvestmentsLine.prefix}</strong> {lowerInvestmentsLine.summaryText}{" "}
+					<strong>{lowerInvestmentsLine.prefix}</strong>{" "}
+					{lowerInvSummarySegments ? <TermText segments={lowerInvSummarySegments} /> : lowerInvestmentsLine.summaryText}{" "}
 					<a class="investments-line-link" href={lowerInvestmentsLine.linkHref}>
 						{lowerInvestmentsLine.linkLabel}
 					</a>
@@ -854,12 +903,14 @@ const primaryApiPath =
 					documentEntryLabel={fill(t.source.fromAccounts, { year: fiscalYear })}
 					pagesText={fill(t.source.pagesTotal, { pages: accounts.document.pages })}
 					columnText={sourceColumnText}
+					columnSegments={sourceColumnSegments}
 					officialUrl={accounts.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(accounts.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					planDiffNote={accountsPlanDiffNote && !accountsPlanDiffAboveThreshold ? accountsPlanDiffNote : undefined}
+					planDiffNoteSegments={accountsPlanDiffSourceSegments}
 					apiLabel={t.source.apiLabel}
 					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
 					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
@@ -871,13 +922,16 @@ const primaryApiPath =
 					documentTitleLang={dataLang}
 					pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 					columnText={sourceColumnText}
-					actualCaveat={heroIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+					columnSegments={sourceColumnSegments}
+					actualCaveat={sourceActualCaveat}
+					actualCaveatSegments={sourceActualCaveatSegments}
 					officialUrl={plan.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
-					extraNote={isRoot ? t.source.partialPlansNote : undefined}
+					extraNote={sourceExtraNote}
+					extraNoteSegments={sourceExtraNoteSegments}
 					heldBackNote={
 						nodeHeldBackCount > 0
 							? fill(nodeHeldBackCount === 1 ? t.source.heldBackOne : t.source.heldBackMany, {

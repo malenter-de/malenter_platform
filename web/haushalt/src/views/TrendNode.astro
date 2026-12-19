@@ -7,6 +7,7 @@ import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import TrendPartsList from "../components/TrendPartsList.svelte";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
@@ -17,6 +18,7 @@ import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.
 import { loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -57,6 +59,32 @@ const eyebrowText = meta.code
 	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
 	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[meta.kind] });
 const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName });
+
+const heroTermTracker = createSectionTermTracker(locale, `trend-hero-${meta.id}`);
+const yearsTermTracker = createSectionTermTracker(locale, `trend-years-${meta.id}`);
+const invTermTracker = createSectionTermTracker(locale, `trend-inv-${meta.id}`);
+const partsTermTracker = createSectionTermTracker(locale, `trend-parts-${meta.id}`);
+
+const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);
+const newestYearNoteSegments = trend.newestYearNote
+	? annotateTextWithTerms(trend.newestYearNote.text, heroTermTracker)
+	: undefined;
+const planningNoteSegments = trend.hasAnyPlanning
+	? annotateTextWithTerms(ov.planningNote, yearsTermTracker)
+	: undefined;
+const planningPopLegendSegments = trend.planningPopLegend
+	? annotateTextWithTerms(trend.planningPopLegend, yearsTermTracker)
+	: undefined;
+const perCapitaBeforeSegments = trend.perCapitaNote
+	? annotateTextWithTerms(trend.perCapitaNote.beforePublisher, yearsTermTracker)
+	: undefined;
+const trendInvNoteSegments = trendInvestments
+	? annotateTextWithTerms(trendInvestments.explanationText, invTermTracker)
+	: undefined;
+const partsUnitsNoteSegments =
+	trend.parts.length === 0 && trend.partsAreUnits
+		? annotateTextWithTerms(tr.partsUnitsNote, partsTermTracker)
+		: undefined;
 
 const trendTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -110,7 +138,7 @@ const distributionLink = {
 				/>
 			)}
 
-			<p class="eyebrow mono">{eyebrowText}</p>
+			<p class="eyebrow mono"><TermText segments={eyebrowSegments} /></p>
 
 			<h1 class="display-lg">
 				{isRoot
@@ -196,7 +224,7 @@ const distributionLink = {
 
 			{trend.newestYearNote && (
 				<p class="trend-newest-note" data-trend-newest-note={trend.newestYearNote.kind}>
-					{trend.newestYearNote.text}
+					{newestYearNoteSegments ? <TermText segments={newestYearNoteSegments} /> : trend.newestYearNote.text}
 				</p>
 			)}
 		</div>
@@ -232,10 +260,26 @@ const distributionLink = {
 
 			{trend.hasAnyPlanning && (
 				<p class="planning-note" data-planning-note>
-					{ov.planningNote}{" "}
+					{planningNoteSegments ? <TermText segments={planningNoteSegments} /> : ov.planningNote}{" "}
 					<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
 						{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
 					</a>
+				</p>
+			)}
+
+			{trend.rows.length > 0 && (
+				<p class="table-caption" data-table-caption>
+					{tokenize(tr.tableCaption).map((part) =>
+						part.kind === "text" ? (
+							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
+						) : part.key === "nodeName" ? (
+							!isRoot && dataLang ? (
+								<span lang={dataLang}>{displayNodeName}</span>
+							) : (
+								displayNodeName
+							)
+						) : null,
+					)}
 				</p>
 			)}
 
@@ -245,19 +289,7 @@ const distributionLink = {
 				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
 					<table class="years-table tnum" data-trend-years-table>
-						<caption>
-							{tokenize(tr.tableCaption).map((part) =>
-								part.kind === "text" ? (
-									part.value
-								) : part.key === "nodeName" ? (
-									!isRoot && dataLang ? (
-										<span lang={dataLang}>{displayNodeName}</span>
-									) : (
-										displayNodeName
-									)
-								) : null,
-							)}
-						</caption>
+						<caption class="sr-only">{fill(tr.tableCaption, { nodeName: displayNodeName })}</caption>
 						<thead>
 							<tr>
 								<th scope="col">{ov.tableColYear}</th>
@@ -513,11 +545,13 @@ const distributionLink = {
 
 			{trend.planningPopLegend && (
 				<p class="planning-pop-legend" data-planning-pop-legend>
-					{trend.planningPopLegend}
+					{planningPopLegendSegments ? <TermText segments={planningPopLegendSegments} /> : trend.planningPopLegend}
 				</p>
 			)}
 
-			{trend.perCapitaNote && <PerCapitaNote {...trend.perCapitaNote} />}
+			{trend.perCapitaNote && (
+				<PerCapitaNote {...trend.perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />
+			)}
 		</div>
 	</section>
 
@@ -534,7 +568,7 @@ const distributionLink = {
 				</h2>
 
 				<p class="planning-note" data-trend-investments-note>
-					{trendInvestments.explanationText}{" "}
+					{trendInvNoteSegments ? <TermText segments={trendInvNoteSegments} /> : trendInvestments.explanationText}{" "}
 					<a class="planning-glossary-link" href={trendInvestments.glossaryHref}>
 						{trendInvestments.glossaryLabel}
 					</a>
@@ -560,10 +594,13 @@ const distributionLink = {
 						<details class="inv-details arbo-surface" data-trend-investments-details>
 							<summary class="inv-details-summary">{trendInvestments.tableSummary}</summary>
 							<div class="inv-details-body">
+								<p class="table-caption" data-table-caption>
+									{trendInvestments.tableCaption}
+								</p>
 								{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 								<section class="years-table-wrap" tabindex="0" aria-label={trendInvestments.tableRegionLabel}>
 									<table class="years-table tnum" data-trend-investments-table>
-										<caption>{trendInvestments.tableCaption}</caption>
+										<caption class="sr-only">{trendInvestments.tableCaption}</caption>
 										<thead>
 											<tr>
 												<th scope="col">{trendInvestments.colYear}</th>
@@ -674,7 +711,7 @@ const distributionLink = {
 				<TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />
 			) : trend.partsAreUnits ? (
 				<p class="trend-units-note" data-trend-units-note>
-					{tr.partsUnitsNote}
+					{partsUnitsNoteSegments ? <TermText segments={partsUnitsNoteSegments} /> : tr.partsUnitsNote}
 				</p>
 			) : null}
 
@@ -754,12 +791,12 @@ const distributionLink = {
 	font-size: 0.92rem;
 }
 
-.years-table caption {
-	text-align: left;
-	padding: 0.85rem 1rem 0.65rem;
+.table-caption {
+	margin: 0;
 	font-size: 0.88rem;
+	line-height: 1.45;
 	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
+	max-width: 68ch;
 }
 
 .years-table th,

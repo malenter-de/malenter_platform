@@ -1063,13 +1063,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					assert.ok(hrefMatch, `${label}: trail link missing href`);
 					return hrefMatch[1];
 				});
-				assert.deepEqual(actualHrefs, expectedHrefs, `${label}: trail must begin with Start and year (req 11)`);
-				const lastAttrs = trailLinks[trailLinks.length - 1][1];
-				assert.match(lastAttrs, /\baria-current="page"/, `${label}: last trail step must carry aria-current="page"`);
+				// hh-web-terms Req 6: last trail entry is plain text (<span aria-current="page">), not a self-link.
+				assert.deepEqual(
+					actualHrefs,
+					expectedHrefs.slice(0, -1),
+					`${label}: trail links must cover all ancestors up to (excluding) current page`,
+				);
 				assert.match(
-					lastAttrs,
-					new RegExp(`\\bhref="${escapeRegExp(page.route)}"`),
-					`${label}: last trail step must point to the page itself`,
+					trailMatch[1],
+					/<span\b[^>]*aria-current="page"[^>]*>[\s\S]*?<\/span>/i,
+					`${label}: last trail step must be <span aria-current="page">`,
+				);
+				assert.doesNotMatch(
+					trailMatch[1],
+					/<a\b[^>]*aria-current="page"/i,
+					`${label}: last trail step must not be a self-link`,
 				);
 			}
 		}
@@ -1106,7 +1114,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					if (unitDetail.unit.code) {
 						assert.ok(sourceNotice.includes(unitDetail.unit.code), `${label}: unit code in SourceNotice`);
 					}
-					assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 2, `${label}: both lens trails`);
+					assert.equal([...html.matchAll(/<nav\b[^>]*data-trail/gi)].length, 1, `${label}: single primary lens trail`);
+					assert.match(html, /data-trail-secondary/, `${label}: compact secondary lens trail line`);
 					assert.match(html, /data-unit-chart/, `${label}: unit columns chart`);
 
 					// Child units listed if present.
@@ -1207,21 +1216,55 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const dataHtml = htmlByFile.get(routeToDistFile(routes.data[locale]));
 			assert.ok(dataHtml.includes("2026-01-15.1"));
 			assert.ok(dataHtml.includes("CC-BY-4.0"));
+			const docsTableMatch = dataHtml.match(/<table\b[^>]*data-documents-table[^>]*>([\s\S]*?)<\/table>/i);
+			assert.ok(
+				docsTableMatch,
+				`Data page (${locale}) must render all official documents in one table (hh-web-terms Req 5)`,
+			);
 			for (const doc of docs.documents) {
-				assert.ok(dataHtml.includes(doc.title), `Data page (${locale}) missing document title "${doc.title}"`);
-				assert.match(
-					dataHtml,
-					new RegExp(
-						`<dt\\b[^>]*>${escapeRegExp(t.pages.data.docTablesReleased)}<\\/dt>\\s*<dd\\b[^>]*>${doc.tables}<\\/dd>`,
-					),
-					`Data page (${locale}) must pair docTablesReleased dt with dd=${doc.tables} (L4)`,
+				assert.ok(
+					docsTableMatch[1].includes(doc.title),
+					`Data page (${locale}) documents table missing title "${doc.title}"`,
 				);
-				assert.match(
-					dataHtml,
-					new RegExp(
-						`<dt\\b[^>]*>${escapeRegExp(t.pages.data.docTablesHeldBack)}<\\/dt>\\s*<dd\\b[^>]*>${doc.held_back}<\\/dd>`,
-					),
-					`Data page (${locale}) must pair docTablesHeldBack dt with dd=${doc.held_back} (L4)`,
+				const anchorId = `doc-${doc.sha256.toLowerCase()}`;
+				const rowRe = new RegExp(`<tr\\b[^>]*id="${escapeRegExp(anchorId)}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i");
+				const rowMatch = docsTableMatch[1].match(rowRe);
+				assert.ok(rowMatch, `Data page (${locale}) missing table row for ${anchorId}`);
+				// review_1 F4: assert exact year, pages, and released / held-back / corrections cell text.
+				const numCells = [...rowMatch[1].matchAll(/<td\b[^>]*class="num[^"]*"[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+					m[1].replace(/<[^>]+>/g, "").trim(),
+				);
+				assert.deepEqual(
+					numCells,
+					[String(doc.plan_year), String(doc.pages)],
+					`Data page (${locale}) row ${anchorId} year/pages cells must match exactly`,
+				);
+				const countsMatch = rowMatch[1].match(/<td\b[^>]*class="doc-cell-counts[^"]*"[^>]*>([\s\S]*?)<\/td>/i);
+				assert.ok(countsMatch, `Data page (${locale}) row ${anchorId} missing .doc-cell-counts cell`);
+				const actualCounts = countsMatch[1]
+					.replace(/<[^>]+>/g, "")
+					.replace(/\s+/g, " ")
+					.trim();
+				const corrCount = doc.corrections?.length;
+				const expectedParts = [
+					t.pages.data.docsTablesReleasedShort.replace("{count}", String(doc.tables)),
+					t.pages.data.docsTablesHeldBackShort.replace("{count}", String(doc.held_back)),
+					...(corrCount !== undefined
+						? [
+								corrCount === 1
+									? t.pages.data.docsCorrectionsShortOne
+									: t.pages.data.docsCorrectionsShortMany.replace("{count}", String(corrCount)),
+							]
+						: []),
+				];
+				assert.equal(
+					actualCounts,
+					expectedParts.join(" · "),
+					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4)`,
+				);
+				assert.ok(
+					rowMatch[1].includes(`href="${doc.official_url}"`),
+					`Data page (${locale}) row ${anchorId} must link to official_url`,
 				);
 			}
 			const expectedFrozenEndpoints = [

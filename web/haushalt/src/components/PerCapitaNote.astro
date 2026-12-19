@@ -5,16 +5,19 @@
 // multi-year series crosses a change in PopulationFigure.basis.
 // Imports no catalogue or formatter.
 import type { PerCapitaCensusBreakProps } from "../lib/population.ts";
+import type { TermTextSegment } from "../lib/terms.ts";
+import TermText from "./TermText.astro";
 
 interface Props {
 	beforePublisher: string;
+	beforePublisherSegments?: TermTextSegment[];
 	publisher: string;
 	publisherLang?: string;
 	afterPublisher: string;
 	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
-const { beforePublisher, publisher, publisherLang, afterPublisher, censusBreak } = Astro.props;
+const { beforePublisher, beforePublisherSegments, publisher, publisherLang, afterPublisher, censusBreak } = Astro.props;
 ---
 
 <div class="per-capita-notes">
@@ -26,7 +29,9 @@ const { beforePublisher, publisher, publisherLang, afterPublisher, censusBreak }
 		</p>
 	)}
 	<p class="per-capita-note tnum" data-per-capita-note>
-		{beforePublisher}{publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher}{afterPublisher}
+		{beforePublisherSegments ? <TermText segments={beforePublisherSegments} /> : beforePublisher}
+		{publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher}
+		{afterPublisher}
 	</p>
 </div>
 

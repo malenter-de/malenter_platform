@@ -10,13 +10,16 @@
 
 import { scaleLinear } from "d3-scale";
 import type { InvestmentsSummaryModel } from "../lib/investments.ts";
+import type { TermTextSegment } from "../lib/terms.ts";
+import Term from "./Term.svelte";
 
 interface Props {
 	idPrefix: string;
 	model: InvestmentsSummaryModel;
+	explanationSegments?: TermTextSegment[];
 }
 
-const { idPrefix, model }: Props = $props();
+const { idPrefix, model, explanationSegments }: Props = $props();
 
 const WIDTH = 560;
 const LABEL_X = 8;
@@ -70,7 +73,17 @@ const descId = $derived(`${idPrefix}-desc`);
 
 <div class="inv-summary" data-investments-summary>
 	<p class="inv-explainer" data-investments-explainer>
-		{model.explanationText}{" "}
+		{#if explanationSegments}
+			{#each explanationSegments as seg, sIdx (sIdx)}
+				{#if seg.kind === "text"}
+					{seg.value}
+				{:else}
+					<Term data={seg.term} />
+				{/if}
+			{/each}
+		{:else}
+			{model.explanationText}
+		{/if}{" "}
 		<a class="inv-inline-link" href={model.glossaryHref}>{model.glossaryLabel}</a>.
 	</p>
 
@@ -177,11 +190,12 @@ const descId = $derived(`${idPrefix}-desc`);
 	<details class="inv-table-details arbo-surface" data-investments-table-details>
 		<summary class="inv-table-summary">{model.tableSummary}</summary>
 		<div class="inv-table-body">
+			<p class="inv-table-caption" data-table-caption>{model.tableCaption}</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 			<section class="inv-table-wrap" tabindex="0" aria-label={model.tableRegionLabel}>
 				<table class="inv-table tnum" data-investments-table>
-					<caption>
+					<caption class="sr-only">
 						{model.tableCaption}
 					</caption>
 					<thead>
@@ -388,6 +402,7 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 .inv-table-wrap {
+	position: relative;
 	max-width: 100%;
 	overflow-x: auto;
 	border: 1px solid var(--arbo-hairline);
@@ -400,12 +415,11 @@ const descId = $derived(`${idPrefix}-desc`);
 	font-size: 0.9rem;
 }
 
-.inv-table caption {
-	text-align: left;
-	padding: 0.6rem 0.75rem;
+.inv-table-caption {
+	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
+	max-width: 68ch;
 }
 
 .inv-table th,

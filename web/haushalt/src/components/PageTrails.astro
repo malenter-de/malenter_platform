@@ -1,8 +1,11 @@
 ---
-// Responsive breadcrumb trails for level and unit pages (requirements 11 & 12).
-// From 48 rem, shows the full breadcrumb <nav> trail(s); below 48 rem, shows
-// one link to the parent level beside a closed <details> holding the full
-// trail(s) without duplicating <nav> landmarks. Imports no catalogue or formatter.
+// Responsive breadcrumb trails for level and unit pages (requirements 11 & 12,
+// plus N2/N3): from 48 rem, shows the primary breadcrumb <nav> trail (with its
+// final step as non-link text) and any secondary trail (e.g. a unit's second
+// lens path) as one compact inline line ("auch erreichbar über: …"); below
+// 48 rem, shows one link to the parent level beside a closed <details> holding
+// the full trail(s) without duplicating <nav> landmarks. Imports no catalogue
+// or formatter.
 import type { TrailStep } from "../lib/view-helpers.ts";
 import Trail from "./Trail.astro";
 
@@ -12,19 +15,42 @@ interface TrailGroup {
 	items: TrailStep[];
 }
 
+interface SecondaryTrail {
+	prefixLabel: string;
+	items: TrailStep[];
+}
+
 interface Props {
 	trails: readonly TrailGroup[];
+	secondaryTrail?: SecondaryTrail | null;
 	parentStep: TrailStep;
 	parentAriaLabel?: string;
 	detailsSummary: string;
 }
 
-const { trails, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
+const { trails, secondaryTrail, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
 ---
 
 <div class="page-trails" data-page-trails>
 	<div class="trail-desktop" data-trail-desktop>
 		{trails.map((group) => <Trail items={group.items} ariaLabel={group.ariaLabel} prefixLabel={group.prefixLabel} />)}
+		{secondaryTrail && secondaryTrail.items.length > 0 && (
+			<p class="trail-secondary" data-trail-secondary>
+				<span class="trail-secondary-prefix">{secondaryTrail.prefixLabel}</span>{" "}
+				{secondaryTrail.items.map((item, idx) => (
+					<>
+						{idx > 0 && (
+							<span class="trail-sep" aria-hidden="true">
+								›
+							</span>
+						)}
+						<a href={item.href} lang={item.labelLang} aria-label={item.ariaLabel}>
+							{item.label}
+						</a>
+					</>
+				))}
+			</p>
+		)}
 	</div>
 
 	<div class="trail-mobile" data-trail-mobile>
@@ -49,20 +75,38 @@ const { trails, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
 								const isLast = idx === group.items.length - 1;
 								return (
 									<li>
-										<a
-											href={item.href}
-											lang={item.labelLang}
-											aria-label={item.ariaLabel}
-											aria-current={isLast ? "page" : undefined}
-										>
-											{item.label}
-										</a>
+										{isLast ? (
+											<span class="trail-current" lang={item.labelLang} aria-current="page">
+												{item.label}
+											</span>
+										) : (
+											<a href={item.href} lang={item.labelLang} aria-label={item.ariaLabel}>
+												{item.label}
+											</a>
+										)}
 									</li>
 								);
 							})}
 						</ol>
 					</div>
 				))}
+				{secondaryTrail && secondaryTrail.items.length > 0 && (
+					<p class="trail-secondary trail-secondary-mobile" data-trail-secondary-mobile>
+						<span class="trail-secondary-prefix">{secondaryTrail.prefixLabel}</span>{" "}
+						{secondaryTrail.items.map((item, idx) => (
+							<>
+								{idx > 0 && (
+									<span class="trail-sep" aria-hidden="true">
+										›
+									</span>
+								)}
+								<a href={item.href} lang={item.labelLang} aria-label={item.ariaLabel}>
+									{item.label}
+								</a>
+							</>
+						))}
+					</p>
+				)}
 			</div>
 		</details>
 	</div>
@@ -75,7 +119,40 @@ const { trails, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
 
 .trail-desktop {
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.15rem;
+}
+
+.trail-secondary {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.1rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.trail-secondary-prefix {
+	font-weight: 560;
+	margin-inline-end: 0.35rem;
+}
+
+.trail-sep {
+	padding-inline: 0.35rem;
+	color: var(--muted);
+}
+
+.trail-secondary a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.trail-secondary a:hover {
+	color: var(--blue-hover);
 }
 
 .trail-mobile {
@@ -220,10 +297,11 @@ const { trails, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
 		text-underline-offset: 0.2em;
 	}
 
-	.trail-details-list a[aria-current="page"] {
+	.trail-details-list .trail-current {
+		display: inline-flex;
+		align-items: center;
 		color: var(--ink);
 		font-weight: 600;
-		text-decoration: none;
 	}
 }
 </style>

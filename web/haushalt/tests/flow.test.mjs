@@ -384,9 +384,20 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	assert.deepEqual(actualOrder, expectedIds, "Rule 3: Tab order must be left bands -> middle node -> right bands");
 
 	for (const m of interactiveEls) {
+		const isLink = m[0].startsWith("<a");
 		const attrs = m[1];
 		const inner = m[2];
-		assert.match(attrs, /\btabindex="0"/, "Every band/node must be reachable with Tab");
+		if (isLink) {
+			assert.match(attrs, /\btabindex="0"/, "Linked flow band <a> must carry tabindex='0'");
+			assert.match(attrs, /\baria-label="/, "Linked flow band <a> must carry aria-label");
+		} else {
+			assert.doesNotMatch(attrs, /\btabindex=/, "Non-linked <g> must not carry tabindex (hh-web-terms Req 2)");
+			assert.doesNotMatch(
+				attrs,
+				/\baria-label=/,
+				"Non-linked <g> without a role must not carry aria-label (hh-web-terms Req 2)",
+			);
+		}
 		const titleMatch = inner.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
 		assert.ok(titleMatch, "Rule 1: Every band and node must have a <title>");
 		assert.match(titleMatch[1], /€/, "Rule 1: <title> must hold exact euro amount");
@@ -686,10 +697,8 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	const focusWidthPx = Number.parseFloat(tokensCss.match(/--arbo-focus-width\s*:\s*([\d.]+)px/)?.[1] ?? "0");
 	assert.ok(focusWidthPx >= 2, `Rule 3 / L3: --arbo-focus-width must be >= 2px, got ${focusWidthPx}`);
 	assert.match(themeCss, /--focus\s*:\s*var\(--arbo-focus\)/, "Rule 3 / L3: --focus must alias --arbo-focus");
-	for (const sel of [
-		/\.flow-band[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
-		/\.flow-node[^{]*:focus-visible[^{]*\{([^}]*)\}/s,
-	]) {
+	// hh-web-terms Req 2: only linked <a> bands are focusable (.flow-band:focus-visible); non-linked <g> (.flow-node) is not focusable.
+	for (const sel of [/\.flow-band[^{]*:focus-visible[^{]*\{([^}]*)\}/s]) {
 		const fm = head.match(sel);
 		assert.ok(fm, `Rule 3 / L3: missing :focus-visible rule matching ${sel}`);
 		assert.match(

@@ -5,6 +5,9 @@
 // account groups with lang="de" on English pages, and pairs with check verdict and CSV link.
 // Imports no catalogue or formatter.
 
+import type { TermTextSegment } from "../lib/terms.ts";
+import Term from "./Term.svelte";
+
 export interface TableColumnHeader {
 	roleLabel: string;
 	yearLabel: string | null;
@@ -27,6 +30,7 @@ interface Props {
 	id: string;
 	captionTitle: string;
 	captionExplainer: string;
+	captionExplainerSegments?: TermTextSegment[];
 	captionMeta: string;
 	glossaryHref?: string;
 	glossaryLinkLabel?: string;
@@ -37,6 +41,7 @@ interface Props {
 	pageHeader?: string;
 	showPageColumn?: boolean;
 	notSummedLabel?: string;
+	showEmptyRowsTemplate?: string;
 	columns: TableColumnHeader[];
 	rows: TableRowData[];
 	totalSrPrefix: string;
@@ -52,6 +57,7 @@ const {
 	id,
 	captionTitle,
 	captionExplainer,
+	captionExplainerSegments,
 	captionMeta,
 	glossaryHref,
 	glossaryLinkLabel,
@@ -62,6 +68,7 @@ const {
 	pageHeader,
 	showPageColumn = false,
 	notSummedLabel,
+	showEmptyRowsTemplate,
 	columns,
 	rows,
 	totalSrPrefix,
@@ -76,25 +83,65 @@ const {
 const hasItems = $derived(Boolean(itemHeader) && rows.some((r) => r.item !== null));
 const hasGroups = $derived(rows.some((r) => r.groups.length > 0));
 const hasPages = $derived(Boolean(showPageColumn && pageHeader));
+
+function isAllZeroAmounts(amounts: readonly (string | null)[]): boolean {
+	// Strictly 0 in every column (review_1 F3: rows with null / not-reported cells stay visible).
+	return amounts.length > 0 && amounts.every((a) => a === "0");
+}
+
+const emptyRowFlags = $derived.by(() => {
+	// Never fold a parent row when any of its item breakdown rows holds a non-zero value.
+	const nonZeroItemRowNumbers = new Set<number>();
+	for (const r of rows) {
+		if (r.item !== null && !isAllZeroAmounts(r.amounts)) {
+			nonZeroItemRowNumbers.add(r.row);
+		}
+	}
+	return rows.map((r) => {
+		if (r.isTotal) return false;
+		if (r.item === null && nonZeroItemRowNumbers.has(r.row)) return false;
+		return isAllZeroAmounts(r.amounts);
+	});
+});
+
+const emptyRowCount = $derived(emptyRowFlags.filter(Boolean).length);
+const showEmptyRowsLabel = $derived(
+	emptyRowCount > 0 && showEmptyRowsTemplate ? showEmptyRowsTemplate.replace("{count}", String(emptyRowCount)) : null,
+);
+const emptyToggleId = $derived(`${id}-show-empty`);
 </script>
 
 <div class="table-block" {id} data-budget-table>
+	<div class="table-caption-outside" data-table-caption>
+		<span class="cap-head">
+			<span class="cap-title">{captionTitle}</span>
+			<span class="cap-meta">{captionMeta}</span>
+		</span>
+		<span class="cap-explainer">
+			{#if captionExplainerSegments}
+				{#each captionExplainerSegments as seg, sIdx (sIdx)}
+					{#if seg.kind === "text"}
+						{seg.value}
+					{:else}
+						<Term data={seg.term} />
+					{/if}
+				{/each}
+			{:else}
+				{captionExplainer}
+			{/if}
+			{#if glossaryHref && glossaryLinkLabel}
+				{" "}
+				<a href={glossaryHref}>{glossaryLinkLabel}</a>
+			{/if}
+		</span>
+	</div>
+
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must take keyboard focus, or a keyboard cannot scroll it (WCAG 2.1.1) -->
 	<section class="table-wrap" tabindex="0" aria-label={captionTitle}>
 		<table class="budget-table tnum">
-			<caption>
-				<span class="cap-head">
-					<span class="cap-title">{captionTitle}</span>
-					<span class="cap-meta">{captionMeta}</span>
-				</span>
-				<span class="cap-explainer">
-					{captionExplainer}
-					{#if glossaryHref && glossaryLinkLabel}
-						{" "}
-						<a href={glossaryHref}>{glossaryLinkLabel}</a>
-					{/if}
-				</span>
+			<caption class="sr-only">
+				{captionTitle} ({captionMeta})
 			</caption>
 			<thead>
 				<tr>
@@ -130,6 +177,8 @@ const hasPages = $derived(Boolean(showPageColumn && pageHeader));
 						class:is-total={row.isTotal}
 						class:is-item={row.item !== null}
 						class:is-non-breakdown={row.breakdown === false}
+						class:is-empty-row={emptyRowFlags[rowIdx]}
+						data-empty-row={emptyRowFlags[rowIdx] ? "true" : undefined}
 					>
 						<td class="cell-row mono">{row.row}</td>
 						{#if hasItems}
@@ -169,6 +218,13 @@ const hasPages = $derived(Boolean(showPageColumn && pageHeader));
 		</table>
 	</section>
 
+	{#if showEmptyRowsLabel}
+		<div class="empty-rows-toggle" data-empty-rows-toggle>
+			<input type="checkbox" id={emptyToggleId} class="empty-rows-input" data-empty-rows-input>
+			<label for={emptyToggleId} class="empty-rows-label">{showEmptyRowsLabel}</label>
+		</div>
+	{/if}
+
 	<div class="table-foot">
 		<div class={`verdict verdict-${checkKind}`} role="note">
 			<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -199,6 +255,7 @@ const hasPages = $derived(Boolean(showPageColumn && pageHeader));
 }
 
 .table-wrap {
+	position: relative;
 	max-width: 100%;
 	overflow-x: auto;
 	border: 1px solid var(--arbo-border);
@@ -216,10 +273,47 @@ const hasPages = $derived(Boolean(showPageColumn && pageHeader));
 	line-height: 1.4;
 }
 
-.budget-table caption {
-	text-align: left;
-	padding: 0.85rem 0.95rem 0.7rem;
+.table-caption-outside {
+	display: grid;
+	gap: 0.25rem;
 	color: var(--ink);
+}
+
+.empty-rows-toggle {
+	display: flex;
+	align-items: center;
+}
+
+.empty-rows-input {
+	width: 1.15rem;
+	height: 1.15rem;
+	margin: 0;
+	accent-color: var(--blue);
+	cursor: pointer;
+}
+
+.empty-rows-label {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding-inline-start: 0.5rem;
+	font-size: 0.9rem;
+	font-weight: 580;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.empty-rows-label:hover {
+	color: var(--blue-hover);
+}
+
+/* Fold rows that are 0 in every column until the reader checks the toggle (no JS). */
+.table-block:has(.empty-rows-input) tbody tr.is-empty-row {
+	display: none;
+}
+
+.table-block:has(.empty-rows-input:checked) tbody tr.is-empty-row {
+	display: table-row;
 }
 
 .cap-head {

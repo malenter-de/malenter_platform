@@ -5,6 +5,8 @@
 // column, and shared filled/outline/dashed textures for actual, planned and
 // planning years. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
+import type { TermTextSegment } from "../lib/terms.ts";
+import Term from "./Term.svelte";
 
 type ColumnRole = "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "neutral";
@@ -26,6 +28,7 @@ interface Props {
 	captionSubject?: string;
 	captionSubjectLang?: string;
 	captionLegend: string;
+	captionLegendSegments?: TermTextSegment[];
 	altSentence: string;
 	incomeLegend: string;
 	expensesLegend: string;
@@ -43,6 +46,7 @@ const {
 	captionSubject,
 	captionSubjectLang,
 	captionLegend,
+	captionLegendSegments,
 	altSentence,
 	incomeLegend,
 	expensesLegend,
@@ -180,7 +184,19 @@ const descId = $derived(`${idPrefix}-desc`);
 				{")"}
 			{/if}
 		</strong>
-		<span class="cap-note">{captionLegend}</span>
+		<span class="cap-note">
+			{#if captionLegendSegments}
+				{#each captionLegendSegments as seg, sIdx (sIdx)}
+					{#if seg.kind === "text"}
+						{seg.value}
+					{:else}
+						<Term data={seg.term} />
+					{/if}
+				{/each}
+			{:else}
+				{captionLegend}
+			{/if}
+		</span>
 		<span class="chart-legend" aria-hidden="true">
 			<span class="leg-item"><span class="leg-swatch leg-inc"></span>{incomeLegend}</span>
 			<span class="leg-item"><span class="leg-swatch leg-exp"></span>{expensesLegend}</span>

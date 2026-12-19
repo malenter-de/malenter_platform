@@ -478,10 +478,14 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 					: `As of 15 January 2026 (release ${release.label})`;
 			assert.equal(metaText, expectedMeta, `${label}: footer release line must omit the licence`);
 
-			// Requirement 5: three <h2> naming three <ul> via aria-labelledby, exact texts & targets in order.
-			const h2Matches = [...footNavBody.matchAll(/<h2\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/gi)];
+			// Requirement 5 & hh-web-terms Req 6: three <p class="foot-group-label"> naming three <ul> via aria-labelledby,
+			// with ZERO <h2> inside <footer> so footer group labels stay out of the content outline.
+			assert.doesNotMatch(footerHtml, /<h2\b/i, `${label}: footer must not contain <h2> elements (hh-web-terms Req 6)`);
+			const headingMatches = [
+				...footNavBody.matchAll(/<p\b[^>]*\bid="([^"]+)"[^>]*class="foot-group-label[^"]*"[^>]*>([\s\S]*?)<\/p>/gi),
+			];
 			const ulMatches = [...footNavBody.matchAll(/<ul\b[^>]*\baria-labelledby="([^"]+)"[^>]*>([\s\S]*?)<\/ul>/gi)];
-			assert.equal(h2Matches.length, 3, `${label}: footer nav must hold 3 <h2> elements`);
+			assert.equal(headingMatches.length, 3, `${label}: footer nav must hold 3 <p class="foot-group-label"> labels`);
 			assert.equal(ulMatches.length, 3, `${label}: footer nav must hold 3 <ul aria-labelledby> lists`);
 
 			const expectedGroups =
@@ -552,11 +556,11 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const footerHrefs = new Set();
 			for (let g = 0; g < 3; g++) {
 				assert.equal(
-					h2Matches[g][1],
+					headingMatches[g][1],
 					ulMatches[g][1],
-					`${label}: footer group ${g} h2 id must match ul aria-labelledby`,
+					`${label}: footer group ${g} label id must match ul aria-labelledby`,
 				);
-				assert.equal(stripTags(h2Matches[g][2]), expectedGroups[g].heading, `${label}: footer group ${g} heading`);
+				assert.equal(stripTags(headingMatches[g][2]), expectedGroups[g].heading, `${label}: footer group ${g} heading`);
 				const links = parseAnchors(ulMatches[g][2]);
 				assert.deepEqual(
 					links.map((l) => ({ text: l.text, href: l.href })),

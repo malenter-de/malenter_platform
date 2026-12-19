@@ -83,19 +83,22 @@ const {
 	<details class="compare-details" data-compare-details>
 		<summary class="compare-summary">{heading}</summary>
 		<div class="compare-body">
+			<p class="compare-table-caption" data-table-caption>
+				{caption}
+				{#if heldBackNotes.length > 0}
+					<span class="cap-held-back" data-held-back-mark>
+						{" "}
+						<span aria-hidden="true">⚠</span>
+						<span class="sr-only"> {heldBackShortAlt}:</span> {heldBackNotes.join("; ")}
+					</span>
+				{/if}
+			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable table container (WCAG 2.1.1) -->
 			<section class="compare-table-wrap arbo-surface" tabindex="0" aria-label={regionLabel}>
 				<table class="compare-table tnum" data-compare-table>
-					<caption>
+					<caption class="sr-only">
 						{caption}
-						{#if heldBackNotes.length > 0}
-							<span class="cap-held-back" data-held-back-mark>
-								{" "}
-								<span aria-hidden="true">⚠</span>
-								<span class="sr-only"> {heldBackShortAlt}:</span> {heldBackNotes.join("; ")}
-							</span>
-						{/if}
 					</caption>
 					<thead>
 						<tr>
@@ -303,12 +306,10 @@ const {
 	font-size: 0.92rem;
 }
 
-.compare-table caption {
-	text-align: left;
-	padding: 0.85rem 1rem 0.65rem;
+.compare-table-caption {
+	margin: 0;
 	font-size: 0.88rem;
 	color: var(--muted);
-	border-bottom: 1px solid var(--arbo-hairline);
 }
 
 .cap-held-back {

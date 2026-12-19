@@ -65,6 +65,11 @@ async function collectHtmlFiles(dir, baseDir = dir) {
 
 function stripTags(html) {
 	return html
+		.replace(
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			"$1",
+		)
+		.replace(/<!--[\s\S]*?-->/g, "")
 		.replace(/<[^>]+>/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
@@ -72,6 +77,11 @@ function stripTags(html) {
 
 function domText(html) {
 	return html
+		.replace(
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			"$1",
+		)
+		.replace(/<!--[\s\S]*?-->/g, "")
 		.replace(/<[^>]+>/g, "")
 		.replace(/\s+/g, " ")
 		.trim();
@@ -485,9 +495,9 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				`${route}: F1 — unit strip must name year 2026 and basis "${expectedBasisWord}" (got "${stripText}")`,
 			);
 			if (locale === "de") {
-				assert.ok(stripHtml.includes("Einnahmen (ordentliche Erträge)"));
-				assert.ok(stripHtml.includes("Ausgaben (ordentliche Aufwendungen)"));
-				assert.ok(stripHtml.includes("Überschuss") || stripHtml.includes("Fehlbetrag"));
+				assert.ok(stripText.includes("Einnahmen (ordentliche Erträge)"));
+				assert.ok(stripText.includes("Ausgaben (ordentliche Aufwendungen)"));
+				assert.ok(stripText.includes("Überschuss") || stripText.includes("Fehlbetrag"));
 				// Review 1 F3: German unit chart heading and legend use plain Einnahmen/Ausgaben.
 				const chartHeading = domText(html.match(/<h2\b[^>]*id="unit-chart-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "");
 				assert.match(

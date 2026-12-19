@@ -4,6 +4,7 @@
 // each carrying its short amount, the exact amount in title + sr-only, and an
 // optional per-resident line on level pages. Imports no catalogue or formatter.
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
+import TermText from "./TermText.astro";
 
 interface Props {
 	ariaLabel: string;
@@ -16,7 +17,7 @@ const { ariaLabel, items } = Astro.props;
 <dl class="fig-strip tnum" aria-label={ariaLabel} data-totals-strip>
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
-			<dt>{item.label}</dt>
+			<dt>{item.labelSegments ? <TermText segments={item.labelSegments} /> : item.label}</dt>
 			{item.amountShort !== null && item.amountExact !== null ? (
 				<>
 					<dd class="fig-amount" title={item.amountExact} data-headline-figure={item.isHeadline ? "" : undefined}>

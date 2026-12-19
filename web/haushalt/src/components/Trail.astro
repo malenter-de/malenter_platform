@@ -1,6 +1,7 @@
 ---
-// Accessible breadcrumb trail: every step from root to current page is a link,
-// with aria-current="page" on the final step. Imports no catalogue.
+// Accessible breadcrumb trail: every ancestor step is a link, and the final
+// step (current page) is plain text with aria-current="page" rather than a
+// self-link (N2). Imports no catalogue.
 import type { TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -19,14 +20,15 @@ const { items, ariaLabel, prefixLabel } = Astro.props;
 			const isLast = idx === items.length - 1;
 			return (
 				<li>
-					<a
-						href={item.href}
-						lang={item.labelLang}
-						aria-label={item.ariaLabel}
-						aria-current={isLast ? "page" : undefined}
-					>
-						{item.label}
-					</a>
+					{isLast ? (
+						<span class="trail-current" lang={item.labelLang} aria-current="page">
+							{item.label}
+						</span>
+					) : (
+						<a href={item.href} lang={item.labelLang} aria-label={item.ariaLabel}>
+							{item.label}
+						</a>
+					)}
 				</li>
 			);
 		})}
@@ -81,9 +83,10 @@ const { items, ariaLabel, prefixLabel } = Astro.props;
 	color: var(--blue-hover);
 }
 
-.trail a[aria-current="page"] {
+.trail-current {
+	display: inline-flex;
+	align-items: center;
 	color: var(--ink);
 	font-weight: 600;
-	text-decoration: none;
 }
 </style>

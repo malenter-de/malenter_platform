@@ -125,8 +125,8 @@ test("computePerCapitaAmount rounds to whole euros and preserves exact cents quo
 
 	const enResNeg = computePerCapitaAmount(-500_000, denom, "en", true);
 	assert.ok(enResNeg);
-	assert.equal(enResNeg.roundedFormatted, "-€49");
-	assert.equal(enResNeg.exactFormatted, "-€48.54");
+	assert.equal(enResNeg.roundedFormatted, "\u2212€49");
+	assert.equal(enResNeg.exactFormatted, "\u2212€48.54");
 
 	// Zero stays unsigned.
 	const zero = computePerCapitaAmount(0, denom, "de", true);
@@ -149,8 +149,8 @@ test("computePerCapitaAmount rounds exact halves symmetrically away from zero (L
 	assert.ok(posHalf && negHalf);
 	assert.equal(posHalf.roundedEur, 49);
 	assert.equal(negHalf.roundedEur, -49);
-	assert.equal(negHalf.roundedFormatted, `-49${NBSP}€`);
-	assert.equal(negHalf.exactFormatted, `-48,50${NBSP}€`);
+	assert.equal(negHalf.roundedFormatted, `\u221249${NBSP}€`);
+	assert.equal(negHalf.exactFormatted, `\u221248,50${NBSP}€`);
 
 	// Exact negative half below zero (-0.5 -> -1) and small negative below half (-0.4999 -> 0, not -0).
 	const negUnitHalf = computePerCapitaAmount(-5_000, denom, "de", true);
@@ -167,7 +167,7 @@ test("format helpers format resident counts, euro cents, and ISO calendar dates"
 	assert.equal(formatEuroCents(1941.7475, "de"), `1.941,75${NBSP}€`);
 	assert.equal(formatEuroCents(1941.7475, "en"), "€1,941.75");
 	assert.equal(formatSignedEuroCents(48.5436, "de"), `+48,54${NBSP}€`);
-	assert.equal(formatSignedEuroCents(-48.5436, "en"), "-€48.54");
+	assert.equal(formatSignedEuroCents(-48.5436, "en"), "\u2212€48.54");
 	assert.equal(formatDate("2025-12-31", "de"), "31. Dezember 2025");
 	assert.equal(formatDate("2025-12-31", "en"), "31 December 2025");
 });
