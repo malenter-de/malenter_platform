@@ -37,8 +37,14 @@ info:
     name: MIT
     identifier: MIT
 servers:
+  - url: /daten/finanzstatistik/{release}/api
+    description: "Frozen release answers served as static JSON files (append `.json` to any `x-frozen: true` path)."
+    variables:
+      release:
+        default: "YYYY-MM-DD.N"
+        description: Release label of the `finanzstatistik` dataset.
   - url: /
-    description: Wherever this document is served from.
+    description: A running read-API server, wherever this document is served from.
 tags:
   - name: finance-stats
     description: >-

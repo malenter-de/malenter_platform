@@ -23,6 +23,7 @@ export type {
 	Node,
 	NodeKind,
 	NodeRef,
+	OpenApiDataset,
 	Plan,
 	PlanComparisonCheck,
 	PlanSummary,

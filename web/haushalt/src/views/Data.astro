@@ -18,6 +18,7 @@ import {
 	financeStatsFrozenApiUrl,
 	frozenApiUrl,
 	type GlossaryTermId,
+	openApiRoutes,
 	populationDatasetFileRoute,
 	populationFrozenApiUrl,
 	routes,
@@ -907,6 +908,14 @@ if (samplePlanYear !== undefined) {
 						)}
 
 						<h3 class="sub-heading">{t.pages.data.population.apiHeading}</h3>
+						<ul class="dataset-list">
+							<li class="dataset-item arbo-surface">
+								<a class="dataset-link mono" href={openApiRoutes.bevoelkerung} data-population-openapi-link>
+									{openApiRoutes.bevoelkerung}
+								</a>
+								<p class="dataset-desc">{t.pages.data.population.openApiDesc}</p>
+							</li>
+						</ul>
 						<dl class="api-list">
 							{populationApiEndpoints.map((ep) => {
 								const epUrl = populationFrozenApiUrl(Astro.site, population.release.label, ep.path);
@@ -1010,6 +1019,14 @@ if (samplePlanYear !== undefined) {
 						)}
 
 						<h3 class="sub-heading">{t.pages.data.financeStats.apiHeading}</h3>
+						<ul class="dataset-list">
+							<li class="dataset-item arbo-surface">
+								<a class="dataset-link mono" href={openApiRoutes.finanzstatistik} data-finance-stats-openapi-link>
+									{openApiRoutes.finanzstatistik}
+								</a>
+								<p class="dataset-desc">{t.pages.data.financeStats.openApiDesc}</p>
+							</li>
+						</ul>
 						<dl class="api-list">
 							{financeStatsApiEndpoints.map((ep) => {
 								const epUrl = financeStatsFrozenApiUrl(Astro.site, financeStats.release.label, ep.path);

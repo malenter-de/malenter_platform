@@ -12,6 +12,7 @@ export type MethodSectionId =
 	| "recomputed-totals"
 	| "corrections"
 	| "overall-totals"
+	| "rounding"
 	| "original-names"
 	| "explain"
 	| "income-accounts"
@@ -885,6 +886,8 @@ export const de = {
 		debtTableRegionLabel: "Tabelle der Verschuldung im Kernhaushalt laut amtlicher Statistik",
 		debtTableCaption:
 			"Verschuldung im Kernhaushalt je Jahr laut amtlicher Statistik (nicht preisbereinigt; fehlende Jahre bleiben leer).",
+		debtPerResidentDiffNote:
+			"Die beiden Reihen je Einwohnerin und Einwohner weichen leicht voneinander ab, weil beide statistischen Stellen mit einer unterschiedlichen Einwohnerbasis (Stichtag und Zensusstand) und Rundung rechnen.",
 		debtTableColYear: "Jahr",
 		debtCsvLabel: "Verschuldungstabelle als CSV herunterladen",
 		euroDebtHeading: "Verschuldung in Euro (Statistisches Amt)",
@@ -896,7 +899,7 @@ export const de = {
 		euroDebtPerResidentTag: "{amount} je Einwohnerin und Einwohner",
 		euroDebtYoyTag: "{pct} zum Vorjahr",
 		euroDebtComparisonNote:
-			"Kleine Unterschiede zum Balkendiagramm entstehen, weil beide Stellen eigene Einwohnerstände oder Rundungen nutzen.",
+			"Abweichungen zwischen beiden Reihen je Einwohnerin und Einwohner entstehen durch eine unterschiedliche Einwohnerbasis (Stichtag und Zensusstand) und Rundung.",
 		euroDebtSourceLine: "Quelle: {publisher} ({licence})",
 		indicatorsSectionHeading: "Wichtige Kennzahlen je Einwohnerin und Einwohner ({firstYear}–{lastYear})",
 		indicatorsSectionLead:
@@ -1350,6 +1353,7 @@ export const de = {
 						"Lizenzhinweis ({licence}) für die Bevölkerungsdaten mit der erbetenen Quellenangabe der herausgebenden Stelle.",
 				} as Record<string, string>,
 				apiHeading: "Eingefrorene Antworten der Bevölkerungsdaten",
+				openApiDesc: "OpenAPI-Beschreibung der Bevölkerungs-API mit eingefrorenem Server-Präfix.",
 				apiEndpointDescriptions: {
 					areas: "Listet alle Gebiete dieser Veröffentlichung mit frühestem und neuestem Stichtag auf.",
 					area: "Liefert alle veröffentlichten amtlichen Einwohnerzahlen dieser Gemeinde je Stichtag samt Zensus-Grundlage und Quellenverweis.",
@@ -1380,6 +1384,7 @@ export const de = {
 						"Lizenzhinweis ({licence}) für die amtliche Finanzstatistik mit den Quellenangaben aller enthaltenen Stellen.",
 				} as Record<string, string>,
 				apiHeading: "Eingefrorene Antworten der amtlichen Finanzstatistik",
+				openApiDesc: "OpenAPI-Beschreibung der Finanzstatistik-API mit eingefrorenem Server-Präfix.",
 				apiEndpointDescriptions: {
 					areas: "Listet alle Gebiete dieser Veröffentlichung mit Quellen und abgedeckten Jahren auf.",
 					area: "Liefert alle veröffentlichten amtlichen Finanzkennzahlen dieser Gemeinde nach Kennzahl und Jahr samt Bezeichnungen, Einheiten und Quellen.",
@@ -1452,6 +1457,11 @@ export const de = {
 					id: "overall-totals",
 					heading: "Wie die Gesamtsummen entstehen",
 					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Gesamtergebnisplan steht – es sei denn, der Gesamtergebnisplan selbst enthält einen nachweisbaren Druckfehler, der dann auf der Datenseite dokumentiert ist. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
+				},
+				{
+					id: "rounding",
+					heading: "Rundung und kleine Euro-Abweichungen",
+					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert im Hinweis und in der Tabelle. Auch die Quelldokumente selbst drucken ganze Euro: Jahresabschlüsse rechnen zunächst centgenau und runden dann jede Zeile und jede Summe einzeln auf volle Euro, und Haushaltspläne drucken Beträge direkt in ganzen Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, weist ein Hinweis direkt an der Tabelle darauf hin.",
 				},
 				{
 					id: "original-names",
@@ -1662,38 +1672,92 @@ export const de = {
 		releaseLabel: "Veröffentlichungs-Label",
 		releasedAtLabel: "Veröffentlicht am",
 		licenceLabel: "Lizenz",
+		codeLicenceLabel: "Code-Lizenz",
+		codeLicenceValue: "MIT",
 		planYearsLabel: "Planjahre",
 		fiscalYearsLabel: "Haushaltsjahre im Datensatz",
+		fiscalYearItem: "{year} ({status})",
+		portalHeading: "Portalseiten und maschinenlesbare Verzeichnisse",
+		glossaryDeLabel: "Glossar (Deutsch)",
+		glossaryEnLabel: "Glossar (Englisch)",
+		glossaryJsonLabel: "Maschinenlesbares Glossar (Deutsch & Englisch, JSON)",
+		methodDeLabel: "Methode (Deutsch)",
+		methodEnLabel: "Methode (Englisch)",
+		dataDeLabel: "Quellen und Daten (Deutsch)",
+		dataEnLabel: "Quellen und Daten (Englisch)",
+		trendDeLabel: "Verlauf über die Jahre nach Aufgaben (Deutsch)",
+		trendEnLabel: "Verlauf über die Jahre nach Aufgaben (Englisch)",
+		directoryDeLabel: "Verzeichnis A–Z für {year} (Deutsch)",
+		directoryEnLabel: "Verzeichnis A–Z für {year} (Englisch)",
+		topicsJsonLabel: "Themenliste mit Produktcodes und Synonymen (JSON)",
+		topicsPagesHeading: "Themen-Einstiegsseiten ({year})",
+		topicPageItemWithCodes: "{name} (Codes: {codes}): {deUrl} | {enUrl}",
+		topicPageItemWithoutCodes: "{name}: {deUrl} | {enUrl}",
 		filesHeading: "Datensatzdateien",
 		amountsRowNote:
 			"Jede Zeile in amounts.csv enthält einen gedruckten Ganz-Euro-Betrag zusammen mit Gemeinde, Einheit, Planart, Zeilenbezeichnung, Spaltenart/-rolle, PDF-Seitenzahl und SHA-256-Prüfsumme des Quelldokuments.",
-		apiHeading: "Eingefrorene Lese-API",
+		apiHeading: "Eingefrorene Lese-API (Haushalt)",
+		apiPrefixLabel: "Eingefrorener API-Präfix",
 		apiFrozenNote:
-			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht.",
-		apiEntryLabel: "Einstiegspunkt der eingefrorenen API",
-		apiBudgetLabel: "Haushaltsübersicht der Gemeinde",
-		openApiLabel: "OpenAPI-Spezifikation",
+			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht. Jeder mit `x-frozen: true` markierte Pfad aus der OpenAPI-Spezifikation löst unter `<Präfix><Pfad>.json` direkt als statische Datei auf.",
+		openApiLabel: "OpenAPI-Spezifikation (Haushalt; `servers` nennt den eingefrorenen Präfix)",
+		apiEntryLabel: "Einstiegspunkt der eingefrorenen API (`listBudgets`)",
+		apiBudgetLabel: "Haushaltsübersicht der Gemeinde (`getBudget`)",
+		apiDocumentsLabel: "Offizielle Quelldokumente, Korrekturen und zurückgehaltene Tabellen (`listDocuments`)",
+		apiAccountsLabel: "Jahresabschluss {year} nach Arten und Prüfungen (`getAccounts`)",
+		apiAccountsMissingNote:
+			"Jahresabschlüsse (`getAccounts`): In dieser Veröffentlichung sind noch keine Jahresabschlüsse enthalten (Pfadmuster laut OpenAPI: `<Präfix>/v1/budget/{ars}/accounts/<Jahr>.json`).",
+		apiPlanLabel: "Einzelner Haushaltsplan {year} mit Spalten, Summen und Sichten (`getPlan`)",
+		apiLensLabel: "Vollständiger Planbaum {year} nach Sicht `{lens}` (`getLens`)",
+		apiUnitLabel: "Einzelne Haushaltseinheit {year} mit Zeilen und PDF-Seiten (`getUnit`)",
+		workedHeading: "Von einer Frage zur Adresse (drei Beispiele)",
+		workedTotalTitle: "1. Gesamtsumme, Ergebnis oder Defizit (einschließlich Finanzplanung)",
+		workedTotalBody:
+			"Rufen Sie {budgetUrl} ab (`years[]` liefert für jedes Haushaltsjahr die beste Zahl, Plan und Finanzplanung) oder {planUrl} (`totals[]` enthält alle Spalten des Plans einschließlich Finanzplanungsjahren).",
+		workedTotalAccountsAddendum:
+			"Für abgeschlossene Jahre mit Jahresabschluss liefert {accountsUrl} zusätzlich die komplette Ergebnis- und Finanzrechnung nach Arten sowie Gegenprüfungen.",
+		workedUnitTitle: "2. Eine Aufgabe oder Einheit über mehrere Jahre",
+		workedUnitBody:
+			"Suchen Sie Alltagsbegriffe und Produktcodes zuerst in {topicsJsonUrl} oder im Aufgabenbaum {lensUrl} (Beispiel: „{unitLabel}“, Code {unitCode}, Slug `{unitSlug}`). Laden Sie dann die Einzelzeilen samt PDF-Seiten unter {unitUrl} und wiederholen Sie den Abruf für frühere Planjahre aus {budgetUrl} über den stabilen Produktcode (Slugs können sich bei Umgliederungen ändern) – oder lesen Sie die fertige Verlaufsansicht unter {trendUrl}.",
+		workedTaxTitle: "3. Eine einzelne Steuer-, Umlage- oder Zinszeile",
+		workedTaxBody:
+			"Einzelne Steuern (wie Grundsteuer B oder Gewerbesteuer), Kreisumlage und Zinskonten stehen als Einzelkonten (`statement: result`, `part: 2`) in den Einheiten der allgemeinen Finanzwirtschaft (Produktcodes `6.1.1` und `6.1.2`), nicht im Aufgabenbaum. Finden Sie die passende Einheit über {lensUrl} und laden Sie ihre Teilpläne (Beispiel: {taxUnitUrl}).",
+		workedTaxCsvAddendum:
+			"Für mehrjährige Kontenabfragen über alle Pläne hinweg filtern Sie {amountsCsvUrl} nach Kontonummer (`item`) oder Zeile (`row`).",
+		joinHeading: "Verknüpfung Bevölkerung ↔ Haushalt (Pro-Kopf-Regel)",
+		joinRuleBody:
+			"Haushaltsdaten und Bevölkerungszahlen sind getrennte Datensätze und werden über den 12-stelligen Regionalschlüssel (`ars`) und den Stichtag verknüpft: Für ein Haushaltsjahr Y gilt die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres (`(Y-1)-12-31`, Stand zu Jahresbeginn). Fehlt dieser Stichtag noch, wird der neueste frühere amtliche Stand verwendet und genannt; für unverbindliche Finanzplanungsjahre (`status: planning`) gilt der neueste amtliche Stand mit Kennzeichnung. Spätere Stichtage und Schätzungen werden nie verwendet; ein Wechsel von `PopulationFigure.basis` (z. B. Zensus 2011 vs. Zensus 2022) unterbricht die Reihe.",
 		populationHeading: "Bevölkerungsdaten (eigener Datensatz)",
 		populationSummary:
-			"Amtliche Einwohnerzahlen je Stichtag (eigener Datensatz, verknüpft über Regionalschlüssel und Stichtag).",
+			"Amtliche Einwohnerzahlen je Stichtag (eigener Datensatz, verknüpft über Regionalschlüssel und Stichtag 31. Dezember des Vorjahres).",
 		populationPublisherLabel: "Herausgebende Stelle",
 		populationSourceUrlLabel: "Quellenseite",
 		populationDatesLabel: "Stichtage",
 		populationDateRange: "{first} bis {last}",
+		populationApiPrefixLabel: "Eingefrorener API-Präfix (Bevölkerung)",
+		populationOpenApiLabel: "OpenAPI-Spezifikation (Bevölkerung; `servers` nennt den eingefrorenen Präfix)",
 		populationFilesHeading: "Dateien der Bevölkerungsdaten",
-		populationApiAreasLabel: "Eingefrorene Gebietsliste der Bevölkerungsdaten",
-		populationApiAreaLabel: "Eingefrorene Einwohnerzahlen der Gemeinde",
+		populationApiAreasLabel: "Eingefrorene Gebietsliste der Bevölkerungsdaten (`listPopulationAreas`)",
+		populationApiAreaLabel: "Eingefrorene Einwohnerzahlen der Gemeinde (`getPopulation`)",
 		financeStatsHeading: "Amtliche Finanzstatistik (eigener Datensatz)",
 		financeStatsSummary:
 			"Amtliche Finanzkennzahlen aus externen statistischen Quellen (eigener Datensatz, getrennt von den Haushaltsplänen und Jahresabschlüssen der Gemeinde).",
-		financeStatsSourcesHeading: "Quellen",
+		financeStatsSourcesHeading: "Quellen und Lizenzen",
+		financeStatsSourceLine: "{publisher}: {title} ({address}, {licence})",
 		financeStatsYearsLabel: "Abgedeckte Jahre",
 		financeStatsYearRange: "{first} bis {last} ({count} Kennzahlen)",
 		financeStatsPageDeLabel: "Portalseite (Deutsch)",
 		financeStatsPageEnLabel: "Portalseite (Englisch)",
+		financeStatsApiPrefixLabel: "Eingefrorener API-Präfix (Finanzstatistik)",
+		financeStatsOpenApiLabel: "OpenAPI-Spezifikation (Finanzstatistik; `servers` nennt den eingefrorenen Präfix)",
 		financeStatsFilesHeading: "Dateien der amtlichen Finanzstatistik",
-		financeStatsApiAreasLabel: "Eingefrorene Gebietsliste der Finanzstatistik",
-		financeStatsApiAreaLabel: "Eingefrorene Finanzkennzahlen der Gemeinde",
+		financeStatsApiAreasLabel: "Eingefrorene Gebietsliste der Finanzstatistik (`listFinanceStatsAreas`)",
+		financeStatsApiAreaLabel: "Eingefrorene Finanzkennzahlen der Gemeinde (`getFinanceStats`)",
+		licencesHeading: "Lizenzen",
+		licenceCodeLine: "Portal- und Plattform-Code: MIT",
+		licenceBudgetLine: "Haushaltsdaten ({label}): {licence}",
+		licencePopulationLine: "Bevölkerungsdaten ({label}): {licence}",
+		licenceFinanceStatsLine: "Amtliche Finanzstatistik ({label}): {licence} (Einzellizenzen je Quelle siehe oben)",
 	},
 };
 

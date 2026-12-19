@@ -1,49 +1,234 @@
 // Machine-readable site guide generated at build time from the frozen release
-// answers and release manifest (Requirement 13). Names no municipality or
-// release label statically; reads all prose from `src/copy/en.ts`.
+// answers, release manifests, and instance topics (Requirement 13 & hh-web-agents).
+// Names no municipality, release label, year, or unit statically; reads all
+// prose from `src/copy/en.ts`.
 
 import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
 import {
 	datasetFileRoute,
+	directoryRoute,
 	financeStatsDatasetFileRoute,
+	financeStatsFrozenApiPrefixRoute,
 	financeStatsFrozenApiUrl,
+	frozenApiPrefixRoute,
 	frozenApiUrl,
+	machineJsonRoutes,
+	openApiRoutes,
 	populationDatasetFileRoute,
+	populationFrozenApiPrefixRoute,
 	populationFrozenApiUrl,
+	routes,
 	statisticsRoute,
+	topicRoute,
+	trendRoute,
 } from "../i18n/routes.ts";
 import {
 	getBudget,
 	getFinanceStats,
 	getFinanceStatsReleaseFileList,
+	getLens,
+	getPlan,
 	getPopulation,
 	getPopulationReleaseFileList,
 	getReleaseFileList,
+	type LensId,
+	listDocuments,
+	loadTopics,
+	type Node,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
+import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
 import { fill } from "../lib/text.ts";
+import { codeMatchesPattern, resolveTopicParts } from "../lib/topics.ts";
+
+function joinPath(...segments: (string | number)[]): string {
+	return `/${segments.map(String).join("/")}`;
+}
+
+function pickSampleUnit(nodes: readonly Node[]): Node | null {
+	return (
+		nodes.find((n) => n.kind === "unit" && Boolean(n.unit?.slug) && Boolean(n.code ?? n.unit?.code)) ??
+		nodes.find((n) => Boolean(n.unit?.slug)) ??
+		null
+	);
+}
+
+function pickTaxSampleUnit(nodes: readonly Node[], fallback: Node | null): Node | null {
+	const matchCode = (pattern: string) =>
+		nodes.find((n) => Boolean(n.unit?.slug) && codeMatchesPattern(n.code ?? n.unit?.code, pattern));
+	return matchCode("6.1.1") ?? matchCode("6.1.2") ?? fallback;
+}
 
 export const GET: APIRoute = async ({ site }) => {
 	const selected = await resolveMunicipality();
-	const [budget, releaseFiles, population, populationFiles, financeStats, financeStatsFiles] = await Promise.all([
-		getBudget(selected.area.ars),
-		getReleaseFileList(),
-		getPopulation(selected.area.ars, selected.area.name),
-		getPopulationReleaseFileList(),
-		getFinanceStats(selected.area.ars, selected.area.name),
-		getFinanceStatsReleaseFileList(),
-	]);
+	const ars = selected.area.ars;
+	const [budget, docList, releaseFiles, population, populationFiles, financeStats, financeStatsFiles, topics] =
+		await Promise.all([
+			getBudget(ars),
+			listDocuments(ars),
+			getReleaseFileList(),
+			getPopulation(ars, selected.area.name),
+			getPopulationReleaseFileList(),
+			getFinanceStats(ars, selected.area.name),
+			getFinanceStatsReleaseFileList(),
+			loadTopics(ars),
+		]);
 	const t = copy.en.llms;
 
 	const abs = (pathname: string) => (site ? new URL(pathname, site).href : pathname);
 	const release = selected.release;
 	const planYears = [...selected.plan_years].sort((a, b) => b - a);
-	const apiRootUrl = frozenApiUrl(site, release.label, "/v1/budget");
-	const apiBudgetUrl = frozenApiUrl(site, release.label, `/v1/budget/${selected.area.ars}`);
-	const openApiUrl = abs("/openapi.yaml");
+	const navigableYears = getNavigableYears(budget);
+	const newestNavYear = navigableYears[0]?.fiscal_year ?? planYears[0] ?? null;
+
+	// Resolve concrete sample endpoints from the newest plan so every example URL exists.
+	const samplePlanYear = planYears[0] ?? null;
+	const samplePlan = samplePlanYear !== null ? await getPlan(ars, samplePlanYear) : null;
+	const sampleLenses: LensId[] = samplePlan?.lenses.length ? [...samplePlan.lenses] : ["task"];
+	const primaryLens: LensId = sampleLenses.includes("task") ? "task" : sampleLenses[0];
+	const sampleLensTree = samplePlanYear !== null ? await getLens(ars, samplePlanYear, primaryLens) : null;
+	const sampleUnitNode = sampleLensTree ? pickSampleUnit(sampleLensTree.nodes) : null;
+	const taxUnitNode = sampleLensTree ? pickTaxSampleUnit(sampleLensTree.nodes, sampleUnitNode) : null;
+
+	const accountsYears = docList.documents
+		.filter((doc) => doc.kind === "annual_accounts")
+		.map((doc) => doc.plan_year)
+		.sort((a, b) => b - a);
+	const sampleAccountsYear = accountsYears[0] ?? null;
+
+	const apiPrefix = frozenApiPrefixRoute(release.label);
+	const apiRootUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget"));
+	const apiBudgetUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars));
+	const apiDocumentsUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "documents"));
+	const apiAccountsUrl =
+		sampleAccountsYear !== null
+			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "accounts", sampleAccountsYear))
+			: null;
+	const apiPlanUrl =
+		samplePlanYear !== null
+			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "plans", samplePlanYear))
+			: null;
+	const apiLensUrls =
+		samplePlanYear !== null
+			? sampleLenses.map((lens) => ({
+					lens,
+					url: frozenApiUrl(
+						site,
+						release.label,
+						joinPath("v1", "budget", ars, "plans", samplePlanYear, "lenses", lens),
+					),
+				}))
+			: [];
+	const primaryLensUrl = apiLensUrls.find((entry) => entry.lens === primaryLens)?.url ?? apiLensUrls[0]?.url ?? null;
+	const sampleUnitSlug = sampleUnitNode?.unit?.slug ?? null;
+	const apiUnitUrl =
+		samplePlanYear !== null && sampleUnitSlug
+			? frozenApiUrl(
+					site,
+					release.label,
+					joinPath("v1", "budget", ars, "plans", samplePlanYear, "units", sampleUnitSlug),
+				)
+			: null;
+	const taxUnitSlug = taxUnitNode?.unit?.slug ?? sampleUnitSlug;
+	const taxUnitUrl =
+		samplePlanYear !== null && taxUnitSlug
+			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "plans", samplePlanYear, "units", taxUnitSlug))
+			: null;
+
+	const openApiUrl = abs(openApiRoutes.haushalt);
+	const glossaryDeUrl = abs(routes.glossary.de);
+	const glossaryEnUrl = abs(routes.glossary.en);
+	const glossaryJsonUrl = abs(machineJsonRoutes.glossary);
+	const methodDeUrl = abs(routes.method.de);
+	const methodEnUrl = abs(routes.method.en);
+	const dataDeUrl = abs(routes.data.de);
+	const dataEnUrl = abs(routes.data.en);
+	const trendDeUrl = abs(trendRoute("de"));
+	const trendEnUrl = abs(trendRoute("en"));
+	const topicsJsonUrl = abs(machineJsonRoutes.topics);
+	const directoryDeUrl = newestNavYear !== null ? abs(directoryRoute("de", newestNavYear)) : null;
+	const directoryEnUrl = newestNavYear !== null ? abs(directoryRoute("en", newestNavYear)) : null;
+
+	// Resolve live curated topic pages for the newest matching navigable year.
+	const topicPageLines: string[] = [];
+	let topicPagesYear: number | null = null;
+	if (topics.length > 0 && navigableYears.length > 0) {
+		const taskIndexByPlanYear = new Map<number, ReturnType<typeof indexLensTree>>();
+		if (samplePlanYear !== null && sampleLensTree && primaryLens === "task") {
+			taskIndexByPlanYear.set(samplePlanYear, indexLensTree(sampleLensTree));
+		}
+		for (const fy of navigableYears) {
+			if (!taskIndexByPlanYear.has(fy.best.plan_year)) {
+				const plan = await getPlan(ars, fy.best.plan_year);
+				if (plan.lenses.includes("task")) {
+					const tree = await getLens(ars, fy.best.plan_year, "task");
+					taskIndexByPlanYear.set(fy.best.plan_year, indexLensTree(tree));
+				}
+			}
+		}
+		for (const topic of topics) {
+			for (const fy of navigableYears) {
+				const idx = taskIndexByPlanYear.get(fy.best.plan_year);
+				if (!idx) continue;
+				const resolved = resolveTopicParts(topic, idx, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+				if (resolved.parts.length === 0) continue;
+				if (topicPagesYear === null) topicPagesYear = fy.fiscal_year;
+				const deUrl = abs(topicRoute("de", fy.fiscal_year, topic.id));
+				const enUrl = abs(topicRoute("en", fy.fiscal_year, topic.id));
+				const line =
+					topic.codes.length > 0
+						? fill(t.topicPageItemWithCodes, {
+								name: topic.nameEn,
+								codes: topic.codes.join(", "),
+								deUrl,
+								enUrl,
+							})
+						: fill(t.topicPageItemWithoutCodes, { name: topic.nameEn, deUrl, enUrl });
+				topicPageLines.push(`- ${line}`);
+				break;
+			}
+		}
+	}
 
 	const fileLines = releaseFiles.map((fileName) => `- ${fileName}: ${abs(datasetFileRoute(release.label, fileName))}`);
+	const amountsCsvUrl = releaseFiles.includes("amounts.csv")
+		? abs(datasetFileRoute(release.label, "amounts.csv"))
+		: null;
+
+	const workedSection: string[] = [`## ${t.workedHeading}`, ""];
+	if (apiPlanUrl) {
+		const totalParts = [fill(t.workedTotalBody, { budgetUrl: apiBudgetUrl, planUrl: apiPlanUrl })];
+		if (apiAccountsUrl) {
+			totalParts.push(fill(t.workedTotalAccountsAddendum, { accountsUrl: apiAccountsUrl }));
+		}
+		workedSection.push(`### ${t.workedTotalTitle}`, "", totalParts.join(" "), "");
+	}
+	if (primaryLensUrl && apiUnitUrl && sampleUnitNode && sampleUnitSlug) {
+		const unitCode = sampleUnitNode.code ?? sampleUnitNode.unit?.code ?? "—";
+		workedSection.push(
+			`### ${t.workedUnitTitle}`,
+			"",
+			fill(t.workedUnitBody, {
+				topicsJsonUrl,
+				lensUrl: primaryLensUrl,
+				unitLabel: sampleUnitNode.label,
+				unitCode,
+				unitSlug: sampleUnitSlug,
+				unitUrl: apiUnitUrl,
+				budgetUrl: apiBudgetUrl,
+				trendUrl: trendDeUrl,
+			}),
+			"",
+		);
+	}
+	if (primaryLensUrl && taxUnitUrl) {
+		const taxParts = [fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl })];
+		if (amountsCsvUrl) {
+			taxParts.push(fill(t.workedTaxCsvAddendum, { amountsCsvUrl }));
+		}
+		workedSection.push(`### ${t.workedTaxTitle}`, "", taxParts.join(" "), "");
+	}
 
 	const populationSection: string[] = [];
 	if (population) {
@@ -53,8 +238,10 @@ export const GET: APIRoute = async ({ site }) => {
 		const popFileLines = populationFiles.map(
 			(fileName) => `- ${fileName}: ${abs(populationDatasetFileRoute(popLabel, fileName))}`,
 		);
-		const popApiAreasUrl = populationFrozenApiUrl(site, popLabel, "/v1/population");
-		const popApiAreaUrl = populationFrozenApiUrl(site, popLabel, `/v1/population/${selected.area.ars}`);
+		const popApiPrefix = populationFrozenApiPrefixRoute(popLabel);
+		const popOpenApiUrl = abs(openApiRoutes.bevoelkerung);
+		const popApiAreasUrl = populationFrozenApiUrl(site, popLabel, joinPath("v1", "population"));
+		const popApiAreaUrl = populationFrozenApiUrl(site, popLabel, joinPath("v1", "population", ars));
 		populationSection.push(
 			`## ${t.populationHeading}`,
 			"",
@@ -68,6 +255,8 @@ export const GET: APIRoute = async ({ site }) => {
 			...(firstDate && lastDate
 				? [`- ${t.populationDatesLabel}: ${fill(t.populationDateRange, { first: firstDate, last: lastDate })}`]
 				: []),
+			`- ${t.populationApiPrefixLabel}: \`${popApiPrefix}\``,
+			`- ${t.populationOpenApiLabel}: ${popOpenApiUrl}`,
 			`- ${t.populationApiAreasLabel}: ${popApiAreasUrl}`,
 			`- ${t.populationApiAreaLabel}: ${popApiAreaUrl}`,
 			...(popFileLines.length > 0 ? ["", `### ${t.populationFilesHeading}`, "", ...popFileLines] : []),
@@ -85,10 +274,18 @@ export const GET: APIRoute = async ({ site }) => {
 			(fileName) => `- ${fileName}: ${abs(financeStatsDatasetFileRoute(fsLabel, fileName))}`,
 		);
 		const fsSourceLines = financeStats.sources.map(
-			(src) => `- ${src.publisher}: ${src.title} (${src.address}, ${src.licence})`,
+			(src) =>
+				`- ${fill(t.financeStatsSourceLine, {
+					publisher: src.publisher,
+					title: src.title,
+					address: src.address,
+					licence: src.licence,
+				})}`,
 		);
-		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, "/v1/finance-stats");
-		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, ["/v1/finance-stats", selected.area.ars].join("/"));
+		const fsApiPrefix = financeStatsFrozenApiPrefixRoute(fsLabel);
+		const fsOpenApiUrl = abs(openApiRoutes.finanzstatistik);
+		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats"));
+		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats", ars));
 		financeStatsSection.push(
 			`## ${t.financeStatsHeading}`,
 			"",
@@ -104,6 +301,8 @@ export const GET: APIRoute = async ({ site }) => {
 				: []),
 			`- ${t.financeStatsPageDeLabel}: ${abs(statisticsRoute("de"))}`,
 			`- ${t.financeStatsPageEnLabel}: ${abs(statisticsRoute("en"))}`,
+			`- ${t.financeStatsApiPrefixLabel}: \`${fsApiPrefix}\``,
+			`- ${t.financeStatsOpenApiLabel}: ${fsOpenApiUrl}`,
 			`- ${t.financeStatsApiAreasLabel}: ${fsApiAreasUrl}`,
 			`- ${t.financeStatsApiAreaLabel}: ${fsApiAreaUrl}`,
 			...(fsSourceLines.length > 0 ? ["", `### ${t.financeStatsSourcesHeading}`, "", ...fsSourceLines] : []),
@@ -112,23 +311,97 @@ export const GET: APIRoute = async ({ site }) => {
 		);
 	}
 
-	const fiscalYearsSummary = (budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ");
+	const licencesSection = [
+		`## ${t.licencesHeading}`,
+		"",
+		`- ${t.licenceCodeLine}`,
+		`- ${fill(t.licenceBudgetLine, { label: release.label, licence: release.licence })}`,
+		...(population
+			? [`- ${fill(t.licencePopulationLine, { label: population.release.label, licence: population.release.licence })}`]
+			: []),
+		...(financeStats
+			? [
+					`- ${fill(t.licenceFinanceStatsLine, {
+						label: financeStats.release.label,
+						licence: financeStats.release.licence,
+					})}`,
+				]
+			: []),
+		"",
+	];
+
+	const fiscalYearsSummary = (budget.years ?? [])
+		.map((y) => fill(t.fiscalYearItem, { year: y.fiscal_year, status: y.status }))
+		.join(", ");
+
 	const lines = [
 		`# ${fill(t.title, { municipality: selected.area.name })}`,
 		"",
-		`> ${fill(t.summary, { municipality: selected.area.name, ars: selected.area.ars })}`,
+		`> ${fill(t.summary, { municipality: selected.area.name, ars })}`,
 		"",
 		`${copy.en.prototype.label}: ${copy.en.prototype.text}`,
 		"",
 		`## ${t.releaseHeading}`,
 		"",
 		`- ${t.municipalityLabel}: ${selected.area.name}`,
-		`- ${t.arsLabel}: ${selected.area.ars}`,
+		`- ${t.arsLabel}: ${ars}`,
 		`- ${t.releaseLabel}: ${release.label}`,
 		`- ${t.releasedAtLabel}: ${release.released_at}`,
 		`- ${t.licenceLabel}: ${release.licence}`,
+		`- ${t.codeLicenceLabel}: ${t.codeLicenceValue}`,
 		`- ${t.planYearsLabel}: ${planYears.join(", ")}`,
 		`- ${t.fiscalYearsLabel}: ${fiscalYearsSummary}`,
+		"",
+		`## ${t.portalHeading}`,
+		"",
+		`- ${t.glossaryDeLabel}: ${glossaryDeUrl}`,
+		`- ${t.glossaryEnLabel}: ${glossaryEnUrl}`,
+		`- ${t.glossaryJsonLabel}: ${glossaryJsonUrl}`,
+		`- ${t.methodDeLabel}: ${methodDeUrl}`,
+		`- ${t.methodEnLabel}: ${methodEnUrl}`,
+		`- ${t.dataDeLabel}: ${dataDeUrl}`,
+		`- ${t.dataEnLabel}: ${dataEnUrl}`,
+		`- ${t.trendDeLabel}: ${trendDeUrl}`,
+		`- ${t.trendEnLabel}: ${trendEnUrl}`,
+		...(newestNavYear !== null && directoryDeUrl && directoryEnUrl
+			? [
+					`- ${fill(t.directoryDeLabel, { year: newestNavYear })}: ${directoryDeUrl}`,
+					`- ${fill(t.directoryEnLabel, { year: newestNavYear })}: ${directoryEnUrl}`,
+				]
+			: []),
+		`- ${t.topicsJsonLabel}: ${topicsJsonUrl}`,
+		...(topicPageLines.length > 0 && topicPagesYear !== null
+			? ["", `### ${fill(t.topicsPagesHeading, { year: topicPagesYear })}`, "", ...topicPageLines]
+			: []),
+		"",
+		`## ${t.apiHeading}`,
+		"",
+		t.apiFrozenNote,
+		"",
+		`- ${t.apiPrefixLabel}: \`${apiPrefix}\``,
+		`- ${t.openApiLabel}: ${openApiUrl}`,
+		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
+		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
+		`- ${t.apiDocumentsLabel}: ${apiDocumentsUrl}`,
+		...(apiAccountsUrl && sampleAccountsYear !== null
+			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]
+			: [`- ${fill(t.apiAccountsMissingNote, { ars })}`]),
+		...(apiPlanUrl && samplePlanYear !== null
+			? [`- ${fill(t.apiPlanLabel, { year: samplePlanYear })}: ${apiPlanUrl}`]
+			: []),
+		...(samplePlanYear !== null
+			? apiLensUrls.map(
+					(entry) => `- ${fill(t.apiLensLabel, { year: samplePlanYear, lens: entry.lens })}: ${entry.url}`,
+				)
+			: []),
+		...(apiUnitUrl && samplePlanYear !== null
+			? [`- ${fill(t.apiUnitLabel, { year: samplePlanYear })}: ${apiUnitUrl}`]
+			: []),
+		"",
+		...workedSection,
+		`## ${t.joinHeading}`,
+		"",
+		t.joinRuleBody,
 		"",
 		`## ${t.filesHeading}`,
 		"",
@@ -136,16 +409,9 @@ export const GET: APIRoute = async ({ site }) => {
 		"",
 		t.amountsRowNote,
 		"",
-		`## ${t.apiHeading}`,
-		"",
-		t.apiFrozenNote,
-		"",
-		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
-		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
-		`- ${t.openApiLabel}: ${openApiUrl}`,
-		"",
 		...populationSection,
 		...financeStatsSection,
+		...licencesSection,
 	];
 
 	return new Response(lines.join("\n"), {

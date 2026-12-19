@@ -407,11 +407,22 @@ export function datasetFileRoute(releaseLabel: string, fileName: string): string
 	return `/daten/${releaseLabel}/${fileName}`;
 }
 
+/** Root-relative frozen read-API prefix for the budget dataset (no trailing slash). */
+export function frozenApiPrefixRoute(releaseLabel: string): string {
+	return `/daten/${releaseLabel}/api`;
+}
+
+/** Full absolute frozen read-API prefix for the budget dataset when site origin is known. */
+export function frozenApiPrefixUrl(site: URL | undefined, releaseLabel: string): string {
+	const route = frozenApiPrefixRoute(releaseLabel);
+	return site ? new URL(route, site).toString() : route;
+}
+
 /** Root-relative address of a frozen read-API JSON file deployed beside the portal. */
 export function frozenApiRoute(releaseLabel: string, apiPath: string): string {
 	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
 	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
-	return `/daten/${releaseLabel}/api${withJson}`;
+	return `${frozenApiPrefixRoute(releaseLabel)}${withJson}`;
 }
 
 /** Full absolute address of a frozen read-API JSON file when site origin is known. */
@@ -425,11 +436,22 @@ export function populationDatasetFileRoute(releaseLabel: string, fileName: strin
 	return `/daten/bevoelkerung/${releaseLabel}/${fileName}`;
 }
 
+/** Root-relative frozen read-API prefix for the population dataset (no trailing slash). */
+export function populationFrozenApiPrefixRoute(releaseLabel: string): string {
+	return `/daten/bevoelkerung/${releaseLabel}/api`;
+}
+
+/** Full absolute frozen read-API prefix for the population dataset when site origin is known. */
+export function populationFrozenApiPrefixUrl(site: URL | undefined, releaseLabel: string): string {
+	const route = populationFrozenApiPrefixRoute(releaseLabel);
+	return site ? new URL(route, site).toString() : route;
+}
+
 /** Root-relative address of a frozen population read-API JSON file deployed beside the portal. */
 export function populationFrozenApiRoute(releaseLabel: string, apiPath: string): string {
 	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
 	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
-	return `/daten/bevoelkerung/${releaseLabel}/api${withJson}`;
+	return `${populationFrozenApiPrefixRoute(releaseLabel)}${withJson}`;
 }
 
 /** Full absolute address of a frozen population read-API JSON file when site origin is known. */
@@ -443,11 +465,22 @@ export function financeStatsDatasetFileRoute(releaseLabel: string, fileName: str
 	return `/daten/finanzstatistik/${releaseLabel}/${fileName}`;
 }
 
+/** Root-relative frozen read-API prefix for the official finance-statistics dataset (no trailing slash). */
+export function financeStatsFrozenApiPrefixRoute(releaseLabel: string): string {
+	return `/daten/finanzstatistik/${releaseLabel}/api`;
+}
+
+/** Full absolute frozen read-API prefix for the official finance-statistics dataset when site origin is known. */
+export function financeStatsFrozenApiPrefixUrl(site: URL | undefined, releaseLabel: string): string {
+	const route = financeStatsFrozenApiPrefixRoute(releaseLabel);
+	return site ? new URL(route, site).toString() : route;
+}
+
 /** Root-relative address of a frozen finance-statistics read-API JSON file deployed beside the portal. */
 export function financeStatsFrozenApiRoute(releaseLabel: string, apiPath: string): string {
 	const normalized = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
 	const withJson = normalized.endsWith(".json") ? normalized : `${normalized}.json`;
-	return `/daten/finanzstatistik/${releaseLabel}/api${withJson}`;
+	return `${financeStatsFrozenApiPrefixRoute(releaseLabel)}${withJson}`;
 }
 
 /** Full absolute address of a frozen finance-statistics read-API JSON file when site origin is known. */
@@ -455,6 +488,19 @@ export function financeStatsFrozenApiUrl(site: URL | undefined, releaseLabel: st
 	const route = financeStatsFrozenApiRoute(releaseLabel, apiPath);
 	return site ? new URL(route, site).toString() : route;
 }
+
+/** Published OpenAPI document routes at the webroot beside `/openapi.yaml`. */
+export const openApiRoutes = {
+	haushalt: "/openapi.yaml",
+	bevoelkerung: "/bevoelkerung.openapi.yaml",
+	finanzstatistik: "/finanzstatistik.openapi.yaml",
+} as const;
+
+/** Machine-readable JSON endpoints published at the webroot. */
+export const machineJsonRoutes = {
+	glossary: "/glossar.json",
+	topics: "/themen.json",
+} as const;
 
 /** Query parameter and CSS :target anchor for the overview per-resident choice. */
 export const overviewPerCapitaQuery = {

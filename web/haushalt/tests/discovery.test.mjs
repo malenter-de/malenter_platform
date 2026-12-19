@@ -10,6 +10,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import YAML from "yaml";
 
 import astroConfig from "../astro.config.mjs";
 
@@ -74,12 +75,25 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 		}
 	});
 
-	it("serves /openapi.yaml copied byte-for-byte from spec/api/haushalt.openapi.yaml", async () => {
+	it("serves /openapi.yaml from spec/api/haushalt.openapi.yaml with servers bound to the frozen prefix", async () => {
 		const [builtYaml, specYaml] = await Promise.all([
 			readFile(path.join(distDir, "openapi.yaml"), "utf8"),
 			readFile(repoOpenApiPath, "utf8"),
 		]);
-		assert.equal(builtYaml, specYaml, "/openapi.yaml must match spec/api/haushalt.openapi.yaml");
+		const builtDoc = YAML.parse(builtYaml);
+		const specDoc = YAML.parse(specYaml);
+		assert.equal(
+			builtDoc.servers?.[0]?.url,
+			`${siteOrigin}/daten/${releaseLabel}/api`,
+			"/openapi.yaml servers[0].url must name the active release's frozen API prefix",
+		);
+		const { servers: _bs, ...builtRest } = builtDoc;
+		const { servers: _ss, ...specRest } = specDoc;
+		assert.deepEqual(
+			builtRest,
+			specRest,
+			"/openapi.yaml must match spec/api/haushalt.openapi.yaml in every section outside servers",
+		);
 	});
 
 	it("generates /llms.txt from the frozen answers with resolvable addresses", async () => {
@@ -103,10 +117,10 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 		assert.match(llmsTxt, /no live query server|no query server/i, "llms.txt must state that no query server runs yet");
 
 		// Extract every https:// URL and verify it resolves to a real target.
-		const urls = [...llmsTxt.matchAll(/https:\/\/[^\s)>]+/g)].map((m) => m[0]);
+		const urls = [...new Set([...llmsTxt.matchAll(/https:\/\/[^\s)>\]`]+/g)].map((m) => m[0].replace(/[.,;:]+$/, "")))];
 		assert.ok(
-			urls.length >= 6,
-			`llms.txt should list dataset files, API entry point, and OpenAPI spec (found ${urls.length})`,
+			urls.length >= 12,
+			`llms.txt should list portal pages, machine catalogues, dataset files, all frozen API endpoints, and OpenAPI spec (found ${urls.length})`,
 		);
 
 		const apiPrefix = `/daten/${releaseLabel}/api/`;
@@ -127,8 +141,11 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 				await access(path.join(fixtureApiDir, relApi));
 			} else if (parsed.pathname.startsWith(filePrefix)) {
 				listedFiles.add(parsed.pathname.slice(filePrefix.length));
+			} else if (parsed.pathname.endsWith("/")) {
+				const relHtml = path.join(distDir, parsed.pathname.slice(1), "index.html");
+				await access(relHtml);
 			} else {
-				assert.fail(`Unexpected URL in llms.txt: ${rawUrl}`);
+				await access(path.join(distDir, parsed.pathname.slice(1)));
 			}
 		}
 
@@ -253,10 +270,12 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 			);
 
 			// Review 2 L3: resolve every URL printed in /llms.txt to an actual file on disk.
-			const llmsUrls = [...llmsTxt.matchAll(/https:\/\/[^\s)>]+/g)].map((m) => m[0]);
+			const llmsUrls = [
+				...new Set([...llmsTxt.matchAll(/https:\/\/[^\s)>\]`]+/g)].map((m) => m[0].replace(/[.,;:]+$/, ""))),
+			];
 			assert.ok(
-				llmsUrls.length >= 9,
-				`synthetic build: expected release files + API + openapi URLs in llms.txt (got ${llmsUrls.length})`,
+				llmsUrls.length >= 15,
+				`synthetic build: expected portal pages + release files + API + openapi URLs in llms.txt (got ${llmsUrls.length})`,
 			);
 			let resolvedReleaseFiles = 0;
 			for (const rawUrl of llmsUrls) {
@@ -269,8 +288,10 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 				} else if (parsed.pathname.startsWith(filePrefix)) {
 					await access(path.join(releaseDir, parsed.pathname.slice(filePrefix.length)));
 					resolvedReleaseFiles += 1;
+				} else if (parsed.pathname.endsWith("/")) {
+					await access(path.join(synDistDir, parsed.pathname.slice(1), "index.html"));
 				} else {
-					assert.fail(`synthetic llms.txt unexpected URL: ${rawUrl}`);
+					await access(path.join(synDistDir, parsed.pathname.slice(1)));
 				}
 			}
 			assert.equal(
