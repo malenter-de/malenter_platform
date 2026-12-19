@@ -5005,9 +5005,11 @@ def test_release_blocks_when_overall_result_plan_is_held_back_on_check_failure(
     assert rejected_mismatch.summary.rejection_reason == "structure check failed"
     blocking = blocks_release(rejected_mismatch.summary.structure_mismatches, 2024)
     assert [m.unit.slug for m in blocking] == ["gesamthaushalt"]
-    assert blocking[0].mismatches[0].column == ColumnKey(kind="plan", fiscal_year=2024)
-    assert blocking[0].mismatches[0].printed == ResultTotals(180_000, 190_000, -10_000)
-    assert blocking[0].mismatches[0].computed == ResultTotals(130_000, 140_000, -10_000)
+    plan_mismatch = next(
+        m for m in blocking[0].mismatches if m.column == ColumnKey(kind="plan", fiscal_year=2024)
+    )
+    assert plan_mismatch.printed == ResultTotals(180_000, 190_000, -10_000)
+    assert plan_mismatch.computed == ResultTotals(130_000, 140_000, -10_000)
     assert any(h.unit_slug == "gesamthaushalt" for h in rejected_mismatch.summary.held_back_tables)
 
     # 2. Failed overall check even with 0 plan-year offset: still blocks unless explicitly held back.

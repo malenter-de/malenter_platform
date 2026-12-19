@@ -1506,6 +1506,7 @@ def _evaluate_plans(
 
         candidate_tables: list[_LoadedTable] = []
         held_back_records: list[HeldBackTable] = []
+        unreviewed_held_back_overall_result: list[_LoadedTable] = []
 
         for table in tables:
             unit = unit_by_id[table.unit_id]
@@ -1544,13 +1545,25 @@ def _evaluate_plans(
                         unit_name=unit.name,
                     )
                 )
+                if (
+                    plan.kind != "annual_accounts"
+                    and unit.level == OVERALL_PLAN_UNIT.level
+                    and table.statement == "result"
+                ):
+                    unreviewed_held_back_overall_result.append(table)
                 continue
             candidate_tables.append(table)
 
         # First candidate result table (lowest part) per unit provides headline totals.
+        # Unreviewed held-back overall result tables are also inspected by check_structure
+        # (never published in candidate_tables) so a failed check in another column cannot
+        # silently suppress a plan-year overall-vs-leaves mismatch.
         primary_result_table_by_unit: dict[int, int] = {}
         for table in candidate_tables:
             if table.statement == "result" and table.unit_id not in primary_result_table_by_unit:
+                primary_result_table_by_unit[table.unit_id] = table.table_id
+        for table in unreviewed_held_back_overall_result:
+            if table.unit_id not in primary_result_table_by_unit:
                 primary_result_table_by_unit[table.unit_id] = table.table_id
 
         if plan.kind == "annual_accounts":
@@ -1672,6 +1685,9 @@ def _evaluate_plans(
         elif plan.kind != "annual_accounts" and blocks_release(mismatches, plan.plan_year):
             plan_released = False
             rejection_reason = "structure check failed"
+        elif plan.kind != "annual_accounts" and unreviewed_held_back_overall_result:
+            plan_released = False
+            rejection_reason = "overall result plan held back"
         else:
             plan_released = True
             rejection_reason = None
