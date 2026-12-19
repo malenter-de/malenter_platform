@@ -502,14 +502,23 @@ async function collectFiles(dir) {
 	return files;
 }
 
-test("no raw colour literals exist outside src/styles/arbo/ and src/styles/theme.css", async () => {
+test("no raw colour literals exist outside src/styles/arbo/, theme.css, chart-colours.css and RedirectPage.astro", async () => {
 	const arboDir = path.join(srcDir, "styles/arbo");
 	const themeCss = path.join(srcDir, "styles/theme.css");
+	// chart-colours.css holds the portal's semantic unassigned neutral and precomputed sRGB shade fallbacks (Req 8a/9);
+	// RedirectPage.astro is a self-contained <3 KB redirect stub with no external stylesheet (Req 12).
+	const chartColoursCss = path.join(srcDir, "styles/chart-colours.css");
+	const redirectPageAstro = path.join(srcDir, "views/RedirectPage.astro");
 	const files = await collectFiles(srcDir);
 	const colorPattern = /(?:^|[^&\w-])(?:#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\s*\((?!\s*from\s+var\())/m;
 
 	for (const filePath of files) {
-		if (filePath.startsWith(`${arboDir}${path.sep}`) || filePath === themeCss) {
+		if (
+			filePath.startsWith(`${arboDir}${path.sep}`) ||
+			filePath === themeCss ||
+			filePath === chartColoursCss ||
+			filePath === redirectPageAstro
+		) {
 			continue;
 		}
 		if (!/\.(css|astro|svelte)$/.test(filePath)) {
@@ -580,7 +589,7 @@ test("lens node with empty or null figures shows a missing-figures note instead 
 			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");
 			const plainHtml = html
 				.replace(
-					/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+					/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*(?:<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>\s*)?<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
 					"$1",
 				)
 				.replace(/<!--[\s\S]*?-->/g, "");
@@ -690,7 +699,7 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 			const emptyHtml = await readFile(routeToDistFile(emptyRoute, tmpOut), "utf8");
 			const emptyPlain = emptyHtml
 				.replace(
-					/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+					/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*(?:<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>\s*)?<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
 					"$1",
 				)
 				.replace(/<!--[\s\S]*?-->/g, "");

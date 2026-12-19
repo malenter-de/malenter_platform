@@ -53,7 +53,7 @@ function routeToDistFile(distDir, routePath) {
 function stripTags(html) {
 	return html
 		.replace(
-			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
+			/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*(?:<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>\s*)?<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
 			"$1",
 		)
 		.replace(/<!--[\s\S]*?-->/g, "")
@@ -227,7 +227,9 @@ function countStaticFocusableBeforeRing(html) {
 		/<details\b(?![^>]*\bopen\b)[^>]*>([\s\S]*?)<\/details>/gi,
 		(_full, inner) => inner.match(/<summary\b[^>]*>[\s\S]*?<\/summary>/i)?.[0] ?? "",
 	);
-	before = before.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "");
+	before = before
+		.replace(/<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>/gi, "")
+		.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "");
 	const focusRe = /<(?:a\b[^>]*\bhref=|button\b|summary\b|input\b|select\b|textarea\b)[^>]*>/gi;
 	const seenRadioGroups = new Set();
 	let count = 0;

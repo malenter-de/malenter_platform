@@ -765,6 +765,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.doesNotMatch(detailsMatch[1], /\bopen\b/i, `${route}: Req 12 — trail <details> must be closed`);
 			const outsideDetails = mobileBlock
 				.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "")
+				.replace(/<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>/gi, "")
 				.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "");
 			const parentLinks = parseAnchors(outsideDetails);
 			assert.equal(
