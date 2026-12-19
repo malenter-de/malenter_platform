@@ -50,7 +50,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
-import { fill } from "../lib/text.ts";
+import { fill, normalizePrintedLabel } from "../lib/text.ts";
 import {
 	buildTermNotes,
 	collectRoleGlossaryIds,
@@ -213,9 +213,10 @@ const docUniqueLabels = sortedDocuments.map((doc) => {
 const docHeldBackUnits = sortedDocuments.map((doc) => {
 	const units: { name: string; statements: string[] }[] = [];
 	for (const held of doc.held_back_tables ?? []) {
-		let entry = units.find((u) => u.name === held.unit.name);
+		const heldUnitName = normalizePrintedLabel(held.unit.name);
+		let entry = units.find((u) => u.name === heldUnitName);
 		if (!entry) {
-			entry = { name: held.unit.name, statements: [] };
+			entry = { name: heldUnitName, statements: [] };
 			units.push(entry);
 		}
 		const word = t.statements[held.statement];

@@ -66,7 +66,7 @@ import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
 	buildTermNotes,
@@ -197,10 +197,11 @@ const lowerInvestmentsLine = unitNode
 			investmentsHref,
 		})
 	: null;
+const unitDisplayName = normalizePrintedLabel(detail.unit.name);
 const unitKindExplorer = prepareUnitKindExplorer(
 	unitNode,
 	primaryIndex,
-	detail.unit.name,
+	unitDisplayName,
 	locale,
 	fiscalYear,
 	primaryLens,
@@ -266,7 +267,7 @@ const shareParentDisp =
 const shareSentenceKind =
 	hasColFigures && rootExpenses > 0 && activeExpenses !== null
 		? resolveUnitShareSentenceKind({
-				unitName: detail.unit.name,
+				unitName: unitDisplayName,
 				parentLabel: shareParentDisp?.label ?? null,
 				shareOfParent,
 				shareOfWhole,
@@ -287,7 +288,7 @@ const chartColumns = nodeFigures.map((fig) => ({
 
 const chartYearsSummary = chartColumns.map((c) => `${c.fiscalYear} (${t.roles[c.role]})`).join(", ");
 const chartAltSentence = fill(unitCopy.chartAltSentence, {
-	unitName: detail.unit.name,
+	unitName: unitDisplayName,
 	years: chartYearsSummary,
 	year: fiscalYear,
 	income: activeIncome !== null ? formatEuroShort(activeIncome, locale) : t.lensView.notReported,
@@ -423,7 +424,7 @@ const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? bas
 const unitHeldBackCount =
 	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
 const description = fill(t.meta.unitDescription, {
-	unitName: detail.unit.name,
+	unitName: unitDisplayName,
 	year: fiscalYear,
 	municipality: detail.area.name,
 });
@@ -444,7 +445,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 	locale={locale}
 	alternates={alternates}
 	planHeader={planHeader}
-	title={`${detail.unit.name} (${fiscalYear}, ${statusTag})`}
+	title={`${unitDisplayName} (${fiscalYear}, ${statusTag})`}
 	description={description}
 	municipality={detail.area.name}
 	release={detail.release}
@@ -492,9 +493,9 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 						fiscalYear
 					) : part.key === "unitName" ? (
 						dataLang ? (
-							<span lang={dataLang}>{detail.unit.name}</span>
+							<span lang={dataLang}>{unitDisplayName}</span>
 						) : (
-							detail.unit.name
+							unitDisplayName
 						)
 					) : null,
 				)}
@@ -520,7 +521,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 								part.kind === "text" ? (
 									part.value
 								) : part.key === "unitName" ? (
-									<strong lang={dataLang}>{detail.unit.name}</strong>
+									<strong lang={dataLang}>{unitDisplayName}</strong>
 								) : part.key === "parentName" ? (
 									<span lang={shareParentDisp.labelLang}>{shareParentDisp.label}</span>
 								) : part.key === "shareOfParent" ? (
@@ -535,7 +536,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 								part.kind === "text" ? (
 									part.value
 								) : part.key === "unitName" ? (
-									<strong lang={dataLang}>{detail.unit.name}</strong>
+									<strong lang={dataLang}>{unitDisplayName}</strong>
 								) : part.key === "shareOfWhole" ? (
 									<strong>{formatShare(shareOfWhole, locale)}</strong>
 								) : part.key === "year" ? (
@@ -624,7 +625,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 									part.kind === "text" ? (
 										part.value
 									) : part.key === "unitName" ? (
-										<strong lang={dataLang}>{detail.unit.name}</strong>
+										<strong lang={dataLang}>{unitDisplayName}</strong>
 									) : part.key === "parentName" ? (
 										<span lang={shareParentDisp.labelLang}>{shareParentDisp.label}</span>
 									) : part.key === "shareOfParent" ? (
@@ -639,7 +640,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 									part.kind === "text" ? (
 										part.value
 									) : part.key === "unitName" ? (
-										<strong lang={dataLang}>{detail.unit.name}</strong>
+										<strong lang={dataLang}>{unitDisplayName}</strong>
 									) : part.key === "shareOfWhole" ? (
 										<strong>{formatShare(shareOfWhole, locale)}</strong>
 									) : part.key === "year" ? (
@@ -676,7 +677,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 				<UnitColumnsChart
 					idPrefix={`unit-chart-${locale}-${fiscalYear}-${ctx.view}-${slug}`}
 					captionHeading={t.unitView.chartCaptionHeading}
-					captionSubject={detail.unit.name}
+					captionSubject={unitDisplayName}
 					captionSubjectLang={dataLang}
 					captionLegend={t.unitView.chartCaptionLegend}
 					captionLegendSegments={chartCaptionLegendSegments}
@@ -763,7 +764,7 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 									href={`${unitRoute(locale, fiscalYear, child.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`}
 									lang={dataLang}
 								>
-									{child.name}
+									{normalizePrintedLabel(child.name)}
 								</a>
 								<span class="child-meta mono">
 									<span lang={dataLang}>{child.level}</span>

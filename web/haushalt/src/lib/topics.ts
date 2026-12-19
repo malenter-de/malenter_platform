@@ -28,7 +28,7 @@ import { type ChartSlot, INCOME_SLOT, MAX_SHADED_SEGMENTS, nodeColour, shadeForR
 import type { PlanSnapshot } from "./compare.ts";
 import { formatEuroExact, formatEuroShort, formatShare, formatShareRounded } from "./format.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -286,7 +286,7 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 			return {
 				node,
 				code: node.code ?? node.unit?.code ?? null,
-				areaLabel: areaNode?.label ?? null,
+				areaLabel: areaNode ? normalizePrintedLabel(areaNode.label) : null,
 				areaSlot: measure === "income" ? INCOME_SLOT : nodeColour(taskIndex, node.id).slot,
 				income: fig?.income ?? null,
 				expenses: fig?.expenses ?? null,

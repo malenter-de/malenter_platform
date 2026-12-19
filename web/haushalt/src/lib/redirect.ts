@@ -6,7 +6,7 @@
 import { copy } from "../copy/index.ts";
 import { type Locale, localeInfo } from "../i18n/locales.ts";
 import { type YearViewMode, yearRoute } from "../i18n/routes.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 
 export interface RedirectStubOptions {
 	locale: Locale;
@@ -36,11 +36,11 @@ export function resolveRedirectStub(options: RedirectStubOptions): {
 	const { locale, fiscalYear, view = "default", target, linkLabel: explicitLinkLabel, linkLabelLang } = options;
 	const t = copy[locale];
 	const destination = target ?? yearRoute(locale, fiscalYear ?? 0, view);
-	const linkLabel =
-		explicitLinkLabel ??
-		fill(view === "plan" ? t.ui.redirectLinkLabelPlanned : t.ui.redirectLinkLabel, {
-			year: fiscalYear ?? 0,
-		});
+	const linkLabel = explicitLinkLabel
+		? normalizePrintedLabel(explicitLinkLabel)
+		: fill(view === "plan" ? t.ui.redirectLinkLabelPlanned : t.ui.redirectLinkLabel, {
+				year: fiscalYear ?? 0,
+			});
 	const pageTitle = fill(t.ui.redirectTitle, { target: linkLabel });
 	return {
 		htmlLang: localeInfo[locale].htmlLang,

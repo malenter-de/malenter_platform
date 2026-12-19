@@ -48,8 +48,12 @@ export default defineConfig({
 	// Astro 7 defaults to "jsx", which drops the whitespace between inline
 	// expressions; keep the Astro 6 behaviour.
 	compressHTML: true,
-	// Externalize component stylesheets so they are cached once instead of
-	// duplicated inline into every static HTML page (N2).
+	// Externalize component stylesheets into one shared cached bundle so pages
+	// neither duplicate inline <style> blocks nor trigger 13-15 render-blocking
+	// CSS requests per page (N2, review_1 F8).
 	build: { inlineStylesheets: "never" },
-	vite: { plugins: [tailwindcss()] },
+	vite: {
+		plugins: [tailwindcss()],
+		build: { cssCodeSplit: false },
+	},
 });

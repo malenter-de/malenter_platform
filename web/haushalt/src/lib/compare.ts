@@ -82,7 +82,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	displayNodeLabel,
 	formatHeldBackDetail,
@@ -1247,11 +1247,11 @@ export function collectTrendNodes(budget: Budget, plansByYear: ReadonlyMap<numbe
 			if (seen.has(node.id)) continue;
 			const trail = getTrail(taskIndex, node.id)
 				.filter((step): step is Node & { kind: "root" | "area" | "group" } => isTaskTrackableKind(step.kind))
-				.map((step) => ({ id: step.id, kind: step.kind, label: step.label }));
+				.map((step) => ({ id: step.id, kind: step.kind, label: normalizePrintedLabel(step.label) }));
 			seen.set(node.id, {
 				id: node.id,
 				kind: node.kind,
-				label: node.label,
+				label: normalizePrintedLabel(node.label),
 				code: node.code,
 				colorSlot: nodeColour(taskIndex, node.id).slot,
 				trail,
@@ -1478,7 +1478,7 @@ function computeTrendNewestYearNote(params: {
 					text: fill(tr.newestYearZeroRefile, {
 						year: newestYear,
 						planYear: sourcePlanYear,
-						target: movedRefile.unit.name,
+						target: normalizePrintedLabel(movedRefile.unit.name),
 					}),
 				};
 			}
@@ -2199,7 +2199,7 @@ export function prepareTrendPage(
 			childMetaMap.set(child.id, {
 				id: child.id,
 				kind: child.kind,
-				label: child.label,
+				label: normalizePrintedLabel(child.label),
 				sortAmount,
 				colorSlot: nodeColour(taskIndex, child.id).slot,
 			});

@@ -40,7 +40,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "./format.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 
 const MINUS = "\u2212";
 
@@ -861,9 +861,9 @@ export function prepareInvestmentUnits(params: {
 		const area = trail.find((step) => step.kind === "area");
 		rawItems.push({
 			id: node.id,
-			label: node.label,
+			label: normalizePrintedLabel(node.label),
 			labelLang: dataLang,
-			areaLabel: area ? area.label : null,
+			areaLabel: area ? normalizePrintedLabel(area.label) : null,
 			areaLabelLang: area ? dataLang : undefined,
 			colorSlot: nodeColour(index, node.id).slot,
 			amount,

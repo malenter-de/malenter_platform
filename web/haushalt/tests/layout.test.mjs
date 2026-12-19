@@ -965,18 +965,21 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					// Verify visible focusable elements in header follow visual reading order (top-to-bottom, left-to-right).
 					const focusables = [...document.querySelectorAll("header.site-nav a[href], header.site-nav summary, header.site-nav button")]
 						.filter((el) => {
+							const closedDetails = el.closest("details:not([open])");
+							if (closedDetails && el.tagName !== "SUMMARY") return false;
 							const r = el.getBoundingClientRect();
 							return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
 						})
 						.map((el) => {
 							const r = el.getBoundingClientRect();
-							return { row: Math.round(r.top / 30), left: Math.round(r.left) };
+							return { tag: el.tagName, cls: el.className, top: Math.round(r.top), left: Math.round(r.left) };
 						});
 					let tabMatchesVisual = true;
 					for (let i = 1; i < focusables.length; i++) {
 						const prev = focusables[i - 1];
 						const cur = focusables[i];
-						if (cur.row < prev.row || (cur.row === prev.row && cur.left < prev.left - 2)) {
+						const sameRow = Math.abs(cur.top - prev.top) <= 14;
+						if ((!sameRow && cur.top < prev.top) || (sameRow && cur.left < prev.left - 2)) {
 							tabMatchesVisual = false;
 						}
 					}
@@ -990,6 +993,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 						toolsTop: Math.round(tools?.top ?? 0),
 						linkRows: uniqueLinkRows,
 						tabMatchesVisual,
+						focusables,
 					};
 				})()`);
 				assert.ok(m.sw <= m.cw, `M1 1024px ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
@@ -1003,7 +1007,11 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					`M1 1024px ${route}: nav-links (${m.linksTop}) and nav-tools (${m.toolsTop}) must share row 2`,
 				);
 				assert.ok(m.linksTop > m.brandTop + 20, `M1 1024px ${route}: row 2 must sit cleanly below row 1`);
-				assert.equal(m.tabMatchesVisual, true, `M1 1024px ${route}: header Tab order must match visual grid order`);
+				assert.equal(
+					m.tabMatchesVisual,
+					true,
+					`M1 1024px ${route}: header Tab order must match visual grid order: ${JSON.stringify(m.focusables)}`,
+				);
 			}
 
 			// 2) Req 2 (M8): Unit pages at 1,280 px — #bild starts above y = 650 px, Form switch at picture
