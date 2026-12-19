@@ -439,6 +439,10 @@ const mob = $derived.by(() => {
 	const midExpensesW = model.middle.amount * scale;
 	const midSurplusW = Math.max(0, MOB_RIBBON_W - midExpensesW);
 	const svgHeight = Math.ceil(botBottom + 28);
+	const keyItems = [
+		...topItems.filter((item) => !item.labelLines).map((item) => item.band),
+		...botItems.filter((item) => !item.labelLines).map((item) => item.band),
+	];
 
 	return {
 		width: MOB_W,
@@ -455,6 +459,7 @@ const mob = $derived.by(() => {
 		midSurplusW: r1(midSurplusW),
 		topItems,
 		botItems,
+		keyItems,
 	};
 });
 
@@ -1096,6 +1101,31 @@ const mobIds = $derived(
 
 				<div class="flow-tip arbo-surface" data-flow-tip role="status" aria-live="polite" hidden></div>
 			</div>
+			{#if mob.keyItems.length > 0}
+				<ol class="flow-mobile-legend" data-flow-mobile-legend>
+					{#each mob.keyItems as band (band.id)}
+						{@const isUnassignedPat = band.colorSlot === "unassigned"}
+						<li class="flow-mobile-legend-item" data-flow-legend-key={band.key}>
+							<span class="flow-mobile-legend-key tnum" aria-hidden="true">{band.key}</span>
+							<span
+								class={`leg-swatch leg-${band.kind}${band.colorSlot ? ` slot-${band.colorSlot}` : ""}${isUnassignedPat ? " leg-unassigned" : ""}`}
+								aria-hidden="true"
+							></span>
+							<span class="flow-mobile-legend-text">
+								{#if band.href}
+									<a class="flow-mobile-legend-link" href={band.href} lang={band.labelLang}>{band.label}</a>
+								{:else}
+									<span class="flow-mobile-legend-name" lang={band.labelLang}>{band.label}</span>
+								{/if}
+								<span class="flow-mobile-legend-amt tnum" title={band.amountExact}>
+									<span aria-hidden="true">{band.amountShort}</span>
+									<span class="sr-only">{band.amountExact}</span>
+								</span>
+							</span>
+						</li>
+					{/each}
+				</ol>
+			{/if}
 			{#if model.roundingNote}
 				<p class="flow-rounding-note" data-flow-rounding-note>{model.roundingNote}</p>
 			{/if}
@@ -1196,6 +1226,17 @@ const mobIds = $derived(
 	background: var(--hh-whole);
 }
 
+.leg-expense[class*="slot-"] {
+	background: var(--hh-color);
+}
+
+.leg-unassigned {
+	background-color: var(--surface);
+	background-image: radial-gradient(var(--hh-unassigned) 1.35px, transparent 1.35px);
+	background-size: 4px 4px;
+	box-shadow: inset 0 0 0 1.5px var(--hh-unassigned);
+}
+
 .leg-shortfall {
 	border: 1.5px solid var(--hh-held-back);
 	background: repeating-linear-gradient(-45deg, var(--hh-held-back) 0 4px, var(--arbo-warning-soft) 4px 5.5px);
@@ -1225,6 +1266,66 @@ const mobIds = $derived(
 
 .flow-svg-mobile {
 	display: none;
+}
+
+.flow-mobile-legend {
+	display: none;
+	list-style: none;
+	margin: 0.75rem 0 0;
+	padding: 0.65rem 0 0;
+	border-top: 1px solid var(--arbo-hairline);
+	gap: 0.25rem;
+	font-size: 0.86rem;
+}
+
+.flow-mobile-legend-item {
+	display: grid;
+	grid-template-columns: auto auto minmax(0, 1fr);
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.flow-mobile-legend-key {
+	min-width: 1.5rem;
+	font-weight: 700;
+	color: var(--ink);
+	text-align: end;
+}
+
+.flow-mobile-legend-text {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.15rem 0.55rem;
+	min-width: 0;
+}
+
+.flow-mobile-legend-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	overflow-wrap: break-word;
+}
+
+.flow-mobile-legend-link:hover {
+	color: var(--blue-hover);
+}
+
+.flow-mobile-legend-name {
+	color: var(--ink);
+	font-weight: 560;
+	overflow-wrap: break-word;
+}
+
+.flow-mobile-legend-amt {
+	color: var(--muted);
+	font-weight: 520;
+	white-space: nowrap;
 }
 
 .col-hdr {
@@ -1548,6 +1649,10 @@ const mobIds = $derived(
 		display: block;
 		max-width: 28rem;
 		margin-inline: auto;
+	}
+
+	.flow-mobile-legend {
+		display: grid;
 	}
 }
 </style>

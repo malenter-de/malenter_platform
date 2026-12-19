@@ -360,7 +360,7 @@ const {
 	gap: 0.1rem;
 	min-height: var(--arbo-target);
 	align-content: center;
-	padding: 0.3rem 0.65rem;
+	padding: 0.2rem 0.6rem;
 	border-radius: var(--radius);
 	color: var(--ink);
 	text-decoration: none;
@@ -424,8 +424,8 @@ const {
 .year-menu-planning {
 	display: grid;
 	align-content: center;
-	min-height: 2.1rem;
-	padding: 0.2rem 0.65rem;
+	min-height: 2rem;
+	padding: 0.15rem 0.6rem;
 	color: var(--muted);
 	font-size: 0.88rem;
 	font-weight: 500;
@@ -434,6 +434,7 @@ const {
 .year-status-word {
 	margin-left: auto;
 	font-size: 0.78rem;
+	line-height: 1.2;
 	font-weight: 500;
 	color: var(--muted);
 	text-align: end;
@@ -472,7 +473,9 @@ const {
 		font-size: 0.86rem;
 	}
 
-	/* Opens directly beneath the sticky .header-context bar across the viewport width. */
+	/* Opens directly beneath the sticky .header-context bar across the viewport width,
+	   sized to the remaining viewport height with internal scrolling when needed so no
+	   entry is cut off or visually collides with page controls below. */
 	.year-menu {
 		position: absolute;
 		top: 100%;
@@ -480,12 +483,24 @@ const {
 		right: 0;
 		z-index: 55;
 		margin-top: 0;
+		padding: 0.45rem 0.65rem 0.65rem;
+		gap: 0.35rem;
 		border-inline: 0;
 		border-top: 0;
+		border-bottom: 2px solid var(--arbo-border-strong);
 		border-radius: 0 0 var(--radius-box) var(--radius-box);
-		max-height: min(24rem, 70dvh);
+		max-height: calc(100dvh - 6.5rem);
 		overflow-y: auto;
-		box-shadow: var(--arbo-shadow-soft);
+		overscroll-behavior: contain;
+		background:
+			linear-gradient(var(--surface) 30%, transparent) center top / 100% 1.25rem no-repeat local,
+			linear-gradient(transparent, var(--surface) 70%) center bottom / 100% 1.25rem no-repeat local,
+			radial-gradient(farthest-side at 50% 0, var(--arbo-hairline-strong), transparent) center top / 100% 0.65rem
+			no-repeat scroll,
+			radial-gradient(farthest-side at 50% 100%, var(--arbo-hairline-strong), transparent) center bottom / 100% 0.65rem
+			no-repeat scroll,
+			var(--surface);
+		box-shadow: var(--arbo-shadow-stage);
 	}
 }
 
@@ -501,9 +516,10 @@ const {
 		z-index: 50;
 		margin-top: 0;
 		min-width: 18rem;
-		max-height: min(24rem, 70vh);
+		max-height: min(32rem, calc(100dvh - 6rem));
 		overflow-y: auto;
-		box-shadow: var(--arbo-shadow-soft);
+		overscroll-behavior: contain;
+		box-shadow: var(--arbo-shadow-stage);
 	}
 }
 </style>

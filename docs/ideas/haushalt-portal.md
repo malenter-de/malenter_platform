@@ -85,7 +85,8 @@ first screen is simple, and nothing is hidden behind it.
    internal charges are excluded from the picture and, on multi-lens
    roots, how the current lens groups the budget with its glossary link.
    Going deeper keeps the whole in view: the ring's centre links back up
-   to the parent level (`↑ {parent}`), and a thin outer context ring
+   to the parent level (`↑ {parent}`, padded to a 44 px tall touch target
+   while staying centered inside the ring hole), and a thin outer context ring
    shows the whole budget with clickable sibling slices and marks where
    one is. Segments from 5.6 % carry a short name and percentage,
    smaller ones carry a number matching their list row; a level entry
@@ -321,9 +322,16 @@ first screen is simple, and nothing is hidden behind it.
     question.
 11. **The look is `arbo_design`:** neutrals, one colour for what can be
     clicked, the area's colour for where one is, data colours only
-    inside charts; text at 7:1 contrast, marks at 3:1, touch targets of
-    44 px, a layout that works at 360 px. Nothing may look like an
-    official page of the municipality.
+    inside charts; text at 7:1 contrast, non-text chart marks (ring
+    segments, bars, flow bands) at ≥ 3:1 against their background and
+    separated from neighbours by ≥ 3:1 contrast or a crisp separating
+    stroke/gap in both themes (WCAG 1.4.11; chart frames and active
+    column highlights stay on `--surface` rather than `--surface-2` so
+    every slot keeps ≥ 3:1), touch targets of 44 px for primary controls
+    and the ring's `↑` parent link and at least 24×24 px for every
+    stand-alone action link (WCAG 2.5.8), a layout that works at 360 px
+    and 320 px. Nothing may look like an official page of the
+    municipality.
 12. **Light and dark from the first version, light by default**
     (Kyell, 2026-12-17): the portal is light for every reader, whatever
     the device asks for, and a button in the header switches to dark and
@@ -349,7 +357,17 @@ first screen is simple, and nothing is hidden behind it.
     neighbour links carrying the target status word in their accessible
     name); each entry in that list carries the exact status word of its
     linked page (matching `<main data-basis>`), and the open list closes
-    on Escape and on a click outside. Whether the figures are planned or
+    on Escape and on a click outside. On phones (375 px / 320 px), the
+    open year menu sizes up to the remaining viewport height below the
+    sticky bar (`calc(100dvh - 6.5rem)`), scrolls inside itself with
+    `overscroll-behavior: contain` and scroll-edge cues when needed, and
+    closes with a clear bottom border and stage shadow so no entry is
+    cut off or visually collides with controls below. Both the desktop
+    sticky header and the mobile sticky year bar use a ≥ 96 % opaque
+    background (`--hh-sticky-bg`, 97 % `var(--surface)`) in both themes
+    so scrolled headings and buttons never show through. In the desktop
+    language switch (`LanguageLinks`), the current language renders as
+    plain text with `aria-current="true"`, never as a self-link. Whether the figures are planned or
     actual is shown as text beside the year button at every width and
     chosen in the page's control bar, never as a control in the header.
     Its main navigation from 48 rem carries four entries in order:
@@ -388,8 +406,13 @@ first screen is simple, and nothing is hidden behind it.
     (`aria-current="page"`), never a self-link; on unit pages, the second
     lens trail renders as one compact line (*"auch erreichbar über: …"* /
     *"also reachable via: …"*). Wide tables place their visible caption
-    outside the horizontal scroller (keeping an `sr-only` `<caption>`
-    inside `<table>`) so headings do not scroll off screen.
+    outside the horizontal scroller so headings do not scroll off
+    screen, either marking the duplicated caption text
+    `aria-hidden="true"` beside a single `sr-only` `<caption>` inside
+    `<table>`, or linking a visible caption that holds inline glossary
+    triggers via `aria-labelledby` without a duplicate `<caption>`, so
+    each table's accessible name appears once in the accessibility tree
+    while leaving interactive glossary links and notes accessible.
 15. **One node in the middle for where the money comes from and where it
     goes** (2026-12-17; updated 2026-12-18): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on
@@ -413,7 +436,11 @@ first screen is simple, and nothing is hidden behind it.
     and focus/tap tooltip rather than a second open table). Only linked
     `<a>` bands carry `tabindex="0"` and an `aria-label`; non-linked
     `<g>` bands and the middle node carry neither `tabindex` nor an
-    unroled `aria-label` (keeping their `<title>` tooltip). Every band
+    unroled `aria-label` (keeping their `<title>` tooltip). On phones
+    below 48 rem, whenever narrow bands fall back to number keys (`5 →`,
+    `6`, `13 →`) in the vertical SVG, a visible legend directly below
+    the diagram maps each number key to its swatch, name (linked where
+    applicable) and amount. Every band
     enters or leaves the single middle node — no band runs directly from
     a kind of income to a task — because general municipal income (taxes,
     general grants) is not tied to a single task (*Gesamtdeckungsprinzip*).

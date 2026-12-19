@@ -372,8 +372,8 @@ const ringData = $derived.by(() => {
 	}
 
 	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
-	const centreHalfW = outerRing ? 104 : 112;
-	const centreHalfH = outerRing ? 88 : 90;
+	const centreHalfW = outerRing ? 90 : 101;
+	const centreHalfH = outerRing ? 104 : 101;
 	const centreStyle =
 		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
 			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
@@ -586,7 +586,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						{/if}
 						{#if parentHref && parentLabel}
 							<a class="rc-parent" href={parentHref} data-ring-parent>
-								↑ <span lang={parentLabelLang}>{parentLabel}</span>
+								<span class="rc-parent-text">↑ <span lang={parentLabelLang}>{parentLabel}</span></span>
 							</a>
 						{/if}
 					</div>
@@ -1010,7 +1010,7 @@ a.ring-rest-slice:hover .ring-rest {
 
 .ring-centre {
 	position: absolute;
-	inset: 30.4% 29.3%;
+	inset: 28.1% 31.2%;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1021,7 +1021,7 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-box-outer .ring-centre {
-	inset: 30.9% 30.7%;
+	inset: 27.4% 33.4%;
 }
 
 .rc-amt {
@@ -1061,17 +1061,31 @@ a.ring-rest-slice:hover .ring-rest {
 
 .rc-parent {
 	pointer-events: auto;
-	padding: 0;
-	margin-top: 0.02rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding: 0.1rem 0.15rem;
+	margin-top: -0.45rem;
 	font-size: clamp(0.75rem, 2.95cqi, 0.8rem);
 	line-height: 1.22;
 	font-weight: 600;
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 0.12em;
-	max-width: 100%;
+	max-width: 96%;
 	overflow-wrap: break-word;
 	hyphens: auto;
+}
+
+@container (max-width: 21rem) {
+	.rc-parent {
+		max-width: 96%;
+		padding: 0 0.05rem;
+		margin-top: -0.5rem;
+		line-height: 1.12;
+	}
 }
 
 .rc-parent:hover {
@@ -1178,6 +1192,10 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-basis-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 2px;

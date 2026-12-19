@@ -340,7 +340,8 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 .year-col-link:hover .year-hit {
-	fill: var(--area-soft);
+	fill: transparent;
+	stroke: var(--arbo-border-strong);
 }
 
 .year-col-link:focus-visible {
@@ -349,7 +350,7 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 .year-col-link:focus-visible .year-hit {
-	fill: var(--area-soft);
+	fill: transparent;
 	stroke: var(--focus);
 	stroke-width: 2.5;
 }

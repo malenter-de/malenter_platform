@@ -452,7 +452,7 @@ if (samplePlanYear !== undefined) {
 			<h2 id="years-heading" class="display-md">
 				{t.pages.data.yearsHeading}
 			</h2>
-			<p class="table-caption" data-table-caption>
+			<p class="table-caption" data-table-caption aria-hidden="true">
 				{hasAccounts ? t.pages.data.yearsCaptionWithAccounts : t.pages.data.yearsCaption}
 			</p>
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
@@ -560,7 +560,7 @@ if (samplePlanYear !== undefined) {
 				{t.pages.data.checksHeading}
 			</h2>
 			<p class="checks-lead">{t.pages.data.checksLead}</p>
-			<p class="table-caption" data-table-caption>
+			<p class="table-caption" data-table-caption aria-hidden="true">
 				{t.pages.data.checksCaption}
 			</p>
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
@@ -626,7 +626,7 @@ if (samplePlanYear !== undefined) {
 			{t.source.leavingNotice}{" "}
 			<a class="source-doc-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
 		</p>
-		<p class="table-caption" data-table-caption>{t.pages.data.docsCaption}</p>
+		<p class="table-caption" data-table-caption aria-hidden="true">{t.pages.data.docsCaption}</p>
 		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 		<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={t.pages.data.docsRegionLabel}>
 			<table class="years-table docs-table tnum" data-documents-table>
@@ -1201,6 +1201,9 @@ if (samplePlanYear !== undefined) {
 }
 
 .source-doc-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.2rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

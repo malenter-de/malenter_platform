@@ -221,7 +221,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 					<details class="stats-table-details arbo-surface" data-debt-table-details>
 						<summary class="stats-table-summary">{fs.debtTableSummary}</summary>
 						<div class="stats-table-body">
-							<p class="table-caption" data-table-caption>
+							<p class="table-caption" data-table-caption aria-hidden="true">
 								{fs.debtTableCaption}
 							</p>
 							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
@@ -398,7 +398,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 					{fill(fs.allTableSummary, { count: model.allTable.rows.length })}
 				</summary>
 				<div class="stats-table-body">
-					<p class="table-caption" data-table-caption>
+					<p class="table-caption" data-table-caption aria-hidden="true">
 						{fs.allTableCaption}
 					</p>
 					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for wide multi-year table (WCAG 2.1.1) -->
@@ -551,6 +551,9 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 
 .source-link,
 .csv-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.2rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

@@ -393,6 +393,7 @@ const footerGroups: FooterGroup[] = [
 	position: sticky;
 	top: 0;
 	z-index: 40;
+	background: var(--hh-sticky-bg);
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 
@@ -526,7 +527,8 @@ const footerGroups: FooterGroup[] = [
 	gap: 0.1rem;
 }
 
-.nav-tools :global(.lang a) {
+.nav-tools :global(.lang a),
+.nav-tools :global(.lang .lang-current) {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -540,7 +542,8 @@ const footerGroups: FooterGroup[] = [
 	color: var(--muted);
 }
 
-.nav-inner[data-nav-compact] .nav-tools :global(.lang a) {
+.nav-inner[data-nav-compact] .nav-tools :global(.lang a),
+.nav-inner[data-nav-compact] .nav-tools :global(.lang .lang-current) {
 	padding: 0 0.35rem;
 }
 
@@ -549,10 +552,11 @@ const footerGroups: FooterGroup[] = [
 	background: var(--surface-2);
 }
 
-.nav-tools :global(.lang a[aria-current="true"]) {
+.nav-tools :global(.lang .lang-current[aria-current="true"]) {
 	color: var(--area-text);
 	background: var(--area-soft);
 	font-weight: 650;
+	cursor: default;
 }
 
 .nav-tools :global(.theme-toggle) {
@@ -856,7 +860,7 @@ const footerGroups: FooterGroup[] = [
 		height: 3rem;
 		max-height: 3rem;
 		padding: 0.1rem 0.75rem;
-		background: var(--arbo-glass-bg);
+		background: var(--hh-sticky-bg);
 		backdrop-filter: blur(20px) saturate(160%);
 		-webkit-backdrop-filter: blur(20px) saturate(160%);
 		border-bottom: 1px solid var(--arbo-hairline);
@@ -869,6 +873,12 @@ const footerGroups: FooterGroup[] = [
 		line-height: 1.15;
 		min-width: 0;
 		overflow-wrap: break-word;
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.site-nav {
+		background: var(--surface);
 	}
 }
 

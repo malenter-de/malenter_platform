@@ -90,8 +90,16 @@ const {
 	<details class="compare-details" data-compare-details>
 		<summary class="compare-summary">{heading}</summary>
 		<div class="compare-body">
-			<p class="compare-table-caption" data-table-caption>
-				{caption}
+			<p
+				class="compare-table-caption"
+				data-table-caption
+				aria-hidden={heldBackNotes.length === 0 && correctedNotes.length === 0 ? "true" : undefined}
+			>
+				{#if heldBackNotes.length === 0 && correctedNotes.length === 0}
+					{caption}
+				{:else}
+					<span aria-hidden="true">{caption}</span>
+				{/if}
 				{#if heldBackNotes.length > 0}
 					<span class="cap-held-back" data-held-back-mark>
 						{" "}

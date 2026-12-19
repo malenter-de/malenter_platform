@@ -21,16 +21,24 @@ const targets = alternates ?? (page ? routes[page] : routes.home);
 
 {locales.length > 1 && (
 	<nav class="lang" aria-label={label}>
-		{locales.map((code) => (
-			<a
-				href={targets[code]}
-				hreflang={code}
-				lang={localeInfo[code].htmlLang}
-				aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
-				aria-current={code === locale ? "true" : undefined}
-			>
-				{localeInfo[code].label}
-			</a>
-		))}
+		{locales.map((code) =>
+			code === locale ? (
+				<span class="lang-current" lang={localeInfo[code].htmlLang} aria-current="true" title={localeInfo[code].name}>
+					<span aria-hidden="true">{localeInfo[code].label}</span>
+					<span class="sr-only">
+						{localeInfo[code].label} ({localeInfo[code].name})
+					</span>
+				</span>
+			) : (
+				<a
+					href={targets[code]}
+					hreflang={code}
+					lang={localeInfo[code].htmlLang}
+					aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
+				>
+					{localeInfo[code].label}
+				</a>
+			),
+		)}
 	</nav>
 )}
