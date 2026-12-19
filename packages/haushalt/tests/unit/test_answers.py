@@ -1275,5 +1275,21 @@ def test_get_lens_department_reads_overall_gesamthaushalt_figures_and_kinds(
     assert by_id["gesamthaushalt"]["figures"] == [
         {"fiscal_year": 2026, "role": "plan", "income": 1000, "expenses": 700, "result": 250}
     ]
-    assert by_id["gesamthaushalt"]["kinds"] == by_id["root"]["kinds"]
-    assert {k["feeds"] for k in by_id["gesamthaushalt"]["kinds"]} <= {10, 18, 22, 26}
+    overall_kinds = by_id["gesamthaushalt"]["kinds"]
+    assert overall_kinds, "Gesamthaushalt must carry non-empty leaf-derived kinds"
+    assert overall_kinds == by_id["root"]["kinds"]
+    assert {k["feeds"] for k in overall_kinds} <= {10, 18, 22, 26}
+    by_row = {k["row"]: k for k in overall_kinds}
+    assert by_row[1]["feeds"] == 10
+    assert by_row[1]["sign"] == 1
+    assert by_row[1]["amounts"] == [1000]
+    assert by_row[11]["feeds"] == 18
+    assert by_row[11]["sign"] == -1
+    assert by_row[11]["amounts"] == [700]
+    assert by_row[20]["feeds"] == 22
+    assert by_row[20]["amounts"] == [10]
+    assert by_row[21]["feeds"] == 22
+    assert by_row[21]["amounts"] == [60]
+    assert sum(k["amounts"][0] for k in overall_kinds if k["feeds"] == 10) == 1000
+    assert sum(k["amounts"][0] for k in overall_kinds if k["feeds"] == 18) == 700
+    assert sum(k["sign"] * k["amounts"][0] for k in overall_kinds) == 250
