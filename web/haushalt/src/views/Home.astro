@@ -35,7 +35,15 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getFinanceStats, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import { ACCOUNTS_FEEDS_FINANCIAL } from "../lib/accounts-kinds.ts";
+import {
+	getAccounts,
+	getBudget,
+	getFinanceStats,
+	getLens,
+	getPopulation,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	getColumnFigureIndex,
 	getPlanningYears,
@@ -152,12 +160,32 @@ const buildCardRemainder = (
 	rootNode: import("../lib/api/index.ts").Node | null | undefined,
 	col: { fiscalYear: number; role: import("../lib/api/index.ts").Role } | null,
 	fromAccounts: boolean,
+	accountsPayload?: import("../lib/api/index.ts").AnnualAccounts | null,
 ): { amount: number; shortText: string; exactText: string } | null => {
 	if (income === null || expenses === null || result === null) return null;
 	const diff = result - (income - expenses);
 	if (diff === 0) return null;
-	let tpl = fromAccounts ? ov.cardRemainderInterest : ov.cardRemainderBoth;
-	if (!fromAccounts && rootNode?.kinds && rootNode.kinds.length > 0 && col) {
+	let tpl = fromAccounts ? ov.cardRemainderOther : ov.cardRemainderBoth;
+	if (fromAccounts && accountsPayload) {
+		const closingIdx = accountsPayload.columns.findIndex(
+			(c) => c.fiscal_year === accountsPayload.fiscal_year && c.role === "actual",
+		);
+		if (closingIdx >= 0) {
+			let financialSum = 0;
+			let hasFinancialRows = false;
+			let completeFinancial = true;
+			for (const kind of accountsPayload.result) {
+				if (kind.feeds !== ACCOUNTS_FEEDS_FINANCIAL) continue;
+				hasFinancialRows = true;
+				const val = closingIdx < kind.amounts.length ? (kind.amounts[closingIdx] ?? null) : null;
+				if (val === null) completeFinancial = false;
+				else financialSum += kind.sign * val;
+			}
+			if (hasFinancialRows && completeFinancial && financialSum !== 0 && Math.abs(diff - financialSum) <= 4) {
+				tpl = ov.cardRemainderInterest;
+			}
+		}
+	} else if (!fromAccounts && rootNode?.kinds && rootNode.kinds.length > 0 && col) {
 		const colIdx = getColumnFigureIndex(rootNode.figures, col);
 		if (colIdx >= 0) {
 			let financialSum = 0;
@@ -231,6 +259,8 @@ const planCardPlanningLine =
 // same-year plan deviation line below where `planned` is not null.
 // Whole budget's actual result comes from annual accounts whenever released.
 const actualFromAccounts = newestActual !== null && hasAccountsResult(newestActual);
+const actualAccountsPayload =
+	actualFromAccounts && newestActual ? await getAccounts(selected.area.ars, newestActual.fiscal_year) : null;
 const actualTotals = actualFromAccounts
 	? (newestActual?.accounts?.totals ?? null)
 	: (newestActual?.best.totals ?? null);
@@ -257,6 +287,7 @@ const actualCardRemainder = newestActual
 			!actualFromAccounts ? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.root : null,
 			!actualFromAccounts ? { fiscalYear: newestActual.fiscal_year, role: newestActual.best.role } : null,
 			actualFromAccounts,
+			actualAccountsPayload,
 		)
 	: null;
 const actualBestPlanDoc =

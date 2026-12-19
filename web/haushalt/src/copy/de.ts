@@ -961,6 +961,7 @@ export const de = {
 		cardRemainderInterest: "dazu Zinsen: {amount}",
 		cardRemainderInternal: "dazu interne Verrechnungen: {amount}",
 		cardRemainderBoth: "dazu Zinsen und Verrechnungen: {amount}",
+		cardRemainderOther: "dazu Zinsen und weitere Posten: {amount}",
 		actualCardHeading: "Das neueste Ergebnis: {year} · tatsächlich",
 		actualCardExpensesLabel: "Ausgaben, tatsächlich",
 		actualCardExpensesLabelWithTechnical: "Ausgaben (ordentliche Aufwendungen), tatsächlich",

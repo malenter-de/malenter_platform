@@ -645,10 +645,9 @@ if (samplePlanYear !== undefined) {
 				<tbody>
 					{sortedDocuments.map((doc, docIdx) => {
 						const corrCount = doc.corrections?.length;
-						const heldBackPart =
-							doc.held_back > 0 && doc.held_back_tables !== undefined
-								? fill(t.pages.data.docsTablesHeldBackDetail, { detail: formatHeldBackCount(doc, locale) })
-								: fill(t.pages.data.docsTablesHeldBackShort, { count: doc.held_back });
+						const heldBackPart = fill(t.pages.data.docsTablesHeldBackDetail, {
+							detail: formatHeldBackCount(doc, locale),
+						});
 						const countParts = [
 							fill(t.pages.data.docsTablesReleasedShort, { count: doc.tables }),
 							heldBackPart,

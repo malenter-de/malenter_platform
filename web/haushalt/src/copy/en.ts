@@ -911,6 +911,7 @@ export const en: Copy = {
 		cardRemainderInterest: "plus interest: {amount}",
 		cardRemainderInternal: "plus internal charges: {amount}",
 		cardRemainderBoth: "plus interest and internal charges: {amount}",
+		cardRemainderOther: "plus interest and other items: {amount}",
 		actualCardHeading: "Latest result: {year} · actual",
 		actualCardExpensesLabel: "Expenses, actual",
 		actualCardExpensesLabelWithTechnical: "Expenses (ordinary expenses), actual",

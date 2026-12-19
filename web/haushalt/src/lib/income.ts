@@ -588,6 +588,9 @@ export function extractDistrictStateLevies(
 		const diff = wholeBudgetInterest.total - interest.accountsSum;
 		if (diff > 0) {
 			const otherUnits = wholeBudgetInterest.otherUnits ?? [];
+			const otherUnitsSum = otherUnits.reduce((sum, u) => sum + u.amount, 0);
+			const otherUnitsMatchDiff =
+				otherUnits.length > 0 && Math.abs(otherUnitsSum - diff) <= Math.max(1, otherUnits.length);
 			interest = {
 				...interest,
 				accounts: [
@@ -603,8 +606,8 @@ export function extractDistrictStateLevies(
 						page: 0,
 						shareOfTaxes: shareOf(diff),
 						isOtherUnitsSummary: true,
-						otherUnitCount: otherUnits.length,
-						otherUnitSingleName: otherUnits.length === 1 ? otherUnits[0].name : undefined,
+						otherUnitCount: otherUnitsMatchDiff ? otherUnits.length : 0,
+						otherUnitSingleName: otherUnitsMatchDiff && otherUnits.length === 1 ? otherUnits[0].name : undefined,
 					},
 				],
 				accountsSum: wholeBudgetInterest.total,
