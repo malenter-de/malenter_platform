@@ -290,15 +290,21 @@ export function formatStatValue(
 }
 
 /**
- * Detect census breaks (2011 and 2022, plus any transition recorded in
- * `PopulationFigure.basis`) strictly inside a per-resident series' year span.
- * Returns `[]` for non-per-resident units (`EUR`, `percent`).
+ * Detect census breaks strictly where the source data states one:
+ *   1. A change in `PopulationFigure.basis` in chronological order inside the
+ *      per-resident series' year span (from the standalone population dataset).
+ *   2. An explicit census year named in `sourceWording` (e.g. "Zensus 2011",
+ *      "Volkszählung 2022", "2022 census").
+ *
+ * Never fabricates fixed break years when neither source states a census
+ * transition. Always returns `[]` for non-per-resident units (`EUR`, `percent`).
  */
 export function detectFinanceStatsCensusBreaks(
 	years: readonly number[],
 	unit: FinanceIndicatorUnit,
 	population: Population | null,
 	locale: Locale,
+	sourceWording?: string | null,
 ): CensusBreakMark[] {
 	if (unit !== "EUR_per_resident" || years.length < 2) {
 		return [];
@@ -308,15 +314,13 @@ export function detectFinanceStatsCensusBreaks(
 	const fsCopy = copy[locale].financeStats;
 	const byYear = new Map<number, string>();
 
-	// 1. Official German municipal per-resident statistics reset population basis at Zensus 2011 and Zensus 2022.
-	if (minYear < 2011 && maxYear >= 2011) {
-		byYear.set(2011, fsCopy.censusBreak2011);
-	}
-	if (minYear < 2022 && maxYear >= 2022) {
-		byYear.set(2022, fsCopy.censusBreak2022);
-	}
+	const formatCensusYearLabel = (year: number): string => {
+		if (year === 2011) return fsCopy.censusBreak2011;
+		if (year === 2022) return fsCopy.censusBreak2022;
+		return fill(fsCopy.censusBreakYearFallback, { year });
+	};
 
-	// 2. Also inspect any census-basis transitions present in the standalone population dataset.
+	// 1. Inspect explicit census-basis transitions recorded in the standalone population dataset.
 	if (population && population.figures.length >= 2) {
 		const sorted = [...population.figures].sort((a, b) => a.reference_date.localeCompare(b.reference_date));
 		let prevBasis = sorted[0]?.basis?.trim() ?? "";
@@ -331,6 +335,20 @@ export function detectFinanceStatsCensusBreaks(
 				}
 			}
 			prevBasis = currBasis;
+		}
+	}
+
+	// 2. Inspect explicit census years stated in the indicator's own source_wording.
+	const wording = sourceWording?.trim() ?? "";
+	if (wording) {
+		const patterns = [/\b(?:zensus|volkszählung|census)\b[^0-9]{0,20}(\d{4})/gi, /\b(\d{4})\s+(?:census)\b/gi];
+		for (const pattern of patterns) {
+			for (const match of wording.matchAll(pattern)) {
+				const year = Number.parseInt(match[1], 10);
+				if (Number.isFinite(year) && year > minYear && year <= maxYear && !byYear.has(year)) {
+					byYear.set(year, formatCensusYearLabel(year));
+				}
+			}
 		}
 	}
 
@@ -610,7 +628,13 @@ export function prepareFinanceStatsPageModel(
 		const unitLabel = fsCopy.units[primaryDebtSeries.unit];
 		const slots = buildSeriesBarSlots(primaryDebtSeries, yearsAsc, locale);
 		const presentValues = primaryDebtSeries.values.map((v) => v.value);
-		const censusBreaks = detectFinanceStatsCensusBreaks(yearsAsc, primaryDebtSeries.unit, population, locale);
+		const censusBreaks = detectFinanceStatsCensusBreaks(
+			yearsAsc,
+			primaryDebtSeries.unit,
+			population,
+			locale,
+			primaryDebtSeries.source_wording,
+		);
 		const wegMap = valueMap(wegweiserDebt);
 		const statPerResMap = valueMap(statOfficeDebtPerRes);
 		const totalEurMap = valueMap(debtTotalEur);
@@ -755,7 +779,13 @@ export function prepareFinanceStatsPageModel(
 		const unitLabel = fsCopy.units[series.unit];
 		const slots = buildSeriesBarSlots(series, yearsAsc, locale);
 		const presentValues = series.values.map((v) => v.value);
-		const censusBreaks = detectFinanceStatsCensusBreaks(yearsAsc, series.unit, population, locale);
+		const censusBreaks = detectFinanceStatsCensusBreaks(
+			yearsAsc,
+			series.unit,
+			population,
+			locale,
+			series.source_wording,
+		);
 		const latest = series.values[series.values.length - 1];
 		const latestFmt = formatStatValue(latest.value, series.unit, locale);
 		const src = sourcesByKey.get(series.source_key);

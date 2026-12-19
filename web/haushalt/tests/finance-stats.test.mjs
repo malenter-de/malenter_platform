@@ -229,7 +229,7 @@ test("prepareFinanceStatsPageModel reads labels and units strictly from the answ
 	assert.equal(grundDe?.label, customTaxDe);
 	assert.equal(grundEn?.label, customTaxEn);
 
-	// Req 2(a): debt bar chart spans 2006..2024, uses neutral slot, and carries census breaks 2011 & 2022.
+	// Req 2(a): debt bar chart spans 2006..2024, uses neutral slot, and marks only source-backed census break (2022 from fixture population; no fabricated 2011).
 	assert.ok(modelDe.debtChart);
 	assert.equal(modelDe.debtChart.colorSlot, "neutral");
 	assert.equal(modelDe.debtChart.slots.length, 19);
@@ -237,7 +237,7 @@ test("prepareFinanceStatsPageModel reads labels and units strictly from the answ
 	assert.equal(modelDe.debtChart.slots[18].year, 2024);
 	assert.deepEqual(
 		modelDe.debtChart.censusBreaks.map((b) => b.year),
-		[2011, 2022],
+		[2022],
 	);
 
 	// Req 2(b): all 7 key per-resident indicators present with missing years left empty (never zero).
@@ -447,8 +447,16 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 				/<figure\b[^>]*class="[^"]*\byears-chart\b[^"]*\bslot-neutral\b/,
 				`${route}: debt chart uses --hh-whole`,
 			);
-			assert.match(debtSec, /data-census-break-line="2011"/, `${route}: debt chart marks 2011 census break`);
-			assert.match(debtSec, /data-census-break-line="2022"/, `${route}: debt chart marks 2022 census break`);
+			assert.doesNotMatch(
+				debtSec,
+				/data-census-break-line="2011"/,
+				`${route}: debt chart must not fabricate 2011 break without source evidence`,
+			);
+			assert.match(
+				debtSec,
+				/data-census-break-line="2022"/,
+				`${route}: debt chart marks 2022 census break stated by population basis`,
+			);
 			const debtFold = debtSec.match(/<details\b([^>]*data-debt-table-details[^>]*)>([\s\S]*?)<\/details>/i);
 			assert.ok(debtFold, `${route}: missing folded debt table`);
 			assert.doesNotMatch(debtFold[1], /\bopen\b/i, `${route}: debt table fold must start closed`);
