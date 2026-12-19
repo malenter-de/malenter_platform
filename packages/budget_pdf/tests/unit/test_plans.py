@@ -715,13 +715,15 @@ def test_dated_overall_result_plan_is_read_when_no_gesamtbudget_partial_exists(
     )
 
 
-def test_dated_overall_result_plan_stays_unread_when_gesamtbudget_partial_exists(
-    sheet, table_rows
+@pytest.mark.parametrize("root_level", ["Gesamtbudget", "Kernhaushalt"])
+def test_dated_overall_result_plan_is_read_even_when_whole_budget_partial_exists(
+    sheet, table_rows, root_level: str
 ) -> None:
+    """Dated overall result plans stay read alongside whole-budget partial plans of any level word."""
     ov_res_page = sheet("result", 2024, units=()).rows(_overall_result_rows()).page(10)
     ov_res_page.lines[0].words[0].text = "Ergebnisplan"
     root_page = (
-        sheet("result", 2024, units=(("Gesamtbudget", "0", "Gesamtbudget"),))
+        sheet("result", 2024, units=((root_level, "0", root_level),))
         .rows(table_rows("result"))
         .page(15)
     )
@@ -734,6 +736,15 @@ def test_dated_overall_result_plan_stays_unread_when_gesamtbudget_partial_exists
     reading = read_tables([ov_res_page, root_page, part_page])
 
     assert reading.skipped == []
-    assert len(reading.tables) == 2
-    assert all(not t.overall for t in reading.tables)
-    assert [t.unit.level for t in reading.tables] == ["Gesamtbudget", "Budgetgruppe"]
+    assert len(reading.tables) == 3
+    ov_table, root_table, part_table = reading.tables
+    assert (ov_table.statement, ov_table.year, ov_table.overall, ov_table.unit, ov_table.pages) == (
+        "result",
+        2024,
+        True,
+        Unit("", None, None, ""),
+        [10],
+    )
+    assert check(ov_table).status == "exact"
+    assert (root_table.overall, root_table.unit.level) == (False, root_level)
+    assert (part_table.overall, part_table.unit.level) == (False, "Budgetgruppe")

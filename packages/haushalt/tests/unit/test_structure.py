@@ -148,6 +148,44 @@ def test_custom_root_levels_and_plan_without_root() -> None:
     assert check_structure(tree_with_root, 2026) == ()
 
 
+def test_overall_unit_wraps_custom_root_level_without_double_counting() -> None:
+    """When both overall and custom whole-budget partial roots exist, one root nests the other."""
+    # Even when the partial root appears before the overall unit in input order,
+    # root_levels priority puts the overall unit at the top and nests the partial root under it.
+    units = [
+        PlanUnit("kern-0", "Kernhaushalt", "0", None, "Kernhaushalt", None, _figs(200, 150)),
+        PlanUnit(
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            _figs(250, 200),
+        ),
+        PlanUnit("pg-111", "Produktgruppe", "111", None, "A", None, _figs(120, 90)),
+        PlanUnit("pg-222", "Produktgruppe", "222", None, "B", None, _figs(80, 60)),
+    ]
+
+    tree = build_plan_tree(units, root_levels=("Gesamthaushalt", "Kernhaushalt"))
+    assert tree.root_slug == "gesamthaushalt"
+    assert tree.top_level == ("gesamthaushalt",)
+    assert tree.parent == {
+        "gesamthaushalt": None,
+        "kern-0": "gesamthaushalt",
+        "pg-111": "kern-0",
+        "pg-222": "kern-0",
+    }
+    assert tree.leaves == ("pg-111", "pg-222")
+    assert plan_totals(tree) == {COL_PLAN: ResultTotals(income=200, expenses=150, result=50)}
+
+    # Kernhaushalt matches the leaves, but Gesamthaushalt is off by +50 EUR and must fail.
+    mismatches = check_structure(tree, 2026)
+    assert [m.unit.slug for m in mismatches] == ["gesamthaushalt"]
+    assert mismatches[0].mismatches[0].printed == ResultTotals(income=250, expenses=200, result=50)
+    assert mismatches[0].mismatches[0].computed == ResultTotals(income=200, expenses=150, result=50)
+
+
 def test_unit_whose_only_children_have_no_result_table_is_the_leaf() -> None:
     units = [
         PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None, _figs(300, 210)),
