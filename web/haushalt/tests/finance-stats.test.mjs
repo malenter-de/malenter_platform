@@ -132,22 +132,70 @@ test("indicatorColourSlot maps debt and spending to neutral (--hh-whole) and rev
 	}
 });
 
-test("detectFinanceStatsCensusBreaks marks 2011 and 2022 for per-resident series spanning them, and never for percent or EUR series", async () => {
+test("F1: detectFinanceStatsCensusBreaks marks breaks only where population basis changes or source_wording states a census", async () => {
 	const pop = await loadFixturePop();
 	const years2006To2024 = Array.from({ length: 19 }, (_, i) => 2006 + i);
 
-	const breaksDe = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "de");
+	// Without population data and without census wording, no break may be fabricated.
+	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", null, "de"), []);
 	assert.deepEqual(
-		breaksDe.map((b) => b.year),
+		detectFinanceStatsCensusBreaks(
+			years2006To2024,
+			"EUR_per_resident",
+			null,
+			"de",
+			"Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
+		),
+		[],
+	);
+
+	// Population with constant basis (no transition) yields no breaks.
+	const constantBasisPop = {
+		...pop,
+		figures: pop.figures.map((f) => ({ ...f, basis: "Zensus 2022" })),
+	};
+	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", constantBasisPop, "de"), []);
+
+	// Fixture population records a single transition (2021 Zensus 2011 -> 2022 Zensus 2022): marks ONLY 2022.
+	const breaksFixturePop = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "de");
+	assert.deepEqual(
+		breaksFixturePop.map((b) => b.year),
+		[2022],
+	);
+
+	// Population recording both 2011 and 2022 basis transitions marks both years.
+	const bothTransitionsPop = {
+		...pop,
+		figures: [
+			{ ...pop.figures[0], reference_date: "2010-12-31", basis: "VZ 1987" },
+			{ ...pop.figures[0], reference_date: "2011-12-31", basis: "Zensus 2011" },
+			...pop.figures,
+		],
+	};
+	assert.deepEqual(
+		detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", bothTransitionsPop, "de").map((b) => b.year),
 		[2011, 2022],
 	);
 
-	// Series starting in 2022 does not cross either break.
+	// Explicit census statement in source_wording marks that year even without population data.
+	const fromWording = detectFinanceStatsCensusBreaks(
+		years2006To2024,
+		"EUR_per_resident",
+		null,
+		"de",
+		"Verschuldung je Einwohner (ab 2011 auf Basis Zensus 2011, ab 2022 Zensus 2022)",
+	);
+	assert.deepEqual(
+		fromWording.map((b) => b.year),
+		[2011, 2022],
+	);
+
+	// Series starting in 2022 does not cross the 2022 break.
 	assert.deepEqual(detectFinanceStatsCensusBreaks([2022, 2023, 2024], "EUR_per_resident", pop, "de"), []);
 
-	// Non-per-resident units never carry census breaks.
-	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "percent", pop, "de"), []);
-	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR", pop, "de"), []);
+	// Non-per-resident units never carry census breaks even with basis transitions or wording.
+	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "percent", bothTransitionsPop, "de"), []);
+	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR", bothTransitionsPop, "de"), []);
 });
 
 test("prepareFinanceStatsPageModel reads labels and units strictly from the answer, leaves missing years empty, separates 2021 non-public debt, and exports CSV", async () => {
