@@ -50,6 +50,7 @@ import { basisStatusWord } from "../src/lib/plan-header.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const siteOrigin = "https://haushalt.malenter.de";
 
@@ -1423,6 +1424,134 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				);
 			}
 		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-polish Req 13 (views on fixture-taxes): income and investment pages hold one H1, trail, year menu, valid links and anchors, no external assets, and scroll-safe tables", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-views-taxes-"));
+
+	try {
+		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: taxesApiRoot },
+			encoding: "utf8",
+		});
+		assert.equal(build.status, 0, `astro build (fixture-taxes) failed:\n${build.stdout}\n${build.stderr}`);
+
+		const routeToFile = (routePath) => {
+			const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+			if (trimmed === "") return path.join(distDir, "index.html");
+			if (trimmed.endsWith(".html")) return path.join(distDir, trimmed);
+			return path.join(distDir, trimmed, "index.html");
+		};
+
+		const allFiles = await collectAllFiles(distDir);
+		const allFilesSet = new Set(allFiles);
+		const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
+		const htmlByPath = new Map();
+		const idsByPath = new Map();
+		for (const rel of htmlFiles) {
+			const full = path.join(distDir, rel);
+			const html = await readFile(full, "utf8");
+			htmlByPath.set(full, html);
+			const ids = new Set();
+			for (const m of html.matchAll(/\bid="([^"]+)"/gi)) ids.add(m[1]);
+			idsByPath.set(full, ids);
+		}
+
+		const budgetList = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget.json"), "utf8"));
+		const datasetUrls = new Set(
+			["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"].map(
+				(name) => `/daten/${budgetList.release.label}/${name}`,
+			),
+		);
+
+		let checkedIncome = 0;
+		let checkedInvestments = 0;
+
+		for (const rel of htmlFiles) {
+			const full = path.join(distDir, rel);
+			const html = htmlByPath.get(full);
+			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+
+			const locale = rel.startsWith("en/") ? "en" : "de";
+			const label = `taxes:${rel}`;
+			const isIncome = /(?:^|\/)(?:einnahmen|income)\//.test(rel);
+			const isInvestments = /(?:^|\/)(?:investitionen|investments)\//.test(rel);
+			if (isIncome) checkedIncome += 1;
+			if (isInvestments) checkedInvestments += 1;
+
+			// Right html lang & strictly one H1.
+			assert.match(html, new RegExp(`<html\\b[^>]*\\blang="${localeInfo[locale].htmlLang}"`), `${label}: html lang`);
+			const h1s = [...html.matchAll(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi)];
+			assert.equal(h1s.length, 1, `${label}: expected exactly one <h1>, got ${h1s.length}`);
+
+			// Year menu present in <header>, never in <main>.
+			const headerHtml = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1] ?? "";
+			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+			assert.ok(headerHtml.includes('class="plan-years'), `${label}: missing year menu in <header>`);
+			assert.doesNotMatch(mainHtml, /class="plan-years\b/, `${label}: year menu must not live in <main>`);
+
+			// Every income and investment page carries a breadcrumb trail ending in plain text (no self-link).
+			if (isIncome || isInvestments) {
+				const trail = mainHtml.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1];
+				assert.ok(trail, `${label}: missing breadcrumb trail`);
+				assert.match(trail, /<span\b[^>]*aria-current="page"/i, `${label}: trail must end with current span`);
+				assert.doesNotMatch(trail, /<a\b[^>]*aria-current="page"/i, `${label}: trail must not self-link`);
+			}
+
+			// Scroll-safe tables: every <table> on income/investment pages sits inside a focusable scroll wrapper (tabindex="0")
+			// so narrow screens never produce page-level horizontal scroll.
+			if (isIncome || isInvestments) {
+				const tableCount = (mainHtml.match(/<table\b/gi) ?? []).length;
+				const scrollWraps = (mainHtml.match(/<section\b[^>]*tabindex="0"[^>]*>[\s\S]*?<table\b/gi) ?? []).length;
+				assert.equal(
+					scrollWraps,
+					tableCount,
+					`${label}: every <table> (${tableCount}) must sit inside a keyboard-scrollable <section tabindex="0"> wrapper`,
+				);
+			}
+
+			// Zero external assets or astro islands.
+			assert.doesNotMatch(html, /<astro-island\b/i, `${label}: no astro-island`);
+			assert.doesNotMatch(html, /\bsrc\s*=\s*["'](?:https?:)?\/\//i, `${label}: no external src`);
+			assert.doesNotMatch(html, /<(?:iframe|embed|object)\b/i, `${label}: no embedded documents`);
+
+			// Every internal <a href> resolves to an existing built file (and fragment #id if present).
+			for (const m of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)) {
+				const raw = m[1];
+				if (
+					raw.startsWith("https://") ||
+					raw.startsWith("http://") ||
+					raw.startsWith("mailto:") ||
+					raw.startsWith("data:")
+				) {
+					continue;
+				}
+				const [pathPart, hashPart] = raw.split("#");
+				if (pathPart && datasetUrls.has(pathPart)) continue;
+				const trimmed = pathPart ? pathPart.replace(/^\/+|\/+$/g, "") : "";
+				if (trimmed && allFilesSet.has(trimmed)) continue;
+				const targetFile = pathPart ? routeToFile(pathPart) : full;
+				assert.ok(htmlByPath.has(targetFile), `${label}: broken internal link "${raw}" -> ${targetFile}`);
+				if (hashPart) {
+					assert.ok(
+						idsByPath.get(targetFile)?.has(hashPart),
+						`${label}: broken internal anchor "${raw}" (missing #${hashPart} in ${targetFile})`,
+					);
+				}
+			}
+		}
+
+		assert.ok(checkedIncome >= 12, `expected >= 12 income pages checked in fixture-taxes, got ${checkedIncome}`);
+		assert.ok(
+			checkedInvestments >= 8,
+			`expected >= 8 investment pages checked in fixture-taxes, got ${checkedInvestments}`,
+		);
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
 	}

@@ -17,6 +17,7 @@ import { urlHost } from "../src/i18n/routes.ts";
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
@@ -310,6 +311,57 @@ test("Requirement 7, nav L1-L3, actual L2: all built pages have unique landmarks
 			}
 		}
 		assert.ok(planYearPages > 100, `Expected >100 year pages with PlanYears, got ${planYearPages}`);
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-polish Req 13 (a11y on fixture-taxes): income and investment pages carry unique landmarks/links, print footer and PlanYears ✓ mark", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-req13-a11y-taxes-"));
+	try {
+		runAstroBuild(taxesApiRoot, distDir);
+		const htmlFiles = (await collectFiles(distDir)).filter((f) => f.endsWith(".html"));
+		let incomePages = 0;
+		let investmentPages = 0;
+
+		for (const rel of htmlFiles) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+			checkPageLandmarksAndLinks(html, `taxes:${rel}`);
+
+			if (/(?:^|\/)(?:einnahmen|income)\//.test(rel)) incomePages += 1;
+			if (/(?:^|\/)(?:investitionen|investments)\//.test(rel)) investmentPages += 1;
+
+			const printMeta = html.match(/<p\b[^>]*data-print-meta[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				printMeta.includes("https://") && printMeta.includes("2026-12-18.1"),
+				`taxes:${rel}: print footer must carry full page URL and release label (got "${printMeta}")`,
+			);
+
+			if (html.includes('class="plan-years')) {
+				const hasCurrentYear = /<main\b[^>]*\bdata-basis="/i.test(html);
+				if (hasCurrentYear) {
+					assert.match(
+						html,
+						/data-year-current-mark[^>]*>\s*✓\s*<\/span>/,
+						`taxes:${rel}: current year in PlanYears must carry non-colour ✓ mark`,
+					);
+				} else {
+					assert.doesNotMatch(
+						html,
+						/data-year-current-mark/,
+						`taxes:${rel}: neutral page without current year must not carry ✓ mark`,
+					);
+				}
+			}
+		}
+		assert.ok(incomePages >= 12, `Expected >= 12 non-redirect income pages in fixture-taxes, got ${incomePages}`);
+		assert.ok(
+			investmentPages >= 8,
+			`Expected >= 8 non-redirect investment pages in fixture-taxes, got ${investmentPages}`,
+		);
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
 	}

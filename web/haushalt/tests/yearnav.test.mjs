@@ -21,6 +21,7 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
@@ -108,15 +109,19 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-yearnav-"));
 	const distFixture = path.join(tmpBase, "dist-fixture");
 	const distAccounts = path.join(tmpBase, "dist-accounts");
+	const distTaxes = path.join(tmpBase, "dist-taxes");
 
 	try {
 		runAstroBuild(fixtureApiRoot, distFixture);
 		runAstroBuild(accountsApiRoot, distAccounts);
+		runAstroBuild(taxesApiRoot, distTaxes);
 
-		// --- Req 1 & Req 3: every built non-redirect page in BOTH builds has exactly one nav.plan-years and every menu link's status word matches target <main data-basis> ---
+		// --- Req 1 & Req 3 (+ hh-web-polish Req 13): every built non-redirect page across fixture, accounts AND fixture-taxes
+		// has exactly one nav.plan-years and every menu link's status word matches target <main data-basis> ---
 		for (const [label, distDir] of [
 			["fixture", distFixture],
 			["accounts", distAccounts],
+			["taxes", distTaxes],
 		]) {
 			const allFiles = await collectFiles(distDir);
 			const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));

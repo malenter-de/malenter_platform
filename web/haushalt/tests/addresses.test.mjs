@@ -23,6 +23,7 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
@@ -430,6 +431,37 @@ test("Requirements 1–4 on accounts fixture: accounts-only year 2025 keeps /202
 		false,
 		"/2025/plan/ must not link to /2025/plan/amt/ redirect",
 	);
+});
+
+test("hh-web-polish Req 13 (addresses on fixture-taxes): income and investment pages obey one-address, zero-link-to-redirect, <3 KB stub and honest year-menu invariants", async () => {
+	const { htmlByRoute, redirectTargetByRoute } = await verifyBuiltSiteAddresses(taxesApiRoot, "taxes");
+
+	for (const contentRoute of [
+		"/2026/einnahmen/",
+		"/2026/einnahmen/steuern/",
+		"/2026/einnahmen/zuwendungen/",
+		"/2026/investitionen/",
+		"/en/2026/income/",
+		"/en/2026/income/taxes/",
+		"/en/2026/income/transfers/",
+		"/en/2026/investments/",
+	]) {
+		assert.ok(htmlByRoute.has(contentRoute), `taxes: missing ${contentRoute}`);
+		assert.equal(redirectTargetByRoute.has(contentRoute), false, `taxes: ${contentRoute} must be a content page`);
+	}
+	for (const [planStub, stdTarget] of [
+		["/2026/plan/einnahmen/", "/2026/einnahmen/"],
+		["/2026/plan/einnahmen/steuern/", "/2026/einnahmen/steuern/"],
+		["/2026/plan/investitionen/", "/2026/investitionen/"],
+		["/en/2026/plan/income/taxes/", "/en/2026/income/taxes/"],
+		["/en/2026/plan/investments/", "/en/2026/investments/"],
+	]) {
+		assert.equal(
+			redirectTargetByRoute.get(planStub),
+			stdTarget,
+			`taxes: duplicate ${planStub} must redirect to ${stdTarget}`,
+		);
+	}
 });
 
 test("Requirement 5 & concept doc: docs/ideas/haushalt-portal.md documents one address per content, honest year menu, and Escape/outside-click dismissal", async () => {
