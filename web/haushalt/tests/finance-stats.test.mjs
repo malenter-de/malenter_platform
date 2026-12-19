@@ -3,7 +3,8 @@
 // labels/units strictly from the API answer, CSV export, and glossary terms.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -20,12 +21,47 @@ import {
 	selectNewestDebtPerResident,
 } from "../src/lib/finance-stats.ts";
 import { formatPercentExact, formatPercentValue } from "../src/lib/format.ts";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const statsFixtureApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const statsFixturePath = path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json");
 const popFixturePath = path.join(pkgRoot, "tests/fixture/population/api/v1/population/999990000000.json");
 const NBSP = "\u00A0";
 const MINUS = "\u2212";
+
+function runAstroBuild(apiDir, outDir, { popApiDir, statsApiDir } = {}) {
+	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
+	if (popApiDir === undefined) delete env.BEVOELKERUNG_API_DIR;
+	else env.BEVOELKERUNG_API_DIR = popApiDir;
+	if (statsApiDir === undefined) delete env.FINANZSTATISTIK_API_DIR;
+	else env.FINANZSTATISTIK_API_DIR = statsApiDir;
+	return spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env,
+		encoding: "utf8",
+	});
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&#39;", "'")
+		.replaceAll("&apos;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&amp;", "&")
+		.replace(/\s+/g, " ")
+		.trim();
+}
 
 async function loadFixtureStats() {
 	return JSON.parse(await readFile(statsFixturePath, "utf8"));
@@ -254,5 +290,471 @@ test("routes and glossary define /statistik/, /en/statistics/, Kernhaushalt and 
 				.filter((s) => s.length > 0);
 			assert.equal(sentences.length, 1, `${localeName} glossary ${id}.short must be strictly 1 sentence`);
 		}
+	}
+});
+
+test("Req 1 (build): unset FINANZSTATISTIK_API_DIR emits nothing of it; missing area fails naming the area", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-stats-req1-"));
+
+	try {
+		const distWithout = path.join(tmpBase, "dist-without");
+		const resWithout = runAstroBuild(fixtureApiRoot, distWithout, { popApiDir: popFixtureApiRoot });
+		assert.equal(resWithout.status, 0, `build without stats failed:\n${resWithout.stdout}\n${resWithout.stderr}`);
+
+		await assert.rejects(access(routeToDistFile(distWithout, "/statistik/")), "/statistik/ must not exist when unset");
+		await assert.rejects(
+			access(routeToDistFile(distWithout, "/en/statistics/")),
+			"/en/statistics/ must not exist when unset",
+		);
+
+		for (const route of ["/", "/en/", "/2024/", "/en/2024/", "/daten/", "/en/data/", "/methode/", "/en/method/"]) {
+			const html = await readFile(routeToDistFile(distWithout, route), "utf8");
+			assert.doesNotMatch(html, /data-finance-stats-card/, `${route}: no home card when unset`);
+			assert.doesNotMatch(html, /data-finance-stats-year-line/, `${route}: no year line when unset`);
+			assert.doesNotMatch(html, /data-finance-stats-release/, `${route}: no data section when unset`);
+			assert.doesNotMatch(html, /data-method-section="finance-stats"/, `${route}: no method section when unset`);
+			assert.equal(html.includes('href="/statistik/"'), false, `${route}: no /statistik/ link when unset`);
+			assert.equal(html.includes('href="/en/statistics/"'), false, `${route}: no /en/statistics/ link when unset`);
+		}
+
+		const llmsWithout = await readFile(path.join(distWithout, "llms.txt"), "utf8");
+		assert.equal(llmsWithout.includes("/daten/finanzstatistik/"), false, "llms.txt must omit finance stats when unset");
+
+		// Missing area must fail naming the area.
+		const otherStatsApi = path.join(tmpBase, "stats-other/api");
+		await mkdir(path.join(otherStatsApi, "v1/finance-stats"), { recursive: true });
+		await writeFile(
+			path.join(otherStatsApi, "v1/finance-stats.json"),
+			JSON.stringify({
+				release: { label: "2026-01-25.1", released_at: "2026-01-25T10:00:00Z", licence: "DL-DE-BY-2.0" },
+				sources: [
+					{
+						key: "s1",
+						title: "Quelle",
+						publisher: "Amt",
+						address: "https://example.invalid/s",
+						licence: "DL-DE-BY-2.0",
+					},
+				],
+				areas: [
+					{ ars: "999990000002", name: "Nachbardorf", first_year: 2022, last_year: 2024, years: [2022, 2023, 2024] },
+				],
+			}),
+			"utf8",
+		);
+		const distMissing = path.join(tmpBase, "dist-missing");
+		const resMissing = runAstroBuild(fixtureApiRoot, distMissing, {
+			popApiDir: popFixtureApiRoot,
+			statsApiDir: otherStatsApi,
+		});
+		assert.notEqual(resMissing.status, 0, "build must fail when FINANZSTATISTIK_API_DIR lacks the area");
+		const combined = `${resMissing.stdout}\n${resMissing.stderr}`;
+		assert.match(combined, /999990000000/, `error must name missing ARS:\n${combined}`);
+		assert.match(combined, /Musterstadt/, `error must name missing municipality:\n${combined}`);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-public, start card, nav & phone menu, year root lines, mutated answer labels, data/method/glossary/llms.txt, docs", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-stats-full-"));
+
+	try {
+		const distFull = path.join(tmpBase, "dist-full");
+		const resFull = runAstroBuild(fixtureApiRoot, distFull, {
+			popApiDir: popFixtureApiRoot,
+			statsApiDir: statsFixtureApiRoot,
+		});
+		assert.equal(resFull.status, 0, `full build failed:\n${resFull.stdout}\n${resFull.stderr}`);
+
+		for (const [locale, route, expectedH1, navLabel] of [
+			["de", "/statistik/", "Finanzen laut amtlicher Statistik", "Amtliche Statistik"],
+			["en", "/en/statistics/", "Finances according to official statistics", "Official statistics"],
+		]) {
+			const html = await readFile(routeToDistFile(distFull, route), "utf8");
+			const h1 = stripTags(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
+			assert.equal(h1, expectedH1, `${route}: H1 mismatch`);
+
+			// Neutral header year menu, single inline script, no astro-island.
+			assert.match(html, /class="plan-years/, `${route}: must include header year menu`);
+			assert.doesNotMatch(html, /<main\b[^>]*\bdata-basis=/, `${route}: neutral page has no data-basis`);
+			assert.doesNotMatch(html, /<astro-island\b/i, `${route}: no hydrated island`);
+
+			// Top intro sentence + both sources with licences and host disclosure.
+			assert.match(html, /data-stats-sources/, `${route}: must list sources and licences`);
+			assert.ok(html.includes("DL-DE-BY-2.0"), `${route}: must name DL-DE-BY-2.0`);
+			assert.ok(html.includes("CC0-1.0"), `${route}: must name CC0-1.0`);
+			assert.ok(html.includes("example.invalid"), `${route}: external source links must name host`);
+
+			// Req 2(a): debt bar chart 2006..2024 in slot-neutral (--hh-whole), .is-actual, census breaks 2011 & 2022, closed folded table + CSV.
+			const debtSec =
+				html.match(/<section\b[^>]*data-stats-debt-section[^>]*>([\s\S]*?)<\/section>\s*<section/i)?.[1] ?? "";
+			assert.ok(debtSec.length > 0, `${route}: missing debt section`);
+			assert.match(
+				debtSec,
+				/<figure\b[^>]*class="[^"]*\byears-chart\b[^"]*\bslot-neutral\b/,
+				`${route}: debt chart uses --hh-whole`,
+			);
+			assert.match(debtSec, /data-census-break-line="2011"/, `${route}: debt chart marks 2011 census break`);
+			assert.match(debtSec, /data-census-break-line="2022"/, `${route}: debt chart marks 2022 census break`);
+			const debtFold = debtSec.match(/<details\b([^>]*data-debt-table-details[^>]*)>([\s\S]*?)<\/details>/i);
+			assert.ok(debtFold, `${route}: missing folded debt table`);
+			assert.doesNotMatch(debtFold[1], /\bopen\b/i, `${route}: debt table fold must start closed`);
+			assert.match(debtFold[2], /download="[^"]+\.csv"/, `${route}: debt table must include CSV download`);
+
+			// Req 3: debt in euros panel beside per-resident series; 2022–2024 in total block, 2021 ONLY in non-public block.
+			const euroPanel = html.match(/<aside\b[^>]*data-euro-debt-panel[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
+			const npIdx = euroPanel.indexOf("data-euro-debt-non-public");
+			const totIdx = euroPanel.indexOf("data-euro-debt-total");
+			assert.ok(
+				totIdx >= 0 && npIdx > totIdx,
+				`${route}: euro debt panel must hold total block before non-public block`,
+			);
+			const euroTotal = euroPanel.slice(totIdx, npIdx);
+			assert.ok(
+				euroTotal.includes("2024") && euroTotal.includes("2023") && euroTotal.includes("2022"),
+				`${route}: total euro debt covers 2022–2024`,
+			);
+			assert.equal(euroTotal.includes("2021"), false, `${route}: 2021 must NEVER appear in total debt block`);
+			const euroNonPub = euroPanel.slice(npIdx);
+			assert.ok(euroNonPub.includes("2021"), `${route}: 2021 must appear in non-public block`);
+			assert.ok(
+				euroNonPub.includes(
+					locale === "de" ? "Schulden beim nicht-öffentlichen Bereich insgesamt" : "Debt to non-public sector (total)",
+				),
+				`${route}: 2021 must carry exact non-public label from the answer`,
+			);
+
+			// Req 2(b): 7 small indicator charts with revenue in slot-8 (--hh-income) and spending in slot-neutral (--hh-whole).
+			const revCodes = [
+				"tax_revenue_4y_avg_per_resident",
+				"grundsteuer_b_per_resident",
+				"gewerbesteuer_net_per_resident",
+				"key_grants_per_resident",
+			];
+			const spendCodes = [
+				"personnel_payments_per_resident",
+				"social_benefits_per_resident",
+				"capital_expenditure_per_resident",
+			];
+			for (const code of revCodes) {
+				const card =
+					html.match(
+						new RegExp(
+							`<div\\b[^>]*data-indicator-card="${code}"[^>]*>([\\s\\S]*?)<\\/div>\\s*(?=<div\\b[^>]*data-indicator-card=|<\\/div>)`,
+							"i",
+						),
+					)?.[1] ?? "";
+				assert.ok(card.length > 0, `${route}: missing indicator card ${code}`);
+				assert.match(card, /data-slot="8"/, `${route}: revenue indicator ${code} must use --hh-income (slot-8)`);
+			}
+			for (const code of spendCodes) {
+				const card =
+					html.match(
+						new RegExp(
+							`<div\\b[^>]*data-indicator-card="${code}"[^>]*>([\\s\\S]*?)<\\/div>\\s*(?=<div\\b[^>]*data-indicator-card=|<\\/div>)`,
+							"i",
+						),
+					)?.[1] ?? "";
+				assert.ok(card.length > 0, `${route}: missing indicator card ${code}`);
+				assert.match(
+					card,
+					/data-slot="neutral"/,
+					`${route}: spending indicator ${code} must use --hh-whole (slot-neutral)`,
+				);
+			}
+			// Missing year 2015 on gewerbesteuer_net_per_resident stays empty (present="false").
+			const gewerbeBlock =
+				html.match(/data-indicator-card="gewerbesteuer_net_per_resident"[\s\S]*?<\/figure>/i)?.[0] ?? "";
+			assert.match(
+				gewerbeBlock,
+				/data-year-slot="2015"\s+data-year-present="false"/,
+				`${route}: 2015 must stay empty on Gewerbesteuer`,
+			);
+
+			// Req 2(c): tax rates step chart with both Hebesätze, percent ticks, no census break line.
+			const stepFig = html.match(/<figure\b[^>]*data-step-series-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
+			assert.ok(stepFig.length > 0, `${route}: missing tax rates step chart`);
+			assert.match(stepFig, /data-step-series="hebesatz_grundsteuer_b"/, `${route}: missing Grundsteuer B rate`);
+			assert.match(stepFig, /data-step-series="hebesatz_gewerbesteuer"/, `${route}: missing Gewerbesteuer rate`);
+			assert.doesNotMatch(stepFig, /data-census-break-line/, `${route}: tax rates chart must not show census breaks`);
+
+			// Req 2(d): folded table of every indicator and year with CSV download.
+			const allFold = html.match(/<details\b([^>]*data-stats-all-table-details[^>]*)>([\s\S]*?)<\/details>/i);
+			assert.ok(allFold, `${route}: missing folded all-indicators table`);
+			assert.doesNotMatch(allFold[1], /\bopen\b/i, `${route}: all-indicators fold must start closed`);
+			assert.match(allFold[2], /download="[^"]+\.csv"/, `${route}: all-indicators table must offer CSV download`);
+			assert.ok(
+				allFold[2].includes(locale === "de" ? `${MINUS}42` : `${MINUS}€42`),
+				`${route}: negative value in table must use U+2212`,
+			);
+
+			// Unique landmark names and link accessible names on the statistics page.
+			const seenLandmarks = new Map();
+			for (const m of html.matchAll(/<(nav|aside|section)\b([^>]*)>/gi)) {
+				const tag = m[1].toLowerCase();
+				const attrs = m[2];
+				const ariaLabel = attrs.match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+				const labelledBy = attrs.match(/\baria-labelledby="([^"]+)"/i)?.[1]?.trim();
+				const idEsc = labelledBy ? labelledBy.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : null;
+				const byText = idEsc
+					? stripTags(
+							html.match(new RegExp(`<([a-z0-9-]+)\\b[^>]*\\bid="${idEsc}"[^>]*>([\\s\\S]*?)<\\/\\1>`, "i"))?.[2] ?? "",
+						)
+					: "";
+				const name = ariaLabel ?? (byText || undefined);
+				if (!name) continue;
+				const key = `${tag}:${name}`;
+				assert.equal(seenLandmarks.has(key), false, `${route}: duplicate <${tag}> landmark name "${name}"`);
+				seenLandmarks.set(key, true);
+			}
+			const pageLinks = new Map();
+			for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+				if (/\baria-hidden="true"/i.test(m[1])) continue;
+				const href = m[1].match(/\bhref="([^"]+)"/i)?.[1];
+				if (!href) continue;
+				const ariaLabel = m[1].match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+				const name = (ariaLabel ?? stripTags(m[2])).trim();
+				if (!name) continue;
+				const prev = pageLinks.get(name);
+				if (prev !== undefined) {
+					assert.equal(prev, href, `${route}: duplicate link accessible name "${name}" ("${prev}" vs "${href}")`);
+				} else {
+					pageLinks.set(name, href);
+				}
+			}
+
+			// Req 4: header desktop nav AND phone menu include statistics link; glossary stays <= 6 focusable stops in phone menu.
+			const headerHtml = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1] ?? "";
+			const mainNavHtml = headerHtml.match(/<nav\b[^>]*class="nav-links"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
+			assert.ok(
+				mainNavHtml.includes(`href="${route}"`) && mainNavHtml.includes(navLabel),
+				`${route}: desktop nav must link ${route}`,
+			);
+			const phoneMenuHtml =
+				headerHtml.match(/<details\b[^>]*class="phone-menu"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(
+				phoneMenuHtml.includes(`href="${route}"`) && phoneMenuHtml.includes(navLabel),
+				`${route}: phone menu must link ${route}`,
+			);
+
+			const phoneMenuIdx = html.indexOf('class="phone-menu"');
+			const focusableBeforePhone = (html.slice(0, phoneMenuIdx).match(/<(?:a\b[^>]*href=|button\b|summary\b)/gi) ?? [])
+				.length;
+			const phoneHrefs = [...phoneMenuHtml.matchAll(/<a\b[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
+			const glossaryHref = locale === "de" ? "/glossar/" : "/en/glossary/";
+			const stopsBeforeGlossary = focusableBeforePhone + 1 + phoneHrefs.indexOf(glossaryHref);
+			assert.ok(
+				stopsBeforeGlossary <= 6,
+				`${route}: glossary in phone menu must stay <= 6 stops (got ${stopsBeforeGlossary})`,
+			);
+		}
+
+		// Req 4: Start page compact card + covered/uncovered year root pages.
+		for (const [locale, homeRoute, statsHref, cardHeading, expectedDebt, expectedExact] of [
+			["de", "/", "/statistik/", "Schulden laut amtlicher Statistik", `1.289${NBSP}€`, `1.289,22${NBSP}€`],
+			["en", "/en/", "/en/statistics/", "Debt according to official statistics", "€1,289", "€1,289.22"],
+		]) {
+			const homeHtml = await readFile(routeToDistFile(distFull, homeRoute), "utf8");
+			const card = homeHtml.match(/<article\b[^>]*data-finance-stats-card[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(card.length > 0, `${homeRoute}: missing compact finance-stats card`);
+			assert.ok(card.includes(cardHeading), `${homeRoute}: card must be titled "${cardHeading}"`);
+			assert.ok(card.includes(expectedDebt), `${homeRoute}: card must show newest debt per resident (${expectedDebt})`);
+			assert.ok(card.includes(expectedExact), `${homeRoute}: card must carry exact value in title (${expectedExact})`);
+			assert.ok(card.includes("2024"), `${homeRoute}: card must name newest year 2024`);
+			assert.ok(card.includes(`href="${statsHref}"`), `${homeRoute}: card must link to ${statsHref}`);
+
+			// Covered year roots (2024, 2023) carry quiet line; uncovered (2025, 2026) do not.
+			for (const yr of [2024, 2023]) {
+				const yrRoute = locale === "de" ? `/${yr}/` : `/en/${yr}/`;
+				const yrHtml = await readFile(routeToDistFile(distFull, yrRoute), "utf8");
+				const line = yrHtml.match(/<div\b[^>]*data-finance-stats-year-line[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+				assert.ok(line.length > 0, `${yrRoute}: covered year root must show quiet stats line`);
+				assert.ok(
+					line.includes(locale === "de" ? "laut amtlicher Statistik" : "according to official statistics"),
+					`${yrRoute}: quiet line must say "laut amtlicher Statistik" / "according to official statistics"`,
+				);
+				assert.ok(line.includes(`href="${statsHref}"`), `${yrRoute}: quiet line must link to ${statsHref}`);
+			}
+			for (const yr of [2025, 2026]) {
+				const yrRoute = locale === "de" ? `/${yr}/` : `/en/${yr}/`;
+				const yrHtml = await readFile(routeToDistFile(distFull, yrRoute), "utf8");
+				assert.doesNotMatch(
+					yrHtml,
+					/data-finance-stats-year-line/,
+					`${yrRoute}: uncovered year must not show stats line`,
+				);
+			}
+		}
+
+		// Req 6: Data page, llms.txt, Method page, Glossary page.
+		for (const [locale, dataRoute, methodRoute, glossRoute] of [
+			["de", "/daten/", "/methode/", "/glossar/"],
+			["en", "/en/data/", "/en/method/", "/en/glossary/"],
+		]) {
+			const dataHtml = await readFile(routeToDistFile(distFull, dataRoute), "utf8");
+			const fsSec = dataHtml.match(/<section\b[^>]*data-finance-stats-release[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(fsSec.length > 0, `${dataRoute}: missing data-finance-stats-release section`);
+			assert.ok(fsSec.includes("2026-01-25.1"), `${dataRoute}: must show release label`);
+			assert.ok(fsSec.includes("DL-DE-BY-2.0") && fsSec.includes("CC0-1.0"), `${dataRoute}: must show licences`);
+			const fileLinks = [...fsSec.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-finance-stats-file-link[^>]*>/gi)].map(
+				(m) => m[1],
+			);
+			assert.deepEqual(fileLinks, [
+				"/daten/finanzstatistik/2026-01-25.1/indicators.csv",
+				"/daten/finanzstatistik/2026-01-25.1/datapackage.json",
+				"/daten/finanzstatistik/2026-01-25.1/manifest.json",
+				"/daten/finanzstatistik/2026-01-25.1/LICENSE.txt",
+			]);
+			const apiLinks = [...fsSec.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-finance-stats-api-link[^>]*>/gi)].map(
+				(m) => m[1],
+			);
+			assert.equal(apiLinks.length, 2);
+			assert.ok(apiLinks[0].endsWith("/daten/finanzstatistik/2026-01-25.1/api/v1/finance-stats.json"));
+			assert.ok(apiLinks[1].endsWith("/daten/finanzstatistik/2026-01-25.1/api/v1/finance-stats/999990000000.json"));
+
+			// Unique accessible link names on /daten/ across budget, population, and finance-stats releases.
+			const nameToHref = new Map();
+			for (const m of dataHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+				if (/\baria-hidden="true"/i.test(m[1])) continue;
+				const href = m[1].match(/\bhref="([^"]+)"/i)?.[1];
+				if (!href) continue;
+				const ariaLabel = m[1].match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+				const name = (ariaLabel ?? stripTags(m[2])).trim();
+				if (!name) continue;
+				const prev = nameToHref.get(name);
+				if (prev !== undefined) {
+					assert.equal(prev, href, `${dataRoute}: duplicate link name "${name}" ("${prev}" vs "${href}")`);
+				} else {
+					nameToHref.set(name, href);
+				}
+			}
+
+			const methodHtml = await readFile(routeToDistFile(distFull, methodRoute), "utf8");
+			const methodSec =
+				methodHtml.match(/<section\b[^>]*data-method-section="finance-stats"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(methodSec.length > 0, `${methodRoute}: missing finance-stats method section`);
+			const methodText = stripTags(methodSec);
+			assert.match(methodText, /Wegweiser Kommune/, `${methodRoute}: method must name publisher`);
+			assert.match(methodText, /2011[\s\S]*2022/, `${methodRoute}: method must explain 2011/2022 census breaks`);
+			assert.match(methodText, /2021/, `${methodRoute}: method must explain 2021 narrower debt figure`);
+			assert.doesNotMatch(
+				methodText,
+				/\bFINANZSTATISTIK_API_DIR\b|\bEUR_per_resident\b|\bsource_key\b|\bdebt_non_public_total\b|\bsha256\b/i,
+				`${methodRoute}: method must use plain language without technical terms`,
+			);
+
+			const glossHtml = await readFile(routeToDistFile(distFull, glossRoute), "utf8");
+			assert.match(glossHtml, /id="kernhaushalt"/, `${glossRoute}: missing #kernhaushalt`);
+			assert.match(glossHtml, /id="hebesatz"/, `${glossRoute}: missing #hebesatz`);
+			if (locale === "en") {
+				assert.match(glossHtml, /<span\b[^>]*lang="de"[^>]*>Kernhaushalt<\/span>/);
+				assert.match(glossHtml, /<span\b[^>]*lang="de"[^>]*>Hebesatz<\/span>/);
+			}
+		}
+
+		// llms.txt names finance-statistics release, licence, sources, files, and API endpoints.
+		const llmsTxt = await readFile(path.join(distFull, "llms.txt"), "utf8");
+		assert.ok(llmsTxt.includes("2026-01-25.1"), "llms.txt must include finance-stats release label");
+		assert.ok(
+			llmsTxt.includes("/daten/finanzstatistik/2026-01-25.1/indicators.csv"),
+			"llms.txt must list indicators.csv",
+		);
+		assert.ok(llmsTxt.includes("/daten/finanzstatistik/2026-01-25.1/api/v1/finance-stats.json"));
+		assert.ok(llmsTxt.includes("/daten/finanzstatistik/2026-01-25.1/api/v1/finance-stats/999990000000.json"));
+		assert.ok(llmsTxt.includes("/statistik/") && llmsTxt.includes("/en/statistics/"));
+
+		// Req 5 (built HTML): mutating a label in the JSON answer flows directly to built /statistik/ and /en/statistics/.
+		const customStatsApi = path.join(tmpBase, "custom-stats/api");
+		await cp(statsFixtureApiRoot, customStatsApi, { recursive: true });
+		const areaFile = path.join(customStatsApi, "v1/finance-stats/999990000000.json");
+		const areaJson = JSON.parse(await readFile(areaFile, "utf8"));
+		for (const ind of areaJson.indicators) {
+			if (ind.code === "personnel_payments_per_resident") {
+				ind.label_de = "Sonderbezeichnung Personal aus Antwort";
+				ind.label_en = "Custom Personnel Label From Answer";
+			}
+		}
+		await writeFile(areaFile, JSON.stringify(areaJson, null, 2), "utf8");
+		const distCustom = path.join(tmpBase, "dist-custom");
+		const resCustom = runAstroBuild(fixtureApiRoot, distCustom, { statsApiDir: customStatsApi });
+		assert.equal(resCustom.status, 0, `custom label build failed:\n${resCustom.stdout}\n${resCustom.stderr}`);
+		const deCustom = await readFile(routeToDistFile(distCustom, "/statistik/"), "utf8");
+		const enCustom = await readFile(routeToDistFile(distCustom, "/en/statistics/"), "utf8");
+		assert.ok(deCustom.includes("Sonderbezeichnung Personal aus Antwort"), "DE page must use answer's label_de");
+		assert.ok(enCustom.includes("Custom Personnel Label From Answer"), "EN page must use answer's label_en");
+		// Bare customStatsApi (no manifest.json) invents no file links on /daten/.
+		const bareData = await readFile(routeToDistFile(distCustom, "/daten/"), "utf8");
+		assert.doesNotMatch(bareData, /data-finance-stats-file-link/, "without manifest.json, Data must invent no files");
+
+		// Concept doc documents /statistik/.
+		const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+		assert.match(ideaDoc, /\/statistik\//, "docs/ideas/haushalt-portal.md must document /statistik/");
+
+		// Optional live Chromium CDP check at 1280 px & 375 px: zero overflow, computed --hh-whole / --hh-income colours,
+		// start-page pixel budgets preserved with compact stats card, and phone menu includes /statistik/ with glossary <= 6 stops.
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const server = await startDistServer(distFull);
+			const browser = await launchCdpBrowser(chromeBin);
+			try {
+				for (const [w, h] of [
+					[1280, 800],
+					[375, 812],
+				]) {
+					await browser.setViewport(w, h);
+					for (const checkRoute of ["/statistik/", "/en/statistics/", "/", "/2024/", "/daten/", "/methode/"]) {
+						await browser.goto(`${server.origin}${checkRoute}`);
+						const m = await browser.eval(`(() => ({
+							sw: document.documentElement.scrollWidth,
+							vw: document.documentElement.clientWidth,
+							sh: document.documentElement.scrollHeight,
+						}))()`);
+						assert.ok(m.sw <= m.vw, `${w}px ${checkRoute}: horizontal overflow ${m.sw} > ${m.vw}`);
+					}
+
+					// Verify computed colours on /statistik/: debt & spending === --hh-whole, revenue === --hh-income.
+					await browser.goto(`${server.origin}/statistik/`);
+					const colourCheck = await browser.eval(`(() => {
+						const probe = (v) => {
+							const el = document.createElement("span");
+							el.style.color = v;
+							document.body.appendChild(el);
+							const c = getComputedStyle(el).color;
+							el.remove();
+							return c;
+						};
+						const whole = probe("var(--hh-whole)");
+						const income = probe("var(--hh-income)");
+						const debtBar = document.querySelector("[data-stats-debt-section] rect.year-bar.is-actual");
+						const revBar = document.querySelector('[data-indicator-card="grundsteuer_b_per_resident"] rect.year-bar.is-actual');
+						const spendBar = document.querySelector('[data-indicator-card="personnel_payments_per_resident"] rect.year-bar.is-actual');
+						return {
+							whole,
+							income,
+							debtFill: debtBar ? getComputedStyle(debtBar).fill : null,
+							revFill: revBar ? getComputedStyle(revBar).fill : null,
+							spendFill: spendBar ? getComputedStyle(spendBar).fill : null,
+						};
+					})()`);
+					assert.equal(colourCheck.debtFill, colourCheck.whole, `${w}px /statistik/: debt bar must use --hh-whole`);
+					assert.equal(colourCheck.revFill, colourCheck.income, `${w}px /statistik/: revenue bar must use --hh-income`);
+					assert.equal(
+						colourCheck.spendFill,
+						colourCheck.whole,
+						`${w}px /statistik/: spending bar must use --hh-whole`,
+					);
+				}
+			} finally {
+				await browser.close();
+				await server.close();
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });

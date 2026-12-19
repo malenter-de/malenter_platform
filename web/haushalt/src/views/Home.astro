@@ -28,12 +28,13 @@ import {
 	overviewPerCapitaQuery,
 	overviewUnitHref,
 	routes,
+	statisticsRoute,
 	trendRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getFinanceStats, getLens, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { hasAccountsResult, hasPlanActualColumn, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import {
@@ -43,6 +44,7 @@ import {
 	nodeResultCorrections,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
+import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -70,10 +72,12 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population] = await Promise.all([
+const [budget, population, financeStats] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
+const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const snapshots = await loadPlanSnapshots(selected.area.ars, budget);
 const taskIndicesByPlanYear = new Map([...snapshots.entries()].map(([planYear, snap]) => [planYear, snap.taskIndex]));
 const highlights = selectOverviewHighlights(budget);
@@ -272,6 +276,9 @@ if (overviewYears.hasAnyPlanning) {
 }
 if (overviewYears.perCapita !== null) {
 	overviewTermIds.push("einwohner-amtlich");
+}
+if (newestDebtStats !== null) {
+	overviewTermIds.push("kernhaushalt");
 }
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 
@@ -832,6 +839,32 @@ const onwardLinks = [
 				</p>
 			</div>
 		)}
+
+		{newestDebtStats && (
+			<div class="wrap stats-home-wrap">
+				<article class="stats-home-card arbo-surface" data-finance-stats-card>
+					<div class="stats-home-main">
+						<h3 class="stats-home-heading">{t.financeStats.homeCardHeading}</h3>
+						<p class="stats-home-amount tnum" title={newestDebtStats.exactWithUnit}>
+							<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
+							<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
+						</p>
+						<p class="stats-home-sub">
+							{fill(t.financeStats.homeCardSubline, {
+								label: newestDebtStats.indicatorLabel,
+								year: newestDebtStats.fiscalYear,
+							})}
+						</p>
+					</div>
+					<a class="stats-home-link" href={statisticsRoute(locale)}>
+						{fill(t.financeStats.homeCardLink, {
+							firstYear: newestDebtStats.firstYear,
+							lastYear: newestDebtStats.lastYear,
+						})}
+					</a>
+				</article>
+			</div>
+		)}
 	</section>
 
 	<section class="section rule-top links-section" aria-labelledby="overview-links-heading">
@@ -1052,6 +1085,63 @@ const onwardLinks = [
 
 .years-trend-row {
 	margin: 0;
+}
+
+.stats-home-wrap {
+	margin-top: 0.9rem;
+}
+
+.stats-home-card {
+	padding: 0.75rem 1rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem 1.25rem;
+	max-width: 58rem;
+}
+
+.stats-home-main {
+	display: grid;
+	gap: 0.15rem;
+	min-width: 0;
+}
+
+.stats-home-heading {
+	margin: 0;
+	font-size: 0.92rem;
+	font-weight: 640;
+	color: var(--ink);
+}
+
+.stats-home-amount {
+	margin: 0;
+	font-size: 1.12rem;
+	font-weight: 680;
+	letter-spacing: -0.02em;
+	color: var(--ink);
+}
+
+.stats-home-sub {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.stats-home-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-size: 0.9rem;
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	white-space: nowrap;
+}
+
+.stats-home-link:hover {
+	color: var(--blue-hover);
 }
 
 .planning-note {

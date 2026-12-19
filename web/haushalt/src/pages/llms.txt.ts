@@ -4,9 +4,19 @@
 
 import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
-import { datasetFileRoute, frozenApiUrl, populationDatasetFileRoute, populationFrozenApiUrl } from "../i18n/routes.ts";
+import {
+	datasetFileRoute,
+	financeStatsDatasetFileRoute,
+	financeStatsFrozenApiUrl,
+	frozenApiUrl,
+	populationDatasetFileRoute,
+	populationFrozenApiUrl,
+	statisticsRoute,
+} from "../i18n/routes.ts";
 import {
 	getBudget,
+	getFinanceStats,
+	getFinanceStatsReleaseFileList,
 	getPopulation,
 	getPopulationReleaseFileList,
 	getReleaseFileList,
@@ -16,11 +26,13 @@ import { fill } from "../lib/text.ts";
 
 export const GET: APIRoute = async ({ site }) => {
 	const selected = await resolveMunicipality();
-	const [budget, releaseFiles, population, populationFiles] = await Promise.all([
+	const [budget, releaseFiles, population, populationFiles, financeStats, financeStatsFiles] = await Promise.all([
 		getBudget(selected.area.ars),
 		getReleaseFileList(),
 		getPopulation(selected.area.ars, selected.area.name),
 		getPopulationReleaseFileList(),
+		getFinanceStats(selected.area.ars, selected.area.name),
+		getFinanceStatsReleaseFileList(),
 	]);
 	const t = copy.en.llms;
 
@@ -63,6 +75,43 @@ export const GET: APIRoute = async ({ site }) => {
 		);
 	}
 
+	const financeStatsSection: string[] = [];
+	if (financeStats) {
+		const fsLabel = financeStats.release.label;
+		const years = financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year));
+		const firstYear = years.length > 0 ? Math.min(...years) : null;
+		const lastYear = years.length > 0 ? Math.max(...years) : null;
+		const fsFileLines = financeStatsFiles.map(
+			(fileName) => `- ${fileName}: ${abs(financeStatsDatasetFileRoute(fsLabel, fileName))}`,
+		);
+		const fsSourceLines = financeStats.sources.map(
+			(src) => `- ${src.publisher}: ${src.title} (${src.address}, ${src.licence})`,
+		);
+		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, "/v1/finance-stats");
+		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, ["/v1/finance-stats", selected.area.ars].join("/"));
+		financeStatsSection.push(
+			`## ${t.financeStatsHeading}`,
+			"",
+			t.financeStatsSummary,
+			"",
+			`- ${t.releaseLabel}: ${fsLabel}`,
+			`- ${t.releasedAtLabel}: ${financeStats.release.released_at}`,
+			`- ${t.licenceLabel}: ${financeStats.release.licence}`,
+			...(firstYear !== null && lastYear !== null
+				? [
+						`- ${t.financeStatsYearsLabel}: ${fill(t.financeStatsYearRange, { first: firstYear, last: lastYear, count: financeStats.indicators.length })}`,
+					]
+				: []),
+			`- ${t.financeStatsPageDeLabel}: ${abs(statisticsRoute("de"))}`,
+			`- ${t.financeStatsPageEnLabel}: ${abs(statisticsRoute("en"))}`,
+			`- ${t.financeStatsApiAreasLabel}: ${fsApiAreasUrl}`,
+			`- ${t.financeStatsApiAreaLabel}: ${fsApiAreaUrl}`,
+			...(fsSourceLines.length > 0 ? ["", `### ${t.financeStatsSourcesHeading}`, "", ...fsSourceLines] : []),
+			...(fsFileLines.length > 0 ? ["", `### ${t.financeStatsFilesHeading}`, "", ...fsFileLines] : []),
+			"",
+		);
+	}
+
 	const fiscalYearsSummary = (budget.years ?? []).map((y) => `${y.fiscal_year} (${y.status})`).join(", ");
 	const lines = [
 		`# ${fill(t.title, { municipality: selected.area.name })}`,
@@ -96,6 +145,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.openApiLabel}: ${openApiUrl}`,
 		"",
 		...populationSection,
+		...financeStatsSection,
 	];
 
 	return new Response(lines.join("\n"), {

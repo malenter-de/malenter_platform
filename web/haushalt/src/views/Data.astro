@@ -13,6 +13,8 @@ import {
 	dataDocumentRoute,
 	datasetFileRoute,
 	documentAnchorId,
+	financeStatsDatasetFileRoute,
+	financeStatsFrozenApiUrl,
 	frozenApiUrl,
 	type GlossaryTermId,
 	populationDatasetFileRoute,
@@ -27,6 +29,8 @@ import {
 	type AnnualAccounts,
 	getAccounts,
 	getBudget,
+	getFinanceStats,
+	getFinanceStatsReleaseFileList,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -62,13 +66,17 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, docList, releaseFiles, population, populationFiles] = await Promise.all([
-	getBudget(selected.area.ars),
-	listDocuments(selected.area.ars),
-	getReleaseFileList(),
-	getPopulation(selected.area.ars, selected.area.name),
-	getPopulationReleaseFileList(),
-]);
+const [budget, docList, releaseFiles, population, populationFiles, financeStats, financeStatsFiles] = await Promise.all(
+	[
+		getBudget(selected.area.ars),
+		listDocuments(selected.area.ars),
+		getReleaseFileList(),
+		getPopulation(selected.area.ars, selected.area.name),
+		getPopulationReleaseFileList(),
+		getFinanceStats(selected.area.ars, selected.area.name),
+		getFinanceStatsReleaseFileList(),
+	],
+);
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
 const docShas = new Set(docList.documents.map((doc) => doc.sha256));
@@ -86,6 +94,9 @@ const dataTermIds: GlossaryTermId[] = [
 ];
 if (population !== null) {
 	dataTermIds.push("einwohner-amtlich");
+}
+if (financeStats !== null) {
+	dataTermIds.push("kernhaushalt", "hebesatz");
 }
 const dataTermNotes = buildTermNotes(dataTermIds, locale);
 
@@ -290,6 +301,58 @@ const populationJsonLd = population
 		]
 	: [];
 
+const financeStatsJsonLd = financeStats
+	? [
+			{
+				"@context": schemaOrgContext,
+				"@type": "Dataset",
+				name: `${t.pages.data.financeStats.heading} – ${selected.area.name}`,
+				description: t.pages.data.financeStats.lead,
+				version: financeStats.release.label,
+				datePublished: financeStats.release.released_at,
+				license: financeStats.release.licence,
+				spatialCoverage: {
+					"@type": "Place",
+					name: selected.area.name,
+					identifier: selected.area.ars,
+				},
+				distribution: financeStatsFiles.map((fileName) => ({
+					"@type": "DataDownload",
+					name: fileName,
+					contentUrl: abs(financeStatsDatasetFileRoute(financeStats.release.label, fileName)),
+					encodingFormat: mediaTypeForFile(fileName),
+				})),
+			},
+		]
+	: [];
+
+const extraDatasetsJsonLd = [...populationJsonLd, ...financeStatsJsonLd];
+
+const financeStatsYears = financeStats
+	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
+	: [];
+const financeStatsCoverageText =
+	financeStats && financeStatsYears.length > 0
+		? fill(t.pages.data.financeStats.coverageRange, {
+				firstYear: Math.min(...financeStatsYears),
+				lastYear: Math.max(...financeStatsYears),
+				count: financeStats.indicators.length,
+			})
+		: null;
+
+const financeStatsApiEndpoints = financeStats
+	? [
+			{
+				path: "/v1/finance-stats",
+				description: t.pages.data.financeStats.apiEndpointDescriptions.areas,
+			},
+			{
+				path: `/v1/finance-stats/${selected.area.ars}`,
+				description: t.pages.data.financeStats.apiEndpointDescriptions.area,
+			},
+		]
+	: [];
+
 const populationCoverageText =
 	population && population.figures.length > 0
 		? fill(t.pages.data.population.coverageRange, {
@@ -356,7 +419,7 @@ if (samplePlanYear !== undefined) {
 	municipality={selected.area.name}
 	release={docList.release}
 	jsonLd={datasetJsonLd}
-	extraJsonLd={populationJsonLd}
+	extraJsonLd={extraDatasetsJsonLd}
 >
 	<h1>{t.pages.data.heading}</h1>
 	<p class="lead">{t.pages.data.lead}</p>
@@ -806,6 +869,109 @@ if (samplePlanYear !== undefined) {
 						<div class="api-item arbo-surface">
 							<dt>
 								<a class="api-link" href={epUrl} data-population-api-link>
+									<code>{epUrl}</code>
+								</a>
+							</dt>
+							<dd>{ep.description}</dd>
+						</div>
+					);
+				})}
+			</dl>
+		</section>
+	)}
+
+	{financeStats && (
+		<section
+			id="finanzstatistik"
+			class="data-section"
+			aria-labelledby="finance-stats-release-heading"
+			data-finance-stats-release
+		>
+			<h2 id="finance-stats-release-heading" class="display-md">
+				{t.pages.data.financeStats.heading}
+			</h2>
+			<p class="checks-lead">{t.pages.data.financeStats.lead}</p>
+			<dl class="meta-grid arbo-surface">
+				<div>
+					<dt>{t.pages.data.releaseLabel}</dt>
+					<dd class="mono">{financeStats.release.label}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseDate}</dt>
+					<dd>{formatDate(financeStats.release.released_at, locale)}</dd>
+				</div>
+				<div>
+					<dt>{t.pages.data.releaseLicence}</dt>
+					<dd class="mono">{financeStats.release.licence}</dd>
+				</div>
+				{financeStatsCoverageText && (
+					<div>
+						<dt>{t.pages.data.financeStats.coverageLabel}</dt>
+						<dd>{financeStatsCoverageText}</dd>
+					</div>
+				)}
+			</dl>
+
+			<h3 class="sub-heading">{t.pages.data.financeStats.sourcesHeading}</h3>
+			<p class="docs-leaving-note">{t.source.leavingNotice}</p>
+			<div class="doc-list">
+				{financeStats.sources.map((src) => (
+					<div class="doc-card arbo-surface" data-finance-stats-source={src.key}>
+						<p class="doc-kind mono">{src.licence}</p>
+						<h4 class="doc-title" lang={dataLang}>
+							{src.title}
+						</h4>
+						<p class="dataset-desc">
+							{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span>
+						</p>
+						<p class="downloads-intro">
+							<a class="source-doc-link" href={src.address} rel="noopener noreferrer external">
+								{fill(t.pages.data.financeStats.sourceLinkLabel, {
+									title: src.title,
+									host: urlHost(src.address),
+								})}
+							</a>
+						</p>
+					</div>
+				))}
+			</div>
+
+			{financeStatsFiles.length > 0 && (
+				<>
+					<h3 class="sub-heading">{t.pages.data.financeStats.downloadsHeading}</h3>
+					<p class="downloads-intro">
+						{fill(t.pages.data.financeStats.downloadsIntro, { licence: financeStats.release.licence })}
+					</p>
+					<ul class="dataset-list">
+						{financeStatsFiles.map((fileName) => (
+							<li class="dataset-item arbo-surface">
+								<a
+									class="dataset-link mono"
+									href={financeStatsDatasetFileRoute(financeStats.release.label, fileName)}
+									aria-label={fill(t.pages.data.financeStats.fileLinkAriaLabel, { fileName })}
+									data-finance-stats-file-link
+								>
+									{fileName}
+								</a>
+								<p class="dataset-desc">
+									{fill(t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+										licence: financeStats.release.licence,
+									})}
+								</p>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+
+			<h3 class="sub-heading">{t.pages.data.financeStats.apiHeading}</h3>
+			<dl class="api-list">
+				{financeStatsApiEndpoints.map((ep) => {
+					const epUrl = financeStatsFrozenApiUrl(Astro.site, financeStats.release.label, ep.path);
+					return (
+						<div class="api-item arbo-surface">
+							<dt>
+								<a class="api-link" href={epUrl} data-finance-stats-api-link>
 									<code>{epUrl}</code>
 								</a>
 							</dt>
