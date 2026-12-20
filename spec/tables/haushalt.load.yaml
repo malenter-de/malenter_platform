@@ -28,3 +28,12 @@ columns:
   - name: parser_version
     type: text
     description: "That package's version."
+  - name: supplement
+    type: smallint
+    nullable: true
+    description: "Supplement number for a supplementary budget (1, 2, ...); null for a yearly plan or annual accounts."
+  - name: amends_load_id
+    type: integer
+    nullable: true
+    description: "The load of the yearly plan that this supplementary budget amends; null for non-supplements."
+    references: haushalt.load.id

@@ -451,6 +451,15 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("haushalt.amount", "supplement_part"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.amount "
+                    "(line_id, column_no, kind, amount_eur, supplement_part) "
+                    "VALUES (%s, 2, 'plan', 100, %s)",
+                    (line_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_amount", "statement"): lambda c, val: (
                 c.execute(
                     """

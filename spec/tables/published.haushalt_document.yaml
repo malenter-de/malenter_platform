@@ -35,3 +35,11 @@ columns:
   - name: held_back
     type: integer
     description: Number of tables read from it but not released because their check failed or was incomplete.
+  - name: supplement
+    type: smallint
+    nullable: true
+    description: "Supplement number for an applied supplementary budget (1, 2, ...); null for a yearly plan or annual accounts."
+  - name: source_date
+    type: date
+    nullable: true
+    description: "Date the source lists for the document (for example the official notice date); null when unknown."

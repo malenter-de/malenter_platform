@@ -38,3 +38,7 @@ columns:
   - name: fetched_at
     type: timestamptz
     description: When the file was fetched.
+  - name: source_date
+    type: date
+    nullable: true
+    description: "Date listed by the source for the document (for example from HTTP Last-Modified); null when unknown."

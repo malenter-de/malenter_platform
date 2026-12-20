@@ -26,3 +26,8 @@ columns:
     nullable: true
     description: "The printed amount in cents for annual accounts; null for whole-euro plans."
     unit: EUR_CENT
+  - name: supplement_part
+    type: text
+    nullable: true
+    description: "Role of the column in a supplementary budget (`previous`, `more`, `less`, `new`, `change`); null for yearly plans and annual accounts."
+    codes: [previous, more, less, new, change]

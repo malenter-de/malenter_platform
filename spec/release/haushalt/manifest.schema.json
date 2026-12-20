@@ -73,24 +73,125 @@
     },
     "held_back": {
       "type": "array",
-      "description": "Tables omitted from this release (check failed/incomplete or reviewed [[hold_back]] entries).",
+      "description": "Tables and supplementary budgets omitted from this release (check failed/incomplete, supplement check failed, or reviewed [[hold_back]] entries).",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "statement", "part", "reason"],
+            "properties": {
+              "plan_year": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "unit": { "$ref": "#/$defs/unit_ref" },
+              "statement": {
+                "type": "string",
+                "enum": ["result", "financial"]
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "note_en": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["plan_year", "supplement", "reason"],
+            "properties": {
+              "plan_year": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "supplement": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "document": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "supplements": {
+      "type": "array",
+      "description": "Applied supplementary budgets merged into their plans' figures in force in this release.",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["unit", "statement", "part", "reason"],
+        "required": ["plan_year", "supplement", "document", "title", "dropped_items"],
         "properties": {
           "plan_year": {
             "type": "integer",
             "minimum": 1
           },
-          "unit": { "$ref": "#/$defs/unit_ref" },
-          "statement": {
-            "type": "string",
-            "enum": ["result", "financial"]
-          },
-          "part": {
+          "supplement": {
             "type": "integer",
             "minimum": 1
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_date": {
+            "type": ["string", "null"]
+          },
+          "dropped_items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "supplement_units": {
+      "type": "array",
+      "description": "Reviewed [[supplement_unit]] pairings applied in this release.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "supplement", "supplement_unit", "plan_unit", "partial", "reason"],
+        "properties": {
+          "plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "supplement": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "statement": {
+            "type": ["string", "null"],
+            "enum": ["result", "financial", null]
+          },
+          "supplement_unit": { "$ref": "#/$defs/unit_ref" },
+          "plan_unit": { "$ref": "#/$defs/unit_ref" },
+          "partial": {
+            "type": "boolean"
           },
           "reason": {
             "type": "string",
