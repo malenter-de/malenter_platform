@@ -1046,8 +1046,8 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     assert "derived" not in overall_fig["replaced"]
 
     # Review 2 M1 + Passing-review F1: for every 2026 unit, in-force amounts + replaced provenance
-    # reconstruct every line (including all 49 dropped item cells below changed rows; the 7 items
-    # below rows reprinted unchanged stay in force without replaced entries).
+    # reconstruct every line (43 dropped item lines / 49 dropped item cells below changed rows;
+    # items below rows reprinted unchanged stay in force without replaced entries).
     units_base_dir = freeze_without / "v1" / "budget" / ars / "plans" / "2026" / "units"
     units_exact_dir = freeze_exact / "v1" / "budget" / ars / "plans" / "2026" / "units"
     unit_files_base = sorted(p.name for p in units_base_dir.glob("*.json"))
@@ -1078,7 +1078,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                     f"{uname} {tkey} {lkey}: {e_reconstructed[lkey]} != {b_amts}"
                 )
     assert dropped_item_checks == 49
-    assert manifest_exact["supplements"][0]["dropped_items"] == 49
+    assert manifest_exact["supplements"][0]["dropped_items"] == 43
 
     # Verify every frozen file for Plan 2025 is byte-for-byte identical to the release without the supplement.
     assert (freeze_exact / "v1" / "budget" / ars / "plans" / "2025.json").read_bytes() == (
