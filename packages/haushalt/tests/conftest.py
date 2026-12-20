@@ -621,6 +621,7 @@ class MappedLoadCursor:
                                 None,
                                 None,
                                 None,
+                                None,
                             )
                         )
                     for amount in line.amounts:
@@ -642,6 +643,7 @@ class MappedLoadCursor:
                                 amount.kind,
                                 amount.fiscal_year,
                                 amount.amount_eur,
+                                amount.supplement_part,
                             )
                         )
                         if line.item_no is None and line.row_no in (10, 17, 18, 22, 26):
@@ -670,9 +672,11 @@ class MappedLoadCursor:
             self._rows = [(1,)] if tid in self._has_cents else []
         elif "LEFT JOIN haushalt.amount" in sql:
             tids = [int(tid) for tid in params[0]]
+            has_supp_part = "a.supplement_part" in sql
             out: list[tuple[Any, ...]] = []
             for tid in tids:
-                out.extend(self._table_line_join_rows.get(tid, ()))
+                for row in self._table_line_join_rows.get(tid, ()):
+                    out.append(row if has_supp_part else row[:14])
             self._rows = out
         elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
             tids = [int(tid) for tid in params[0]]

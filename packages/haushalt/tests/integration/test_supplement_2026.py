@@ -1,0 +1,760 @@
+"""Archive-gated integration proof for Requirement 7 (1st supplementary budget 2026).
+
+Reads archived yearly budget plans (2025, 2026) and the 1st supplementary budget
+2026 from ``BUDGET_PDF_ARCHIVE``, runs ``haushalt.release.release`` and
+``haushalt.freeze.freeze_release`` with the instance's ``corrections.toml``, and
+verifies:
+
+1. With today's ``budget_pdf`` reader (15 tables ``incomplete``), the release
+   holds the supplementary budget back with its reason and releases plan 2026
+   as first decided.
+2. With the 15 ``incomplete`` tables treated as read in a test double (without
+   modifying ``budget_pdf``):
+   - whole-budget 2026 result figures in force match the printed overall ``new``
+     column (income 31,377,100, expenses 31,846,100, result -978,900);
+   - whole-budget 2026 financial figures in force match the printed overall
+     ``new`` column (row 34 investing outflows 4,688,000, row 37 borrowing
+     4,688,000, row 40 repayment 1,467,700);
+   - ambiguous codes ``11160`` and ``42490`` resolve generically via Requirement 3
+     without any ``[[supplement_unit]]`` entry;
+   - every frozen answer validates against ``spec/api/haushalt.openapi.yaml``
+     and ``getOriginalPlan`` / ``getOriginalLens`` reproduce plan 2026 as first
+     decided;
+   - every other plan year (2025) is byte-for-byte identical in both frozen API
+     answers and ``amounts.csv`` rows to a release without the supplement.
+
+Skipped cleanly when ``BUDGET_PDF_ARCHIVE`` is unset.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+
+from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow
+from haushalt.freeze import freeze_release
+from haushalt.instance import load_corrections, load_instance
+from haushalt.load import MappedReading, map_reading, read_pdf
+from haushalt.release import release
+from haushalt.structure import ResultTotals
+from malenter.freeze import ReleaseRow
+
+pytestmark = pytest.mark.integration
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+_PLAN_PDF_RE = re.compile(r"^haushaltsplan_(\d{4})\.pdf$", re.IGNORECASE)
+_SUPP_2026_RE = re.compile(r"^1\._nachtrag.*2026.*seite_1-\d+\.pdf$", re.IGNORECASE)
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+
+
+def _find_archived_pdfs(archive: Path) -> tuple[Path, Path, Path]:
+    plan_2025: Path | None = None
+    plan_2026: Path | None = None
+    supp_2026: Path | None = None
+
+    for pdf in sorted(archive.rglob("*.pdf")):
+        if not pdf.is_file():
+            continue
+        m_plan = _PLAN_PDF_RE.fullmatch(pdf.name)
+        if m_plan is not None:
+            year = int(m_plan.group(1))
+            if year == 2025:
+                plan_2025 = pdf
+            elif year == 2026:
+                plan_2026 = pdf
+        elif _SUPP_2026_RE.fullmatch(pdf.name):
+            supp_2026 = pdf
+
+    assert plan_2025 is not None, f"Missing archived 2025 budget plan under {archive}"
+    assert plan_2026 is not None, f"Missing archived 2026 budget plan under {archive}"
+    assert supp_2026 is not None, f"Missing archived 1st supplementary budget 2026 under {archive}"
+    return plan_2025, plan_2026, supp_2026
+
+
+class _InMemoryReleaseDB:
+    """In-memory psycopg double exercising ``haushalt.release.release`` end-to-end."""
+
+    def __init__(
+        self,
+        area_name: str,
+        loads: Sequence[
+            tuple[int, int, str, str, str, int, date | None, int | None, int | None, MappedReading]
+        ],
+    ) -> None:
+        self._area_name = area_name
+        self._load_meta: list[tuple[Any, ...]] = []
+        self._units: dict[int, list[tuple[Any, ...]]] = {}
+        self._tables: dict[int, list[tuple[Any, ...]]] = {}
+        self._lines: dict[int, list[tuple[Any, ...]]] = {}
+        self._figures: dict[int, list[tuple[Any, ...]]] = {}
+        self.published_documents: list[tuple[Any, ...]] = []
+        self.published_units: list[tuple[Any, ...]] = []
+        self.published_amounts: list[tuple[Any, ...]] = []
+        self.published_held_back: list[tuple[Any, ...]] = []
+        self.published_corrections: list[tuple[Any, ...]] = []
+        self._next_release_id = 1
+        self._rows: list[tuple[Any, ...]] = []
+
+        next_unit_id = 1
+        next_table_id = 1
+        next_line_id = 1
+        for (
+            load_id,
+            plan_year,
+            kind,
+            title,
+            sha256,
+            pages,
+            source_date,
+            supplement,
+            amends_load_id,
+            mapped,
+        ) in loads:
+            doc_id = load_id
+            url = f"https://example.invalid/{sha256[:8]}.pdf"
+            self._load_meta.append(
+                (
+                    load_id,
+                    doc_id,
+                    1,
+                    plan_year,
+                    kind,
+                    title,
+                    url,
+                    sha256,
+                    pages,
+                    NOW,
+                    "0.2.0",
+                    supplement,
+                    amends_load_id,
+                    source_date,
+                )
+            )
+            uid_by_idx: dict[int, int] = {}
+            unit_rows: list[tuple[Any, ...]] = []
+            for idx, u in enumerate(mapped.units):
+                uid = next_unit_id
+                next_unit_id += 1
+                uid_by_idx[idx] = uid
+                parent_id = None if u.parent_index is None else uid_by_idx[u.parent_index]
+                unit_rows.append((uid, u.slug, u.level, u.key, u.code, u.name, parent_id))
+            self._units[load_id] = unit_rows
+
+            table_rows: list[tuple[Any, ...]] = []
+            for t in mapped.tables:
+                tid = next_table_id
+                next_table_id += 1
+                uid = uid_by_idx[t.unit_index]
+                table_rows.append(
+                    (tid, uid, t.statement, t.part, t.check_status, t.check_notes, list(t.pages))
+                )
+                join_rows: list[tuple[Any, ...]] = []
+                fig_rows: list[tuple[Any, ...]] = []
+                for ln in t.lines:
+                    lid = next_line_id
+                    next_line_id += 1
+                    if not ln.amounts:
+                        join_rows.append(
+                            (
+                                tid,
+                                lid,
+                                ln.position,
+                                ln.row_no,
+                                ln.item_no,
+                                ln.breakdown,
+                                ln.is_total,
+                                list(ln.account_groups),
+                                ln.label,
+                                ln.page,
+                                None,
+                                None,
+                                None,
+                                None,
+                                None,
+                            )
+                        )
+                    for a in ln.amounts:
+                        join_rows.append(
+                            (
+                                tid,
+                                lid,
+                                ln.position,
+                                ln.row_no,
+                                ln.item_no,
+                                ln.breakdown,
+                                ln.is_total,
+                                list(ln.account_groups),
+                                ln.label,
+                                ln.page,
+                                a.column_no,
+                                a.kind,
+                                a.fiscal_year,
+                                a.amount_eur,
+                                a.supplement_part,
+                            )
+                        )
+                        if ln.item_no is None and ln.row_no in (10, 17, 18, 22, 26):
+                            fig_rows.append((tid, ln.row_no, a.kind, a.fiscal_year, a.amount_eur))
+                self._lines[tid] = join_rows
+                self._figures[tid] = fig_rows
+            table_rows.sort(key=lambda r: (r[1], r[2], r[3], r[0]))
+            self._tables[load_id] = table_rows
+
+    @property
+    def info(self) -> Any:
+        class _Info:
+            transaction_status = 0
+
+        return _Info()
+
+    def transaction(self) -> Any:
+        class _Txn:
+            def __enter__(self) -> None:
+                return None
+
+            def __exit__(self, *_args: Any) -> bool:
+                return False
+
+        return _Txn()
+
+    def cursor(self) -> Any:
+        db = self
+
+        class _Cur:
+            def __enter__(self) -> _Cur:
+                return self
+
+            def __exit__(self, *_args: Any) -> bool:
+                return False
+
+            def execute(self, query: str, params: Sequence[Any] = ()) -> _Cur:
+                sql = " ".join(query.split())
+                db._rows = []
+                if sql.startswith("SET LOCAL ROLE"):
+                    return self
+                if "FROM core.dataset" in sql:
+                    db._rows = [("CC-BY-4.0",)]
+                elif "FROM core.area" in sql:
+                    db._rows = [(db._area_name,)]
+                elif "FROM haushalt.current_load" in sql and "cl.supplement IS NOT NULL" in sql:
+                    db._rows = [m for m in db._load_meta if m[11] is not None]
+                elif "FROM haushalt.current_load" in sql:
+                    db._rows = [m for m in db._load_meta if m[11] is None]
+                elif "FROM haushalt.unit" in sql:
+                    db._rows = list(db._units[int(params[0])])
+                elif "FROM haushalt.plan_table" in sql and "JOIN haushalt.line" not in sql:
+                    db._rows = list(db._tables[int(params[0])])
+                elif "a.amount_cents IS NOT NULL" in sql:
+                    db._rows = []
+                elif "LEFT JOIN haushalt.amount" in sql:
+                    tids = [int(tid) for tid in params[0]]
+                    has_supp_part = "a.supplement_part" in sql
+                    out: list[tuple[Any, ...]] = []
+                    for tid in tids:
+                        for row in db._lines.get(tid, ()):
+                            out.append(row if has_supp_part else row[:14])
+                    db._rows = out
+                elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+                    tids = [int(tid) for tid in params[0]]
+                    out = []
+                    for tid in tids:
+                        out.extend(db._figures.get(tid, ()))
+                    db._rows = out
+                elif "FROM core.release" in sql and "SELECT label" in sql:
+                    db._rows = []
+                elif "INSERT INTO core.release" in sql:
+                    rid = db._next_release_id
+                    db._next_release_id += 1
+                    db._rows = [(rid,)]
+                elif (
+                    "INSERT INTO published.release" in sql or "INSERT INTO published.source" in sql
+                ):
+                    return self
+                elif "INSERT INTO published.haushalt_document" in sql:
+                    db.published_documents.append(tuple(params))
+                elif "INSERT INTO published.haushalt_amount" in sql and "SELECT" in sql:
+                    release_id, ars, plan_year, doc_sha, tids = (
+                        params[0],
+                        params[1],
+                        params[2],
+                        params[3],
+                        params[4],
+                    )
+                    tid_list = tids if isinstance(tids, list) else [tids]
+                    unit_slug_by_id = {u[0]: u[1] for units in db._units.values() for u in units}
+                    table_by_id = {t[0]: t for tables in db._tables.values() for t in tables}
+                    for tid in tid_list:
+                        t = table_by_id[tid]
+                        u_slug = unit_slug_by_id[t[1]]
+                        for r in db._lines.get(tid, ()):
+                            if r[10] is None:
+                                continue
+                            db.published_amounts.append(
+                                (
+                                    release_id,
+                                    ars,
+                                    plan_year,
+                                    t[2],
+                                    u_slug,
+                                    t[3],
+                                    r[2],
+                                    r[3],
+                                    r[4],
+                                    r[5],
+                                    r[6],
+                                    r[7],
+                                    r[8],
+                                    r[10],
+                                    r[11],
+                                    r[12],
+                                    r[13],
+                                    t[4],
+                                    doc_sha,
+                                    r[9],
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                )
+                            )
+                elif "FROM published.haushalt_amount" in sql:
+                    rows = sorted(
+                        db.published_amounts,
+                        key=lambda r: (r[2], r[3], r[4], r[5], r[6], r[13]),
+                    )
+                    db._rows = [r[1:] for r in rows]
+                elif "FROM published.haushalt_unit" in sql:
+                    db._rows = sorted(
+                        [r[1:] for r in db.published_units],
+                        key=lambda r: (r[0], r[1]),
+                    )
+                elif "FROM published.haushalt_document" in sql:
+                    rows = sorted(db.published_documents, key=lambda r: (r[1], r[5]))
+                    db._rows = [r[1:] for r in rows]
+                return self
+
+            def executemany(self, query: str, params_seq: Sequence[Sequence[Any]]) -> None:
+                sql = " ".join(query.split())
+                if "INSERT INTO published.haushalt_unit" in sql:
+                    db.published_units.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_amount" in sql:
+                    db.published_amounts.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_held_back" in sql:
+                    db.published_held_back.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_correction" in sql:
+                    db.published_corrections.extend(tuple(p) for p in params_seq)
+
+            def fetchall(self) -> list[tuple[Any, ...]]:
+                return list(db._rows)
+
+            def fetchone(self) -> tuple[Any, ...] | None:
+                return db._rows[0] if db._rows else None
+
+        return _Cur()
+
+    def to_published_release(self, *, ars: str, label: str) -> PublishedRelease:
+        docs = tuple(
+            DocumentRow(
+                plan_year=int(r[1]),
+                kind=str(r[2]),
+                title=str(r[3]),
+                official_url=str(r[4]),
+                sha256=str(r[5]),
+                pages=int(r[6]),
+                fetched_at=r[7],
+                tables=int(r[8]),
+                held_back=int(r[9]),
+                supplement=r[10],
+                source_date=r[11],
+            )
+            for r in self.published_documents
+        )
+        units = tuple(
+            UnitRow(
+                plan_year=int(r[1]),
+                slug=str(r[2]),
+                level=str(r[3]),
+                key=r[4],
+                code=r[5],
+                name=str(r[6]),
+                parent_slug=r[7],
+            )
+            for r in self.published_units
+        )
+        amounts = tuple(
+            AmountRow(
+                ars=str(r[1]),
+                plan_year=int(r[2]),
+                statement=str(r[3]),
+                unit_slug=str(r[4]),
+                part=int(r[5]),
+                position=int(r[6]),
+                row_no=int(r[7]),
+                item_no=r[8],
+                breakdown=r[9],
+                is_total=bool(r[10]),
+                account_groups=tuple(r[11]),
+                label=str(r[12]),
+                column_no=int(r[13]),
+                kind=str(r[14]),
+                fiscal_year=r[15],
+                amount_eur=int(r[16]),
+                check_status=str(r[17]),
+                document_sha256=str(r[18]),
+                page=int(r[19]),
+                supplement=r[20],
+                replaced_amount_eur=r[21],
+                replaced_document_sha256=r[22],
+                replaced_page=r[23],
+            )
+            for r in self.published_amounts
+        )
+        return PublishedRelease(
+            release=ReleaseRow(
+                release_id=1,
+                dataset_id="haushalt",
+                label=label,
+                released_at=NOW,
+                licence="CC-BY-4.0",
+                ars=ars,
+                area_name=self._area_name,
+                note=None,
+            ),
+            documents=docs,
+            units=units,
+            amounts=amounts,
+        )
+
+
+def _treat_unknown_shape_incomplete_tables_as_exact(mapped: MappedReading) -> MappedReading:
+    """Test double: mark tables whose only check issue is unknown shapes as ``exact``."""
+    updated_tables = tuple(
+        replace(tbl, check_status="exact", check_notes=None)
+        if tbl.check_status == "incomplete"
+        else tbl
+        for tbl in mapped.tables
+    )
+    return replace(mapped, tables=updated_tables)
+
+
+@pytest.mark.timeout(480)
+def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
+    archive: Path,
+    tmp_path: Path,
+    instance_with_corrections: Path,
+) -> None:
+    """Requirement 7: real 2026 plan + 1st supplementary budget hold-back and in-force release."""
+    instance = load_instance(instance_with_corrections)
+    all_corrections = load_corrections(instance_with_corrections, instance=instance)
+    # Scope corrections to the years loaded in this test (2025 and 2026).
+    corrections_25_26 = tuple(c for c in all_corrections if c.plan_year in (2025, 2026))
+
+    pdf_2025, pdf_2026, pdf_supp_2026 = _find_archived_pdfs(archive)
+
+    reading_2025, sha_2025, _ = read_pdf(pdf_2025)
+    reading_2026, sha_2026, _ = read_pdf(pdf_2026)
+    reading_supp, sha_supp, _ = read_pdf(pdf_supp_2026)
+
+    mapped_2025 = map_reading(reading_2025)
+    mapped_2026 = map_reading(reading_2026)
+    mapped_supp_raw = map_reading(reading_supp)
+
+    incomplete_tables = [t for t in mapped_supp_raw.tables if t.check_status == "incomplete"]
+    assert len(incomplete_tables) == 15, (
+        f"Expected 15 incomplete tables with today's reader, got {len(incomplete_tables)}"
+    )
+
+    plan_loads = [
+        (
+            1,
+            2025,
+            "budget_plan",
+            "Haushaltsplan 2025",
+            sha_2025,
+            reading_2025.pages,
+            None,
+            None,
+            None,
+            mapped_2025,
+        ),
+        (
+            2,
+            2026,
+            "budget_plan",
+            "Haushaltsplan 2026",
+            sha_2026,
+            reading_2026.pages,
+            date(2026, 2, 18),
+            None,
+            None,
+            mapped_2026,
+        ),
+    ]
+
+    # 1. Baseline release WITHOUT the supplementary budget (for 2025 byte-identity & 2026 original comparison).
+    db_without = _InMemoryReleaseDB(instance.area.name, plan_loads)
+    res_without = release(
+        db_without,  # type: ignore[arg-type]
+        instance,
+        released_by="Integration Test",
+        out_dir=tmp_path / "rel_without",
+        released_at=NOW,
+        corrections=corrections_25_26,
+    )
+    assert res_without.released is True
+    assert res_without.out_dir is not None
+    assert res_without.label is not None
+    p2026_without = next(p for p in res_without.plans if p.plan_year == 2026)
+    assert p2026_without.plan_year_totals == ResultTotals(
+        income=31_156_300,
+        expenses=33_006_200,
+        result=-2_695_800,
+    )
+    freeze_without = tmp_path / "freeze_without"
+    freeze_release(
+        db_without.to_published_release(ars=instance.area.ars, label=res_without.label),
+        freeze_without,
+    )
+
+    # 2. With today's reader (15 incomplete tables): supplement 1 is held back with its reason,
+    #    and plan 2026 is released as first decided.
+    db_raw = _InMemoryReleaseDB(
+        instance.area.name,
+        [
+            *plan_loads,
+            (
+                3,
+                2026,
+                "supplementary_budget",
+                "1. Nachtragshaushalt 2026",
+                sha_supp,
+                reading_supp.pages,
+                date(2026, 12, 2),
+                1,
+                2,
+                mapped_supp_raw,
+            ),
+        ],
+    )
+    res_raw = release(
+        db_raw,  # type: ignore[arg-type]
+        instance,
+        released_by="Integration Test",
+        out_dir=tmp_path / "rel_raw",
+        released_at=NOW,
+        corrections=corrections_25_26,
+    )
+    assert res_raw.released is True
+    assert res_raw.out_dir is not None
+    p2026_raw = next(p for p in res_raw.plans if p.plan_year == 2026)
+    assert p2026_raw.applied_supplements == ()
+    assert len(p2026_raw.held_back_supplements) == 1
+    assert p2026_raw.held_back_supplements[0].supplement == 1
+    assert "15 of 71" in p2026_raw.held_back_supplements[0].reason
+    assert "incomplete" in p2026_raw.held_back_supplements[0].reason
+    assert p2026_raw.plan_year_totals == ResultTotals(
+        income=31_156_300,
+        expenses=33_006_200,
+        result=-2_695_800,
+    )
+
+    manifest_schema = json.loads(
+        (REPO_ROOT / "spec" / "release" / "haushalt" / "manifest.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    manifest_raw = json.loads((res_raw.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(manifest_schema).validate(manifest_raw)
+    held_supps_raw = [e for e in manifest_raw["held_back"] if e.get("supplement") == 1]
+    assert len(held_supps_raw) == 1
+    assert "15 of 71" in held_supps_raw[0]["reason"]
+
+    # 3. With the 15 incomplete tables treated as read (test double):
+    #    whole-budget 2026 figures match printed overall `new` column to 0 EUR.
+    mapped_supp_exact = _treat_unknown_shape_incomplete_tables_as_exact(mapped_supp_raw)
+    db_exact = _InMemoryReleaseDB(
+        instance.area.name,
+        [
+            *plan_loads,
+            (
+                3,
+                2026,
+                "supplementary_budget",
+                "1. Nachtragshaushalt 2026",
+                sha_supp,
+                reading_supp.pages,
+                date(2026, 12, 2),
+                1,
+                2,
+                mapped_supp_exact,
+            ),
+        ],
+    )
+    res_exact = release(
+        db_exact,  # type: ignore[arg-type]
+        instance,
+        released_by="Integration Test",
+        out_dir=tmp_path / "rel_exact",
+        released_at=NOW,
+        corrections=corrections_25_26,
+    )
+    assert res_exact.released is True
+    assert res_exact.out_dir is not None
+    assert res_exact.label is not None
+
+    p2026_exact = next(p for p in res_exact.plans if p.plan_year == 2026)
+    assert p2026_exact.held_back_supplements == ()
+    assert len(p2026_exact.applied_supplements) == 1
+    assert p2026_exact.applied_supplements[0].supplement == 1
+    assert p2026_exact.applied_supplements[0].dropped_items > 0
+    assert p2026_exact.plan_year_totals == ResultTotals(
+        income=31_377_100,
+        expenses=31_846_100,
+        result=-978_900,
+    )
+
+    # Validate manifest.json against manifest.schema.json.
+    manifest_exact = json.loads((res_exact.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(manifest_schema).validate(manifest_exact)
+    assert len(manifest_exact["supplements"]) == 1
+    assert manifest_exact["supplements"][0]["supplement"] == 1
+    assert manifest_exact["supplements"][0]["dropped_items"] > 0
+
+    # Ambiguous codes 11160 and 42490 resolved generically without [[supplement_unit]] entries.
+    su_keys = {e["supplement_unit"]["key"] for e in manifest_exact.get("supplement_units", ())}
+    assert "11160" not in su_keys
+    assert "42490" not in su_keys
+    assert su_keys == {"12600"}
+
+    # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
+    freeze_exact = tmp_path / "freeze_exact"
+    freeze_release(
+        db_exact.to_published_release(ars=instance.area.ars, label=res_exact.label),
+        freeze_exact,
+    )
+
+    ars = instance.area.ars
+
+    # Verify whole-budget 2026 result and financial figures in force in both lenses.
+    for lens in ("task", "department"):
+        lens_data = json.loads(
+            (
+                freeze_exact / "v1" / "budget" / ars / "plans" / "2026" / "lenses" / f"{lens}.json"
+            ).read_text(encoding="utf-8")
+        )
+        root = lens_data["nodes"][0]
+        res_2026 = next(
+            f for f in root["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert (res_2026["income"], res_2026["expenses"], res_2026["result"]) == (
+            31_377_100,
+            31_846_100,
+            -978_900,
+        )
+        assert (
+            res_2026["replaced"]["income"],
+            res_2026["replaced"]["expenses"],
+            res_2026["replaced"]["result"],
+        ) == (31_156_300, 33_006_200, -2_695_800)
+
+        fin_2026 = next(
+            f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert fin_2026["investing_out"] == 4_688_000
+        assert fin_2026["borrowing"] == 4_688_000
+        assert fin_2026["repayment"] == 1_467_700
+        assert fin_2026["replaced"]["borrowing"] == 14_084_100
+        assert fin_2026["replaced"]["repayment"] == 1_634_700
+
+        # Original lens reproduces the original 2026 plan figures.
+        orig_lens = json.loads(
+            (
+                freeze_exact
+                / "v1"
+                / "budget"
+                / ars
+                / "plans"
+                / "2026"
+                / "original"
+                / "lenses"
+                / f"{lens}.json"
+            ).read_text(encoding="utf-8")
+        )
+        orig_root = orig_lens["nodes"][0]
+        orig_res_2026 = next(
+            f for f in orig_root["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert (orig_res_2026["income"], orig_res_2026["expenses"], orig_res_2026["result"]) == (
+            31_156_300,
+            33_006_200,
+            -2_695_800,
+        )
+        assert "replaced" not in orig_res_2026
+        orig_fin_2026 = next(
+            f for f in orig_root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert orig_fin_2026["borrowing"] == 14_084_100
+        assert orig_fin_2026["repayment"] == 1_634_700
+        assert "replaced" not in orig_fin_2026
+
+    # Verify ambiguous codes 1.1.1.60 and 4.2.4.90 each have multiple plan units,
+    # and exactly the matched unit was updated while its duplicate-code sibling(s) stayed untouched.
+    dept_lens = json.loads(
+        (
+            freeze_exact / "v1" / "budget" / ars / "plans" / "2026" / "lenses" / "department.json"
+        ).read_text(encoding="utf-8")
+    )
+    for ambiguous_code, expected_updated in (
+        ("1.1.1.60", "produktbudget-530101"),
+        ("4.2.4.90", "produktbudget-440104"),
+    ):
+        same_code_nodes = [
+            n for n in dept_lens["nodes"] if n["kind"] == "unit" and n["code"] == ambiguous_code
+        ]
+        assert len(same_code_nodes) >= 2, (
+            f"Expected ambiguous framework code {ambiguous_code} to have >= 2 plan units"
+        )
+        updated_ids = [
+            n["id"]
+            for n in same_code_nodes
+            if any(
+                f["fiscal_year"] == 2026 and f["role"] == "plan" and "replaced" in f
+                for f in n["figures"]
+            )
+        ]
+        assert updated_ids == [expected_updated], (
+            f"Code {ambiguous_code}: expected only {expected_updated} updated, got {updated_ids}"
+        )
+
+    # Verify every frozen file for Plan 2025 is byte-for-byte identical to the release without the supplement.
+    assert (freeze_exact / "v1" / "budget" / ars / "plans" / "2025.json").read_bytes() == (
+        freeze_without / "v1" / "budget" / ars / "plans" / "2025.json"
+    ).read_bytes()
+    dir_2025_without = freeze_without / "v1" / "budget" / ars / "plans" / "2025"
+    dir_2025_exact = freeze_exact / "v1" / "budget" / ars / "plans" / "2025"
+    rel_files_without = sorted(
+        p.relative_to(dir_2025_without) for p in dir_2025_without.rglob("*.json")
+    )
+    rel_files_exact = sorted(p.relative_to(dir_2025_exact) for p in dir_2025_exact.rglob("*.json"))
+    assert rel_files_exact == rel_files_without
+    for rel_file in rel_files_without:
+        assert (dir_2025_exact / rel_file).read_bytes() == (
+            dir_2025_without / rel_file
+        ).read_bytes(), f"Plan 2025 frozen answer changed: {rel_file}"
+
+    # Verify Plan 2025 rows in amounts.csv are byte-for-byte identical to the release without the supplement.
+    with (res_without.out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
+        rows_2025_without = [row for row in csv.reader(fh) if row[1] == "2025"]
+    with (res_exact.out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
+        rows_2025_exact = [row for row in csv.reader(fh) if row[1] == "2025"]
+    assert rows_2025_exact == rows_2025_without
+    assert len(rows_2025_exact) > 0

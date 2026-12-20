@@ -387,7 +387,10 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
         if not isinstance(path_item, dict):
             continue
         get_op = path_item.get("get")
-        if not isinstance(get_op, dict) or get_op.get("x-frozen") is not True:
+        if not isinstance(get_op, dict) or get_op.get("x-frozen") not in (
+            True,
+            "when-supplemented",
+        ):
             continue
         operation_id = get_op.get("operationId")
         if not isinstance(operation_id, str) or not operation_id:

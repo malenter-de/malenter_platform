@@ -23,6 +23,9 @@ info:
     release writes every answer of theirs as a file, under the path of
     its address with `.json` appended, and a client may read those files
     instead of asking a running server: the bytes are the same.
+    Operations marked `x-frozen: when-supplemented` are written out in
+    the same way for every plan year that carries an applied
+    supplementary budget.
 
     Licence of the data: see `licence` in every answer (SPDX id).
   license:
@@ -159,7 +162,7 @@ paths:
         for every plan year that carries an applied supplementary budget so
         pages and clients can compare the plan in force with the original
         decision.
-      x-frozen: true
+      x-frozen: when-supplemented
       parameters:
         - {$ref: "#/components/parameters/ars"}
         - {$ref: "#/components/parameters/plan_year"}
@@ -216,7 +219,7 @@ paths:
         `getLens` for every plan year that carries an applied supplementary
         budget so pages can show both the figure in force and the original
         plan side by side.
-      x-frozen: true
+      x-frozen: when-supplemented
       parameters:
         - {$ref: "#/components/parameters/ars"}
         - {$ref: "#/components/parameters/plan_year"}

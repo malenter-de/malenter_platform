@@ -1398,3 +1398,222 @@ def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
         ("refile", ref_note, ref_note_en),
         ("amend", am_note, am_note_en),
     ]
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
+    database_url: str,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Full PostgreSQL round-trip: load plan + supplement -> release -> freeze -> OpenAPI validation."""
+    from budget_pdf.forms import OVERALL_RESULT_BASE
+    from haushalt.freeze import freeze_release
+
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(tmp_path / "instance")
+    state_path = instance_dir / "sources" / "budget_documents.state.json"
+    state_data = json.loads(state_path.read_text(encoding="utf-8"))
+    state_data["documents"].append(
+        {
+            "url": "https://example.invalid/finanzen/1._Nachtragshaushalt_2026.pdf",
+            "title": "1. Nachtragshaushalt 2026",
+            "kind": "supplementary_budget",
+            "year": 2026,
+            "bytes": 1000,
+            "last_modified": "Wed, 02 Dec 2026 10:00:00 GMT",
+        }
+    )
+    state_path.write_text(json.dumps(state_data), encoding="utf-8")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    res_cols = _columns("result", 2026)
+    supp_cols = [
+        Column(4, "plan", 2026, 200.0, part="previous"),
+        Column(5, "plan", 2026, 260.0, part="more"),
+        Column(6, "plan", 2026, 320.0, part="less"),
+        Column(7, "plan", 2026, 380.0, part="new"),
+    ]
+
+    def _build_supp_rows(
+        prev_base: dict[int, int], new_base: dict[int, int], *, overall: bool, page: int
+    ) -> dict[int, Row]:
+        active_rules = (
+            OVERALL_RESULT_BASE if overall else tuple(r for r in RULES["result"] if not r.optional)
+        )
+        last = 22 if overall else 26
+        totals = {r.total for r in active_rules}
+        rows: dict[int, Row] = {}
+        for rn in range(1, last + 1):
+            if rn not in totals:
+                p, n = prev_base.get(rn, 0), new_base.get(rn, 0)
+                amts: dict[int, int] = {4: p, 7: n}
+                if n > p:
+                    amts[5] = n - p
+                elif n < p:
+                    amts[6] = p - n
+                rows[rn] = Row(number=rn, page=page, groups=[], words=[f"Zeile {rn}"], amounts=amts)
+        for rule in active_rules:
+            p = sum(rows[k].amounts[4] for k in rule.plus) - sum(
+                rows[k].amounts[4] for k in rule.minus
+            )
+            n = sum(rows[k].amounts[7] for k in rule.plus) - sum(
+                rows[k].amounts[7] for k in rule.minus
+            )
+            amts = {4: p, 7: n}
+            if n > p:
+                amts[5] = n - p
+            elif n < p:
+                amts[6] = p - n
+            rows[rule.total] = Row(
+                number=rule.total, page=page, groups=[], words=[f"Summe {rule.total}"], amounts=amts
+            )
+        return dict(sorted(rows.items()))
+
+    u_root = Unit("Gesamtbudget", None, None, "Gesamthaushalt")
+    u_a = Unit("Budgetgruppe", "1001", "1.1.1.60", "Informationstechnik")
+    u_b = Unit("Budgetgruppe", "2001", "1.2.6.00", "Brandschutz")
+
+    plan_reading = Reading(
+        tables=[
+            Table(
+                "result",
+                2026,
+                u_root,
+                [],
+                res_cols,
+                _rows_from_base(
+                    "result",
+                    res_cols,
+                    {1: {4: 100, 5: 200, 6: 300}, 11: {4: 500, 5: 600, 6: 700}},
+                    page=10,
+                ),
+                pages=[10],
+            ),
+            Table(
+                "result",
+                2026,
+                u_a,
+                [u_root],
+                res_cols,
+                _rows_from_base(
+                    "result",
+                    res_cols,
+                    {1: {4: 60, 5: 120, 6: 200}, 11: {4: 200, 5: 250, 6: 300}},
+                    page=20,
+                ),
+                pages=[20],
+            ),
+            Table(
+                "result",
+                2026,
+                u_b,
+                [u_root],
+                res_cols,
+                _rows_from_base(
+                    "result",
+                    res_cols,
+                    {1: {4: 40, 5: 80, 6: 100}, 11: {4: 300, 5: 350, 6: 400}},
+                    page=30,
+                ),
+                pages=[30],
+            ),
+        ],
+        pages=40,
+    )
+    supp_reading = Reading(
+        tables=[
+            Table(
+                "result",
+                2026,
+                Unit("", None, None, ""),
+                [],
+                supp_cols,
+                _build_supp_rows({1: 300, 11: 700}, {1: 300, 11: 850}, overall=True, page=2),
+                pages=[2],
+                supplement=1,
+                overall=True,
+            ),
+            Table(
+                "result",
+                2026,
+                Unit("Produkt", "11160", None, "Informationstechnik"),
+                [],
+                supp_cols,
+                _build_supp_rows({1: 200, 11: 300}, {1: 200, 11: 450}, overall=False, page=5),
+                pages=[5],
+                supplement=1,
+            ),
+        ],
+        pages=10,
+    )
+
+    plan_sha = "a" * 64
+    supp_sha = "b" * 64
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        plan_load = load_reading(
+            conn,
+            plan_reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256=plan_sha,
+            file_bytes=2000,
+            fetched_at="2026-02-18",
+        )
+        supp_load = load_reading(
+            conn,
+            supp_reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            sha256=supp_sha,
+            file_bytes=1000,
+            fetched_at="2026-12-02",
+        )
+    assert supp_load.supplement == 1
+    assert supp_load.amends_load_id == plan_load.load_id
+
+    out_dir = tmp_path / "releases"
+    with psycopg.connect(database_url) as conn:
+        res = release(
+            conn,
+            instance,
+            out_dir=out_dir,
+            released_by="tester",
+            released_at=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
+        )
+    assert res.released is True
+    assert res.out_dir is not None
+    assert res.plans[0].plan_year_totals is not None
+    assert res.plans[0].plan_year_totals.expenses == 850
+
+    # Verify published.haushalt_document and published.haushalt_amount under malenter_api.
+    api_dir = tmp_path / "api"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = instance.area.ars
+    plan_json = json.loads((api_dir / f"v1/budget/{ars}/plans/2026.json").read_text("utf-8"))
+    orig_json = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/original.json").read_text("utf-8")
+    )
+    tot_2026 = next(t for t in plan_json["totals"] if t["fiscal_year"] == 2026)
+    orig_2026 = next(t for t in orig_json["totals"] if t["fiscal_year"] == 2026)
+    assert tot_2026["expenses"] == 850
+    assert tot_2026["replaced"]["expenses"] == 700
+    assert orig_2026["expenses"] == 700
+    assert "replaced" not in orig_2026
+    assert plan_json["supplements"][0]["number"] == 1
+    assert plan_json["supplements"][0]["source_date"] == "2026-12-02"
+    assert "supplements" not in orig_json
