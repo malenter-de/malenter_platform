@@ -40,7 +40,7 @@ document requires:
 ### `corrections.toml` (optional)
 
 Lists reviewed corrections for defects and omissions printed in the official
-PDFs themselves. Four kinds exist; pick the narrowest one the evidence supports:
+PDFs themselves. Five kinds exist; pick the narrowest one the evidence supports:
 
 | Kind | When to use | Effect |
 |---|---|---|
@@ -48,6 +48,7 @@ PDFs themselves. Four kinds exist; pick the narrowest one the evidence supports:
 | `[[refile]]` | Only the printed unit heading is wrong; the table's figures belong to another unit of the same budget plan. | Files the table under the target unit before arithmetic and structure checks, and records it under `refiled` and `published.haushalt_correction`. |
 | `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
 | `[[assign]]` | A budget-plan unit prints no product-framework code (and does not derive one via `[framework] key_levels`), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
+| `[[supplement_unit]]` | A supplementary budget's partial plan cannot be paired to its plan unit by framework code and `previous`-column equality alone (for example, when two units have identical `previous` columns or the supplement amends one product inside a combined plan unit). | Pairs the supplement table with `plan_slug` during release (either replacing rows with `new` or, with `partial = true`, adding the delta `new - previous` while preserving unamended sibling products), and records it under `supplement_units` in `manifest.json`. |
 
 #### `[[hold_back]]`
 
@@ -144,6 +145,31 @@ the product group keeps its framework name). Annual accounts are never
 assigned. Leave units whose framework code cannot be proven with confidence
 unassigned rather than guessing.
 
+#### `[[supplement_unit]]`
+
+Pairs a supplementary budget's partial plan with a unit of its base plan when
+generic matching (normalized framework code with `[[assign]]`, disambiguated by
+exact `previous`-column equality across every printed row) cannot resolve the
+unit on its own. Every applied entry is recorded in `manifest.json` under
+`supplement_units`:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `plan_year` | yes | Positive budget year of the plan the supplement amends. |
+| `supplement` | yes | Supplement number (`1` for the 1st supplementary budget). |
+| `supplement_slug` | unless `supplement_level` or `supplement_key` is set | Slug of the unit as printed in the supplementary budget (e.g. `"produkt-12600"`). |
+| `supplement_level` | optional selector | Printed unit level word in the supplement (e.g. `"Produkt"`). |
+| `supplement_key` | optional selector | Printed unit key in the supplement (e.g. `"12600"`). |
+| `statement` | no | `"result"` or `"financial"`; omit to match both statements of that supplement unit. |
+| `plan_slug` | yes | Target unit slug in the base plan (e.g. `"produktbudget-810101"`). |
+| `partial` | no (default `false`) | Set `true` when the supplement amends only one product inside a combined plan unit: applies the supplement's delta (`new - previous`) to the plan unit so unamended sibling products remain intact (still verified against the printed overall result and financial plans). |
+| `reason` | yes | Human-readable evidence explaining the pairing, recorded in `manifest.json`. |
+| `note_en` | when `[portal] languages` includes English | English explanation of why the pairing is needed; carried in `manifest.json`. |
+
+When a loaded supplementary budget is evaluated, any `[[supplement_unit]]`
+entry for that `(plan_year, supplement)` whose `plan_slug` does not exist in
+the plan or that matches no table in the supplement aborts the release.
+
 ## Step by step
 
 ### 1. Register datasets
@@ -163,7 +189,7 @@ uv run --locked python -m haushalt.register --instance instances/<name>
   and cadence before the first release, and re-run whenever those metadata
   change.
 
-### 2. Load a budget PDF or annual accounts PDF
+### 2. Load a budget PDF, supplementary budget PDF or annual accounts PDF
 
 ```sh
 uv run --locked python -m haushalt load \
@@ -173,6 +199,28 @@ uv run --locked python -m haushalt load \
   --fetched-at <ISO date or timestamp> \
   /path/to/Haushaltsplan_<year>.pdf
 ```
+
+For a supplementary budget PDF (`1._Nachtragshaushalt..._<year>....pdf`), load
+the base budget plan for `<year>` first, then run the same `haushalt load`
+command with the supplementary PDF:
+
+```sh
+uv run --locked python -m haushalt load \
+  --instance instances/<name> \
+  --source <id> \
+  --plan-year <year> \
+  --fetched-at <ISO date or timestamp> \
+  /path/to/1._Nachtragshaushalt_<year>.pdf
+```
+
+- **Supplementary budget rules:** the loader verifies that a current base plan
+  load exists for `(area, plan_year)` (refusing cleanly if not), verifies that
+  every table in the PDF agrees on one supplement number (refusing mixed
+  numbers), records `supplement` and `amends_load_id` on `haushalt.load`,
+  stores each column's `supplement_part` (`previous`, `more`, `less`, `new`,
+  `change`) on `haushalt.amount`, and leaves the base plan load untouched.
+  Where `sources/<stem>.state.json` records `last_modified` (or `source_date`),
+  the calendar date is stored in `core.document.source_date`.
 
 For an annual accounts PDF (`Jahresabschluss_<year>_ohne_Teilrechnungen.pdf`),
 pass the closing year with `--fiscal-year <year>` (an alias of `--plan-year`):
@@ -232,15 +280,35 @@ uv run --locked python -m haushalt.release \
     count);
   - other-year structure differences under their own non-blocking heading (with
     unit count);
+  - for supplementary budgets loaded against a passing plan year: applied in
+    ascending supplement order without altering the base plan load in
+    `haushalt.*`. Each supplement is evaluated all-or-nothing: every table must
+    pass `exact` or `rounding`, every partial table must match a unique plan
+    unit (by normalized framework code after `[[assign]]`, disambiguated by
+    exact `previous`-column equality across every printed row, or by a reviewed
+    `[[supplement_unit]]` entry), every non-partial matched table's `previous`
+    column must equal the plan's current figure on every printed row, and the
+    resulting leaf sums in force must equal the supplement's printed overall
+    result and financial plans (`new` column) on every row. Any failure holds
+    back the whole supplement under `manifest.json["held_back"]` with its
+    reason and releases the plan as first decided (or through earlier passing
+    supplements). For each applied supplement, figures in force take `new`
+    where printed and the plan figure otherwise, plan items below rows
+    reprinted without them are dropped, counted and reported in the summary and
+    `manifest.json["supplements"]`, upper units are recomputed from their
+    leaves in force, and every changed published cell carries `supplement` and
+    `replaced_*` provenance pointing back to the original plan;
   - for annual accounts: per-year release status, table counts, held-back
     tables, and two non-blocking cross-document checks persisted in
     `published.haushalt_accounts_check` — the previous-year chain in exact
     cents against earlier released accounts, and whole-euro differences
     (income, expenses, result) against every released budget plan printing a
     previous-year result column for that closing year.
-  Writes `amounts.csv`, `units.csv`, `documents.csv`, `LICENSE.txt` and
-  `manifest.json` (including `held_back` entries for every table held back in
-  released plans) under `<out>/haushalt/<label>/`
+  Writes `amounts.csv`, `amounts.parquet`, `units.csv`, `documents.csv`,
+  `datapackage.json`, `LICENSE.txt` and `manifest.json` (including `held_back`
+  entries for every held-back table and held-back supplementary budget, plus
+  `supplements` and `supplement_units` when supplementary budgets were applied)
+  under `<out>/haushalt/<label>/`
   ([spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)).
   Exits `0` if at least one plan was released, `1` otherwise or on error.
 - **Person decides:**
@@ -271,9 +339,14 @@ uv run --locked python -m haushalt.freeze \
 - **Prints / exits:** validates every frozen answer against the OpenAPI
   contract before writing, prunes stale `*.json` answers under
   `<out>/v1/budget/` on re-freeze (leaving all other files untouched), and
-  prints `wrote <N> files to <out>`. Exits `0` on success, `1` with
-  `error: <reason>` on stderr if validation or database access fails (leaving
-  `--out` untouched on validation failure).
+  prints `wrote <N> files to <out>`. For every supplemented plan year, every
+  answer (`getBudget`, `getPlan`, `getLens`, `getUnit`) serves the figures in
+  force with `replaced` provenance on changed figures and `supplements` on the
+  plan/unit/document views; the plan as first decided is also frozen under
+  `getOriginalPlan` (`/v1/budget/{ars}/plans/{plan_year}/original`) and
+  `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`).
+  Exits `0` on success, `1` with `error: <reason>` on stderr if validation or
+  database access fails (leaving `--out` untouched on validation failure).
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/releases/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
@@ -318,7 +391,9 @@ which plan and column to read for each fiscal year:
   and is `null` when neither exists (where `best` is itself a plan, `planned`
   equals it).
 - **`totals`** on each source repeats that column's `ResultFigures` object from
-  the chosen plan's `totals`.
+  the chosen plan's `totals` (with `replaced` when a supplementary budget
+  changed the figures in force). Where a plan column includes an applied
+  supplementary budget, `YearSource` also carries `supplement: <n>`.
 
 The pure selection rule lives in `fiscal_years` inside
 [packages/haushalt/src/haushalt/years.py](../../packages/haushalt/src/haushalt/years.py),

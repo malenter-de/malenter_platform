@@ -30,16 +30,48 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
 - **`manifest.json`** follows [`manifest.schema.json`](manifest.schema.json):
   it lists every file with its byte size and SHA-256, `held_back` (every table
   left out because its check did not pass or a reviewed `[[hold_back]]` entry
-  named it, plus optional `note_en`), when any reviewed `[[refile]]` entry moved
+  named it, plus optional `note_en`, and any loaded supplementary budget held
+  back in full with its `plan_year`, `supplement`, `document`, `title`, and
+  `reason`), when any reviewed `[[refile]]` entry moved
   a misprinted table to another unit in this release, `refiled` (each with
   `plan_year`, `page`, `statement`, `from_unit`, `to_unit`, `reason`, reader
-  `note`, and optional `note_en`), and, when any reviewed `[[amend]]` entry
+  `note`, and optional `note_en`), when any reviewed `[[amend]]` entry
   corrected a proven misprint, `amended` (each with `plan_year`, `document`,
   `page`, `unit`, `statement`, `row`, `item`, `column`, `fiscal_year`,
-  `printed`, `corrected`, reader `note`, and optional `note_en`), and, when any
+  `printed`, `corrected`, reader `note`, and optional `note_en`), when any
   reviewed `[[assign]]` entry gave a product-framework code to a unit whose plan
   prints none, `assigned` (each with `plan_year`, `unit`, `code`, `reason`, and
-  optional `note_en`).
+  optional `note_en`), when any supplementary budget was applied into figures
+  in force, `supplements` (each with `plan_year`, `supplement`, `document`,
+  `title`, `source_date`, and `dropped_items`), and, when any reviewed
+  `[[supplement_unit]]` entry paired a supplement partial plan with a plan
+  unit, `supplement_units`.
+- **Supplementary budgets (`supplementary_budget`) and figures in force:**
+  when one or more supplementary budgets pass all release checks for a plan
+  year, every figure of that plan year in the release is the figure **in
+  force** (the original plan updated by the applied supplementary budgets in
+  order):
+  - In `documents.csv`, each applied supplementary budget appears as its own
+    row with `kind = supplementary_budget`, `supplement` set to its positive
+    supplement number (`1` for the 1st supplementary budget), and `source_date`
+    set to the source's document date when known (empty when unknown). For
+    yearly plans and annual accounts, `supplement` is empty.
+  - In `amounts.csv` (and `amounts.parquet`), unchanged cells keep their
+    original plan `document_sha256` and `page` with empty `supplement` and
+    `replaced_*` columns. Every cell changed by an applied supplementary budget
+    holds the figure in force in `amount_eur`, sets `document_sha256` and
+    `page` to the supplement document, sets `supplement` to the supplement
+    number, and records the plan as first decided in `replaced_amount_eur`,
+    `replaced_document_sha256`, and `replaced_page`. Plan items below a row
+    reprinted by a supplement without them are omitted from the figures in
+    force (counted in `manifest.json["supplements"][*]["dropped_items"]`).
+  - In `api/`, every standard endpoint (`getBudget`, `getPlan`, `getLens`,
+    `getUnit`) returns figures in force with `replaced` provenance on changed
+    figures, `supplements` on plan/unit views, and `YearSource.supplement` on
+    `Budget.years`. The plan as first decided stays readable via the frozen
+    `getOriginalPlan` (`/v1/budget/{ars}/plans/{plan_year}/original`) and
+    `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`)
+    answers. Non-supplemented plan years remain unchanged.
 - **Annual accounts (`annual_accounts`):** released alongside budget plans in
   the same files, with unchanged columns:
   - In `documents.csv`, each annual accounts PDF is a row with
