@@ -213,7 +213,7 @@ export interface paths {
 		};
 		/**
 		 * The released amounts as flat records.
-		 * @description One record per printed amount, with everything needed to read it alone; the columns of the dataset's `amounts` file. Filter by any of the parameters. For all of a plan, download the release's file instead. A running server only.
+		 * @description One record per amount in force, with everything needed to read it alone; the columns of the dataset's `amounts` file. In a year with a supplementary budget, an upper unit's amount may be a sum the release computed (`page` null, `derived` in its `replaced` entry), and plan items a supplement dropped are left out. Filter by any of the parameters. For all of a plan, download the release's file instead. A running server only.
 		 */
 		get: operations["listAmounts"];
 		put?: never;
