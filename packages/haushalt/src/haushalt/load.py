@@ -29,6 +29,7 @@ from haushalt.instance import InstanceConfig, SourceConfig
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
 ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
+ALLOWED_SUPPLEMENT_PARTS = frozenset({"previous", "more", "less", "new", "change"})
 CHECK_STATUSES = ("exact", "rounding", "failed", "incomplete")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -51,17 +52,22 @@ def resolve_document_title(
     kind: str,
     year: int | None,
     filename: str,
+    supplement: int | None = None,
 ) -> str:
     """Resolve the document title recorded in ``core.document``.
 
     Uses the publisher's title when non-empty; otherwise falls back to
-    ``"Haushaltsplan {year}"`` for ``budget_plan`` or ``"Jahresabschluss {year}"``
-    for ``annual_accounts`` when ``year`` is known, and finally to the filename
-    stem with underscores replaced by spaces.
+    ``"Haushaltsplan {year}"`` for ``budget_plan``, ``"Jahresabschluss {year}"``
+    for ``annual_accounts``, or ``"{supplement}. Nachtragshaushalt {year}"`` for
+    ``supplementary_budget`` when ``year`` (and ``supplement``) is known, and
+    finally to the filename stem with underscores replaced by spaces.
     """
     cleaned = state_title.strip()
     if cleaned:
         return cleaned
+    if kind == "supplementary_budget" and supplement is not None and year is not None:
+        # German statutory fallback title for supplementary budgets.
+        return f"{supplement}. Nachtragshaushalt {year}"
     template = _DEFAULT_DOCUMENT_TITLES.get(kind)
     if template is not None and year is not None:
         return template.format(year=year)
@@ -103,6 +109,7 @@ class MappedAmount:
     fiscal_year: int | None
     amount_eur: int
     amount_cents: int | None = None
+    supplement_part: str | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +147,7 @@ class MappedReading:
 
     units: tuple[MappedUnit, ...]
     tables: tuple[MappedTable, ...]
+    supplement: int | None = None
 
     @property
     def line_count(self) -> int:
@@ -171,6 +179,8 @@ class LoadResult:
     lines: int
     amounts: int
     statuses: dict[str, int]
+    supplement: int | None = None
+    amends_load_id: int | None = None
 
 
 def budget_pdf_version() -> str:
@@ -220,6 +230,30 @@ def parse_fetched_at(value: datetime | date | str) -> datetime:
     return parsed_dt if parsed_dt.tzinfo is not None else parsed_dt.replace(tzinfo=UTC)
 
 
+def resolve_reading_supplement(reading: Reading, *, label: str = "document") -> int | None:
+    """Return the single supplement number of ``reading``, or ``None`` for a yearly plan/accounts.
+
+    Raises:
+        LoadError: If tables mix supplementary and non-supplementary tables, mix
+            multiple distinct supplement numbers, or carry a non-positive number.
+    """
+    raw_supps = {table.supplement for table in reading.tables}
+    if not raw_supps or raw_supps == {None}:
+        return None
+    if None in raw_supps or len(raw_supps) > 1:
+        parts = ", ".join(
+            "none" if value is None else str(value)
+            for value in sorted(raw_supps, key=lambda v: (v is None, v or 0))
+        )
+        msg = f"{label}: mixes supplement numbers ({parts}); refusing to load"
+        raise LoadError(msg)
+    only = next(iter(raw_supps))
+    if isinstance(only, bool) or not isinstance(only, int) or only < 1:
+        msg = f"{label}: invalid supplement number {only!r}"
+        raise LoadError(msg)
+    return only
+
+
 def read_pdf(path: Path) -> tuple[Reading, str, int]:
     """Read a budget PDF with ``budget_pdf`` and return ``(reading, sha256, bytes)``.
 
@@ -231,7 +265,8 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
         and its size in bytes.
 
     Raises:
-        LoadError: If ``path`` does not exist or is not a regular file.
+        LoadError: If ``path`` does not exist, cannot be read, carries no tables,
+            or mixes supplement numbers.
     """
     if not path.is_file():
         msg = f"PDF file not found: {path}"
@@ -243,19 +278,10 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
     except Exception as exc:
         msg = f"Failed to read PDF {path}: {exc}"
         raise LoadError(msg) from exc
-    # The reader reads a supplementary budget; the tables do not yet say
-    # which plan a row amends and what it replaced, so loading one would
-    # store it as a yearly plan of its own. Refused until they do.
-    amended = sorted({table.supplement for table in reading.tables if table.supplement is not None})
-    if amended:
-        msg = (
-            f"{path} is a supplementary budget (supplement {amended[0]}): the reader reads it, "
-            "the loader does not load one yet"
-        )
-        raise LoadError(msg)
     if not reading.tables:
         msg = f"{path}: reader read no tables ({reading.pages} pages); refusing to load"
         raise LoadError(msg)
+    resolve_reading_supplement(reading, label=str(path))
     return reading, digest, file_bytes
 
 
@@ -404,6 +430,19 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     f"row {row_no}: column {column.number} has unsupported kind {column.kind!r}"
                 )
                 raise LoadError(msg)
+            supplement_part: str | None = None
+            if table.supplement is not None:
+                if column.part is None:
+                    unknown_kind_columns.add(column.number)
+                    continue
+                if column.part not in ALLOWED_SUPPLEMENT_PARTS:
+                    msg = (
+                        f"Table {table.statement!r} ({table.unit.level} {table.unit.key or ''}) "
+                        f"row {row_no}: column {column.number} has unsupported supplement part "
+                        f"{column.part!r}"
+                    )
+                    raise LoadError(msg)
+                supplement_part = column.part
             raw_value = entry.amounts[column.number]
             if table.cents:
                 amount_eur = round_cents_half_away_from_zero(raw_value)
@@ -418,6 +457,7 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     fiscal_year=column.year,
                     amount_eur=amount_eur,
                     amount_cents=amount_cents,
+                    supplement_part=supplement_part,
                 )
             )
         return MappedLine(
@@ -504,6 +544,7 @@ def map_reading(reading: Reading) -> MappedReading:
     Returns:
         A :class:`MappedReading` ready to be inserted into ``haushalt.*``.
     """
+    supplement = resolve_reading_supplement(reading)
     unit_paths: list[tuple[Unit, ...]] = []
     unit_index_by_path: dict[tuple[Unit, ...], int] = {}
 
@@ -576,7 +617,11 @@ def map_reading(reading: Reading) -> MappedReading:
             )
         )
 
-    return MappedReading(units=mapped_units, tables=tuple(mapped_tables))
+    return MappedReading(
+        units=mapped_units,
+        tables=tuple(mapped_tables),
+        supplement=supplement,
+    )
 
 
 def _ensure_area(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
@@ -636,9 +681,10 @@ def _ensure_document(
     file_bytes: int,
     pages: int,
     fetched_at: datetime,
+    source_date: date | None = None,
 ) -> int:
     existing = cur.execute(
-        "SELECT id, title FROM core.document WHERE sha256 = %s",
+        "SELECT id, title, source_date FROM core.document WHERE sha256 = %s",
         (sha256,),
     ).fetchone()
     if existing is not None:
@@ -648,20 +694,62 @@ def _ensure_document(
                 "UPDATE core.document SET title = %s WHERE id = %s",
                 (title, doc_id),
             )
+        if source_date is not None and (len(existing) < 3 or existing[2] != source_date):
+            cur.execute(
+                "UPDATE core.document SET source_date = %s WHERE id = %s",
+                (source_date, doc_id),
+            )
         return doc_id
     created = cur.execute(
         """
         INSERT INTO core.document
-            (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (
+                source_id, kind, title, official_url, filename,
+                sha256, bytes, pages, fetched_at, source_date
+            )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
-        (source_id, kind, title, official_url, filename, sha256, file_bytes, pages, fetched_at),
+        (
+            source_id,
+            kind,
+            title,
+            official_url,
+            filename,
+            sha256,
+            file_bytes,
+            pages,
+            fetched_at,
+            source_date,
+        ),
     ).fetchone()
     if created is None:
         msg = "INSERT INTO core.document did not return an id"
         raise RuntimeError(msg)
     return int(created[0])
+
+
+def _find_base_plan_load_id(
+    cur: psycopg.Cursor[Any],
+    *,
+    area_id: int,
+    plan_year: int,
+) -> int | None:
+    row = cur.execute(
+        """
+        SELECT cl.id
+        FROM haushalt.current_load cl
+        JOIN core.document d ON d.id = cl.document_id
+        WHERE cl.area_id = %s
+          AND cl.plan_year = %s
+          AND cl.supplement IS NULL
+          AND d.kind <> 'annual_accounts'
+        ORDER BY cl.loaded_at DESC, cl.id DESC
+        LIMIT 1
+        """,
+        (area_id, plan_year),
+    ).fetchone()
+    return None if row is None else int(row[0])
 
 
 def _insert_units(cur: psycopg.Cursor[Any], load_id: int, units: Sequence[MappedUnit]) -> list[int]:
@@ -781,6 +869,7 @@ def _insert_amounts(
             amount.fiscal_year,
             amount.amount_eur,
             amount.amount_cents,
+            amount.supplement_part,
         )
         for line_id, line in inserted_lines
         for amount in line.amounts
@@ -790,8 +879,8 @@ def _insert_amounts(
     cur.executemany(
         """
         INSERT INTO haushalt.amount
-            (line_id, column_no, kind, fiscal_year, amount_eur, amount_cents)
-        VALUES (%s, %s, %s, %s, %s, %s)
+            (line_id, column_no, kind, fiscal_year, amount_eur, amount_cents, supplement_part)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         """,
         amount_params,
     )
@@ -878,9 +967,24 @@ def load_reading(
         raise LoadError(msg)
     version = budget_pdf_version() if parser_version is None else parser_version
     mapped = map_reading(reading)
+    if mapped.supplement is not None and state_doc.kind == "annual_accounts":
+        msg = (
+            f"{filename} reads as supplementary budget {mapped.supplement}, "
+            "but source state declares kind 'annual_accounts'"
+        )
+        raise LoadError(msg)
 
     with connection.transaction(), connection.cursor() as cur:
         area_id = _ensure_area(cur, instance)
+        amends_load_id: int | None = None
+        if mapped.supplement is not None:
+            amends_load_id = _find_base_plan_load_id(cur, area_id=area_id, plan_year=plan_year)
+            if amends_load_id is None:
+                msg = (
+                    f"Cannot load supplement {mapped.supplement} for plan {plan_year}: "
+                    f"the budget plan for {plan_year} is not loaded yet"
+                )
+                raise LoadError(msg)
         source_id = _ensure_source(cur, source)
         document_id = _ensure_document(
             cur,
@@ -891,6 +995,7 @@ def load_reading(
                 kind=state_doc.kind,
                 year=state_doc.year if state_doc.year is not None else plan_year,
                 filename=filename,
+                supplement=mapped.supplement,
             ),
             official_url=state_doc.url,
             filename=filename,
@@ -898,14 +1003,24 @@ def load_reading(
             file_bytes=file_bytes,
             pages=reading.pages,
             fetched_at=fetched_dt,
+            source_date=state_doc.source_date,
         )
         load_row = cur.execute(
             """
-            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO haushalt.load
+                (document_id, area_id, plan_year, parser, parser_version, supplement, amends_load_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
-            (document_id, area_id, plan_year, parser, version),
+            (
+                document_id,
+                area_id,
+                plan_year,
+                parser,
+                version,
+                mapped.supplement,
+                amends_load_id,
+            ),
         ).fetchone()
         if load_row is None:
             msg = "INSERT INTO haushalt.load did not return an id"
@@ -927,4 +1042,6 @@ def load_reading(
         lines=mapped.line_count,
         amounts=mapped.amount_count,
         statuses=mapped.status_counts,
+        supplement=mapped.supplement,
+        amends_load_id=amends_load_id,
     )

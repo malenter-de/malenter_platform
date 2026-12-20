@@ -552,3 +552,184 @@ def test_load_updates_core_source_when_source_declaration_changes(
             updated_source.licence,
             updated_source.terms,
         )
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_load_supplementary_budget_requires_base_plan_and_stores_supplement_columns(
+    database_url: str,
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    sheet: type[Any],
+    table_rows: Callable[..., dict[int, list[int]]],
+    plan_pdf: Callable[[Path, list[Any], str], Path],
+) -> None:
+    """Requirement 2: supplement load refuses without base plan, stores own rows with amends_load_id."""
+    from dataclasses import replace
+    from datetime import date
+
+    from budget_pdf.forms import RULES
+    from budget_pdf.plans import Column, Reading, Row, Table, Unit
+    from haushalt.instance import StateDocument
+
+    db.upgrade(database_url, "head")
+    instance = load_instance(musterstadt_dir)
+    base_source = load_source(musterstadt_dir, "budget_documents")
+    supp_doc = StateDocument(
+        url="https://example.invalid/finanzen/Nachtrag_1_2026.pdf",
+        title="",
+        kind="supplementary_budget",
+        year=2026,
+        bytes=999,
+        source_date=date(2026, 12, 2),
+    )
+    source = replace(base_source, documents=(*base_source.documents, supp_doc))
+
+    # Build a synthetic supplementary reading (four-column form, supplement=1).
+    supp_cols = [
+        Column(4, "plan", 2026, 200.0, part="previous"),
+        Column(5, "plan", 2026, 260.0, part="more"),
+        Column(6, "plan", 2026, 320.0, part="less"),
+        Column(7, "plan", 2026, 380.0, part="new"),
+    ]
+    supp_rows: dict[int, Row] = {}
+    rules = [r for r in RULES["result"] if not r.optional]
+    total_nos = {r.total for r in rules}
+    for rn in range(1, 27):
+        if rn not in total_nos:
+            prev = 100 if rn == 1 else 0
+            new = 150 if rn == 1 else 0
+            amts = {4: prev, 7: new}
+            if new > prev:
+                amts[5] = new - prev
+            supp_rows[rn] = Row(number=rn, page=5, groups=[], words=[f"Zeile {rn}"], amounts=amts)
+    for rule in rules:
+        prev = sum(supp_rows[n].amounts[4] for n in rule.plus) - sum(
+            supp_rows[n].amounts[4] for n in rule.minus
+        )
+        new = sum(supp_rows[n].amounts[7] for n in rule.plus) - sum(
+            supp_rows[n].amounts[7] for n in rule.minus
+        )
+        amts = {4: prev, 7: new}
+        if new > prev:
+            amts[5] = new - prev
+        elif new < prev:
+            amts[6] = prev - new
+        supp_rows[rule.total] = Row(
+            number=rule.total, page=5, groups=[], words=[f"Summe {rule.total}"], amounts=amts
+        )
+
+    supp_reading = Reading(
+        tables=[
+            Table(
+                statement="result",
+                year=2026,
+                unit=Unit("Produkt", "11120", None, "Hauptamt"),
+                parents=[],
+                columns=supp_cols,
+                rows=dict(sorted(supp_rows.items())),
+                pages=[5],
+                supplement=1,
+            )
+        ],
+        pages=10,
+    )
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+
+        # Before the base plan is loaded, loading a supplement must fail clearly.
+        with pytest.raises(load_mod.LoadError, match="not loaded yet"):
+            load_reading(
+                conn,
+                supp_reading,
+                instance=instance,
+                source=source,
+                plan_year=2026,
+                filename="Nachtrag_1_2026.pdf",
+                sha256="b" * 64,
+                file_bytes=999,
+                fetched_at="2026-12-16",
+            )
+
+        # Load the base plan 2026 first.
+        pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
+        plan_reading, plan_digest, plan_bytes = read_pdf(pdf_path)
+        plan_res = load_reading(
+            conn,
+            plan_reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename=pdf_path.name,
+            sha256=plan_digest,
+            file_bytes=plan_bytes,
+            fetched_at="2026-12-16",
+        )
+        plan_amount_count_before = conn.execute(
+            """
+            SELECT count(*)
+            FROM haushalt.amount a
+            JOIN haushalt.line l ON l.id = a.line_id
+            JOIN haushalt.plan_table pt ON pt.id = l.table_id
+            WHERE pt.load_id = %s
+            """,
+            (plan_res.load_id,),
+        ).fetchone()
+
+        # Now load the 1st supplementary budget 2026.
+        supp_res = load_reading(
+            conn,
+            supp_reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Nachtrag_1_2026.pdf",
+            sha256="b" * 64,
+            file_bytes=999,
+            fetched_at="2026-12-16",
+        )
+        assert supp_res.supplement == 1
+        assert supp_res.amends_load_id == plan_res.load_id
+
+        # Base plan load is untouched.
+        plan_amount_count_after = conn.execute(
+            """
+            SELECT count(*)
+            FROM haushalt.amount a
+            JOIN haushalt.line l ON l.id = a.line_id
+            JOIN haushalt.plan_table pt ON pt.id = l.table_id
+            WHERE pt.load_id = %s
+            """,
+            (plan_res.load_id,),
+        ).fetchone()
+        assert plan_amount_count_after == plan_amount_count_before
+
+        # Supplement load metadata, document source_date/title, and supplement_part are persisted.
+        load_row = conn.execute(
+            "SELECT supplement, amends_load_id FROM haushalt.current_load WHERE id = %s",
+            (supp_res.load_id,),
+        ).fetchone()
+        assert load_row == (1, plan_res.load_id)
+
+        doc_row = conn.execute(
+            "SELECT title, source_date FROM core.document WHERE id = %s",
+            (supp_res.document_id,),
+        ).fetchone()
+        assert doc_row == ("1. Nachtragshaushalt 2026", date(2026, 12, 2))
+
+        parts = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT DISTINCT a.supplement_part
+                FROM haushalt.amount a
+                JOIN haushalt.line l ON l.id = a.line_id
+                JOIN haushalt.plan_table pt ON pt.id = l.table_id
+                WHERE pt.load_id = %s
+                """,
+                (supp_res.load_id,),
+            ).fetchall()
+        }
+        assert parts == {"previous", "more", "new"}

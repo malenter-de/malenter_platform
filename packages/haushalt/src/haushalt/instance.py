@@ -15,6 +15,8 @@ import re
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from email.utils import parsedate_to_datetime
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -59,7 +61,21 @@ _AMEND_FIELDS = frozenset(
     }
 )
 _ASSIGN_FIELDS = frozenset({"plan_year", "level", "key", "slug", "code", "reason", "note_en"})
-_CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend", "assign"})
+_SUPPLEMENT_UNIT_FIELDS = frozenset(
+    {
+        "plan_year",
+        "supplement",
+        "supplement_level",
+        "supplement_key",
+        "supplement_slug",
+        "plan_slug",
+        "statement",
+        "partial",
+        "reason",
+        "note_en",
+    }
+)
+_CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend", "assign", "supplement_unit"})
 
 __all__ = [
     "ALLOWED_CORRECTION_STATEMENTS",
@@ -85,6 +101,7 @@ __all__ = [
     "Refile",
     "SourceConfig",
     "StateDocument",
+    "SupplementUnit",
     "framework_area_codes",
     "load_corrections",
     "load_instance",
@@ -257,7 +274,39 @@ class Assign:
         return ", ".join(parts)
 
 
-type Correction = HoldBack | Refile | Amend | Assign
+@dataclass(frozen=True)
+class SupplementUnit:
+    """One reviewed ``[[supplement_unit]]`` pairing from ``corrections.toml``."""
+
+    plan_year: int
+    supplement: int
+    plan_slug: str
+    reason: str
+    supplement_level: str | None = None
+    supplement_key: str | None = None
+    supplement_slug: str | None = None
+    statement: str | None = None
+    partial: bool = False
+    note_en: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        parts = [f"plan_year={self.plan_year}", f"supplement={self.supplement}"]
+        if self.supplement_slug is not None:
+            parts.append(f"supplement_slug={self.supplement_slug!r}")
+        if self.supplement_level is not None:
+            parts.append(f"supplement_level={self.supplement_level!r}")
+        if self.supplement_key is not None:
+            parts.append(f"supplement_key={self.supplement_key!r}")
+        if self.statement is not None:
+            parts.append(f"statement={self.statement!r}")
+        parts.append(f"plan_slug={self.plan_slug!r}")
+        if self.partial:
+            parts.append("partial=True")
+        return ", ".join(parts)
+
+
+type Correction = HoldBack | Refile | Amend | Assign | SupplementUnit
 
 
 @dataclass(frozen=True)
@@ -269,6 +318,7 @@ class StateDocument:
     kind: str
     year: int | None
     bytes: int | None
+    source_date: date | None = None
 
     @property
     def filename(self) -> str:
@@ -396,6 +446,53 @@ def _require_optional_int(
     if non_negative and value < 0:
         raise _field_error(path, field, "must be a non-negative integer")
     return value
+
+
+def _optional_source_date(mapping: Mapping[str, Any], path: Path, prefix: str) -> date | None:
+    raw_date = mapping.get("source_date")
+    if raw_date is not None:
+        if not isinstance(raw_date, str) or not raw_date.strip():
+            raise _field_error(path, f"{prefix}.source_date", "must be an ISO date string or null")
+        try:
+            return date.fromisoformat(raw_date.strip())
+        except ValueError as exc:
+            raise _field_error(
+                path, f"{prefix}.source_date", f"is not a valid ISO date: {raw_date!r}"
+            ) from exc
+
+    raw_lm = mapping.get("last_modified")
+    if raw_lm is None:
+        return None
+    if not isinstance(raw_lm, str):
+        raise _field_error(path, f"{prefix}.last_modified", "must be a string or null")
+    cleaned = raw_lm.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed_http = parsedate_to_datetime(cleaned)
+    except TypeError, ValueError, IndexError:
+        parsed_http = None
+    if parsed_http is not None:
+        dt = (
+            parsed_http.astimezone(UTC)
+            if parsed_http.tzinfo is not None
+            else parsed_http.replace(tzinfo=UTC)
+        )
+        return dt.date()
+    try:
+        if len(cleaned) == 10:
+            return date.fromisoformat(cleaned)
+        parsed_iso = datetime.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise _field_error(
+            path, f"{prefix}.last_modified", f"is not a recognised date/time: {raw_lm!r}"
+        ) from exc
+    dt_iso = (
+        parsed_iso.astimezone(UTC)
+        if parsed_iso.tzinfo is not None
+        else parsed_iso.replace(tzinfo=UTC)
+    )
+    return dt_iso.date()
 
 
 def _read_toml(path: Path) -> dict[str, Any]:
@@ -627,8 +724,10 @@ def validate_corrections(
             section = "refile"
         elif isinstance(entry, Amend):
             section = "amend"
-        else:
+        elif isinstance(entry, Assign):
             section = "assign"
+        else:
+            section = "supplement_unit"
         index = counts.get(section, 0)
         counts[section] = index + 1
         _require_note_en_if_needed(
@@ -1128,6 +1227,154 @@ def parse_corrections(
             seen_assign_targets.add(target_key)
             entries.append(assign)
 
+    if "supplement_unit" in raw:
+        su_raw = raw["supplement_unit"]
+        if not isinstance(su_raw, list):
+            raise _corrections_error(
+                path, "supplement_unit", "must be a list of tables ([[supplement_unit]])"
+            )
+        seen_su_targets: set[tuple[int, int, str | None, str | None, str | None, str | None]] = (
+            set()
+        )
+        for index, entry in enumerate(su_raw):
+            prefix = f"supplement_unit[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
+
+            unknown_fields = sorted(set(entry) - _SUPPLEMENT_UNIT_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_SUPPLEMENT_UNIT_FIELDS))})",
+                )
+
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            plan_year = entry["plan_year"]
+            if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {plan_year!r}",
+                )
+
+            if "supplement" not in entry:
+                raise _corrections_error(path, f"{prefix}.supplement", "is missing")
+            supplement_no = entry["supplement"]
+            if (
+                isinstance(supplement_no, bool)
+                or not isinstance(supplement_no, int)
+                or supplement_no <= 0
+            ):
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.supplement",
+                    f"must be a positive integer, got {supplement_no!r}",
+                )
+
+            supplement_slug: str | None = None
+            if "supplement_slug" in entry:
+                raw_val = entry["supplement_slug"]
+                if not isinstance(raw_val, str) or not raw_val.strip():
+                    raise _corrections_error(
+                        path, f"{prefix}.supplement_slug", "must be a non-empty string"
+                    )
+                supplement_slug = raw_val.strip()
+
+            supplement_level: str | None = None
+            if "supplement_level" in entry:
+                raw_val = entry["supplement_level"]
+                if not isinstance(raw_val, str) or not raw_val.strip():
+                    raise _corrections_error(
+                        path, f"{prefix}.supplement_level", "must be a non-empty string"
+                    )
+                supplement_level = raw_val.strip()
+
+            supplement_key: str | None = None
+            if "supplement_key" in entry:
+                raw_val = entry["supplement_key"]
+                if not isinstance(raw_val, str) or not raw_val.strip():
+                    raise _corrections_error(
+                        path, f"{prefix}.supplement_key", "must be a non-empty string"
+                    )
+                supplement_key = raw_val.strip()
+
+            if supplement_slug is None and supplement_key is None:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.supplement_key",
+                    "is missing (provide 'supplement_key' or 'supplement_slug')",
+                )
+
+            if "plan_slug" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_slug", "is missing")
+            plan_slug_raw = entry["plan_slug"]
+            if not isinstance(plan_slug_raw, str) or not plan_slug_raw.strip():
+                raise _corrections_error(path, f"{prefix}.plan_slug", "must be a non-empty string")
+            plan_slug = plan_slug_raw.strip()
+
+            statement_val: str | None = None
+            if "statement" in entry:
+                stmt_raw = entry["statement"]
+                if not isinstance(stmt_raw, str) or stmt_raw not in ALLOWED_CORRECTION_STATEMENTS:
+                    allowed = ", ".join(sorted(ALLOWED_CORRECTION_STATEMENTS))
+                    raise _corrections_error(
+                        path,
+                        f"{prefix}.statement",
+                        f"must be one of ({allowed}), got {stmt_raw!r}",
+                    )
+                statement_val = stmt_raw
+
+            partial_val = False
+            if "partial" in entry:
+                raw_partial = entry["partial"]
+                if not isinstance(raw_partial, bool):
+                    raise _corrections_error(
+                        path, f"{prefix}.partial", f"must be a boolean, got {raw_partial!r}"
+                    )
+                partial_val = raw_partial
+
+            if "reason" not in entry:
+                raise _corrections_error(path, f"{prefix}.reason", "is missing")
+            reason_raw = entry["reason"]
+            if not isinstance(reason_raw, str) or not reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+            reason = reason_raw.strip()
+
+            note_en = _optional_correction_note_en(entry, path, prefix)
+            supp_unit = SupplementUnit(
+                plan_year=plan_year,
+                supplement=supplement_no,
+                supplement_level=supplement_level,
+                supplement_key=supplement_key,
+                supplement_slug=supplement_slug,
+                plan_slug=plan_slug,
+                statement=statement_val,
+                partial=partial_val,
+                reason=reason,
+                note_en=note_en,
+            )
+            _require_note_en_if_needed(
+                supp_unit, path=path, prefix=prefix, require_note_en=require_note_en
+            )
+            su_target_key = (
+                plan_year,
+                supplement_no,
+                statement_val,
+                supplement_slug,
+                supplement_level,
+                supplement_key,
+            )
+            if su_target_key in seen_su_targets:
+                msg = (
+                    f"{path}: duplicate supplement_unit entry for same target "
+                    f"({supp_unit.describe()})"
+                )
+                raise CorrectionsError(msg)
+            seen_su_targets.add(su_target_key)
+            entries.append(supp_unit)
+
     return tuple(entries)
 
 
@@ -1260,8 +1507,16 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         doc_bytes = _require_optional_int(
             entry, "bytes", state_path, f"{prefix}.bytes", non_negative=True
         )
+        source_date = _optional_source_date(entry, state_path, prefix)
         documents.append(
-            StateDocument(url=url, title=doc_title, kind=kind, year=year, bytes=doc_bytes)
+            StateDocument(
+                url=url,
+                title=doc_title,
+                kind=kind,
+                year=year,
+                bytes=doc_bytes,
+                source_date=source_date,
+            )
         )
 
     return SourceConfig(

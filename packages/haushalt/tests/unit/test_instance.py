@@ -1396,6 +1396,12 @@ def test_load_corrections_rejects_blank_or_non_string_note_en(
             "assign[0].note_en",
             "slug='produktbudget-810101'",
         ),
+        (
+            "[[supplement_unit]]\nplan_year = 2026\nsupplement = 1\n"
+            'supplement_key = "12600"\nplan_slug = "produktbudget-810101"\nreason = "r"\n',
+            "supplement_unit[0].note_en",
+            "supplement_key='12600'",
+        ),
     ],
 )
 @pytest.mark.parametrize("english_lang", ["en", "en-gb"])
@@ -1455,3 +1461,61 @@ def test_checked_in_instances_validate_corrections_against_portal_languages() ->
             assert corrections, f"{inst_dir}: expected corrections entries"
             for entry in corrections:
                 assert entry.note_en is not None and entry.note_en.strip()
+
+
+def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
+    from datetime import date
+
+    from haushalt.instance import SupplementUnit, load_source
+
+    _write_instance(
+        tmp_path,
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
+    )
+    (tmp_path / "corrections.toml").write_text(
+        (
+            "[[supplement_unit]]\n"
+            "plan_year = 2026\n"
+            "supplement = 1\n"
+            'supplement_key = "12600"\n'
+            'plan_slug = "produktbudget-810101"\n'
+            "partial = true\n"
+            'reason = "Combined fire brigade budget"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            partial=True,
+            reason="Combined fire brigade budget",
+        ),
+    )
+
+    # Verify HTTP Last-Modified parses into StateDocument.source_date.
+    sources_dir = tmp_path / "sources"
+    sources_dir.mkdir()
+    (sources_dir / "docs.toml").write_text(
+        (
+            'id = "test_docs"\n'
+            'title = "Docs"\n'
+            'publisher = "Stadt Musterstadt"\n'
+            'base = "https://example.invalid"\n'
+        ),
+        encoding="utf-8",
+    )
+    (sources_dir / "docs.state.json").write_text(
+        (
+            '{"source": "test_docs", "documents": ['
+            '{"url": "https://example.invalid/supp.pdf", "title": "", '
+            '"kind": "supplementary_budget", "year": 2026, "bytes": 100, '
+            '"last_modified": "Wed, 02 Dec 2026 10:15:14 GMT"}]}'
+        ),
+        encoding="utf-8",
+    )
+    src = load_source(tmp_path, "docs")
+    assert src.documents[0].source_date == date(2026, 12, 2)

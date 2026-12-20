@@ -39,8 +39,13 @@ from malenter import config, db
 def format_summary(result: LoadResult) -> str:
     """Render the one-line summary printed after a successful load."""
     statuses = ", ".join(f"{result.statuses.get(status, 0)} {status}" for status in CHECK_STATUSES)
+    supp_part = (
+        f" (supplement {result.supplement} of load {result.amends_load_id})"
+        if result.supplement is not None
+        else ""
+    )
     return (
-        f"load {result.load_id}: {result.units} units, {result.tables} tables "
+        f"load {result.load_id}{supp_part}: {result.units} units, {result.tables} tables "
         f"({statuses}), {result.lines} lines, {result.amounts} amounts"
     )
 
