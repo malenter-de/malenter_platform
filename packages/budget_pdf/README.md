@@ -207,23 +207,31 @@ management report) as well as memo (`Nachrichtlich:`) and footnote pages.
   scale-invariant vector shape matched with a geometric tolerance. The
   document's alphabet is learned fresh per document from known places of the
   model forms — the column-number line (`1` to `7` or `1` to `9`), sequential
-  row numbers, the form's column headings, and the account groups and row
-  labels printed as text on the written pages of the same document — using
-  only places where the count and order of shapes fit the known text. With
-  that alphabet, outlined form pages are decoded into the same positioned word
-  lines that written pages produce, so the parser and checks run unchanged;
-  the alphabet is discarded when the document ends. When `read_pages` is
-  called with a page subset (`numbers`), the alphabet is learned only from
-  the requested pages — read the whole document to learn from all written
-  reference and outlined pages.
+  row numbers, the form's column headings, the account groups and row labels
+  printed as text on the written pages of the same document, and any decoded
+  word with unknown shapes that matches exactly one non-numeric word of the
+  same document's text layer (its written pages: contents, preliminary report,
+  form labels), letter for letter except at the unknown shapes — using only
+  places where the count and order of shapes fit the known text. With that
+  alphabet, outlined form pages are decoded into the same positioned word lines
+  that written pages produce, so the parser and checks run unchanged; the
+  alphabet is discarded when the document ends. When `read_pages` is called
+  with a page subset (`numbers`), the alphabet is learned only from the
+  requested pages — read the whole document to learn from all written and
+  outlined pages.
 - **What is reported instead of guessed:** any shape that would receive two
   different characters during learning is dropped from the alphabet and
   reported in the command's output. Any shape not in the alphabet (or
   ambiguous between two characters) becomes U+FFFD and is recorded with its
-  page and place as a problem of its table, making that table `incomplete`
-  (never `exact`). Outlined pages that hold no form table (such as annexed
-  enterprise plans) remain unread, are recorded in `Reading.outlined`,
-  reported in the summary line, and written to `<name>.outlined.csv`.
+  page and place. Where that unknown shape appears only in a unit name or a row
+  label, the name or label keeps U+FFFD, the unknown shape is recorded in the
+  table's `notes`, and the table's status follows its arithmetic (`exact`,
+  `rounding` or `failed`). An unknown shape in an amount, a row number, a
+  column heading, or a unit's level, key or code remains a problem of its table
+  and keeps it `incomplete` (never `exact`). Outlined pages that hold no form
+  table (such as annexed enterprise plans) remain unread, are recorded in
+  `Reading.outlined`, reported in the summary line, and written to
+  `<name>.outlined.csv`.
 - **Not read:** non-table outlined pages, the list of individual investment
   measures (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`),
   yearly overall plans in documents that already carry a `Gesamtbudget` partial

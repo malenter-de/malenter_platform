@@ -229,15 +229,6 @@ def lines(page_chars: Iterable[Char]) -> list[Line]:
     return result
 
 
-def _is_written_reference(page: Page) -> bool:
-    """Return whether a written page holds a 7- or 9-column plan table usable as reference."""
-    for line in page.lines:
-        texts = [w.text for w in line.words]
-        if len(texts) in (7, 9) and texts == [str(n) for n in range(1, len(texts) + 1)]:
-            return True
-    return False
-
-
 def _is_light_color(ncolor: object, ncs_name: str | None) -> bool:
     """Return whether a fill color is white or near-white background shading."""
     if ncs_name == "DeviceGray":
@@ -438,9 +429,9 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
     visible labels or units.
 
     When `numbers` selects a subset of pages, the alphabet is learned only from
-    the requested pages: a subset without the document's written reference
-    pages or sibling outlined pages may leave characters unknown (`U+FFFD`)
-    that a full-document read learns, never guessing them.
+    the requested pages: a subset without the document's written pages or
+    sibling outlined pages may leave characters unknown (`U+FFFD`) that a
+    full-document read learns, never guessing them.
 
     Args:
         path: The PDF.
@@ -451,7 +442,7 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
         or stayed unknown.
     """
     wanted = None if numbers is None else sorted({n - 1 for n in numbers})
-    written_refs: list[Page] = []
+    written_pages: list[Page] = []
     buffered: list[tuple[Page, OutlinePage | None]] = []
     outlined_seen = False
 
@@ -471,8 +462,7 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
             outlined_seen = True
             buffered.append((page, extract_outline_page(number, layout, page.curves)))
         else:
-            if _is_written_reference(page):
-                written_refs.append(page)
+            written_pages.append(page)
             if outlined_seen:
                 buffered.append((page, None))
             else:
@@ -482,7 +472,7 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
         return
 
     outline_pages = [op for _, op in buffered if op is not None]
-    alphabet = learn_alphabet(written_refs, outline_pages)
+    alphabet = learn_alphabet(written_pages, outline_pages)
     for page, op in buffered:
         if op is None:
             yield page
