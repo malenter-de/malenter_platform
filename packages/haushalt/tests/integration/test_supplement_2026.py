@@ -40,9 +40,9 @@ from typing import Any
 import jsonschema
 import pytest
 
-from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow
+from haushalt.answers import AmountRow, DocumentRow, DroppedItemRow, PublishedRelease, UnitRow
 from haushalt.freeze import freeze_release
-from haushalt.instance import load_corrections, load_instance
+from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
@@ -101,6 +101,7 @@ class _InMemoryReleaseDB:
         self.published_amounts: list[tuple[Any, ...]] = []
         self.published_held_back: list[tuple[Any, ...]] = []
         self.published_corrections: list[tuple[Any, ...]] = []
+        self.published_dropped_items: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -353,6 +354,8 @@ class _InMemoryReleaseDB:
                     db.published_held_back.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_correction" in sql:
                     db.published_corrections.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_dropped_item" in sql:
+                    db.published_dropped_items.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -420,6 +423,33 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_amounts
         )
+        dropped_items = tuple(
+            DroppedItemRow(
+                ars=str(r[1]),
+                plan_year=int(r[2]),
+                statement=str(r[3]),
+                unit_slug=str(r[4]),
+                part=int(r[5]),
+                position=int(r[6]),
+                row_no=int(r[7]),
+                item_no=str(r[8]),
+                breakdown=r[9],
+                is_total=bool(r[10]),
+                account_groups=tuple(r[11]),
+                label=str(r[12]),
+                column_no=int(r[13]),
+                kind=str(r[14]),
+                fiscal_year=r[15],
+                amount_eur=int(r[16]),
+                check_status=str(r[17]),
+                document_sha256=str(r[18]),
+                page=int(r[19]),
+                supplement=int(r[20]),
+                supplement_document_sha256=str(r[21]),
+                supplement_page=r[22],
+            )
+            for r in self.published_dropped_items
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -434,6 +464,7 @@ class _InMemoryReleaseDB:
             documents=docs,
             units=units,
             amounts=amounts,
+            dropped_items=dropped_items,
         )
 
 
@@ -580,9 +611,49 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     assert len(held_supps_raw) == 1
     assert "15 of 71" in held_supps_raw[0]["reason"]
 
-    # 3. With the 15 incomplete tables treated as read (test double):
-    #    whole-budget 2026 figures match printed overall `new` column to 0 EUR.
+    # 2b. Review 2 M2: with the 15 incomplete tables treated as read, releasing WITHOUT the
+    #     [[supplement_unit]] entries holds Supplement 1 back on produktbudget-810101 (109600 vs 110300).
     mapped_supp_exact = _treat_unknown_shape_incomplete_tables_as_exact(mapped_supp_raw)
+    corrections_without_su = tuple(
+        c for c in corrections_25_26 if not isinstance(c, SupplementUnit)
+    )
+    db_no_su = _InMemoryReleaseDB(
+        instance.area.name,
+        [
+            *plan_loads,
+            (
+                3,
+                2026,
+                "supplementary_budget",
+                "1. Nachtragshaushalt 2026",
+                sha_supp,
+                reading_supp.pages,
+                date(2026, 12, 2),
+                1,
+                2,
+                mapped_supp_exact,
+            ),
+        ],
+    )
+    res_no_su = release(
+        db_no_su,  # type: ignore[arg-type]
+        instance,
+        released_by="Integration Test",
+        out_dir=tmp_path / "rel_no_su",
+        released_at=NOW,
+        corrections=corrections_without_su,
+    )
+    assert res_no_su.released is True
+    p2026_no_su = next(p for p in res_no_su.plans if p.plan_year == 2026)
+    assert p2026_no_su.applied_supplements == ()
+    assert len(p2026_no_su.held_back_supplements) == 1
+    no_su_reason = p2026_no_su.held_back_supplements[0].reason
+    assert "produktbudget-810101" in no_su_reason
+    assert "109600" in no_su_reason
+    assert "110300" in no_su_reason
+
+    # 3. With the 15 incomplete tables treated as read (test double) and corrections.toml:
+    #    whole-budget 2026 figures match printed overall `new` column to 0 EUR.
     db_exact = _InMemoryReleaseDB(
         instance.area.name,
         [
@@ -806,6 +877,39 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     )
     assert overall_fig["replaced"]["supplement_page"] is not None
     assert "derived" not in overall_fig["replaced"]
+
+    # Review 2 M1: for every 2026 unit, in-force amounts + replaced provenance reconstruct
+    # every line (including all 56 dropped items) of the unsupplemented getUnit answer.
+    units_base_dir = freeze_without / "v1" / "budget" / ars / "plans" / "2026" / "units"
+    units_exact_dir = freeze_exact / "v1" / "budget" / ars / "plans" / "2026" / "units"
+    unit_files_base = sorted(p.name for p in units_base_dir.glob("*.json"))
+    unit_files_exact = sorted(p.name for p in units_exact_dir.glob("*.json"))
+    assert unit_files_exact == unit_files_base
+    dropped_item_checks = 0
+    for uname in unit_files_base:
+        u_base = json.loads((units_base_dir / uname).read_text(encoding="utf-8"))
+        u_exact = json.loads((units_exact_dir / uname).read_text(encoding="utf-8"))
+        base_tbls = {(t["statement"], t["part"]): t for t in u_base["tables"]}
+        exact_tbls = {(t["statement"], t["part"]): t for t in u_exact["tables"]}
+        assert set(exact_tbls) == set(base_tbls), uname
+        for tkey, b_tbl in base_tbls.items():
+            e_tbl = exact_tbls[tkey]
+            b_lines = {(ln["row"], ln["item"]): ln["amounts"] for ln in b_tbl["lines"]}
+            e_reconstructed: dict[tuple[int, str | None], list[int | None]] = {}
+            for ln in e_tbl["lines"]:
+                rep_list = ln.get("replaced", [None] * len(ln["amounts"]))
+                rec: list[int | None] = []
+                for amt, rep in zip(ln["amounts"], rep_list, strict=True):
+                    if amt is None and rep is not None and ln["item"] is not None:
+                        dropped_item_checks += 1
+                    rec.append(rep["amount_eur"] if rep is not None else amt)
+                e_reconstructed[(ln["row"], ln["item"])] = rec
+            for lkey, b_amts in b_lines.items():
+                assert lkey in e_reconstructed, f"{uname} {tkey} missing line {lkey}"
+                assert e_reconstructed[lkey] == b_amts, (
+                    f"{uname} {tkey} {lkey}: {e_reconstructed[lkey]} != {b_amts}"
+                )
+    assert dropped_item_checks >= 56
 
     # Verify every frozen file for Plan 2025 is byte-for-byte identical to the release without the supplement.
     assert (freeze_exact / "v1" / "budget" / ars / "plans" / "2025.json").read_bytes() == (

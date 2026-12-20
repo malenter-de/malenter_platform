@@ -219,6 +219,34 @@ class AccountsCheckRow:
 
 
 @dataclass(frozen=True)
+class DroppedItemRow:
+    """One row of ``published.haushalt_dropped_item``."""
+
+    ars: str
+    plan_year: int
+    statement: str
+    unit_slug: str
+    part: int
+    position: int
+    row_no: int
+    item_no: str
+    breakdown: bool | None
+    is_total: bool
+    account_groups: tuple[str, ...]
+    label: str
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    check_status: str
+    document_sha256: str
+    page: int
+    supplement: int
+    supplement_document_sha256: str
+    supplement_page: int | None
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -227,6 +255,7 @@ class PublishedRelease:
     units: tuple[UnitRow, ...]
     amounts: tuple[AmountRow, ...]
     accounts_checks: tuple[AccountsCheckRow, ...] = ()
+    dropped_items: tuple[DroppedItemRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -577,6 +606,64 @@ def _load_release_scoped(
                 for r in amount_rows
             )
 
+        dropped_items: tuple[DroppedItemRow, ...] = ()
+        if include_amounts and any(doc.supplement is not None for doc in documents):
+            if plan_year is None:
+                dropped_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
+                           breakdown, is_total, account_groups, label, column_no, kind,
+                           fiscal_year, amount_eur, check_status, document_sha256, page,
+                           supplement, supplement_document_sha256, supplement_page
+                    FROM published.haushalt_dropped_item
+                    WHERE release_id = %s
+                    ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
+                             column_no ASC
+                    """,
+                    (release_obj.release_id,),
+                ).fetchall()
+            else:
+                dropped_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
+                           breakdown, is_total, account_groups, label, column_no, kind,
+                           fiscal_year, amount_eur, check_status, document_sha256, page,
+                           supplement, supplement_document_sha256, supplement_page
+                    FROM published.haushalt_dropped_item
+                    WHERE release_id = %s AND plan_year = %s
+                    ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
+                             column_no ASC
+                    """,
+                    (release_obj.release_id, plan_year),
+                ).fetchall()
+            dropped_items = tuple(
+                DroppedItemRow(
+                    ars=str(r[0]).strip(),
+                    plan_year=int(r[1]),
+                    statement=str(r[2]),
+                    unit_slug=str(r[3]),
+                    part=int(r[4]),
+                    position=int(r[5]),
+                    row_no=int(r[6]),
+                    item_no=str(r[7]),
+                    breakdown=None if r[8] is None else bool(r[8]),
+                    is_total=bool(r[9]),
+                    account_groups=tuple(str(g) for g in r[10]),
+                    label=str(r[11]),
+                    column_no=int(r[12]),
+                    kind=str(r[13]),
+                    fiscal_year=None if r[14] is None else int(r[14]),
+                    amount_eur=int(r[15]),
+                    check_status=str(r[16]),
+                    document_sha256=str(r[17]).strip(),
+                    page=int(r[18]),
+                    supplement=int(r[19]),
+                    supplement_document_sha256=str(r[20]).strip(),
+                    supplement_page=None if r[21] is None else int(r[21]),
+                )
+                for r in dropped_rows
+            )
+
         accounts_checks: tuple[AccountsCheckRow, ...] = ()
         if any(doc.kind == "annual_accounts" for doc in documents):
             check_rows = cur.execute(
@@ -609,6 +696,7 @@ def _load_release_scoped(
         units=units,
         amounts=amounts,
         accounts_checks=accounts_checks,
+        dropped_items=dropped_items,
     )
 
 
@@ -1781,10 +1869,14 @@ def _build_task_nodes(
 def _build_unit_tables(
     unit_amounts: Sequence[AmountRow],
     plan_year: int,
+    unit_dropped_items: Sequence[DroppedItemRow] = (),
 ) -> list[dict[str, Any]]:
     tables_by_key: dict[tuple[str, int], list[AmountRow]] = defaultdict(list)
     for row in unit_amounts:
         tables_by_key[(row.statement, row.part)].append(row)
+    dropped_by_key: dict[tuple[str, int], list[DroppedItemRow]] = defaultdict(list)
+    for drow in unit_dropped_items:
+        dropped_by_key[(drow.statement, drow.part)].append(drow)
 
     tables: list[dict[str, Any]] = []
     for statement, part in sorted(
@@ -1792,41 +1884,68 @@ def _build_unit_tables(
         key=lambda key: (_STATEMENT_ORDER.get(key[0], 99), key[1]),
     ):
         rows = tables_by_key[(statement, part)]
+        dropped_rows = dropped_by_key.get((statement, part), ())
         columns = _extract_table_columns(rows, plan_year)
         pages = sorted(
             {
                 p
                 for p in (
-                    row.replaced_page
-                    if row.supplement is not None and row.replaced_page is not None
-                    else row.page
-                    for row in rows
+                    *(
+                        row.replaced_page
+                        if row.supplement is not None and row.replaced_page is not None
+                        else row.page
+                        for row in rows
+                    ),
+                    *(drow.page for drow in dropped_rows),
                 )
                 if p is not None
             }
         )
-        detailed = any(row.breakdown is True for row in rows)
+        detailed = any(row.breakdown is True for row in rows) or any(
+            drow.breakdown is True for drow in dropped_rows
+        )
         check_status = rows[0].check_status
 
         rows_by_position: dict[int, list[AmountRow]] = defaultdict(list)
         for row in rows:
             rows_by_position[row.position].append(row)
+        dropped_by_position: dict[int, list[DroppedItemRow]] = defaultdict(list)
+        for drow in dropped_rows:
+            dropped_by_position[drow.position].append(drow)
 
         lines: list[dict[str, Any]] = []
-        for position in sorted(rows_by_position):
-            pos_rows = rows_by_position[position]
-            first = pos_rows[0]
-            plan_cell = next(
-                (r for r in pos_rows if r.supplement is None and r.page is not None), None
-            )
-            if plan_cell is not None and plan_cell.page is not None:
-                line_page = plan_cell.page
-            elif first.replaced_page is not None:
-                line_page = first.replaced_page
-            elif first.page is not None:
-                line_page = first.page
+        for position in sorted(set(rows_by_position) | set(dropped_by_position)):
+            pos_rows = rows_by_position.get(position, [])
+            pos_dropped = dropped_by_position.get(position, [])
+            if pos_rows:
+                first_row = pos_rows[0]
+                plan_cell = next(
+                    (r for r in pos_rows if r.supplement is None and r.page is not None), None
+                )
+                if plan_cell is not None and plan_cell.page is not None:
+                    line_page = plan_cell.page
+                elif first_row.replaced_page is not None:
+                    line_page = first_row.replaced_page
+                elif first_row.page is not None:
+                    line_page = first_row.page
+                else:
+                    line_page = pages[0] if pages else 1
+                row_no = first_row.row_no
+                item_no = first_row.item_no
+                breakdown = first_row.breakdown
+                is_total = first_row.is_total
+                account_groups = list(first_row.account_groups)
+                label = first_row.label
             else:
-                line_page = pages[0] if pages else 1
+                first_drop = pos_dropped[0]
+                line_page = first_drop.page
+                row_no = first_drop.row_no
+                item_no = first_drop.item_no
+                breakdown = first_drop.breakdown
+                is_total = first_drop.is_total
+                account_groups = list(first_drop.account_groups)
+                label = first_drop.label
+
             amounts_by_col = {r.column_no: r.amount_eur for r in pos_rows}
             replaced_by_col: dict[int, dict[str, Any]] = {}
             for r in pos_rows:
@@ -1844,13 +1963,23 @@ def _build_unit_tables(
                     if r.supplement_derived is not None:
                         rep_cell["derived"] = True
                     replaced_by_col[r.column_no] = rep_cell
+            for drow in pos_dropped:
+                if drow.column_no not in amounts_by_col:
+                    replaced_by_col[drow.column_no] = {
+                        "amount_eur": drow.amount_eur,
+                        "document_sha256": drow.document_sha256,
+                        "page": drow.page,
+                        "supplement": drow.supplement,
+                        "supplement_document_sha256": drow.supplement_document_sha256,
+                        "supplement_page": drow.supplement_page,
+                    }
             line_dict: dict[str, Any] = {
-                "row": first.row_no,
-                "item": first.item_no,
-                "breakdown": first.breakdown,
-                "total": first.is_total,
-                "groups": list(first.account_groups),
-                "label": first.label,
+                "row": row_no,
+                "item": item_no,
+                "breakdown": breakdown,
+                "total": is_total,
+                "groups": account_groups,
+                "label": label,
                 "page": line_page,
                 "amounts": [amounts_by_col.get(col.column_no) for col in columns],
             }
@@ -2455,6 +2584,9 @@ def get_unit(
     )
 
     unit_amounts = ctx.amounts_by_unit.get(unit.slug, ())
+    unit_dropped_items = tuple(
+        d for d in data.dropped_items if d.plan_year == plan_year and d.unit_slug == unit.slug
+    )
     doc = ctx.document
 
     out: dict[str, Any] = {
@@ -2468,7 +2600,7 @@ def get_unit(
             "department": department_trail,
         },
         "children": [_unit_ref_dict(child) for child in direct_children],
-        "tables": _build_unit_tables(unit_amounts, plan_year),
+        "tables": _build_unit_tables(unit_amounts, plan_year, unit_dropped_items),
     }
     if ctx.supplements:
         out["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]

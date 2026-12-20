@@ -70,6 +70,7 @@ from haushalt.structure import (
 from haushalt.supplement import (
     AppliedSupplement,
     AppliedSupplementUnit,
+    DroppedItemCell,
     HeldBackSupplement,
     LoadedSupplement,
     PlanCell,
@@ -606,6 +607,7 @@ class _EvaluatedPlan:
     table_overrides: Mapping[int, _TableOverride] = field(default_factory=dict)
     assigned_codes_by_slug: Mapping[str, str] = field(default_factory=dict)
     supplemented_tables: tuple[PlanTableState, ...] | None = None
+    dropped_item_cells: tuple[DroppedItemCell, ...] = ()
 
 
 def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
@@ -2049,6 +2051,7 @@ def _evaluate_plans(
         applied_supps: tuple[AppliedSupplement, ...] = ()
         held_back_supps: tuple[HeldBackSupplement, ...] = ()
         supplemented_tables: tuple[PlanTableState, ...] | None = None
+        dropped_item_cells: tuple[DroppedItemCell, ...] = ()
         plan_supplements = supplements_by_year.get(plan.plan_year, [])
         if not plan_released and plan.kind != "annual_accounts" and plan_supplements:
             reason_detail = rejection_reason or "plan not released"
@@ -2136,6 +2139,7 @@ def _evaluate_plans(
             held_back_supps = supp_eval.held_back
             if applied_supps:
                 supplemented_tables = supp_eval.tables_in_force
+                dropped_item_cells = supp_eval.dropped_item_cells
                 totals = supp_eval.totals_in_force
                 plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
 
@@ -2169,6 +2173,7 @@ def _evaluate_plans(
                 table_overrides=table_overrides_by_load[plan.load_id],
                 assigned_codes_by_slug=assigned_by_slug,
                 supplemented_tables=supplemented_tables,
+                dropped_item_cells=dropped_item_cells,
             )
         )
 
@@ -2488,6 +2493,73 @@ def _insert_published_plan(
                 )
                 """,
                 supp_amount_rows,
+            )
+        if evaluated.dropped_item_cells:
+            dropped_rows = [
+                (
+                    release_id,
+                    ars,
+                    loaded.plan_year,
+                    d.statement,
+                    d.unit_slug,
+                    d.part,
+                    d.position,
+                    d.row_no,
+                    d.item_no,
+                    d.breakdown,
+                    d.is_total,
+                    list(d.account_groups),
+                    d.label,
+                    d.column_no,
+                    d.kind,
+                    d.fiscal_year,
+                    d.amount_eur,
+                    d.check_status,
+                    d.document_sha256,
+                    d.page,
+                    d.supplement,
+                    d.supplement_document_sha256,
+                    d.supplement_page,
+                )
+                for d in sorted(
+                    evaluated.dropped_item_cells,
+                    key=lambda x: (x.statement, x.unit_slug, x.part, x.position, x.column_no),
+                )
+            ]
+            cur.executemany(
+                """
+                INSERT INTO published.haushalt_dropped_item (
+                    release_id,
+                    ars,
+                    plan_year,
+                    statement,
+                    unit_slug,
+                    part,
+                    position,
+                    row_no,
+                    item_no,
+                    breakdown,
+                    is_total,
+                    account_groups,
+                    label,
+                    column_no,
+                    kind,
+                    fiscal_year,
+                    amount_eur,
+                    check_status,
+                    document_sha256,
+                    page,
+                    supplement,
+                    supplement_document_sha256,
+                    supplement_page
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s
+                )
+                """,
+                dropped_rows,
             )
     elif evaluated.candidate_table_ids:
         plain_table_ids = [

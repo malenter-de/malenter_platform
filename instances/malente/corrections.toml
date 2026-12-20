@@ -1355,21 +1355,26 @@ reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2026 Vorberi
 note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 1.2.6): budget plan 2026 prints no code on Produktbudget 810101 (pp. 567, 570–571), but its preliminary report (pp. 26, 28) places 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr, its investment schedules (pp. 94–95) code fire-brigade vehicle and equipment investments under 1.2.6.00, budget plan 2024 (p. 78) shows 810101 is 99.85% 1.2.6.00 and 0.15% 1.2.8.10, and the 2025 comparison column (€55,600 income, €919,400 expenses, -€893,200 result) matches budget plan 2025's Budgetgruppe 8101 (p. 375) to the euro."
 
 # 1st supplementary budget 2026 (1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf):
-# Produkt 12600 Brandschutz (result plan PDF p. 62, financial plan pp. 63-64)
+# Produkt 12600 Brandschutz (result plan PDF p. 45, financial plan pp. 92-93)
 # amends only 1.2.6.00 Brandschutz, shifting -31,100 EUR from Personalaufwendungen
-# (row 11) to Abschreibungen (row 14) in the result plan and -31,100 EUR in
-# financial row 10 (operating outflows / balance). Plan 2026 combines 1.2.6.00
-# Brandschutz and 1.2.8.10 Katastrophenschutz (+700 EUR Personal, +10,800 EUR
-# Sach- u. Dienstleistungen = +11,500 EUR) into one unit, Produktbudget 810101
-# "Brandschutz und Katastrophenschutz" (pp. 567, 570-571), so the supplement's
-# `previous` column for Produkt 12600 alone is 11,500 EUR below Produktbudget
-# 810101 (expenses 926,400 vs 937,900 EUR). Declaring Katastrophenschutz's exact
-# unamended rows (`11 = 700, 13 = 10800` in result; `10 = 700, 12 = 10800` in
-# financial) verifies every single printed row of both statements to 0 EUR
-# (`previous + unamended == plan`), applies the supplement's change to
-# Produktbudget 810101 while preserving Katastrophenschutz, marks the resulting
-# cells as derived, and matches every row of both overall plans (22 result rows,
-# 43 financial rows) to 0 EUR.
+# (row 11) to bilanzielle Abschreibungen (row 14) in the result plan and
+# -31,100 EUR in financial row 10 (operating outflows / balance) plus +11,500 EUR
+# in row 29 commitments. Documentary evidence in Plan 2026 itself:
+# - Vorbericht pp. 26 and 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz
+#   together in Budget 8 Feuerwehr (printed as one unit, Produktbudget 810101
+#   "Brandschutz und Katastrophenschutz", pp. 567 and 570-571, net operating
+#   deficit -881,500 EUR = income 56,400 - expenses 937,900).
+# - Plan 2026 p. 69 (and Supplement 1 p. 19), "Nachweis über die Verwendung der
+#   Zuweisungen für die übergemeindlichen Aufgaben", states Brandschutz (1.2.6)
+#   alone has a 2026 net operating deficit of 870,000 EUR (863,100 EUR in 2025 vs
+#   863,800 EUR combined), proving directly from Plan 2026 that 1.2.8
+#   Katastrophenschutz accounts for 11,500 EUR in 2026 (881,500 - 870,000 EUR).
+# - Supplement 1 pp. 45 and 92-93 print Produkt 12600 Brandschutz with previous
+#   net operating deficit -870,000 EUR (matching Plan 2026 p. 69 to the euro),
+#   differing from Produktbudget 810101 (pp. 567, 570-571) solely by 700 EUR in
+#   staff (row 11 result / row 10 financial) and 10,800 EUR in goods/services
+#   (row 13 result / row 12 financial) = 11,500 EUR, with 0 EUR diff on every
+#   other row and reconciling both overall plans (pp. 26-27, 29-31) to 0 EUR.
 # drafted by hh-supp-load, awaiting review
 [[supplement_unit]]
 plan_year = 2026
@@ -1379,8 +1384,8 @@ supplement_key = "12600"
 plan_slug = "produktbudget-810101"
 partial = true
 unamended_rows = { "11" = 700, "13" = 10800 }
-reason = "Plan 2026 combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz (700 EUR staff row 11, 10,800 EUR goods/services row 13) in Produktbudget 810101, while the 1st supplementary budget 2026 amends Produkt 12600 Brandschutz alone (p. 62); verifying previous + unamended_rows == plan checks every row to 0 EUR and reconciles the overall result plan to 0 EUR"
-note_en = "Budget plan 2026 combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz (€700 staff in row 11, €10,800 goods/services in row 13) in Produktbudget 810101, whereas the 1st supplementary budget 2026 amends only Produkt 12600 Brandschutz (p. 62); verifying previous plus these unamended rows reconciles every row and the overall result plan to €0."
+reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, p. 567, net operating deficit -881,500 EUR); Plan 2026 p. 69 (and Supplement 1 p. 19) gives Brandschutz alone as 870,000 EUR, proving 1.2.8 Katastrophenschutz is 11,500 EUR; Supplement 1 p. 45 amends Produkt 12600 Brandschutz alone (previous -870,000 EUR, differing solely by 700 EUR row 11 staff and 10,800 EUR row 13 goods/services), reconciling every row and the overall result plan (pp. 26-27) to 0 EUR"
+note_en = "Budget plan 2026 (pp. 26, 28, 567) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101 (operating deficit €881,500), whereas plan p. 69 (and supplement p. 19) gives Brandschutz alone as €870,000 (proving €11,500 for 1.2.8.10 Katastrophenschutz); the 1st supplementary budget 2026 (p. 45) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 11 and €10,800 goods/services in row 13), reconciling every row and the overall result plan (pp. 26–27) to €0."
 
 # drafted by hh-supp-load, awaiting review
 [[supplement_unit]]
@@ -1391,5 +1396,5 @@ supplement_key = "12600"
 plan_slug = "produktbudget-810101"
 partial = true
 unamended_rows = { "10" = 700, "12" = 10800 }
-reason = "Plan 2026 combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz (700 EUR staff row 10, 10,800 EUR goods/services row 12) in Produktbudget 810101, while the 1st supplementary budget 2026 amends Produkt 12600 Brandschutz alone (pp. 63-64); verifying previous + unamended_rows == plan checks every row to 0 EUR and reconciles the overall financial plan to 0 EUR"
-note_en = "Budget plan 2026 combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz (€700 staff in row 10, €10,800 goods/services in row 12) in Produktbudget 810101, whereas the 1st supplementary budget 2026 amends only Produkt 12600 Brandschutz (pp. 63–64); verifying previous plus these unamended rows reconciles every row and the overall financial plan to €0."
+reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, pp. 570-571); Plan 2026 p. 69 (and Supplement 1 p. 19) proves the 11,500 EUR Katastrophenschutz share; Supplement 1 pp. 92-93 amend Produkt 12600 Brandschutz alone (previous differing solely by 700 EUR row 10 staff and 10,800 EUR row 12 goods/services), reconciling every row and the overall financial plan (pp. 29-31) to 0 EUR"
+note_en = "Budget plan 2026 (pp. 26, 28, 570–571) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101, whereas plan p. 69 (and supplement p. 19) proves the €11,500 share of 1.2.8.10 Katastrophenschutz; the 1st supplementary budget 2026 (pp. 92–93) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 10 and €10,800 goods/services in row 12), reconciling every row and the overall financial plan (pp. 29–31) to €0."

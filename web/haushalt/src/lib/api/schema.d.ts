@@ -578,7 +578,7 @@ export interface components {
 		PlanSummary: {
 			plan_year: number;
 			document: components["schemas"]["Document"];
-			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; empty when none apply. */
+			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; omitted when no supplementary budget applies to this plan year. */
 			supplements?: components["schemas"]["SupplementRef"][];
 			/** @description Number of units released. */
 			units: number;
@@ -595,7 +595,7 @@ export interface components {
 			area: components["schemas"]["Area"];
 			plan_year: number;
 			document: components["schemas"]["Document"];
-			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; empty when none apply. */
+			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; omitted when no supplementary budget applies to this plan year. */
 			supplements?: components["schemas"]["SupplementRef"][];
 			units: number;
 			/** @description The columns of the plan's result plans, in printed order. */
@@ -673,7 +673,7 @@ export interface components {
 			area: components["schemas"]["Area"];
 			plan_year: number;
 			document: components["schemas"]["Document"];
-			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; empty when none apply. */
+			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; omitted when no supplementary budget applies to this plan year. */
 			supplements?: components["schemas"]["SupplementRef"][];
 			unit: components["schemas"]["UnitRef"];
 			/** @description The way from the root to this unit under each lens, the root first, the unit itself last. */
@@ -714,7 +714,7 @@ export interface components {
 			page: number;
 			/** @description Whole euros, one per entry of the table's `columns`; null for a blank cell. */
 			amounts: (number | null)[];
-			/** @description Present when an applied supplementary budget changed at least one cell of this line: aligned to `amounts`, each entry holds the replaced original amount and document/page or null where unchanged. */
+			/** @description Present when an applied supplementary budget changed or dropped at least one cell of this line: aligned to `amounts`, each entry holds the replaced original amount and document/page or null where unchanged. Where a supplement reprints a parent row without an item breakdown, the dropped item cell carries `null` in `amounts` and its original amount and provenance here so the plan as first decided remains readable at item level. */
 			replaced?: (components["schemas"]["ReplacedAmount"] | null)[];
 		};
 		UnitPage: {

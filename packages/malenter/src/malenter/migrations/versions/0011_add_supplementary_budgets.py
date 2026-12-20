@@ -152,13 +152,138 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "its change to a combined plan unit, `upper_sum` when an upper unit was summed from "
         "its leaves in force; null for verbatim printed figures.'"
     ),
+    # published.haushalt_dropped_item: plan item cells omitted from figures in force.
+    """
+    CREATE TABLE published.haushalt_dropped_item (
+        release_id integer NOT NULL REFERENCES core.release (id),
+        ars char(12) NOT NULL,
+        plan_year integer NOT NULL,
+        statement text NOT NULL CONSTRAINT ck_haushalt_dropped_item_statement CHECK (
+            statement IN ('result', 'financial')
+        ),
+        unit_slug text NOT NULL,
+        part smallint NOT NULL,
+        position integer NOT NULL,
+        row_no integer NOT NULL,
+        item_no text NOT NULL,
+        breakdown boolean,
+        is_total boolean NOT NULL,
+        account_groups text[] NOT NULL,
+        label text NOT NULL,
+        column_no smallint NOT NULL,
+        kind text NOT NULL CONSTRAINT ck_haushalt_dropped_item_kind CHECK (
+            kind IN ('result', 'plan', 'commitment', 'carryover')
+        ),
+        fiscal_year integer,
+        amount_eur bigint NOT NULL,
+        check_status text NOT NULL CONSTRAINT ck_haushalt_dropped_item_check_status CHECK (
+            check_status IN ('exact', 'rounding')
+        ),
+        document_sha256 char(64) NOT NULL,
+        page integer NOT NULL,
+        supplement smallint NOT NULL CONSTRAINT ck_haushalt_dropped_item_supplement CHECK (
+            supplement >= 1
+        ),
+        supplement_document_sha256 char(64) NOT NULL,
+        supplement_page integer,
+        PRIMARY KEY (release_id, plan_year, statement, unit_slug, part, position, column_no)
+    )
+    """,
+    (
+        "COMMENT ON TABLE published.haushalt_dropped_item IS "
+        "'Plan item cells omitted from figures in force when an applied supplementary "
+        "budget reprints their parent row without item breakdowns, preserved so unit "
+        "views can show what the supplement replaced.'"
+    ),
+    "COMMENT ON COLUMN published.haushalt_dropped_item.release_id IS 'The release the row belongs to.'",
+    "COMMENT ON COLUMN published.haushalt_dropped_item.ars IS 'The municipality''s regional key.'",
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.plan_year IS "
+        "'The fiscal year of the plan document the dropped item originally stood in.'"
+    ),
+    "COMMENT ON COLUMN published.haushalt_dropped_item.statement IS 'Result or financial statement.'",
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.unit_slug IS "
+        "'The unit, as in `published.haushalt_unit`.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.part IS "
+        "'1 for the unit''s first table of this statement, 2 for a second, detailed one.'"
+    ),
+    "COMMENT ON COLUMN published.haushalt_dropped_item.position IS 'The line''s place in its table.'",
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.row_no IS "
+        "'The parent row''s number in the model form that this item stood below.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.item_no IS "
+        "'The item''s number as printed in the plan.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.breakdown IS "
+        "'Whether the parent row was the sum of its items.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.is_total IS "
+        "'Whether the line was a total of the model form.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.account_groups IS "
+        "'The account groups printed beside the line.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.label IS "
+        "'The item label as printed in the plan.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.column_no IS "
+        "'The column''s printed number.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.kind IS "
+        "'Actual result, planned amount, commitment authorisation or carried-over authorisations.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.fiscal_year IS "
+        "'The year the amount is for.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.amount_eur IS "
+        "'The original item amount in whole euros from the plan as first decided.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.check_status IS "
+        "'What recomputing the plan table''s totals found.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.document_sha256 IS "
+        "'SHA-256 of the plan document as first decided.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.page IS "
+        "'The page of the plan document as first decided where the item stood.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.supplement IS "
+        "'Supplement number whose reprinted parent row dropped this item cell (1, 2, ...).'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.supplement_document_sha256 IS "
+        "'SHA-256 of the supplementary budget document that dropped this item cell.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_dropped_item.supplement_page IS "
+        "'Page in the supplementary budget where the parent row was reprinted; null for computed upper-unit sums.'"
+    ),
     "RESET ROLE",
 )
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
+    "DROP TABLE IF EXISTS published.haushalt_dropped_item",
     "ALTER TABLE published.haushalt_amount DROP CONSTRAINT IF EXISTS ck_haushalt_amount_page_present",
     "ALTER TABLE published.haushalt_amount DROP COLUMN IF EXISTS supplement_derived",
+    "UPDATE published.haushalt_amount SET page = COALESCE(replaced_page, 1) WHERE page IS NULL",
     "ALTER TABLE published.haushalt_amount ALTER COLUMN page SET NOT NULL",
     (
         "COMMENT ON COLUMN published.haushalt_amount.page IS "

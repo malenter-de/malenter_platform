@@ -528,6 +528,63 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_dropped_item", "statement"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, breakdown, is_total, account_groups, label,
+                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        supplement, supplement_document_sha256, supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, %s, 'unit-1', 1, 2,
+                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
+                        6, 'plan', 100, 'exact', %s, 10,
+                        1, %s, 4
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_dropped_item", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, breakdown, is_total, account_groups, label,
+                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        supplement, supplement_document_sha256, supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
+                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
+                        6, %s, 100, 'exact', %s, 10,
+                        1, %s, 4
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_dropped_item", "check_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, breakdown, is_total, account_groups, label,
+                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        supplement, supplement_document_sha256, supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
+                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
+                        6, 'plan', 100, %s, %s, 10,
+                        1, %s, 4
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64, "1" * 64),
+                ),
+                None,
+            )[1],
             ("published.haushalt_accounts_check", "check_kind"): lambda c, val: (
                 c.execute(
                     """

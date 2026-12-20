@@ -246,6 +246,32 @@ class AppliedSupplement:
 
 
 @dataclass(frozen=True)
+class DroppedItemCell:
+    """One plan item cell omitted from figures in force when a supplement reprints its parent row."""
+
+    unit_slug: str
+    statement: str
+    part: int
+    position: int
+    row_no: int
+    item_no: str
+    breakdown: bool | None
+    is_total: bool
+    account_groups: tuple[str, ...]
+    label: str
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    check_status: str
+    document_sha256: str
+    page: int
+    supplement: int
+    supplement_document_sha256: str
+    supplement_page: int | None
+
+
+@dataclass(frozen=True)
 class SupplementEvaluation:
     """Result of evaluating and applying all loaded supplements for one plan year."""
 
@@ -253,6 +279,7 @@ class SupplementEvaluation:
     applied: tuple[AppliedSupplement, ...]
     held_back: tuple[HeldBackSupplement, ...]
     totals_in_force: Mapping[ColumnKey, ResultTotals]
+    dropped_item_cells: tuple[DroppedItemCell, ...] = ()
 
 
 def normalize_framework_code(code: str | None) -> str | None:
@@ -593,7 +620,7 @@ def _recompute_upper_tables(
     original_row_by_key: Mapping[
         tuple[str, str, int, int, tuple[str, int | None]], tuple[int, str, int]
     ],
-) -> tuple[list[PlanTableState], int]:
+) -> tuple[list[PlanTableState], int, list[DroppedItemCell]]:
     """Recompute every parent unit's rows in force as the sum of its descendant leaves."""
     result_leaves_set = frozenset(tree.leaves)
     fin_leaves_set = frozenset(fin_leaves)
@@ -631,6 +658,7 @@ def _recompute_upper_tables(
         leaf_rows[(slug, "financial")] = row_map
 
     dropped_items = 0
+    dropped_cells: list[DroppedItemCell] = []
     updated_tables: list[PlanTableState] = []
 
     for tbl in tables:
@@ -692,9 +720,52 @@ def _recompute_upper_tables(
                 if line.row_no in changed_rows:
                     kept_cells: list[PlanCell] = []
                     dropped_any = False
+                    parent_supp_page: int | None = (
+                        overall_supp_pages.get(
+                            (stmt, line.row_no),
+                            overall_supp_pages.get((stmt, 0), 1),
+                        )
+                        if (is_overall_result or unit.level == OVERALL_PLAN_UNIT.level)
+                        else None
+                    )
                     for cell in line.cells:
                         if _col_match_key(cell.kind, cell.fiscal_year) in supp_cols:
                             dropped_any = True
+                            orig_amt = (
+                                cell.replaced_amount_eur
+                                if cell.replaced_amount_eur is not None
+                                else cell.amount_eur
+                            )
+                            orig_doc = cell.replaced_document_sha256 or cell.document_sha256
+                            orig_pg = (
+                                cell.replaced_page
+                                if cell.replaced_page is not None
+                                else (cell.page if cell.page is not None else line.page)
+                            )
+                            dropped_cells.append(
+                                DroppedItemCell(
+                                    unit_slug=tbl.unit_slug,
+                                    statement=stmt,
+                                    part=tbl.part,
+                                    position=line.position,
+                                    row_no=line.row_no,
+                                    item_no=line.item_no,
+                                    breakdown=line.breakdown,
+                                    is_total=line.is_total,
+                                    account_groups=line.account_groups,
+                                    label=line.label,
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=orig_amt,
+                                    check_status=tbl.check_status,
+                                    document_sha256=orig_doc,
+                                    page=orig_pg,
+                                    supplement=supp.supplement,
+                                    supplement_document_sha256=supp.sha256,
+                                    supplement_page=parent_supp_page,
+                                )
+                            )
                         else:
                             kept_cells.append(cell)
                     if dropped_any:
@@ -724,6 +795,11 @@ def _recompute_upper_tables(
                     new_cells.append(cell)
                     continue
                 new_val = parent_sums[(line.row_no, ckey)]
+                # Review 2 L2: if this supplement did not change the summed figure already in force,
+                # preserve the existing cell attribution (original plan or an earlier supplement).
+                if new_val == cell.amount_eur:
+                    new_cells.append(cell)
+                    continue
                 orig_info = original_row_by_key.get(
                     (tbl.unit_slug, stmt, tbl.part, line.row_no, ckey)
                 )
@@ -794,7 +870,7 @@ def _recompute_upper_tables(
             )
         )
 
-    return updated_tables, dropped_items
+    return updated_tables, dropped_items, dropped_cells
 
 
 def _check_overall_new_against_leaves(
@@ -920,6 +996,7 @@ def apply_supplements(
 
     applied_list: list[AppliedSupplement] = []
     held_back_list: list[HeldBackSupplement] = []
+    all_dropped_cells: list[DroppedItemCell] = []
 
     for supp in sorted(supplements, key=lambda s: s.supplement):
         # Validate reviewed [[supplement_unit]] entries targeting this supplement.
@@ -1159,6 +1236,7 @@ def apply_supplements(
         # Apply supplement tables to a candidate copy of current_tables.
         candidate_tables = list(current_tables)
         dropped_items = 0
+        supp_dropped_cells: list[DroppedItemCell] = []
         supplemented_cols_by_stmt: dict[str, set[tuple[str, int | None]]] = defaultdict(set)
         matched_by_unit_stmt: dict[tuple[str, str], tuple[SupplementTable, bool]] = {
             (target_slug, st.statement): (st, is_partial)
@@ -1242,6 +1320,11 @@ def apply_supplements(
                         s_new = s_by_col[new_col]
                         s_prev = s_by_col.get(prev_col, cell.amount_eur)
                         new_val = cell.amount_eur + (s_new - s_prev) if is_partial else s_new
+                        # Review 2 L2: if this supplement reprints the value already in force,
+                        # preserve the existing cell attribution (plan or earlier supplement).
+                        if new_val == cell.amount_eur:
+                            updated_cells.append(cell)
+                            continue
                         orig_info = original_row_by_key.get(
                             (tbl.unit_slug, tbl.statement, tbl.part, line.row_no, ckey)
                         )
@@ -1347,6 +1430,9 @@ def apply_supplements(
                         s_new = s_by_col[new_col]
                         s_prev = s_by_col.get(prev_col, cell.amount_eur)
                         new_val = cell.amount_eur + (s_new - s_prev) if is_partial else s_new
+                        if new_val == cell.amount_eur:
+                            item_cells.append(cell)
+                            continue
                         orig_info = original_item_by_key.get(
                             (
                                 tbl.unit_slug,
@@ -1408,9 +1494,53 @@ def apply_supplements(
                 elif row_reprinted_without_item:
                     kept_cells = []
                     dropped_any = False
+                    drop_supp_page: int | None = None
+                    if line.row_no in supp_rows_by_plan_rn:
+                        drop_supp_page = supp_rows_by_plan_rn[line.row_no].page
+                    elif is_replaced_fin_item:
+                        fin_rn = financing_row_for_account(line.item_no)
+                        if fin_rn is not None and fin_rn in supp_rows_by_plan_rn:
+                            drop_supp_page = supp_rows_by_plan_rn[fin_rn].page
+                        elif st.pages:
+                            drop_supp_page = st.pages[0]
                     for cell in line.cells:
                         if _col_match_key(cell.kind, cell.fiscal_year) in col_pairs:
                             dropped_any = True
+                            orig_amt = (
+                                cell.replaced_amount_eur
+                                if cell.replaced_amount_eur is not None
+                                else cell.amount_eur
+                            )
+                            orig_doc = cell.replaced_document_sha256 or cell.document_sha256
+                            orig_pg = (
+                                cell.replaced_page
+                                if cell.replaced_page is not None
+                                else (cell.page if cell.page is not None else line.page)
+                            )
+                            supp_dropped_cells.append(
+                                DroppedItemCell(
+                                    unit_slug=tbl.unit_slug,
+                                    statement=tbl.statement,
+                                    part=tbl.part,
+                                    position=line.position,
+                                    row_no=line.row_no,
+                                    item_no=line.item_no,
+                                    breakdown=line.breakdown,
+                                    is_total=line.is_total,
+                                    account_groups=line.account_groups,
+                                    label=line.label,
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=orig_amt,
+                                    check_status=tbl.check_status,
+                                    document_sha256=orig_doc,
+                                    page=orig_pg,
+                                    supplement=supp.supplement,
+                                    supplement_document_sha256=supp.sha256,
+                                    supplement_page=drop_supp_page,
+                                )
+                            )
                         else:
                             kept_cells.append(cell)
                     if dropped_any:
@@ -1435,7 +1565,10 @@ def apply_supplements(
             # Append any rows printed by the supplement that were absent from the primary plan part
             # (e.g. explicit financing rows 37..43 when the plan printed extra items below row 36).
             if tbl.part == min_part_by_unit_stmt[(tbl.unit_slug, tbl.statement)]:
-                next_pos = max((ln.position for ln in new_lines), default=0)
+                next_pos = max(
+                    (ln.position for ln in (*tbl.lines, *new_lines)),
+                    default=0,
+                )
                 for prn in sorted(rn for rn in supp_rows_by_plan_rn if rn not in existing_row_nos):
                     sline = supp_rows_by_plan_rn[prn]
                     s_by_col = {c.column_no: c.amount_eur for c in sline.cells}
@@ -1541,7 +1674,7 @@ def apply_supplements(
                 overall_supp_pages.setdefault((st.statement, 0), st.pages[0])
 
         # Recompute upper/parent tables as sums of their leaves in force.
-        next_tables, parent_dropped = _recompute_upper_tables(
+        next_tables, parent_dropped, parent_dropped_cells = _recompute_upper_tables(
             tree=tree,
             tables=next_tables,
             fin_leaves=fin_leaves,
@@ -1551,6 +1684,7 @@ def apply_supplements(
             original_row_by_key=original_row_by_key,
         )
         dropped_items += parent_dropped
+        supp_dropped_cells.extend(parent_dropped_cells)
 
         # Check 5c: leaf sums in force must equal printed overall result & financial plans (new).
         overall_errors = _check_overall_new_against_leaves(
@@ -1574,6 +1708,7 @@ def apply_supplements(
 
         # All checks passed: commit supplement to current_tables.
         current_tables = next_tables
+        all_dropped_cells.extend(supp_dropped_cells)
         applied_list.append(
             AppliedSupplement(
                 plan_year=plan_year,
@@ -1597,4 +1732,5 @@ def apply_supplements(
         applied=tuple(applied_list),
         held_back=tuple(held_back_list),
         totals_in_force=totals_in_force,
+        dropped_item_cells=tuple(all_dropped_cells),
     )

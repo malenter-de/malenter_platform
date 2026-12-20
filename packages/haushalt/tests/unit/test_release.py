@@ -2832,14 +2832,41 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
     # Five data and licence files are byte-for-byte identical between baseline and current specs.
     for name in ("LICENSE.txt", "amounts.csv", "amounts.parquet", "documents.csv", "units.csv"):
         assert (current_dir / name).read_bytes() == (baseline_dir / name).read_bytes(), name
-    assert (
-        hashlib.sha256((current_dir / "LICENSE.txt").read_bytes()).hexdigest()
-        == "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c"
-    )
-    assert (
-        hashlib.sha256((current_dir / "units.csv").read_bytes()).hexdigest()
-        == "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d"
-    )
+    # Pin exact deterministic byte counts and SHA-256 digests of all 7 release files (Review 2 L4).
+    expected_current_pins = {
+        "LICENSE.txt": (
+            903,
+            "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
+        ),
+        "amounts.csv": (
+            30975,
+            "5d0171159633151f0e74074cc9a640f97a5e24fde84f1b3bbb455f4662a90203",
+        ),
+        "amounts.parquet": (
+            10043,
+            "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
+        ),
+        "datapackage.json": (
+            15123,
+            "c70358f560d4d30cc30d0c3efa2e9f68f35b0ed3c2c9553fa4859135cd81de19",
+        ),
+        "documents.csv": (
+            526,
+            "e0e6a61937c9afb5b6f8aa6abdfd8ef065881b2c26b3215166edcfbfb546b4b5",
+        ),
+        "manifest.json": (
+            1154,
+            "67f5867448641c0f165edcb78be8df943e0f859e4a42eb5effdfe84e3d318b47",
+        ),
+        "units.csv": (
+            778,
+            "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
+        ),
+    }
+    for name, (expected_len, expected_sha) in expected_current_pins.items():
+        raw = (current_dir / name).read_bytes()
+        assert len(raw) == expected_len, name
+        assert hashlib.sha256(raw).hexdigest() == expected_sha, name
     # Stripping the additive trailing columns restores the exact pre-change CSV pins.
     import io
 

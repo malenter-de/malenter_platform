@@ -1146,7 +1146,8 @@ components:
           type: array
           description: >-
             Applied supplementary budgets merged into this plan's figures in
-            force, ordered by supplement number; empty when none apply.
+            force, ordered by supplement number; omitted when no supplementary
+            budget applies to this plan year.
           items: {$ref: "#/components/schemas/SupplementRef"}
         units: {type: integer, description: Number of units released.}
         totals:
@@ -1179,7 +1180,8 @@ components:
           type: array
           description: >-
             Applied supplementary budgets merged into this plan's figures in
-            force, ordered by supplement number; empty when none apply.
+            force, ordered by supplement number; omitted when no supplementary
+            budget applies to this plan year.
           items: {$ref: "#/components/schemas/SupplementRef"}
         units: {type: integer}
         columns:
@@ -1377,7 +1379,8 @@ components:
           type: array
           description: >-
             Applied supplementary budgets merged into this plan's figures in
-            force, ordered by supplement number; empty when none apply.
+            force, ordered by supplement number; omitted when no supplementary
+            budget applies to this plan year.
           items: {$ref: "#/components/schemas/SupplementRef"}
         unit: {$ref: "#/components/schemas/UnitRef"}
         trails:
@@ -1452,9 +1455,13 @@ components:
         replaced:
           type: array
           description: >-
-            Present when an applied supplementary budget changed at least one
-            cell of this line: aligned to `amounts`, each entry holds the
-            replaced original amount and document/page or null where unchanged.
+            Present when an applied supplementary budget changed or dropped at
+            least one cell of this line: aligned to `amounts`, each entry holds
+            the replaced original amount and document/page or null where
+            unchanged. Where a supplement reprints a parent row without an item
+            breakdown, the dropped item cell carries `null` in `amounts` and its
+            original amount and provenance here so the plan as first decided
+            remains readable at item level.
           items:
             oneOf:
               - {$ref: "#/components/schemas/ReplacedAmount"}

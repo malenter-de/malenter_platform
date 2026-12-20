@@ -1833,3 +1833,18 @@ def test_archived_2026_supplementary_budget_in_postgres(
         4_688_000,
         1_467_700,
     )
+
+    # Review 2 M1: dropped item 4021000 on produktbudget-900101 is preserved in
+    # published.haushalt_dropped_item and surfaced via replaced in frozen getUnit.
+    u_900101 = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/units/produktbudget-900101.json").read_text("utf-8")
+    )
+    det_res = next(t for t in u_900101["tables"] if t["statement"] == "result" and t["detailed"])
+    col_2026 = next(
+        i
+        for i, col in enumerate(det_res["columns"])
+        if col["fiscal_year"] == 2026 and col["role"] == "plan"
+    )
+    item_4021 = next(ln for ln in det_res["lines"] if ln["item"] == "4021000")
+    assert item_4021["amounts"][col_2026] is None
+    assert item_4021["replaced"][col_2026]["amount_eur"] == 5_923_700

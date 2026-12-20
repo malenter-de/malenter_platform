@@ -248,6 +248,7 @@ class _FakeReleaseDB:
         self._published_amounts: list[tuple[Any, ...]] = []
         self._published_held_back: list[tuple[Any, ...]] = []
         self._published_corrections: list[tuple[Any, ...]] = []
+        self._published_dropped_items: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -513,6 +514,8 @@ class _FakeReleaseDB:
                     db._published_held_back.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_correction" in sql:
                     db._published_corrections.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_dropped_item" in sql:
+                    db._published_dropped_items.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -1737,7 +1740,13 @@ def test_req5_holds_back_supplement_when_overall_result_new_differs(tmp_path: Pa
 
 def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
     """Build a ``PublishedRelease`` directly from ``_FakeReleaseDB``'s published tables."""
-    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow
+    from haushalt.answers import (
+        AmountRow,
+        DocumentRow,
+        DroppedItemRow,
+        PublishedRelease,
+        UnitRow,
+    )
     from malenter.freeze import ReleaseRow
 
     docs = tuple(
@@ -1797,6 +1806,33 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         )
         for r in fake_db._published_amounts
     )
+    dropped_items = tuple(
+        DroppedItemRow(
+            ars=str(r[1]),
+            plan_year=int(r[2]),
+            statement=str(r[3]),
+            unit_slug=str(r[4]),
+            part=int(r[5]),
+            position=int(r[6]),
+            row_no=int(r[7]),
+            item_no=str(r[8]),
+            breakdown=r[9],
+            is_total=bool(r[10]),
+            account_groups=tuple(r[11]),
+            label=str(r[12]),
+            column_no=int(r[13]),
+            kind=str(r[14]),
+            fiscal_year=r[15],
+            amount_eur=int(r[16]),
+            check_status=str(r[17]),
+            document_sha256=str(r[18]),
+            page=int(r[19]),
+            supplement=int(r[20]),
+            supplement_document_sha256=str(r[21]),
+            supplement_page=r[22],
+        )
+        for r in fake_db._published_dropped_items
+    )
     return PublishedRelease(
         release=ReleaseRow(
             release_id=1,
@@ -1811,6 +1847,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         documents=docs,
         units=units,
         amounts=amounts,
+        dropped_items=dropped_items,
     )
 
 
