@@ -2154,3 +2154,579 @@ def test_req6_frozen_answers_provenance_original_endpoints_and_other_year_byte_i
         "supplement_page": 4,
     }
     assert row11["replaced"][2] is None
+
+
+def test_m1_holds_back_supplement_when_overall_plans_not_read(tmp_path: Path) -> None:
+    """M1: a supplement with no overall result/financial tables must be held back, never applied."""
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+
+    # Supplement carries only a partial result table — neither overall result nor overall financial plan.
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True
+    plan_summary = res.plans[0]
+    assert plan_summary.applied_supplements == ()
+    assert len(plan_summary.held_back_supplements) == 1
+    assert "overall result" in plan_summary.held_back_supplements[0].reason.lower()
+    assert plan_summary.plan_year_totals is not None
+    assert plan_summary.plan_year_totals.expenses == 1400
+
+
+def test_m1_holds_back_supplement_when_overall_financial_plan_not_read(tmp_path: Path) -> None:
+    """M1: a supplement missing its overall financial plan must be held back."""
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True
+    plan_summary = res.plans[0]
+    assert plan_summary.applied_supplements == ()
+    assert len(plan_summary.held_back_supplements) == 1
+    assert "overall financial" in plan_summary.held_back_supplements[0].reason.lower()
+    assert plan_summary.plan_year_totals is not None
+    assert plan_summary.plan_year_totals.expenses == 1400
+
+
+def test_m2_partial_supplement_unit_holds_back_on_unexplained_previous_deviation(
+    tmp_path: Path,
+) -> None:
+    """M2: a partial [[supplement_unit]] entry must still verify previous against declared unamended rows."""
+    plan = _base_plan_reading(fire_val=1000)
+    res_cols = _supp_result_cols(2026)
+
+    # Plan unit 810101 has row 11 = 1000; supplement prints previous = 900 (deviation of 100)
+    # without declaring any unamended sibling rows -> must hold back naming unit, row, and amounts.
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1500}, {1: 300, 11: 1400, 14: 100}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1500, 29: 1000},
+                        {1: 300, 10: 1500, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 100, 11: 900}, {1: 100, 11: 800, 14: 100}, page=6),
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            statement="result",
+            partial=True,
+            reason="Unexplained previous deviation must hold back",
+        ),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released is True
+    plan_summary = res.plans[0]
+    assert plan_summary.applied_supplements == ()
+    assert len(plan_summary.held_back_supplements) == 1
+    reason = plan_summary.held_back_supplements[0].reason
+    assert "produktbudget-810101" in reason
+    assert "11" in reason
+    assert "900" in reason
+    assert "1000" in reason
+
+
+def test_m2_partial_cell_provenance_is_marked_derived(tmp_path: Path) -> None:
+    """M2: a figure computed via partial = true marks its provenance as derived: true."""
+    from haushalt.answers import get_unit
+
+    plan = _base_plan_reading(fire_val=900)
+    res_cols = _supp_result_cols(2026)
+
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1300, 14: 100}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1400, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 100, 11: 900}, {1: 100, 11: 800, 14: 100}, page=6),
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            statement="result",
+            partial=True,
+            reason="Partial delta provenance check",
+        ),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released is True
+    assert res.label is not None
+    pub = _published_release_from_fake_db(fake_db, res.label)
+    unit_detail = get_unit(pub, ARS, 2026, "produktbudget-810101")
+    res_table = next(t for t in unit_detail["tables"] if t["statement"] == "result")
+    row11 = next(ln for ln in res_table["lines"] if ln["row"] == 11 and ln["item"] is None)
+    assert row11["replaced"][1]["derived"] is True
+
+
+def test_l3_summed_upper_unit_uses_null_supplement_page_and_derived_true(tmp_path: Path) -> None:
+    """L3: summed intermediate upper units (Sachbereich) carry supplement_page=None and derived=True."""
+    from haushalt.answers import get_lens
+
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1400, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True
+    assert res.label is not None
+    pub = _published_release_from_fake_db(fake_db, res.label)
+    dept = get_lens(pub, ARS, 2026, "department")
+    by_id = {n["id"]: n for n in dept["nodes"]}
+
+    sb_2026 = next(
+        f
+        for f in by_id["sachbereich-1"]["figures"]
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert sb_2026["replaced"]["supplement_page"] is None
+    assert sb_2026["replaced"]["derived"] is True
+
+    # Leaf and Gesamthaushalt keep their real printed supplement page and omit derived.
+    leaf_2026 = next(
+        f
+        for f in by_id["produktbudget-530101"]["figures"]
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert leaf_2026["replaced"]["supplement_page"] == 4
+    assert "derived" not in leaf_2026["replaced"]
+
+
+def test_l4_original_lens_matches_unsupplemented_financing_row_labels(tmp_path: Path) -> None:
+    """L4: getOriginalLens matches the unsupplemented lens verbatim including financing row labels."""
+    from haushalt.answers import get_lens, get_original_lens
+
+    plan = _base_plan_reading(with_extra_financing=True)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    supp_fin_rows = _build_supp_fin_rows(
+        {1: 100, 10: 900, 37: 5000, 40: 400},
+        {1: 100, 10: 900, 37: 2000, 40: 350},
+        include_financing=True,
+        page=6,
+    )
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1400}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000, 37: 5000, 40: 400},
+                        {1: 300, 10: 1400, 29: 1000, 37: 2000, 40: 350},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    fin_cols,
+                    supp_fin_rows,
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+
+    db_base = _FakeReleaseDB(
+        [(1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan)]
+    )
+    res_base = release(
+        db_base,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "base"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_base",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_base.released and res_base.label is not None
+
+    db_supp = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res_supp = release(
+        db_supp,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "supp"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_supp",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_supp.released and res_supp.label is not None
+
+    pub_base = _published_release_from_fake_db(db_base, res_base.label)
+    pub_supp = _published_release_from_fake_db(db_supp, res_supp.label)
+    assert get_original_lens(pub_supp, ARS, 2026, "task") == get_lens(pub_base, ARS, 2026, "task")
+    assert get_original_lens(pub_supp, ARS, 2026, "department") == get_lens(
+        pub_base, ARS, 2026, "department"
+    )
+
+
+def test_l5_supplement_of_unreleased_plan_is_reported_held_back(tmp_path: Path) -> None:
+    """L5: when a base plan fails its structure check, its loaded supplements are reported held back."""
+    res_cols = _plan_cols("result", 2026)
+    supp_cols = _supp_result_cols(2026)
+    sb1 = Unit("Sachbereich", "1", None, "Zentrale Verwaltung")
+    u_a = Unit("Produktbudget", "530101", "1.1.1.60", "Informationstechnik")
+
+    # Broken plan: Sachbereich prints 9999 instead of leaf's 500 -> structure check fails.
+    broken_plan = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    sb1,
+                    [],
+                    res_cols,
+                    _build_plan_rows("result", res_cols, {1: {6: 100}, 11: {6: 9999}}, page=10),
+                    pages=[10],
+                ),
+                Table(
+                    "result",
+                    2026,
+                    u_a,
+                    [sb1],
+                    res_cols,
+                    _build_plan_rows("result", res_cols, {1: {6: 100}, 11: {6: 500}}, page=11),
+                    pages=[11],
+                ),
+            ],
+            pages=20,
+        )
+    )
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    supp_cols,
+                    _build_supp_result_rows(
+                        {1: 100, 11: 500}, {1: 100, 11: 600}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                PLAN_SHA,
+                20,
+                None,
+                None,
+                None,
+                broken_plan,
+            ),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                supp,
+            ),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is False
+    plan_summary = res.plans[0]
+    assert plan_summary.released is False
+    assert len(plan_summary.held_back_supplements) == 1
+    assert plan_summary.held_back_supplements[0].supplement == 1
+    assert "not released" in plan_summary.held_back_supplements[0].reason.lower()
+    summary_text = format_release_summary(res)
+    assert "supplements held back" in summary_text
+    assert "1. Nachtrag 2026" in summary_text

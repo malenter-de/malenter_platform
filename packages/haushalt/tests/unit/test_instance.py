@@ -1519,3 +1519,29 @@ def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
     )
     src = load_source(tmp_path, "docs")
     assert src.documents[0].source_date == date(2026, 12, 2)
+
+
+def test_l7_unparseable_last_modified_in_state_json_returns_none(tmp_path: Path) -> None:
+    """L7: an unparseable HTTP last_modified string in state.json yields source_date=None instead of failing."""
+    sources_dir = tmp_path / "sources"
+    sources_dir.mkdir()
+    (sources_dir / "docs.toml").write_text(
+        (
+            'id = "test_docs"\n'
+            'title = "Docs"\n'
+            'publisher = "Stadt Musterstadt"\n'
+            'base = "https://example.invalid"\n'
+        ),
+        encoding="utf-8",
+    )
+    (sources_dir / "docs.state.json").write_text(
+        (
+            '{"source": "test_docs", "documents": ['
+            '{"url": "https://example.invalid/plan.pdf", "title": "Plan 2026", '
+            '"kind": "budget_plan", "year": 2026, "bytes": 100, '
+            '"last_modified": "not-a-valid-http-date"}]}'
+        ),
+        encoding="utf-8",
+    )
+    src = load_source(tmp_path, "docs")
+    assert src.documents[0].source_date is None
