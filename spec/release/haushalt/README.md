@@ -45,7 +45,8 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   in force, `supplements` (each with `plan_year`, `supplement`, `document`,
   `title`, `source_date`, and `dropped_items`), and, when any reviewed
   `[[supplement_unit]]` entry paired a supplement partial plan with a plan
-  unit, `supplement_units`.
+  unit, `supplement_units` (including optional reader `note` / `note_en`,
+  `unamended_rows`, and every `partial_delta` cell under `derived_cells`).
 - **Supplementary budgets (`supplementary_budget`) and figures in force:**
   when one or more supplementary budgets pass all release checks for a plan
   year, every figure of that plan year in the release is the figure **in

@@ -209,25 +209,25 @@ as a question about what the plans print:
    portal that shows the original says less than the municipality has
    decided. **Done so far:** `budget_pdf` reads supplementary budgets
    and outline-drawn pages (`hh-supplement-reader`,
-   `hh-supplement-outlines`); `hh-supp-load` adds migration `0011` and
-   the published provenance columns, loads supplementary budgets beside
-   their base plan without modifying it, matches units generically by
-   framework code (`[[assign]]` included) and `previous`-column
-   equality (plus reviewed `[[supplement_unit]]` entries in
-   `corrections.toml`, with a `partial = true` entry drafted for 2026's
-   combined fire/disaster unit `810101` awaiting review), computes
-   figures in force during release with all-or-nothing hold-back checks
-   against printed overall `new` columns, and extends the OpenAPI
+   `hh-supplement-outlines`, `hh-supp-glyphs` — all 71 tables of the
+   1st supplementary budget 2026 read `exact`); `hh-supp-load` adds
+   migration `0011` and the published provenance columns, loads
+   supplementary budgets beside their base plan without modifying it,
+   matches units generically by framework code (`[[assign]]` included)
+   and `previous`-column equality (plus reviewed `[[supplement_unit]]`
+   entries in `corrections.toml`, with `partial = true` entries drafted
+   for 2026's combined fire/disaster unit `810101` awaiting review),
+   computes figures in force during release with all-or-nothing
+   hold-back checks against every printed row of both overall plans
+   (whole-budget 2026 figures match printed overall `new` to 0 EUR on
+   all 25 result rows and all 48 financial rows, including borrowing
+   falling from 14,084,100 € to 4,688,000 € and closing cash balance
+   rising from -1,230,532 € to 489,768 €), and extends the OpenAPI
    contract and frozen answers with `replaced` provenance,
    `supplements`, `YearSource.supplement`, and `getOriginalPlan` /
-   `getOriginalLens`. **Still open:** `hh-supp-glyphs` for the 15
-   tables in the 2026 supplementary budget whose headings/labels hold
-   unknown outline shapes (until then the release holds the 2026
-   supplement back cleanly; with those 15 tables treated as read, whole-
-   budget 2026 figures match printed overall `new` to 0 EUR, including
-   borrowing falling from 14,084,100 € to 4,688,000 €), the portal
-   pages (`hh-web-supp`) showing figures in force beside the original
-   decision, and the 1st supplementary budget of 2025.
+   `getOriginalLens`. **Still open:** the portal pages (`hh-web-supp`)
+   showing figures in force beside the original decision, and the 1st
+   supplementary budget of 2025.
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:

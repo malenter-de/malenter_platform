@@ -165,7 +165,12 @@ unit on its own. Every applied entry is recorded in `manifest.json` under
 | `partial` | no (default `false`) | Set `true` when the supplement amends only one product inside a combined plan unit: applies the supplement's delta (`new - previous`) to the plan unit so unamended sibling products remain intact. Every updated cell is marked `supplement_derived = 'partial_delta'` (`derived: true` in the API) because `plan + (new - previous)` is derived rather than printed verbatim. |
 | `unamended_rows` | when `partial = true` and sibling amounts are non-zero | TOML inline table mapping base row numbers (as strings, e.g. `{ "11" = 700, "13" = 10800 }`) to the whole-euro amounts of unamended sibling products bundled into `plan_slug`. Requires `partial = true` and `statement`. Expanded through the model-form total rules so every printed row is strictly checked (`plan == previous + expected_offset`); any unexplained deviation still holds the supplement back. |
 | `reason` | yes | Human-readable evidence explaining the pairing, recorded in `manifest.json`. |
+| `note` | optional | Plain-language German reader note explaining the pairing for German portal pages; carried in `manifest.json`. |
 | `note_en` | when `[portal] languages` includes English | English explanation of why the pairing is needed; carried in `manifest.json`. |
+
+For `partial = true` entries, `manifest.json["supplement_units"]` also lists
+every cell written with `supplement_derived = 'partial_delta'` under
+`derived_cells` so the portal can explain which figures were derived.
 
 When a loaded supplementary budget is evaluated, any `[[supplement_unit]]`
 entry for that `(plan_year, supplement)` whose `plan_slug` does not exist in
@@ -292,9 +297,16 @@ uv run --locked python -m haushalt.release \
     every matched table's `previous` column must equal the plan's current
     figure on every printed row (for `partial = true`, `previous` plus the
     declared `unamended_rows` expanded through the model-form rules must equal
-    the plan figure on every row), and the resulting leaf sums in force must
-    equal the supplement's printed overall result and financial plans (`new`
-    column) on every row. Any failure holds back the whole supplement under
+    the plan figure on every row), and every printed row of both overall plans
+    (`new` column) must match the figures in force (rows 1–22 of the overall
+    result plan and rows 1–43 of the overall financial plan reconcile against
+    leaf sums; overall result closing rows 23–25 are matched by statutory
+    Muster 1 role across 24- and 25-row forms, taking the supplement's printed
+    `new` or recomputing the result after reserve when omitted, carrying
+    zero-EUR supplement-only rows with supplement provenance and holding back
+    non-zero unplaceable rows; overall financial cash rows 44–48 take the
+    supplement's printed `new` where printed or keep the plan's cash balance,
+    verifying row 44 = 36 + 43 and row 48 = 44 + 45 - 46 + 47). Any failure holds back the whole supplement under
     `manifest.json["held_back"]` with its reason and releases the plan as first
     decided (or through earlier passing supplements); supplements loaded for an
     unreleased plan year are likewise reported as held back in the summary. For
