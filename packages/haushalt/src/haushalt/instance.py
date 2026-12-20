@@ -73,6 +73,7 @@ _SUPPLEMENT_UNIT_FIELDS = frozenset(
         "partial",
         "unamended_rows",
         "reason",
+        "note",
         "note_en",
     }
 )
@@ -289,6 +290,7 @@ class SupplementUnit:
     statement: str | None = None
     partial: bool = False
     unamended_rows: tuple[tuple[int, int], ...] = ()
+    note: str | None = None
     note_en: str | None = None
 
     def describe(self) -> str:
@@ -1378,6 +1380,13 @@ def parse_corrections(
                 raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
             reason = reason_raw.strip()
 
+            note: str | None = None
+            if "note" in entry:
+                note_raw = entry["note"]
+                if not isinstance(note_raw, str) or not note_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
+                note = note_raw.strip()
+
             note_en = _optional_correction_note_en(entry, path, prefix)
             supp_unit = SupplementUnit(
                 plan_year=plan_year,
@@ -1390,6 +1399,7 @@ def parse_corrections(
                 partial=partial_val,
                 unamended_rows=tuple(unamended_rows_list),
                 reason=reason,
+                note=note,
                 note_en=note_en,
             )
             _require_note_en_if_needed(

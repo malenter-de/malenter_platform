@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import jsonschema
 import pytest
 
 from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
@@ -31,6 +32,7 @@ from haushalt.release import format_release_summary, release
 pytestmark = pytest.mark.unit
 
 ARS = "999990000000"
+REPO_ROOT = Path(__file__).resolve().parents[4]
 PLAN_SHA = "1" * 64
 SUPP1_SHA = "2" * 64
 SUPP2_SHA = "3" * 64
@@ -3712,3 +3714,171 @@ def test_r3_m1_overall_financial_cash_rows_44_to_48_keep_plan_or_take_supplement
     assert res3.plans[0].applied_supplements == ()
     assert len(res3.plans[0].held_back_supplements) == 1
     assert "48" in res3.plans[0].held_back_supplements[0].reason
+
+
+def test_r3_l2_supplement_unit_note_and_derived_cells_in_manifest(tmp_path: Path) -> None:
+    """Review 3 L2: German note and every partial_delta cell appear in manifest.json."""
+    plan_mapped = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=910)
+    supp_res_cols = _supp_result_cols(2026)
+    supp_fin_cols = _supp_fin_cols(2026)
+    supp_tables = [
+        Table(
+            statement="result",
+            year=2026,
+            unit=Unit("", None, None, ""),
+            parents=[],
+            columns=supp_res_cols,
+            rows=_build_supp_result_rows({1: 300, 11: 1410}, {1: 300, 11: 1460}, overall=True),
+            pages=[2],
+            supplement=1,
+            overall=True,
+        ),
+        Table(
+            statement="financial",
+            year=2026,
+            unit=Unit("", None, None, ""),
+            parents=[],
+            columns=supp_res_cols,
+            rows=_build_supp_fin_rows(
+                {1: 300, 10: 1410, 29: 1000}, {1: 300, 10: 1460, 29: 1000}, overall=True
+            ),
+            pages=[3],
+            supplement=1,
+            overall=True,
+        ),
+        Table(
+            statement="result",
+            year=2026,
+            unit=Unit("Produkt", "12600", None, "Brandschutz"),
+            parents=[],
+            columns=supp_res_cols,
+            rows=_build_supp_result_rows({1: 100, 11: 900}, {1: 100, 11: 950}, use_27=True),
+            pages=[4],
+            supplement=1,
+        ),
+        Table(
+            statement="financial",
+            year=2026,
+            unit=Unit("Produkt", "12600", None, "Brandschutz"),
+            parents=[],
+            columns=supp_fin_cols,
+            rows=_build_supp_fin_rows({1: 100, 10: 900}, {1: 100, 10: 950}),
+            pages=[5],
+            supplement=1,
+        ),
+    ]
+    supp_mapped = map_reading(Reading(tables=supp_tables, pages=6))
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            statement="result",
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            partial=True,
+            unamended_rows=((11, 10),),
+            reason="Combined plan unit; 10 EUR belongs to sibling product",
+            note="Nur der Brandschutz wird geändert; 10 EUR bleiben wie geplant.",
+            note_en="Only fire protection is amended; €10 stay as planned.",
+        ),
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            statement="financial",
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            partial=True,
+            unamended_rows=((10, 10),),
+            reason="Combined plan unit; 10 EUR belongs to sibling product",
+            note="Nur der Brandschutz wird geändert; 10 EUR bleiben wie geplant.",
+            note_en="Only fire protection is amended; €10 stay as planned.",
+        ),
+    )
+    db = _FakeReleaseDB(
+        [
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                PLAN_SHA,
+                30,
+                None,
+                None,
+                None,
+                plan_mapped,
+            ),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                6,
+                None,
+                1,
+                1,
+                supp_mapped,
+            ),
+        ]
+    )
+    res = release(
+        db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released and res.out_dir is not None
+    assert res.plans[0].applied_supplements, res.plans[0].held_back_supplements
+
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest_schema = json.loads(
+        (REPO_ROOT / "spec" / "release" / "haushalt" / "manifest.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    jsonschema.Draft202012Validator(manifest_schema).validate(manifest)
+
+    su_entries = manifest["supplement_units"]
+    assert len(su_entries) == 2
+    for entry in su_entries:
+        assert entry["note"] == "Nur der Brandschutz wird geändert; 10 EUR bleiben wie geplant."
+        assert entry["note_en"] == "Only fire protection is amended; €10 stay as planned."
+        assert entry["derived_cells"]
+
+    # Every cell in amounts.csv marked supplement_derived == 'partial_delta' is listed in manifest.json.
+    csv_partial = {
+        (
+            r["statement"],
+            int(r["part"]),
+            int(r["row_no"]),
+            r["item_no"] or None,
+            int(r["column_no"]),
+            r["kind"],
+            int(r["fiscal_year"]) if r["fiscal_year"] else None,
+            int(r["amount_eur"]),
+            int(r["replaced_amount_eur"]) if r["replaced_amount_eur"] else None,
+        )
+        for r in _read_csv_dicts(res.out_dir / "amounts.csv")
+        if r["supplement_derived"] == "partial_delta"
+    }
+    manifest_partial = {
+        (
+            c["statement"],
+            c["part"],
+            c["row"],
+            c["item"],
+            c["column"],
+            c["kind"],
+            c["fiscal_year"],
+            c["amount_eur"],
+            c["replaced_amount_eur"],
+        )
+        for entry in su_entries
+        for c in entry["derived_cells"]
+    }
+    assert manifest_partial == csv_partial
+    assert len(manifest_partial) > 0

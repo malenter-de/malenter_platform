@@ -204,9 +204,66 @@
             "type": "string",
             "minLength": 1
           },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
           "note_en": {
             "type": "string",
             "minLength": 1
+          },
+          "derived_cells": {
+            "type": "array",
+            "description": "Cells whose figure in force was derived by applying a partial supplement unit's delta (`supplement_derived = 'partial_delta'`).",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "statement",
+                "part",
+                "row",
+                "item",
+                "column",
+                "kind",
+                "fiscal_year",
+                "amount_eur",
+                "replaced_amount_eur"
+              ],
+              "properties": {
+                "statement": {
+                  "type": "string",
+                  "enum": ["result", "financial"]
+                },
+                "part": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "row": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "item": {
+                  "type": ["string", "null"]
+                },
+                "column": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["result", "plan", "commitment", "carryover"]
+                },
+                "fiscal_year": {
+                  "type": ["integer", "null"]
+                },
+                "amount_eur": {
+                  "type": "integer"
+                },
+                "replaced_amount_eur": {
+                  "type": ["integer", "null"]
+                }
+              }
+            }
           }
         }
       }

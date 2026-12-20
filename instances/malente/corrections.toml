@@ -20,9 +20,10 @@
 # The release manifest records every applied entry (and
 # published.haushalt_correction records amends and refiles). Every entry is to
 # be reviewed by a person.
-# The `note` field on [[refile]] and [[amend]] is German because the portal
-# shows it directly to readers. The 2025 entries below were found and entered
-# by an agent session on 2026-12-17 and are waiting for Kyell's review.
+# The `note` field on [[refile]], [[amend]] and [[supplement_unit]] is German
+# because the portal shows it directly to readers. The 2025 entries below were
+# found and entered by an agent session on 2026-12-17 and are waiting for
+# Kyell's review.
 # Every entry also carries `note_en` in English for English portal pages.
 # note_en drafted by hh-notes-en, awaiting review
 
@@ -1385,6 +1386,7 @@ plan_slug = "produktbudget-810101"
 partial = true
 unamended_rows = { "11" = 700, "13" = 10800 }
 reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, p. 567, net operating deficit -881,500 EUR); Plan 2026 p. 69 (and Supplement 1 p. 19) gives Brandschutz alone as 870,000 EUR, proving 1.2.8 Katastrophenschutz is 11,500 EUR; Supplement 1 p. 45 amends Produkt 12600 Brandschutz alone (previous -870,000 EUR, differing solely by 700 EUR row 11 staff and 10,800 EUR row 13 goods/services), reconciling every row and the overall result plan (pp. 26-27) to 0 EUR"
+note = "Im Haushaltsplan 2026 stehen Brandschutz und Katastrophenschutz gemeinsam im Produktbudget 810101 (S. 567). Der 1. Nachtragshaushalt 2026 (S. 45) ändert nur den Brandschutz; die 11.500 EUR für den Katastrophenschutz (700 EUR Personalaufwendungen in Zeile 11 und 10.800 EUR Sach- und Dienstleistungen in Zeile 13) bleiben wie geplant."
 note_en = "Budget plan 2026 (pp. 26, 28, 567) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101 (operating deficit €881,500), whereas plan p. 69 (and supplement p. 19) gives Brandschutz alone as €870,000 (proving €11,500 for 1.2.8.10 Katastrophenschutz); the 1st supplementary budget 2026 (p. 45) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 11 and €10,800 goods/services in row 13), reconciling every row and the overall result plan (pp. 26–27) to €0."
 
 # drafted by hh-supp-load, awaiting review
@@ -1397,4 +1399,5 @@ plan_slug = "produktbudget-810101"
 partial = true
 unamended_rows = { "10" = 700, "12" = 10800 }
 reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, pp. 570-571); Plan 2026 p. 69 (and Supplement 1 p. 19) proves the 11,500 EUR Katastrophenschutz share; Supplement 1 pp. 92-93 amend Produkt 12600 Brandschutz alone (previous differing solely by 700 EUR row 10 staff and 10,800 EUR row 12 goods/services), reconciling every row and the overall financial plan (pp. 29-31) to 0 EUR"
+note = "Im Haushaltsplan 2026 stehen Brandschutz und Katastrophenschutz gemeinsam im Produktbudget 810101 (S. 570–571). Der 1. Nachtragshaushalt 2026 (S. 92–93) ändert nur den Brandschutz; die 11.500 EUR für den Katastrophenschutz (700 EUR Personalauszahlungen in Zeile 10 und 10.800 EUR Auszahlungen für Sach- und Dienstleistungen in Zeile 12) bleiben wie geplant."
 note_en = "Budget plan 2026 (pp. 26, 28, 570–571) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101, whereas plan p. 69 (and supplement p. 19) proves the €11,500 share of 1.2.8.10 Katastrophenschutz; the 1st supplementary budget 2026 (pp. 92–93) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 10 and €10,800 goods/services in row 12), reconciling every row and the overall financial plan (pp. 29–31) to €0."

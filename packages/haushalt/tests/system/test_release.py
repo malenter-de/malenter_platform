@@ -1682,14 +1682,11 @@ def test_archived_2026_supplementary_budget_in_postgres(
     archive: Path,
     haushalt_openapi_spec: Path,
     instance_with_corrections: Path,
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     """L6: real archived 2026 plan + 1st supplementary budget through real PostgreSQL roles."""
     import re
-    from dataclasses import replace
 
-    from haushalt import load as load_mod
     from haushalt.freeze import freeze_release
     from haushalt.instance import load_corrections
     from haushalt.load import map_reading, read_pdf
@@ -1717,16 +1714,9 @@ def test_archived_2026_supplementary_budget_in_postgres(
 
     reading_2026, sha_2026, bytes_2026 = read_pdf(pdf_2026)
     reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
-    mapped_supp_raw = map_reading(reading_supp)
-    mapped_supp_exact = replace(
-        mapped_supp_raw,
-        tables=tuple(
-            replace(t, check_status="exact", check_notes=None)
-            if t.check_status == "incomplete"
-            else t
-            for t in mapped_supp_raw.tables
-        ),
-    )
+    mapped_supp = map_reading(reading_supp)
+    assert len(mapped_supp.tables) == 71
+    assert all(t.check_status == "exact" for t in mapped_supp.tables)
 
     with psycopg.connect(database_url) as conn:
         _seed_dataset(conn)
@@ -1756,42 +1746,8 @@ def test_archived_2026_supplementary_budget_in_postgres(
             fetched_at="2026-12-16T12:00:00Z",
         )
 
-    # 1. With today's reader (15 incomplete tables): real Postgres release holds supplement back.
-    with psycopg.connect(database_url) as conn:
-        res_raw = release(
-            conn,
-            instance,
-            out_dir=tmp_path / "rel_raw",
-            released_by="system-test",
-            released_at=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
-            corrections=corrections_2026,
-        )
-    assert res_raw.released is True
-    assert len(res_raw.plans[0].held_back_supplements) == 1
-    assert "15 of 71" in res_raw.plans[0].held_back_supplements[0].reason
-    assert res_raw.plans[0].plan_year_totals == ResultTotals(
-        income=31_156_300, expenses=33_006_200, result=-2_695_800
-    )
-
-    # 2. Load the test-double reading (15 incomplete tables marked exact) into real Postgres,
-    #    release under malenter_release, and freeze under malenter_api.
-    with monkeypatch.context() as mp:
-        mp.setattr(load_mod, "map_reading", lambda _r: mapped_supp_exact)
-        with psycopg.connect(database_url) as conn:
-            conn.execute("SET ROLE malenter_loader")
-            conn.commit()
-            load_reading(
-                conn,
-                reading_supp,
-                instance=instance,
-                source=source,
-                plan_year=2026,
-                filename=pdf_supp.name,
-                sha256=sha_supp,
-                file_bytes=bytes_supp,
-                fetched_at="2026-12-16T12:00:00Z",
-            )
-
+    # Release the real 1st supplementary budget 2026 directly under malenter_release (no test double),
+    # and freeze under malenter_api.
     with psycopg.connect(database_url) as conn:
         res_exact = release(
             conn,
@@ -1833,6 +1789,27 @@ def test_archived_2026_supplementary_budget_in_postgres(
         4_688_000,
         1_467_700,
     )
+
+    # Review 3 H1: overall result closing row 24 and carried 0-EUR row 23 (Glob. Minderaufw.)
+    # are in force in frozen getUnit for gesamthaushalt.
+    ges_unit = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/units/gesamthaushalt.json").read_text("utf-8")
+    )
+    ges_res_tbl = next(t for t in ges_unit["tables"] if t["statement"] == "result")
+    ges_res_col = next(
+        i
+        for i, col in enumerate(ges_res_tbl["columns"])
+        if col["fiscal_year"] == 2026 and col["role"] == "plan"
+    )
+    ges_res_r24 = next(ln for ln in ges_res_tbl["lines"] if ln["row"] == 24 and ln["item"] is None)
+    assert ges_res_r24["amounts"][ges_res_col] == -978_900
+    assert ges_res_r24["replaced"][ges_res_col]["amount_eur"] == -2_695_800
+    ges_res_glob = next(
+        ln
+        for ln in ges_res_tbl["lines"]
+        if ln["row"] == 23 and ln["item"] is None and "minderaufw" in ln["label"].lower()
+    )
+    assert ges_res_glob["amounts"][ges_res_col] == 0
 
     # Review 2 M1: dropped item 4021000 on produktbudget-900101 is preserved in
     # published.haushalt_dropped_item and surfaced via replaced in frozen getUnit.

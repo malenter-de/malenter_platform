@@ -5,18 +5,22 @@ Reads archived yearly budget plans (2025, 2026) and the 1st supplementary budget
 ``haushalt.freeze.freeze_release`` with the instance's ``corrections.toml``, and
 verifies:
 
-1. With today's ``budget_pdf`` reader (15 tables ``incomplete``), the release
-   holds the supplementary budget back with its reason and releases plan 2026
-   as first decided.
-2. With the 15 ``incomplete`` tables treated as read in a test double (without
-   modifying ``budget_pdf``):
+1. ``budget_pdf`` reads all 71 tables of the 1st supplementary budget 2026 as
+   ``exact`` (0 ``incomplete``, 0 ``failed``); mutating one table to
+   ``incomplete`` still holds the supplement back cleanly with its reason.
+2. Releasing the real reading directly (no test double) with ``corrections.toml``:
    - whole-budget 2026 result figures in force match the printed overall ``new``
-     column (income 31,377,100, expenses 31,846,100, result -978,900);
+     column on every single row (rows 1–25, including row 22 = -978,900,
+     plan row 24 result after reserve = -978,900 replacing -2,695,800, and
+     carried 0-EUR row 23 Glob. Minderaufw.);
    - whole-budget 2026 financial figures in force match the printed overall
-     ``new`` column (row 34 investing outflows 4,688,000, row 37 borrowing
-     4,688,000, row 40 repayment 1,467,700);
+     ``new`` column on every single row (rows 1–48, including row 34 investing
+     outflows 4,688,000, row 37 borrowing 4,688,000, row 40 repayment 1,467,700,
+     row 44 -1,121,200, row 45 1,610,968, and row 48 489,768);
    - ambiguous codes ``11160`` and ``42490`` resolve generically via Requirement 3
      without any ``[[supplement_unit]]`` entry;
+   - ``manifest.json["supplement_units"]`` carries German ``note``, ``note_en``,
+     ``unamended_rows``, and every ``partial_delta`` cell in ``derived_cells``;
    - every frozen answer validates against ``spec/api/haushalt.openapi.yaml``
      and ``getOriginalPlan`` / ``getOriginalLens`` reproduce plan 2026 as first
      decided;
@@ -46,6 +50,7 @@ from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
+from haushalt.supplement import _overall_result_closing_role
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -468,15 +473,10 @@ class _InMemoryReleaseDB:
         )
 
 
-def _treat_unknown_shape_incomplete_tables_as_exact(mapped: MappedReading) -> MappedReading:
-    """Test double: mark tables whose only check issue is unknown shapes as ``exact``."""
-    updated_tables = tuple(
-        replace(tbl, check_status="exact", check_notes=None)
-        if tbl.check_status == "incomplete"
-        else tbl
-        for tbl in mapped.tables
-    )
-    return replace(mapped, tables=updated_tables)
+def _mark_first_table_incomplete(mapped: MappedReading) -> MappedReading:
+    """Mutate one table to ``incomplete`` to exercise Requirement 5 hold-back on real data."""
+    first = replace(mapped.tables[0], check_status="incomplete", check_notes="synthetic hold-back")
+    return replace(mapped, tables=(first, *mapped.tables[1:]))
 
 
 @pytest.mark.timeout(480)
@@ -499,11 +499,13 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
 
     mapped_2025 = map_reading(reading_2025)
     mapped_2026 = map_reading(reading_2026)
-    mapped_supp_raw = map_reading(reading_supp)
+    mapped_supp = map_reading(reading_supp)
 
-    incomplete_tables = [t for t in mapped_supp_raw.tables if t.check_status == "incomplete"]
-    assert len(incomplete_tables) == 15, (
-        f"Expected 15 incomplete tables with today's reader, got {len(incomplete_tables)}"
+    # With hh-supp-glyphs merged, all 71 tables of the 1st supplementary budget 2026 read exact.
+    assert len(mapped_supp.tables) == 71
+    non_exact = [t for t in mapped_supp.tables if t.check_status != "exact"]
+    assert non_exact == [], (
+        f"Expected all 71 tables exact with hh-supp-glyphs, got {len(non_exact)} non-exact"
     )
 
     plan_loads = [
@@ -558,9 +560,9 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         freeze_without,
     )
 
-    # 2. With today's reader (15 incomplete tables): supplement 1 is held back with its reason,
-    #    and plan 2026 is released as first decided.
-    db_raw = _InMemoryReleaseDB(
+    # 2. Requirement 5: if any table of the supplement is incomplete, the whole supplement is held
+    #    back with its reason and plan 2026 is released as first decided.
+    db_inc = _InMemoryReleaseDB(
         instance.area.name,
         [
             *plan_loads,
@@ -574,27 +576,27 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 date(2026, 12, 2),
                 1,
                 2,
-                mapped_supp_raw,
+                _mark_first_table_incomplete(mapped_supp),
             ),
         ],
     )
-    res_raw = release(
-        db_raw,  # type: ignore[arg-type]
+    res_inc = release(
+        db_inc,  # type: ignore[arg-type]
         instance,
         released_by="Integration Test",
-        out_dir=tmp_path / "rel_raw",
+        out_dir=tmp_path / "rel_inc",
         released_at=NOW,
         corrections=corrections_25_26,
     )
-    assert res_raw.released is True
-    assert res_raw.out_dir is not None
-    p2026_raw = next(p for p in res_raw.plans if p.plan_year == 2026)
-    assert p2026_raw.applied_supplements == ()
-    assert len(p2026_raw.held_back_supplements) == 1
-    assert p2026_raw.held_back_supplements[0].supplement == 1
-    assert "15 of 71" in p2026_raw.held_back_supplements[0].reason
-    assert "incomplete" in p2026_raw.held_back_supplements[0].reason
-    assert p2026_raw.plan_year_totals == ResultTotals(
+    assert res_inc.released is True
+    assert res_inc.out_dir is not None
+    p2026_inc = next(p for p in res_inc.plans if p.plan_year == 2026)
+    assert p2026_inc.applied_supplements == ()
+    assert len(p2026_inc.held_back_supplements) == 1
+    assert p2026_inc.held_back_supplements[0].supplement == 1
+    assert "1 of 71" in p2026_inc.held_back_supplements[0].reason
+    assert "incomplete" in p2026_inc.held_back_supplements[0].reason
+    assert p2026_inc.plan_year_totals == ResultTotals(
         income=31_156_300,
         expenses=33_006_200,
         result=-2_695_800,
@@ -605,15 +607,14 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             encoding="utf-8"
         )
     )
-    manifest_raw = json.loads((res_raw.out_dir / "manifest.json").read_text(encoding="utf-8"))
-    jsonschema.Draft202012Validator(manifest_schema).validate(manifest_raw)
-    held_supps_raw = [e for e in manifest_raw["held_back"] if e.get("supplement") == 1]
-    assert len(held_supps_raw) == 1
-    assert "15 of 71" in held_supps_raw[0]["reason"]
+    manifest_inc = json.loads((res_inc.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(manifest_schema).validate(manifest_inc)
+    held_supps_inc = [e for e in manifest_inc["held_back"] if e.get("supplement") == 1]
+    assert len(held_supps_inc) == 1
+    assert "1 of 71" in held_supps_inc[0]["reason"]
 
-    # 2b. Review 2 M2: with the 15 incomplete tables treated as read, releasing WITHOUT the
-    #     [[supplement_unit]] entries holds Supplement 1 back on produktbudget-810101 (109600 vs 110300).
-    mapped_supp_exact = _treat_unknown_shape_incomplete_tables_as_exact(mapped_supp_raw)
+    # 2b. Review 2 M2: releasing the real reading WITHOUT [[supplement_unit]] entries holds
+    #     Supplement 1 back on produktbudget-810101 (109600 vs 110300).
     corrections_without_su = tuple(
         c for c in corrections_25_26 if not isinstance(c, SupplementUnit)
     )
@@ -631,7 +632,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 date(2026, 12, 2),
                 1,
                 2,
-                mapped_supp_exact,
+                mapped_supp,
             ),
         ],
     )
@@ -652,8 +653,8 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     assert "109600" in no_su_reason
     assert "110300" in no_su_reason
 
-    # 3. With the 15 incomplete tables treated as read (test double) and corrections.toml:
-    #    whole-budget 2026 figures match printed overall `new` column to 0 EUR.
+    # 3. Release the real 1st supplementary budget 2026 directly (no test double) with
+    #    corrections.toml: every row of both overall plans matches printed `new` to 0 EUR.
     db_exact = _InMemoryReleaseDB(
         instance.area.name,
         [
@@ -668,7 +669,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 date(2026, 12, 2),
                 1,
                 2,
-                mapped_supp_exact,
+                mapped_supp,
             ),
         ],
     )
@@ -703,6 +704,8 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     assert manifest_exact["supplements"][0]["dropped_items"] > 0
 
     # Ambiguous codes 11160 and 42490 resolved generically without [[supplement_unit]] entries.
+    # Review 3 L2: [[supplement_unit]] entries carry German note, note_en, unamended_rows, and
+    # every cell set by partial_delta in derived_cells.
     su_entries = manifest_exact.get("supplement_units", ())
     su_keys = {e["supplement_unit"]["key"] for e in su_entries}
     assert "11160" not in su_keys
@@ -710,6 +713,170 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     assert su_keys == {"12600"}
     assert len(su_entries) == 2
     assert all("unamended_rows" in e for e in su_entries)
+    assert all(isinstance(e.get("note"), str) and e["note"] for e in su_entries)
+    assert all(isinstance(e.get("note_en"), str) and e["note_en"] for e in su_entries)
+    assert all(e.get("derived_cells") for e in su_entries)
+
+    with (res_exact.out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
+        all_csv_rows = list(csv.DictReader(fh))
+
+    csv_partial_cells = {
+        (
+            r["statement"],
+            int(r["part"]),
+            int(r["row_no"]),
+            r["item_no"] or None,
+            int(r["column_no"]),
+            r["kind"],
+            int(r["fiscal_year"]) if r["fiscal_year"] else None,
+            int(r["amount_eur"]),
+            int(r["replaced_amount_eur"]) if r["replaced_amount_eur"] else None,
+        )
+        for r in all_csv_rows
+        if r["plan_year"] == "2026" and r["supplement_derived"] == "partial_delta"
+    }
+    manifest_partial_cells = {
+        (
+            c["statement"],
+            c["part"],
+            c["row"],
+            c["item"],
+            c["column"],
+            c["kind"],
+            c["fiscal_year"],
+            c["amount_eur"],
+            c["replaced_amount_eur"],
+        )
+        for e in su_entries
+        for c in e["derived_cells"]
+    }
+    assert manifest_partial_cells == csv_partial_cells
+    assert len(manifest_partial_cells) > 0
+
+    # Review 3 H1 & M1: compare EVERY printed row of BOTH overall plans in the real 2026
+    # supplement against gesamthaushalt in force (amounts.csv).
+    ov_res_in_force_1_22: dict[int, dict[str, str]] = {}
+    ov_res_in_force_closing: dict[str, dict[str, str]] = {}
+    ov_fin_in_force: dict[int, dict[str, str]] = {}
+    ges_res_2026 = [
+        r
+        for r in all_csv_rows
+        if r["plan_year"] == "2026"
+        and r["unit_slug"] == "gesamthaushalt"
+        and r["statement"] == "result"
+        and r["item_no"] == ""
+        and r["kind"] == "plan"
+        and r["fiscal_year"] == "2026"
+    ]
+    ges_res_has_25 = any(int(r["row_no"]) == 25 for r in ges_res_2026)
+    for r in ges_res_2026:
+        rn = int(r["row_no"])
+        if rn <= 22:
+            ov_res_in_force_1_22[rn] = r
+        else:
+            groups = tuple(g for g in r["account_groups"].split("|") if g)
+            role = _overall_result_closing_role(rn, r["label"], groups, has_row_25=ges_res_has_25)
+            assert role is not None, r
+            ov_res_in_force_closing[role] = r
+    for r in all_csv_rows:
+        if (
+            r["plan_year"] == "2026"
+            and r["unit_slug"] == "gesamthaushalt"
+            and r["statement"] == "financial"
+            and r["item_no"] == ""
+            and r["kind"] == "plan"
+            and r["fiscal_year"] == "2026"
+        ):
+            ov_fin_in_force[int(r["row_no"])] = r
+
+    for stbl in mapped_supp.tables:
+        if mapped_supp.units[stbl.unit_index].level != "Gesamthaushalt":
+            continue
+        if stbl.statement == "result":
+            supp_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in stbl.lines)
+            checked_res_rows = 0
+            for ln in stbl.lines:
+                if ln.item_no is not None:
+                    continue
+                new_cell = next(
+                    (
+                        a
+                        for a in ln.amounts
+                        if a.supplement_part == "new" and a.kind == "plan" and a.fiscal_year == 2026
+                    ),
+                    None,
+                )
+                assert new_cell is not None, ln
+                checked_res_rows += 1
+                if ln.row_no <= 22:
+                    assert int(ov_res_in_force_1_22[ln.row_no]["amount_eur"]) == new_cell.amount_eur
+                else:
+                    role = _overall_result_closing_role(
+                        ln.row_no, ln.label, ln.account_groups, has_row_25=supp_has_25
+                    )
+                    assert role is not None, ln
+                    assert int(ov_res_in_force_closing[role]["amount_eur"]) == new_cell.amount_eur
+            assert checked_res_rows == 25
+        elif stbl.statement == "financial":
+            supp_fin_new: dict[int, int] = {}
+            for ln in stbl.lines:
+                if ln.item_no is not None:
+                    continue
+                new_cell = next(
+                    (
+                        a
+                        for a in ln.amounts
+                        if a.supplement_part == "new" and a.kind == "plan" and a.fiscal_year == 2026
+                    ),
+                    None,
+                )
+                assert new_cell is not None, ln
+                supp_fin_new[ln.row_no] = new_cell.amount_eur
+            assert len(supp_fin_new) == 48
+            if ov_fin_in_force:
+                for rn, expected_val in supp_fin_new.items():
+                    assert int(ov_fin_in_force[rn]["amount_eur"]) == expected_val
+            else:
+                # Plan 2026 has no gesamthaushalt financial table; verify every printed row of the
+                # supplement's overall financial plan against financial leaves in force + cash rules.
+                parent_slugs_2026 = {
+                    r[7] for r in db_exact.published_units if r[1] == 2026 and r[7] is not None
+                }
+                fin_units_2026 = {
+                    r["unit_slug"]
+                    for r in all_csv_rows
+                    if r["plan_year"] == "2026" and r["statement"] == "financial"
+                }
+                fin_leaf_slugs = {u for u in fin_units_2026 if u not in parent_slugs_2026}
+                leaf_fin_sums: dict[int, int] = {}
+                for r in all_csv_rows:
+                    if (
+                        r["plan_year"] == "2026"
+                        and r["statement"] == "financial"
+                        and r["part"] == "1"
+                        and r["item_no"] == ""
+                        and r["kind"] == "plan"
+                        and r["fiscal_year"] == "2026"
+                        and r["unit_slug"] in fin_leaf_slugs
+                    ):
+                        rn = int(r["row_no"])
+                        leaf_fin_sums[rn] = leaf_fin_sums.get(rn, 0) + int(r["amount_eur"])
+                for rn in range(1, 44):
+                    assert leaf_fin_sums.get(rn, 0) == supp_fin_new[rn], rn
+                assert supp_fin_new[44] == supp_fin_new[36] + supp_fin_new[43] == -1_121_200
+                assert supp_fin_new[45] == 1_610_968
+                assert (
+                    supp_fin_new[48]
+                    == supp_fin_new[44] + supp_fin_new[45] - supp_fin_new[46] + supp_fin_new[47]
+                    == 489_768
+                )
+
+    # Spot-check closing rows on gesamthaushalt result explicitly.
+    assert ov_res_in_force_closing["result_after_reserve"]["amount_eur"] == "-978900"
+    assert ov_res_in_force_closing["result_after_reserve"]["supplement"] == "1"
+    assert ov_res_in_force_closing["result_after_reserve"]["replaced_amount_eur"] == "-2695800"
+    assert ov_res_in_force_closing["global_expense_reduction"]["amount_eur"] == "0"
+    assert ov_res_in_force_closing["global_expense_reduction"]["supplement"] == "1"
 
     # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
     freeze_exact = tmp_path / "freeze_exact"
@@ -894,8 +1061,8 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert set(exact_tbls) == set(base_tbls), uname
         for tkey, b_tbl in base_tbls.items():
             e_tbl = exact_tbls[tkey]
-            b_lines = {(ln["row"], ln["item"]): ln["amounts"] for ln in b_tbl["lines"]}
-            e_reconstructed: dict[tuple[int, str | None], list[int | None]] = {}
+            b_lines = {(ln["row"], ln["item"], ln["label"]): ln["amounts"] for ln in b_tbl["lines"]}
+            e_reconstructed: dict[tuple[int, str | None, str], list[int | None]] = {}
             for ln in e_tbl["lines"]:
                 rep_list = ln.get("replaced", [None] * len(ln["amounts"]))
                 rec: list[int | None] = []
@@ -903,7 +1070,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                     if amt is None and rep is not None and ln["item"] is not None:
                         dropped_item_checks += 1
                     rec.append(rep["amount_eur"] if rep is not None else amt)
-                e_reconstructed[(ln["row"], ln["item"])] = rec
+                e_reconstructed[(ln["row"], ln["item"], ln["label"])] = rec
             for lkey, b_amts in b_lines.items():
                 assert lkey in e_reconstructed, f"{uname} {tkey} missing line {lkey}"
                 assert e_reconstructed[lkey] == b_amts, (

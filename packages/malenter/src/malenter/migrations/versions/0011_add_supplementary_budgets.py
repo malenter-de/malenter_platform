@@ -280,10 +280,44 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
+    """
+    DO $$
+    DECLARE
+        supp_loads integer;
+        supp_amounts integer;
+        null_pages integer;
+    BEGIN
+        SELECT count(*) INTO supp_loads
+        FROM haushalt.load
+        WHERE supplement IS NOT NULL;
+        IF supp_loads > 0 THEN
+            RAISE EXCEPTION
+                'Cannot downgrade migration 0011: % supplementary budget load(s) exist in haushalt.load',
+                supp_loads;
+        END IF;
+
+        SELECT count(*) INTO supp_amounts
+        FROM published.haushalt_amount
+        WHERE supplement IS NOT NULL;
+        IF supp_amounts > 0 THEN
+            RAISE EXCEPTION
+                'Cannot downgrade migration 0011: % supplemented row(s) exist in published.haushalt_amount',
+                supp_amounts;
+        END IF;
+
+        SELECT count(*) INTO null_pages
+        FROM published.haushalt_amount
+        WHERE page IS NULL;
+        IF null_pages > 0 THEN
+            RAISE EXCEPTION
+                'Cannot downgrade migration 0011: % row(s) in published.haushalt_amount have page IS NULL',
+                null_pages;
+        END IF;
+    END $$
+    """,
     "DROP TABLE IF EXISTS published.haushalt_dropped_item",
     "ALTER TABLE published.haushalt_amount DROP CONSTRAINT IF EXISTS ck_haushalt_amount_page_present",
     "ALTER TABLE published.haushalt_amount DROP COLUMN IF EXISTS supplement_derived",
-    "UPDATE published.haushalt_amount SET page = COALESCE(replaced_page, 1) WHERE page IS NULL",
     "ALTER TABLE published.haushalt_amount ALTER COLUMN page SET NOT NULL",
     (
         "COMMENT ON COLUMN published.haushalt_amount.page IS "
