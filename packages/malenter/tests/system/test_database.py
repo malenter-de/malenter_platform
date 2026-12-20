@@ -1531,52 +1531,52 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0011_downgrade_succeeds_with_null_page_upper_sum_rows(
+def test_migration_0011_downgrade_refuses_when_supplement_exists(
     database_url: str,
 ) -> None:
-    """Review 2 L5: downgrading 0011 must succeed when published.haushalt_amount holds upper_sum rows with page IS NULL."""
+    """Review 3 L3: downgrading 0011 refuses with a clear message whenever any supplementary load or release exists."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
-        conn.execute(
-            "INSERT INTO core.dataset (id, title, description, licence, cadence) "
-            "VALUES ('haushalt', 'Budget', 'Desc', 'CC-BY-4.0', 'yearly')"
-        )
-        rel_row = conn.execute(
-            "INSERT INTO core.release (dataset_id, label, released_at, released_by) "
-            "VALUES ('haushalt', '2026-12-20.1', now(), 'tester') RETURNING id"
+        area_row = conn.execute(
+            "INSERT INTO core.area (level, ars, name) "
+            "VALUES ('municipality', '999990000001', 'Musterstadt') RETURNING id"
         ).fetchone()
-        assert rel_row is not None
-        rel_id = int(rel_row[0])
+        assert area_row is not None
+        area_id = int(area_row[0])
         conn.execute(
-            "INSERT INTO published.release (release_id, dataset_id, label, released_at, licence, ars, area_name) "
-            "VALUES (%s, 'haushalt', '2026-12-20.1', now(), 'CC-BY-4.0', '999990000001', 'Musterstadt')",
-            (rel_id,),
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('src', 'Source', 'Town', 'https://example.invalid/')"
         )
+        plan_doc = conn.execute(
+            "INSERT INTO core.document (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at) "
+            "VALUES ('src', 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf', 'p.pdf', %s, 100, now()) RETURNING id",
+            ("1" * 64,),
+        ).fetchone()
+        supp_doc = conn.execute(
+            "INSERT INTO core.document (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at) "
+            "VALUES ('src', 'supplementary_budget', '1. Nachtrag 2026', 'https://example.invalid/s.pdf', 's.pdf', %s, 100, now()) RETURNING id",
+            ("2" * 64,),
+        ).fetchone()
+        assert plan_doc is not None and supp_doc is not None
+        plan_load = conn.execute(
+            "INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version) "
+            "VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0') RETURNING id",
+            (int(plan_doc[0]), area_id),
+        ).fetchone()
+        assert plan_load is not None
         conn.execute(
-            """
-            INSERT INTO published.haushalt_amount (
-                release_id, ars, plan_year, statement, unit_slug, part, position,
-                row_no, is_total, account_groups, label, column_no, kind, fiscal_year,
-                amount_eur, check_status, document_sha256, page,
-                supplement, replaced_amount_eur, replaced_document_sha256, replaced_page,
-                supplement_derived
-            ) VALUES (
-                %s, '999990000001', 2026, 'result', 'sachbereich-1', 1, 1,
-                11, false, ARRAY['50']::text[], 'Personal', 6, 'plan', 2026,
-                650, 'exact', %s, NULL,
-                1, 500, %s, 10,
-                'upper_sum'
-            )
-            """,
-            (rel_id, "2" * 64, "1" * 64),
+            "INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version, supplement, amends_load_id) "
+            "VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0', 1, %s)",
+            (int(supp_doc[0]), area_id, int(plan_load[0])),
         )
         conn.commit()
 
-    db.downgrade(database_url, "0010")
+    with pytest.raises(Exception, match="Cannot downgrade migration 0011"):
+        db.downgrade(database_url, "0010")
 
+    # Verify the database stays at 0011 with the supplement load untouched.
     with psycopg.connect(database_url) as conn:
-        row = conn.execute(
-            "SELECT page FROM published.haushalt_amount WHERE release_id = %s",
-            (rel_id,),
+        cnt = conn.execute(
+            "SELECT count(*) FROM haushalt.load WHERE supplement IS NOT NULL"
         ).fetchone()
-        assert row == (10,)
+        assert cnt == (1,)

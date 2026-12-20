@@ -3142,3 +3142,573 @@ def test_r2_l2_upper_sum_and_reprinted_leaf_keep_earlier_supplement_attribution(
     assert by_unit_row[("sachbereich-2", 11)]["amount_eur"] == "950"
     assert by_unit_row[("sachbereich-2", 11)]["supplement"] == "2"
     assert by_unit_row[("sachbereich-2", 11)]["document_sha256"] == SUPP2_SHA
+
+
+def _append_overall_mapped_rows(
+    mapped: MappedReading,
+    statement: str,
+    rows: Sequence[tuple[int, str, tuple[str, ...], dict[int, int]]],
+) -> MappedReading:
+    """Append synthetic rows to the ``Gesamthaushalt`` table of ``statement``."""
+    from dataclasses import replace
+
+    from haushalt.load import MappedAmount, MappedLine
+
+    tables = list(mapped.tables)
+    for idx, tbl in enumerate(tables):
+        if mapped.units[tbl.unit_index].level != "Gesamthaushalt" or tbl.statement != statement:
+            continue
+        col_template = {}
+        for ln in tbl.lines:
+            for a in ln.amounts:
+                col_template.setdefault(a.column_no, a)
+        pos = max(ln.position for ln in tbl.lines)
+        new_lines = list(tbl.lines)
+        for rn, label, groups, by_col in rows:
+            pos += 1
+            amts = tuple(
+                MappedAmount(
+                    column_no=c.column_no,
+                    kind=c.kind,
+                    fiscal_year=c.fiscal_year,
+                    amount_eur=by_col[c.column_no],
+                    supplement_part=c.supplement_part,
+                )
+                for c in sorted(col_template.values(), key=lambda c: c.column_no)
+                if c.column_no in by_col
+            )
+            new_lines.append(
+                MappedLine(
+                    position=pos,
+                    row_no=rn,
+                    item_no=None,
+                    breakdown=None,
+                    is_total=rn in (24, 25, 44, 48),
+                    account_groups=groups,
+                    label=label,
+                    page=tbl.lines[0].page,
+                    amounts=amts,
+                )
+            )
+        tables[idx] = replace(tbl, lines=tuple(new_lines))
+    return replace(mapped, tables=tuple(tables))
+
+
+def _with_overall_financial_table(
+    plan: MappedReading,
+    extra_cash_rows: Sequence[tuple[int, str, tuple[str, ...], dict[int, int]]] = (),
+) -> MappedReading:
+    """Splice an overall financial table matching plan financial leaves into ``plan``."""
+    from dataclasses import replace
+
+    fin_cols = _plan_cols("financial", 2026)
+    rows = _build_plan_rows("financial", fin_cols, {}, overall=True, page=6)
+    leaf_tables = [t for t in plan.tables if t.statement == "financial"]
+    sums: dict[tuple[int, int], int] = {}
+    for t in leaf_tables:
+        for ln in t.lines:
+            if ln.item_no is None:
+                for a in ln.amounts:
+                    sums[(ln.row_no, a.column_no)] = (
+                        sums.get((ln.row_no, a.column_no), 0) + a.amount_eur
+                    )
+    for rn, row in rows.items():
+        row.amounts = {c.number: sums.get((rn, c.number), 0) for c in fin_cols}
+    ov = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    fin_cols,
+                    rows,
+                    pages=[6],
+                    overall=True,
+                )
+            ],
+            pages=30,
+        )
+    )
+    ov_unit_idx = next(i for i, u in enumerate(plan.units) if u.level == "Gesamthaushalt")
+    with_ov = replace(plan, tables=(*plan.tables, replace(ov.tables[0], unit_index=ov_unit_idx)))
+    if extra_cash_rows:
+        with_ov = _append_overall_mapped_rows(with_ov, "financial", extra_cash_rows)
+    return with_ov
+
+
+def _r3_base_supp() -> MappedReading:
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+    return map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 380, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 380, 10: 1550, 29: 400},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 200, 11: 500}, {1: 200, 11: 650}, use_27=True, page=4
+                    ),
+                    pages=[4],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 200, 10: 650, 29: 400},
+                        prev_commit={29: 300},
+                        new_commit={29: 450},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=1,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 100, 11: 900}, {1: 180, 11: 900}, use_27=True, page=6
+                    ),
+                    pages=[6],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows({1: 100, 10: 900}, {1: 180, 10: 900}, page=7),
+                    pages=[7],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+
+
+def test_r3_h1_overall_result_rows_23_to_25_matched_by_role_and_set_in_force(
+    tmp_path: Path,
+) -> None:
+    """Review 3 H1: 24-row plan overall result matched by statutory role against 25-row supplement."""
+    plan = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900)
+    plan = _append_overall_mapped_rows(
+        plan,
+        "result",
+        [
+            (23, "Inanspruchnahme der Ausgleichsrücklage", ("49",), {5: 0, 6: 0, 7: 0}),
+            (
+                24,
+                "Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage (= Zeilen 22 und 23)",
+                (),
+                {5: -1050, 6: -1100, 7: -1100},
+            ),
+        ],
+    )
+    supp = _append_overall_mapped_rows(
+        _r3_base_supp(),
+        "result",
+        [
+            (23, "Glob. Minderaufw. nach § 26 Abs. 1 Satz 3 GemHVO", ("59",), {4: 0, 7: 0}),
+            (24, "Inanspruchnahme der Ausgleichsrücklage", ("49",), {4: 0, 7: 0}),
+            (
+                25,
+                "Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage und Veranschl. von globalen Minderaufw.",
+                (),
+                {4: -1100, 6: 70, 7: -1170},
+            ),
+        ],
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released and res.out_dir is not None
+    assert res.plans[0].applied_supplements, res.plans[0].held_back_supplements
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    ov_2026 = [
+        r
+        for r in amounts
+        if r["unit_slug"] == "gesamthaushalt"
+        and r["statement"] == "result"
+        and r["kind"] == "plan"
+        and r["fiscal_year"] == "2026"
+    ]
+    row24 = next(r for r in ov_2026 if int(r["row_no"]) == 24)
+    assert row24["amount_eur"] == "-1170"
+    assert row24["supplement"] == "1"
+    assert row24["replaced_amount_eur"] == "-1100"
+    # Supplement's 0-EUR row 23 (Glob. Minderaufw.) is carried with supplement provenance.
+    glob_row = next(r for r in ov_2026 if "Minderaufw" in r["label"])
+    assert glob_row["amount_eur"] == "0"
+    assert glob_row["supplement"] == "1"
+    assert glob_row["document_sha256"] == SUPP1_SHA
+
+
+def test_r3_h1_overall_result_row_24_updated_when_supplement_omits_closing_rows(
+    tmp_path: Path,
+) -> None:
+    """Review 3 H1 (reviewer fixture): plan rows 23/24 recompute in force even when supplement prints 1..22 only."""
+    plan = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900)
+    plan = _append_overall_mapped_rows(
+        plan,
+        "result",
+        [
+            (23, "Zeile 23", (), {5: 0, 6: 0, 7: 0}),
+            (24, "Zeile 24", (), {5: -1050, 6: -1100, 7: -1100}),
+        ],
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                _r3_base_supp(),
+            ),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released and res.out_dir is not None
+    assert res.plans[0].applied_supplements, res.plans[0].held_back_supplements
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    by_row = {
+        int(r["row_no"]): r
+        for r in amounts
+        if r["unit_slug"] == "gesamthaushalt"
+        and r["statement"] == "result"
+        and r["kind"] == "plan"
+        and r["fiscal_year"] == "2026"
+    }
+    assert by_row[22]["amount_eur"] == "-1170"
+    assert by_row[24]["amount_eur"] == "-1170"
+    assert by_row[24]["supplement"] == "1"
+
+
+def test_r3_h1_holds_back_on_nonzero_unplaceable_or_mismatched_overall_closing_row(
+    tmp_path: Path,
+) -> None:
+    """Review 3 H1: non-zero unplaceable row 23 or inconsistent row 25 holds the supplement back."""
+    plan = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900)
+    plan = _append_overall_mapped_rows(
+        plan,
+        "result",
+        [
+            (23, "Inanspruchnahme der Ausgleichsrücklage", ("49",), {5: 0, 6: 0, 7: 0}),
+            (
+                24,
+                "Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage",
+                (),
+                {5: -1050, 6: -1100, 7: -1100},
+            ),
+        ],
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+
+    # Case A: non-zero Glob. Minderaufw. (50) with no matching plan row -> hold back!
+    supp_nonzero = _append_overall_mapped_rows(
+        _r3_base_supp(),
+        "result",
+        [
+            (23, "Glob. Minderaufw. nach § 26 Abs. 1 Satz 3 GemHVO", ("59",), {4: 0, 5: 50, 7: 50}),
+            (24, "Inanspruchnahme der Ausgleichsrücklage", ("49",), {4: 0, 7: 0}),
+            (25, "Jahresergebnis unter Inanspruchnahme", (), {4: -1100, 7: -1220}),
+        ],
+    )
+    db_a = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                supp_nonzero,
+            ),
+        ]
+    )
+    res_a = release(
+        db_a,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "a"),
+        released_by="Tester",
+        out_dir=tmp_path / "out_a",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_a.plans[0].applied_supplements == ()
+    assert len(res_a.plans[0].held_back_supplements) == 1
+
+    # Case B: row 25 printed new = -9999 contradicts row 22 (-1170) - row 23 (0) + row 24 (0) -> hold back!
+    supp_bad25 = _append_overall_mapped_rows(
+        _r3_base_supp(),
+        "result",
+        [
+            (23, "Glob. Minderaufw. nach § 26 Abs. 1 Satz 3 GemHVO", ("59",), {4: 0, 7: 0}),
+            (24, "Inanspruchnahme der Ausgleichsrücklage", ("49",), {4: 0, 7: 0}),
+            (25, "Jahresergebnis unter Inanspruchnahme", (), {4: -1100, 7: -9999}),
+        ],
+    )
+    db_b = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                supp_bad25,
+            ),
+        ]
+    )
+    res_b = release(
+        db_b,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "b"),
+        released_by="Tester",
+        out_dir=tmp_path / "out_b",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_b.plans[0].applied_supplements == ()
+    assert len(res_b.plans[0].held_back_supplements) == 1
+    assert "25" in res_b.plans[0].held_back_supplements[0].reason
+
+
+def test_r3_m1_overall_financial_cash_rows_44_to_48_keep_plan_or_take_supplement_new(
+    tmp_path: Path,
+) -> None:
+    """Review 3 M1: overall financial cash rows 44-48 never become 0 from leaf sums."""
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+    # Part 1 (reviewer fixture): plan prints row 45 = 1000, supplement omits 44..48 -> keeps 1000.
+    plan1 = _with_overall_financial_table(
+        _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900),
+        extra_cash_rows=[(45, "Finanzmittelbestand am Anfang", (), {5: 1000, 6: 1000, 8: 1000})],
+    )
+    db1 = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan1),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                _r3_base_supp(),
+            ),
+        ]
+    )
+    res1 = release(
+        db1,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "p1"),
+        released_by="Tester",
+        out_dir=tmp_path / "out1",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res1.released and res1.out_dir is not None
+    assert res1.plans[0].applied_supplements, res1.plans[0].held_back_supplements
+    amounts1 = _read_csv_dicts(res1.out_dir / "amounts.csv")
+    row45_1 = next(
+        r
+        for r in amounts1
+        if r["unit_slug"] == "gesamthaushalt"
+        and r["statement"] == "financial"
+        and int(r["row_no"]) == 45
+        and r["kind"] == "plan"
+        and r["fiscal_year"] == "2026"
+    )
+    assert row45_1["amount_eur"] == "1000"
+    assert row45_1["supplement"] == ""
+
+    # Part 2: supplement prints rows 44..48 (36=-1570, 43=0 -> 44=-1570; 45=1200; 46=0; 47=0; 48=-370).
+    plan2 = _with_overall_financial_table(
+        _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900),
+        extra_cash_rows=[
+            (44, "Finanzmittelsaldo", (), {5: -1050, 6: -2100, 8: -1100}),
+            (45, "Finanzmittelbestand am Anfang", (), {5: 1000, 6: 1000, 8: 1000}),
+            (46, "Anfangsbestand Kassenkredite", ("332",), {5: 0, 6: 0, 8: 0}),
+            (47, "Endbestand Kassenkredite", ("332",), {5: 0, 6: 0, 8: 0}),
+            (48, "Finanzmittelbestand zum Ende", (), {5: -50, 6: -1100, 8: -100}),
+        ],
+    )
+    supp2 = _append_overall_mapped_rows(
+        _r3_base_supp(),
+        "financial",
+        [
+            (44, "Finanzmittelsaldo", (), {4: -2100, 5: 530, 7: -1570}),
+            (45, "Finanzmittelbestand am Anfang", (), {4: 1000, 5: 200, 7: 1200}),
+            (46, "Anfangsbestand Kassenkredite", ("332",), {4: 0, 7: 0}),
+            (47, "Endbestand Kassenkredite", ("332",), {4: 0, 7: 0}),
+            (48, "Finanzmittelbestand zum Ende", (), {4: -1100, 5: 730, 7: -370}),
+        ],
+    )
+    db2 = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan2),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                supp2,
+            ),
+        ]
+    )
+    res2 = release(
+        db2,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "p2"),
+        released_by="Tester",
+        out_dir=tmp_path / "out2",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res2.released and res2.out_dir is not None
+    assert res2.plans[0].applied_supplements, res2.plans[0].held_back_supplements
+    by_row2 = {
+        int(r["row_no"]): r
+        for r in _read_csv_dicts(res2.out_dir / "amounts.csv")
+        if r["unit_slug"] == "gesamthaushalt"
+        and r["statement"] == "financial"
+        and r["kind"] == "plan"
+        and r["fiscal_year"] == "2026"
+    }
+    assert by_row2[44]["amount_eur"] == "-1570"
+    assert by_row2[45]["amount_eur"] == "1200"
+    assert by_row2[45]["replaced_amount_eur"] == "1000"
+    assert by_row2[48]["amount_eur"] == "-370"
+    assert by_row2[48]["replaced_amount_eur"] == "-1100"
+
+    # Part 3: mismatched row 48 in supplement (9999 instead of -370) -> held back!
+    supp_bad48 = _append_overall_mapped_rows(
+        _r3_base_supp(),
+        "financial",
+        [
+            (44, "Finanzmittelsaldo", (), {4: -2100, 5: 530, 7: -1570}),
+            (45, "Finanzmittelbestand am Anfang", (), {4: 1000, 5: 200, 7: 1200}),
+            (46, "Anfangsbestand Kassenkredite", ("332",), {4: 0, 7: 0}),
+            (47, "Endbestand Kassenkredite", ("332",), {4: 0, 7: 0}),
+            (48, "Finanzmittelbestand zum Ende", (), {4: -1100, 5: 11099, 7: 9999}),
+        ],
+    )
+    db3 = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan2),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                supp_bad48,
+            ),
+        ]
+    )
+    res3 = release(
+        db3,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "p3"),
+        released_by="Tester",
+        out_dir=tmp_path / "out3",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res3.plans[0].applied_supplements == ()
+    assert len(res3.plans[0].held_back_supplements) == 1
+    assert "48" in res3.plans[0].held_back_supplements[0].reason
