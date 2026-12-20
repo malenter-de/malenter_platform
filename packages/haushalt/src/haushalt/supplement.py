@@ -891,7 +891,7 @@ def _recompute_upper_tables(
 
         # Compute target values keyed by (line.position, ckey) -> (amount_eur, supp_page).
         target_by_pos: dict[tuple[int, tuple[str, int | None]], tuple[int, int | None]] = {}
-        changed_rows: set[int] = set()
+        changed_row_ckeys: set[tuple[int, tuple[str, int | None]]] = set()
         parent_is_27 = stmt == "result" and not is_overall_result and _is_27_row_result(tbl.lines)
 
         for line in tbl.lines:
@@ -935,7 +935,7 @@ def _recompute_upper_tables(
                 )
                 target_by_pos[(line.position, ckey)] = (total, supp_page)
                 if total != cell.amount_eur:
-                    changed_rows.add(line.row_no)
+                    changed_row_ckeys.add((line.row_no, ckey))
 
         carried_lines: list[PlanLineState] = []
         next_pos = max((ln.position for ln in tbl.lines), default=0)
@@ -1166,7 +1166,10 @@ def _recompute_upper_tables(
         new_lines: list[PlanLineState] = []
         for line in tbl.lines:
             if line.item_no is not None:
-                if line.row_no in changed_rows:
+                if any(
+                    (line.row_no, _col_match_key(c.kind, c.fiscal_year)) in changed_row_ckeys
+                    for c in line.cells
+                ):
                     kept_cells: list[PlanCell] = []
                     dropped_any = False
                     parent_supp_page: int | None = (
@@ -1178,7 +1181,8 @@ def _recompute_upper_tables(
                         else None
                     )
                     for cell in line.cells:
-                        if _col_match_key(cell.kind, cell.fiscal_year) in supp_cols:
+                        ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                        if (line.row_no, ckey) in changed_row_ckeys:
                             dropped_any = True
                             orig_amt = (
                                 cell.replaced_amount_eur
@@ -1949,6 +1953,42 @@ def apply_supplements(
             existing_item_keys = {
                 (line.row_no, line.item_no) for line in tbl.lines if line.item_no is not None
             }
+            # Track which (row_no, ckey) cells actually change on this table so items below
+            # rows reprinted unchanged stay in force (Passing-review F1).
+            changed_row_ckeys: set[tuple[int, tuple[str, int | None]]] = set()
+            for rline in tbl.lines:
+                if rline.item_no is not None:
+                    continue
+                sline = supp_rows_by_plan_rn.get(rline.row_no)
+                if sline is None:
+                    continue
+                s_by_col = {c.column_no: c.amount_eur for c in sline.cells}
+                seen_ckeys: set[tuple[str, int | None]] = set()
+                for rcell in rline.cells:
+                    ckey = _col_match_key(rcell.kind, rcell.fiscal_year)
+                    pair = col_pairs.get(ckey)
+                    if pair is None or pair[1] not in s_by_col:
+                        continue
+                    seen_ckeys.add(ckey)
+                    prev_col, new_col = pair
+                    s_new = s_by_col[new_col]
+                    s_prev = s_by_col.get(prev_col, rcell.amount_eur)
+                    new_val = rcell.amount_eur + (s_new - s_prev) if is_partial else s_new
+                    if new_val != rcell.amount_eur:
+                        changed_row_ckeys.add((rline.row_no, ckey))
+                for ckey, (prev_col, new_col) in col_pairs.items():
+                    if (
+                        ckey in seen_ckeys
+                        or ckey not in plan_col_by_ckey
+                        or new_col not in s_by_col
+                    ):
+                        continue
+                    s_new = s_by_col[new_col]
+                    s_prev = s_by_col.get(prev_col, 0)
+                    new_val = s_new - s_prev if is_partial else s_new
+                    if new_val != 0:
+                        changed_row_ckeys.add((rline.row_no, ckey))
+
             new_lines: list[PlanLineState] = []
 
             for line in tbl.lines:
@@ -2161,7 +2201,10 @@ def apply_supplements(
                         elif st.pages:
                             drop_supp_page = st.pages[0]
                     for cell in line.cells:
-                        if _col_match_key(cell.kind, cell.fiscal_year) in col_pairs:
+                        ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                        if ckey in col_pairs and (
+                            is_replaced_fin_item or (line.row_no, ckey) in changed_row_ckeys
+                        ):
                             dropped_any = True
                             orig_amt = (
                                 cell.replaced_amount_eur

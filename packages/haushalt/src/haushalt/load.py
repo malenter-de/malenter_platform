@@ -973,6 +973,37 @@ def load_reading(
             "but source state declares kind 'annual_accounts'"
         )
         raise LoadError(msg)
+    if mapped.supplement is not None:
+        if reading.year is not None and reading.year != plan_year:
+            msg = (
+                f"{filename} reads as supplementary budget {mapped.supplement} for "
+                f"{reading.year}, but --plan-year was {plan_year}"
+            )
+            raise LoadError(msg)
+        table_years = sorted({tbl.year for tbl in reading.tables if tbl.year is not None})
+        mismatched_table_years = [y for y in table_years if y != plan_year]
+        if mismatched_table_years:
+            years_desc = ", ".join(str(y) for y in mismatched_table_years)
+            msg = (
+                f"{filename} reads as supplementary budget {mapped.supplement} for "
+                f"{years_desc}, but --plan-year was {plan_year}"
+            )
+            raise LoadError(msg)
+        supp_col_years = sorted(
+            {
+                col.year
+                for tbl in reading.tables
+                for col in tbl.columns
+                if col.part is not None and col.year is not None
+            }
+        )
+        if supp_col_years and plan_year not in supp_col_years:
+            years_desc = ", ".join(str(y) for y in supp_col_years)
+            msg = (
+                f"{filename} carries supplementary budget {mapped.supplement} columns for "
+                f"{years_desc}, but --plan-year was {plan_year}"
+            )
+            raise LoadError(msg)
 
     with connection.transaction(), connection.cursor() as cur:
         area_id = _ensure_area(cur, instance)
