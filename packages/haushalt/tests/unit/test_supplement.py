@@ -4272,3 +4272,128 @@ def test_rv1_l2_supplement_item_previous_checked_and_new_item_added(tmp_path: Pa
     assert it_items_in_force["4014000"]["amount_eur"] == "50"
     assert it_items_in_force["4014000"]["supplement"] == "1"
     assert it_items_in_force["4014000"]["replaced_amount_eur"] == ""
+
+
+def test_r4_f1_items_below_unchanged_reprinted_row_stay_in_force(tmp_path: Path) -> None:
+    """Passing-review F1: items below a row reprinted unchanged stay in force with no replaced entry."""
+    from haushalt.answers import get_unit
+
+    plan = _base_plan_reading(with_detailed_items=True)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    # Row 1 (income 200 = items 80 + 120) is reprinted unchanged; only row 11 changes (500 -> 560).
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1460}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1460, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 560}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 200, 10: 560, 29: 1000},
+                        prev_commit={29: 300},
+                        new_commit={29: 300},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(
+            Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="x"),
+        ),
+    )
+    assert res.released and res.label is not None and res.out_dir is not None
+    assert res.plans[0].applied_supplements, res.plans[0].held_back_supplements
+
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    items_2026 = {
+        r["item_no"]: r
+        for r in amounts
+        if r["unit_slug"] == "produktbudget-530101" and r["item_no"] and r["fiscal_year"] == "2026"
+    }
+    assert len(items_2026) == 2
+    assert items_2026["4012000"]["amount_eur"] == "80"
+    assert items_2026["4013000"]["amount_eur"] == "120"
+    assert items_2026["4012000"]["supplement"] == ""
+    assert items_2026["4013000"]["supplement"] == ""
+
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["supplements"][0]["dropped_items"] == 0
+    assert fake_db._published_dropped_items == []
+
+    # In getUnit, both items keep their 2026 amounts with no replaced entry.
+    unit = get_unit(
+        _published_release_from_fake_db(fake_db, res.label),
+        ARS,
+        2026,
+        "produktbudget-530101",
+    )
+    det_res = next(t for t in unit["tables"] if t["statement"] == "result" and t["detailed"])
+    col_2026 = next(
+        i
+        for i, col in enumerate(det_res["columns"])
+        if col["fiscal_year"] == 2026 and col["role"] == "plan"
+    )
+    for item_no, expected_amt in (("4012000", 80), ("4013000", 120)):
+        ln = next(line for line in det_res["lines"] if line["item"] == item_no)
+        assert ln["amounts"][col_2026] == expected_amt
+        assert "replaced" not in ln or ln["replaced"][col_2026] is None

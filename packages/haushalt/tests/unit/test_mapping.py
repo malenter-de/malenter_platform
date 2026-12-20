@@ -1224,3 +1224,98 @@ def test_load_reading_updates_existing_document_title_when_resolved_title_change
     )
     assert second.document_id == 42
     assert updates == [("Haushaltsplan 2020", 42)]
+
+
+def test_load_reading_refuses_supplement_whose_year_differs_from_plan_year(tmp_path) -> None:
+    """Passing-review F3: loading a 2026 supplement with --plan-year 2025 raises LoadError naming both years."""
+    from typing import Any
+
+    from haushalt.instance import AreaConfig, InstanceConfig, SourceConfig, StateDocument
+    from haushalt.load import LoadError, load_reading
+
+    class _FailIfTouchedConn:
+        def transaction(self) -> Any:
+            raise AssertionError(
+                "DB should not be touched when supplement year mismatches plan_year"
+            )
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+    )
+    source = SourceConfig(
+        id="test_docs",
+        title="Budget documents",
+        publisher="Stadt Musterstadt",
+        address="https://example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        documents=(
+            StateDocument(
+                url="https://example.invalid/Finanzen/1._Nachtragshaushalt_2026.pdf",
+                title="1. Nachtragshaushalt 2026",
+                kind="supplementary_budget",
+                year=2026,
+                bytes=100,
+            ),
+        ),
+        toml_path=tmp_path / "sources" / "budget_documents.toml",
+        state_path=tmp_path / "sources" / "budget_documents.state.json",
+    )
+    supp_cols = [
+        Column(4, "plan", 2026, 200.0, part="previous"),
+        Column(5, "plan", 2026, 260.0, part="more"),
+        Column(6, "plan", 2026, 320.0, part="less"),
+        Column(7, "plan", 2026, 380.0, part="new"),
+    ]
+    supp_rows = _exact_rows("result", [supp_cols[0], supp_cols[3]], page=5)
+
+    # Case 1: table carries year=2026 and columns carry fiscal_year=2026, called with plan_year=2025.
+    tbl_with_year = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11100", None, "Steuerung"),
+        parents=[],
+        columns=supp_cols,
+        rows=supp_rows,
+        pages=[5],
+        supplement=1,
+    )
+    with pytest.raises(LoadError) as exc1:
+        load_reading(
+            _FailIfTouchedConn(),  # type: ignore[arg-type]
+            Reading(tables=[tbl_with_year], pages=10),
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            sha256="a" * 64,
+            file_bytes=100,
+            fetched_at="2026-12-02",
+        )
+    assert "2026" in str(exc1.value) and "2025" in str(exc1.value)
+
+    # Case 2: table.year is None, supplement columns carry fiscal_year=2026, called with plan_year=2025.
+    tbl_no_year = Table(
+        statement="result",
+        year=None,
+        unit=Unit("Produkt", "11100", None, "Steuerung"),
+        parents=[],
+        columns=supp_cols,
+        rows=supp_rows,
+        pages=[5],
+        supplement=1,
+    )
+    with pytest.raises(LoadError) as exc2:
+        load_reading(
+            _FailIfTouchedConn(),  # type: ignore[arg-type]
+            Reading(tables=[tbl_no_year], pages=10),
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            sha256="a" * 64,
+            file_bytes=100,
+            fetched_at="2026-12-02",
+        )
+    assert "2026" in str(exc2.value) and "2025" in str(exc2.value)
