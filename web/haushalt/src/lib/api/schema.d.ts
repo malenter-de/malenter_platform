@@ -133,7 +133,7 @@ export interface paths {
 		};
 		/**
 		 * The whole plan in force as a tree, sorted by one lens.
-		 * @description Every node of the plan in force under one way of sorting it, as a flat list with parents before their children. Where a supplementary budget applies, every figure is the figure in force (the supplement's new amount where printed, the original plan's amount otherwise, upper levels summed from their units in force) and changed entries carry what they replaced. `task` sorts by the state's product framework (product area, product group, the municipality's units); `department` by the municipality's own budgets as the plan prints them. Each node carries its figures of the result plan for every column, so a list one level deep, a share of the whole and a change against the year before need no further request. A node of kind `unit` has tables: ask `getUnit` with its `unit`.
+		 * @description Every node of the plan in force under one way of sorting it, as a flat list with parents before their children. Where a supplementary budget applies, every figure is the figure in force (the supplement's new amount where printed, the original plan updated by the supplement's verified change for a reviewed partial pairing marked `derived: true`, the original plan's amount otherwise, and upper levels summed from their units in force) and changed entries carry what they replaced. `task` sorts by the state's product framework (product area, product group, the municipality's units); `department` by the municipality's own budgets as the plan prints them. Each node carries its figures of the result plan for every column, so a list one level deep, a share of the whole and a change against the year before need no further request. A node of kind `unit` has tables: ask `getUnit` with its `unit`.
 		 */
 		get: operations["getLens"];
 		put?: never;
@@ -336,8 +336,10 @@ export interface components {
 			supplement: number;
 			/** @description SHA-256 of the supplementary budget document that set the figure in force. */
 			supplement_document_sha256: string;
-			/** @description Page in the supplementary budget document, or null for an aggregate across multiple pages. */
+			/** @description Page in the supplementary budget document, or null for an aggregate across multiple pages or a summed upper unit. */
 			supplement_page: number | null;
+			/** @description True when the figure in force was derived rather than printed verbatim on a supplement page (for example, a reviewed partial supplement unit applying `new - previous` to a combined plan unit, or an intermediate upper unit summed from its leaves in force); omitted for verbatim printed figures. */
+			derived?: boolean;
 		};
 		/** @description Result-plan totals of the plan as first decided replaced by an applied supplementary budget, with the original and supplement document/page. */
 		ReplacedResultFigures: {
@@ -349,6 +351,8 @@ export interface components {
 			supplement: number;
 			supplement_document_sha256: string;
 			supplement_page: number | null;
+			/** @description True when at least one figure in force in this column was derived (partial supplement delta or summed upper unit); omitted when printed verbatim. */
+			derived?: boolean;
 		};
 		/** @description Financial-plan totals of the plan as first decided replaced by an applied supplementary budget, with the original and supplement document/page. */
 		ReplacedFinancialFigures: {
@@ -366,6 +370,8 @@ export interface components {
 			supplement: number;
 			supplement_document_sha256: string;
 			supplement_page: number | null;
+			/** @description True when at least one figure in force in this column was derived (partial supplement delta or summed upper unit); omitted when printed verbatim. */
+			derived?: boolean;
 		};
 		HeldBackTable: {
 			unit: {
@@ -746,7 +752,7 @@ export interface components {
 			amount_eur: number;
 			check_status: components["schemas"]["Check"];
 			document_sha256: string;
-			page: number;
+			page: number | null;
 			/** @description Supplement number that set this amount in force; null when from the plan as first decided or annual accounts. */
 			supplement?: number | null;
 			/** @description Amount in whole euros from the plan as first decided that the supplement replaced; null when unchanged. */
@@ -755,6 +761,8 @@ export interface components {
 			replaced_document_sha256?: string | null;
 			/** @description Page in the plan document as first decided where the replaced amount stood; null when unchanged. */
 			replaced_page?: number | null;
+			/** @description How a supplemented figure in force was derived when not printed verbatim (`partial_delta` or `upper_sum`); null for verbatim figures. */
+			supplement_derived?: ("partial_delta" | "upper_sum") | null;
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {

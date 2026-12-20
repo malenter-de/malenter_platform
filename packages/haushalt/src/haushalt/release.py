@@ -157,6 +157,7 @@ AMOUNTS_COLUMNS: tuple[str, ...] = (
     "replaced_amount_eur",
     "replaced_document_sha256",
     "replaced_page",
+    "supplement_derived",
 )
 
 UNITS_COLUMNS: tuple[str, ...] = (
@@ -2049,7 +2050,20 @@ def _evaluate_plans(
         held_back_supps: tuple[HeldBackSupplement, ...] = ()
         supplemented_tables: tuple[PlanTableState, ...] | None = None
         plan_supplements = supplements_by_year.get(plan.plan_year, [])
-        if plan_released and plan.kind != "annual_accounts" and plan_supplements:
+        if not plan_released and plan.kind != "annual_accounts" and plan_supplements:
+            reason_detail = rejection_reason or "plan not released"
+            held_back_supps = tuple(
+                HeldBackSupplement(
+                    plan_year=plan.plan_year,
+                    supplement=s.supplement,
+                    document_sha256=s.sha256,
+                    title=s.title,
+                    reason=f"base plan {plan.plan_year} was not released ({reason_detail})",
+                )
+                for s in sorted(plan_supplements, key=lambda x: x.supplement or 0)
+                if s.supplement is not None
+            )
+        elif plan_released and plan.kind != "annual_accounts" and plan_supplements:
             plan_overrides = table_overrides_by_load[plan.load_id]
             plain_tids = [
                 tbl.table_id
@@ -2428,6 +2442,7 @@ def _insert_published_plan(
                 cell.replaced_amount_eur,
                 cell.replaced_document_sha256,
                 cell.replaced_page,
+                cell.supplement_derived,
             )
             for tbl in sorted(
                 evaluated.supplemented_tables,
@@ -2463,12 +2478,13 @@ def _insert_published_plan(
                     supplement,
                     replaced_amount_eur,
                     replaced_document_sha256,
-                    replaced_page
+                    replaced_page,
+                    supplement_derived
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s
+                    %s, %s, %s, %s, %s
                 )
                 """,
                 supp_amount_rows,
@@ -2569,6 +2585,7 @@ def _insert_published_plan(
                         None,
                         None,
                         None,
+                        None,
                     )
                     for line in sorted(override.amended_lines, key=lambda ln: ln.position)
                     for amt in sorted(line.amounts, key=lambda a: a.column_no)
@@ -2600,12 +2617,13 @@ def _insert_published_plan(
                             supplement,
                             replaced_amount_eur,
                             replaced_document_sha256,
-                            replaced_page
+                            replaced_page,
+                            supplement_derived
                         )
                         VALUES (
                             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                            %s, %s, %s, %s
+                            %s, %s, %s, %s, %s
                         )
                         """,
                         amended_amount_rows,
@@ -2733,7 +2751,8 @@ def _fetch_published_export_rows(
             ars, plan_year, statement, unit_slug, part, position, row_no,
             item_no, breakdown, is_total, account_groups, label, column_no,
             kind, fiscal_year, amount_eur, check_status, document_sha256, page,
-            supplement, replaced_amount_eur, replaced_document_sha256, replaced_page
+            supplement, replaced_amount_eur, replaced_document_sha256, replaced_page,
+            supplement_derived
         FROM published.haushalt_amount
         WHERE release_id = %s
         ORDER BY plan_year, statement, unit_slug, part, position, column_no

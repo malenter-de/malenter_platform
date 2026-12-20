@@ -193,6 +193,13 @@
           "partial": {
             "type": "boolean"
           },
+          "unamended_rows": {
+            "type": "object",
+            "description": "Declared unamended sibling-product amounts keyed by model-form row number (EUR) for a partial pairing.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
           "reason": {
             "type": "string",
             "minLength": 1

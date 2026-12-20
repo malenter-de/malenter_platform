@@ -1408,7 +1408,7 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     tmp_path: Path,
 ) -> None:
     """Full PostgreSQL round-trip: load plan + supplement -> release -> freeze -> OpenAPI validation."""
-    from budget_pdf.forms import OVERALL_RESULT_BASE
+    from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
     from haushalt.freeze import freeze_release
 
     db.upgrade(database_url, "head")
@@ -1430,6 +1430,7 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     source = load_source(instance_dir, "budget_documents")
 
     res_cols = _columns("result", 2026)
+    fin_cols = _columns("financial", 2026)
     supp_cols = [
         Column(4, "plan", 2026, 200.0, part="previous"),
         Column(5, "plan", 2026, 260.0, part="more"),
@@ -1438,12 +1439,22 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     ]
 
     def _build_supp_rows(
-        prev_base: dict[int, int], new_base: dict[int, int], *, overall: bool, page: int
+        prev_base: dict[int, int],
+        new_base: dict[int, int],
+        *,
+        statement: str = "result",
+        overall: bool,
+        page: int,
     ) -> dict[int, Row]:
-        active_rules = (
-            OVERALL_RESULT_BASE if overall else tuple(r for r in RULES["result"] if not r.optional)
-        )
-        last = 22 if overall else 26
+        if statement == "financial":
+            active_rules = tuple(r for r in OVERALL_FINANCIAL if r.total <= 43)
+            last = 43
+        elif overall:
+            active_rules = OVERALL_RESULT_BASE
+            last = 22
+        else:
+            active_rules = tuple(r for r in RULES["result"] if not r.optional)
+            last = 26
         totals = {r.total for r in active_rules}
         rows: dict[int, Row] = {}
         for rn in range(1, last + 1):
@@ -1520,6 +1531,34 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
                 ),
                 pages=[30],
             ),
+            Table(
+                "financial",
+                2026,
+                u_a,
+                [u_root],
+                fin_cols,
+                _rows_from_base(
+                    "financial",
+                    fin_cols,
+                    {1: {4: 60, 5: 200}, 10: {4: 200, 5: 300}},
+                    page=21,
+                ),
+                pages=[21],
+            ),
+            Table(
+                "financial",
+                2026,
+                u_b,
+                [u_root],
+                fin_cols,
+                _rows_from_base(
+                    "financial",
+                    fin_cols,
+                    {1: {4: 40, 5: 100}, 10: {4: 300, 5: 400}},
+                    page=31,
+                ),
+                pages=[31],
+            ),
         ],
         pages=40,
     )
@@ -1533,6 +1572,23 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
                 supp_cols,
                 _build_supp_rows({1: 300, 11: 700}, {1: 300, 11: 850}, overall=True, page=2),
                 pages=[2],
+                supplement=1,
+                overall=True,
+            ),
+            Table(
+                "financial",
+                2026,
+                Unit("", None, None, ""),
+                [],
+                supp_cols,
+                _build_supp_rows(
+                    {1: 300, 10: 700},
+                    {1: 300, 10: 700},
+                    statement="financial",
+                    overall=True,
+                    page=3,
+                ),
+                pages=[3],
                 supplement=1,
                 overall=True,
             ),
@@ -1617,3 +1673,163 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     assert plan_json["supplements"][0]["number"] == 1
     assert plan_json["supplements"][0]["source_date"] == "2026-12-02"
     assert "supplements" not in orig_json
+
+
+@pytest.mark.system
+@pytest.mark.timeout(480)
+def test_archived_2026_supplementary_budget_in_postgres(
+    database_url: str,
+    archive: Path,
+    haushalt_openapi_spec: Path,
+    instance_with_corrections: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """L6: real archived 2026 plan + 1st supplementary budget through real PostgreSQL roles."""
+    import re
+    from dataclasses import replace
+
+    from haushalt import load as load_mod
+    from haushalt.freeze import freeze_release
+    from haushalt.instance import load_corrections
+    from haushalt.load import map_reading, read_pdf
+    from haushalt.structure import ResultTotals
+
+    plan_2026_re = re.compile(r"^haushaltsplan_2026\.pdf$", re.IGNORECASE)
+    supp_2026_re = re.compile(r"^1\._nachtrag.*2026.*seite_1-\d+\.pdf$", re.IGNORECASE)
+    pdf_2026 = next(
+        (p for p in sorted(archive.rglob("*.pdf")) if plan_2026_re.fullmatch(p.name)), None
+    )
+    pdf_supp = next(
+        (p for p in sorted(archive.rglob("*.pdf")) if supp_2026_re.fullmatch(p.name)), None
+    )
+    assert pdf_2026 is not None, f"Missing archived 2026 budget plan under {archive}"
+    assert pdf_supp is not None, f"Missing archived 1st supplementary budget 2026 under {archive}"
+
+    db.upgrade(database_url, "head")
+    instance = load_instance(instance_with_corrections)
+    source = load_source(instance_with_corrections, "budget_documents")
+    corrections_2026 = tuple(
+        c
+        for c in load_corrections(instance_with_corrections, instance=instance)
+        if c.plan_year == 2026
+    )
+
+    reading_2026, sha_2026, bytes_2026 = read_pdf(pdf_2026)
+    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
+    mapped_supp_raw = map_reading(reading_supp)
+    mapped_supp_exact = replace(
+        mapped_supp_raw,
+        tables=tuple(
+            replace(t, check_status="exact", check_notes=None)
+            if t.check_status == "incomplete"
+            else t
+            for t in mapped_supp_raw.tables
+        ),
+    )
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading_2026,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename=pdf_2026.name,
+            sha256=sha_2026,
+            file_bytes=bytes_2026,
+            fetched_at="2026-12-16T12:00:00Z",
+        )
+        load_reading(
+            conn,
+            reading_supp,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename=pdf_supp.name,
+            sha256=sha_supp,
+            file_bytes=bytes_supp,
+            fetched_at="2026-12-16T12:00:00Z",
+        )
+
+    # 1. With today's reader (15 incomplete tables): real Postgres release holds supplement back.
+    with psycopg.connect(database_url) as conn:
+        res_raw = release(
+            conn,
+            instance,
+            out_dir=tmp_path / "rel_raw",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
+            corrections=corrections_2026,
+        )
+    assert res_raw.released is True
+    assert len(res_raw.plans[0].held_back_supplements) == 1
+    assert "15 of 71" in res_raw.plans[0].held_back_supplements[0].reason
+    assert res_raw.plans[0].plan_year_totals == ResultTotals(
+        income=31_156_300, expenses=33_006_200, result=-2_695_800
+    )
+
+    # 2. Load the test-double reading (15 incomplete tables marked exact) into real Postgres,
+    #    release under malenter_release, and freeze under malenter_api.
+    with monkeypatch.context() as mp:
+        mp.setattr(load_mod, "map_reading", lambda _r: mapped_supp_exact)
+        with psycopg.connect(database_url) as conn:
+            conn.execute("SET ROLE malenter_loader")
+            conn.commit()
+            load_reading(
+                conn,
+                reading_supp,
+                instance=instance,
+                source=source,
+                plan_year=2026,
+                filename=pdf_supp.name,
+                sha256=sha_supp,
+                file_bytes=bytes_supp,
+                fetched_at="2026-12-16T12:00:00Z",
+            )
+
+    with psycopg.connect(database_url) as conn:
+        res_exact = release(
+            conn,
+            instance,
+            out_dir=tmp_path / "rel_exact",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
+            corrections=corrections_2026,
+        )
+    assert res_exact.released is True
+    assert res_exact.plans[0].held_back_supplements == ()
+    assert len(res_exact.plans[0].applied_supplements) == 1
+    assert res_exact.plans[0].plan_year_totals == ResultTotals(
+        income=31_377_100, expenses=31_846_100, result=-978_900
+    )
+
+    api_dir = tmp_path / "api"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = instance.area.ars
+    dept_lens = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/lenses/department.json").read_text("utf-8")
+    )
+    root = dept_lens["nodes"][0]
+    res_2026 = next(f for f in root["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan")
+    assert (res_2026["income"], res_2026["expenses"], res_2026["result"]) == (
+        31_377_100,
+        31_846_100,
+        -978_900,
+    )
+    fin_2026 = next(
+        f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert (fin_2026["investing_out"], fin_2026["borrowing"], fin_2026["repayment"]) == (
+        4_688_000,
+        4_688_000,
+        1_467_700,
+    )

@@ -474,6 +474,7 @@ class _FakeReleaseDB:
                                     None,
                                     None,
                                     None,
+                                    None,
                                 )
                             )
                 elif "FROM published.haushalt_amount" in sql:
@@ -1345,6 +1346,22 @@ def test_req5_holds_back_supplement_when_previous_differs_from_plan(tmp_path: Pa
                     overall=True,
                 ),
                 Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1400, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
                     "result",
                     2026,
                     Unit("Produkt", "12600", None, "Brandschutz"),
@@ -1580,7 +1597,19 @@ def test_req3_partial_supplement_unit_applies_delta_preserving_unamended_sibling
             supplement=1,
             supplement_key="12600",
             plan_slug="produktbudget-810101",
+            statement="result",
             partial=True,
+            unamended_rows=((11, 100),),
+            reason="Plan combines 1.2.6.00 and 1.2.8.10",
+        ),
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            statement="financial",
+            partial=True,
+            unamended_rows=((10, 100),),
             reason="Plan combines 1.2.6.00 and 1.2.8.10",
         ),
     )
@@ -1613,8 +1642,17 @@ def test_req3_partial_supplement_unit_applies_delta_preserving_unamended_sibling
         by_key[("produktbudget-810101", "result", 1, 11, "plan", "2026")]["replaced_amount_eur"]
         == "1000"
     )
+    assert (
+        by_key[("produktbudget-810101", "result", 1, 11, "plan", "2026")]["supplement_derived"]
+        == "partial_delta"
+    )
     assert by_key[("produktbudget-810101", "result", 1, 14, "plan", "2026")]["amount_eur"] == "100"
     assert by_key[("produktbudget-810101", "result", 1, 18, "plan", "2026")]["amount_eur"] == "1000"
+    assert (
+        by_key[("sachbereich-1", "result", 1, 11, "plan", "2026")]["supplement_derived"]
+        == "upper_sum"
+    )
+    assert by_key[("sachbereich-1", "result", 1, 11, "plan", "2026")]["page"] == ""
 
 
 def test_req5_holds_back_supplement_when_overall_result_new_differs(tmp_path: Path) -> None:
@@ -1636,6 +1674,22 @@ def test_req5_holds_back_supplement_when_overall_result_new_differs(tmp_path: Pa
                         {1: 300, 11: 1400}, {1: 300, 11: 1999}, overall=True, page=2
                     ),
                     pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1400, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
                     supplement=1,
                     overall=True,
                 ),
@@ -1734,11 +1788,12 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
             amount_eur=int(r[16]),
             check_status=str(r[17]),
             document_sha256=str(r[18]),
-            page=int(r[19]),
+            page=None if r[19] is None else int(r[19]),
             supplement=None if len(r) <= 20 else r[20],
             replaced_amount_eur=None if len(r) <= 21 else r[21],
             replaced_document_sha256=None if len(r) <= 22 else r[22],
             replaced_page=None if len(r) <= 23 else r[23],
+            supplement_derived=None if len(r) <= 24 else r[24],
         )
         for r in fake_db._published_amounts
     )

@@ -97,7 +97,13 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "'Date the source lists for the document (for example the official notice date); "
         "null when unknown.'"
     ),
-    # published.haushalt_amount: supplement number and replaced amount provenance.
+    # published.haushalt_amount: supplement number, replaced amount provenance, derivation marker.
+    "ALTER TABLE published.haushalt_amount ALTER COLUMN page DROP NOT NULL",
+    (
+        "COMMENT ON COLUMN published.haushalt_amount.page IS "
+        "'The page of the document the amount stands on; null for upper-unit sums computed "
+        "from descendant leaves in force (supplement_derived = ''upper_sum'').'"
+    ),
     """
     ALTER TABLE published.haushalt_amount
     ADD COLUMN supplement smallint CONSTRAINT ck_haushalt_amount_supplement CHECK (
@@ -107,6 +113,18 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE published.haushalt_amount ADD COLUMN replaced_amount_eur bigint",
     "ALTER TABLE published.haushalt_amount ADD COLUMN replaced_document_sha256 char(64)",
     "ALTER TABLE published.haushalt_amount ADD COLUMN replaced_page integer",
+    """
+    ALTER TABLE published.haushalt_amount
+    ADD COLUMN supplement_derived text CONSTRAINT ck_haushalt_amount_supplement_derived CHECK (
+        supplement_derived IS NULL OR supplement_derived IN ('partial_delta', 'upper_sum')
+    )
+    """,
+    """
+    ALTER TABLE published.haushalt_amount
+    ADD CONSTRAINT ck_haushalt_amount_page_present CHECK (
+        page IS NOT NULL OR supplement_derived = 'upper_sum'
+    )
+    """,
     (
         "COMMENT ON COLUMN published.haushalt_amount.supplement IS "
         "'Supplement number that set this amount in force (1, 2, ...); null when unchanged "
@@ -127,11 +145,25 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "'Page in the plan document as first decided where the replaced amount stood; null "
         "when unchanged or not amended by a supplement.'"
     ),
+    (
+        "COMMENT ON COLUMN published.haushalt_amount.supplement_derived IS "
+        "'How a supplemented figure in force was derived when not printed verbatim on a "
+        "supplement page: `partial_delta` when a reviewed partial supplement unit applied "
+        "its change to a combined plan unit, `upper_sum` when an upper unit was summed from "
+        "its leaves in force; null for verbatim printed figures.'"
+    ),
     "RESET ROLE",
 )
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
+    "ALTER TABLE published.haushalt_amount DROP CONSTRAINT IF EXISTS ck_haushalt_amount_page_present",
+    "ALTER TABLE published.haushalt_amount DROP COLUMN IF EXISTS supplement_derived",
+    "ALTER TABLE published.haushalt_amount ALTER COLUMN page SET NOT NULL",
+    (
+        "COMMENT ON COLUMN published.haushalt_amount.page IS "
+        "'The page of the document the amount stands on.'"
+    ),
     "ALTER TABLE published.haushalt_amount DROP COLUMN IF EXISTS replaced_page",
     "ALTER TABLE published.haushalt_amount DROP COLUMN IF EXISTS replaced_document_sha256",
     "ALTER TABLE published.haushalt_amount DROP COLUMN IF EXISTS replaced_amount_eur",

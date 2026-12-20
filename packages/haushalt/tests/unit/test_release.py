@@ -85,6 +85,7 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             None,
             None,
             None,
+            None,
         ),
         (
             "999990000000",
@@ -106,6 +107,7 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             "rounding",
             sha,
             12,
+            None,
             None,
             None,
             None,
@@ -201,6 +203,7 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         "exact",
         sha,
         "12",
+        "",
         "",
         "",
         "",
@@ -593,6 +596,7 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                         "exact",
                         sha,
                         2,
+                        None,
                         None,
                         None,
                         None,
@@ -1791,6 +1795,7 @@ def _sample_release_export_rows(
             getattr(a, "replaced_amount_eur", None),
             getattr(a, "replaced_document_sha256", None),
             getattr(a, "replaced_page", None),
+            getattr(a, "supplement_derived", None),
         )
         for a in sample_release.amounts
     ]
@@ -1907,6 +1912,7 @@ def test_amounts_parquet_matches_csv_cell_by_cell_with_declared_types_zstd_and_d
         "replaced_amount_eur": pl.Int64,
         "replaced_document_sha256": pl.String,
         "replaced_page": pl.Int32,
+        "supplement_derived": pl.String,
     }
     assert tuple(df.columns) == AMOUNTS_COLUMNS
     assert dict(df.schema) == expected_schema
@@ -2254,21 +2260,41 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
             f"{filename}: SHA-256 changed"
         )
 
-    # Stripping the additive trailing columns restores the pre-change amounts.csv and documents.csv.
-    with (release_dir / "amounts.csv").open("r", encoding="utf-8", newline="") as fh:
-        amount_rows = list(csv.reader(fh))
-    assert tuple(amount_rows[0][-4:]) == (
+    # Stripping the additive trailing columns restores the exact pre-change byte counts & SHA-256 hashes.
+    import io
+
+    def _strip_trailing_csv_columns(raw_path: Path, count: int) -> tuple[list[list[str]], bytes]:
+        with raw_path.open("r", encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        for row in rows:
+            writer.writerow(row[:-count])
+        return rows, buf.getvalue().encode("utf-8")
+
+    amount_rows, stripped_amounts = _strip_trailing_csv_columns(release_dir / "amounts.csv", 5)
+    assert tuple(amount_rows[0][-5:]) == (
         "supplement",
         "replaced_amount_eur",
         "replaced_document_sha256",
         "replaced_page",
+        "supplement_derived",
     )
-    assert all(row[-4:] == ["", "", "", ""] for row in amount_rows[1:])
+    assert all(row[-5:] == ["", "", "", "", ""] for row in amount_rows[1:])
+    assert len(stripped_amounts) == 30016
+    assert (
+        hashlib.sha256(stripped_amounts).hexdigest()
+        == "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def"
+    )
 
-    with (release_dir / "documents.csv").open("r", encoding="utf-8", newline="") as fh:
-        doc_rows = list(csv.reader(fh))
+    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 2)
     assert tuple(doc_rows[0][-2:]) == ("supplement", "source_date")
     assert all(row[-2:] == ["", ""] for row in doc_rows[1:])
+    assert len(stripped_docs) == 499
+    assert (
+        hashlib.sha256(stripped_docs).hexdigest()
+        == "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a"
+    )
 
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     by_path = {entry["path"]: entry for entry in manifest["files"]}
@@ -2814,6 +2840,32 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         hashlib.sha256((current_dir / "units.csv").read_bytes()).hexdigest()
         == "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d"
     )
+    # Stripping the additive trailing columns restores the exact pre-change CSV pins.
+    import io
+
+    for name, drop_n, expected_len, expected_sha in (
+        (
+            "amounts.csv",
+            5,
+            30016,
+            "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def",
+        ),
+        (
+            "documents.csv",
+            2,
+            499,
+            "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
+        ),
+    ):
+        with (current_dir / name).open("r", encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        for row in rows:
+            writer.writerow(row[:-drop_n])
+        stripped = buf.getvalue().encode("utf-8")
+        assert len(stripped) == expected_len, name
+        assert hashlib.sha256(stripped).hexdigest() == expected_sha, name
 
     # datapackage.json differs only on the widened descriptions and carryover enum.
     dp_base = json.loads((baseline_dir / "datapackage.json").read_text(encoding="utf-8"))
@@ -3017,6 +3069,7 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         "rounding",
                         sha,
                         105,
+                        None,
                         None,
                         None,
                         None,

@@ -75,6 +75,19 @@ def haushalt_openapi_spec() -> Path:
     return HAUSHALT_OPENAPI_SPEC
 
 
+@pytest.fixture
+def instance_with_corrections() -> Path:
+    """Return the single instance directory under ``instances/`` carrying ``corrections.toml``."""
+    instances_root = REPO_ROOT / "instances"
+    matches = [
+        inst_dir
+        for inst_dir in sorted(instances_root.iterdir())
+        if (inst_dir / "instance.toml").is_file() and (inst_dir / "corrections.toml").is_file()
+    ]
+    assert len(matches) == 1, f"Expected 1 instance with corrections.toml, got {matches}"
+    return matches[0]
+
+
 def _result_table_amounts(
     *,
     ars: str,

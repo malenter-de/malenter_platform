@@ -196,11 +196,12 @@ class AmountRow:
     amount_eur: int
     check_status: str
     document_sha256: str
-    page: int
+    page: int | None
     supplement: int | None = None
     replaced_amount_eur: int | None = None
     replaced_document_sha256: str | None = None
     replaced_page: int | None = None
+    supplement_derived: str | None = None
 
 
 @dataclass(frozen=True)
@@ -520,7 +521,8 @@ def _load_release_scoped(
                     SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
                            breakdown, is_total, account_groups, label, column_no, kind,
                            fiscal_year, amount_eur, check_status, document_sha256, page,
-                           supplement, replaced_amount_eur, replaced_document_sha256, replaced_page
+                           supplement, replaced_amount_eur, replaced_document_sha256,
+                           replaced_page, supplement_derived
                     FROM published.haushalt_amount
                     WHERE release_id = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -534,7 +536,8 @@ def _load_release_scoped(
                     SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
                            breakdown, is_total, account_groups, label, column_no, kind,
                            fiscal_year, amount_eur, check_status, document_sha256, page,
-                           supplement, replaced_amount_eur, replaced_document_sha256, replaced_page
+                           supplement, replaced_amount_eur, replaced_document_sha256,
+                           replaced_page, supplement_derived
                     FROM published.haushalt_amount
                     WHERE release_id = %s AND plan_year = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -562,13 +565,14 @@ def _load_release_scoped(
                     amount_eur=int(r[15]),
                     check_status=str(r[16]),
                     document_sha256=str(r[17]).strip(),
-                    page=int(r[18]),
+                    page=None if r[18] is None else int(r[18]),
                     supplement=None if len(r) <= 19 or r[19] is None else int(r[19]),
                     replaced_amount_eur=None if len(r) <= 20 or r[20] is None else int(r[20]),
                     replaced_document_sha256=(
                         None if len(r) <= 21 or r[21] is None else str(r[21]).strip()
                     ),
                     replaced_page=None if len(r) <= 22 or r[22] is None else int(r[22]),
+                    supplement_derived=None if len(r) <= 23 or r[23] is None else str(r[23]),
                 )
                 for r in amount_rows
             )
@@ -994,7 +998,13 @@ def _extract_unit_statement_figures(
         if changed_rows:
             top_row = max(changed_rows, key=lambda r: int(r.supplement or 0))
             orig_pages = {r.replaced_page for r in changed_rows if r.replaced_page is not None}
-            supp_pages = {r.page for r in changed_rows}
+            any_upper_sum = any(r.supplement_derived == "upper_sum" for r in changed_rows)
+            any_derived = any(r.supplement_derived is not None for r in changed_rows)
+            supp_pages = {
+                r.page
+                for r in changed_rows
+                if r.page is not None and r.supplement_derived != "upper_sum"
+            }
             rep_dict: dict[str, Any] = {}
             for field_name, row_no in row_fields:
                 src_row = summary_rows.get((row_no, col.column_no))
@@ -1008,8 +1018,10 @@ def _extract_unit_statement_figures(
                 rep_dict["supplement"] = top_row.supplement
                 rep_dict["supplement_document_sha256"] = top_row.document_sha256
                 rep_dict["supplement_page"] = (
-                    next(iter(supp_pages)) if len(supp_pages) == 1 else None
+                    None if any_upper_sum or len(supp_pages) != 1 else next(iter(supp_pages))
                 )
+                if any_derived:
+                    rep_dict["derived"] = True
                 replaced = rep_dict
         figures.append(
             _StatementFigures(
@@ -1075,18 +1087,21 @@ def _sum_statement_figures(
                 supp_pages = {
                     r["supplement_page"] for r in reps if r.get("supplement_page") is not None
                 }
+                single_source = len(matching) == 1 and len(reps) == 1
                 replaced = {
                     **orig_values,
                     "document_sha256": str(top_rep["document_sha256"]),
                     "page": next(iter(orig_pages))
-                    if len(reps) == 1 and len(orig_pages) == 1
+                    if single_source and len(orig_pages) == 1
                     else None,
                     "supplement": int(top_rep["supplement"]),
                     "supplement_document_sha256": str(top_rep["supplement_document_sha256"]),
                     "supplement_page": (
-                        next(iter(supp_pages)) if len(reps) == 1 and len(supp_pages) == 1 else None
+                        next(iter(supp_pages)) if single_source and len(supp_pages) == 1 else None
                     ),
                 }
+                if any(r.get("derived") is True for r in reps):
+                    replaced["derived"] = True
 
         summed.append(
             _StatementFigures(
@@ -1780,10 +1795,14 @@ def _build_unit_tables(
         columns = _extract_table_columns(rows, plan_year)
         pages = sorted(
             {
-                row.replaced_page
-                if row.supplement is not None and row.replaced_page is not None
-                else row.page
-                for row in rows
+                p
+                for p in (
+                    row.replaced_page
+                    if row.supplement is not None and row.replaced_page is not None
+                    else row.page
+                    for row in rows
+                )
+                if p is not None
             }
         )
         detailed = any(row.breakdown is True for row in rows)
@@ -1797,25 +1816,34 @@ def _build_unit_tables(
         for position in sorted(rows_by_position):
             pos_rows = rows_by_position[position]
             first = pos_rows[0]
-            plan_cell = next((r for r in pos_rows if r.supplement is None), None)
-            if plan_cell is not None:
+            plan_cell = next(
+                (r for r in pos_rows if r.supplement is None and r.page is not None), None
+            )
+            if plan_cell is not None and plan_cell.page is not None:
                 line_page = plan_cell.page
             elif first.replaced_page is not None:
                 line_page = first.replaced_page
-            else:
+            elif first.page is not None:
                 line_page = first.page
+            else:
+                line_page = pages[0] if pages else 1
             amounts_by_col = {r.column_no: r.amount_eur for r in pos_rows}
             replaced_by_col: dict[int, dict[str, Any]] = {}
             for r in pos_rows:
                 if r.supplement is not None and r.replaced_document_sha256 is not None:
-                    replaced_by_col[r.column_no] = {
+                    rep_cell: dict[str, Any] = {
                         "amount_eur": r.replaced_amount_eur,
                         "document_sha256": r.replaced_document_sha256,
                         "page": r.replaced_page,
                         "supplement": r.supplement,
                         "supplement_document_sha256": r.document_sha256,
-                        "supplement_page": r.page,
+                        "supplement_page": (
+                            None if r.supplement_derived == "upper_sum" else r.page
+                        ),
                     }
+                    if r.supplement_derived is not None:
+                        rep_cell["derived"] = True
+                    replaced_by_col[r.column_no] = rep_cell
             line_dict: dict[str, Any] = {
                 "row": first.row_no,
                 "item": first.item_no,

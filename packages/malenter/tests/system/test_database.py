@@ -511,6 +511,23 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_amount", "supplement_derived"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_amount (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, is_total, account_groups, label, column_no, kind,
+                        amount_eur, check_status, document_sha256, page, supplement_derived
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 1,
+                        1, false, ARRAY['40']::text[], 'Row', 1, 'plan',
+                        100, 'exact', %s, 1, %s
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_accounts_check", "check_kind"): lambda c, val: (
                 c.execute(
                     """

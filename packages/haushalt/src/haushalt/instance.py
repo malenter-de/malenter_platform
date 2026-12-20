@@ -71,6 +71,7 @@ _SUPPLEMENT_UNIT_FIELDS = frozenset(
         "plan_slug",
         "statement",
         "partial",
+        "unamended_rows",
         "reason",
         "note_en",
     }
@@ -287,6 +288,7 @@ class SupplementUnit:
     supplement_slug: str | None = None
     statement: str | None = None
     partial: bool = False
+    unamended_rows: tuple[tuple[int, int], ...] = ()
     note_en: str | None = None
 
     def describe(self) -> str:
@@ -461,10 +463,8 @@ def _optional_source_date(mapping: Mapping[str, Any], path: Path, prefix: str) -
             ) from exc
 
     raw_lm = mapping.get("last_modified")
-    if raw_lm is None:
+    if raw_lm is None or not isinstance(raw_lm, str):
         return None
-    if not isinstance(raw_lm, str):
-        raise _field_error(path, f"{prefix}.last_modified", "must be a string or null")
     cleaned = raw_lm.strip()
     if not cleaned:
         return None
@@ -483,10 +483,9 @@ def _optional_source_date(mapping: Mapping[str, Any], path: Path, prefix: str) -
         if len(cleaned) == 10:
             return date.fromisoformat(cleaned)
         parsed_iso = datetime.fromisoformat(cleaned)
-    except ValueError as exc:
-        raise _field_error(
-            path, f"{prefix}.last_modified", f"is not a recognised date/time: {raw_lm!r}"
-        ) from exc
+    except ValueError:
+        # Unrecognised third-party HTTP Last-Modified header: ignore gracefully.
+        return None
     dt_iso = (
         parsed_iso.astimezone(UTC)
         if parsed_iso.tzinfo is not None
@@ -1335,6 +1334,43 @@ def parse_corrections(
                     )
                 partial_val = raw_partial
 
+            unamended_rows_list: list[tuple[int, int]] = []
+            if "unamended_rows" in entry:
+                raw_ur = entry["unamended_rows"]
+                if not isinstance(raw_ur, Mapping):
+                    raise _corrections_error(
+                        path,
+                        f"{prefix}.unamended_rows",
+                        "must be a table mapping row numbers to EUR integers",
+                    )
+                if not partial_val:
+                    raise _corrections_error(
+                        path,
+                        f"{prefix}.unamended_rows",
+                        "requires partial = true",
+                    )
+                if statement_val is None:
+                    raise _corrections_error(
+                        path,
+                        f"{prefix}.statement",
+                        "is required when unamended_rows is set",
+                    )
+                for rk, rv in raw_ur.items():
+                    if not isinstance(rk, str) or not rk.isdigit() or int(rk) <= 0:
+                        raise _corrections_error(
+                            path,
+                            f"{prefix}.unamended_rows.{rk}",
+                            f"row key must be a positive integer string, got {rk!r}",
+                        )
+                    if isinstance(rv, bool) or not isinstance(rv, int):
+                        raise _corrections_error(
+                            path,
+                            f"{prefix}.unamended_rows.{rk}",
+                            f"must be an integer EUR amount, got {rv!r}",
+                        )
+                    unamended_rows_list.append((int(rk), rv))
+                unamended_rows_list.sort()
+
             if "reason" not in entry:
                 raise _corrections_error(path, f"{prefix}.reason", "is missing")
             reason_raw = entry["reason"]
@@ -1352,6 +1388,7 @@ def parse_corrections(
                 plan_slug=plan_slug,
                 statement=statement_val,
                 partial=partial_val,
+                unamended_rows=tuple(unamended_rows_list),
                 reason=reason,
                 note_en=note_en,
             )

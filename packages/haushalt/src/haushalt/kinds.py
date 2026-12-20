@@ -387,14 +387,18 @@ def _row_replaced_dict(row: AmountLike) -> dict[str, Any] | None:
     supp_sha = getattr(row, "document_sha256", None)
     if orig_sha is None or supp_sha is None:
         return None
-    return {
+    derived = getattr(row, "supplement_derived", None)
+    out: dict[str, Any] = {
         "amount_eur": getattr(row, "replaced_amount_eur", None),
         "document_sha256": str(orig_sha),
         "page": getattr(row, "replaced_page", None),
         "supplement": int(supp),
         "supplement_document_sha256": str(supp_sha),
-        "supplement_page": getattr(row, "page", None),
+        "supplement_page": None if derived == "upper_sum" else getattr(row, "page", None),
     }
+    if derived is not None:
+        out["derived"] = True
+    return out
 
 
 def _unit_kinds_from_specs(
@@ -669,20 +673,19 @@ def _sum_kinds_by_key(
                 r["supplement_page"] for r in reps if r.get("supplement_page") is not None
             }
             any_replaced = True
-            replaced_out.append(
-                {
-                    "amount_eur": orig_sum,
-                    "document_sha256": str(top_rep["document_sha256"]),
-                    "page": next(iter(orig_pages))
-                    if len(reps) == 1 and len(orig_pages) == 1
-                    else None,
-                    "supplement": int(top_rep["supplement"]),
-                    "supplement_document_sha256": str(top_rep["supplement_document_sha256"]),
-                    "supplement_page": (
-                        next(iter(supp_pages)) if len(reps) == 1 and len(supp_pages) == 1 else None
-                    ),
-                }
-            )
+            rep_entry: dict[str, Any] = {
+                "amount_eur": orig_sum,
+                "document_sha256": str(top_rep["document_sha256"]),
+                "page": next(iter(orig_pages)) if len(reps) == 1 and len(orig_pages) == 1 else None,
+                "supplement": int(top_rep["supplement"]),
+                "supplement_document_sha256": str(top_rep["supplement_document_sha256"]),
+                "supplement_page": (
+                    next(iter(supp_pages)) if len(reps) == 1 and len(supp_pages) == 1 else None
+                ),
+            }
+            if any(r.get("derived") is True for r in reps):
+                rep_entry["derived"] = True
+            replaced_out.append(rep_entry)
         entry_out: dict[str, Any] = {
             "row": row_no,
             "label": label,

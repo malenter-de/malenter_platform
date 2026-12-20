@@ -324,6 +324,7 @@ class _InMemoryReleaseDB:
                                     None,
                                     None,
                                     None,
+                                    None,
                                 )
                             )
                 elif "FROM published.haushalt_amount" in sql:
@@ -410,11 +411,12 @@ class _InMemoryReleaseDB:
                 amount_eur=int(r[16]),
                 check_status=str(r[17]),
                 document_sha256=str(r[18]),
-                page=int(r[19]),
+                page=None if r[19] is None else int(r[19]),
                 supplement=r[20],
                 replaced_amount_eur=r[21],
                 replaced_document_sha256=r[22],
                 replaced_page=r[23],
+                supplement_derived=r[24],
             )
             for r in self.published_amounts
         )
@@ -630,10 +632,13 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     assert manifest_exact["supplements"][0]["dropped_items"] > 0
 
     # Ambiguous codes 11160 and 42490 resolved generically without [[supplement_unit]] entries.
-    su_keys = {e["supplement_unit"]["key"] for e in manifest_exact.get("supplement_units", ())}
+    su_entries = manifest_exact.get("supplement_units", ())
+    su_keys = {e["supplement_unit"]["key"] for e in su_entries}
     assert "11160" not in su_keys
     assert "42490" not in su_keys
     assert su_keys == {"12600"}
+    assert len(su_entries) == 2
+    assert all("unamended_rows" in e for e in su_entries)
 
     # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
     freeze_exact = tmp_path / "freeze_exact"
@@ -675,7 +680,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert fin_2026["replaced"]["borrowing"] == 14_084_100
         assert fin_2026["replaced"]["repayment"] == 1_634_700
 
-        # Original lens reproduces the original 2026 plan figures.
+        # Original lens reproduces the unsupplemented 2026 lens verbatim (L4).
         orig_lens = json.loads(
             (
                 freeze_exact
@@ -689,22 +694,19 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 / f"{lens}.json"
             ).read_text(encoding="utf-8")
         )
-        orig_root = orig_lens["nodes"][0]
-        orig_res_2026 = next(
-            f for f in orig_root["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        base_lens = json.loads(
+            (
+                freeze_without
+                / "v1"
+                / "budget"
+                / ars
+                / "plans"
+                / "2026"
+                / "lenses"
+                / f"{lens}.json"
+            ).read_text(encoding="utf-8")
         )
-        assert (orig_res_2026["income"], orig_res_2026["expenses"], orig_res_2026["result"]) == (
-            31_156_300,
-            33_006_200,
-            -2_695_800,
-        )
-        assert "replaced" not in orig_res_2026
-        orig_fin_2026 = next(
-            f for f in orig_root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
-        )
-        assert orig_fin_2026["borrowing"] == 14_084_100
-        assert orig_fin_2026["repayment"] == 1_634_700
-        assert "replaced" not in orig_fin_2026
+        assert orig_lens == base_lens
 
     # Verify ambiguous codes 1.1.1.60 and 4.2.4.90 each have multiple plan units,
     # and exactly the matched unit was updated while its duplicate-code sibling(s) stayed untouched.
@@ -734,6 +736,76 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert updated_ids == [expected_updated], (
             f"Code {ambiguous_code}: expected only {expected_updated} updated, got {updated_ids}"
         )
+
+    # Verify M2 (partial_delta derived=True on produktbudget-810101 row 11, where -31,100 shifted
+    # to row 14 so summary rows 10/18/26 stayed unchanged) and L3 (upper_sum supplement_page=None,
+    # derived=True on summed Sachbereich).
+    nodes_by_id = {n["id"]: n for n in dept_lens["nodes"]}
+    fire_node = nodes_by_id["produktbudget-810101"]
+    idx_2026 = next(
+        i
+        for i, f in enumerate(fire_node["figures"])
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    fire_kind_11 = next(k for k in fire_node["kinds"] if k["row"] == 11)
+    assert fire_kind_11["replaced"][idx_2026]["derived"] is True
+    assert fire_kind_11["replaced"][idx_2026]["supplement_page"] is not None
+
+    fire_unit = json.loads(
+        (
+            freeze_exact
+            / "v1"
+            / "budget"
+            / ars
+            / "plans"
+            / "2026"
+            / "units"
+            / "produktbudget-810101.json"
+        ).read_text(encoding="utf-8")
+    )
+    fire_res_tbl = next(t for t in fire_unit["tables"] if t["statement"] == "result")
+    fire_row_11 = next(ln for ln in fire_res_tbl["lines"] if ln["row"] == 11 and ln["item"] is None)
+    col_2026_idx = next(
+        i
+        for i, col in enumerate(fire_res_tbl["columns"])
+        if col["fiscal_year"] == 2026 and col["role"] == "plan"
+    )
+    assert fire_row_11["replaced"][col_2026_idx]["derived"] is True
+    assert fire_row_11["replaced"][col_2026_idx]["supplement_page"] is not None
+
+    parent_ids = {n["parent"] for n in dept_lens["nodes"] if n["parent"] is not None}
+    upper_with_supp = [
+        n
+        for n in dept_lens["nodes"]
+        if n["kind"] == "unit"
+        and n["id"] in parent_ids
+        and n["unit"]["level"] != "Gesamthaushalt"
+        and any(
+            f["fiscal_year"] == 2026 and f["role"] == "plan" and "replaced" in f
+            for f in n["figures"]
+        )
+    ]
+    assert upper_with_supp, (
+        "Expected at least one updated intermediate upper unit in department lens"
+    )
+    for upper in upper_with_supp:
+        upper_fig = next(
+            f for f in upper["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert upper_fig["replaced"]["supplement_page"] is None
+        assert upper_fig["replaced"]["derived"] is True
+
+    # The overall plan unit itself keeps its real printed supplement page (26) without derived=True.
+    overall_node = next(
+        n
+        for n in dept_lens["nodes"]
+        if n["kind"] == "unit" and n["unit"]["level"] == "Gesamthaushalt"
+    )
+    overall_fig = next(
+        f for f in overall_node["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert overall_fig["replaced"]["supplement_page"] is not None
+    assert "derived" not in overall_fig["replaced"]
 
     # Verify every frozen file for Plan 2025 is byte-for-byte identical to the release without the supplement.
     assert (freeze_exact / "v1" / "budget" / ars / "plans" / "2025.json").read_bytes() == (

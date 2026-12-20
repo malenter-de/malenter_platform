@@ -13,7 +13,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from budget_pdf.forms import FINANCING_ROW_LABELS, financing_row_for_account
+from budget_pdf.forms import (
+    FINANCING_ROW_LABELS,
+    PARTIAL_RESULT_27,
+    RULES,
+    financing_row_for_account,
+)
 from haushalt.instance import CorrectionsError, SupplementUnit
 from haushalt.load import OVERALL_PLAN_UNIT
 from haushalt.structure import (
@@ -46,11 +51,12 @@ class PlanCell:
     fiscal_year: int | None
     amount_eur: int
     document_sha256: str
-    page: int
+    page: int | None
     supplement: int | None = None
     replaced_amount_eur: int | None = None
     replaced_document_sha256: str | None = None
     replaced_page: int | None = None
+    supplement_derived: str | None = None
 
 
 @dataclass(frozen=True)
@@ -179,6 +185,7 @@ class AppliedSupplementUnit:
     plan_name: str
     partial: bool
     reason: str
+    unamended_rows: tuple[tuple[int, int], ...] = ()
     note_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
@@ -202,6 +209,8 @@ class AppliedSupplementUnit:
             "partial": self.partial,
             "reason": self.reason,
         }
+        if self.unamended_rows:
+            entry["unamended_rows"] = {str(k): v for k, v in self.unamended_rows}
         if self.note_en is not None:
             entry["note_en"] = self.note_en
         return entry
@@ -411,11 +420,35 @@ def _unit_current_row_map(
     return amounts, True, plan_is_27
 
 
+def _expand_unamended_rows(
+    statement: str,
+    unamended_rows: Sequence[tuple[int, int]],
+    *,
+    plan_is_27: bool,
+) -> dict[int, int]:
+    """Expand declared non-total unamended sibling amounts through the statement's total rules."""
+    expanded: dict[int, int] = dict(unamended_rows)
+    if not expanded:
+        return expanded
+    active_rules = PARTIAL_RESULT_27 if (statement == "result" and plan_is_27) else RULES[statement]
+    for rule in active_rules:
+        if rule.total in expanded:
+            continue
+        val = sum(expanded.get(r, 0) for r in rule.plus) - sum(
+            expanded.get(r, 0) for r in rule.minus
+        )
+        if val != 0:
+            expanded[rule.total] = val
+    return expanded
+
+
 def _compare_previous_rows(
     supp_table: SupplementTable,
     plan_unit_slug: str,
     current_tables: Sequence[PlanTableState],
     derived_fin: Mapping[str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int]]],
+    *,
+    unamended_rows: Sequence[tuple[int, int]] = (),
 ) -> list[str]:
     """Compare every printed row's ``previous`` column against the plan unit's current amounts."""
     plan_amounts, has_table, plan_is_27 = _unit_current_row_map(
@@ -430,6 +463,9 @@ def _compare_previous_rows(
             f"supplement {supp_table.statement} table for {supp_table.unit_slug} has no previous/new columns"
         ]
 
+    expected_offsets = _expand_unamended_rows(
+        supp_table.statement, unamended_rows, plan_is_27=plan_is_27
+    )
     supp_is_27 = supp_table.statement == "result" and _is_27_row_result(supp_table.lines)
     prev_col_to_key = {prev_col: ckey for ckey, (prev_col, _new_col) in col_pairs.items()}
     diffs: list[str] = []
@@ -454,22 +490,31 @@ def _compare_previous_rows(
                         f"supplement previous {cell.amount_eur} != plan 0 (row absent in 26-row form)"
                     )
                 continue
+            offset = expected_offsets.get(plan_rn, 0) if ckey[0] == "plan" else 0
+            expected_plan_val = cell.amount_eur + offset
             plan_val = plan_amounts.get((plan_rn, ckey))
             if plan_val is None:
                 if (
                     ckey[0] == "commitment"
                     or (supp_table.statement == "financial" and plan_rn in _FINANCING_ROWS)
-                ) and cell.amount_eur == 0:
+                ) and expected_plan_val == 0:
                     continue
                 diffs.append(
                     f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
                     f"supplement previous {cell.amount_eur} != plan missing"
                 )
-            elif plan_val != cell.amount_eur:
-                diffs.append(
-                    f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
-                    f"supplement previous {cell.amount_eur} != plan {plan_val}"
-                )
+            elif plan_val != expected_plan_val:
+                if offset != 0:
+                    diffs.append(
+                        f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
+                        f"supplement previous {cell.amount_eur} + unamended {offset} "
+                        f"({expected_plan_val}) != plan {plan_val}"
+                    )
+                else:
+                    diffs.append(
+                        f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
+                        f"supplement previous {cell.amount_eur} != plan {plan_val}"
+                    )
     return diffs
 
 
@@ -689,12 +734,16 @@ def _recompute_upper_tables(
 
                 if new_val != orig_val:
                     if is_overall_result or unit.level == OVERALL_PLAN_UNIT.level:
-                        supp_page = overall_supp_pages.get(
+                        supp_page: int | None = overall_supp_pages.get(
                             (stmt, line.row_no),
                             overall_supp_pages.get((stmt, 0), 1),
                         )
+                        derived_kind: str | None = None
                     else:
-                        supp_page = overall_supp_pages.get((stmt, 0), 1)
+                        # Intermediate upper units (Sachbereich, Budgetgruppe) are not printed in
+                        # the supplement; their figures in force are computed from leaves in force.
+                        supp_page = None
+                        derived_kind = "upper_sum"
                     new_cells.append(
                         PlanCell(
                             column_no=cell.column_no,
@@ -707,6 +756,7 @@ def _recompute_upper_tables(
                             replaced_amount_eur=orig_val,
                             replaced_document_sha256=orig_sha,
                             replaced_page=orig_page,
+                            supplement_derived=derived_kind,
                         )
                     )
                 else:
@@ -923,6 +973,33 @@ def apply_supplements(
         overall_tables = [t for t in supp.tables if t.unit_level == OVERALL_PLAN_UNIT.level]
         partial_tables = [t for t in supp.tables if t.unit_level != OVERALL_PLAN_UNIT.level]
 
+        # Check 5c prerequisite (M1): both overall result and overall financial plans must be read
+        # with previous/new columns so reconciliation against leaves is never vacuous.
+        overall_stmts = {t.statement for t in overall_tables}
+        missing_overall_reason: str | None = None
+        if "result" not in overall_stmts:
+            missing_overall_reason = "overall result plan not read"
+        elif "financial" not in overall_stmts:
+            missing_overall_reason = "overall financial plan not read"
+        else:
+            for ov_tbl in overall_tables:
+                if not _extract_supplement_column_pairs(ov_tbl):
+                    missing_overall_reason = (
+                        f"overall {ov_tbl.statement} plan has no previous/new columns"
+                    )
+                    break
+        if missing_overall_reason is not None:
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason=missing_overall_reason,
+                )
+            )
+            continue
+
         # Check 3 & 5b: match each partial supplement table to a plan unit and verify previous.
         matched_pairs: list[tuple[SupplementTable, str, bool]] = []
         applied_su_records: list[AppliedSupplementUnit] = []
@@ -942,13 +1019,16 @@ def apply_supplements(
                 entry = matching_entries[0]
                 target_slug = entry.plan_slug
                 is_partial = entry.partial
-                if not is_partial:
-                    diffs = _compare_previous_rows(
-                        st, target_slug, current_tables, current_derived_fin
-                    )
-                    if diffs:
-                        hold_reason = f"previous differs from plan: {diffs[0]}"
-                        break
+                diffs = _compare_previous_rows(
+                    st,
+                    target_slug,
+                    current_tables,
+                    current_derived_fin,
+                    unamended_rows=entry.unamended_rows if is_partial else (),
+                )
+                if diffs:
+                    hold_reason = f"previous differs from plan: {diffs[0]}"
+                    break
                 target_unit = tree.units[target_slug]
                 applied_su_records.append(
                     AppliedSupplementUnit(
@@ -965,6 +1045,7 @@ def apply_supplements(
                         plan_name=target_unit.name,
                         partial=is_partial,
                         reason=entry.reason,
+                        unamended_rows=entry.unamended_rows,
                         note_en=entry.note_en,
                     )
                 )
@@ -1185,6 +1266,7 @@ def apply_supplements(
                                     replaced_amount_eur=orig_val,
                                     replaced_document_sha256=orig_sha,
                                     replaced_page=orig_page,
+                                    supplement_derived="partial_delta" if is_partial else None,
                                 )
                             )
                         else:
@@ -1221,6 +1303,7 @@ def apply_supplements(
                                     replaced_amount_eur=0,
                                     replaced_document_sha256=plan_sha256,
                                     replaced_page=line.page,
+                                    supplement_derived="partial_delta" if is_partial else None,
                                 )
                             )
                     updated_cells.sort(key=lambda c: c.column_no)
@@ -1295,6 +1378,7 @@ def apply_supplements(
                                     replaced_amount_eur=orig_val,
                                     replaced_document_sha256=orig_sha,
                                     replaced_page=orig_page,
+                                    supplement_derived="partial_delta" if is_partial else None,
                                 )
                             )
                         else:
@@ -1385,6 +1469,7 @@ def apply_supplements(
                                     replaced_amount_eur=orig_val,
                                     replaced_document_sha256=orig_sha,
                                     replaced_page=orig_page,
+                                    supplement_derived="partial_delta" if is_partial else None,
                                 )
                             )
                         else:
@@ -1403,6 +1488,20 @@ def apply_supplements(
                     if added_cells:
                         next_pos += 1
                         added_cells.sort(key=lambda c: c.column_no)
+                        # Use statutory financing row labels when replacing derived financing rows
+                        # so original-plan reconstruction keeps identical labels (L4).
+                        row_label = (
+                            FINANCING_ROW_LABELS[prn]
+                            if (
+                                tbl.statement == "financial"
+                                and prn in FINANCING_ROW_LABELS
+                                and any(
+                                    (prn, ckey) in original_derived_fin.get(tbl.unit_slug, {})
+                                    for ckey in col_pairs
+                                )
+                            )
+                            else sline.label
+                        )
                         new_lines.append(
                             PlanLineState(
                                 position=next_pos,
@@ -1411,7 +1510,7 @@ def apply_supplements(
                                 breakdown=None,
                                 is_total=sline.is_total,
                                 account_groups=sline.account_groups,
-                                label=sline.label,
+                                label=row_label,
                                 page=sline.page,
                                 cells=tuple(added_cells),
                             )
