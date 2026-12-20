@@ -288,38 +288,43 @@ uv run --locked python -m haushalt.release \
     unit count);
   - for supplementary budgets loaded against a passing plan year: applied in
     ascending supplement order without altering the base plan load in
-    `haushalt.*`. Each supplement is evaluated all-or-nothing: every table must
-    pass `exact` or `rounding`, both the overall result plan and the overall
-    financial plan must be present with `previous` and `new` columns, every
-    partial table must match a unique plan unit (by normalized framework code
-    after `[[assign]]`, disambiguated by exact `previous`-column equality
-    across every printed row, or by a reviewed `[[supplement_unit]]` entry),
-    every matched table's `previous` column must equal the plan's current
-    figure on every printed row (for `partial = true`, `previous` plus the
-    declared `unamended_rows` expanded through the model-form rules must equal
-    the plan figure on every row), and every printed row of both overall plans
-    (`new` column) must match the figures in force (rows 1–22 of the overall
-    result plan and rows 1–43 of the overall financial plan reconcile against
-    leaf sums; overall result closing rows 23–25 are matched by statutory
-    Muster 1 role across 24- and 25-row forms, taking the supplement's printed
-    `new` or recomputing the result after reserve when omitted, carrying
-    zero-EUR supplement-only rows with supplement provenance and holding back
-    non-zero unplaceable rows; overall financial cash rows 44–48 take the
-    supplement's printed `new` where printed or keep the plan's cash balance,
-    verifying row 44 = 36 + 43 and row 48 = 44 + 45 - 46 + 47). Any failure holds back the whole supplement under
+    `haushalt.*`. Each supplement is evaluated all-or-nothing: its
+    `amends_load_id` must match the current base plan load (reloading a base
+    plan holds back older supplement loads until they are reloaded), every
+    table must pass `exact` or `rounding`, both the overall result plan and the
+    overall financial plan must be present with `previous` and `new` columns,
+    every partial table must match a unique plan unit (by normalized framework
+    code after `[[assign]]`, disambiguated by exact `previous`-column equality
+    across every printed row and item, or by a reviewed `[[supplement_unit]]`
+    entry), every matched table's `previous` column must equal the plan's
+    current figure on every printed row and printed item (for `partial = true`,
+    `previous` plus the declared `unamended_rows` expanded through the
+    model-form rules must equal the plan figure on every row), and every
+    printed row of both overall plans (`new` column) must match the figures in
+    force (rows 1–22 of the overall result plan and rows 1–43 of the overall
+    financial plan reconcile against leaf sums across both 26- and 27-row
+    partial result forms; overall result closing rows 23–25 are matched by
+    statutory Muster 1 role across 24- and 25-row forms, taking the
+    supplement's printed `new` or recomputing the result after reserve when
+    omitted, carrying zero-EUR supplement-only rows with supplement provenance
+    and holding back non-zero unplaceable rows; overall financial cash rows
+    44–48 take the supplement's printed `new` where printed or keep the plan's
+    cash balance, verifying row 44 = 36 + 43 and row 48 = 44 + 45 - 46 + 47).
+    Any failure holds back the whole supplement under
     `manifest.json["held_back"]` with its reason and releases the plan as first
     decided (or through earlier passing supplements); supplements loaded for an
     unreleased plan year are likewise reported as held back in the summary. For
     each applied supplement, figures in force take `new` where printed (or
     `plan + (new - previous)` for a reviewed `partial = true` pairing, marked
     `supplement_derived = 'partial_delta'` and API `derived: true`) and the
-    plan figure otherwise, plan items below rows reprinted without them are
-    dropped from figures in force, counted and reported in the summary and
+    plan figure otherwise, new item lines printed by the supplement are added
+    with supplement provenance, plan items below rows reprinted without them
+    are dropped from figures in force, counted and reported in the summary and
     `manifest.json["supplements"]`, and preserved in
     `published.haushalt_dropped_item` so `getUnit` keeps their original amount
     and provenance under `replaced` (`amounts[i] = null`), intermediate upper
-    units are recomputed
-    from their leaves in force (`page` null, `supplement_derived = 'upper_sum'`,
+    units are recomputed from their leaves in force (mapping 26- and 27-row
+    partial result forms per unit; `page` null, `supplement_derived = 'upper_sum'`,
     API `supplement_page: null` and `derived: true`), the whole-budget root
     keeps the supplement's printed overall page, and every changed published
     cell carries `supplement` and `replaced_*` provenance pointing back to the
