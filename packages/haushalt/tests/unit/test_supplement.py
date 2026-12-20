@@ -2785,3 +2785,323 @@ def test_l5_supplement_of_unreleased_plan_is_reported_held_back(tmp_path: Path) 
     summary_text = format_release_summary(res)
     assert "supplements held back" in summary_text
     assert "1. Nachtrag 2026" in summary_text
+
+
+def test_r2_m1_dropped_items_keep_replaced_provenance_in_get_unit(tmp_path: Path) -> None:
+    """Review 2 M1: dropped plan items remain omitted from amounts.csv but carry replaced provenance in getUnit."""
+    from haushalt.answers import get_unit
+
+    plan = _base_plan_reading(with_detailed_items=True)
+    res_cols = _supp_result_cols(2026)
+
+    # Supplement 1 reprints IT row 1 (200 -> 260) without its breakdown items 4012000 (80) & 4013000 (120).
+    supp1 = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 360, 11: 1400}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1400, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 260, 11: 500}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+
+    db_base = _FakeReleaseDB(
+        [(1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan)]
+    )
+    res_base = release(
+        db_base,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "base"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_base",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res_base.released and res_base.label is not None
+    unit_base = get_unit(
+        _published_release_from_fake_db(db_base, res_base.label),
+        ARS,
+        2026,
+        "produktbudget-530101",
+    )
+
+    db_supp = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp1),
+        ]
+    )
+    res_supp = release(
+        db_supp,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "supp"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_supp",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res_supp.released and res_supp.label is not None and res_supp.out_dir is not None
+
+    # Req 4: dropped 2026 item cells are NOT carried into amounts.csv figures in force.
+    amounts = _read_csv_dicts(res_supp.out_dir / "amounts.csv")
+    assert [
+        r
+        for r in amounts
+        if r["unit_slug"] == "produktbudget-530101" and r["item_no"] and r["fiscal_year"] == "2026"
+    ] == []
+
+    # Req 6 / M1: getUnit shows amounts[1]=None in force AND carries replaced provenance for dropped items,
+    # so in-force amounts + replaced reconstruct every line of the unsupplemented getUnit answer.
+    unit_supp = get_unit(
+        _published_release_from_fake_db(db_supp, res_supp.label),
+        ARS,
+        2026,
+        "produktbudget-530101",
+    )
+    det_supp = next(t for t in unit_supp["tables"] if t["statement"] == "result" and t["detailed"])
+    det_base = next(t for t in unit_base["tables"] if t["statement"] == "result" and t["detailed"])
+
+    item_4012 = next(ln for ln in det_supp["lines"] if ln["item"] == "4012000")
+    assert item_4012["amounts"] == [40, None, 80]
+    assert "replaced" in item_4012
+    assert item_4012["replaced"][1] == {
+        "amount_eur": 80,
+        "document_sha256": PLAN_SHA,
+        "page": 14,
+        "supplement": 1,
+        "supplement_document_sha256": SUPP1_SHA,
+        "supplement_page": 4,
+    }
+
+    reconstructed = {
+        (ln["row"], ln["item"]): [
+            rep["amount_eur"] if (rep is not None) else amt
+            for amt, rep in zip(
+                ln["amounts"],
+                ln.get("replaced", [None] * len(ln["amounts"])),
+                strict=True,
+            )
+        ]
+        for ln in det_supp["lines"]
+    }
+    expected = {(ln["row"], ln["item"]): ln["amounts"] for ln in det_base["lines"]}
+    assert reconstructed == expected
+
+
+def test_r2_l2_upper_sum_and_reprinted_leaf_keep_earlier_supplement_attribution(
+    tmp_path: Path,
+) -> None:
+    """Review 2 L2: supplement 2 must not overwrite supplement 1 attribution on unchanged upper sums or reprinted leaves."""
+    res_cols = _plan_cols("result", 2026)
+    fin_cols = _plan_cols("financial", 2026)
+    sb1 = Unit("Sachbereich", "1", None, "Verwaltung")
+    sb2 = Unit("Sachbereich", "2", None, "Sicherheit")
+    u_a = Unit("Produktbudget", "530101", "1.1.1.60", "Informationstechnik")
+    u_b = Unit("Produktbudget", "810101", "1.2.6.00", "Brandschutz")
+
+    a_res = _build_plan_rows("result", res_cols, {1: {6: 200}, 11: {6: 500}}, page=11)
+    b_res = _build_plan_rows("result", res_cols, {1: {6: 100}, 11: {6: 900}}, page=12)
+    sb1_res = _build_plan_rows("result", res_cols, {1: {6: 200}, 11: {6: 500}}, page=10)
+    sb2_res = _build_plan_rows("result", res_cols, {1: {6: 100}, 11: {6: 900}}, page=15)
+    ov_res = _build_plan_rows(
+        "result", res_cols, {1: {6: 300}, 11: {6: 1400}}, overall=True, page=5
+    )
+    a_fin = _build_plan_rows("financial", fin_cols, {1: {6: 200}, 10: {6: 500}}, page=21)
+    b_fin = _build_plan_rows("financial", fin_cols, {1: {6: 100}, 10: {6: 900}}, page=22)
+
+    plan = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    ov_res,
+                    pages=[5],
+                    overall=True,
+                ),
+                Table("result", 2026, sb1, [], res_cols, sb1_res, pages=[10]),
+                Table("result", 2026, u_a, [sb1], res_cols, a_res, pages=[11]),
+                Table("result", 2026, sb2, [], res_cols, sb2_res, pages=[15]),
+                Table("result", 2026, u_b, [sb2], res_cols, b_res, pages=[12]),
+                Table("financial", 2026, u_a, [sb1], fin_cols, a_fin, pages=[21]),
+                Table("financial", 2026, u_b, [sb2], fin_cols, b_fin, pages=[22]),
+            ],
+            pages=30,
+        )
+    )
+
+    s_res_cols = _supp_result_cols(2026)
+    # Supplement 1 changes ONLY u_a row 11 (500 -> 650).
+    supp1 = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400}, {1: 300, 10: 1400}, overall=True, page=3
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+
+    # Supplement 2 changes ONLY u_b row 11 (900 -> 950) and reprints u_a with unchanged row 11 (650 -> 650).
+    supp2 = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1550}, {1: 300, 11: 1600}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=2,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400}, {1: 300, 10: 1400}, overall=True, page=3
+                    ),
+                    pages=[3],
+                    supplement=2,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows({1: 200, 11: 650}, {1: 200, 11: 650}, page=5),
+                    pages=[5],
+                    supplement=2,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows({1: 100, 11: 900}, {1: 100, 11: 950}, page=6),
+                    pages=[6],
+                    supplement=2,
+                ),
+            ],
+            pages=10,
+        )
+    )
+
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp1),
+            (3, 2026, "supplementary_budget", "2. Nachtrag 2026", SUPP2_SHA, 10, None, 2, 1, supp2),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True and res.out_dir is not None
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    by_unit_row = {
+        (r["unit_slug"], int(r["row_no"])): r
+        for r in amounts
+        if r["statement"] == "result" and r["kind"] == "plan" and r["fiscal_year"] == "2026"
+    }
+
+    # sachbereich-1 and produktbudget-530101 did NOT change in supplement 2 -> must keep supplement 1!
+    assert by_unit_row[("sachbereich-1", 11)]["amount_eur"] == "650"
+    assert by_unit_row[("sachbereich-1", 11)]["supplement"] == "1"
+    assert by_unit_row[("sachbereich-1", 11)]["document_sha256"] == SUPP1_SHA
+
+    assert by_unit_row[("produktbudget-530101", 11)]["amount_eur"] == "650"
+    assert by_unit_row[("produktbudget-530101", 11)]["supplement"] == "1"
+    assert by_unit_row[("produktbudget-530101", 11)]["document_sha256"] == SUPP1_SHA
+
+    # sachbereich-2 changed in supplement 2 -> attributed to supplement 2.
+    assert by_unit_row[("sachbereich-2", 11)]["amount_eur"] == "950"
+    assert by_unit_row[("sachbereich-2", 11)]["supplement"] == "2"
+    assert by_unit_row[("sachbereich-2", 11)]["document_sha256"] == SUPP2_SHA

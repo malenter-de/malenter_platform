@@ -1470,3 +1470,56 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
     finally:
         with psycopg.connect(database_url, autocommit=True) as conn:
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(second_su)))
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0011_downgrade_succeeds_with_null_page_upper_sum_rows(
+    database_url: str,
+) -> None:
+    """Review 2 L5: downgrading 0011 must succeed when published.haushalt_amount holds upper_sum rows with page IS NULL."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "INSERT INTO core.dataset (id, title, description, licence, cadence) "
+            "VALUES ('haushalt', 'Budget', 'Desc', 'CC-BY-4.0', 'yearly')"
+        )
+        rel_row = conn.execute(
+            "INSERT INTO core.release (dataset_id, label, released_at, released_by) "
+            "VALUES ('haushalt', '2026-12-20.1', now(), 'tester') RETURNING id"
+        ).fetchone()
+        assert rel_row is not None
+        rel_id = int(rel_row[0])
+        conn.execute(
+            "INSERT INTO published.release (release_id, dataset_id, label, released_at, licence, ars, area_name) "
+            "VALUES (%s, 'haushalt', '2026-12-20.1', now(), 'CC-BY-4.0', '999990000001', 'Musterstadt')",
+            (rel_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_amount (
+                release_id, ars, plan_year, statement, unit_slug, part, position,
+                row_no, is_total, account_groups, label, column_no, kind, fiscal_year,
+                amount_eur, check_status, document_sha256, page,
+                supplement, replaced_amount_eur, replaced_document_sha256, replaced_page,
+                supplement_derived
+            ) VALUES (
+                %s, '999990000001', 2026, 'result', 'sachbereich-1', 1, 1,
+                11, false, ARRAY['50']::text[], 'Personal', 6, 'plan', 2026,
+                650, 'exact', %s, NULL,
+                1, 500, %s, 10,
+                'upper_sum'
+            )
+            """,
+            (rel_id, "2" * 64, "1" * 64),
+        )
+        conn.commit()
+
+    db.downgrade(database_url, "0010")
+
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            "SELECT page FROM published.haushalt_amount WHERE release_id = %s",
+            (rel_id,),
+        ).fetchone()
+        assert row == (10,)
