@@ -48,7 +48,7 @@ PDFs themselves. Five kinds exist; pick the narrowest one the evidence supports:
 | `[[refile]]` | Only the printed unit heading is wrong; the table's figures belong to another unit of the same budget plan. | Files the table under the target unit before arithmetic and structure checks, and records it under `refiled` and `published.haushalt_correction`. |
 | `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
 | `[[assign]]` | A budget-plan unit prints no product-framework code (and does not derive one via `[framework] key_levels`), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
-| `[[supplement_unit]]` | A supplementary budget's partial plan cannot be paired to its plan unit by framework code and `previous`-column equality alone (for example, when two units have identical `previous` columns or the supplement amends one product inside a combined plan unit). | Pairs the supplement table with `plan_slug` during release (either replacing rows with `new` or, with `partial = true`, adding the delta `new - previous` while preserving unamended sibling products), and records it under `supplement_units` in `manifest.json`. |
+| `[[supplement_unit]]` | A supplementary budget's partial plan cannot be paired to its plan unit by framework code and `previous`-column equality alone (for example, when two units have identical `previous` columns or the supplement amends one product inside a combined plan unit). | Pairs the supplement table with `plan_slug` during release (either replacing rows with `new` or, with `partial = true` and declared `unamended_rows`, verifying `previous + unamended_rows == plan` on every row and adding the delta `new - previous` while marking derived cells `supplement_derived = 'partial_delta'`), and records it under `supplement_units` in `manifest.json`. |
 
 #### `[[hold_back]]`
 
@@ -162,7 +162,8 @@ unit on its own. Every applied entry is recorded in `manifest.json` under
 | `supplement_key` | optional selector | Printed unit key in the supplement (e.g. `"12600"`). |
 | `statement` | no | `"result"` or `"financial"`; omit to match both statements of that supplement unit. |
 | `plan_slug` | yes | Target unit slug in the base plan (e.g. `"produktbudget-810101"`). |
-| `partial` | no (default `false`) | Set `true` when the supplement amends only one product inside a combined plan unit: applies the supplement's delta (`new - previous`) to the plan unit so unamended sibling products remain intact (still verified against the printed overall result and financial plans). |
+| `partial` | no (default `false`) | Set `true` when the supplement amends only one product inside a combined plan unit: applies the supplement's delta (`new - previous`) to the plan unit so unamended sibling products remain intact. Every updated cell is marked `supplement_derived = 'partial_delta'` (`derived: true` in the API) because `plan + (new - previous)` is derived rather than printed verbatim. |
+| `unamended_rows` | when `partial = true` and sibling amounts are non-zero | TOML inline table mapping base row numbers (as strings, e.g. `{ "11" = 700, "13" = 10800 }`) to the whole-euro amounts of unamended sibling products bundled into `plan_slug`. Requires `partial = true` and `statement`. Expanded through the model-form total rules so every printed row is strictly checked (`plan == previous + expected_offset`); any unexplained deviation still holds the supplement back. |
 | `reason` | yes | Human-readable evidence explaining the pairing, recorded in `manifest.json`. |
 | `note_en` | when `[portal] languages` includes English | English explanation of why the pairing is needed; carried in `manifest.json`. |
 
@@ -283,21 +284,31 @@ uv run --locked python -m haushalt.release \
   - for supplementary budgets loaded against a passing plan year: applied in
     ascending supplement order without altering the base plan load in
     `haushalt.*`. Each supplement is evaluated all-or-nothing: every table must
-    pass `exact` or `rounding`, every partial table must match a unique plan
-    unit (by normalized framework code after `[[assign]]`, disambiguated by
-    exact `previous`-column equality across every printed row, or by a reviewed
-    `[[supplement_unit]]` entry), every non-partial matched table's `previous`
-    column must equal the plan's current figure on every printed row, and the
-    resulting leaf sums in force must equal the supplement's printed overall
-    result and financial plans (`new` column) on every row. Any failure holds
-    back the whole supplement under `manifest.json["held_back"]` with its
-    reason and releases the plan as first decided (or through earlier passing
-    supplements). For each applied supplement, figures in force take `new`
-    where printed and the plan figure otherwise, plan items below rows
-    reprinted without them are dropped, counted and reported in the summary and
-    `manifest.json["supplements"]`, upper units are recomputed from their
-    leaves in force, and every changed published cell carries `supplement` and
-    `replaced_*` provenance pointing back to the original plan;
+    pass `exact` or `rounding`, both the overall result plan and the overall
+    financial plan must be present with `previous` and `new` columns, every
+    partial table must match a unique plan unit (by normalized framework code
+    after `[[assign]]`, disambiguated by exact `previous`-column equality
+    across every printed row, or by a reviewed `[[supplement_unit]]` entry),
+    every matched table's `previous` column must equal the plan's current
+    figure on every printed row (for `partial = true`, `previous` plus the
+    declared `unamended_rows` expanded through the model-form rules must equal
+    the plan figure on every row), and the resulting leaf sums in force must
+    equal the supplement's printed overall result and financial plans (`new`
+    column) on every row. Any failure holds back the whole supplement under
+    `manifest.json["held_back"]` with its reason and releases the plan as first
+    decided (or through earlier passing supplements); supplements loaded for an
+    unreleased plan year are likewise reported as held back in the summary. For
+    each applied supplement, figures in force take `new` where printed (or
+    `plan + (new - previous)` for a reviewed `partial = true` pairing, marked
+    `supplement_derived = 'partial_delta'` and API `derived: true`) and the
+    plan figure otherwise, plan items below rows reprinted without them are
+    dropped, counted and reported in the summary and
+    `manifest.json["supplements"]`, intermediate upper units are recomputed
+    from their leaves in force (`page` null, `supplement_derived = 'upper_sum'`,
+    API `supplement_page: null` and `derived: true`), the whole-budget root
+    keeps the supplement's printed overall page, and every changed published
+    cell carries `supplement` and `replaced_*` provenance pointing back to the
+    original plan;
   - for annual accounts: per-year release status, table counts, held-back
     tables, and two non-blocking cross-document checks persisted in
     `published.haushalt_accounts_check` — the previous-year chain in exact
