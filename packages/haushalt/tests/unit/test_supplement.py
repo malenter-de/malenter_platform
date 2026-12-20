@@ -629,9 +629,7 @@ def _base_plan_reading(
             Item("4012000", 1, 14, ["40"], ["Ertrag A"], {5: 40, 6: 80, 7: 80}),
             Item("4013000", 1, 14, ["40"], ["Ertrag B"], {5: 60, 6: 120, 7: 120}),
         ]
-        tables.append(
-            Table("result", 2026, u_it_new, [sb1], res_cols, det_res, pages=[14], detailed=True)
-        )
+        tables.append(Table("result", 2026, u_it_new, [sb1], res_cols, det_res, pages=[14]))
 
     if with_extra_financing:
         det_fin = _build_plan_rows(
@@ -654,7 +652,6 @@ def _base_plan_reading(
                 det_fin,
                 pages=[24],
                 extra=extra,
-                detailed=True,
             )
         )
 
@@ -1682,3 +1679,478 @@ def test_req5_holds_back_supplement_when_overall_result_new_differs(tmp_path: Pa
     assert "11" in reason
     assert "1999" in reason
     assert "1550" in reason
+
+
+def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
+    """Build a ``PublishedRelease`` directly from ``_FakeReleaseDB``'s published tables."""
+    from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow
+    from malenter.freeze import ReleaseRow
+
+    docs = tuple(
+        DocumentRow(
+            plan_year=int(r[1]),
+            kind=str(r[2]),
+            title=str(r[3]),
+            official_url=str(r[4]),
+            sha256=str(r[5]),
+            pages=int(r[6]),
+            fetched_at=r[7],
+            tables=int(r[8]),
+            held_back=int(r[9]),
+            supplement=None if len(r) <= 10 else r[10],
+            source_date=None if len(r) <= 11 else r[11],
+        )
+        for r in fake_db._published_documents
+    )
+    units = tuple(
+        UnitRow(
+            plan_year=int(r[1]),
+            slug=str(r[2]),
+            level=str(r[3]),
+            key=r[4],
+            code=r[5],
+            name=str(r[6]),
+            parent_slug=r[7],
+        )
+        for r in fake_db._published_units
+    )
+    amounts = tuple(
+        AmountRow(
+            ars=str(r[1]),
+            plan_year=int(r[2]),
+            statement=str(r[3]),
+            unit_slug=str(r[4]),
+            part=int(r[5]),
+            position=int(r[6]),
+            row_no=int(r[7]),
+            item_no=r[8],
+            breakdown=r[9],
+            is_total=bool(r[10]),
+            account_groups=tuple(r[11]),
+            label=str(r[12]),
+            column_no=int(r[13]),
+            kind=str(r[14]),
+            fiscal_year=r[15],
+            amount_eur=int(r[16]),
+            check_status=str(r[17]),
+            document_sha256=str(r[18]),
+            page=int(r[19]),
+            supplement=None if len(r) <= 20 else r[20],
+            replaced_amount_eur=None if len(r) <= 21 else r[21],
+            replaced_document_sha256=None if len(r) <= 22 else r[22],
+            replaced_page=None if len(r) <= 23 else r[23],
+        )
+        for r in fake_db._published_amounts
+    )
+    return PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label=label,
+            released_at=NOW,
+            licence="CC-BY-4.0",
+            ars=ARS,
+            area_name="Musterstadt",
+            note=None,
+        ),
+        documents=docs,
+        units=units,
+        amounts=amounts,
+    )
+
+
+def _plan_2025_reading() -> MappedReading:
+    res_cols = _plan_cols("result", 2025)
+    sb1 = Unit("Sachbereich", "1", None, "Zentrale Verwaltung")
+    u_it = Unit("Produktbudget", "530101", "1.1.1.60", "Informationstechnik")
+    it_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 80, 6: 120, 7: 120}, 11: {5: 300, 6: 400, 7: 400}},
+        page=12,
+    )
+    sb1_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 80, 6: 120, 7: 120}, 11: {5: 300, 6: 400, 7: 400}},
+        page=10,
+    )
+    ov_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 80, 6: 120, 7: 120}, 11: {5: 300, 6: 400, 7: 400}},
+        overall=True,
+        page=5,
+    )
+    return map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2025,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    ov_res,
+                    pages=[5],
+                    overall=True,
+                ),
+                Table("result", 2025, sb1, [], res_cols, sb1_res, pages=[10]),
+                Table("result", 2025, u_it, [sb1], res_cols, it_res, pages=[12]),
+            ],
+            pages=20,
+        )
+    )
+
+
+def test_req6_frozen_answers_provenance_original_endpoints_and_other_year_byte_identity(
+    tmp_path: Path,
+) -> None:
+    """Req 6: frozen answers carry in-force figures, replaced provenance, supplements, original views, and leave other years byte-identical."""
+    import jsonschema
+
+    from haushalt.freeze import freeze_release
+
+    plan_2025_sha = "5" * 64
+    plan_2025 = _plan_2025_reading()
+    plan_2026 = _base_plan_reading(with_extra_financing=True)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    supp_2026 = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000, 37: 5000, 40: 400},
+                        {1: 300, 10: 1550, 29: 400, 37: 2000, 40: 350},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 200, 10: 650, 29: 400},
+                        prev_commit={29: 300},
+                        new_commit={29: 450},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 100, 10: 900, 37: 5000, 40: 400},
+                        {1: 100, 10: 900, 37: 2000, 40: 350},
+                        include_financing=True,
+                        page=6,
+                    ),
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+
+    # 1. Release WITHOUT supplement (baseline for 2025 byte-identity & 2026 original comparison).
+    db_base = _FakeReleaseDB(
+        [
+            (
+                1,
+                2025,
+                "budget_plan",
+                "Haushaltsplan 2025",
+                plan_2025_sha,
+                20,
+                None,
+                None,
+                None,
+                plan_2025,
+            ),
+            (
+                2,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                PLAN_SHA,
+                30,
+                date(2026, 2, 18),
+                None,
+                None,
+                plan_2026,
+            ),
+        ]
+    )
+    res_base = release(
+        db_base,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "inst_base"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_base",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_base.released is True
+    assert res_base.label is not None
+    freeze_base = tmp_path / "freeze_base"
+    freeze_release(_published_release_from_fake_db(db_base, res_base.label), freeze_base)
+
+    # 2. Release WITH supplement 1 for 2026.
+    db_supp = _FakeReleaseDB(
+        [
+            (
+                1,
+                2025,
+                "budget_plan",
+                "Haushaltsplan 2025",
+                plan_2025_sha,
+                20,
+                None,
+                None,
+                None,
+                plan_2025,
+            ),
+            (
+                2,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                PLAN_SHA,
+                30,
+                date(2026, 2, 18),
+                None,
+                None,
+                plan_2026,
+            ),
+            (
+                3,
+                2026,
+                "supplementary_budget",
+                "1. Nachtragshaushalt 2026",
+                SUPP1_SHA,
+                10,
+                date(2026, 12, 2),
+                1,
+                2,
+                supp_2026,
+            ),
+        ]
+    )
+    res_supp = release(
+        db_supp,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "inst_supp"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_supp",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_supp.released is True
+    assert res_supp.label is not None
+    assert res_supp.out_dir is not None
+
+    # Validate manifest.json against manifest.schema.json.
+    manifest_schema = json.loads(
+        Path("spec/release/haushalt/manifest.schema.json").read_text(encoding="utf-8")
+    )
+    manifest = json.loads((res_supp.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(manifest_schema).validate(manifest)
+    assert manifest["supplements"] == [
+        {
+            "plan_year": 2026,
+            "supplement": 1,
+            "document": SUPP1_SHA,
+            "title": "1. Nachtragshaushalt 2026",
+            "source_date": "2026-12-02",
+            "dropped_items": 2,
+        }
+    ]
+
+    # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
+    freeze_supp = tmp_path / "freeze_supp"
+    freeze_release(_published_release_from_fake_db(db_supp, res_supp.label), freeze_supp)
+
+    # Every frozen file for plan 2025 is byte-for-byte identical to the release without the supplement.
+    p2025_base_dir = freeze_base / "v1" / "budget" / ARS / "plans" / "2025"
+    p2025_supp_dir = freeze_supp / "v1" / "budget" / ARS / "plans" / "2025"
+    assert (freeze_base / "v1" / "budget" / ARS / "plans" / "2025.json").read_bytes() == (
+        freeze_supp / "v1" / "budget" / ARS / "plans" / "2025.json"
+    ).read_bytes()
+    base_2025_files = sorted(p.relative_to(p2025_base_dir) for p in p2025_base_dir.rglob("*.json"))
+    supp_2025_files = sorted(p.relative_to(p2025_supp_dir) for p in p2025_supp_dir.rglob("*.json"))
+    assert supp_2025_files == base_2025_files
+    for rel_path in base_2025_files:
+        assert (p2025_supp_dir / rel_path).read_bytes() == (p2025_base_dir / rel_path).read_bytes()
+
+    # Budget overview carries YearSource.supplement for 2026 (absent for 2025) and PlanSummary.supplements.
+    budget = json.loads((freeze_supp / "v1" / "budget" / f"{ARS}.json").read_text(encoding="utf-8"))
+    plans_by_year = {p["plan_year"]: p for p in budget["plans"]}
+    assert "supplements" not in plans_by_year[2025]
+    assert plans_by_year[2026]["supplements"] == [
+        {
+            "number": 1,
+            "title": "1. Nachtragshaushalt 2026",
+            "official_url": f"https://example.invalid/{SUPP1_SHA[:8]}.pdf",
+            "sha256": SUPP1_SHA,
+            "pages": 10,
+            "source_date": "2026-12-02",
+        }
+    ]
+    years_by_fy = {y["fiscal_year"]: y for y in budget["years"]}
+    assert years_by_fy[2026]["best"]["supplement"] == 1
+    assert years_by_fy[2026]["best"]["totals"]["expenses"] == 1550
+    assert years_by_fy[2026]["best"]["totals"]["replaced"]["expenses"] == 1400
+    assert "supplement" not in years_by_fy[2025]["best"]
+
+    # listDocuments includes the supplementary budget with supplement=1 and source_date.
+    docs_payload = json.loads(
+        (freeze_supp / "v1" / "budget" / ARS / "documents.json").read_text(encoding="utf-8")
+    )
+    supp_doc = next(d for d in docs_payload["documents"] if d["sha256"] == SUPP1_SHA)
+    assert supp_doc["kind"] == "supplementary_budget"
+    assert supp_doc["supplement"] == 1
+    assert supp_doc["source_date"] == "2026-12-02"
+
+    # getOriginalPlan and getOriginalLens reproduce the original 2026 decision.
+    orig_plan = json.loads(
+        (freeze_supp / "v1" / "budget" / ARS / "plans" / "2026" / "original.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    base_plan = json.loads(
+        (freeze_base / "v1" / "budget" / ARS / "plans" / "2026.json").read_text(encoding="utf-8")
+    )
+    assert orig_plan == base_plan
+
+    for lens in ("task", "department"):
+        orig_lens = json.loads(
+            (
+                freeze_supp
+                / "v1"
+                / "budget"
+                / ARS
+                / "plans"
+                / "2026"
+                / "original"
+                / "lenses"
+                / f"{lens}.json"
+            ).read_text(encoding="utf-8")
+        )
+        base_lens = json.loads(
+            (
+                freeze_base / "v1" / "budget" / ARS / "plans" / "2026" / "lenses" / f"{lens}.json"
+            ).read_text(encoding="utf-8")
+        )
+        assert [n["id"] for n in orig_lens["nodes"]] == [n["id"] for n in base_lens["nodes"]]
+        for o_node, b_node in zip(orig_lens["nodes"], base_lens["nodes"], strict=True):
+            assert o_node["figures"] == b_node["figures"]
+            assert o_node["financial"] == b_node["financial"]
+            assert o_node["kinds"] == b_node["kinds"]
+            assert [
+                (k["row"], k["sign"], k["feeds"], k["amounts"]) for k in o_node["financial_kinds"]
+            ] == [
+                (k["row"], k["sign"], k["feeds"], k["amounts"]) for k in b_node["financial_kinds"]
+            ]
+
+    # In-force lens carries updated borrowing/repayment and replaced provenance.
+    task_lens = json.loads(
+        (freeze_supp / "v1" / "budget" / ARS / "plans" / "2026" / "lenses" / "task.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    root_node = task_lens["nodes"][0]
+    fin_2026 = next(
+        f for f in root_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert fin_2026["investing_out"] == 400
+    assert fin_2026["borrowing"] == 2000
+    assert fin_2026["repayment"] == 350
+    assert fin_2026["replaced"]["investing_out"] == 1000
+    assert fin_2026["replaced"]["borrowing"] == 5000
+    assert fin_2026["replaced"]["repayment"] == 400
+    assert fin_2026["replaced"]["supplement"] == 1
+    assert fin_2026["replaced"]["document_sha256"] == PLAN_SHA
+    assert fin_2026["replaced"]["supplement_document_sha256"] == SUPP1_SHA
+
+    # Non-supplemented columns (2025 previous_plan, 2027 planning) keep derived borrowing/repayment intact!
+    fin_2025 = next(
+        f
+        for f in root_node["financial"]
+        if f["fiscal_year"] == 2025 and f["role"] == "previous_plan"
+    )
+    assert fin_2025["borrowing"] == 1000
+    assert fin_2025["repayment"] == 200
+    assert "replaced" not in fin_2025
+
+    # getUnit keeps base plan document, names supplements, and puts replaced provenance on changed lines.
+    it_unit = json.loads(
+        (
+            freeze_supp
+            / "v1"
+            / "budget"
+            / ARS
+            / "plans"
+            / "2026"
+            / "units"
+            / "produktbudget-530101.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert it_unit["document"]["sha256"] == PLAN_SHA
+    assert len(it_unit["supplements"]) == 1
+    res_table = next(t for t in it_unit["tables"] if t["statement"] == "result")
+    row11 = next(ln for ln in res_table["lines"] if ln["row"] == 11 and ln["item"] is None)
+    assert row11["amounts"] == [400, 650, 500]
+    assert row11["replaced"][0] is None
+    assert row11["replaced"][1] == {
+        "amount_eur": 500,
+        "document_sha256": PLAN_SHA,
+        "page": 12,
+        "supplement": 1,
+        "supplement_document_sha256": SUPP1_SHA,
+        "supplement_page": 4,
+    }
+    assert row11["replaced"][2] is None

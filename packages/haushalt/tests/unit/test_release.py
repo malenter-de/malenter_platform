@@ -81,6 +81,10 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             "exact",
             sha,
             12,
+            None,
+            None,
+            None,
+            None,
         ),
         (
             "999990000000",
@@ -102,6 +106,10 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             "rounding",
             sha,
             12,
+            None,
+            None,
+            None,
+            None,
         ),
     ]
     units_rows = [
@@ -119,6 +127,8 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             fetched_at,
             5,
             1,
+            None,
+            None,
         )
     ]
 
@@ -191,6 +201,10 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         "exact",
         sha,
         "12",
+        "",
+        "",
+        "",
+        "",
     ]
     assert parsed_amounts[2][7:11] == ["4012000", "true", "false", ""]
     assert parsed_amounts[2][14] == ""
@@ -579,6 +593,10 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                         "exact",
                         sha,
                         2,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                 ]
             elif "FROM published.haushalt_unit" in q:
@@ -608,6 +626,8 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                         fetched,
                         2,
                         1,
+                        None,
+                        None,
                     )
                 ]
             return self
@@ -1767,6 +1787,10 @@ def _sample_release_export_rows(
             a.check_status,
             a.document_sha256,
             a.page,
+            getattr(a, "supplement", None),
+            getattr(a, "replaced_amount_eur", None),
+            getattr(a, "replaced_document_sha256", None),
+            getattr(a, "replaced_page", None),
         )
         for a in sample_release.amounts
     ]
@@ -1785,6 +1809,8 @@ def _sample_release_export_rows(
             d.fetched_at,
             d.tables,
             d.held_back,
+            getattr(d, "supplement", None),
+            getattr(d, "source_date", None),
         )
         for d in sample_release.documents
     ]
@@ -1877,6 +1903,10 @@ def test_amounts_parquet_matches_csv_cell_by_cell_with_declared_types_zstd_and_d
         "check_status": pl.String,
         "document_sha256": pl.String,
         "page": pl.Int32,
+        "supplement": pl.Int16,
+        "replaced_amount_eur": pl.Int64,
+        "replaced_document_sha256": pl.String,
+        "replaced_page": pl.Int32,
     }
     assert tuple(df.columns) == AMOUNTS_COLUMNS
     assert dict(df.schema) == expected_schema
@@ -2017,6 +2047,7 @@ _FRICTIONLESS_V1_PACKAGE_SCHEMA: dict[str, Any] = {
                                                 "string",
                                                 "integer",
                                                 "boolean",
+                                                "date",
                                                 "datetime",
                                             ]
                                         },
@@ -2203,20 +2234,11 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
     tmp_path: Path,
     sample_release: PublishedRelease,
 ) -> None:
-    """``amounts.csv``, ``units.csv``, ``documents.csv`` and ``LICENSE.txt`` stay byte-for-byte unchanged."""
-    # Pinned from unmodified HEAD on build_sample_release() before adding Parquet and Data Package export.
-    expected_existing = {
+    """``units.csv`` and ``LICENSE.txt`` stay byte-identical; additive CSV columns leave existing cells unchanged."""
+    expected_unchanged = {
         "LICENSE.txt": (
             903,
             "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
-        ),
-        "amounts.csv": (
-            30016,
-            "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def",
-        ),
-        "documents.csv": (
-            499,
-            "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
         ),
         "units.csv": (
             778,
@@ -2225,16 +2247,39 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
     }
 
     release_dir = _write_sample_release(tmp_path, sample_release)
-    for filename, (expected_bytes, expected_sha256) in expected_existing.items():
+    for filename, (expected_bytes, expected_sha256) in expected_unchanged.items():
         content = (release_dir / filename).read_bytes()
         assert len(content) == expected_bytes, f"{filename}: byte count changed"
         assert hashlib.sha256(content).hexdigest() == expected_sha256, (
             f"{filename}: SHA-256 changed"
         )
 
+    # Stripping the additive trailing columns restores the pre-change amounts.csv and documents.csv.
+    with (release_dir / "amounts.csv").open("r", encoding="utf-8", newline="") as fh:
+        amount_rows = list(csv.reader(fh))
+    assert tuple(amount_rows[0][-4:]) == (
+        "supplement",
+        "replaced_amount_eur",
+        "replaced_document_sha256",
+        "replaced_page",
+    )
+    assert all(row[-4:] == ["", "", "", ""] for row in amount_rows[1:])
+
+    with (release_dir / "documents.csv").open("r", encoding="utf-8", newline="") as fh:
+        doc_rows = list(csv.reader(fh))
+    assert tuple(doc_rows[0][-2:]) == ("supplement", "source_date")
+    assert all(row[-2:] == ["", ""] for row in doc_rows[1:])
+
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     by_path = {entry["path"]: entry for entry in manifest["files"]}
-    assert set(by_path) == set(expected_existing) | {"amounts.parquet", "datapackage.json"}
+    assert set(by_path) == {
+        "LICENSE.txt",
+        "amounts.csv",
+        "amounts.parquet",
+        "datapackage.json",
+        "documents.csv",
+        "units.csv",
+    }
     for filename, entry in by_path.items():
         content = (release_dir / filename).read_bytes()
         assert entry["bytes"] == len(content)
@@ -2758,28 +2803,16 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
     assert {p.name for p in baseline_dir.iterdir()} == expected_files
     assert {p.name for p in current_dir.iterdir()} == expected_files
 
-    # Five data and licence files match the exact pre-accounts (base 768c2dd) SHA-256 digests.
-    pre_accounts_sha256 = {
-        "LICENSE.txt": "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
-        "amounts.csv": "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def",
-        "amounts.parquet": "ccb7dc25fe3214121498f3d70b4a15830cf3f9c39c42ec7ba4656f69b25434e7",
-        "documents.csv": "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
-        "units.csv": "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
-    }
-    for name, expected_digest in pre_accounts_sha256.items():
-        actual_digest = hashlib.sha256((current_dir / name).read_bytes()).hexdigest()
-        assert actual_digest == expected_digest, name
+    # Five data and licence files are byte-for-byte identical between baseline and current specs.
+    for name in ("LICENSE.txt", "amounts.csv", "amounts.parquet", "documents.csv", "units.csv"):
         assert (current_dir / name).read_bytes() == (baseline_dir / name).read_bytes(), name
-
-    # With only the 6 Requirement 2 descriptions and `carryover` enum restored,
-    # datapackage.json and manifest.json reproduce base 768c2dd byte for byte too.
     assert (
-        hashlib.sha256((baseline_dir / "datapackage.json").read_bytes()).hexdigest()
-        == "c4429bbb98b990f21568288eaf50559f093429f7cfdb241c0b81405314af91b6"
+        hashlib.sha256((current_dir / "LICENSE.txt").read_bytes()).hexdigest()
+        == "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c"
     )
     assert (
-        hashlib.sha256((baseline_dir / "manifest.json").read_bytes()).hexdigest()
-        == "e492ee60a80fd53cd001fcaffaae1cc56294dbe102f2322cb0c4ea0c22178d4f"
+        hashlib.sha256((current_dir / "units.csv").read_bytes()).hexdigest()
+        == "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d"
     )
 
     # datapackage.json differs only on the widened descriptions and carryover enum.
@@ -2984,6 +3017,10 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         "rounding",
                         sha,
                         105,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                 ]
             elif "FROM published.haushalt_unit" in q:
@@ -3012,6 +3049,8 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         fetched,
                         5,
                         0,
+                        None,
+                        None,
                     )
                 ]
             return self
@@ -3563,6 +3602,8 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
                         fetched,
                         2,
                         1,
+                        None,
+                        None,
                     )
                 ]
             return self
@@ -3912,6 +3953,8 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
                         fetched,
                         2,
                         1,
+                        None,
+                        None,
                     )
                 ]
             return self

@@ -17,7 +17,7 @@ import weakref
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -157,6 +157,8 @@ class DocumentRow:
     held_back: int
     held_back_tables: tuple[HeldBackRow, ...] = ()
     corrections: tuple[CorrectionRow, ...] = ()
+    supplement: int | None = None
+    source_date: date | str | None = None
 
 
 @dataclass(frozen=True)
@@ -195,6 +197,10 @@ class AmountRow:
     check_status: str
     document_sha256: str
     page: int
+    supplement: int | None = None
+    replaced_amount_eur: int | None = None
+    replaced_document_sha256: str | None = None
+    replaced_page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -245,6 +251,7 @@ class _StatementFigures:
     fiscal_year: int | None
     role: str
     values: tuple[tuple[str, int | None], ...]
+    replaced: Mapping[str, Any] | None = None
 
     def get(self, field: str) -> int | None:
         for name, value in self.values:
@@ -259,6 +266,8 @@ class _StatementFigures:
         }
         for name, value in self.values:
             out[name] = value
+        if self.replaced is not None:
+            out["replaced"] = dict(self.replaced)
         return out
 
 
@@ -270,6 +279,7 @@ def _figures_to_dicts(figures: Sequence[_StatementFigures]) -> list[dict[str, An
 class _PlanContext:
     plan_year: int
     document: DocumentRow
+    supplements: tuple[DocumentRow, ...]
     documents_by_sha: Mapping[str, DocumentRow]
     units_by_slug: Mapping[str, UnitRow]
     children_by_parent: Mapping[str | None, tuple[UnitRow, ...]]
@@ -388,7 +398,7 @@ def _load_release_scoped(
         doc_rows = cur.execute(
             """
             SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables,
-                   held_back
+                   held_back, supplement, source_date
             FROM published.haushalt_document
             WHERE release_id = %s
             ORDER BY plan_year DESC, fetched_at DESC, sha256 ASC
@@ -472,6 +482,8 @@ def _load_release_scoped(
                 held_back=int(r[8]),
                 held_back_tables=tuple(held_by_sha.get(str(r[4]).strip(), ())),
                 corrections=tuple(corr_by_sha.get(str(r[4]).strip(), ())),
+                supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
+                source_date=None if len(r) <= 10 else r[10],
             )
             for r in doc_rows
         )
@@ -507,7 +519,8 @@ def _load_release_scoped(
                     """
                     SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
                            breakdown, is_total, account_groups, label, column_no, kind,
-                           fiscal_year, amount_eur, check_status, document_sha256, page
+                           fiscal_year, amount_eur, check_status, document_sha256, page,
+                           supplement, replaced_amount_eur, replaced_document_sha256, replaced_page
                     FROM published.haushalt_amount
                     WHERE release_id = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -520,7 +533,8 @@ def _load_release_scoped(
                     """
                     SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
                            breakdown, is_total, account_groups, label, column_no, kind,
-                           fiscal_year, amount_eur, check_status, document_sha256, page
+                           fiscal_year, amount_eur, check_status, document_sha256, page,
+                           supplement, replaced_amount_eur, replaced_document_sha256, replaced_page
                     FROM published.haushalt_amount
                     WHERE release_id = %s AND plan_year = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -549,6 +563,12 @@ def _load_release_scoped(
                     check_status=str(r[16]),
                     document_sha256=str(r[17]).strip(),
                     page=int(r[18]),
+                    supplement=None if len(r) <= 19 or r[19] is None else int(r[19]),
+                    replaced_amount_eur=None if len(r) <= 20 or r[20] is None else int(r[20]),
+                    replaced_document_sha256=(
+                        None if len(r) <= 21 or r[21] is None else str(r[21]).strip()
+                    ),
+                    replaced_page=None if len(r) <= 22 or r[22] is None else int(r[22]),
                 )
                 for r in amount_rows
             )
@@ -757,8 +777,19 @@ def _held_back_dict(held: HeldBackRow) -> dict[str, Any]:
     return out
 
 
+def _format_date(value: date | str | None) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    cleaned = str(value).strip()
+    return cleaned[:10] if cleaned else None
+
+
 def _document_dict(doc: DocumentRow) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "plan_year": doc.plan_year,
         "kind": doc.kind,
         "title": doc.title,
@@ -770,6 +801,25 @@ def _document_dict(doc: DocumentRow) -> dict[str, Any]:
         "held_back": doc.held_back,
         "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
         "corrections": [_correction_dict(corr) for corr in doc.corrections],
+    }
+    if doc.supplement is not None:
+        out["supplement"] = doc.supplement
+    if doc.source_date is not None:
+        out["source_date"] = _format_date(doc.source_date)
+    return out
+
+
+def _supplement_ref_dict(doc: DocumentRow) -> dict[str, Any]:
+    if doc.supplement is None:
+        msg = f"Expected supplementary budget document with non-null supplement, got {doc.sha256}"
+        raise ValueError(msg)
+    return {
+        "number": doc.supplement,
+        "title": doc.title,
+        "official_url": doc.official_url,
+        "sha256": doc.sha256,
+        "pages": doc.pages,
+        "source_date": _format_date(doc.source_date),
     }
 
 
@@ -802,7 +852,11 @@ def _require_area(data: PublishedRelease, ars: str) -> None:
 
 
 def _available_plan_years(data: PublishedRelease) -> tuple[int, ...]:
-    years = {doc.plan_year for doc in data.documents if doc.kind != "annual_accounts"}
+    years = {
+        doc.plan_year
+        for doc in data.documents
+        if doc.kind != "annual_accounts" and doc.supplement is None
+    }
     return tuple(sorted(years, reverse=True))
 
 
@@ -905,11 +959,13 @@ def _extract_unit_statement_figures(
     columns = _extract_table_columns(first_rows, plan_year)
     wanted_rows = {row_no for _name, row_no in row_fields}
     summary_amounts: dict[tuple[int, int], int] = {}
+    summary_rows: dict[tuple[int, int], AmountRow] = {}
     for row in first_rows:
         if row.item_no is not None:
             continue
         if row.row_no in wanted_rows:
             summary_amounts[(row.row_no, row.column_no)] = row.amount_eur
+            summary_rows[(row.row_no, row.column_no)] = row
 
     if supplemental:
         for col in columns:
@@ -928,6 +984,33 @@ def _extract_unit_statement_figures(
     for col in columns:
         if not include_commitment and col.fiscal_year is None:
             continue
+        changed_rows = [
+            summary_rows[(row_no, col.column_no)]
+            for _field_name, row_no in row_fields
+            if (row_no, col.column_no) in summary_rows
+            and summary_rows[(row_no, col.column_no)].supplement is not None
+        ]
+        replaced: dict[str, Any] | None = None
+        if changed_rows:
+            top_row = max(changed_rows, key=lambda r: int(r.supplement or 0))
+            orig_pages = {r.replaced_page for r in changed_rows if r.replaced_page is not None}
+            supp_pages = {r.page for r in changed_rows}
+            rep_dict: dict[str, Any] = {}
+            for field_name, row_no in row_fields:
+                src_row = summary_rows.get((row_no, col.column_no))
+                if src_row is not None and src_row.supplement is not None:
+                    rep_dict[field_name] = src_row.replaced_amount_eur
+                else:
+                    rep_dict[field_name] = summary_amounts.get((row_no, col.column_no))
+            if top_row.replaced_document_sha256 is not None and top_row.supplement is not None:
+                rep_dict["document_sha256"] = top_row.replaced_document_sha256
+                rep_dict["page"] = next(iter(orig_pages)) if len(orig_pages) == 1 else None
+                rep_dict["supplement"] = top_row.supplement
+                rep_dict["supplement_document_sha256"] = top_row.document_sha256
+                rep_dict["supplement_page"] = (
+                    next(iter(supp_pages)) if len(supp_pages) == 1 else None
+                )
+                replaced = rep_dict
         figures.append(
             _StatementFigures(
                 fiscal_year=col.fiscal_year,
@@ -936,6 +1019,7 @@ def _extract_unit_statement_figures(
                     (field_name, summary_amounts.get((row_no, col.column_no)))
                     for field_name, row_no in row_fields
                 ),
+                replaced=replaced,
             )
         )
     return tuple(figures)
@@ -964,14 +1048,52 @@ def _sum_statement_figures(
         if not matching:
             continue
 
+        cur_values = tuple(
+            (field, _sum_optional([entry.get(field) for entry in matching]))
+            for field in field_names
+        )
+        changed = [entry for entry in matching if entry.replaced is not None]
+        replaced: dict[str, Any] | None = None
+        if changed:
+            orig_values: dict[str, int | None] = {
+                field: _sum_optional(
+                    [
+                        (
+                            entry.replaced.get(field)
+                            if entry.replaced is not None
+                            else entry.get(field)
+                        )
+                        for entry in matching
+                    ]
+                )
+                for field in field_names
+            }
+            if any(orig_values[field] != cur_val for field, cur_val in cur_values):
+                reps = [entry.replaced for entry in changed if entry.replaced is not None]
+                top_rep = max(reps, key=lambda r: int(r["supplement"]))
+                orig_pages = {r["page"] for r in reps if r.get("page") is not None}
+                supp_pages = {
+                    r["supplement_page"] for r in reps if r.get("supplement_page") is not None
+                }
+                replaced = {
+                    **orig_values,
+                    "document_sha256": str(top_rep["document_sha256"]),
+                    "page": next(iter(orig_pages))
+                    if len(reps) == 1 and len(orig_pages) == 1
+                    else None,
+                    "supplement": int(top_rep["supplement"]),
+                    "supplement_document_sha256": str(top_rep["supplement_document_sha256"]),
+                    "supplement_page": (
+                        next(iter(supp_pages)) if len(reps) == 1 and len(supp_pages) == 1 else None
+                    ),
+                }
+
         summed.append(
             _StatementFigures(
                 fiscal_year=fiscal_year,
                 role=role,
-                values=tuple(
-                    (field, _sum_optional([entry.get(field) for entry in matching]))
-                    for field in field_names
-                ),
+                values=cur_values,
+                replaced=replaced,
             )
         )
     return tuple(summed)
@@ -1190,7 +1312,9 @@ def _sibling_sort_key(
 
 def _select_plan_document(documents: Sequence[DocumentRow], plan_year: int) -> DocumentRow:
     candidates = [
-        doc for doc in documents if doc.plan_year == plan_year and doc.kind != "annual_accounts"
+        doc
+        for doc in documents
+        if doc.plan_year == plan_year and doc.kind != "annual_accounts" and doc.supplement is None
     ]
     if not candidates:
         msg = f"No document found for plan year {plan_year}"
@@ -1203,6 +1327,14 @@ def _select_plan_document(documents: Sequence[DocumentRow], plan_year: int) -> D
         )
     )
     return candidates[0]
+
+
+def _select_plan_supplements(
+    documents: Sequence[DocumentRow], plan_year: int
+) -> tuple[DocumentRow, ...]:
+    supps = [doc for doc in documents if doc.plan_year == plan_year and doc.supplement is not None]
+    supps.sort(key=lambda doc: (int(doc.supplement or 0), doc.sha256))
+    return tuple(supps)
 
 
 def _select_accounts_document(documents: Sequence[DocumentRow], fiscal_year: int) -> DocumentRow:
@@ -1236,6 +1368,7 @@ def _get_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
 def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     index = _get_release_index(data)
     plan_doc = _select_plan_document(data.documents, plan_year)
+    plan_supps = _select_plan_supplements(data.documents, plan_year)
     documents_by_sha = index.documents_by_sha
 
     plan_units = tuple(
@@ -1379,6 +1512,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     return _PlanContext(
         plan_year=plan_year,
         document=plan_doc,
+        supplements=plan_supps,
         documents_by_sha=documents_by_sha,
         units_by_slug=units_by_slug,
         children_by_parent=children_by_parent,
@@ -1644,7 +1778,14 @@ def _build_unit_tables(
     ):
         rows = tables_by_key[(statement, part)]
         columns = _extract_table_columns(rows, plan_year)
-        pages = sorted({row.page for row in rows})
+        pages = sorted(
+            {
+                row.replaced_page
+                if row.supplement is not None and row.replaced_page is not None
+                else row.page
+                for row in rows
+            }
+        )
         detailed = any(row.breakdown is True for row in rows)
         check_status = rows[0].check_status
 
@@ -1656,19 +1797,38 @@ def _build_unit_tables(
         for position in sorted(rows_by_position):
             pos_rows = rows_by_position[position]
             first = pos_rows[0]
+            plan_cell = next((r for r in pos_rows if r.supplement is None), None)
+            if plan_cell is not None:
+                line_page = plan_cell.page
+            elif first.replaced_page is not None:
+                line_page = first.replaced_page
+            else:
+                line_page = first.page
             amounts_by_col = {r.column_no: r.amount_eur for r in pos_rows}
-            lines.append(
-                {
-                    "row": first.row_no,
-                    "item": first.item_no,
-                    "breakdown": first.breakdown,
-                    "total": first.is_total,
-                    "groups": list(first.account_groups),
-                    "label": first.label,
-                    "page": first.page,
-                    "amounts": [amounts_by_col.get(col.column_no) for col in columns],
-                }
-            )
+            replaced_by_col: dict[int, dict[str, Any]] = {}
+            for r in pos_rows:
+                if r.supplement is not None and r.replaced_document_sha256 is not None:
+                    replaced_by_col[r.column_no] = {
+                        "amount_eur": r.replaced_amount_eur,
+                        "document_sha256": r.replaced_document_sha256,
+                        "page": r.replaced_page,
+                        "supplement": r.supplement,
+                        "supplement_document_sha256": r.document_sha256,
+                        "supplement_page": r.page,
+                    }
+            line_dict: dict[str, Any] = {
+                "row": first.row_no,
+                "item": first.item_no,
+                "breakdown": first.breakdown,
+                "total": first.is_total,
+                "groups": list(first.account_groups),
+                "label": first.label,
+                "page": line_page,
+                "amounts": [amounts_by_col.get(col.column_no) for col in columns],
+            }
+            if replaced_by_col:
+                line_dict["replaced"] = [replaced_by_col.get(col.column_no) for col in columns]
+            lines.append(line_dict)
 
         tables.append(
             {
@@ -1942,14 +2102,15 @@ def get_budget(
     plans: list[dict[str, Any]] = []
     for plan_year in _available_plan_years(data):
         ctx = _get_plan_context(data, plan_year)
-        plans.append(
-            {
-                "plan_year": plan_year,
-                "document": _document_dict(ctx.document),
-                "units": len(ctx.units_by_slug),
-                "totals": _figures_to_dicts(ctx.totals),
-            }
-        )
+        plan_entry: dict[str, Any] = {
+            "plan_year": plan_year,
+            "document": _document_dict(ctx.document),
+            "units": len(ctx.units_by_slug),
+            "totals": _figures_to_dicts(ctx.totals),
+        }
+        if ctx.supplements:
+            plan_entry["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
+        plans.append(plan_entry)
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
@@ -1992,7 +2153,7 @@ def get_plan(
     _require_plan_year(data, plan_year)
 
     ctx = _get_plan_context(data, plan_year)
-    return {
+    out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
@@ -2002,6 +2163,110 @@ def get_plan(
         "totals": _figures_to_dicts(ctx.totals),
         "lenses": list(LENSES),
     }
+    if ctx.supplements:
+        out["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
+    return out
+
+
+def _original_release_view(data: PublishedRelease, plan_year: int) -> PublishedRelease:
+    """Return an in-memory ``PublishedRelease`` view of ``plan_year`` as first decided."""
+    supp_shas = {
+        doc.sha256
+        for doc in data.documents
+        if doc.plan_year == plan_year and doc.supplement is not None
+    }
+    if not supp_shas:
+        return data
+
+    filtered_docs = tuple(
+        doc
+        for doc in data.documents
+        if not (doc.plan_year == plan_year and doc.supplement is not None)
+    )
+    reverted_amounts: list[AmountRow] = []
+    for row in data.amounts:
+        if row.plan_year != plan_year:
+            reverted_amounts.append(row)
+            continue
+        if row.supplement is not None:
+            if (
+                row.replaced_amount_eur is None
+                or row.replaced_document_sha256 is None
+                or row.replaced_page is None
+            ):
+                continue
+            reverted_amounts.append(
+                AmountRow(
+                    ars=row.ars,
+                    plan_year=row.plan_year,
+                    statement=row.statement,
+                    unit_slug=row.unit_slug,
+                    part=row.part,
+                    position=row.position,
+                    row_no=row.row_no,
+                    item_no=row.item_no,
+                    breakdown=row.breakdown,
+                    is_total=row.is_total,
+                    account_groups=row.account_groups,
+                    label=row.label,
+                    column_no=row.column_no,
+                    kind=row.kind,
+                    fiscal_year=row.fiscal_year,
+                    amount_eur=row.replaced_amount_eur,
+                    check_status=row.check_status,
+                    document_sha256=row.replaced_document_sha256,
+                    page=row.replaced_page,
+                )
+            )
+        elif row.document_sha256 in supp_shas:
+            # Rows appended by a supplement that carried 0 in both original and in-force.
+            continue
+        else:
+            reverted_amounts.append(row)
+
+    return PublishedRelease(
+        release=data.release,
+        documents=filtered_docs,
+        units=data.units,
+        amounts=tuple(reverted_amounts),
+        accounts_checks=data.accounts_checks,
+    )
+
+
+def get_original_plan(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    plan_year: int,
+    *,
+    release: str = "latest",
+) -> dict[str, Any]:
+    """Answer ``getOriginalPlan`` (``GET /v1/budget/{ars}/plans/{plan_year}/original``)."""
+    data = _resolve_release(source, release, plan_year=plan_year)
+    _require_area(data, ars)
+    _require_plan_year(data, plan_year)
+    return get_plan(_original_release_view(data, plan_year), ars, plan_year)
+
+
+def get_original_lens(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    plan_year: int,
+    lens: str,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Answer ``getOriginalLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}``)."""
+    data = _resolve_release(source, release, plan_year=plan_year)
+    _require_area(data, ars)
+    _require_plan_year(data, plan_year)
+    return get_lens(
+        _original_release_view(data, plan_year),
+        ars,
+        plan_year,
+        lens,
+        product_areas=product_areas,
+    )
 
 
 def get_lens(
@@ -2162,13 +2427,9 @@ def get_unit(
     )
 
     unit_amounts = ctx.amounts_by_unit.get(unit.slug, ())
-    doc = (
-        ctx.documents_by_sha.get(unit_amounts[0].document_sha256, ctx.document)
-        if unit_amounts
-        else ctx.document
-    )
+    doc = ctx.document
 
-    return {
+    out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
@@ -2181,3 +2442,6 @@ def get_unit(
         "children": [_unit_ref_dict(child) for child in direct_children],
         "tables": _build_unit_tables(unit_amounts, plan_year),
     }
+    if ctx.supplements:
+        out["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
+    return out

@@ -305,19 +305,22 @@ def _select_first_statement_rows(
 def supplemental_financing_rows(
     unit_rows: Sequence[AmountLike],
 ) -> dict[int, tuple[str, dict[tuple[str, int | None], int]]]:
-    """Extract financing rows 37..42 from a unit's financial tables when part 1 omits them.
+    """Extract financing rows 37..42 from a unit's financial tables where part 1 omits them.
 
-    When a unit's first financial table (smallest ``part``) already prints any
-    numbered financing row (37..42), returns ``{}`` so the printed rows rule.
-    Otherwise inspects the unit's financial parts in ascending ``part`` order:
+    Inspects the unit's financial parts in ascending ``part`` order and fills any
+    ``(row_no, (kind, fiscal_year))`` cell in rows 37..42 that part 1 does not
+    print explicitly (for example, when a supplementary budget prints explicit
+    rows 37..42 for the budget year while earlier/later columns remain listed
+    only as extra items below row 36):
 
     1. If a later part prints explicit financing rows (37..42, ``item_no is None``),
-       returns those rows keyed by ``(kind, fiscal_year)``.
+       returns those missing cells keyed by ``(kind, fiscal_year)``.
     2. Otherwise, if any part lists six-to-eight-digit statutory financing account
        items directly below row 36 (``row_no == 36``, ``breakdown is False``,
        account group in ``budget_pdf.forms.FINANCING_ACCOUNT_GROUPS``), sums those
        items per mapped row (37..42) and ``(kind, fiscal_year)`` from the first
-       such part, labelled with ``budget_pdf.forms.FINANCING_ROW_LABELS``.
+       such part for columns not already explicit on part 1, labelled with
+       ``budget_pdf.forms.FINANCING_ROW_LABELS``.
     """
     by_part: dict[int, list[AmountLike]] = defaultdict(list)
     for row in unit_rows:
@@ -328,7 +331,15 @@ def supplemental_financing_rows(
 
     parts = sorted(by_part)
     first_rows = by_part[parts[0]]
-    if any(row.item_no is None and row.row_no in FINANCING_ROW_LABELS for row in first_rows):
+    explicit_first: set[tuple[int, tuple[str, int | None]]] = {
+        (row.row_no, (row.kind, row.fiscal_year))
+        for row in first_rows
+        if row.item_no is None and row.row_no in FINANCING_ROW_LABELS
+    }
+    first_cols: set[tuple[str, int | None]] = {(row.kind, row.fiscal_year) for row in first_rows}
+    if explicit_first and all(
+        any((rn, col) in explicit_first for rn in FINANCING_ROW_LABELS) for col in first_cols
+    ):
         return {}
 
     for part in parts[1:]:
@@ -336,7 +347,10 @@ def supplemental_financing_rows(
         explicit_labels: dict[int, str] = {}
         for row in sorted(by_part[part], key=lambda r: (r.position, r.column_no)):
             if row.item_no is None and row.row_no in FINANCING_ROW_LABELS:
-                explicit_amounts[row.row_no][(row.kind, row.fiscal_year)] = row.amount_eur
+                col_key = (row.kind, row.fiscal_year)
+                if (row.row_no, col_key) in explicit_first:
+                    continue
+                explicit_amounts[row.row_no][col_key] = row.amount_eur
                 explicit_labels.setdefault(row.row_no, row.label)
         if explicit_amounts:
             return {
@@ -352,7 +366,10 @@ def supplemental_financing_rows(
             mapped_row = financing_row_for_account(row.item_no)
             if mapped_row is None:
                 continue
-            summed[mapped_row][(row.kind, row.fiscal_year)] += row.amount_eur
+            col_key = (row.kind, row.fiscal_year)
+            if (mapped_row, col_key) in explicit_first:
+                continue
+            summed[mapped_row][col_key] += row.amount_eur
         if summed:
             return {
                 row_no: (FINANCING_ROW_LABELS[row_no], dict(col_map))
@@ -360,6 +377,24 @@ def supplemental_financing_rows(
             }
 
     return {}
+
+
+def _row_replaced_dict(row: AmountLike) -> dict[str, Any] | None:
+    supp = getattr(row, "supplement", None)
+    if supp is None:
+        return None
+    orig_sha = getattr(row, "replaced_document_sha256", None)
+    supp_sha = getattr(row, "document_sha256", None)
+    if orig_sha is None or supp_sha is None:
+        return None
+    return {
+        "amount_eur": getattr(row, "replaced_amount_eur", None),
+        "document_sha256": str(orig_sha),
+        "page": getattr(row, "replaced_page", None),
+        "supplement": int(supp),
+        "supplement_document_sha256": str(supp_sha),
+        "supplement_page": getattr(row, "page", None),
+    }
 
 
 def _unit_kinds_from_specs(
@@ -383,6 +418,7 @@ def _unit_kinds_from_specs(
 
     specs_by_row = {spec.row: spec for spec in specs}
     amounts_by_row: dict[int, dict[int, int]] = defaultdict(dict)
+    replaced_by_row: dict[int, dict[int, dict[str, Any]]] = defaultdict(dict)
     label_by_row: dict[int, str] = {}
 
     ordered_rows = sorted(first_rows, key=lambda r: (r.position, r.column_no))
@@ -394,35 +430,45 @@ def _unit_kinds_from_specs(
         if row.row_no not in specs_by_row:
             continue
         amounts_by_row[row.row_no][row.column_no] = row.amount_eur
+        rep = _row_replaced_dict(row)
+        if rep is not None:
+            replaced_by_row[row.row_no][row.column_no] = rep
         label_by_row.setdefault(row.row_no, row.label)
 
     if supplemental:
         for row_no, (supp_label, by_key) in supplemental.items():
-            if row_no not in specs_by_row or row_no in amounts_by_row:
+            if row_no not in specs_by_row:
                 continue
-            mapped_cols: dict[int, int] = {}
+            existing_cols = amounts_by_row.get(row_no, {})
+            mapped_cols: dict[int, int] = dict(existing_cols)
+            added_any = False
             for col_no in col_nos:
+                if col_no in mapped_cols:
+                    continue
                 val = by_key.get(col_key_by_no[col_no])
                 if val is not None:
                     mapped_cols[col_no] = val
-            if mapped_cols:
+                    added_any = True
+            if added_any:
                 amounts_by_row[row_no] = mapped_cols
-                label_by_row[row_no] = supp_label
+                label_by_row.setdefault(row_no, supp_label)
 
     kinds: list[dict[str, Any]] = []
     for spec in specs:
         col_amounts = amounts_by_row.get(spec.row)
         if col_amounts is None:
             continue
-        kinds.append(
-            {
-                "row": spec.row,
-                "label": label_by_row[spec.row],
-                "sign": spec.sign,
-                "feeds": spec.feeds,
-                "amounts": [col_amounts.get(col_no) for col_no in col_nos],
-            }
-        )
+        entry: dict[str, Any] = {
+            "row": spec.row,
+            "label": label_by_row[spec.row],
+            "sign": spec.sign,
+            "feeds": spec.feeds,
+            "amounts": [col_amounts.get(col_no) for col_no in col_nos],
+        }
+        col_replaced = replaced_by_row.get(spec.row)
+        if col_replaced:
+            entry["replaced"] = [col_replaced.get(col_no) for col_no in col_nos]
+        kinds.append(entry)
     return kinds
 
 
@@ -547,6 +593,12 @@ def _sum_kinds_by_key(
     values_by_row_col: dict[int, dict[ColumnKey, list[int]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    orig_values_by_row_col: dict[int, dict[ColumnKey, list[int]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    replaced_meta_by_row_col: dict[int, dict[ColumnKey, list[Mapping[str, Any]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
 
     for entries, cols in zip(leaf_kinds, leaf_columns, strict=True):
         for entry in entries:
@@ -555,6 +607,7 @@ def _sum_kinds_by_key(
             feeds = int(entry["feeds"])
             label = str(entry["label"])
             amounts = entry["amounts"]
+            replaced_list = entry.get("replaced")
             if len(amounts) != len(cols):
                 msg = (
                     f"Kind row {row_no} has {len(amounts)} amounts but leaf has {len(cols)} columns"
@@ -570,9 +623,21 @@ def _sum_kinds_by_key(
                 raise ValueError(msg)
 
             label_counts[row_no][label] += 1
-            for col_key, amount in zip(cols, amounts, strict=True):
+            for idx, (col_key, amount) in enumerate(zip(cols, amounts, strict=True)):
+                rep = (
+                    replaced_list[idx]
+                    if replaced_list is not None and idx < len(replaced_list)
+                    else None
+                )
                 if amount is not None:
                     values_by_row_col[row_no][col_key].append(int(amount))
+                if rep is not None:
+                    replaced_meta_by_row_col[row_no][col_key].append(rep)
+                    orig_val = rep.get("amount_eur")
+                    if orig_val is not None:
+                        orig_values_by_row_col[row_no][col_key].append(int(orig_val))
+                elif amount is not None:
+                    orig_values_by_row_col[row_no][col_key].append(int(amount))
 
     aggregated: list[dict[str, Any]] = []
     for row_no in sorted(meta_by_row):
@@ -582,18 +647,52 @@ def _sum_kinds_by_key(
             key=lambda item: (-item[1], item[0]),
         )[0]
         row_cols = values_by_row_col[row_no]
+        orig_cols = orig_values_by_row_col[row_no]
+        rep_cols = replaced_meta_by_row_col[row_no]
         amounts_out = [
             sum(row_cols[col_key]) if row_cols.get(col_key) else None for col_key in target_columns
         ]
-        aggregated.append(
-            {
-                "row": row_no,
-                "label": label,
-                "sign": sign,
-                "feeds": feeds,
-                "amounts": amounts_out,
+        replaced_out: list[dict[str, Any] | None] = []
+        any_replaced = False
+        for col_key, cur_amt in zip(target_columns, amounts_out, strict=True):
+            reps = rep_cols.get(col_key)
+            if not reps:
+                replaced_out.append(None)
+                continue
+            orig_sum = sum(orig_cols[col_key]) if orig_cols.get(col_key) else None
+            if orig_sum == cur_amt:
+                replaced_out.append(None)
+                continue
+            top_rep = max(reps, key=lambda r: int(r["supplement"]))
+            orig_pages = {r["page"] for r in reps if r.get("page") is not None}
+            supp_pages = {
+                r["supplement_page"] for r in reps if r.get("supplement_page") is not None
             }
-        )
+            any_replaced = True
+            replaced_out.append(
+                {
+                    "amount_eur": orig_sum,
+                    "document_sha256": str(top_rep["document_sha256"]),
+                    "page": next(iter(orig_pages))
+                    if len(reps) == 1 and len(orig_pages) == 1
+                    else None,
+                    "supplement": int(top_rep["supplement"]),
+                    "supplement_document_sha256": str(top_rep["supplement_document_sha256"]),
+                    "supplement_page": (
+                        next(iter(supp_pages)) if len(reps) == 1 and len(supp_pages) == 1 else None
+                    ),
+                }
+            )
+        entry_out: dict[str, Any] = {
+            "row": row_no,
+            "label": label,
+            "sign": sign,
+            "feeds": feeds,
+            "amounts": amounts_out,
+        }
+        if any_replaced:
+            entry_out["replaced"] = replaced_out
+        aggregated.append(entry_out)
     return aggregated
 
 

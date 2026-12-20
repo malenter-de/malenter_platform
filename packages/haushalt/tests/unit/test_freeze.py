@@ -31,7 +31,9 @@ def test_every_frozen_answer_validates_against_contract(
         "getBudget",
         "listDocuments",
         "getPlan",
+        "getOriginalPlan",
         "getLens",
+        "getOriginalLens",
         "getUnit",
         "getAccounts",
     }
