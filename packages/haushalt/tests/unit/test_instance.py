@@ -1396,6 +1396,12 @@ def test_load_corrections_rejects_blank_or_non_string_note_en(
             "assign[0].note_en",
             "slug='produktbudget-810101'",
         ),
+        (
+            "[[supplement_unit]]\nplan_year = 2026\nsupplement = 1\n"
+            'supplement_key = "12600"\nplan_slug = "produktbudget-810101"\nreason = "r"\n',
+            "supplement_unit[0].note_en",
+            "supplement_key='12600'",
+        ),
     ],
 )
 @pytest.mark.parametrize("english_lang", ["en", "en-gb"])
@@ -1455,3 +1461,155 @@ def test_checked_in_instances_validate_corrections_against_portal_languages() ->
             assert corrections, f"{inst_dir}: expected corrections entries"
             for entry in corrections:
                 assert entry.note_en is not None and entry.note_en.strip()
+
+
+def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
+    from datetime import date
+
+    from haushalt.instance import SupplementUnit, load_source
+
+    _write_instance(
+        tmp_path,
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
+    )
+    (tmp_path / "corrections.toml").write_text(
+        (
+            "[[supplement_unit]]\n"
+            "plan_year = 2026\n"
+            "supplement = 1\n"
+            'supplement_key = "12600"\n'
+            'plan_slug = "produktbudget-810101"\n'
+            "partial = true\n"
+            'reason = "Combined fire brigade budget"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            partial=True,
+            reason="Combined fire brigade budget",
+        ),
+    )
+
+    # Verify HTTP Last-Modified parses into StateDocument.source_date.
+    sources_dir = tmp_path / "sources"
+    sources_dir.mkdir()
+    (sources_dir / "docs.toml").write_text(
+        (
+            'id = "test_docs"\n'
+            'title = "Docs"\n'
+            'publisher = "Stadt Musterstadt"\n'
+            'base = "https://example.invalid"\n'
+        ),
+        encoding="utf-8",
+    )
+    (sources_dir / "docs.state.json").write_text(
+        (
+            '{"source": "test_docs", "documents": ['
+            '{"url": "https://example.invalid/supp.pdf", "title": "", '
+            '"kind": "supplementary_budget", "year": 2026, "bytes": 100, '
+            '"last_modified": "Wed, 02 Dec 2026 10:15:14 GMT"}]}'
+        ),
+        encoding="utf-8",
+    )
+    src = load_source(tmp_path, "docs")
+    assert src.documents[0].source_date == date(2026, 12, 2)
+
+
+def test_l7_unparseable_last_modified_in_state_json_returns_none(tmp_path: Path) -> None:
+    """L7: an unparseable HTTP last_modified string in state.json yields source_date=None instead of failing."""
+    sources_dir = tmp_path / "sources"
+    sources_dir.mkdir()
+    (sources_dir / "docs.toml").write_text(
+        (
+            'id = "test_docs"\n'
+            'title = "Docs"\n'
+            'publisher = "Stadt Musterstadt"\n'
+            'base = "https://example.invalid"\n'
+        ),
+        encoding="utf-8",
+    )
+    (sources_dir / "docs.state.json").write_text(
+        (
+            '{"source": "test_docs", "documents": ['
+            '{"url": "https://example.invalid/plan.pdf", "title": "Plan 2026", '
+            '"kind": "budget_plan", "year": 2026, "bytes": 100, '
+            '"last_modified": "not-a-valid-http-date"}]}'
+        ),
+        encoding="utf-8",
+    )
+    src = load_source(tmp_path, "docs")
+    assert src.documents[0].source_date is None
+
+
+def test_supplement_unit_unamended_rows_parsing_and_validation(tmp_path: Path) -> None:
+    """M2: [[supplement_unit]] validates optional unamended_rows table (requires partial + statement)."""
+    from haushalt.instance import SupplementUnit
+
+    (tmp_path / "corrections.toml").write_text(
+        (
+            "[[supplement_unit]]\n"
+            "plan_year = 2026\n"
+            "supplement = 1\n"
+            'supplement_key = "12600"\n'
+            'plan_slug = "produktbudget-810101"\n'
+            'statement = "result"\n'
+            "partial = true\n"
+            'unamended_rows = { "11" = 700, "13" = 10800 }\n'
+            'reason = "Combined fire brigade budget"\n'
+        ),
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    assert entries == (
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            statement="result",
+            partial=True,
+            unamended_rows=((11, 700), (13, 10800)),
+            reason="Combined fire brigade budget",
+        ),
+    )
+
+    for bad_toml, expected in (
+        # unamended_rows requires partial = true
+        (
+            "[[supplement_unit]]\nplan_year = 2026\nsupplement = 1\n"
+            'supplement_key = "12600"\nplan_slug = "u"\nstatement = "result"\n'
+            'unamended_rows = { "11" = 700 }\nreason = "r"\n',
+            "supplement_unit[0].unamended_rows",
+        ),
+        # unamended_rows requires statement
+        (
+            "[[supplement_unit]]\nplan_year = 2026\nsupplement = 1\n"
+            'supplement_key = "12600"\nplan_slug = "u"\npartial = true\n'
+            'unamended_rows = { "11" = 700 }\nreason = "r"\n',
+            "supplement_unit[0].statement",
+        ),
+        # non-positive row key
+        (
+            "[[supplement_unit]]\nplan_year = 2026\nsupplement = 1\n"
+            'supplement_key = "12600"\nplan_slug = "u"\nstatement = "result"\npartial = true\n'
+            'unamended_rows = { "abc" = 700 }\nreason = "r"\n',
+            "supplement_unit[0].unamended_rows.abc",
+        ),
+        # bool value rejected
+        (
+            "[[supplement_unit]]\nplan_year = 2026\nsupplement = 1\n"
+            'supplement_key = "12600"\nplan_slug = "u"\nstatement = "result"\npartial = true\n'
+            'unamended_rows = { "11" = true }\nreason = "r"\n',
+            "supplement_unit[0].unamended_rows.11",
+        ),
+    ):
+        (tmp_path / "corrections.toml").write_text(bad_toml, encoding="utf-8")
+        with pytest.raises(CorrectionsError) as exc_info:
+            load_corrections(tmp_path)
+        assert f"field '{expected}'" in str(exc_info.value)

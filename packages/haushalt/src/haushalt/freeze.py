@@ -27,6 +27,8 @@ from haushalt.answers import (
     get_accounts,
     get_budget,
     get_lens,
+    get_original_lens,
+    get_original_plan,
     get_plan,
     get_unit,
     list_budgets,
@@ -119,6 +121,24 @@ def build_frozen_answers(
                         get_lens(data, ars, year, lens_id, product_areas=areas_table),
                     )
                 )
+
+            if plan_payload.get("supplements"):
+                answers.append(
+                    (
+                        "getOriginalPlan",
+                        f"/v1/budget/{ars}/plans/{year}/original",
+                        get_original_plan(data, ars, year),
+                    )
+                )
+                for lens in plan_payload["lenses"]:
+                    lens_id = str(lens)
+                    answers.append(
+                        (
+                            "getOriginalLens",
+                            f"/v1/budget/{ars}/plans/{year}/original/lenses/{lens_id}",
+                            get_original_lens(data, ars, year, lens_id, product_areas=areas_table),
+                        )
+                    )
 
             for slug in units_by_year.get(year, ()):
                 answers.append(

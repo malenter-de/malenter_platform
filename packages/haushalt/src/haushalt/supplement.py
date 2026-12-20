@@ -1,0 +1,2561 @@
+"""Pure supplementary budget matching, figure-in-force calculation, and hold-back checks.
+
+Every function in this module is pure and operates on in-memory dataclasses
+without touching PostgreSQL or the filesystem. It names no municipality, year,
+or unit.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+
+from budget_pdf.forms import (
+    FINANCING_ROW_LABELS,
+    PARTIAL_RESULT_27,
+    RULES,
+    financing_row_for_account,
+)
+from haushalt.instance import CorrectionsError, SupplementUnit
+from haushalt.load import OVERALL_PLAN_UNIT
+from haushalt.structure import (
+    ColumnKey,
+    PlanTree,
+    ResultTotals,
+    column_sort_key,
+)
+
+ALLOWED_SUPPLEMENT_CHECK_STATUSES = frozenset({"exact", "rounding"})
+_FINANCING_ROWS = frozenset({37, 38, 39, 40, 41, 42, 43})
+# Map overall result plan rows (Muster 1: 1..22) to partial result plan rows (26- and 27-row forms).
+_OVERALL_TO_PARTIAL_RESULT_ROW_26: Mapping[int, int] = {
+    **{r: r for r in range(1, 17)},
+    17: 18,
+    18: 19,
+    19: 20,
+    20: 21,
+    21: 22,
+    22: 23,
+}
+_OVERALL_TO_PARTIAL_RESULT_ROW_27: Mapping[int, int] = {
+    **{r: r for r in range(1, 17)},
+    17: 19,
+    18: 20,
+    19: 21,
+    20: 22,
+    21: 23,
+    22: 24,
+}
+
+
+def _result_leaf_row_no(
+    parent_row_no: int,
+    *,
+    parent_is_overall: bool,
+    parent_is_27: bool,
+    leaf_is_27: bool,
+) -> int | None:
+    """Map a result parent row number to a leaf's row number for its 26- or 27-row form."""
+    if parent_is_overall:
+        return (
+            _OVERALL_TO_PARTIAL_RESULT_ROW_27 if leaf_is_27 else _OVERALL_TO_PARTIAL_RESULT_ROW_26
+        ).get(parent_row_no)
+    return _supp_row_to_plan_row(
+        statement="result",
+        supp_is_27=parent_is_27,
+        plan_is_27=leaf_is_27,
+        supp_row_no=parent_row_no,
+    )
+
+
+@dataclass(frozen=True)
+class PlanCell:
+    """One amount cell in a plan table (either original or updated by a supplement)."""
+
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    document_sha256: str
+    page: int | None
+    supplement: int | None = None
+    replaced_amount_eur: int | None = None
+    replaced_document_sha256: str | None = None
+    replaced_page: int | None = None
+    supplement_derived: str | None = None
+
+
+@dataclass(frozen=True)
+class PlanLineState:
+    """One line of a plan table together with its cells."""
+
+    position: int
+    row_no: int
+    item_no: str | None
+    breakdown: bool | None
+    is_total: bool
+    account_groups: tuple[str, ...]
+    label: str
+    page: int
+    cells: tuple[PlanCell, ...]
+
+
+@dataclass(frozen=True)
+class PlanTableState:
+    """One plan table of a unit in memory during release evaluation."""
+
+    table_id: int
+    unit_slug: str
+    statement: str
+    part: int
+    check_status: str
+    lines: tuple[PlanLineState, ...]
+
+
+@dataclass(frozen=True)
+class SupplementCell:
+    """One loaded amount cell of a supplementary budget table."""
+
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    supplement_part: str | None
+
+
+@dataclass(frozen=True)
+class SupplementLine:
+    """One loaded line of a supplementary budget table."""
+
+    position: int
+    row_no: int
+    item_no: str | None
+    breakdown: bool | None
+    is_total: bool
+    account_groups: tuple[str, ...]
+    label: str
+    page: int
+    cells: tuple[SupplementCell, ...]
+
+
+@dataclass(frozen=True)
+class SupplementTable:
+    """One loaded table of a supplementary budget together with its unit metadata."""
+
+    table_id: int
+    unit_slug: str
+    unit_level: str
+    unit_key: str | None
+    unit_code: str | None
+    unit_name: str
+    statement: str
+    part: int
+    check_status: str
+    check_notes: str | None
+    pages: tuple[int, ...]
+    lines: tuple[SupplementLine, ...]
+
+
+@dataclass(frozen=True)
+class LoadedSupplement:
+    """One loaded supplementary budget document for a plan year."""
+
+    load_id: int
+    document_id: int
+    plan_year: int
+    supplement: int
+    title: str
+    official_url: str
+    sha256: str
+    pages: int
+    fetched_at: datetime
+    source_date: date | None
+    tables: tuple[SupplementTable, ...]
+    amends_load_id: int | None = None
+
+
+@dataclass(frozen=True)
+class HeldBackSupplement:
+    """One supplementary budget held back during a release, with its reason."""
+
+    plan_year: int
+    supplement: int
+    document_sha256: str
+    title: str
+    reason: str
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this held-back supplement entry for ``manifest.json``."""
+        return {
+            "plan_year": self.plan_year,
+            "supplement": self.supplement,
+            "document": self.document_sha256,
+            "title": self.title,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
+class AppliedSupplementUnit:
+    """One reviewed ``[[supplement_unit]]`` pairing applied during a release."""
+
+    plan_year: int
+    supplement: int
+    statement: str | None
+    supp_slug: str
+    supp_level: str
+    supp_key: str | None
+    supp_name: str
+    plan_slug: str
+    plan_level: str
+    plan_key: str | None
+    plan_name: str
+    partial: bool
+    reason: str
+    unamended_rows: tuple[tuple[int, int], ...] = ()
+    note: str | None = None
+    note_en: str | None = None
+    derived_cells: tuple[dict[str, Any], ...] = ()
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this applied supplement-unit pairing for ``manifest.json``."""
+        entry: dict[str, Any] = {
+            "plan_year": self.plan_year,
+            "supplement": self.supplement,
+            "statement": self.statement,
+            "supplement_unit": {
+                "slug": self.supp_slug,
+                "level": self.supp_level,
+                "key": self.supp_key,
+                "name": self.supp_name,
+            },
+            "plan_unit": {
+                "slug": self.plan_slug,
+                "level": self.plan_level,
+                "key": self.plan_key,
+                "name": self.plan_name,
+            },
+            "partial": self.partial,
+            "reason": self.reason,
+        }
+        if self.unamended_rows:
+            entry["unamended_rows"] = {str(k): v for k, v in self.unamended_rows}
+        if self.note is not None:
+            entry["note"] = self.note
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
+        if self.derived_cells:
+            entry["derived_cells"] = [dict(c) for c in self.derived_cells]
+        return entry
+
+
+@dataclass(frozen=True)
+class AppliedSupplement:
+    """One supplementary budget applied into a released plan's figures in force."""
+
+    plan_year: int
+    supplement: int
+    document_id: int
+    document_sha256: str
+    title: str
+    official_url: str
+    pages: int
+    fetched_at: datetime
+    source_date: date | None
+    tables_count: int
+    dropped_items: int
+    paired_units: tuple[AppliedSupplementUnit, ...] = ()
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this applied supplement summary for ``manifest.json``."""
+        return {
+            "plan_year": self.plan_year,
+            "supplement": self.supplement,
+            "document": self.document_sha256,
+            "title": self.title,
+            "source_date": None if self.source_date is None else self.source_date.isoformat(),
+            "dropped_items": self.dropped_items,
+        }
+
+
+@dataclass(frozen=True)
+class DroppedItemCell:
+    """One plan item cell omitted from figures in force when a supplement reprints its parent row."""
+
+    unit_slug: str
+    statement: str
+    part: int
+    position: int
+    row_no: int
+    item_no: str
+    breakdown: bool | None
+    is_total: bool
+    account_groups: tuple[str, ...]
+    label: str
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    check_status: str
+    document_sha256: str
+    page: int
+    supplement: int
+    supplement_document_sha256: str
+    supplement_page: int | None
+
+
+@dataclass(frozen=True)
+class SupplementEvaluation:
+    """Result of evaluating and applying all loaded supplements for one plan year."""
+
+    tables_in_force: tuple[PlanTableState, ...]
+    applied: tuple[AppliedSupplement, ...]
+    held_back: tuple[HeldBackSupplement, ...]
+    totals_in_force: Mapping[ColumnKey, ResultTotals]
+    dropped_item_cells: tuple[DroppedItemCell, ...] = ()
+
+
+def normalize_framework_code(code: str | None) -> str | None:
+    """Strip dots and whitespace from a framework code or unit key for matching."""
+    if code is None:
+        return None
+    cleaned = code.replace(".", "").strip()
+    return cleaned if cleaned else None
+
+
+def _col_match_key(kind: str, fiscal_year: int | None) -> tuple[str, int | None]:
+    """Canonical column key matching plan and supplement columns.
+
+    Yearly plans print commitment columns with ``fiscal_year = None`` whereas
+    supplementary budgets print them with ``fiscal_year = plan_year``.
+    """
+    if kind == "commitment":
+        return ("commitment", None)
+    return (kind, fiscal_year)
+
+
+def _is_27_row_result(lines: Sequence[PlanLineState] | Sequence[SupplementLine]) -> bool:
+    return any(line.item_no is None and line.row_no == 27 for line in lines)
+
+
+def _overall_result_closing_role(
+    row_no: int,
+    label: str,
+    account_groups: Sequence[str],
+    *,
+    has_row_25: bool,
+) -> str | None:
+    """Classify a statutory closing row (> 22) of an overall result plan (Muster 1).
+
+    Matches by statutory label pattern and account group first (handling both
+    the 24-row form without global expense reduction and the 25-row form with
+    row 23 global expense reduction), falling back to the Muster 1 row position
+    when labels are generic.
+    """
+    if row_no <= 22:
+        return None
+    norm_label = " ".join(label.lower().split())
+    groups = {g.strip() for g in account_groups if g.strip()}
+    if "jahresergebnis" in norm_label and (
+        "ausgleichsrücklage" in norm_label
+        or "ausgleichsruecklage" in norm_label
+        or "inanspruchnahme" in norm_label
+    ):
+        return "result_after_reserve"
+    if "minderaufw" in norm_label or "59" in groups:
+        return "global_expense_reduction"
+    if (
+        "inanspruchnahme" in norm_label
+        or "ausgleichsrücklage" in norm_label
+        or "ausgleichsruecklage" in norm_label
+        or "49" in groups
+    ):
+        return "reserve_drawdown"
+    if has_row_25:
+        return {
+            23: "global_expense_reduction",
+            24: "reserve_drawdown",
+            25: "result_after_reserve",
+        }.get(row_no)
+    return {
+        23: "reserve_drawdown",
+        24: "result_after_reserve",
+    }.get(row_no)
+
+
+def _closing_role_value(
+    role_name: str,
+    col_key: tuple[str, int | None],
+    supp_closing_by_role: Mapping[str, tuple[SupplementLine, Mapping[tuple[str, int | None], int]]],
+    plan_line_by_role: Mapping[str, PlanLineState],
+) -> tuple[int, int | None, bool]:
+    """Return ``(amount_eur, supp_page, from_supplement)`` for an overall result closing role."""
+    supp_entry = supp_closing_by_role.get(role_name)
+    if supp_entry is not None and col_key in supp_entry[1]:
+        return supp_entry[1][col_key], supp_entry[0].page, True
+    pln = plan_line_by_role.get(role_name)
+    if pln is not None:
+        for cell in pln.cells:
+            if _col_match_key(cell.kind, cell.fiscal_year) == col_key:
+                return cell.amount_eur, None, False
+    return 0, None, False
+
+
+def _supp_row_to_plan_row(
+    *,
+    statement: str,
+    supp_is_27: bool,
+    plan_is_27: bool,
+    supp_row_no: int,
+) -> int | None:
+    """Map a supplement partial row number to the plan table's row number."""
+    if statement == "result" and supp_is_27 and not plan_is_27:
+        if supp_row_no == 18:
+            return None
+        return supp_row_no - 1 if supp_row_no > 18 else supp_row_no
+    if statement == "result" and not supp_is_27 and plan_is_27:
+        return supp_row_no + 1 if supp_row_no >= 18 else supp_row_no
+    return supp_row_no
+
+
+def _plan_row_to_supp_row(
+    *,
+    statement: str,
+    supp_is_27: bool,
+    plan_is_27: bool,
+    plan_row_no: int,
+) -> int | None:
+    """Inverse of :func:`_supp_row_to_plan_row`."""
+    if statement == "result" and supp_is_27 and not plan_is_27:
+        return plan_row_no + 1 if plan_row_no >= 18 else plan_row_no
+    if statement == "result" and not supp_is_27 and plan_is_27:
+        if plan_row_no == 18:
+            return None
+        return plan_row_no - 1 if plan_row_no > 18 else plan_row_no
+    return plan_row_no
+
+
+def _extract_supplement_column_pairs(
+    table: SupplementTable,
+) -> dict[tuple[str, int | None], tuple[int, int]]:
+    """Return ``col_match_key -> (prev_col_no, new_col_no)`` for a supplement table."""
+    prev_by_key: dict[tuple[str, int | None], int] = {}
+    new_by_key: dict[tuple[str, int | None], int] = {}
+    for line in table.lines:
+        for cell in line.cells:
+            key = _col_match_key(cell.kind, cell.fiscal_year)
+            if cell.supplement_part == "previous":
+                prev_by_key.setdefault(key, cell.column_no)
+            elif cell.supplement_part == "new":
+                new_by_key.setdefault(key, cell.column_no)
+    pairs: dict[tuple[str, int | None], tuple[int, int]] = {}
+    for key, prev_col in prev_by_key.items():
+        if key in new_by_key:
+            pairs[key] = (prev_col, new_by_key[key])
+    return pairs
+
+
+def _derived_financing_by_unit(
+    tables: Sequence[PlanTableState],
+) -> dict[str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]]]:
+    """Derive financing rows 37..43 from extra items below row 36 for units that omit them.
+
+    Returns ``unit_slug -> {(row_no, col_match_key): (amount_eur, document_sha256, page)}``.
+    """
+    by_unit: dict[str, list[PlanTableState]] = defaultdict(list)
+    for tbl in tables:
+        if tbl.statement == "financial":
+            by_unit[tbl.unit_slug].append(tbl)
+
+    result: dict[str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]]] = {}
+    for slug, unit_tables in by_unit.items():
+        ordered = sorted(unit_tables, key=lambda t: t.part)
+        explicit_cols_by_row: set[tuple[int, tuple[str, int | None]]] = set()
+        for line in ordered[0].lines:
+            if line.item_no is None and line.row_no in FINANCING_ROW_LABELS:
+                for cell in line.cells:
+                    explicit_cols_by_row.add(
+                        (line.row_no, _col_match_key(cell.kind, cell.fiscal_year))
+                    )
+
+        for tbl in ordered:
+            sums: dict[tuple[int, tuple[str, int | None]], int] = defaultdict(int)
+            meta: dict[tuple[str, int | None], tuple[str, int]] = {}
+            found_any = False
+            for line in tbl.lines:
+                if line.row_no != 36 or line.item_no is None or line.breakdown is not False:
+                    continue
+                mapped_row = financing_row_for_account(line.item_no)
+                if mapped_row is None:
+                    continue
+                found_any = True
+                for cell in line.cells:
+                    ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                    sums[(mapped_row, ckey)] += cell.amount_eur
+                    meta.setdefault(ckey, (cell.document_sha256, line.page))
+            if found_any:
+                unit_out: dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]] = {}
+                for ckey, (doc_sha, pg) in meta.items():
+                    if any((rn, ckey) in explicit_cols_by_row for rn in FINANCING_ROW_LABELS):
+                        continue
+                    for rn in range(37, 43):
+                        if (rn, ckey) in sums:
+                            unit_out[(rn, ckey)] = (sums[(rn, ckey)], doc_sha, pg)
+                    r43 = (
+                        sums.get((37, ckey), 0)
+                        + sums.get((38, ckey), 0)
+                        + sums.get((39, ckey), 0)
+                        - sums.get((40, ckey), 0)
+                        - sums.get((41, ckey), 0)
+                        - sums.get((42, ckey), 0)
+                    )
+                    unit_out[(43, ckey)] = (r43, doc_sha, pg)
+                if unit_out:
+                    result[slug] = unit_out
+                break
+    return result
+
+
+def _unit_current_row_map(
+    tables: Sequence[PlanTableState],
+    derived_fin: Mapping[str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int]]],
+    unit_slug: str,
+    statement: str,
+) -> tuple[dict[tuple[int, tuple[str, int | None]], int], bool, bool]:
+    """Return ``(row_amounts, has_table, plan_is_27)`` for ``(unit_slug, statement)``."""
+    unit_tables = sorted(
+        (t for t in tables if t.unit_slug == unit_slug and t.statement == statement),
+        key=lambda t: t.part,
+    )
+    if not unit_tables:
+        return {}, False, False
+    part1 = unit_tables[0]
+    plan_is_27 = statement == "result" and _is_27_row_result(part1.lines)
+    amounts: dict[tuple[int, tuple[str, int | None]], int] = {}
+    for line in part1.lines:
+        if line.item_no is not None:
+            continue
+        for cell in line.cells:
+            amounts[(line.row_no, _col_match_key(cell.kind, cell.fiscal_year))] = cell.amount_eur
+    if statement == "financial":
+        for (rn, ckey), (val, _sha, _pg) in derived_fin.get(unit_slug, {}).items():
+            amounts.setdefault((rn, ckey), val)
+    return amounts, True, plan_is_27
+
+
+def _expand_unamended_rows(
+    statement: str,
+    unamended_rows: Sequence[tuple[int, int]],
+    *,
+    plan_is_27: bool,
+) -> dict[int, int]:
+    """Expand declared non-total unamended sibling amounts through the statement's total rules."""
+    expanded: dict[int, int] = dict(unamended_rows)
+    if not expanded:
+        return expanded
+    active_rules = PARTIAL_RESULT_27 if (statement == "result" and plan_is_27) else RULES[statement]
+    for rule in active_rules:
+        if rule.total in expanded:
+            continue
+        val = sum(expanded.get(r, 0) for r in rule.plus) - sum(
+            expanded.get(r, 0) for r in rule.minus
+        )
+        if val != 0:
+            expanded[rule.total] = val
+    return expanded
+
+
+def _compare_previous_rows(
+    supp_table: SupplementTable,
+    plan_unit_slug: str,
+    current_tables: Sequence[PlanTableState],
+    derived_fin: Mapping[str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int]]],
+    *,
+    unamended_rows: Sequence[tuple[int, int]] = (),
+) -> list[str]:
+    """Compare every printed row's ``previous`` column against the plan unit's current amounts."""
+    plan_amounts, has_table, plan_is_27 = _unit_current_row_map(
+        current_tables, derived_fin, plan_unit_slug, supp_table.statement
+    )
+    if not has_table:
+        return [f"unit {plan_unit_slug} has no {supp_table.statement} table in plan"]
+
+    col_pairs = _extract_supplement_column_pairs(supp_table)
+    if not col_pairs:
+        return [
+            f"supplement {supp_table.statement} table for {supp_table.unit_slug} has no previous/new columns"
+        ]
+
+    expected_offsets = _expand_unamended_rows(
+        supp_table.statement, unamended_rows, plan_is_27=plan_is_27
+    )
+    supp_is_27 = supp_table.statement == "result" and _is_27_row_result(supp_table.lines)
+    prev_col_to_key = {prev_col: ckey for ckey, (prev_col, _new_col) in col_pairs.items()}
+    diffs: list[str] = []
+
+    # Index current item amounts across all parts of this plan unit/statement (for L2 item checks).
+    plan_items: dict[tuple[int, str, tuple[str, int | None]], int] = {}
+    for tbl in sorted(
+        (
+            t
+            for t in current_tables
+            if t.unit_slug == plan_unit_slug and t.statement == supp_table.statement
+        ),
+        key=lambda t: t.part,
+    ):
+        for pline in tbl.lines:
+            if pline.item_no is None:
+                continue
+            for pcell in pline.cells:
+                plan_items.setdefault(
+                    (pline.row_no, pline.item_no, _col_match_key(pcell.kind, pcell.fiscal_year)),
+                    pcell.amount_eur,
+                )
+
+    for line in supp_table.lines:
+        plan_rn = _supp_row_to_plan_row(
+            statement=supp_table.statement,
+            supp_is_27=supp_is_27,
+            plan_is_27=plan_is_27,
+            supp_row_no=line.row_no,
+        )
+        if line.item_no is not None:
+            for cell in line.cells:
+                ckey = prev_col_to_key.get(cell.column_no)
+                if ckey is None:
+                    continue
+                if plan_rn is None:
+                    if cell.amount_eur != 0:
+                        diffs.append(
+                            f"unit {plan_unit_slug} ({supp_table.statement}) row {line.row_no} "
+                            f"item {line.item_no}: supplement previous {cell.amount_eur} != plan 0 "
+                            "(row absent in 26-row form)"
+                        )
+                    continue
+                # On a row with declared unamended sibling offsets, items belong to a combined
+                # unit and are checked through the parent row's offset rule.
+                if ckey[0] == "plan" and expected_offsets.get(plan_rn, 0) != 0:
+                    continue
+                plan_item_val = plan_items.get((plan_rn, line.item_no, ckey))
+                if plan_item_val is None:
+                    if cell.amount_eur != 0:
+                        diffs.append(
+                            f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn} "
+                            f"item {line.item_no}: supplement previous {cell.amount_eur} != plan missing"
+                        )
+                elif plan_item_val != cell.amount_eur:
+                    diffs.append(
+                        f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn} "
+                        f"item {line.item_no}: supplement previous {cell.amount_eur} != plan {plan_item_val}"
+                    )
+            continue
+        for cell in line.cells:
+            ckey = prev_col_to_key.get(cell.column_no)
+            if ckey is None:
+                continue
+            if plan_rn is None:
+                if cell.amount_eur != 0:
+                    diffs.append(
+                        f"unit {plan_unit_slug} ({supp_table.statement}) row {line.row_no}: "
+                        f"supplement previous {cell.amount_eur} != plan 0 (row absent in 26-row form)"
+                    )
+                continue
+            offset = expected_offsets.get(plan_rn, 0) if ckey[0] == "plan" else 0
+            expected_plan_val = cell.amount_eur + offset
+            plan_val = plan_amounts.get((plan_rn, ckey))
+            if plan_val is None:
+                if (
+                    ckey[0] == "commitment"
+                    or (supp_table.statement == "financial" and plan_rn in _FINANCING_ROWS)
+                ) and expected_plan_val == 0:
+                    continue
+                diffs.append(
+                    f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
+                    f"supplement previous {cell.amount_eur} != plan missing"
+                )
+            elif plan_val != expected_plan_val:
+                if offset != 0:
+                    diffs.append(
+                        f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
+                        f"supplement previous {cell.amount_eur} + unamended {offset} "
+                        f"({expected_plan_val}) != plan {plan_val}"
+                    )
+                else:
+                    diffs.append(
+                        f"unit {plan_unit_slug} ({supp_table.statement}) row {plan_rn}: "
+                        f"supplement previous {cell.amount_eur} != plan {plan_val}"
+                    )
+    return diffs
+
+
+def _financial_leaves(tree: PlanTree, tables: Sequence[PlanTableState]) -> tuple[str, ...]:
+    """Identify the plan's financial leaf units (units with a financial table and no financial descendant)."""
+    has_fin = {t.unit_slug for t in tables if t.statement == "financial"}
+    fin_desc: dict[str, bool] = {}
+
+    def _desc_has_fin(slug: str) -> bool:
+        if slug in fin_desc:
+            return fin_desc[slug]
+        found = any(ch in has_fin or _desc_has_fin(ch) for ch in tree.children.get(slug, ()))
+        fin_desc[slug] = found
+        return found
+
+    leaves: list[str] = []
+    for slug in tree.units:
+        if slug in has_fin and not _desc_has_fin(slug):
+            leaves.append(slug)
+    return tuple(leaves)
+
+
+def _match_supplement_unit_entry(
+    entry: SupplementUnit,
+    table: SupplementTable,
+) -> bool:
+    if entry.statement is not None and entry.statement != table.statement:
+        return False
+    if entry.supplement_slug is not None and entry.supplement_slug != table.unit_slug:
+        return False
+    if entry.supplement_level is not None and entry.supplement_level != table.unit_level:
+        return False
+    return entry.supplement_key is None or entry.supplement_key == table.unit_key
+
+
+def _plan_totals_from_tables(
+    tree: PlanTree,
+    tables: Sequence[PlanTableState],
+) -> dict[ColumnKey, ResultTotals]:
+    """Compute whole-budget result totals per column from the plan's result leaves."""
+    part1_by_unit: dict[str, PlanTableState] = {}
+    for tbl in sorted(tables, key=lambda t: t.part):
+        if tbl.statement == "result" and tbl.unit_slug not in part1_by_unit:
+            part1_by_unit[tbl.unit_slug] = tbl
+
+    totals_by_col: dict[ColumnKey, list[int]] = {}
+    for leaf_slug in tree.leaves:
+        tbl = part1_by_unit.get(leaf_slug)
+        if tbl is None:
+            continue
+        is_27 = _is_27_row_result(tbl.lines)
+        exp_row = 19 if is_27 else 18
+        res_row = 27 if is_27 else 26
+        for line in tbl.lines:
+            if line.item_no is not None or line.row_no not in (10, exp_row, res_row):
+                continue
+            slot = 0 if line.row_no == 10 else (1 if line.row_no == exp_row else 2)
+            for cell in line.cells:
+                col_key = ColumnKey(kind=cell.kind, fiscal_year=cell.fiscal_year)
+                acc = totals_by_col.setdefault(col_key, [0, 0, 0])
+                acc[slot] += cell.amount_eur
+    return {
+        col: ResultTotals(income=vals[0], expenses=vals[1], result=vals[2])
+        for col, vals in sorted(totals_by_col.items(), key=lambda kv: column_sort_key(kv[0]))
+    }
+
+
+def _recompute_upper_tables(
+    *,
+    tree: PlanTree,
+    tables: list[PlanTableState],
+    fin_leaves: Collection[str],
+    supplemented_cols_by_stmt: Mapping[str, set[tuple[str, int | None]]],
+    supp: LoadedSupplement,
+    overall_tables: Sequence[SupplementTable],
+    overall_supp_pages: Mapping[tuple[str, int], int],
+    original_row_by_key: Mapping[
+        tuple[str, str, int, int, tuple[str, int | None]], tuple[int, str, int]
+    ],
+) -> tuple[list[PlanTableState], int, list[DroppedItemCell], list[str]]:
+    """Recompute every parent unit's rows in force and update overall closing/cash rows."""
+    result_leaves_set = frozenset(tree.leaves)
+    fin_leaves_set = frozenset(fin_leaves)
+    derived_fin = _derived_financing_by_unit(tables)
+
+    # Index descendant financial leaves per unit.
+    fin_leaves_by_unit: dict[str, tuple[str, ...]] = {}
+
+    def _get_fin_leaves(slug: str) -> tuple[str, ...]:
+        if slug in fin_leaves_by_unit:
+            return fin_leaves_by_unit[slug]
+        if slug in fin_leaves_set:
+            fin_leaves_by_unit[slug] = (slug,)
+            return (slug,)
+        acc: list[str] = []
+        for ch in tree.children.get(slug, ()):
+            acc.extend(_get_fin_leaves(ch))
+        fin_leaves_by_unit[slug] = tuple(acc)
+        return fin_leaves_by_unit[slug]
+
+    for slug in tree.units:
+        _get_fin_leaves(slug)
+
+    # Pre-index leaf row values in force (and each result leaf's 26/27-row form) for parent sums.
+    leaf_rows: dict[tuple[str, str], dict[tuple[int, tuple[str, int | None]], int]] = {}
+    result_leaf_is_27: dict[str, bool] = {}
+    for slug in result_leaves_set:
+        row_map, _has, is_27 = _unit_current_row_map(tables, derived_fin, slug, "result")
+        leaf_rows[(slug, "result")] = row_map
+        result_leaf_is_27[slug] = is_27
+    for slug in fin_leaves_set:
+        row_map, _has, _is27 = _unit_current_row_map(tables, derived_fin, slug, "financial")
+        leaf_rows[(slug, "financial")] = row_map
+
+    # Pre-index supplement overall closing/cash rows.
+    ov_res_tbl = next((t for t in overall_tables if t.statement == "result"), None)
+    ov_fin_tbl = next((t for t in overall_tables if t.statement == "financial"), None)
+
+    supp_res_closing_by_role: dict[
+        str, tuple[SupplementLine, dict[tuple[str, int | None], int]]
+    ] = {}
+    supp_res_unclassified: list[tuple[SupplementLine, dict[tuple[str, int | None], int]]] = []
+    if ov_res_tbl is not None:
+        ov_res_pairs = _extract_supplement_column_pairs(ov_res_tbl)
+        ov_res_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_res_pairs.items()}
+        ov_res_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in ov_res_tbl.lines)
+        for sline in ov_res_tbl.lines:
+            if sline.item_no is not None or sline.row_no <= 22:
+                continue
+            new_vals = {
+                ov_res_new_cols[c.column_no]: c.amount_eur
+                for c in sline.cells
+                if c.column_no in ov_res_new_cols
+            }
+            role = _overall_result_closing_role(
+                sline.row_no,
+                sline.label,
+                sline.account_groups,
+                has_row_25=ov_res_has_25,
+            )
+            if role is None:
+                supp_res_unclassified.append((sline, new_vals))
+            else:
+                supp_res_closing_by_role[role] = (sline, new_vals)
+
+    supp_fin_cash_by_row: dict[int, tuple[SupplementLine, dict[tuple[str, int | None], int]]] = {}
+    if ov_fin_tbl is not None:
+        ov_fin_pairs = _extract_supplement_column_pairs(ov_fin_tbl)
+        ov_fin_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_fin_pairs.items()}
+        for sline in ov_fin_tbl.lines:
+            if sline.item_no is not None or sline.row_no < 44:
+                continue
+            new_vals = {
+                ov_fin_new_cols[c.column_no]: c.amount_eur
+                for c in sline.cells
+                if c.column_no in ov_fin_new_cols
+            }
+            supp_fin_cash_by_row[sline.row_no] = (sline, new_vals)
+
+    dropped_items = 0
+    dropped_cells: list[DroppedItemCell] = []
+    overall_hold_errors: list[str] = []
+    updated_tables: list[PlanTableState] = []
+
+    for tbl in tables:
+        stmt = tbl.statement
+        supp_cols = supplemented_cols_by_stmt.get(stmt)
+        if not supp_cols:
+            updated_tables.append(tbl)
+            continue
+
+        is_result_parent = (
+            stmt == "result"
+            and tbl.unit_slug not in result_leaves_set
+            and bool(tree.leaves_by_unit.get(tbl.unit_slug))
+        )
+        is_fin_parent = (
+            stmt == "financial"
+            and tbl.unit_slug not in fin_leaves_set
+            and bool(fin_leaves_by_unit.get(tbl.unit_slug))
+        )
+        if not is_result_parent and not is_fin_parent:
+            updated_tables.append(tbl)
+            continue
+
+        unit = tree.units[tbl.unit_slug]
+        is_overall_result = stmt == "result" and unit.level == OVERALL_PLAN_UNIT.level
+        is_overall_financial = stmt == "financial" and unit.level == OVERALL_PLAN_UNIT.level
+        desc_leaves = (
+            tree.leaves_by_unit[tbl.unit_slug]
+            if is_result_parent
+            else fin_leaves_by_unit[tbl.unit_slug]
+        )
+
+        # Map plan's existing columns: col_match_key -> (column_no, kind, fiscal_year).
+        plan_col_by_ckey: dict[tuple[str, int | None], tuple[int, str, int | None]] = {}
+        for line in tbl.lines:
+            for cell in line.cells:
+                ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                plan_col_by_ckey.setdefault(ckey, (cell.column_no, cell.kind, cell.fiscal_year))
+
+        # Compute target values keyed by (line.position, ckey) -> (amount_eur, supp_page).
+        target_by_pos: dict[tuple[int, tuple[str, int | None]], tuple[int, int | None]] = {}
+        changed_row_ckeys: set[tuple[int, tuple[str, int | None]]] = set()
+        parent_is_27 = stmt == "result" and not is_overall_result and _is_27_row_result(tbl.lines)
+
+        for line in tbl.lines:
+            if line.item_no is not None:
+                continue
+            if is_overall_result and line.row_no > 22:
+                # Overall result closing rows (> 22) are matched by Muster 1 role below.
+                continue
+            if is_overall_financial and line.row_no >= 44:
+                # Rows 44..48 of an overall financial plan are cash rows, never leaf sums.
+                continue
+            for cell in line.cells:
+                ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                if ckey not in supp_cols:
+                    continue
+                if stmt == "result":
+                    total = 0
+                    for leaf_slug in desc_leaves:
+                        leaf_rn = _result_leaf_row_no(
+                            line.row_no,
+                            parent_is_overall=is_overall_result,
+                            parent_is_27=parent_is_27,
+                            leaf_is_27=result_leaf_is_27.get(leaf_slug, False),
+                        )
+                        if leaf_rn is not None:
+                            total += leaf_rows.get((leaf_slug, "result"), {}).get(
+                                (leaf_rn, ckey), 0
+                            )
+                else:
+                    total = sum(
+                        leaf_rows.get((leaf_slug, stmt), {}).get((line.row_no, ckey), 0)
+                        for leaf_slug in desc_leaves
+                    )
+                supp_page: int | None = (
+                    overall_supp_pages.get(
+                        (stmt, line.row_no),
+                        overall_supp_pages.get((stmt, 0), 1),
+                    )
+                    if (is_overall_result or is_overall_financial)
+                    else None
+                )
+                target_by_pos[(line.position, ckey)] = (total, supp_page)
+                if total != cell.amount_eur:
+                    changed_row_ckeys.add((line.row_no, ckey))
+
+        carried_lines: list[PlanLineState] = []
+        next_pos = max((ln.position for ln in tbl.lines), default=0)
+
+        # Overall result closing rows (> 22): match by statutory Muster 1 role.
+        if is_overall_result:
+            plan_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in tbl.lines)
+            plan_line_by_role: dict[str, PlanLineState] = {}
+            for line in tbl.lines:
+                if line.item_no is not None or line.row_no <= 22:
+                    continue
+                role = _overall_result_closing_role(
+                    line.row_no,
+                    line.label,
+                    line.account_groups,
+                    has_row_25=plan_has_25,
+                )
+                if role is not None:
+                    plan_line_by_role[role] = line
+
+            for ckey in supp_cols:
+                r22_in_force = sum(
+                    leaf_rows.get((leaf_slug, "result"), {}).get(
+                        (24 if result_leaf_is_27.get(leaf_slug, False) else 23, ckey), 0
+                    )
+                    for leaf_slug in desc_leaves
+                )
+
+                glob_val, glob_pg, glob_from_supp = _closing_role_value(
+                    "global_expense_reduction",
+                    ckey,
+                    supp_res_closing_by_role,
+                    plan_line_by_role,
+                )
+                res_val, res_pg, res_from_supp = _closing_role_value(
+                    "reserve_drawdown",
+                    ckey,
+                    supp_res_closing_by_role,
+                    plan_line_by_role,
+                )
+
+                if "global_expense_reduction" in plan_line_by_role and glob_from_supp:
+                    target_by_pos[
+                        (plan_line_by_role["global_expense_reduction"].position, ckey)
+                    ] = (
+                        glob_val,
+                        glob_pg,
+                    )
+                if "reserve_drawdown" in plan_line_by_role and res_from_supp:
+                    target_by_pos[(plan_line_by_role["reserve_drawdown"].position, ckey)] = (
+                        res_val,
+                        res_pg,
+                    )
+                if "result_after_reserve" in plan_line_by_role:
+                    supp_after = supp_res_closing_by_role.get("result_after_reserve")
+                    if supp_after is not None and ckey in supp_after[1]:
+                        after_val = supp_after[1][ckey]
+                        after_pg: int | None = supp_after[0].page
+                    else:
+                        after_val = r22_in_force - glob_val + res_val
+                        after_pg = overall_supp_pages.get(
+                            ("result", 22), overall_supp_pages.get(("result", 0), 1)
+                        )
+                    target_by_pos[(plan_line_by_role["result_after_reserve"].position, ckey)] = (
+                        after_val,
+                        after_pg,
+                    )
+
+            # Carry zero-EUR supplement-only closing rows; hold back if non-zero and unplaceable.
+            unmatched_closing: list[tuple[SupplementLine, dict[tuple[str, int | None], int]]] = [
+                (sline, new_vals)
+                for role, (sline, new_vals) in supp_res_closing_by_role.items()
+                if role not in plan_line_by_role
+            ]
+            unmatched_closing.extend(supp_res_unclassified)
+            for sline, new_vals in unmatched_closing:
+                nonzero = [(ck, v) for ck, v in new_vals.items() if v != 0]
+                if nonzero:
+                    ck_bad, val_bad = nonzero[0]
+                    overall_hold_errors.append(
+                        f"overall result row {sline.row_no} ({sline.label!r}): supplement prints "
+                        f"non-zero new ({val_bad}) in {ck_bad} for a closing row absent from the plan"
+                    )
+                    continue
+                if tbl.part == 1:
+                    carried_cells: list[PlanCell] = []
+                    for ckey in new_vals:
+                        if ckey not in plan_col_by_ckey:
+                            continue
+                        p_col_no, p_kind, p_fy = plan_col_by_ckey[ckey]
+                        carried_cells.append(
+                            PlanCell(
+                                column_no=p_col_no,
+                                kind=p_kind,
+                                fiscal_year=p_fy,
+                                amount_eur=0,
+                                document_sha256=supp.sha256,
+                                page=sline.page,
+                                supplement=supp.supplement,
+                            )
+                        )
+                    if carried_cells:
+                        carried_cells.sort(key=lambda c: c.column_no)
+                        next_pos += 1
+                        carried_lines.append(
+                            PlanLineState(
+                                position=next_pos,
+                                row_no=sline.row_no,
+                                item_no=None,
+                                breakdown=None,
+                                is_total=sline.is_total,
+                                account_groups=sline.account_groups,
+                                label=sline.label,
+                                page=sline.page,
+                                cells=tuple(carried_cells),
+                            )
+                        )
+
+        # Overall financial cash rows (44..48): never leaf sums.
+        if is_overall_financial:
+            plan_cash_line_by_row: dict[int, PlanLineState] = {
+                line.row_no: line
+                for line in tbl.lines
+                if line.item_no is None and line.row_no >= 44
+            }
+            for ckey in supp_cols:
+                r36_in_force = sum(
+                    leaf_rows.get((leaf_slug, "financial"), {}).get((36, ckey), 0)
+                    for leaf_slug in desc_leaves
+                )
+                r43_in_force = sum(
+                    leaf_rows.get((leaf_slug, "financial"), {}).get((43, ckey), 0)
+                    for leaf_slug in desc_leaves
+                )
+
+                cash_in_force: dict[int, int] = {}
+                for rn in (45, 46, 47):
+                    supp_entry = supp_fin_cash_by_row.get(rn)
+                    if supp_entry is not None and ckey in supp_entry[1]:
+                        val = supp_entry[1][ckey]
+                        cash_in_force[rn] = val
+                        if rn in plan_cash_line_by_row:
+                            target_by_pos[(plan_cash_line_by_row[rn].position, ckey)] = (
+                                val,
+                                supp_entry[0].page,
+                            )
+                    elif rn in plan_cash_line_by_row:
+                        for c in plan_cash_line_by_row[rn].cells:
+                            if _col_match_key(c.kind, c.fiscal_year) == ckey:
+                                cash_in_force[rn] = c.amount_eur
+                                break
+
+                supp_44 = supp_fin_cash_by_row.get(44)
+                if supp_44 is not None and ckey in supp_44[1]:
+                    r44_val = supp_44[1][ckey]
+                    r44_pg: int | None = supp_44[0].page
+                else:
+                    r44_val = r36_in_force + r43_in_force
+                    r44_pg = overall_supp_pages.get(
+                        ("financial", 36), overall_supp_pages.get(("financial", 0), 1)
+                    )
+                cash_in_force[44] = r44_val
+                if 44 in plan_cash_line_by_row:
+                    target_by_pos[(plan_cash_line_by_row[44].position, ckey)] = (r44_val, r44_pg)
+
+                if 48 in plan_cash_line_by_row:
+                    supp_48 = supp_fin_cash_by_row.get(48)
+                    if supp_48 is not None and ckey in supp_48[1]:
+                        r48_val = supp_48[1][ckey]
+                        r48_pg: int | None = supp_48[0].page
+                    else:
+                        r48_val = (
+                            cash_in_force[44]
+                            + cash_in_force.get(45, 0)
+                            - cash_in_force.get(46, 0)
+                            + cash_in_force.get(47, 0)
+                        )
+                        r48_pg = overall_supp_pages.get(
+                            ("financial", 44), overall_supp_pages.get(("financial", 0), 1)
+                        )
+                    target_by_pos[(plan_cash_line_by_row[48].position, ckey)] = (r48_val, r48_pg)
+
+            for rn, (sline, new_vals) in sorted(supp_fin_cash_by_row.items()):
+                if rn in plan_cash_line_by_row:
+                    continue
+                nonzero = [(ck, v) for ck, v in new_vals.items() if v != 0]
+                if nonzero:
+                    ck_bad, val_bad = nonzero[0]
+                    overall_hold_errors.append(
+                        f"overall financial row {rn} ({sline.label!r}): supplement prints "
+                        f"non-zero new ({val_bad}) in {ck_bad} for a cash row absent from the plan"
+                    )
+                    continue
+                if tbl.part == 1:
+                    carried_cells = []
+                    for ckey in new_vals:
+                        if ckey not in plan_col_by_ckey:
+                            continue
+                        p_col_no, p_kind, p_fy = plan_col_by_ckey[ckey]
+                        carried_cells.append(
+                            PlanCell(
+                                column_no=p_col_no,
+                                kind=p_kind,
+                                fiscal_year=p_fy,
+                                amount_eur=0,
+                                document_sha256=supp.sha256,
+                                page=sline.page,
+                                supplement=supp.supplement,
+                            )
+                        )
+                    if carried_cells:
+                        carried_cells.sort(key=lambda c: c.column_no)
+                        next_pos += 1
+                        carried_lines.append(
+                            PlanLineState(
+                                position=next_pos,
+                                row_no=sline.row_no,
+                                item_no=None,
+                                breakdown=None,
+                                is_total=sline.is_total,
+                                account_groups=sline.account_groups,
+                                label=sline.label,
+                                page=sline.page,
+                                cells=tuple(carried_cells),
+                            )
+                        )
+
+        new_lines: list[PlanLineState] = []
+        for line in tbl.lines:
+            if line.item_no is not None:
+                if any(
+                    (line.row_no, _col_match_key(c.kind, c.fiscal_year)) in changed_row_ckeys
+                    for c in line.cells
+                ):
+                    kept_cells: list[PlanCell] = []
+                    dropped_any = False
+                    parent_supp_page: int | None = (
+                        overall_supp_pages.get(
+                            (stmt, line.row_no),
+                            overall_supp_pages.get((stmt, 0), 1),
+                        )
+                        if (is_overall_result or is_overall_financial)
+                        else None
+                    )
+                    for cell in line.cells:
+                        ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                        if (line.row_no, ckey) in changed_row_ckeys:
+                            dropped_any = True
+                            orig_amt = (
+                                cell.replaced_amount_eur
+                                if cell.replaced_amount_eur is not None
+                                else cell.amount_eur
+                            )
+                            orig_doc = cell.replaced_document_sha256 or cell.document_sha256
+                            orig_pg = (
+                                cell.replaced_page
+                                if cell.replaced_page is not None
+                                else (cell.page if cell.page is not None else line.page)
+                            )
+                            dropped_cells.append(
+                                DroppedItemCell(
+                                    unit_slug=tbl.unit_slug,
+                                    statement=stmt,
+                                    part=tbl.part,
+                                    position=line.position,
+                                    row_no=line.row_no,
+                                    item_no=line.item_no,
+                                    breakdown=line.breakdown,
+                                    is_total=line.is_total,
+                                    account_groups=line.account_groups,
+                                    label=line.label,
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=orig_amt,
+                                    check_status=tbl.check_status,
+                                    document_sha256=orig_doc,
+                                    page=orig_pg,
+                                    supplement=supp.supplement,
+                                    supplement_document_sha256=supp.sha256,
+                                    supplement_page=parent_supp_page,
+                                )
+                            )
+                        else:
+                            kept_cells.append(cell)
+                    if dropped_any:
+                        dropped_items += 1
+                    if kept_cells:
+                        new_lines.append(
+                            PlanLineState(
+                                position=line.position,
+                                row_no=line.row_no,
+                                item_no=line.item_no,
+                                breakdown=line.breakdown,
+                                is_total=line.is_total,
+                                account_groups=line.account_groups,
+                                label=line.label,
+                                page=line.page,
+                                cells=tuple(kept_cells),
+                            )
+                        )
+                    continue
+                new_lines.append(line)
+                continue
+
+            new_cells: list[PlanCell] = []
+            for cell in line.cells:
+                ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                if (line.position, ckey) not in target_by_pos:
+                    new_cells.append(cell)
+                    continue
+                new_val, target_page = target_by_pos[(line.position, ckey)]
+                # Review 2 L2: if this supplement did not change the figure already in force,
+                # preserve the existing cell attribution (original plan or an earlier supplement).
+                if new_val == cell.amount_eur:
+                    new_cells.append(cell)
+                    continue
+                orig_info = original_row_by_key.get(
+                    (tbl.unit_slug, stmt, tbl.part, line.position, ckey)
+                )
+                if orig_info is not None:
+                    orig_val, orig_sha, orig_page = orig_info
+                else:
+                    orig_val, orig_sha, orig_page = cell.amount_eur, cell.document_sha256, cell.page
+
+                if new_val != orig_val:
+                    if is_overall_result or is_overall_financial:
+                        supp_page = target_page
+                        derived_kind: str | None = None
+                    else:
+                        # Intermediate upper units (Sachbereich, Budgetgruppe) are not printed in
+                        # the supplement; their figures in force are computed from leaves in force.
+                        supp_page = None
+                        derived_kind = "upper_sum"
+                    new_cells.append(
+                        PlanCell(
+                            column_no=cell.column_no,
+                            kind=cell.kind,
+                            fiscal_year=cell.fiscal_year,
+                            amount_eur=new_val,
+                            document_sha256=supp.sha256,
+                            page=supp_page,
+                            supplement=supp.supplement,
+                            replaced_amount_eur=orig_val,
+                            replaced_document_sha256=orig_sha,
+                            replaced_page=orig_page,
+                            supplement_derived=derived_kind,
+                        )
+                    )
+                else:
+                    new_cells.append(
+                        PlanCell(
+                            column_no=cell.column_no,
+                            kind=cell.kind,
+                            fiscal_year=cell.fiscal_year,
+                            amount_eur=orig_val,
+                            document_sha256=orig_sha,
+                            page=orig_page,
+                        )
+                    )
+            new_lines.append(
+                PlanLineState(
+                    position=line.position,
+                    row_no=line.row_no,
+                    item_no=line.item_no,
+                    breakdown=line.breakdown,
+                    is_total=line.is_total,
+                    account_groups=line.account_groups,
+                    label=line.label,
+                    page=line.page,
+                    cells=tuple(new_cells),
+                )
+            )
+        new_lines.extend(carried_lines)
+        updated_tables.append(
+            PlanTableState(
+                table_id=tbl.table_id,
+                unit_slug=tbl.unit_slug,
+                statement=tbl.statement,
+                part=tbl.part,
+                check_status=tbl.check_status,
+                lines=tuple(new_lines),
+            )
+        )
+
+    return updated_tables, dropped_items, dropped_cells, overall_hold_errors
+
+
+def _check_overall_new_against_leaves(
+    *,
+    supp: LoadedSupplement,
+    overall_tables: Sequence[SupplementTable],
+    tree: PlanTree,
+    candidate_tables: Sequence[PlanTableState],
+    fin_leaves: Collection[str],
+) -> list[str]:
+    """Verify every printed row of both overall plans against leaves and figures in force."""
+    derived_fin = _derived_financing_by_unit(candidate_tables)
+    res_leaf_maps: dict[str, dict[tuple[int, tuple[str, int | None]], int]] = {}
+    res_leaf_is_27: dict[str, bool] = {}
+    for slug in tree.leaves:
+        row_map, _has, is_27 = _unit_current_row_map(candidate_tables, derived_fin, slug, "result")
+        res_leaf_maps[slug] = row_map
+        res_leaf_is_27[slug] = is_27
+    fin_leaf_maps = {
+        slug: _unit_current_row_map(candidate_tables, derived_fin, slug, "financial")[0]
+        for slug in fin_leaves
+    }
+
+    # Index the plan's overall tables in force (if present).
+    overall_plan_res_tbl = next(
+        (
+            t
+            for t in sorted(candidate_tables, key=lambda tbl: tbl.part)
+            if t.statement == "result" and tree.units[t.unit_slug].level == OVERALL_PLAN_UNIT.level
+        ),
+        None,
+    )
+    overall_plan_fin_tbl = next(
+        (
+            t
+            for t in sorted(candidate_tables, key=lambda tbl: tbl.part)
+            if t.statement == "financial"
+            and tree.units[t.unit_slug].level == OVERALL_PLAN_UNIT.level
+        ),
+        None,
+    )
+
+    in_force_res_rows: dict[tuple[int, tuple[str, int | None]], int] = {}
+    in_force_res_closing: dict[tuple[str, tuple[str, int | None]], int] = {}
+    if overall_plan_res_tbl is not None:
+        plan_res_has_25 = any(
+            ln.item_no is None and ln.row_no == 25 for ln in overall_plan_res_tbl.lines
+        )
+        for line in overall_plan_res_tbl.lines:
+            if line.item_no is not None:
+                continue
+            if line.row_no <= 22:
+                for cell in line.cells:
+                    in_force_res_rows[
+                        (line.row_no, _col_match_key(cell.kind, cell.fiscal_year))
+                    ] = cell.amount_eur
+            else:
+                role = _overall_result_closing_role(
+                    line.row_no,
+                    line.label,
+                    line.account_groups,
+                    has_row_25=plan_res_has_25,
+                )
+                if role is not None:
+                    for cell in line.cells:
+                        in_force_res_closing[
+                            (role, _col_match_key(cell.kind, cell.fiscal_year))
+                        ] = cell.amount_eur
+
+    in_force_fin_rows: dict[tuple[int, tuple[str, int | None]], int] = {}
+    if overall_plan_fin_tbl is not None:
+        for line in overall_plan_fin_tbl.lines:
+            if line.item_no is not None:
+                continue
+            for cell in line.cells:
+                in_force_fin_rows[(line.row_no, _col_match_key(cell.kind, cell.fiscal_year))] = (
+                    cell.amount_eur
+                )
+
+    errors: list[str] = []
+    for ov_tbl in overall_tables:
+        col_pairs = _extract_supplement_column_pairs(ov_tbl)
+        new_col_to_key = {new_col: ckey for ckey, (_prev_col, new_col) in col_pairs.items()}
+
+        if ov_tbl.statement == "result":
+            ov_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in ov_tbl.lines)
+            supp_closing_vals: dict[tuple[str, tuple[str, int | None]], int] = {}
+            supp_closing_row_no: dict[tuple[str, tuple[str, int | None]], int] = {}
+            checked_ckeys: set[tuple[str, int | None]] = set()
+            for line in ov_tbl.lines:
+                if line.item_no is not None:
+                    continue
+                for cell in line.cells:
+                    ckey = new_col_to_key.get(cell.column_no)
+                    if ckey is None:
+                        continue
+                    checked_ckeys.add(ckey)
+                    if line.row_no <= 22:
+                        if line.row_no not in _OVERALL_TO_PARTIAL_RESULT_ROW_26:
+                            continue
+                        leaf_sum = 0
+                        for slug, m in res_leaf_maps.items():
+                            leaf_rn = _result_leaf_row_no(
+                                line.row_no,
+                                parent_is_overall=True,
+                                parent_is_27=False,
+                                leaf_is_27=res_leaf_is_27[slug],
+                            )
+                            if leaf_rn is not None:
+                                leaf_sum += m.get((leaf_rn, ckey), 0)
+                        if leaf_sum != cell.amount_eur:
+                            errors.append(
+                                f"overall result row {line.row_no}: printed new {cell.amount_eur} "
+                                f"!= leaf sum in force {leaf_sum}"
+                            )
+                        if line.row_no == 22:
+                            # Also check partial closing row (26 in 26-row, 27 in 27-row; internal
+                            # charges must balance to 0).
+                            leaf_sum_closing = sum(
+                                m.get((27 if res_leaf_is_27[slug] else 26, ckey), 0)
+                                for slug, m in res_leaf_maps.items()
+                            )
+                            if leaf_sum_closing != cell.amount_eur:
+                                errors.append(
+                                    f"overall result row 22 vs partial closing row: printed new "
+                                    f"{cell.amount_eur} != leaf sum in force {leaf_sum_closing}"
+                                )
+                        if overall_plan_res_tbl is not None:
+                            if_val = in_force_res_rows.get((line.row_no, ckey))
+                            if if_val != cell.amount_eur:
+                                errors.append(
+                                    f"overall result row {line.row_no}: printed new {cell.amount_eur} "
+                                    f"!= gesamthaushalt in force {if_val}"
+                                )
+                    else:
+                        role = _overall_result_closing_role(
+                            line.row_no,
+                            line.label,
+                            line.account_groups,
+                            has_row_25=ov_has_25,
+                        )
+                        if role is None:
+                            if cell.amount_eur != 0:
+                                errors.append(
+                                    f"overall result row {line.row_no} ({line.label!r}): "
+                                    f"unrecognised non-zero closing row ({cell.amount_eur})"
+                                )
+                            continue
+                        supp_closing_vals[(role, ckey)] = cell.amount_eur
+                        supp_closing_row_no[(role, ckey)] = line.row_no
+                        if overall_plan_res_tbl is not None:
+                            if_val = in_force_res_closing.get((role, ckey))
+                            if if_val != cell.amount_eur:
+                                errors.append(
+                                    f"overall result row {line.row_no} ({role}): printed new "
+                                    f"{cell.amount_eur} != gesamthaushalt in force {if_val}"
+                                )
+
+            for ckey in checked_ckeys:
+                if ("result_after_reserve", ckey) not in supp_closing_vals:
+                    continue
+                leaf_sum_22 = sum(
+                    m.get((24 if res_leaf_is_27[slug] else 23, ckey), 0)
+                    for slug, m in res_leaf_maps.items()
+                )
+                glob_red = supp_closing_vals.get(("global_expense_reduction", ckey), 0)
+                reserve = supp_closing_vals.get(("reserve_drawdown", ckey), 0)
+                expected_after = leaf_sum_22 - glob_red + reserve
+                printed_after = supp_closing_vals[("result_after_reserve", ckey)]
+                if printed_after != expected_after:
+                    after_rn = supp_closing_row_no[("result_after_reserve", ckey)]
+                    errors.append(
+                        f"overall result row {after_rn} (result_after_reserve): printed new "
+                        f"{printed_after} != row 22 ({leaf_sum_22}) - global reduction "
+                        f"({glob_red}) + reserve ({reserve}) = {expected_after}"
+                    )
+
+        elif ov_tbl.statement == "financial":
+            supp_cash_vals: dict[tuple[int, tuple[str, int | None]], int] = {}
+            checked_ckeys = set()
+            for line in ov_tbl.lines:
+                if line.item_no is not None:
+                    continue
+                for cell in line.cells:
+                    ckey = new_col_to_key.get(cell.column_no)
+                    if ckey is None:
+                        continue
+                    checked_ckeys.add(ckey)
+                    if line.row_no <= 43:
+                        leaf_sum = sum(
+                            m.get((line.row_no, ckey), 0) for m in fin_leaf_maps.values()
+                        )
+                        if leaf_sum != cell.amount_eur:
+                            errors.append(
+                                f"overall financial row {line.row_no}: printed new {cell.amount_eur} "
+                                f"!= leaf sum in force {leaf_sum}"
+                            )
+                        if overall_plan_fin_tbl is not None:
+                            if_val = in_force_fin_rows.get((line.row_no, ckey))
+                            if if_val != cell.amount_eur:
+                                errors.append(
+                                    f"overall financial row {line.row_no}: printed new "
+                                    f"{cell.amount_eur} != gesamthaushalt in force {if_val}"
+                                )
+                    else:
+                        supp_cash_vals[(line.row_no, ckey)] = cell.amount_eur
+                        if overall_plan_fin_tbl is not None:
+                            if_val = in_force_fin_rows.get((line.row_no, ckey))
+                            if if_val != cell.amount_eur:
+                                errors.append(
+                                    f"overall financial row {line.row_no}: printed new "
+                                    f"{cell.amount_eur} != gesamthaushalt in force {if_val}"
+                                )
+
+            for ckey in checked_ckeys:
+                leaf_sum_36 = sum(m.get((36, ckey), 0) for m in fin_leaf_maps.values())
+                leaf_sum_43 = sum(m.get((43, ckey), 0) for m in fin_leaf_maps.values())
+                if (44, ckey) in supp_cash_vals:
+                    expected_44 = leaf_sum_36 + leaf_sum_43
+                    if supp_cash_vals[(44, ckey)] != expected_44:
+                        errors.append(
+                            f"overall financial row 44: printed new {supp_cash_vals[(44, ckey)]} "
+                            f"!= row 36 ({leaf_sum_36}) + row 43 ({leaf_sum_43}) = {expected_44}"
+                        )
+                if (48, ckey) in supp_cash_vals:
+                    r44 = supp_cash_vals.get((44, ckey), leaf_sum_36 + leaf_sum_43)
+                    r45 = supp_cash_vals.get((45, ckey), in_force_fin_rows.get((45, ckey), 0))
+                    r46 = supp_cash_vals.get((46, ckey), in_force_fin_rows.get((46, ckey), 0))
+                    r47 = supp_cash_vals.get((47, ckey), in_force_fin_rows.get((47, ckey), 0))
+                    expected_48 = r44 + r45 - r46 + r47
+                    if supp_cash_vals[(48, ckey)] != expected_48:
+                        errors.append(
+                            f"overall financial row 48: printed new {supp_cash_vals[(48, ckey)]} "
+                            f"!= row 44 ({r44}) + row 45 ({r45}) - row 46 ({r46}) + row 47 ({r47}) "
+                            f"= {expected_48}"
+                        )
+
+    return errors
+
+
+def apply_supplements(
+    *,
+    plan_year: int,
+    plan_sha256: str,
+    tree: PlanTree,
+    plan_unit_codes: Mapping[str, str | None],
+    plan_tables: Sequence[PlanTableState],
+    supplements: Sequence[LoadedSupplement],
+    supplement_units: Sequence[SupplementUnit] = (),
+    plan_load_id: int | None = None,
+) -> SupplementEvaluation:
+    """Evaluate and apply all loaded supplementary budgets for one plan year in order.
+
+    Every supplement is checked all-or-nothing (Requirements 3 to 5):
+    - Every table must be ``exact`` or ``rounding``.
+    - Every partial table must match a unique plan unit (by framework code,
+      disambiguated by exact ``previous`` row equality, or by a reviewed
+      ``[[supplement_unit]]`` entry).
+    - Every non-partial matched table's ``previous`` column must equal the
+      plan's current amounts on every printed row.
+    - The resulting sums of all leaves in force must equal the supplement's
+      printed overall result and financial plans (``new`` column) on every row.
+
+    A failing supplement is held back in full with its reason and leaves the
+    plan (or earlier applied supplements) untouched.
+    """
+    current_tables = list(plan_tables)
+    fin_leaves = _financial_leaves(tree, current_tables)
+
+    # Snapshot the plan as first decided for replaced_* provenance.
+    original_row_by_key: dict[
+        tuple[str, str, int, int, tuple[str, int | None]], tuple[int, str, int]
+    ] = {}
+    original_item_by_key: dict[
+        tuple[str, str, int, int, str, tuple[str, int | None]], tuple[int, str, int]
+    ] = {}
+    for tbl in current_tables:
+        for line in tbl.lines:
+            for cell in line.cells:
+                ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                if line.item_no is None:
+                    original_row_by_key[
+                        (tbl.unit_slug, tbl.statement, tbl.part, line.position, ckey)
+                    ] = (
+                        cell.amount_eur,
+                        cell.document_sha256,
+                        line.page,
+                    )
+                else:
+                    original_item_by_key[
+                        (tbl.unit_slug, tbl.statement, tbl.part, line.row_no, line.item_no, ckey)
+                    ] = (cell.amount_eur, cell.document_sha256, line.page)
+    original_derived_fin = _derived_financing_by_unit(current_tables)
+
+    # Index published plan units by normalized framework code (including [[assign]]).
+    plan_units_by_norm_code: dict[str, list[str]] = defaultdict(list)
+    for slug in tree.units:
+        norm = normalize_framework_code(plan_unit_codes.get(slug))
+        if norm is not None:
+            plan_units_by_norm_code[norm].append(slug)
+
+    applied_list: list[AppliedSupplement] = []
+    held_back_list: list[HeldBackSupplement] = []
+    all_dropped_cells: list[DroppedItemCell] = []
+
+    for supp in sorted(supplements, key=lambda s: s.supplement):
+        # Validate reviewed [[supplement_unit]] entries targeting this supplement.
+        supp_entries = [
+            entry
+            for entry in supplement_units
+            if entry.plan_year == plan_year and entry.supplement == supp.supplement
+        ]
+        for entry in supp_entries:
+            if entry.plan_slug not in tree.units:
+                msg = (
+                    "Invalid supplement_unit entry in corrections.toml "
+                    f"(plan unit {entry.plan_slug!r} does not exist in plan {plan_year}): "
+                    f"{entry.describe()}"
+                )
+                raise CorrectionsError(msg)
+            if not any(_match_supplement_unit_entry(entry, t) for t in supp.tables):
+                msg = (
+                    "Unknown supplement_unit entry in corrections.toml "
+                    f"(matches no table in plan {plan_year} supplement {supp.supplement}): "
+                    f"{entry.describe()}"
+                )
+                raise CorrectionsError(msg)
+
+        # Check L1: supplement must target the current base plan load (hold back if plan was reloaded).
+        if (
+            plan_load_id is not None
+            and supp.amends_load_id is not None
+            and supp.amends_load_id != plan_load_id
+        ):
+            reason = (
+                f"supplement {supp.supplement} was loaded against superseded plan load "
+                f"{supp.amends_load_id} (current plan load is {plan_load_id}); "
+                "reload the supplement"
+            )
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason=reason,
+                )
+            )
+            continue
+
+        # Check 5a: every table of the supplement must be exact or rounding.
+        bad_tables = [
+            t for t in supp.tables if t.check_status not in ALLOWED_SUPPLEMENT_CHECK_STATUSES
+        ]
+        if bad_tables:
+            first_details = "; ".join(
+                f"{t.unit_level} {t.unit_key or t.unit_slug} ({t.statement} p.{t.pages[0] if t.pages else '?'}): "
+                f"{t.check_status}" + (f" ({t.check_notes})" if t.check_notes else "")
+                for t in bad_tables[:3]
+            )
+            reason = (
+                f"supplement {supp.supplement} has {len(bad_tables)} of {len(supp.tables)} "
+                f"table(s) not exact/rounding ({first_details})"
+            )
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason=reason,
+                )
+            )
+            continue
+
+        current_derived_fin = _derived_financing_by_unit(current_tables)
+        overall_tables = [t for t in supp.tables if t.unit_level == OVERALL_PLAN_UNIT.level]
+        partial_tables = [t for t in supp.tables if t.unit_level != OVERALL_PLAN_UNIT.level]
+
+        # Check 5c prerequisite (M1): both overall result and overall financial plans must be read
+        # with previous/new columns so reconciliation against leaves is never vacuous.
+        overall_stmts = {t.statement for t in overall_tables}
+        missing_overall_reason: str | None = None
+        if "result" not in overall_stmts:
+            missing_overall_reason = "overall result plan not read"
+        elif "financial" not in overall_stmts:
+            missing_overall_reason = "overall financial plan not read"
+        else:
+            for ov_tbl in overall_tables:
+                if not _extract_supplement_column_pairs(ov_tbl):
+                    missing_overall_reason = (
+                        f"overall {ov_tbl.statement} plan has no previous/new columns"
+                    )
+                    break
+        if missing_overall_reason is not None:
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason=missing_overall_reason,
+                )
+            )
+            continue
+
+        # Check 3 & 5b: match each partial supplement table to a plan unit and verify previous.
+        matched_pairs: list[tuple[SupplementTable, str, bool]] = []
+        applied_su_records: list[AppliedSupplementUnit] = []
+        seen_target_stmt: set[tuple[str, str]] = set()
+        hold_reason: str | None = None
+
+        for st in partial_tables:
+            matching_entries = [e for e in supp_entries if _match_supplement_unit_entry(e, st)]
+            if len(matching_entries) > 1:
+                msg = (
+                    "Ambiguous supplement_unit entries in corrections.toml for "
+                    f"{st.unit_level} {st.unit_key or st.unit_slug} ({st.statement})"
+                )
+                raise CorrectionsError(msg)
+
+            if matching_entries:
+                entry = matching_entries[0]
+                target_slug = entry.plan_slug
+                is_partial = entry.partial
+                diffs = _compare_previous_rows(
+                    st,
+                    target_slug,
+                    current_tables,
+                    current_derived_fin,
+                    unamended_rows=entry.unamended_rows if is_partial else (),
+                )
+                if diffs:
+                    hold_reason = f"previous differs from plan: {diffs[0]}"
+                    break
+                target_unit = tree.units[target_slug]
+                applied_su_records.append(
+                    AppliedSupplementUnit(
+                        plan_year=plan_year,
+                        supplement=supp.supplement,
+                        statement=entry.statement,
+                        supp_slug=st.unit_slug,
+                        supp_level=st.unit_level,
+                        supp_key=st.unit_key,
+                        supp_name=st.unit_name,
+                        plan_slug=target_slug,
+                        plan_level=target_unit.level,
+                        plan_key=target_unit.key,
+                        plan_name=target_unit.name,
+                        partial=is_partial,
+                        reason=entry.reason,
+                        unamended_rows=entry.unamended_rows,
+                        note=entry.note,
+                        note_en=entry.note_en,
+                    )
+                )
+            else:
+                norm_code = normalize_framework_code(st.unit_code) or normalize_framework_code(
+                    st.unit_key
+                )
+                if norm_code is None:
+                    hold_reason = (
+                        f"supplement unit {st.unit_level} {st.unit_slug!r} ({st.statement}) "
+                        "has no framework code or key"
+                    )
+                    break
+                candidates = plan_units_by_norm_code.get(norm_code, [])
+                if not candidates:
+                    hold_reason = (
+                        f"no plan unit matches supplement {st.unit_level} {st.unit_key or st.unit_slug} "
+                        f"code {norm_code!r} ({st.statement})"
+                    )
+                    break
+                if len(candidates) == 1:
+                    target_slug = candidates[0]
+                    diffs = _compare_previous_rows(
+                        st, target_slug, current_tables, current_derived_fin
+                    )
+                    if diffs:
+                        hold_reason = f"previous differs from plan: {diffs[0]}"
+                        break
+                else:
+                    diffs_by_cand = {
+                        cand: _compare_previous_rows(st, cand, current_tables, current_derived_fin)
+                        for cand in candidates
+                    }
+                    exact = [cand for cand in candidates if not diffs_by_cand[cand]]
+                    if len(exact) == 1:
+                        target_slug = exact[0]
+                    elif not exact:
+                        cand_desc = ", ".join(candidates)
+                        closest = min(candidates, key=lambda cand: len(diffs_by_cand[cand]))
+                        first_diff = diffs_by_cand[closest][0]
+                        hold_reason = (
+                            f"ambiguous framework code {norm_code!r} ({st.statement}) matches "
+                            f"plan units [{cand_desc}], none match previous ({first_diff}); "
+                            "add [[supplement_unit]] in corrections.toml"
+                        )
+                        break
+                    else:
+                        cand_desc = ", ".join(exact)
+                        hold_reason = (
+                            f"ambiguous framework code {norm_code!r} ({st.statement}) matches "
+                            f"multiple plan units with identical previous [{cand_desc}]; "
+                            "add [[supplement_unit]] in corrections.toml"
+                        )
+                        break
+                is_partial = False
+
+            if (target_slug, st.statement) in seen_target_stmt:
+                hold_reason = (
+                    f"multiple supplement tables map to plan unit {target_slug} ({st.statement})"
+                )
+                break
+            seen_target_stmt.add((target_slug, st.statement))
+            matched_pairs.append((st, target_slug, is_partial))
+
+        if hold_reason is not None:
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason=hold_reason,
+                )
+            )
+            continue
+
+        # Check for non-zero row 18 (Globale Minderaufwendungen) on a 27-row result supplement
+        # applied to a 26-row plan table.
+        for st, target_slug, _is_partial in matched_pairs:
+            if st.statement != "result" or not _is_27_row_result(st.lines):
+                continue
+            target_tables = [
+                t for t in current_tables if t.unit_slug == target_slug and t.statement == "result"
+            ]
+            if target_tables and not _is_27_row_result(target_tables[0].lines):
+                col_pairs = _extract_supplement_column_pairs(st)
+                new_cols = {new_c for _p, new_c in col_pairs.values()}
+                for line in st.lines:
+                    if line.item_no is None and line.row_no == 18:
+                        for cell in line.cells:
+                            if cell.column_no in new_cols and cell.amount_eur != 0:
+                                hold_reason = (
+                                    f"unit {target_slug} (result): 27-row supplement prints non-zero "
+                                    f"row 18 ({cell.amount_eur}) on a 26-row plan table"
+                                )
+                                break
+                if hold_reason is not None:
+                    break
+
+        if hold_reason is not None:
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason=hold_reason,
+                )
+            )
+            continue
+
+        # Apply supplement tables to a candidate copy of current_tables.
+        candidate_tables = list(current_tables)
+        dropped_items = 0
+        supp_dropped_cells: list[DroppedItemCell] = []
+        supplemented_cols_by_stmt: dict[str, set[tuple[str, int | None]]] = defaultdict(set)
+        matched_by_unit_stmt: dict[tuple[str, str], tuple[SupplementTable, bool]] = {
+            (target_slug, st.statement): (st, is_partial)
+            for st, target_slug, is_partial in matched_pairs
+        }
+
+        min_part_by_unit_stmt: dict[tuple[str, str], int] = {}
+        item_target_part_by_unit_stmt: dict[tuple[str, str], int] = {}
+        for tbl in candidate_tables:
+            key_us = (tbl.unit_slug, tbl.statement)
+            if key_us not in min_part_by_unit_stmt or tbl.part < min_part_by_unit_stmt[key_us]:
+                min_part_by_unit_stmt[key_us] = tbl.part
+            if any(ln.item_no is not None for ln in tbl.lines):
+                item_target_part_by_unit_stmt.setdefault(key_us, tbl.part)
+        for key_us, min_part in min_part_by_unit_stmt.items():
+            item_target_part_by_unit_stmt.setdefault(key_us, min_part)
+
+        next_tables: list[PlanTableState] = []
+        for tbl in candidate_tables:
+            match = matched_by_unit_stmt.get((tbl.unit_slug, tbl.statement))
+            if match is None:
+                next_tables.append(tbl)
+                continue
+            st, is_partial = match
+            col_pairs = _extract_supplement_column_pairs(st)
+            for ckey in col_pairs:
+                supplemented_cols_by_stmt[tbl.statement].add(ckey)
+
+            supp_is_27 = tbl.statement == "result" and _is_27_row_result(st.lines)
+            plan_is_27 = tbl.statement == "result" and _is_27_row_result(tbl.lines)
+
+            # Index supplement rows and items by mapped plan row number.
+            supp_rows_by_plan_rn: dict[int, SupplementLine] = {}
+            supp_items_by_plan_key: dict[tuple[int, str], SupplementLine] = {}
+            for sline in st.lines:
+                prn = _supp_row_to_plan_row(
+                    statement=tbl.statement,
+                    supp_is_27=supp_is_27,
+                    plan_is_27=plan_is_27,
+                    supp_row_no=sline.row_no,
+                )
+                if prn is None:
+                    continue
+                if sline.item_no is None:
+                    supp_rows_by_plan_rn[prn] = sline
+                else:
+                    supp_items_by_plan_key[(prn, sline.item_no)] = sline
+
+            supp_has_explicit_financing = tbl.statement == "financial" and any(
+                rn in _FINANCING_ROWS for rn in supp_rows_by_plan_rn
+            )
+
+            # Map plan's existing columns: col_match_key -> (column_no, kind, fiscal_year).
+            plan_col_by_ckey: dict[tuple[str, int | None], tuple[int, str, int | None]] = {}
+            for line in tbl.lines:
+                for cell in line.cells:
+                    ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                    plan_col_by_ckey.setdefault(ckey, (cell.column_no, cell.kind, cell.fiscal_year))
+
+            existing_row_nos = {line.row_no for line in tbl.lines if line.item_no is None}
+            existing_item_keys = {
+                (line.row_no, line.item_no) for line in tbl.lines if line.item_no is not None
+            }
+            # Track which (row_no, ckey) cells actually change on this table so items below
+            # rows reprinted unchanged stay in force (Passing-review F1).
+            changed_row_ckeys: set[tuple[int, tuple[str, int | None]]] = set()
+            for rline in tbl.lines:
+                if rline.item_no is not None:
+                    continue
+                sline = supp_rows_by_plan_rn.get(rline.row_no)
+                if sline is None:
+                    continue
+                s_by_col = {c.column_no: c.amount_eur for c in sline.cells}
+                seen_ckeys: set[tuple[str, int | None]] = set()
+                for rcell in rline.cells:
+                    ckey = _col_match_key(rcell.kind, rcell.fiscal_year)
+                    pair = col_pairs.get(ckey)
+                    if pair is None or pair[1] not in s_by_col:
+                        continue
+                    seen_ckeys.add(ckey)
+                    prev_col, new_col = pair
+                    s_new = s_by_col[new_col]
+                    s_prev = s_by_col.get(prev_col, rcell.amount_eur)
+                    new_val = rcell.amount_eur + (s_new - s_prev) if is_partial else s_new
+                    if new_val != rcell.amount_eur:
+                        changed_row_ckeys.add((rline.row_no, ckey))
+                for ckey, (prev_col, new_col) in col_pairs.items():
+                    if (
+                        ckey in seen_ckeys
+                        or ckey not in plan_col_by_ckey
+                        or new_col not in s_by_col
+                    ):
+                        continue
+                    s_new = s_by_col[new_col]
+                    s_prev = s_by_col.get(prev_col, 0)
+                    new_val = s_new - s_prev if is_partial else s_new
+                    if new_val != 0:
+                        changed_row_ckeys.add((rline.row_no, ckey))
+
+            new_lines: list[PlanLineState] = []
+
+            for line in tbl.lines:
+                if line.item_no is None:
+                    sline = supp_rows_by_plan_rn.get(line.row_no)
+                    if sline is None:
+                        new_lines.append(line)
+                        continue
+                    s_by_col = {c.column_no: c.amount_eur for c in sline.cells}
+                    existing_cells_by_ckey = {
+                        _col_match_key(c.kind, c.fiscal_year): c for c in line.cells
+                    }
+                    updated_cells: list[PlanCell] = []
+                    handled_ckeys: set[tuple[str, int | None]] = set()
+                    for cell in line.cells:
+                        ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                        pair = col_pairs.get(ckey)
+                        if pair is None:
+                            updated_cells.append(cell)
+                            continue
+                        prev_col, new_col = pair
+                        if new_col not in s_by_col:
+                            updated_cells.append(cell)
+                            continue
+                        handled_ckeys.add(ckey)
+                        s_new = s_by_col[new_col]
+                        s_prev = s_by_col.get(prev_col, cell.amount_eur)
+                        new_val = cell.amount_eur + (s_new - s_prev) if is_partial else s_new
+                        # Review 2 L2: if this supplement reprints the value already in force,
+                        # preserve the existing cell attribution (plan or earlier supplement).
+                        if new_val == cell.amount_eur:
+                            updated_cells.append(cell)
+                            continue
+                        orig_info = original_row_by_key.get(
+                            (tbl.unit_slug, tbl.statement, tbl.part, line.position, ckey)
+                        )
+                        if orig_info is not None:
+                            orig_val, orig_sha, orig_page = orig_info
+                        else:
+                            orig_val, orig_sha, orig_page = (
+                                cell.amount_eur,
+                                cell.document_sha256,
+                                line.page,
+                            )
+                        if new_val != orig_val:
+                            updated_cells.append(
+                                PlanCell(
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=new_val,
+                                    document_sha256=supp.sha256,
+                                    page=sline.page,
+                                    supplement=supp.supplement,
+                                    replaced_amount_eur=orig_val,
+                                    replaced_document_sha256=orig_sha,
+                                    replaced_page=orig_page,
+                                    supplement_derived="partial_delta" if is_partial else None,
+                                )
+                            )
+                        else:
+                            updated_cells.append(
+                                PlanCell(
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=orig_val,
+                                    document_sha256=orig_sha,
+                                    page=orig_page,
+                                )
+                            )
+                    # Add any supplemented column that existed in the table but was blank on this row.
+                    for ckey, (prev_col, new_col) in col_pairs.items():
+                        if ckey in handled_ckeys or ckey in existing_cells_by_ckey:
+                            continue
+                        if ckey not in plan_col_by_ckey or new_col not in s_by_col:
+                            continue
+                        p_col_no, p_kind, p_fy = plan_col_by_ckey[ckey]
+                        s_new = s_by_col[new_col]
+                        s_prev = s_by_col.get(prev_col, 0)
+                        new_val = s_new - s_prev if is_partial else s_new
+                        if new_val != 0:
+                            updated_cells.append(
+                                PlanCell(
+                                    column_no=p_col_no,
+                                    kind=p_kind,
+                                    fiscal_year=p_fy,
+                                    amount_eur=new_val,
+                                    document_sha256=supp.sha256,
+                                    page=sline.page,
+                                    supplement=supp.supplement,
+                                    replaced_amount_eur=0,
+                                    replaced_document_sha256=plan_sha256,
+                                    replaced_page=line.page,
+                                    supplement_derived="partial_delta" if is_partial else None,
+                                )
+                            )
+                    updated_cells.sort(key=lambda c: c.column_no)
+                    new_lines.append(
+                        PlanLineState(
+                            position=line.position,
+                            row_no=line.row_no,
+                            item_no=None,
+                            breakdown=None,
+                            is_total=line.is_total,
+                            account_groups=line.account_groups,
+                            label=line.label,
+                            page=line.page,
+                            cells=tuple(updated_cells),
+                        )
+                    )
+                    continue
+
+                # Plan item below a row (item_no is not None).
+                supp_item = supp_items_by_plan_key.get((line.row_no, line.item_no))
+                is_replaced_fin_item = (
+                    supp_has_explicit_financing
+                    and line.row_no == 36
+                    and line.breakdown is False
+                    and financing_row_for_account(line.item_no) is not None
+                )
+                row_reprinted_without_item = (
+                    line.row_no in supp_rows_by_plan_rn and supp_item is None
+                ) or is_replaced_fin_item
+
+                if supp_item is not None:
+                    s_by_col = {c.column_no: c.amount_eur for c in supp_item.cells}
+                    item_cells: list[PlanCell] = []
+                    for cell in line.cells:
+                        ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                        pair = col_pairs.get(ckey)
+                        if pair is None or pair[1] not in s_by_col:
+                            item_cells.append(cell)
+                            continue
+                        prev_col, new_col = pair
+                        s_new = s_by_col[new_col]
+                        s_prev = s_by_col.get(prev_col, cell.amount_eur)
+                        new_val = cell.amount_eur + (s_new - s_prev) if is_partial else s_new
+                        if new_val == cell.amount_eur:
+                            item_cells.append(cell)
+                            continue
+                        orig_info = original_item_by_key.get(
+                            (
+                                tbl.unit_slug,
+                                tbl.statement,
+                                tbl.part,
+                                line.row_no,
+                                line.item_no,
+                                ckey,
+                            )
+                        )
+                        if orig_info is not None:
+                            orig_val, orig_sha, orig_page = orig_info
+                        else:
+                            orig_val, orig_sha, orig_page = (
+                                cell.amount_eur,
+                                cell.document_sha256,
+                                line.page,
+                            )
+                        if new_val != orig_val:
+                            item_cells.append(
+                                PlanCell(
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=new_val,
+                                    document_sha256=supp.sha256,
+                                    page=supp_item.page,
+                                    supplement=supp.supplement,
+                                    replaced_amount_eur=orig_val,
+                                    replaced_document_sha256=orig_sha,
+                                    replaced_page=orig_page,
+                                    supplement_derived="partial_delta" if is_partial else None,
+                                )
+                            )
+                        else:
+                            item_cells.append(
+                                PlanCell(
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=orig_val,
+                                    document_sha256=orig_sha,
+                                    page=orig_page,
+                                )
+                            )
+                    new_lines.append(
+                        PlanLineState(
+                            position=line.position,
+                            row_no=line.row_no,
+                            item_no=line.item_no,
+                            breakdown=line.breakdown,
+                            is_total=line.is_total,
+                            account_groups=line.account_groups,
+                            label=line.label,
+                            page=line.page,
+                            cells=tuple(item_cells),
+                        )
+                    )
+                elif row_reprinted_without_item:
+                    kept_cells = []
+                    dropped_any = False
+                    drop_supp_page: int | None = None
+                    if line.row_no in supp_rows_by_plan_rn:
+                        drop_supp_page = supp_rows_by_plan_rn[line.row_no].page
+                    elif is_replaced_fin_item:
+                        fin_rn = financing_row_for_account(line.item_no)
+                        if fin_rn is not None and fin_rn in supp_rows_by_plan_rn:
+                            drop_supp_page = supp_rows_by_plan_rn[fin_rn].page
+                        elif st.pages:
+                            drop_supp_page = st.pages[0]
+                    for cell in line.cells:
+                        ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                        if ckey in col_pairs and (
+                            is_replaced_fin_item or (line.row_no, ckey) in changed_row_ckeys
+                        ):
+                            dropped_any = True
+                            orig_amt = (
+                                cell.replaced_amount_eur
+                                if cell.replaced_amount_eur is not None
+                                else cell.amount_eur
+                            )
+                            orig_doc = cell.replaced_document_sha256 or cell.document_sha256
+                            orig_pg = (
+                                cell.replaced_page
+                                if cell.replaced_page is not None
+                                else (cell.page if cell.page is not None else line.page)
+                            )
+                            supp_dropped_cells.append(
+                                DroppedItemCell(
+                                    unit_slug=tbl.unit_slug,
+                                    statement=tbl.statement,
+                                    part=tbl.part,
+                                    position=line.position,
+                                    row_no=line.row_no,
+                                    item_no=line.item_no,
+                                    breakdown=line.breakdown,
+                                    is_total=line.is_total,
+                                    account_groups=line.account_groups,
+                                    label=line.label,
+                                    column_no=cell.column_no,
+                                    kind=cell.kind,
+                                    fiscal_year=cell.fiscal_year,
+                                    amount_eur=orig_amt,
+                                    check_status=tbl.check_status,
+                                    document_sha256=orig_doc,
+                                    page=orig_pg,
+                                    supplement=supp.supplement,
+                                    supplement_document_sha256=supp.sha256,
+                                    supplement_page=drop_supp_page,
+                                )
+                            )
+                        else:
+                            kept_cells.append(cell)
+                    if dropped_any:
+                        dropped_items += 1
+                    if kept_cells:
+                        new_lines.append(
+                            PlanLineState(
+                                position=line.position,
+                                row_no=line.row_no,
+                                item_no=line.item_no,
+                                breakdown=line.breakdown,
+                                is_total=line.is_total,
+                                account_groups=line.account_groups,
+                                label=line.label,
+                                page=line.page,
+                                cells=tuple(kept_cells),
+                            )
+                        )
+                else:
+                    new_lines.append(line)
+
+            # Append any rows printed by the supplement that were absent from the primary plan part
+            # (e.g. explicit financing rows 37..43 when the plan printed extra items below row 36).
+            if tbl.part == min_part_by_unit_stmt[(tbl.unit_slug, tbl.statement)]:
+                next_pos = max(
+                    (ln.position for ln in (*tbl.lines, *new_lines)),
+                    default=0,
+                )
+                for prn in sorted(rn for rn in supp_rows_by_plan_rn if rn not in existing_row_nos):
+                    sline = supp_rows_by_plan_rn[prn]
+                    s_by_col = {c.column_no: c.amount_eur for c in sline.cells}
+                    added_cells: list[PlanCell] = []
+                    for ckey, (prev_col, new_col) in col_pairs.items():
+                        if ckey not in plan_col_by_ckey or new_col not in s_by_col:
+                            continue
+                        p_col_no, p_kind, p_fy = plan_col_by_ckey[ckey]
+                        s_new = s_by_col[new_col]
+                        s_prev = s_by_col.get(prev_col, 0)
+                        derived_orig = original_derived_fin.get(tbl.unit_slug, {}).get((prn, ckey))
+                        if derived_orig is not None:
+                            orig_val, orig_sha, orig_page = derived_orig
+                        else:
+                            orig_val, orig_sha, orig_page = (
+                                0,
+                                plan_sha256,
+                                tbl.lines[0].page if tbl.lines else sline.page,
+                            )
+                        new_val = orig_val + (s_new - s_prev) if is_partial else s_new
+                        if new_val != orig_val:
+                            added_cells.append(
+                                PlanCell(
+                                    column_no=p_col_no,
+                                    kind=p_kind,
+                                    fiscal_year=p_fy,
+                                    amount_eur=new_val,
+                                    document_sha256=supp.sha256,
+                                    page=sline.page,
+                                    supplement=supp.supplement,
+                                    replaced_amount_eur=orig_val,
+                                    replaced_document_sha256=orig_sha,
+                                    replaced_page=orig_page,
+                                    supplement_derived="partial_delta" if is_partial else None,
+                                )
+                            )
+                        else:
+                            added_cells.append(
+                                PlanCell(
+                                    column_no=p_col_no,
+                                    kind=p_kind,
+                                    fiscal_year=p_fy,
+                                    amount_eur=new_val,
+                                    document_sha256=(
+                                        orig_sha if derived_orig is not None else supp.sha256
+                                    ),
+                                    page=orig_page if derived_orig is not None else sline.page,
+                                )
+                            )
+                    if added_cells:
+                        next_pos += 1
+                        added_cells.sort(key=lambda c: c.column_no)
+                        # Use statutory financing row labels when replacing derived financing rows
+                        # so original-plan reconstruction keeps identical labels (L4).
+                        row_label = (
+                            FINANCING_ROW_LABELS[prn]
+                            if (
+                                tbl.statement == "financial"
+                                and prn in FINANCING_ROW_LABELS
+                                and any(
+                                    (prn, ckey) in original_derived_fin.get(tbl.unit_slug, {})
+                                    for ckey in col_pairs
+                                )
+                            )
+                            else sline.label
+                        )
+                        new_lines.append(
+                            PlanLineState(
+                                position=next_pos,
+                                row_no=prn,
+                                item_no=None,
+                                breakdown=None,
+                                is_total=sline.is_total,
+                                account_groups=sline.account_groups,
+                                label=row_label,
+                                page=sline.page,
+                                cells=tuple(added_cells),
+                            )
+                        )
+
+            # Append any new items printed by the supplement that were absent from this plan table
+            # so item breakdowns in force still sum to their parent row (Review 1 L2).
+            if tbl.part == item_target_part_by_unit_stmt[(tbl.unit_slug, tbl.statement)]:
+                next_pos = max(
+                    (ln.position for ln in (*tbl.lines, *new_lines)),
+                    default=0,
+                )
+                for (prn, item_no), sline in sorted(
+                    supp_items_by_plan_key.items(),
+                    key=lambda kv: kv[1].position,
+                ):
+                    if (prn, item_no) in existing_item_keys:
+                        continue
+                    s_by_col = {c.column_no: c.amount_eur for c in sline.cells}
+                    added_item_cells: list[PlanCell] = []
+                    for ckey, (prev_col, new_col) in col_pairs.items():
+                        if ckey not in plan_col_by_ckey or new_col not in s_by_col:
+                            continue
+                        p_col_no, p_kind, p_fy = plan_col_by_ckey[ckey]
+                        s_new = s_by_col[new_col]
+                        s_prev = s_by_col.get(prev_col, 0)
+                        new_val = s_new - s_prev if is_partial else s_new
+                        added_item_cells.append(
+                            PlanCell(
+                                column_no=p_col_no,
+                                kind=p_kind,
+                                fiscal_year=p_fy,
+                                amount_eur=new_val,
+                                document_sha256=supp.sha256,
+                                page=sline.page,
+                                supplement=supp.supplement,
+                                replaced_amount_eur=None,
+                                replaced_document_sha256=None,
+                                replaced_page=None,
+                                supplement_derived="partial_delta" if is_partial else None,
+                            )
+                        )
+                    if added_item_cells:
+                        next_pos += 1
+                        added_item_cells.sort(key=lambda c: c.column_no)
+                        new_lines.append(
+                            PlanLineState(
+                                position=next_pos,
+                                row_no=prn,
+                                item_no=item_no,
+                                breakdown=sline.breakdown,
+                                is_total=sline.is_total,
+                                account_groups=sline.account_groups,
+                                label=sline.label,
+                                page=sline.page,
+                                cells=tuple(added_item_cells),
+                            )
+                        )
+
+            next_tables.append(
+                PlanTableState(
+                    table_id=tbl.table_id,
+                    unit_slug=tbl.unit_slug,
+                    statement=tbl.statement,
+                    part=tbl.part,
+                    check_status=tbl.check_status,
+                    lines=tuple(new_lines),
+                )
+            )
+
+        # Index overall supplement row pages and supplemented columns for parent unit provenance.
+        overall_supp_pages: dict[tuple[str, int], int] = {}
+        for ov_tbl in overall_tables:
+            for ckey in _extract_supplement_column_pairs(ov_tbl):
+                supplemented_cols_by_stmt[ov_tbl.statement].add(ckey)
+            if ov_tbl.pages:
+                overall_supp_pages.setdefault((ov_tbl.statement, 0), ov_tbl.pages[0])
+            for sline in ov_tbl.lines:
+                if sline.item_no is None:
+                    overall_supp_pages[(ov_tbl.statement, sline.row_no)] = sline.page
+                    overall_supp_pages.setdefault((ov_tbl.statement, 0), sline.page)
+        for st in partial_tables:
+            if st.pages:
+                overall_supp_pages.setdefault((st.statement, 0), st.pages[0])
+
+        # Recompute upper/parent tables as sums of their leaves in force, and update
+        # overall result closing rows (23..25) and overall financial cash rows (44..48).
+        next_tables, parent_dropped, parent_dropped_cells, overall_update_errors = (
+            _recompute_upper_tables(
+                tree=tree,
+                tables=next_tables,
+                fin_leaves=fin_leaves,
+                supplemented_cols_by_stmt=supplemented_cols_by_stmt,
+                supp=supp,
+                overall_tables=overall_tables,
+                overall_supp_pages=overall_supp_pages,
+                original_row_by_key=original_row_by_key,
+            )
+        )
+        dropped_items += parent_dropped
+        supp_dropped_cells.extend(parent_dropped_cells)
+
+        # Check 5c: every printed row of both overall plans must match leaves / figures in force.
+        overall_errors = [
+            *overall_update_errors,
+            *_check_overall_new_against_leaves(
+                supp=supp,
+                overall_tables=overall_tables,
+                tree=tree,
+                candidate_tables=next_tables,
+                fin_leaves=fin_leaves,
+            ),
+        ]
+        if overall_errors:
+            held_back_list.append(
+                HeldBackSupplement(
+                    plan_year=plan_year,
+                    supplement=supp.supplement,
+                    document_sha256=supp.sha256,
+                    title=supp.title,
+                    reason="; ".join(overall_errors[:5]),
+                )
+            )
+            continue
+
+        # Record every cell set by partial_delta on each applied partial [[supplement_unit]] entry.
+        final_su_records: list[AppliedSupplementUnit] = []
+        for rec in applied_su_records:
+            if not rec.partial:
+                final_su_records.append(rec)
+                continue
+            derived_list: list[dict[str, Any]] = []
+            for tbl in next_tables:
+                if tbl.unit_slug != rec.plan_slug:
+                    continue
+                if rec.statement is not None and tbl.statement != rec.statement:
+                    continue
+                for line in tbl.lines:
+                    for cell in line.cells:
+                        if (
+                            cell.supplement == supp.supplement
+                            and cell.supplement_derived == "partial_delta"
+                        ):
+                            derived_list.append(
+                                {
+                                    "statement": tbl.statement,
+                                    "part": tbl.part,
+                                    "row": line.row_no,
+                                    "item": line.item_no,
+                                    "column": cell.column_no,
+                                    "kind": cell.kind,
+                                    "fiscal_year": cell.fiscal_year,
+                                    "amount_eur": cell.amount_eur,
+                                    "replaced_amount_eur": cell.replaced_amount_eur,
+                                }
+                            )
+            derived_list.sort(
+                key=lambda c: (
+                    c["statement"],
+                    c["part"],
+                    c["row"],
+                    "" if c["item"] is None else c["item"],
+                    c["column"],
+                )
+            )
+            final_su_records.append(
+                AppliedSupplementUnit(
+                    plan_year=rec.plan_year,
+                    supplement=rec.supplement,
+                    statement=rec.statement,
+                    supp_slug=rec.supp_slug,
+                    supp_level=rec.supp_level,
+                    supp_key=rec.supp_key,
+                    supp_name=rec.supp_name,
+                    plan_slug=rec.plan_slug,
+                    plan_level=rec.plan_level,
+                    plan_key=rec.plan_key,
+                    plan_name=rec.plan_name,
+                    partial=rec.partial,
+                    reason=rec.reason,
+                    unamended_rows=rec.unamended_rows,
+                    note=rec.note,
+                    note_en=rec.note_en,
+                    derived_cells=tuple(derived_list),
+                )
+            )
+
+        # All checks passed: commit supplement to current_tables.
+        current_tables = next_tables
+        all_dropped_cells.extend(supp_dropped_cells)
+        applied_list.append(
+            AppliedSupplement(
+                plan_year=plan_year,
+                supplement=supp.supplement,
+                document_id=supp.document_id,
+                document_sha256=supp.sha256,
+                title=supp.title,
+                official_url=supp.official_url,
+                pages=supp.pages,
+                fetched_at=supp.fetched_at,
+                source_date=supp.source_date,
+                tables_count=len(supp.tables),
+                dropped_items=dropped_items,
+                paired_units=tuple(final_su_records),
+            )
+        )
+
+    totals_in_force = _plan_totals_from_tables(tree, current_tables)
+    return SupplementEvaluation(
+        tables_in_force=tuple(current_tables),
+        applied=tuple(applied_list),
+        held_back=tuple(held_back_list),
+        totals_in_force=totals_in_force,
+        dropped_item_cells=tuple(all_dropped_cells),
+    )

@@ -198,6 +198,8 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
                 now,
                 len(ev.candidate_table_ids),
                 len(ev.summary.held_back_tables),
+                None,
+                None,
             )
         )
         for u in ev.tree.units.values():

@@ -443,23 +443,88 @@ def test_ensure_source_upserts_declared_title_and_publisher_without_invention() 
     )
 
 
-def test_read_pdf_refuses_a_supplementary_budget(tmp_path, monkeypatch) -> None:
-    """A supplementary budget is read by the reader and not loaded: its rows would stand as a yearly plan."""
+def test_read_pdf_accepts_supplementary_budget_and_refuses_mixed_supplements(
+    tmp_path, monkeypatch
+) -> None:
+    """A supplementary budget with one consistent supplement number is accepted; mixed numbers are refused."""
     from haushalt import load
 
     pdf = tmp_path / "nachtrag.pdf"
     pdf.write_bytes(b"%PDF-1.4\n")
-    table = Table(
-        statement="result", year=2026, unit=Unit("", None, None, ""), parents=[], columns=[]
-    )
-    table.supplement = 1
-    reading = Reading()
-    reading.tables.append(table)
+    t1 = Table(statement="result", year=2026, unit=Unit("", None, None, ""), parents=[], columns=[])
+    t1.supplement = 1
+    reading = Reading(pages=2)
+    reading.tables.append(t1)
     monkeypatch.setattr(load, "read_pages", lambda _path: [])
     monkeypatch.setattr(load, "read_tables", lambda _pages: reading)
 
-    with pytest.raises(load.LoadError, match="supplementary budget"):
+    out_reading, digest, file_bytes = load.read_pdf(pdf)
+    assert out_reading is reading
+    assert len(digest) == 64
+    assert file_bytes == len(b"%PDF-1.4\n")
+
+    # Mixing supplement 1 and supplement 2 must be refused with a clear message.
+    t2 = Table(
+        statement="financial", year=2026, unit=Unit("", None, None, ""), parents=[], columns=[]
+    )
+    t2.supplement = 2
+    reading.tables.append(t2)
+    with pytest.raises(load.LoadError, match="mixes supplement numbers"):
         load.read_pdf(pdf)
+
+    # Mixing supplement 1 and a non-supplement table (None) must also be refused.
+    t2.supplement = None
+    with pytest.raises(load.LoadError, match="mixes supplement numbers"):
+        load.read_pdf(pdf)
+
+
+def test_map_reading_preserves_supplement_number_and_supplement_part() -> None:
+    """Supplementary budget tables map their supplement number and per-amount supplement_part."""
+    cols = [
+        Column(4, "plan", 2026, 200.0, part="previous"),
+        Column(5, "plan", 2026, 260.0, part="more"),
+        Column(6, "plan", 2026, 320.0, part="less"),
+        Column(7, "plan", 2026, 380.0, part="new"),
+    ]
+    rows = _exact_rows("result", [cols[0], cols[3]], page=10)
+    # Set more = 0, less = 0 (or adjust row 1 by +50 so row 10, 19, 23, 26 shift by +50)
+    for rn, row in rows.items():
+        prev = row.amounts[4]
+        new = prev + (50 if rn in (1, 10, 19, 23, 26) else 0)
+        row.amounts = {4: prev, 7: new}
+        if new > prev:
+            row.amounts[5] = new - prev
+
+    tbl = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11100", None, "Gemeindeorgane"),
+        parents=[],
+        columns=cols,
+        rows=rows,
+        pages=[10],
+        supplement=1,
+    )
+    mapped = map_reading(Reading(tables=[tbl], pages=10))
+    assert mapped.supplement == 1
+    assert mapped.status_counts == {"exact": 1, "rounding": 0, "failed": 0, "incomplete": 0}
+    parts_seen = {amt.supplement_part for line in mapped.tables[0].lines for amt in line.amounts}
+    assert parts_seen == {"previous", "more", "new"}
+
+
+def test_resolve_document_title_falls_back_for_supplementary_budget() -> None:
+    from haushalt.load import resolve_document_title
+
+    assert (
+        resolve_document_title(
+            "",
+            kind="supplementary_budget",
+            year=2026,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            supplement=1,
+        )
+        == "1. Nachtragshaushalt 2026"
+    )
 
 
 def test_read_pdf_refuses_an_empty_read(tmp_path, monkeypatch) -> None:
@@ -1159,3 +1224,98 @@ def test_load_reading_updates_existing_document_title_when_resolved_title_change
     )
     assert second.document_id == 42
     assert updates == [("Haushaltsplan 2020", 42)]
+
+
+def test_load_reading_refuses_supplement_whose_year_differs_from_plan_year(tmp_path) -> None:
+    """Passing-review F3: loading a 2026 supplement with --plan-year 2025 raises LoadError naming both years."""
+    from typing import Any
+
+    from haushalt.instance import AreaConfig, InstanceConfig, SourceConfig, StateDocument
+    from haushalt.load import LoadError, load_reading
+
+    class _FailIfTouchedConn:
+        def transaction(self) -> Any:
+            raise AssertionError(
+                "DB should not be touched when supplement year mismatches plan_year"
+            )
+
+    instance = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+    )
+    source = SourceConfig(
+        id="test_docs",
+        title="Budget documents",
+        publisher="Stadt Musterstadt",
+        address="https://example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        documents=(
+            StateDocument(
+                url="https://example.invalid/Finanzen/1._Nachtragshaushalt_2026.pdf",
+                title="1. Nachtragshaushalt 2026",
+                kind="supplementary_budget",
+                year=2026,
+                bytes=100,
+            ),
+        ),
+        toml_path=tmp_path / "sources" / "budget_documents.toml",
+        state_path=tmp_path / "sources" / "budget_documents.state.json",
+    )
+    supp_cols = [
+        Column(4, "plan", 2026, 200.0, part="previous"),
+        Column(5, "plan", 2026, 260.0, part="more"),
+        Column(6, "plan", 2026, 320.0, part="less"),
+        Column(7, "plan", 2026, 380.0, part="new"),
+    ]
+    supp_rows = _exact_rows("result", [supp_cols[0], supp_cols[3]], page=5)
+
+    # Case 1: table carries year=2026 and columns carry fiscal_year=2026, called with plan_year=2025.
+    tbl_with_year = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11100", None, "Steuerung"),
+        parents=[],
+        columns=supp_cols,
+        rows=supp_rows,
+        pages=[5],
+        supplement=1,
+    )
+    with pytest.raises(LoadError) as exc1:
+        load_reading(
+            _FailIfTouchedConn(),  # type: ignore[arg-type]
+            Reading(tables=[tbl_with_year], pages=10),
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            sha256="a" * 64,
+            file_bytes=100,
+            fetched_at="2026-12-02",
+        )
+    assert "2026" in str(exc1.value) and "2025" in str(exc1.value)
+
+    # Case 2: table.year is None, supplement columns carry fiscal_year=2026, called with plan_year=2025.
+    tbl_no_year = Table(
+        statement="result",
+        year=None,
+        unit=Unit("Produkt", "11100", None, "Steuerung"),
+        parents=[],
+        columns=supp_cols,
+        rows=supp_rows,
+        pages=[5],
+        supplement=1,
+    )
+    with pytest.raises(LoadError) as exc2:
+        load_reading(
+            _FailIfTouchedConn(),  # type: ignore[arg-type]
+            Reading(tables=[tbl_no_year], pages=10),
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            sha256="a" * 64,
+            file_bytes=100,
+            fetched_at="2026-12-02",
+        )
+    assert "2026" in str(exc2.value) and "2025" in str(exc2.value)

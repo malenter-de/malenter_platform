@@ -93,9 +93,29 @@ export interface paths {
 		};
 		/**
 		 * One plan, its columns, totals and lenses.
-		 * @description The plan of one budget year: the document, what each column of its tables holds, the totals of the whole budget per column, and the lenses the plan can be read through.
+		 * @description The plan of one budget year in force: the document, any applied supplementary budgets, what each column of its tables holds, the totals of the whole budget per column (with replaced original figures where a supplement changed them), and the lenses the plan can be read through.
 		 */
 		get: operations["getPlan"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/v1/budget/{ars}/plans/{plan_year}/original": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One plan as first decided, before any supplementary budget.
+		 * @description The plan of one budget year as first decided, before any applied supplementary budget replaced figures. Frozen alongside `getPlan` for every plan year that carries an applied supplementary budget so pages and clients can compare the plan in force with the original decision.
+		 */
+		get: operations["getOriginalPlan"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -112,10 +132,30 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * The whole plan as a tree, sorted by one lens.
-		 * @description Every node of the plan under one way of sorting it, as a flat list with parents before their children. `task` sorts by the state's product framework (product area, product group, the municipality's units); `department` by the municipality's own budgets as the plan prints them. Each node carries its figures of the result plan for every column, so a list one level deep, a share of the whole and a change against the year before need no further request. A node of kind `unit` has tables: ask `getUnit` with its `unit`.
+		 * The whole plan in force as a tree, sorted by one lens.
+		 * @description Every node of the plan in force under one way of sorting it, as a flat list with parents before their children. Where a supplementary budget applies, every figure is the figure in force (the supplement's new amount where printed, the original plan updated by the supplement's verified change for a reviewed partial pairing marked `derived: true`, the original plan's amount otherwise, and upper levels summed from their units in force) and changed entries carry what they replaced. `task` sorts by the state's product framework (product area, product group, the municipality's units); `department` by the municipality's own budgets as the plan prints them. Each node carries its figures of the result plan for every column, so a list one level deep, a share of the whole and a change against the year before need no further request. A node of kind `unit` has tables: ask `getUnit` with its `unit`.
 		 */
 		get: operations["getLens"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The whole plan as first decided as a tree, sorted by one lens.
+		 * @description Every node of the plan as first decided (before any supplementary budget), sorted by `task` or `department`. Frozen alongside `getLens` for every plan year that carries an applied supplementary budget so pages can show both the figure in force and the original plan side by side.
+		 */
+		get: operations["getOriginalLens"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -262,6 +302,76 @@ export interface components {
 			held_back_tables?: components["schemas"]["HeldBackTable"][];
 			/** @description Applied corrections for this document: every proven misprint whose amount was amended (`amend`) and every table whose misprinted unit heading was filed under the unit it belongs to (`refile`), each with the page and a plain-language note explaining why. Answered from release 2026-12-18.4 on; older frozen answers lack it. */
 			corrections?: components["schemas"]["Correction"][];
+			/** @description Supplement number for a `supplementary_budget` document (1 for the 1st supplementary budget); null or absent for yearly plans and annual accounts. */
+			supplement?: number | null;
+			/** @description Date the source lists for the document (for example the official notice date from HTTP Last-Modified); null or absent when unknown. */
+			source_date?: string | null;
+		};
+		/** @description One applied supplementary budget (Nachtragshaushalt) merged into a plan's figures in force. */
+		SupplementRef: {
+			/** @description The supplement number (1 for the 1st supplementary budget). */
+			number: number;
+			/** @description The title the publisher gives it. */
+			title: string;
+			/**
+			 * Format: uri
+			 * @description The publisher's own address of the file. It leaves this platform.
+			 */
+			official_url: string;
+			/** @description SHA-256 of the file that was read. */
+			sha256: string;
+			pages: number;
+			/** @description Date the source lists for the supplementary budget (for example the official notice date); null when unknown. */
+			source_date: string | null;
+		};
+		/** @description An amount from the plan as first decided replaced by an applied supplementary budget, naming both the original plan document/page and the supplement document/page. */
+		ReplacedAmount: {
+			/** @description The replaced amount in whole euros from the plan as first decided. */
+			amount_eur: number | null;
+			/** @description SHA-256 of the plan document as first decided. */
+			document_sha256: string;
+			/** @description Page in the plan document as first decided, or null for an aggregate across multiple pages. */
+			page: number | null;
+			/** @description Supplement number that set the figure in force. */
+			supplement: number;
+			/** @description SHA-256 of the supplementary budget document that set the figure in force. */
+			supplement_document_sha256: string;
+			/** @description Page in the supplementary budget document, or null for an aggregate across multiple pages or a summed upper unit. */
+			supplement_page: number | null;
+			/** @description True when the figure in force was derived rather than printed verbatim on a supplement page (for example, a reviewed partial supplement unit applying `new - previous` to a combined plan unit, or an intermediate upper unit summed from its leaves in force); omitted for verbatim printed figures. */
+			derived?: boolean;
+		};
+		/** @description Result-plan totals of the plan as first decided replaced by an applied supplementary budget, with the original and supplement document/page. */
+		ReplacedResultFigures: {
+			income: number | null;
+			expenses: number | null;
+			result: number | null;
+			document_sha256: string;
+			page: number | null;
+			supplement: number;
+			supplement_document_sha256: string;
+			supplement_page: number | null;
+			/** @description True when at least one figure in force in this column was derived (partial supplement delta or summed upper unit); omitted when printed verbatim. */
+			derived?: boolean;
+		};
+		/** @description Financial-plan totals of the plan as first decided replaced by an applied supplementary budget, with the original and supplement document/page. */
+		ReplacedFinancialFigures: {
+			operating_in: number | null;
+			operating_out: number | null;
+			operating: number | null;
+			investing_in: number | null;
+			investing_out: number | null;
+			investing: number | null;
+			balance: number | null;
+			borrowing: number | null;
+			repayment: number | null;
+			document_sha256: string;
+			page: number | null;
+			supplement: number;
+			supplement_document_sha256: string;
+			supplement_page: number | null;
+			/** @description True when at least one figure in force in this column was derived (partial supplement delta or summed upper unit); omitted when printed verbatim. */
+			derived?: boolean;
 		};
 		HeldBackTable: {
 			unit: {
@@ -348,6 +458,8 @@ export interface components {
 			income: number | null;
 			expenses: number | null;
 			result: number | null;
+			/** @description Present when an applied supplementary budget changed at least one figure of this column from the plan as first decided; holds the replaced original totals and both documents and pages. */
+			replaced?: components["schemas"]["ReplacedResultFigures"] | null;
 		};
 		UnitRef: {
 			slug: string;
@@ -454,19 +566,23 @@ export interface components {
 			/** @description Difference in annual result, in whole euros. */
 			result_diff_eur: number;
 		};
-		/** @description Where a fiscal year's figures are read: a released plan and the column of it, with that column's totals of the whole budget. */
+		/** @description Where a fiscal year's figures are read: a released plan and the column of it, with that column's totals of the whole budget. When `supplement` is set, the plan's figures for this year include that applied supplementary budget (figures in force). */
 		YearSource: {
 			/** @description The released plan to ask for. */
 			plan_year: number;
 			role: components["schemas"]["Role"];
 			totals: components["schemas"]["ResultFigures"];
+			/** @description Highest applied supplementary budget number included in these plan figures (for example 1 for the 1st supplementary budget); null or absent when the figures come from the plan as first decided or an actual result. */
+			supplement?: number | null;
 		};
 		PlanSummary: {
 			plan_year: number;
 			document: components["schemas"]["Document"];
+			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; omitted when no supplementary budget applies to this plan year. */
+			supplements?: components["schemas"]["SupplementRef"][];
 			/** @description Number of units released. */
 			units: number;
-			/** @description The whole budget's result plan, one entry per column in the plan's order: the sum of the plan's top-level units. It is the sum of the partial plans, not the printed overall plan. */
+			/** @description The whole budget's result plan in force, one entry per column in the plan's order: the sum of the plan's top-level units. It is the sum of the partial plans, not the printed overall plan. */
 			totals: components["schemas"]["ResultFigures"][];
 		};
 		DocumentList: {
@@ -479,6 +595,8 @@ export interface components {
 			area: components["schemas"]["Area"];
 			plan_year: number;
 			document: components["schemas"]["Document"];
+			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; omitted when no supplementary budget applies to this plan year. */
+			supplements?: components["schemas"]["SupplementRef"][];
 			units: number;
 			/** @description The columns of the plan's result plans, in printed order. */
 			columns: components["schemas"]["Column"][];
@@ -529,6 +647,8 @@ export interface components {
 			balance: number | null;
 			borrowing: number | null;
 			repayment: number | null;
+			/** @description Present when an applied supplementary budget changed at least one financial figure of this column from the plan as first decided; holds the replaced original totals and both documents and pages. */
+			replaced?: components["schemas"]["ReplacedFinancialFigures"] | null;
 		};
 		/** @description One kind of income or expense, or of payment, across a node's columns: a row of a model form, such as taxes, staff or depreciation in the result plan, or the purchase of land in the financial plan. What `feeds` and `sign` mean, and which list of figures `amounts` follows, says the property that holds the entry. */
 		KindFigures: {
@@ -545,12 +665,16 @@ export interface components {
 			feeds: number;
 			/** @description Whole euros, one per entry of the node's `figures`, in the same order; null where no unit below prints the row in that column. */
 			amounts: (number | null)[];
+			/** @description Present when an applied supplementary budget changed at least one column of this row: aligned to `amounts`, each entry holds the replaced original amount and document/page or null where unchanged. */
+			replaced?: (components["schemas"]["ReplacedAmount"] | null)[];
 		};
 		UnitDetail: {
 			release: components["schemas"]["Release"];
 			area: components["schemas"]["Area"];
 			plan_year: number;
 			document: components["schemas"]["Document"];
+			/** @description Applied supplementary budgets merged into this plan's figures in force, ordered by supplement number; omitted when no supplementary budget applies to this plan year. */
+			supplements?: components["schemas"]["SupplementRef"][];
 			unit: components["schemas"]["UnitRef"];
 			/** @description The way from the root to this unit under each lens, the root first, the unit itself last. */
 			trails: {
@@ -590,6 +714,8 @@ export interface components {
 			page: number;
 			/** @description Whole euros, one per entry of the table's `columns`; null for a blank cell. */
 			amounts: (number | null)[];
+			/** @description Present when an applied supplementary budget changed or dropped at least one cell of this line: aligned to `amounts`, each entry holds the replaced original amount and document/page or null where unchanged. Where a supplement reprints a parent row without an item breakdown, the dropped item cell carries `null` in `amounts` and its original amount and provenance here so the plan as first decided remains readable at item level. */
+			replaced?: (components["schemas"]["ReplacedAmount"] | null)[];
 		};
 		UnitPage: {
 			release: components["schemas"]["Release"];
@@ -626,7 +752,17 @@ export interface components {
 			amount_eur: number;
 			check_status: components["schemas"]["Check"];
 			document_sha256: string;
-			page: number;
+			page: number | null;
+			/** @description Supplement number that set this amount in force; null when from the plan as first decided or annual accounts. */
+			supplement?: number | null;
+			/** @description Amount in whole euros from the plan as first decided that the supplement replaced; null when unchanged. */
+			replaced_amount_eur?: number | null;
+			/** @description SHA-256 of the plan document as first decided whose amount was replaced; null when unchanged. */
+			replaced_document_sha256?: string | null;
+			/** @description Page in the plan document as first decided where the replaced amount stood; null when unchanged. */
+			replaced_page?: number | null;
+			/** @description How a supplemented figure in force was derived when not printed verbatim (`partial_delta` or `upper_sum`); null for verbatim figures. */
+			supplement_derived?: ("partial_delta" | "upper_sum") | null;
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
@@ -868,6 +1004,39 @@ export interface operations {
 			default: components["responses"]["Problem"];
 		};
 	};
+	getOriginalPlan: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+				/**
+				 * @description The budget year a plan is for.
+				 * @example 2026
+				 */
+				plan_year: components["parameters"]["plan_year"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The plan as first decided. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Plan"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
 	getLens: {
 		parameters: {
 			query?: never;
@@ -891,6 +1060,41 @@ export interface operations {
 		requestBody?: never;
 		responses: {
 			/** @description The tree. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["LensTree"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getOriginalLens: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+				/**
+				 * @description The budget year a plan is for.
+				 * @example 2026
+				 */
+				plan_year: components["parameters"]["plan_year"];
+				/** @description The way of sorting the plan. A plan names the lenses it has in `getPlan`. */
+				lens: components["parameters"]["lens"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The tree as first decided. */
 			200: {
 				headers: {
 					[name: string]: unknown;

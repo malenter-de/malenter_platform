@@ -16,7 +16,7 @@ import shutil
 import sys
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +40,7 @@ from haushalt.instance import (
     InstanceConfig,
     InstanceConfigError,
     Refile,
+    SupplementUnit,
     load_corrections,
     load_instance,
     validate_corrections,
@@ -65,6 +66,20 @@ from haushalt.structure import (
     match_refiles,
     plan_totals,
     resolve_refiled_check_status,
+)
+from haushalt.supplement import (
+    AppliedSupplement,
+    AppliedSupplementUnit,
+    DroppedItemCell,
+    HeldBackSupplement,
+    LoadedSupplement,
+    PlanCell,
+    PlanLineState,
+    PlanTableState,
+    SupplementCell,
+    SupplementLine,
+    SupplementTable,
+    apply_supplements,
 )
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
@@ -139,6 +154,11 @@ AMOUNTS_COLUMNS: tuple[str, ...] = (
     "check_status",
     "document_sha256",
     "page",
+    "supplement",
+    "replaced_amount_eur",
+    "replaced_document_sha256",
+    "replaced_page",
+    "supplement_derived",
 )
 
 UNITS_COLUMNS: tuple[str, ...] = (
@@ -161,6 +181,8 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
     "fetched_at",
     "tables",
     "held_back",
+    "supplement",
+    "source_date",
 )
 
 
@@ -431,6 +453,8 @@ class PlanReleaseSummary:
     refiled_tables: tuple[RefiledTable, ...] = ()
     amended_cells: tuple[AmendedCell, ...] = ()
     assigned_codes: tuple[AssignedCode, ...] = ()
+    applied_supplements: tuple[AppliedSupplement, ...] = ()
+    held_back_supplements: tuple[HeldBackSupplement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -536,6 +560,9 @@ class _LoadedPlan:
     pages: int | None
     fetched_at: datetime
     parser_version: str | None = None
+    supplement: int | None = None
+    amends_load_id: int | None = None
+    source_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -579,6 +606,8 @@ class _EvaluatedPlan:
     accounts_cents_totals: Mapping[ColumnKey, ResultTotals] | None = None
     table_overrides: Mapping[int, _TableOverride] = field(default_factory=dict)
     assigned_codes_by_slug: Mapping[str, str] = field(default_factory=dict)
+    supplemented_tables: tuple[PlanTableState, ...] | None = None
+    dropped_item_cells: tuple[DroppedItemCell, ...] = ()
 
 
 def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
@@ -666,9 +695,12 @@ def _populate_release_dir(
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
+    held_back_supplements: Sequence[HeldBackSupplement] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
     assigned: Sequence[AssignedCode] = (),
+    supplements: Sequence[AppliedSupplement] = (),
+    supplement_units: Sequence[AppliedSupplementUnit] = (),
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
@@ -729,8 +761,15 @@ def _populate_release_dir(
         held_back,
         key=lambda item: (item.plan_year or 0, item.unit_slug, item.statement, item.part),
     )
+    ordered_held_back_supplements = sorted(
+        held_back_supplements,
+        key=lambda item: (item.plan_year, item.supplement),
+    )
     manifest_extra: dict[str, Any] = {
-        "held_back": [item.to_manifest_dict() for item in ordered_held_back],
+        "held_back": [
+            *(item.to_manifest_dict() for item in ordered_held_back),
+            *(item.to_manifest_dict() for item in ordered_held_back_supplements),
+        ],
     }
     if refiled:
         ordered_refiled = sorted(
@@ -759,6 +798,25 @@ def _populate_release_dir(
             key=lambda item: (item.plan_year, item.unit_slug),
         )
         manifest_extra["assigned"] = [item.to_manifest_dict() for item in ordered_assigned]
+    if supplements:
+        ordered_supplements = sorted(
+            supplements,
+            key=lambda item: (item.plan_year, item.supplement),
+        )
+        manifest_extra["supplements"] = [item.to_manifest_dict() for item in ordered_supplements]
+    if supplement_units:
+        ordered_supplement_units = sorted(
+            supplement_units,
+            key=lambda item: (
+                item.plan_year,
+                item.supplement,
+                item.supp_slug,
+                item.statement or "",
+            ),
+        )
+        manifest_extra["supplement_units"] = [
+            item.to_manifest_dict() for item in ordered_supplement_units
+        ]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -787,9 +845,12 @@ def _stage_release_files(
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
+    held_back_supplements: Sequence[HeldBackSupplement] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
     assigned: Sequence[AssignedCode] = (),
+    supplements: Sequence[AppliedSupplement] = (),
+    supplement_units: Sequence[AppliedSupplementUnit] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     return stage_release_dir(
@@ -809,9 +870,12 @@ def _stage_release_files(
             documents_rows=documents_rows,
             project_name=project_name,
             held_back=held_back,
+            held_back_supplements=held_back_supplements,
             refiled=refiled,
             amended=amended,
             assigned=assigned,
+            supplements=supplements,
+            supplement_units=supplement_units,
             spec_tables_dir=spec_tables_dir,
         ),
     )
@@ -831,9 +895,12 @@ def write_release_files(
     documents_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
     held_back: Sequence[HeldBackTable] = (),
+    held_back_supplements: Sequence[HeldBackSupplement] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
     assigned: Sequence[AssignedCode] = (),
+    supplements: Sequence[AppliedSupplement] = (),
+    supplement_units: Sequence[AppliedSupplementUnit] = (),
     spec_tables_dir: Path | None = None,
 ) -> Path:
     """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``.
@@ -860,9 +927,12 @@ def write_release_files(
         documents_rows=documents_rows,
         project_name=project_name,
         held_back=held_back,
+        held_back_supplements=held_back_supplements,
         refiled=refiled,
         amended=amended,
         assigned=assigned,
+        supplements=supplements,
+        supplement_units=supplement_units,
         spec_tables_dir=spec_tables_dir,
     )
     try:
@@ -890,6 +960,37 @@ def _fetch_area_name(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> str:
     return fetch_area_name(cur, instance.area.ars, instance.area.name)
 
 
+def _parse_optional_date(raw: Any) -> date | None:
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        return date.fromisoformat(raw.strip()[:10])
+    return None
+
+
+def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
+    return _LoadedPlan(
+        load_id=int(row[0]),
+        document_id=int(row[1]),
+        area_id=int(row[2]),
+        plan_year=int(row[3]),
+        kind=str(row[4]),
+        title=str(row[5]),
+        official_url=str(row[6]),
+        sha256=str(row[7]).strip(),
+        pages=None if row[8] is None else int(row[8]),
+        fetched_at=ensure_utc(row[9]),
+        parser_version=None if len(row) <= 10 or row[10] is None else str(row[10]),
+        supplement=None if len(row) <= 11 or row[11] is None else int(row[11]),
+        amends_load_id=None if len(row) <= 12 or row[12] is None else int(row[12]),
+        source_date=None if len(row) <= 13 else _parse_optional_date(row[13]),
+    )
+
+
 def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan]:
     rows = cur.execute(
         """
@@ -904,11 +1005,15 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             d.sha256,
             d.pages,
             d.fetched_at,
-            cl.parser_version
+            cl.parser_version,
+            cl.supplement,
+            cl.amends_load_id,
+            d.source_date
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
         WHERE a.ars = %s
+          AND cl.supplement IS NULL
         ORDER BY
             cl.plan_year ASC,
             (d.kind = 'annual_accounts') ASC,
@@ -917,21 +1022,42 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
         """,
         (ars,),
     ).fetchall()
+    return [plan for plan in (_row_to_loaded_plan(row) for row in rows) if plan.supplement is None]
+
+
+def _fetch_current_supplements(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan]:
+    rows = cur.execute(
+        """
+        SELECT DISTINCT ON (cl.plan_year, cl.supplement)
+            cl.id,
+            cl.document_id,
+            cl.area_id,
+            cl.plan_year,
+            d.kind,
+            d.title,
+            d.official_url,
+            d.sha256,
+            d.pages,
+            d.fetched_at,
+            cl.parser_version,
+            cl.supplement,
+            cl.amends_load_id,
+            d.source_date
+        FROM haushalt.current_load cl
+        JOIN core.area a ON a.id = cl.area_id
+        JOIN core.document d ON d.id = cl.document_id
+        WHERE a.ars = %s
+          AND cl.supplement IS NOT NULL
+        ORDER BY
+            cl.plan_year ASC,
+            cl.supplement ASC,
+            cl.loaded_at DESC,
+            cl.id DESC
+        """,
+        (ars,),
+    ).fetchall()
     return [
-        _LoadedPlan(
-            load_id=int(row[0]),
-            document_id=int(row[1]),
-            area_id=int(row[2]),
-            plan_year=int(row[3]),
-            kind=str(row[4]),
-            title=str(row[5]),
-            official_url=str(row[6]),
-            sha256=str(row[7]).strip(),
-            pages=None if row[8] is None else int(row[8]),
-            fetched_at=ensure_utc(row[9]),
-            parser_version=None if len(row) <= 10 or row[10] is None else str(row[10]),
-        )
-        for row in rows
+        plan for plan in (_row_to_loaded_plan(row) for row in rows) if plan.supplement is not None
     ]
 
 
@@ -1232,6 +1358,163 @@ def _result_figures_from_lines(
     return {col: _pack_result_totals(by_row, overall=overall) for col, by_row in by_col.items()}
 
 
+def _fetch_supplement_table_lines(
+    cur: psycopg.Cursor[Any],
+    table_ids: Sequence[int],
+) -> dict[int, tuple[SupplementLine, ...]]:
+    """Fetch complete lines and supplement amounts (with ``supplement_part``) for the given tables."""
+    if not table_ids:
+        return {}
+    rows = cur.execute(
+        """
+        SELECT
+            l.table_id,
+            l.id,
+            l.position,
+            l.row_no,
+            l.item_no,
+            l.breakdown,
+            l.is_total,
+            l.account_groups,
+            l.label,
+            l.page,
+            a.column_no,
+            a.kind,
+            a.fiscal_year,
+            a.amount_eur,
+            a.supplement_part
+        FROM haushalt.line l
+        LEFT JOIN haushalt.amount a ON a.line_id = l.id
+        WHERE l.table_id = ANY(%s)
+        ORDER BY l.table_id ASC, l.position ASC, l.id ASC, a.column_no ASC
+        """,
+        (list(table_ids),),
+    ).fetchall()
+
+    by_table: dict[
+        int,
+        list[
+            tuple[
+                int,
+                int,
+                str | None,
+                bool | None,
+                bool,
+                tuple[str, ...],
+                str,
+                int,
+                list[SupplementCell],
+            ]
+        ],
+    ] = {tid: [] for tid in table_ids}
+    line_index: dict[tuple[int, int], list[SupplementCell]] = {}
+    for row in rows:
+        tid = int(row[0])
+        line_id = int(row[1])
+        key = (tid, line_id)
+        if key not in line_index:
+            cells_list: list[SupplementCell] = []
+            line_index[key] = cells_list
+            by_table.setdefault(tid, []).append(
+                (
+                    int(row[2]),
+                    int(row[3]),
+                    None if row[4] is None else str(row[4]),
+                    None if row[5] is None else bool(row[5]),
+                    bool(row[6]),
+                    tuple(str(g) for g in (row[7] or ())),
+                    str(row[8]),
+                    int(row[9]),
+                    cells_list,
+                )
+            )
+        if row[10] is not None:
+            line_index[key].append(
+                SupplementCell(
+                    column_no=int(row[10]),
+                    kind=str(row[11]),
+                    fiscal_year=None if row[12] is None else int(row[12]),
+                    amount_eur=int(row[13]),
+                    supplement_part=None if len(row) <= 14 or row[14] is None else str(row[14]),
+                )
+            )
+
+    return {
+        tid: tuple(
+            SupplementLine(
+                position=position,
+                row_no=row_no,
+                item_no=item_no,
+                breakdown=breakdown,
+                is_total=is_total,
+                account_groups=account_groups,
+                label=label,
+                page=page,
+                cells=tuple(cells_list),
+            )
+            for (
+                position,
+                row_no,
+                item_no,
+                breakdown,
+                is_total,
+                account_groups,
+                label,
+                page,
+                cells_list,
+            ) in entries
+        )
+        for tid, entries in by_table.items()
+    }
+
+
+def _build_loaded_supplement(
+    cur: psycopg.Cursor[Any],
+    supp: _LoadedPlan,
+) -> LoadedSupplement:
+    if supp.supplement is None:
+        msg = f"Supplement load {supp.load_id} has null supplement number"
+        raise ReleaseError(msg)
+    if supp.pages is None:
+        msg = f"Supplement document {supp.sha256} for plan {supp.plan_year} has null page count"
+        raise ReleaseError(msg)
+    units = _fetch_load_units(cur, supp.load_id)
+    tables = _fetch_load_tables(cur, supp.load_id)
+    unit_by_id = {u.unit_id: u for u in units}
+    lines_by_tid = _fetch_supplement_table_lines(cur, [t.table_id for t in tables])
+    supp_tables = tuple(
+        SupplementTable(
+            table_id=t.table_id,
+            unit_slug=unit_by_id[t.unit_id].slug,
+            unit_level=unit_by_id[t.unit_id].level,
+            unit_key=unit_by_id[t.unit_id].key,
+            unit_code=unit_by_id[t.unit_id].code,
+            unit_name=unit_by_id[t.unit_id].name,
+            statement=t.statement,
+            part=t.part,
+            check_status=t.check_status,
+            check_notes=t.check_notes,
+            pages=t.pages,
+            lines=lines_by_tid.get(t.table_id, ()),
+        )
+        for t in tables
+    )
+    return LoadedSupplement(
+        load_id=supp.load_id,
+        document_id=supp.document_id,
+        plan_year=supp.plan_year,
+        supplement=supp.supplement,
+        title=supp.title,
+        official_url=supp.official_url,
+        sha256=supp.sha256,
+        pages=supp.pages,
+        fetched_at=supp.fetched_at,
+        source_date=supp.source_date,
+        tables=supp_tables,
+        amends_load_id=supp.amends_load_id,
+    )
+
+
 def _evaluate_plans(
     cur: psycopg.Cursor[Any],
     plans: Sequence[_LoadedPlan],
@@ -1240,6 +1523,8 @@ def _evaluate_plans(
     refiles: Sequence[Refile] = (),
     amends: Sequence[Amend] = (),
     assigns: Sequence[Assign] = (),
+    supplements: Sequence[_LoadedPlan] = (),
+    supplement_units: Sequence[SupplementUnit] = (),
 ) -> list[_EvaluatedPlan]:
     units_by_load: dict[int, list[_LoadedUnit]] = {}
     tables_by_load: dict[int, list[_LoadedTable]] = {}
@@ -1543,6 +1828,10 @@ def _evaluate_plans(
 
     effective_root_levels = (OVERALL_PLAN_UNIT.level, *instance.root_levels)
 
+    supplements_by_year: dict[int, list[_LoadedPlan]] = {}
+    for supp in supplements:
+        supplements_by_year.setdefault(supp.plan_year, []).append(supp)
+
     evaluated: list[_EvaluatedPlan] = []
     for plan in plans:
         units = units_by_load[plan.load_id]
@@ -1760,6 +2049,102 @@ def _evaluate_plans(
             plan_released = True
             rejection_reason = None
 
+        applied_supps: tuple[AppliedSupplement, ...] = ()
+        held_back_supps: tuple[HeldBackSupplement, ...] = ()
+        supplemented_tables: tuple[PlanTableState, ...] | None = None
+        dropped_item_cells: tuple[DroppedItemCell, ...] = ()
+        plan_supplements = supplements_by_year.get(plan.plan_year, [])
+        if not plan_released and plan.kind != "annual_accounts" and plan_supplements:
+            reason_detail = rejection_reason or "plan not released"
+            held_back_supps = tuple(
+                HeldBackSupplement(
+                    plan_year=plan.plan_year,
+                    supplement=s.supplement,
+                    document_sha256=s.sha256,
+                    title=s.title,
+                    reason=f"base plan {plan.plan_year} was not released ({reason_detail})",
+                )
+                for s in sorted(plan_supplements, key=lambda x: x.supplement or 0)
+                if s.supplement is not None
+            )
+        elif plan_released and plan.kind != "annual_accounts" and plan_supplements:
+            plan_overrides = table_overrides_by_load[plan.load_id]
+            plain_tids = [
+                tbl.table_id
+                for tbl in candidate_tables
+                if (
+                    tbl.table_id not in plan_overrides
+                    or plan_overrides[tbl.table_id].amended_lines is None
+                )
+            ]
+            plain_lines_by_tid = _fetch_table_lines(cur, plain_tids)
+            plan_table_states: list[PlanTableState] = []
+            for tbl in candidate_tables:
+                override = plan_overrides.get(tbl.table_id)
+                eff_slug = override.unit_slug if override is not None else slug_by_id[tbl.unit_id]
+                eff_part = override.part if override is not None else tbl.part
+                eff_status = override.check_status if override is not None else tbl.check_status
+                eff_lines = (
+                    override.amended_lines
+                    if override is not None and override.amended_lines is not None
+                    else plain_lines_by_tid.get(tbl.table_id, ())
+                )
+                plan_table_states.append(
+                    PlanTableState(
+                        table_id=tbl.table_id,
+                        unit_slug=eff_slug,
+                        statement=tbl.statement,
+                        part=eff_part,
+                        check_status=eff_status,
+                        lines=tuple(
+                            PlanLineState(
+                                position=ln.position,
+                                row_no=ln.row_no,
+                                item_no=ln.item_no,
+                                breakdown=ln.breakdown,
+                                is_total=ln.is_total,
+                                account_groups=ln.account_groups,
+                                label=ln.label,
+                                page=ln.page,
+                                cells=tuple(
+                                    PlanCell(
+                                        column_no=a.column_no,
+                                        kind=a.kind,
+                                        fiscal_year=a.fiscal_year,
+                                        amount_eur=a.amount_eur,
+                                        document_sha256=plan.sha256,
+                                        page=ln.page,
+                                    )
+                                    for a in ln.amounts
+                                ),
+                            )
+                            for ln in eff_lines
+                        ),
+                    )
+                )
+            loaded_supps = tuple(_build_loaded_supplement(cur, s) for s in plan_supplements)
+            plan_unit_codes = {
+                slug: resolve_unit_code(unit, instance, assigned_by_slug)
+                for slug, unit in tree.units.items()
+            }
+            supp_eval = apply_supplements(
+                plan_year=plan.plan_year,
+                plan_sha256=plan.sha256,
+                tree=tree,
+                plan_unit_codes=plan_unit_codes,
+                plan_tables=plan_table_states,
+                supplements=loaded_supps,
+                supplement_units=supplement_units,
+                plan_load_id=plan.load_id,
+            )
+            applied_supps = supp_eval.applied
+            held_back_supps = supp_eval.held_back
+            if applied_supps:
+                supplemented_tables = supp_eval.tables_in_force
+                dropped_item_cells = supp_eval.dropped_item_cells
+                totals = supp_eval.totals_in_force
+                plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
+
         summary = PlanReleaseSummary(
             plan_year=plan.plan_year,
             load_id=plan.load_id,
@@ -1776,6 +2161,8 @@ def _evaluate_plans(
             refiled_tables=tuple(refiled_records_by_load[plan.load_id]),
             amended_cells=tuple(amended_records_by_load[plan.load_id]),
             assigned_codes=tuple(assigned_records),
+            applied_supplements=applied_supps,
+            held_back_supplements=held_back_supps,
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -1787,6 +2174,8 @@ def _evaluate_plans(
                 accounts_cents_totals=accounts_cents,
                 table_overrides=table_overrides_by_load[plan.load_id],
                 assigned_codes_by_slug=assigned_by_slug,
+                supplemented_tables=supplemented_tables,
+                dropped_item_cells=dropped_item_cells,
             )
         )
 
@@ -1832,9 +2221,9 @@ def _insert_published_plan(
         """
         INSERT INTO published.haushalt_document (
             release_id, plan_year, kind, title, official_url,
-            sha256, pages, fetched_at, tables, held_back
+            sha256, pages, fetched_at, tables, held_back, supplement, source_date
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             release_id,
@@ -1847,8 +2236,34 @@ def _insert_published_plan(
             loaded.fetched_at,
             len(evaluated.candidate_table_ids),
             len(evaluated.summary.held_back_tables),
+            None,
+            loaded.source_date,
         ),
     )
+    for app_supp in evaluated.summary.applied_supplements:
+        cur.execute(
+            """
+            INSERT INTO published.haushalt_document (
+                release_id, plan_year, kind, title, official_url,
+                sha256, pages, fetched_at, tables, held_back, supplement, source_date
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                release_id,
+                app_supp.plan_year,
+                "supplementary_budget",
+                app_supp.title,
+                app_supp.official_url,
+                app_supp.document_sha256,
+                app_supp.pages,
+                app_supp.fetched_at,
+                app_supp.tables_count,
+                0,
+                app_supp.supplement,
+                app_supp.source_date,
+            ),
+        )
     held_rows = sorted(
         {
             (held.unit_slug, held.statement, held.part): held
@@ -2007,7 +2422,148 @@ def _insert_published_plan(
             unit_rows,
         )
 
-    if evaluated.candidate_table_ids:
+    if evaluated.supplemented_tables is not None:
+        supp_amount_rows = [
+            (
+                release_id,
+                ars,
+                loaded.plan_year,
+                tbl.statement,
+                tbl.unit_slug,
+                tbl.part,
+                line.position,
+                line.row_no,
+                line.item_no,
+                line.breakdown,
+                line.is_total,
+                list(line.account_groups),
+                line.label,
+                cell.column_no,
+                cell.kind,
+                cell.fiscal_year,
+                cell.amount_eur,
+                tbl.check_status,
+                cell.document_sha256,
+                cell.page,
+                cell.supplement,
+                cell.replaced_amount_eur,
+                cell.replaced_document_sha256,
+                cell.replaced_page,
+                cell.supplement_derived,
+            )
+            for tbl in sorted(
+                evaluated.supplemented_tables,
+                key=lambda t: (t.statement, t.unit_slug, t.part),
+            )
+            for line in sorted(tbl.lines, key=lambda ln: ln.position)
+            for cell in sorted(line.cells, key=lambda c: c.column_no)
+        ]
+        if supp_amount_rows:
+            cur.executemany(
+                """
+                INSERT INTO published.haushalt_amount (
+                    release_id,
+                    ars,
+                    plan_year,
+                    statement,
+                    unit_slug,
+                    part,
+                    position,
+                    row_no,
+                    item_no,
+                    breakdown,
+                    is_total,
+                    account_groups,
+                    label,
+                    column_no,
+                    kind,
+                    fiscal_year,
+                    amount_eur,
+                    check_status,
+                    document_sha256,
+                    page,
+                    supplement,
+                    replaced_amount_eur,
+                    replaced_document_sha256,
+                    replaced_page,
+                    supplement_derived
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s
+                )
+                """,
+                supp_amount_rows,
+            )
+        if evaluated.dropped_item_cells:
+            dropped_rows = [
+                (
+                    release_id,
+                    ars,
+                    loaded.plan_year,
+                    d.statement,
+                    d.unit_slug,
+                    d.part,
+                    d.position,
+                    d.row_no,
+                    d.item_no,
+                    d.breakdown,
+                    d.is_total,
+                    list(d.account_groups),
+                    d.label,
+                    d.column_no,
+                    d.kind,
+                    d.fiscal_year,
+                    d.amount_eur,
+                    d.check_status,
+                    d.document_sha256,
+                    d.page,
+                    d.supplement,
+                    d.supplement_document_sha256,
+                    d.supplement_page,
+                )
+                for d in sorted(
+                    evaluated.dropped_item_cells,
+                    key=lambda x: (x.statement, x.unit_slug, x.part, x.position, x.column_no),
+                )
+            ]
+            cur.executemany(
+                """
+                INSERT INTO published.haushalt_dropped_item (
+                    release_id,
+                    ars,
+                    plan_year,
+                    statement,
+                    unit_slug,
+                    part,
+                    position,
+                    row_no,
+                    item_no,
+                    breakdown,
+                    is_total,
+                    account_groups,
+                    label,
+                    column_no,
+                    kind,
+                    fiscal_year,
+                    amount_eur,
+                    check_status,
+                    document_sha256,
+                    page,
+                    supplement,
+                    supplement_document_sha256,
+                    supplement_page
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s
+                )
+                """,
+                dropped_rows,
+            )
+    elif evaluated.candidate_table_ids:
         plain_table_ids = [
             tid for tid in evaluated.candidate_table_ids if tid not in evaluated.table_overrides
         ]
@@ -2099,6 +2655,11 @@ def _insert_published_plan(
                         override.check_status,
                         loaded.sha256,
                         line.page,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                     for line in sorted(override.amended_lines, key=lambda ln: ln.position)
                     for amt in sorted(line.amounts, key=lambda a: a.column_no)
@@ -2126,11 +2687,17 @@ def _insert_published_plan(
                             amount_eur,
                             check_status,
                             document_sha256,
-                            page
+                            page,
+                            supplement,
+                            replaced_amount_eur,
+                            replaced_document_sha256,
+                            replaced_page,
+                            supplement_derived
                         )
                         VALUES (
                             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s
                         )
                         """,
                         amended_amount_rows,
@@ -2257,7 +2824,9 @@ def _fetch_published_export_rows(
         SELECT
             ars, plan_year, statement, unit_slug, part, position, row_no,
             item_no, breakdown, is_total, account_groups, label, column_no,
-            kind, fiscal_year, amount_eur, check_status, document_sha256, page
+            kind, fiscal_year, amount_eur, check_status, document_sha256, page,
+            supplement, replaced_amount_eur, replaced_document_sha256, replaced_page,
+            supplement_derived
         FROM published.haushalt_amount
         WHERE release_id = %s
         ORDER BY plan_year, statement, unit_slug, part, position, column_no
@@ -2277,7 +2846,9 @@ def _fetch_published_export_rows(
 
     documents = cur.execute(
         """
-        SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables, held_back
+        SELECT
+            plan_year, kind, title, official_url, sha256, pages, fetched_at,
+            tables, held_back, supplement, source_date
         FROM published.haushalt_document
         WHERE release_id = %s
         ORDER BY plan_year, sha256
@@ -2346,6 +2917,7 @@ def release(
     refiles = tuple(item for item in all_corrections if isinstance(item, Refile))
     amends = tuple(item for item in all_corrections if isinstance(item, Amend))
     assigns = tuple(item for item in all_corrections if isinstance(item, Assign))
+    supplement_units = tuple(item for item in all_corrections if isinstance(item, SupplementUnit))
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
@@ -2355,8 +2927,17 @@ def release(
             licence = _fetch_dataset_licence(cur, instance.root)
             area_name = _fetch_area_name(cur, instance)
             loaded_plans = _fetch_current_plans(cur, instance.area.ars)
+            loaded_supplements = _fetch_current_supplements(cur, instance.area.ars)
             evaluated = _evaluate_plans(
-                cur, loaded_plans, instance, hold_backs, refiles, amends, assigns
+                cur,
+                loaded_plans,
+                instance,
+                hold_backs,
+                refiles,
+                amends,
+                assigns,
+                loaded_supplements,
+                supplement_units,
             )
             passing = [item for item in evaluated if item.summary.released]
             summaries = tuple(item.summary for item in evaluated)
@@ -2386,10 +2967,13 @@ def release(
                 area_name=area_name,
                 note=note,
             )
+            source_doc_ids = [item.loaded.document_id for item in passing] + [
+                supp.document_id for item in passing for supp in item.summary.applied_supplements
+            ]
             insert_release_sources_for_documents(
                 cur,
                 release_id,
-                [item.loaded.document_id for item in passing],
+                source_doc_ids,
             )
 
             for item in passing:
@@ -2423,6 +3007,9 @@ def release(
                 released_held_back = [
                     held for item in passing for held in item.summary.held_back_tables
                 ]
+                released_held_back_supplements = [
+                    held for item in passing for held in item.summary.held_back_supplements
+                ]
                 released_refiled = [
                     entry for item in passing for entry in item.summary.refiled_tables
                 ]
@@ -2431,6 +3018,12 @@ def release(
                 ]
                 released_assigned = [
                     entry for item in passing for entry in item.summary.assigned_codes
+                ]
+                released_supplements = [
+                    supp for item in passing for supp in item.summary.applied_supplements
+                ]
+                released_supplement_units = [
+                    su for supp in released_supplements for su in supp.paired_units
                 ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
@@ -2445,9 +3038,12 @@ def release(
                     documents_rows=documents_rows,
                     project_name=instance.project_name,
                     held_back=released_held_back,
+                    held_back_supplements=released_held_back_supplements,
                     refiled=released_refiled,
                     amended=released_amended,
                     assigned=released_assigned,
+                    supplements=released_supplements,
+                    supplement_units=released_supplement_units,
                     spec_tables_dir=spec_tables_dir,
                 )
     except Exception:
@@ -2563,6 +3159,22 @@ def format_release_summary(result: ReleaseResult) -> str:
             lines.append("  assigned:")
             for asgn in plan.assigned_codes:
                 lines.append(f"    - {asgn.unit_slug} -> {asgn.code}: {asgn.reason}")
+
+        if plan.applied_supplements:
+            lines.append("  supplements applied:")
+            for supp in plan.applied_supplements:
+                lines.append(
+                    f"    - supplement {supp.supplement} ({supp.title}): "
+                    f"{supp.tables_count} tables, {supp.dropped_items} item(s) dropped"
+                )
+
+        if plan.held_back_supplements:
+            lines.append("  supplements held back:")
+            for held_supp in plan.held_back_supplements:
+                lines.append(
+                    f"    - supplement {held_supp.supplement} ({held_supp.title}): "
+                    f"{held_supp.reason}"
+                )
 
         if plan.held_back_tables:
             lines.append("  held back:")

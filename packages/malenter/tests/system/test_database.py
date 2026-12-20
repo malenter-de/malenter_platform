@@ -451,6 +451,15 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("haushalt.amount", "supplement_part"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.amount "
+                    "(line_id, column_no, kind, amount_eur, supplement_part) "
+                    "VALUES (%s, 2, 'plan', 100, %s)",
+                    (line_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_amount", "statement"): lambda c, val: (
                 c.execute(
                     """
@@ -499,6 +508,80 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     )
                     """,
                     (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_amount", "supplement_derived"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_amount (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, is_total, account_groups, label, column_no, kind,
+                        amount_eur, check_status, document_sha256, page, supplement_derived
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 1,
+                        1, false, ARRAY['40']::text[], 'Row', 1, 'plan',
+                        100, 'exact', %s, 1, %s
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_dropped_item", "statement"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, breakdown, is_total, account_groups, label,
+                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        supplement, supplement_document_sha256, supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, %s, 'unit-1', 1, 2,
+                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
+                        6, 'plan', 100, 'exact', %s, 10,
+                        1, %s, 4
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_dropped_item", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, breakdown, is_total, account_groups, label,
+                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        supplement, supplement_document_sha256, supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
+                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
+                        6, %s, 100, 'exact', %s, 10,
+                        1, %s, 4
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_dropped_item", "check_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, breakdown, is_total, account_groups, label,
+                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        supplement, supplement_document_sha256, supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
+                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
+                        6, 'plan', 100, %s, %s, 10,
+                        1, %s, 4
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64, "1" * 64),
                 ),
                 None,
             )[1],
@@ -1444,3 +1527,56 @@ def test_later_revision_under_second_superuser_applies_owner_default_privileges(
     finally:
         with psycopg.connect(database_url, autocommit=True) as conn:
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(second_su)))
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0011_downgrade_refuses_when_supplement_exists(
+    database_url: str,
+) -> None:
+    """Review 3 L3: downgrading 0011 refuses with a clear message whenever any supplementary load or release exists."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        area_row = conn.execute(
+            "INSERT INTO core.area (level, ars, name) "
+            "VALUES ('municipality', '999990000001', 'Musterstadt') RETURNING id"
+        ).fetchone()
+        assert area_row is not None
+        area_id = int(area_row[0])
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('src', 'Source', 'Town', 'https://example.invalid/')"
+        )
+        plan_doc = conn.execute(
+            "INSERT INTO core.document (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at) "
+            "VALUES ('src', 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf', 'p.pdf', %s, 100, now()) RETURNING id",
+            ("1" * 64,),
+        ).fetchone()
+        supp_doc = conn.execute(
+            "INSERT INTO core.document (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at) "
+            "VALUES ('src', 'supplementary_budget', '1. Nachtrag 2026', 'https://example.invalid/s.pdf', 's.pdf', %s, 100, now()) RETURNING id",
+            ("2" * 64,),
+        ).fetchone()
+        assert plan_doc is not None and supp_doc is not None
+        plan_load = conn.execute(
+            "INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version) "
+            "VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0') RETURNING id",
+            (int(plan_doc[0]), area_id),
+        ).fetchone()
+        assert plan_load is not None
+        conn.execute(
+            "INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version, supplement, amends_load_id) "
+            "VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0', 1, %s)",
+            (int(supp_doc[0]), area_id, int(plan_load[0])),
+        )
+        conn.commit()
+
+    with pytest.raises(Exception, match="Cannot downgrade migration 0011"):
+        db.downgrade(database_url, "0010")
+
+    # Verify the database stays at 0011 with the supplement load untouched.
+    with psycopg.connect(database_url) as conn:
+        cnt = conn.execute(
+            "SELECT count(*) FROM haushalt.load WHERE supplement IS NOT NULL"
+        ).fetchone()
+        assert cnt == (1,)

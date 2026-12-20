@@ -47,21 +47,29 @@ class _YearCandidate:
     fiscal_year: int
     role: str
     totals: Mapping[str, Any]
+    supplement: int | None = None
 
 
 def _year_source_dict(candidate: _YearCandidate) -> dict[str, Any]:
     totals = candidate.totals
-    return {
+    totals_dict: dict[str, Any] = {
+        "fiscal_year": candidate.fiscal_year,
+        "role": candidate.role,
+        "income": None if totals["income"] is None else int(totals["income"]),
+        "expenses": None if totals["expenses"] is None else int(totals["expenses"]),
+        "result": None if totals["result"] is None else int(totals["result"]),
+    }
+    replaced = totals.get("replaced")
+    if isinstance(replaced, Mapping):
+        totals_dict["replaced"] = dict(replaced)
+    out: dict[str, Any] = {
         "plan_year": candidate.plan_year,
         "role": candidate.role,
-        "totals": {
-            "fiscal_year": candidate.fiscal_year,
-            "role": candidate.role,
-            "income": None if totals["income"] is None else int(totals["income"]),
-            "expenses": None if totals["expenses"] is None else int(totals["expenses"]),
-            "result": None if totals["result"] is None else int(totals["result"]),
-        },
+        "totals": totals_dict,
     }
+    if candidate.supplement is not None:
+        out["supplement"] = candidate.supplement
+    return out
 
 
 def fiscal_years(
@@ -109,6 +117,8 @@ def fiscal_years(
             raise ValueError(msg)
         seen_plan_years.add(plan_year)
 
+        plan_supplements = plan.get("supplements") or ()
+        max_plan_supp = max((int(s["number"]) for s in plan_supplements), default=None)
         seen_plan_cols: set[tuple[int, str]] = set()
         for column in plan["totals"]:
             role = str(column["role"])
@@ -133,12 +143,20 @@ def fiscal_years(
                 raise ValueError(msg)
             seen_plan_cols.add(col_key)
 
+            replaced = column.get("replaced")
+            col_supp: int | None = None
+            if isinstance(replaced, Mapping) and replaced.get("supplement") is not None:
+                col_supp = int(replaced["supplement"])
+            elif role == "plan" and max_plan_supp is not None:
+                col_supp = max_plan_supp
+
             candidates_by_year[fy].append(
                 _YearCandidate(
                     plan_year=plan_year,
                     fiscal_year=fy,
                     role=role,
                     totals=column,
+                    supplement=col_supp,
                 )
             )
 
