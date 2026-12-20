@@ -1147,9 +1147,9 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                     f"({', '.join(parsed.unknown_amounts)})"
                 )
             if page.decoded:
-                bad_label = _unknown_words(parsed.groups + parsed.words)
+                bad_label = _unknown_words(parsed.words)
                 if bad_label:
-                    table.problems.append(
+                    table.notes.append(
                         f"page {page.number}: row {parsed.row}: unknown shape in label "
                         f"({' '.join(bad_label)})"
                     )
@@ -1184,6 +1184,13 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                     f"page {page.number}: row {parsed.subrow}: unknown shape in amount "
                     f"({', '.join(parsed.unknown_amounts)})"
                 )
+            if page.decoded:
+                bad_label = _unknown_words(parsed.words)
+                if bad_label:
+                    table.notes.append(
+                        f"page {page.number}: row {parsed.subrow}: unknown shape in label "
+                        f"({' '.join(bad_label)})"
+                    )
             if not table.bare_plan:
                 missing = [c.number for c in required if c.number not in parsed.amounts]
                 if missing:
@@ -1219,6 +1226,13 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                     f"page {page.number}: item {parsed.item}: unknown shape in amount "
                     f"({', '.join(parsed.unknown_amounts)})"
                 )
+            if page.decoded:
+                bad_label = _unknown_words(parsed.words)
+                if bad_label:
+                    table.notes.append(
+                        f"page {page.number}: item {parsed.item}: unknown shape in label "
+                        f"({' '.join(bad_label)})"
+                    )
             current = Item(
                 parsed.item,
                 table.row.number,
@@ -1309,10 +1323,10 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 current = None
         elif current is not None and close and (not table.bare_plan or not current.amounts):
             if page.decoded:
-                bad_wrap = _unknown_words(parsed.groups + parsed.words)
+                bad_wrap = _unknown_words(parsed.words)
                 if bad_wrap:
                     label_id = current.code if isinstance(current, SubRow) else current.number
-                    table.problems.append(
+                    table.notes.append(
                         f"page {page.number}: row {label_id}: unknown shape in label "
                         f"({' '.join(bad_wrap)})"
                     )
@@ -1364,13 +1378,21 @@ class Reading:
 
 
 def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
-    """Report any unknown shape in the budget unit lines of a decoded outline page."""
+    """Report any unknown shape in the budget unit lines of a decoded outline page.
+
+    An unknown shape in a unit's level, key or code stays a problem (`incomplete`);
+    one in the unit's name alone keeps U+FFFD and becomes a note (`Table.notes`).
+    """
     if not page.decoded:
         return
     for unit in found:
-        fields = [f for f in (unit.level, unit.key, unit.code, unit.name) if f and UNKNOWN in f]
-        if fields:
-            table.problems.append(f"page {page.number}: unknown shape in unit ({' '.join(fields)})")
+        id_fields = [f for f in (unit.level, unit.key, unit.code) if f and UNKNOWN in f]
+        if id_fields:
+            table.problems.append(
+                f"page {page.number}: unknown shape in unit ({' '.join(id_fields)})"
+            )
+        if unit.name and UNKNOWN in unit.name:
+            table.notes.append(f"page {page.number}: unknown shape in unit ({unit.name})")
 
 
 def _normalize_negative_expenses(table: Table) -> None:

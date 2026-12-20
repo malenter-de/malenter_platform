@@ -20,14 +20,15 @@ pytestmark = pytest.mark.system
 
 PLANS = [f"Haushaltsplan_{year}.pdf" for year in (2021, 2023, 2024, 2025, 2026)]
 
-# Baseline measured on main before supplementary budget support:
+# Baseline including the dated overall Ergebnisplan read since b69a012 (+1
+# overall result table per year; all partial counts and amounts unchanged):
 # stem -> (exit_code, tables, verdicts by status, amounts).
 YEARLY_EXPECTED = {
-    "Haushaltsplan_2021": (0, 127, {"exact": 80, "rounding": 47}, 32_403),
-    "Haushaltsplan_2023": (0, 128, {"exact": 87, "rounding": 41}, 26_583),
-    "Haushaltsplan_2024": (0, 126, {"exact": 74, "rounding": 52}, 26_090),
-    "Haushaltsplan_2025": (0, 138, {"exact": 84, "rounding": 54}, 28_511),
-    "Haushaltsplan_2026": (0, 258, {"exact": 172, "rounding": 86}, 52_998),
+    "Haushaltsplan_2021": (0, 128, {"exact": 80, "rounding": 48}, 32_535),
+    "Haushaltsplan_2023": (0, 129, {"exact": 87, "rounding": 42}, 26_715),
+    "Haushaltsplan_2024": (0, 127, {"exact": 74, "rounding": 53}, 26_222),
+    "Haushaltsplan_2025": (0, 139, {"exact": 84, "rounding": 55}, 28_655),
+    "Haushaltsplan_2026": (0, 259, {"exact": 172, "rounding": 87}, 53_142),
 }
 
 # Non-table outlined annex pages (drawn as filled vector curves with text footers
@@ -73,12 +74,10 @@ SUPPLEMENTS = [
     (
         "Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/"
         "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
-        1,
+        0,
         {
-            ("result", "exact"): 27,
-            ("result", "incomplete"): 7,
-            ("financial", "exact"): 29,
-            ("financial", "incomplete"): 8,
+            ("result", "exact"): 34,
+            ("financial", "exact"): 37,
         },
         [*range(182, 204)],
     ),
@@ -117,6 +116,20 @@ SUPPLEMENT_2026_PARTIAL_11179_FIGURES = {
     (5, "less"): 161_700,
     (5, "new"): 167_400,
 }
+
+# Unit names on outlined 2026 supplementary plans whose missing shapes are learned
+# from the document's written text layer (y, J, W); Produkt 12210 keeps U+FFFD
+# for uppercase Ö (absent from the written text layer) and stays exact with a note.
+SUPPLEMENT_2026_UNIT_NAMES = {
+    "11181": "Asylunterkünfte",
+    "11186": "Jugendzentrum/Spielplätze",
+    "12210": "\ufffdffentliche Ordnung",
+    "31540": "Einrichtung für Wohnungslose",
+    "31550": "Einrichtungen für Spätaussiedler und Asylbewerber",
+    "36600": "Einrichtungen der Jugendarbeit",
+    "53300": "Wasserversorgung",
+}
+SUPPLEMENT_2026_AMOUNTS = 9_967
 
 # Annual accounts (Jahresabschluss 2019..2025): pinned row 22 annual results in EUR
 # and expected non-table outlined pages per file.
@@ -283,10 +296,11 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
             tables = list(csv.DictReader(handle))
         assert len(tables) == want_tables, plan
         assert dict(Counter(t["status"] for t in tables)) == want_statuses, plan
+        overall_tables = [t for t in tables if t["overall"] == "yes"]
+        assert [(t["statement"], t["key"]) for t in overall_tables] == [("result", "")], plan
         for table in tables:
             assert table["status"] != "failed", table
             assert table["supplement"] == "", table
-            assert table["overall"] == "no", table
             if table["status"] == "incomplete":
                 needing_a_person.add((stem, table["statement"], table["key"]))
             if table["notes"]:
@@ -361,32 +375,42 @@ def test_archived_supplementary_budgets_read_and_check(tmp_path, archive) -> Non
                 t for t in tables if t["statement"] == "financial" and t["overall"] == "no"
             ]
             assert len(partial_result) == 33
-            assert dict(Counter(t["status"] for t in partial_result)) == {
-                "exact": 26,
-                "incomplete": 7,
-            }
+            assert dict(Counter(t["status"] for t in partial_result)) == {"exact": 33}
             assert len(partial_financial) == 36
-            assert dict(Counter(t["status"] for t in partial_financial)) == {
-                "exact": 28,
-                "incomplete": 8,
-            }
+            assert dict(Counter(t["status"] for t in partial_financial)) == {"exact": 36}
+
+            for group in (partial_result, partial_financial):
+                by_key = {t["key"]: t for t in group}
+                for key, expected_name in SUPPLEMENT_2026_UNIT_NAMES.items():
+                    assert by_key[key]["name"] == expected_name, (key, by_key[key])
+                    if "\ufffd" in expected_name:
+                        assert "unknown shape in unit" in by_key[key]["notes"], by_key[key]
+                    else:
+                        assert by_key[key]["notes"] == "", by_key[key]
 
             overall_by_table = {t["table"]: t["statement"] for t in tables if t["overall"] == "yes"}
             [product_11179] = [t["table"] for t in partial_result if t["key"] == "11179"]
+            [product_61200] = [t["table"] for t in partial_financial if t["key"] == "61200"]
             overall_amounts: dict[tuple[str, int, str], int] = {}
             partial_11179_amounts: dict[tuple[int, str], int] = {}
+            row_39_labels: set[str] = set()
             with (tmp_path / f"{stem}.amounts.csv").open(encoding="utf-8") as handle:
-                for row in csv.DictReader(handle):
-                    if row["table"] in overall_by_table:
-                        overall_amounts[
-                            (overall_by_table[row["table"]], int(row["row"]), row["part"])
-                        ] = int(row["amount"])
-                    if row["table"] == product_11179:
-                        partial_11179_amounts[(int(row["row"]), row["part"])] = int(row["amount"])
+                amount_rows = list(csv.DictReader(handle))
+            assert len(amount_rows) == SUPPLEMENT_2026_AMOUNTS
+            for row in amount_rows:
+                if row["table"] in overall_by_table:
+                    overall_amounts[
+                        (overall_by_table[row["table"]], int(row["row"]), row["part"])
+                    ] = int(row["amount"])
+                if row["table"] == product_11179:
+                    partial_11179_amounts[(int(row["row"]), row["part"])] = int(row["amount"])
+                if row["table"] == product_61200 and row["row"] == "39" and row["item"] == "":
+                    row_39_labels.add(row["label"])
             for key, expected in SUPPLEMENT_2026_FIGURES.items():
                 assert overall_amounts[key] == expected, key
             for key, expected in SUPPLEMENT_2026_PARTIAL_11179_FIGURES.items():
                 assert partial_11179_amounts[key] == expected, key
+            assert row_39_labels == {"Aufnahme von Kassenkrediten (ohne Kontokorrent)"}
 
 
 @pytest.mark.timeout(600)

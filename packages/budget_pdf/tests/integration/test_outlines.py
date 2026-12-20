@@ -338,3 +338,67 @@ def test_reading_a_single_drawn_page_learns_only_from_requested_pages(
     assert any(
         "bisheriger Ansatz mehr weniger neuer Gesamtansatz" in ln.text for ln in subset_page.lines
     )
+
+
+def test_outlined_pdf_learns_unit_glyphs_from_non_table_written_page_and_notes_unlearnable(
+    tmp_path, four_column_sheet, four_column_rows, outlined_pdf
+) -> None:
+    """End-to-end PDF: learn missing shapes from a written report page, note unlearnable ones."""
+    # Page 1 is a non-table written page carrying 'Wohnungslose' (teaches 'W') and
+    # 'Asylunterkünfte' (teaches 'y'); neither 'W' nor 'y' appears in RESULT_LABELS.
+    report_page = Page(
+        number=1,
+        lines=[
+            Line(
+                [
+                    Word("Vorbericht", 40.0, 90.0, 740.0, 748.0),
+                    Word("Wohnungslose", 100.0, 160.0, 740.0, 748.0),
+                    Word("Asylunterkünfte", 170.0, 240.0, 740.0, 748.0),
+                ]
+            )
+        ],
+    )
+    overall_rows = four_column_rows("result", overall=True, variant=25, base=1000)
+    partial_a_rows = four_column_rows("result", overall=False, variant=27, base=100)
+    partial_b_rows = four_column_rows("result", overall=False, variant=27, base=200)
+    written_overall = _labelled_four_column(
+        four_column_sheet, overall_rows, overall=True, page_no=2
+    )
+    drawn_a = _labelled_four_column(
+        four_column_sheet,
+        partial_a_rows,
+        overall=False,
+        page_no=3,
+        units=(("Produkt", "11181", "Asylunterkünfte Wohnungslose"),),
+    )
+    # Page 4 uses 'W' (learned via 'Wohnungslose') and 'Q' (unknown_marker, absent from text layer).
+    drawn_b = _labelled_four_column(
+        four_column_sheet,
+        partial_b_rows,
+        overall=False,
+        page_no=4,
+        units=(("Produkt", "53300", "Wasser Qrdnung"),),
+    )
+    path = outlined_pdf(
+        tmp_path / "text_layer_learning.pdf",
+        [(report_page, False), (written_overall, False), (drawn_a, True), (drawn_b, True)],
+        jitter=0.02,
+        borders=True,
+        unknown_marker="Q",
+    )
+
+    reading = read_tables(read_pages(path))
+
+    assert reading.skipped == []
+    assert reading.outlined == []
+    assert len(reading.tables) == 3
+    _, table_a, table_b = reading.tables
+    assert table_a.unit.name == "Asylunterkünfte Wohnungslose"
+    assert table_a.problems == []
+    assert table_a.notes == []
+    assert check(table_a).status == "exact"
+
+    assert table_b.unit.name == "Wasser \ufffdrdnung"
+    assert table_b.problems == []
+    assert table_b.notes == ["page 4: unknown shape in unit (Wasser \ufffdrdnung)"]
+    assert check(table_b).status == "exact"
