@@ -69,13 +69,14 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     `upper_sum` (when summed from leaves in force for an intermediate upper
     unit) and empty when printed verbatim in the supplement, and records the
     plan as first decided in `replaced_amount_eur`, `replaced_document_sha256`,
-    and `replaced_page`. Plan items below a row reprinted by a supplement
-    without them are omitted from `amounts.csv` / `amounts.parquet` (counted in
-    `manifest.json["supplements"][*]["dropped_items"]`), so the published
-    dataset files carry figures in force without stale item breakdowns, while
-    the dropped item cells are preserved in `published.haushalt_dropped_item`
-    so `getUnit` carries `null` in `amounts` alongside their original amount
-    and provenance in `replaced`.
+    and `replaced_page`. Plan items below a row whose amount changed and that
+    the supplement reprints without them (or extra financing items replaced by
+    explicit rows 37–43) are omitted from `amounts.csv` / `amounts.parquet`
+    (counted in `manifest.json["supplements"][*]["dropped_items"]`), while
+    items below rows reprinted unchanged stay in force; the omitted item cells
+    are preserved in `published.haushalt_dropped_item` so `getUnit` carries
+    `null` in `amounts` alongside their original amount and provenance in
+    `replaced`.
   - In `api/`, every standard endpoint (`getBudget`, `getPlan`, `getLens`,
     `getUnit`) returns figures in force with `replaced` provenance on changed
     figures (including `derived: true` whenever `supplement_derived` is set,

@@ -219,14 +219,16 @@ uv run --locked python -m haushalt load \
   /path/to/1._Nachtragshaushalt_<year>.pdf
 ```
 
-- **Supplementary budget rules:** the loader verifies that a current base plan
-  load exists for `(area, plan_year)` (refusing cleanly if not), verifies that
-  every table in the PDF agrees on one supplement number (refusing mixed
-  numbers), records `supplement` and `amends_load_id` on `haushalt.load`,
-  stores each column's `supplement_part` (`previous`, `more`, `less`, `new`,
-  `change`) on `haushalt.amount`, and leaves the base plan load untouched.
-  Where `sources/<stem>.state.json` records `last_modified` (or `source_date`),
-  the calendar date is stored in `core.document.source_date`.
+- **Supplementary budget rules:** the loader verifies that the supplement's
+  fiscal year matches `--plan-year` (refusing cleanly naming both years if
+  not), verifies that a current base plan load exists for `(area, plan_year)`
+  (refusing cleanly if not), verifies that every table in the PDF agrees on
+  one supplement number (refusing mixed numbers), records `supplement` and
+  `amends_load_id` on `haushalt.load`, stores each column's `supplement_part`
+  (`previous`, `more`, `less`, `new`, `change`) on `haushalt.amount`, and
+  leaves the base plan load untouched. Where `sources/<stem>.state.json`
+  records `last_modified` (or `source_date`), the calendar date is stored in
+  `core.document.source_date`.
 
 For an annual accounts PDF (`Jahresabschluss_<year>_ohne_Teilrechnungen.pdf`),
 pass the closing year with `--fiscal-year <year>` (an alias of `--plan-year`):
@@ -318,17 +320,19 @@ uv run --locked python -m haushalt.release \
     `plan + (new - previous)` for a reviewed `partial = true` pairing, marked
     `supplement_derived = 'partial_delta'` and API `derived: true`) and the
     plan figure otherwise, new item lines printed by the supplement are added
-    with supplement provenance, plan items below rows reprinted without them
-    are dropped from figures in force, counted and reported in the summary and
-    `manifest.json["supplements"]`, and preserved in
-    `published.haushalt_dropped_item` so `getUnit` keeps their original amount
-    and provenance under `replaced` (`amounts[i] = null`), intermediate upper
-    units are recomputed from their leaves in force (mapping 26- and 27-row
-    partial result forms per unit; `page` null, `supplement_derived = 'upper_sum'`,
-    API `supplement_page: null` and `derived: true`), the whole-budget root
-    keeps the supplement's printed overall page, and every changed published
-    cell carries `supplement` and `replaced_*` provenance pointing back to the
-    original plan;
+    with supplement provenance, plan items below rows whose amount changed and
+    that the supplement reprints without them (or extra financing items
+    replaced by explicit rows 37–43) are dropped from figures in force —
+    while items below rows reprinted unchanged stay in force — counted and
+    reported in the summary and `manifest.json["supplements"]`, and preserved
+    in `published.haushalt_dropped_item` so `getUnit` keeps their original
+    amount and provenance under `replaced` (`amounts[i] = null`), intermediate
+    upper units are recomputed from their leaves in force (mapping 26- and
+    27-row partial result forms per unit; `page` null,
+    `supplement_derived = 'upper_sum'`, API `supplement_page: null` and
+    `derived: true`), the whole-budget root keeps the supplement's printed
+    overall page, and every changed published cell carries `supplement` and
+    `replaced_*` provenance pointing back to the original plan;
   - for annual accounts: per-year release status, table counts, held-back
     tables, and two non-blocking cross-document checks persisted in
     `published.haushalt_accounts_check` — the previous-year chain in exact
