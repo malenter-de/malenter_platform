@@ -1674,6 +1674,68 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     assert plan_json["supplements"][0]["source_date"] == "2026-12-02"
     assert "supplements" not in orig_json
 
+    # Review 1 L1: reloading the base plan supersedes plan_load.load_id, so the older supplement
+    # load (still pointing to plan_load.load_id) is held back until the supplement is reloaded.
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        reloaded_plan = load_reading(
+            conn,
+            plan_reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256=plan_sha,
+            file_bytes=2000,
+            fetched_at="2026-02-18",
+        )
+    assert reloaded_plan.load_id != plan_load.load_id
+
+    with psycopg.connect(database_url) as conn:
+        res_stale = release(
+            conn,
+            instance,
+            out_dir=out_dir,
+            released_by="tester",
+            released_at=datetime(2026, 12, 20, 12, 10, tzinfo=UTC),
+        )
+    assert res_stale.released is True
+    assert res_stale.plans[0].applied_supplements == ()
+    assert len(res_stale.plans[0].held_back_supplements) == 1
+    assert str(plan_load.load_id) in res_stale.plans[0].held_back_supplements[0].reason
+    assert str(reloaded_plan.load_id) in res_stale.plans[0].held_back_supplements[0].reason
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        reloaded_supp = load_reading(
+            conn,
+            supp_reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="1._Nachtragshaushalt_2026.pdf",
+            sha256=supp_sha,
+            file_bytes=1000,
+            fetched_at="2026-12-02",
+        )
+    assert reloaded_supp.amends_load_id == reloaded_plan.load_id
+
+    with psycopg.connect(database_url) as conn:
+        res_reloaded = release(
+            conn,
+            instance,
+            out_dir=out_dir,
+            released_by="tester",
+            released_at=datetime(2026, 12, 20, 12, 15, tzinfo=UTC),
+        )
+    assert res_reloaded.released is True
+    assert res_reloaded.plans[0].held_back_supplements == ()
+    assert len(res_reloaded.plans[0].applied_supplements) == 1
+    assert res_reloaded.plans[0].plan_year_totals is not None
+    assert res_reloaded.plans[0].plan_year_totals.expenses == 850
+
 
 @pytest.mark.system
 @pytest.mark.timeout(480)

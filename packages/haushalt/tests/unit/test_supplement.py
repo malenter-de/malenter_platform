@@ -3882,3 +3882,393 @@ def test_r3_l2_supplement_unit_note_and_derived_cells_in_manifest(tmp_path: Path
     }
     assert manifest_partial == csv_partial
     assert len(manifest_partial) > 0
+
+
+def test_rv1_m1_27_row_plan_overall_and_intermediate_parent_reconcile() -> None:
+    """Review 1 M1: a plan using the 27-row partial result form reconciles upper & overall sums."""
+    from haushalt.structure import PlanTree, PlanUnit
+    from haushalt.supplement import (
+        LoadedSupplement,
+        PlanCell,
+        PlanLineState,
+        PlanTableState,
+        SupplementCell,
+        SupplementLine,
+        SupplementTable,
+        apply_supplements,
+    )
+
+    def _p_tbl(
+        tid: int, slug: str, rows: dict[int, int], labels: dict[int, str] | None = None
+    ) -> PlanTableState:
+        lbls = labels or {}
+        return PlanTableState(
+            tid,
+            slug,
+            "result",
+            1,
+            "exact",
+            tuple(
+                PlanLineState(
+                    position=i + 1,
+                    row_no=rn,
+                    item_no=None,
+                    breakdown=None,
+                    is_total=False,
+                    account_groups=(),
+                    label=lbls.get(rn, f"row {rn}"),
+                    page=10,
+                    cells=(PlanCell(1, "plan", 2026, val, PLAN_SHA, 10),),
+                )
+                for i, (rn, val) in enumerate(sorted(rows.items()))
+            ),
+        )
+
+    def _s_tbl(
+        tid: int,
+        slug: str,
+        level: str,
+        key: str | None,
+        statement: str,
+        rows: dict[int, tuple[int, int]],
+        labels: dict[int, str] | None = None,
+    ) -> SupplementTable:
+        lbls = labels or {}
+        return SupplementTable(
+            tid,
+            slug,
+            level,
+            key,
+            None,
+            slug,
+            statement,
+            1,
+            "exact",
+            None,
+            (5,),
+            tuple(
+                SupplementLine(
+                    position=i + 1,
+                    row_no=rn,
+                    item_no=None,
+                    breakdown=None,
+                    is_total=False,
+                    account_groups=(),
+                    label=lbls.get(rn, f"row {rn}"),
+                    page=5,
+                    cells=(
+                        SupplementCell(1, "plan", 2026, prev, "previous"),
+                        SupplementCell(4, "plan", 2026, new, "new"),
+                    ),
+                )
+                for i, (rn, (prev, new)) in enumerate(sorted(rows.items()))
+            ),
+        )
+
+    # 27-row partial form: 10 income, 18 global reduction, 19 expenses, 20/24/27 results.
+    leaf_a = {1: 100, 10: 100, 11: 50, 18: 0, 19: 50, 20: 50, 24: 50, 27: 50}
+    leaf_b = {1: 200, 10: 200, 11: 80, 18: 0, 19: 80, 20: 120, 24: 120, 27: 120}
+    # Intermediate parent in 26-row form (tests cross-form leaf->parent mapping too).
+    dept_26 = {1: 300, 10: 300, 11: 130, 18: 130, 19: 170, 23: 170, 26: 170}
+    overall = {1: 300, 10: 300, 11: 130, 17: 130, 18: 170, 22: 170, 23: 0, 24: 170}
+    ov_labels = {
+        23: "Inanspruchnahme der Ausgleichsrücklage",
+        24: "Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage",
+    }
+    units = {
+        "gesamt": PlanUnit("gesamt", "Gesamthaushalt", None, None, "Gesamthaushalt"),
+        "dept": PlanUnit("dept", "Sachbereich", "1", None, "Dept 1", "gesamt"),
+        "a": PlanUnit("a", "Produkt", "11101", "1.1.1.01", "A", "dept"),
+        "b": PlanUnit("b", "Produkt", "11102", "1.1.1.02", "B", "dept"),
+    }
+    tree = PlanTree(
+        units=units,
+        parent={"gesamt": None, "dept": "gesamt", "a": "dept", "b": "dept"},
+        children={"gesamt": ("dept",), "dept": ("a", "b"), "a": (), "b": ()},
+        top_level=("gesamt",),
+        root_slug="gesamt",
+        has_figures=frozenset({"gesamt", "dept", "a", "b"}),
+        leaves_by_unit={"gesamt": ("a", "b"), "dept": ("a", "b"), "a": ("a",), "b": ("b",)},
+        leaves=("a", "b"),
+    )
+    plan_tables = [
+        _p_tbl(1, "gesamt", overall, ov_labels),
+        _p_tbl(2, "dept", dept_26),
+        _p_tbl(3, "a", leaf_a),
+        _p_tbl(4, "b", leaf_b),
+    ]
+    supp_a = {rn: (v, v + 10 if rn in (1, 10, 20, 24, 27) else v) for rn, v in leaf_a.items()}
+    supp_ov = {
+        rn: (v, v + 10 if rn in (1, 10, 18, 22) else v) for rn, v in overall.items() if rn <= 22
+    }
+    supp_ov[23] = (0, 0)
+    supp_ov[24] = (0, 0)
+    supp_ov[25] = (170, 180)
+    supp_ov_labels = {
+        23: "Glob. Minderaufw.",
+        24: "Inanspruchnahme der Ausgleichsrücklage",
+        25: "Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage",
+    }
+    supplement = LoadedSupplement(
+        load_id=9,
+        document_id=9,
+        plan_year=2026,
+        supplement=1,
+        title="1. Nachtragshaushalt",
+        official_url="https://example.invalid/n.pdf",
+        sha256=SUPP1_SHA,
+        pages=20,
+        fetched_at=NOW,
+        source_date=None,
+        tables=(
+            _s_tbl(11, "ov", "Gesamthaushalt", None, "result", supp_ov, supp_ov_labels),
+            _s_tbl(12, "ovf", "Gesamthaushalt", None, "financial", {1: (0, 0)}),
+            _s_tbl(13, "pa", "Produkt", "11101", "result", supp_a),
+        ),
+    )
+    ev = apply_supplements(
+        plan_year=2026,
+        plan_sha256=PLAN_SHA,
+        tree=tree,
+        plan_unit_codes={s: u.code for s, u in units.items()},
+        plan_tables=plan_tables,
+        supplements=[supplement],
+    )
+    assert ev.held_back == (), ev.held_back[0].reason
+    assert len(ev.applied) == 1
+    by_unit = {
+        t.unit_slug: {ln.row_no: ln.cells[0].amount_eur for ln in t.lines}
+        for t in ev.tables_in_force
+    }
+    assert by_unit["gesamt"][10] == 310
+    assert by_unit["gesamt"][17] == 130
+    assert by_unit["gesamt"][22] == 180
+    assert by_unit["gesamt"][24] == 180
+    assert by_unit["dept"][10] == 310
+    assert by_unit["dept"][18] == 130
+    assert by_unit["dept"][26] == 180
+
+
+def test_rv1_l1_stale_amends_load_id_holds_back_supplement_until_reloaded(tmp_path: Path) -> None:
+    """Review 1 L1: reloading the base plan makes an older supplement load stale until reloaded."""
+    plan = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900)
+    supp = _r3_base_supp()
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+
+    # Current base plan load is id=3, but supplement load id=2 still has amends_load_id=1.
+    db_stale = _FakeReleaseDB(
+        [
+            (3, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                supp,
+            ),
+        ]
+    )
+    res_stale = release(
+        db_stale,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "stale"),
+        released_by="Tester",
+        out_dir=tmp_path / "out_stale",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_stale.released
+    assert res_stale.plans[0].applied_supplements == ()
+    assert len(res_stale.plans[0].held_back_supplements) == 1
+    reason = res_stale.plans[0].held_back_supplements[0].reason
+    assert "1" in reason and "3" in reason
+
+    # Reloading the supplement produces load id=4 with amends_load_id=3 -> applies cleanly.
+    db_fresh = _FakeReleaseDB(
+        [
+            (3, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                4,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                3,
+                supp,
+            ),
+        ]
+    )
+    res_fresh = release(
+        db_fresh,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "fresh"),
+        released_by="Tester",
+        out_dir=tmp_path / "out_fresh",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_fresh.released
+    assert res_fresh.plans[0].held_back_supplements == ()
+    assert len(res_fresh.plans[0].applied_supplements) == 1
+
+
+def test_rv1_l2_supplement_item_previous_checked_and_new_item_added(tmp_path: Path) -> None:
+    """Review 1 L2: supplement item previous is verified and new supplement items are added."""
+    plan = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900, with_detailed_items=True)
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+
+    def _supp_with_items(it_items: list[Item]) -> MappedReading:
+        res_cols = _supp_result_cols(2026)
+        fin_cols = _supp_fin_cols(2026)
+        it_rows = _build_supp_result_rows({1: 200, 11: 500}, {1: 250, 11: 500}, use_27=True, page=4)
+        it_rows[1].items = it_items
+        it_rows[1].breakdown = True
+        tables = [
+            Table(
+                "result",
+                2026,
+                Unit("", None, None, ""),
+                [],
+                res_cols,
+                _build_supp_result_rows(
+                    {1: 300, 11: 1400}, {1: 350, 11: 1400}, overall=True, page=2
+                ),
+                pages=[2],
+                supplement=1,
+                overall=True,
+            ),
+            Table(
+                "financial",
+                2026,
+                Unit("", None, None, ""),
+                [],
+                res_cols,
+                _build_supp_fin_rows(
+                    {1: 300, 10: 1400, 29: 1000}, {1: 300, 10: 1400, 29: 1000}, overall=True, page=3
+                ),
+                pages=[3],
+                supplement=1,
+                overall=True,
+            ),
+            Table(
+                "result",
+                2026,
+                Unit("Produkt", "11160", None, "IT"),
+                [],
+                res_cols,
+                it_rows,
+                pages=[4],
+                supplement=1,
+            ),
+            Table(
+                "financial",
+                2026,
+                Unit("Produkt", "11160", None, "IT"),
+                [],
+                fin_cols,
+                _build_supp_fin_rows(
+                    {1: 200, 10: 500, 29: 1000},
+                    {1: 200, 10: 500, 29: 1000},
+                    prev_commit={29: 300},
+                    new_commit={29: 300},
+                    page=5,
+                ),
+                pages=[5],
+                supplement=1,
+            ),
+        ]
+        return map_reading(Reading(tables=tables, pages=10))
+
+    # Part A: item 4012000 prints wrong previous (90 != plan 80) while row 1 total still matches 200.
+    bad_items = [
+        Item("4012000", 1, 4, ["40"], ["Ertrag A"], {4: 90, 5: 40, 6: 0, 7: 130}),
+        Item("4013000", 1, 4, ["40"], ["Ertrag B"], {4: 110, 5: 10, 6: 0, 7: 120}),
+    ]
+    db_bad = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                _supp_with_items(bad_items),
+            ),
+        ]
+    )
+    res_bad = release(
+        db_bad,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "bad"),
+        released_by="Tester",
+        out_dir=tmp_path / "out_bad",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_bad.plans[0].applied_supplements == ()
+    assert len(res_bad.plans[0].held_back_supplements) == 1
+    bad_reason = res_bad.plans[0].held_back_supplements[0].reason
+    assert "4012000" in bad_reason and "90" in bad_reason and "80" in bad_reason
+
+    # Part B: existing items match previous (80, 120) and supplement adds new item 4014000 (0 -> 50).
+    good_items = [
+        Item("4012000", 1, 4, ["40"], ["Ertrag A"], {4: 80, 5: 0, 6: 0, 7: 80}),
+        Item("4013000", 1, 4, ["40"], ["Ertrag B"], {4: 120, 5: 0, 6: 0, 7: 120}),
+        Item("4014000", 1, 4, ["40"], ["Ertrag C neu"], {4: 0, 5: 50, 6: 0, 7: 50}),
+    ]
+    db_good = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                None,
+                1,
+                1,
+                _supp_with_items(good_items),
+            ),
+        ]
+    )
+    res_good = release(
+        db_good,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "good"),
+        released_by="Tester",
+        out_dir=tmp_path / "out_good",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_good.released and res_good.out_dir is not None
+    assert res_good.plans[0].applied_supplements, res_good.plans[0].held_back_supplements
+    it_items_in_force = {
+        r["item_no"]: r
+        for r in _read_csv_dicts(res_good.out_dir / "amounts.csv")
+        if r["unit_slug"] == "produktbudget-530101"
+        and r["statement"] == "result"
+        and int(r["row_no"]) == 1
+        and r["item_no"] != ""
+        and r["kind"] == "plan"
+        and r["fiscal_year"] == "2026"
+    }
+    assert set(it_items_in_force) == {"4012000", "4013000", "4014000"}
+    assert sum(int(r["amount_eur"]) for r in it_items_in_force.values()) == 250
+    assert it_items_in_force["4014000"]["amount_eur"] == "50"
+    assert it_items_in_force["4014000"]["supplement"] == "1"
+    assert it_items_in_force["4014000"]["replaced_amount_eur"] == ""
