@@ -57,11 +57,15 @@ import { loadAccountsDocuments, loadPlanSnapshots } from "../lib/compare.ts";
 import {
 	accountsResultCorrections,
 	buildAncestorSummaryLinks,
+	buildCompactCorrectionNotices,
+	buildCorrectionDataLink,
+	collectCorrectionGlossaryIds,
 	correctionAffectsTotal,
 	descendantCorrectedUnits,
-	formatCorrectionDetail,
-	getDocumentCorrections,
+	formatCompactCorrectionNotice,
+	isOverallBudgetCorrection,
 	nodeResultCorrections,
+	overallResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
 import { extractInternalCharges, FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
@@ -142,12 +146,6 @@ const planCorrections =
 const planIncomeCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "income", planDoc?.kind));
 const planExpensesCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "expenses", planDoc?.kind));
 const planResultCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "result", planDoc?.kind));
-const planCorrectedCount = planDoc
-	? Math.max(planCorrections.length, getDocumentCorrections(planDoc).length)
-	: planCorrections.length;
-const planCorrected = planIncomeCorrected || planExpensesCorrected || planResultCorrected;
-const planCorrectedDetail =
-	planDoc && planCorrected ? formatCorrectionDetail(planDoc, planCorrectedCount, locale) : null;
 const planResultWord = resultWordFor(planTotals?.result ?? null);
 const planDenom = newestPlan
 	? resolvePopulationDenominator(population, newestPlan.fiscal_year, newestPlan.status)
@@ -375,9 +373,6 @@ const actualExpensesCorrected = actualBestCorrections.some((c) =>
 const actualResultCorrected = actualBestCorrections.some((c) =>
 	correctionAffectsTotal(c, "result", actualBestDoc?.kind),
 );
-const actualBestCorrectedCount = actualBestDoc
-	? Math.max(actualBestCorrections.length, getDocumentCorrections(actualBestDoc).length)
-	: actualBestCorrections.length;
 const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
 const actualPlannedCorrections =
@@ -394,26 +389,44 @@ const actualPlannedExpensesCorrections = actualPlannedCorrections.filter((c) =>
 );
 const actualPlannedCorrected = actualPlannedExpensesCorrections.length > 0;
 const actualDiffCorrected = actualDiff !== null && (actualExpensesCorrected || actualPlannedCorrected);
-const actualCorrectedParts: string[] = [];
-if (actualBestDoc && actualBestCorrected) {
-	actualCorrectedParts.push(formatCorrectionDetail(actualBestDoc, actualBestCorrectedCount, locale));
-}
-if (
-	actualPlannedDoc &&
-	actualPlannedCorrected &&
-	newestActual?.planned &&
-	actualDiff !== null &&
-	(actualFromAccounts || newestActual.planned.plan_year !== newestActual.best.plan_year)
-) {
-	actualCorrectedParts.push(
-		formatCorrectionDetail(
-			actualPlannedDoc,
-			Math.max(actualPlannedExpensesCorrections.length, getDocumentCorrections(actualPlannedDoc).length),
-			locale,
-		),
-	);
-}
-const actualCorrectedDetail = actualCorrectedParts.length > 0 ? actualCorrectedParts.join("; ") : null;
+const overviewCardsNotices = buildCompactCorrectionNotices(
+	[
+		...(newestPlan && planDoc && planCorrections.length > 0
+			? [
+					{
+						doc: planDoc,
+						corrections: planCorrections,
+						year: newestPlan.fiscal_year,
+						unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
+					},
+				]
+			: []),
+		...(newestActual && actualBestDoc && actualBestCorrected
+			? [
+					{
+						doc: actualBestDoc,
+						corrections: actualBestCorrections,
+						year: newestActual.fiscal_year,
+						unitNodes: !actualFromAccounts
+							? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
+							: undefined,
+					},
+				]
+			: []),
+		...(newestActual?.planned && actualPlannedDoc && actualPlannedCorrected && actualDiff !== null
+			? [
+					{
+						doc: actualPlannedDoc,
+						corrections: actualPlannedExpensesCorrections,
+						year: newestActual.fiscal_year,
+						unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
+					},
+				]
+			: []),
+	],
+	locale,
+	{ maxChanges: 1, includeDocTotalCount: true },
+);
 const actualDiffPct =
 	actualDiff !== null && !actualDiffHeldBack && actualPlannedExpenses !== null && actualPlannedExpenses > 0
 		? formatSignedShareRounded(actualDiff / actualPlannedExpenses, locale)
@@ -440,8 +453,27 @@ const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource
 const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");
 const featuredTaskIndex = indexLensTree(featuredTaskLens);
 const featuredDoc = planDocByYear.get(featuredSource.plan_year);
+const featuredOverallCorrections = featuredDoc ? overallResultCorrectionsForColumn(featuredDoc, featuredCol) : [];
+const featuredOverallNotices =
+	featuredDoc && featuredOverallCorrections.length > 0
+		? buildCompactCorrectionNotices(
+				[
+					{
+						doc: featuredDoc,
+						corrections: featuredOverallCorrections,
+						unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
+					},
+				],
+				locale,
+			)
+		: [];
 const featuredCorrectedUnits = featuredDoc
 	? descendantCorrectedUnits(featuredDoc, featuredTaskIndex, "root", featuredCol)
+	: [];
+const featuredDescendantCorrections = featuredDoc
+	? nodeResultCorrections(featuredDoc, featuredTaskIndex, "root", featuredCol).filter(
+			(entry) => !isOverallBudgetCorrection(entry),
+		)
 	: [];
 const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	featuredCorrectedUnits,
@@ -451,6 +483,17 @@ const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	"task",
 	"default",
 );
+const featuredAncestorNotice =
+	featuredDoc && featuredCorrectionLinks.length > 0
+		? formatCompactCorrectionNotice(featuredDoc, featuredDescendantCorrections, locale, {
+				prefixOverride: t.corrections.ancestorPrefix,
+				unitLinks: featuredCorrectionLinks,
+				unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
+				maxChanges: 1,
+			})
+		: null;
+const featuredCorrectionDataLink =
+	featuredDoc && featuredCorrectionLinks.length > 0 ? buildCorrectionDataLink(featuredDoc, locale) : null;
 const featuredExplorer = prepareLevelExplorer(
 	featuredTaskIndex,
 	featuredTaskIndex.root,
@@ -498,6 +541,15 @@ if (overviewYears.perCapita !== null) {
 if (newestDebtStats !== null) {
 	overviewTermIds.push("kernhaushalt");
 }
+for (const id of collectCorrectionGlossaryIds([
+	...planCorrections,
+	...actualBestCorrections,
+	...actualPlannedExpensesCorrections,
+	...featuredOverallCorrections,
+	...featuredDescendantCorrections,
+])) {
+	if (!overviewTermIds.includes(id)) overviewTermIds.push(id);
+}
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 
 const homeYearsTermTracker = createSectionTermTracker(locale, "home-years");
@@ -541,6 +593,9 @@ const onwardLinks = [
 				)}
 			</h1>
 
+			{overviewCardsNotices.length > 0 && (
+				<CorrectionSummaryLine notices={overviewCardsNotices} scope="overview-cards" compact={true} />
+			)}
 			<div class="overview-cards" data-overview-cards>
 				{newestPlan && planTotals && (
 					<article class="overview-card arbo-surface" data-overview-card="plan" data-card-year={newestPlan.fiscal_year}>
@@ -551,7 +606,7 @@ const onwardLinks = [
 							</a>
 						</div>
 						<dl class="card-figures tnum">
-							<div class="card-fig" data-card-item="income">
+							<div class="card-fig" data-card-item="income" data-corrected={planIncomeCorrected ? "true" : undefined}>
 								<dt>{ov.cardIncomeLabel}</dt>
 								{planTotals.income !== null ? (
 									<>
@@ -565,13 +620,6 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{planIncomeCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
-												</span>
-											)}
 										</dd>
 										{planIncomePerCapita && (
 											<dd class="card-per-capita" title={planIncomePerCapita.exactLabel} data-per-capita>
@@ -583,7 +631,11 @@ const onwardLinks = [
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
 							</div>
-							<div class="card-fig card-fig-primary" data-card-item="expenses">
+							<div
+								class="card-fig card-fig-primary"
+								data-card-item="expenses"
+								data-corrected={planExpensesCorrected ? "true" : undefined}
+							>
 								<dt>{ov.cardExpensesLabel}</dt>
 								{planTotals.expenses !== null ? (
 									<>
@@ -602,13 +654,6 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{planExpensesCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
-												</span>
-											)}
 										</dd>
 										{planExpensesPerCapita && (
 											<dd class="card-per-capita" title={planExpensesPerCapita.exactLabel} data-per-capita>
@@ -620,7 +665,7 @@ const onwardLinks = [
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
 							</div>
-							<div class="card-fig" data-card-item="result">
+							<div class="card-fig" data-card-item="result" data-corrected={planResultCorrected ? "true" : undefined}>
 								<dt>{ov.cardResultLabel}</dt>
 								{planTotals.result !== null ? (
 									<>
@@ -632,13 +677,6 @@ const onwardLinks = [
 													{" "}
 													<span aria-hidden="true">⚠</span>
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
-												</span>
-											)}
-											{planResultCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
 												</span>
 											)}
 											{planResultWord && (
@@ -686,14 +724,6 @@ const onwardLinks = [
 								</span>
 							</p>
 						)}
-						{planCorrectedDetail && (
-							<p class="card-corrected">
-								<span class="corrected-detail" data-corrected-mark>
-									<span aria-hidden="true">*</span>
-									<span class="sr-only"> {t.corrections.markAlt}:</span> {planCorrectedDetail}
-								</span>
-							</p>
-						)}
 					</article>
 				)}
 
@@ -710,7 +740,7 @@ const onwardLinks = [
 							</a>
 						</div>
 						<dl class="card-figures tnum">
-							<div class="card-fig" data-card-item="income">
+							<div class="card-fig" data-card-item="income" data-corrected={actualIncomeCorrected ? "true" : undefined}>
 								<dt>{ov.cardIncomeLabel}</dt>
 								{actualIncome !== null ? (
 									<>
@@ -724,13 +754,6 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{actualIncomeCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
-												</span>
-											)}
 										</dd>
 										{actualIncomePerCapita && (
 											<dd class="card-per-capita" title={actualIncomePerCapita.exactLabel} data-per-capita>
@@ -742,7 +765,11 @@ const onwardLinks = [
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
 							</div>
-							<div class="card-fig card-fig-primary" data-card-item="expenses">
+							<div
+								class="card-fig card-fig-primary"
+								data-card-item="expenses"
+								data-corrected={actualExpensesCorrected ? "true" : undefined}
+							>
 								<dt>{ov.cardExpensesLabel}</dt>
 								{actualExpenses !== null ? (
 									<>
@@ -761,13 +788,6 @@ const onwardLinks = [
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
 												</span>
 											)}
-											{actualExpensesCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
-												</span>
-											)}
 										</dd>
 										{actualExpensesPerCapita && (
 											<dd class="card-per-capita" title={actualExpensesPerCapita.exactLabel} data-per-capita>
@@ -779,7 +799,7 @@ const onwardLinks = [
 									<dd class="card-missing">{t.lensView.notReported}</dd>
 								)}
 							</div>
-							<div class="card-fig" data-card-item="result">
+							<div class="card-fig" data-card-item="result" data-corrected={actualResultCorrected ? "true" : undefined}>
 								<dt>{ov.cardResultLabel}</dt>
 								{actualResult !== null ? (
 									<>
@@ -791,13 +811,6 @@ const onwardLinks = [
 													{" "}
 													<span aria-hidden="true">⚠</span>
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
-												</span>
-											)}
-											{actualResultCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
 												</span>
 											)}
 											{actualResultWord && (
@@ -836,7 +849,7 @@ const onwardLinks = [
 							</p>
 						)}
 						{actualPlannedExpenses !== null && actualDiffText !== null && actualDiffExactSigned !== null && (
-							<p class="card-plan-diff tnum" data-card-diff>
+							<p class="card-plan-diff tnum" data-card-diff data-corrected={actualDiffCorrected ? "true" : undefined}>
 								{ov.actualCardPlannedPrefix}{" "}
 								<span title={formatEuroExact(actualPlannedExpenses, locale)}>
 									<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
@@ -847,13 +860,6 @@ const onwardLinks = [
 										{" "}
 										<span aria-hidden="true">⚠</span>
 										<span class="sr-only"> {ov.heldBackShortAlt}</span>
-									</span>
-								)}
-								{actualPlannedCorrected && (
-									<span class="corrected-mark" data-corrected-mark>
-										{" "}
-										<span aria-hidden="true">*</span>
-										<span class="sr-only"> {t.corrections.markAlt}</span>
 									</span>
 								)}
 								{" · "}
@@ -869,13 +875,6 @@ const onwardLinks = [
 										<span class="sr-only"> {ov.heldBackDiffAlt}</span>
 									</span>
 								)}
-								{actualDiffCorrected && (
-									<span class="corrected-mark" data-corrected-mark>
-										{" "}
-										<span aria-hidden="true">*</span>
-										<span class="sr-only"> {t.corrections.markAlt}</span>
-									</span>
-								)}
 							</p>
 						)}
 						{actualHeldBackDetail && (
@@ -883,14 +882,6 @@ const onwardLinks = [
 								<span class="held-back-detail" data-held-back-mark>
 									<span aria-hidden="true">⚠</span>
 									<span class="sr-only"> {ov.heldBackShortAlt}:</span> {actualHeldBackDetail}
-								</span>
-							</p>
-						)}
-						{actualCorrectedDetail && (
-							<p class="card-corrected">
-								<span class="corrected-detail" data-corrected-mark>
-									<span aria-hidden="true">*</span>
-									<span class="sr-only"> {t.corrections.markAlt}:</span> {actualCorrectedDetail}
 								</span>
 							</p>
 						)}
@@ -925,8 +916,17 @@ const onwardLinks = [
 				</a>
 			</div>
 
+			{featuredOverallNotices.length > 0 && (
+				<CorrectionSummaryLine notices={featuredOverallNotices} scope="home-areas-overall" compact={true} />
+			)}
 			{featuredCorrectionLinks.length > 0 && (
-				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={featuredCorrectionLinks} />
+				<CorrectionSummaryLine
+					prefix={t.corrections.ancestorPrefix}
+					links={featuredCorrectionLinks}
+					changes={featuredAncestorNotice?.changes}
+					moreText={featuredAncestorNotice?.moreText}
+					dataLink={featuredCorrectionDataLink}
+				/>
 			)}
 
 			<LevelExplorer
@@ -1022,6 +1022,10 @@ const onwardLinks = [
 						</nav>
 					</div>
 
+					{overviewYears.correctionNotices.length > 0 && (
+						<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" />
+					)}
+
 					<div class="years-unit-view" data-overview-unit-view="total">
 						<YearsOverviewChart
 							idPrefix={`overview-years-${locale}`}
@@ -1033,8 +1037,6 @@ const onwardLinks = [
 							hasAnyPlanning={overviewYears.hasAnyPlanning}
 							legendHeldBack={ov.chartLegendHeldBack}
 							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-							legendCorrected={t.corrections.chartLegend}
-							hasAnyCorrected={overviewYears.hasAnyCorrected}
 							colorSlot="neutral"
 							slots={overviewYears.slots}
 						/>
@@ -1051,8 +1053,6 @@ const onwardLinks = [
 							hasAnyPlanning={overviewYears.hasAnyPlanning}
 							legendHeldBack={ov.chartLegendHeldBack}
 							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-							legendCorrected={t.corrections.chartLegend}
-							hasAnyCorrected={overviewYears.hasAnyCorrected}
 							colorSlot="neutral"
 							slots={overviewYears.perCapita.slots}
 						/>
@@ -1081,6 +1081,10 @@ const onwardLinks = [
 					{ov.yearsHeading}
 				</h2>
 
+				{overviewYears.correctionNotices.length > 0 && (
+					<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" />
+				)}
+
 				{overviewYears.showChart && (
 					<YearsOverviewChart
 						idPrefix={`overview-years-${locale}`}
@@ -1092,8 +1096,6 @@ const onwardLinks = [
 						hasAnyPlanning={overviewYears.hasAnyPlanning}
 						legendHeldBack={ov.chartLegendHeldBack}
 						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-						legendCorrected={t.corrections.chartLegend}
-						hasAnyCorrected={overviewYears.hasAnyCorrected}
 						colorSlot="neutral"
 						slots={overviewYears.slots}
 					/>
@@ -1116,31 +1118,70 @@ const onwardLinks = [
 			</div>
 		)}
 
-		{newestDebtStats && (
-			<div class="wrap stats-home-wrap">
-				<article class="stats-home-card arbo-surface" data-finance-stats-card>
-					<div class="stats-home-main">
-						<h3 class="stats-home-heading">{t.financeStats.homeCardHeading}</h3>
-						<p class="stats-home-amount tnum" title={newestDebtStats.exactWithUnit}>
-							<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
-							<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
-						</p>
-						<p class="stats-home-sub">
-							{fill(t.financeStats.homeCardSubline, {
-								label: newestDebtStats.indicatorLabel,
-								year: newestDebtStats.fiscalYear,
-							})}
-						</p>
+		{newestDebtStats &&
+			(() => {
+				const debtPublishers = [
+					newestDebtStats.sourcePublisher,
+					newestDebtStats.totalSourcePublisher &&
+					newestDebtStats.totalSourcePublisher !== newestDebtStats.sourcePublisher
+						? newestDebtStats.totalSourcePublisher
+						: null,
+				].filter((p): p is string => Boolean(p));
+				return (
+					<div class="wrap stats-home-wrap">
+						<article class="stats-home-card arbo-surface" data-finance-stats-card>
+							<div class="stats-home-main">
+								<h3 class="stats-home-heading">{t.financeStats.homeCardHeading}</h3>
+								<p class="stats-home-amount tnum">
+									<span title={newestDebtStats.exactWithUnit} data-finance-stats-per-resident>
+										<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
+										<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
+									</span>
+									{newestDebtStats.totalFormatted && newestDebtStats.totalExact && (
+										<>
+											{" · "}
+											<span
+												class="stats-home-total"
+												title={fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
+												data-finance-stats-total
+											>
+												<span aria-hidden="true">
+													{fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalFormatted })}
+												</span>
+												<span class="sr-only">
+													{fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
+												</span>
+											</span>
+										</>
+									)}
+								</p>
+								<p class="stats-home-sub" data-finance-stats-source>
+									{debtPublishers.length > 0 ? (
+										<>
+											{fill(t.financeStats.homeCardSourcePrefix, { year: newestDebtStats.fiscalYear })}{" "}
+											{debtPublishers.map((publisher, idx) => [
+												idx > 0 ? ", " : null,
+												dataLang ? <span lang={dataLang}>{publisher}</span> : publisher,
+											])}
+										</>
+									) : (
+										fill(t.financeStats.homeCardSubline, {
+											label: newestDebtStats.indicatorLabel,
+											year: newestDebtStats.fiscalYear,
+										})
+									)}
+								</p>
+							</div>
+							<a class="stats-home-link" href={statisticsRoute(locale)}>
+								{fill(t.financeStats.homeCardLink, {
+									firstYear: newestDebtStats.firstYear,
+									lastYear: newestDebtStats.lastYear,
+								})}
+							</a>
+						</article>
 					</div>
-					<a class="stats-home-link" href={statisticsRoute(locale)}>
-						{fill(t.financeStats.homeCardLink, {
-							firstYear: newestDebtStats.firstYear,
-							lastYear: newestDebtStats.lastYear,
-						})}
-					</a>
-				</article>
-			</div>
-		)}
+				);
+			})()}
 	</section>
 
 	<section class="section rule-top links-section" aria-labelledby="overview-links-heading">
@@ -1323,8 +1364,7 @@ const onwardLinks = [
 .card-remainder,
 .card-planning-line,
 .card-caveat,
-.card-held-back,
-.card-corrected {
+.card-held-back {
 	margin: 0;
 	font-size: 0.82rem;
 	line-height: 1.32;
@@ -1607,12 +1647,6 @@ const onwardLinks = [
 	font-weight: 600;
 }
 
-.corrected-mark,
-.corrected-detail {
-	color: var(--hh-corrected);
-	font-weight: 600;
-}
-
 .overview-links {
 	list-style: none;
 	margin: 0;
@@ -1798,8 +1832,7 @@ const onwardLinks = [
 	.card-remainder,
 	.card-planning-line,
 	.card-caveat,
-	.card-held-back,
-	.card-corrected {
+	.card-held-back {
 		font-size: 0.74rem;
 		line-height: 1.14;
 	}

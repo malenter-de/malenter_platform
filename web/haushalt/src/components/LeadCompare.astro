@@ -3,7 +3,12 @@
 // (requirements 3, 5, 6): up to two entries — same year's other basis and
 // the year before — each with rounded amount, exact amount in title & sr-only,
 // basis word, euro and percent difference where rule 1 & 2 allow, and held-back
-// warning marks where Document.held_back > 0. Imports no catalogue or formatter.
+// warning marks where Document.held_back > 0. Corrected comparison figures carry
+// a calm notice directly above the list (never a '*' mark at the number).
+// Imports no catalogue or formatter.
+import type { CompactCorrectionNotice } from "../lib/corrections.ts";
+import CorrectionSummaryLine from "./CorrectionSummaryLine.astro";
+
 export interface LeadCompareEntryProp {
 	kind: "other-basis" | "prev-year";
 	term: string;
@@ -22,6 +27,7 @@ export interface LeadCompareEntryProp {
 	noDiffNote: string | null;
 	heldBackNote: string | null;
 	correctedNote?: string | null;
+	correctionNotices?: readonly CompactCorrectionNotice[];
 	sourceLabel?: string | null;
 	sourceHref?: string | null;
 }
@@ -31,89 +37,98 @@ interface Props {
 }
 
 const { entries } = Astro.props;
+const seenNoticeKeys = new Set<string>();
+const leadNotices: CompactCorrectionNotice[] = [];
+for (const entry of entries) {
+	for (const notice of entry.correctionNotices ?? []) {
+		const key = `${notice.prefix}\0${notice.dataHref}`;
+		if (seenNoticeKeys.has(key)) continue;
+		seenNoticeKeys.add(key);
+		leadNotices.push(notice);
+	}
+}
 ---
 
 {entries.length > 0 && (
-	<dl class="lead-compare tnum" data-lead-compare>
-		{entries.map((entry) => (
-			<div class="lead-compare-row" data-compare-entry={entry.kind}>
-				<dt>{entry.term}</dt>
-				<dd>
-					<span class="cmp-amt" title={entry.amountExact}>
-						<span aria-hidden="true">{entry.amountShort}</span>
-						<span class="sr-only">{entry.amountExact}</span>
-					</span>
-					{entry.amountHeldBack && (
-						<span class="held-back-mark" data-held-back-mark>
-							{" "}
-							<span aria-hidden="true">⚠</span>
-							<span class="sr-only"> {entry.amountHeldBackAlt}</span>
+	<div class="lead-compare-block">
+		{leadNotices.length > 0 && <CorrectionSummaryLine notices={leadNotices} scope="lead-compare" compact={true} />}
+		<dl class="lead-compare tnum" data-lead-compare>
+			{entries.map((entry) => (
+				<div
+					class="lead-compare-row"
+					data-compare-entry={entry.kind}
+					data-corrected={entry.amountCorrected || entry.diffCorrected ? "true" : undefined}
+				>
+					<dt>{entry.term}</dt>
+					<dd>
+						<span class="cmp-amt" title={entry.amountExact}>
+							<span aria-hidden="true">{entry.amountShort}</span>
+							<span class="sr-only">{entry.amountExact}</span>
 						</span>
-					)}
-					{entry.amountCorrected && (
-						<span class="corrected-mark" data-corrected-mark>
-							{" "}
-							<span aria-hidden="true">*</span>
-							<span class="sr-only"> {entry.amountCorrectedAlt}</span>
-						</span>
-					)}
-					{entry.diffText && (
-						<>
-							<span class="cmp-sep" aria-hidden="true">
+						{entry.amountHeldBack && (
+							<span class="held-back-mark" data-held-back-mark>
 								{" "}
-								·{" "}
+								<span aria-hidden="true">⚠</span>
+								<span class="sr-only"> {entry.amountHeldBackAlt}</span>
 							</span>
-							{entry.diffExact ? (
-								<span class="cmp-diff" data-compare-diff title={entry.diffExact}>
-									<span aria-hidden="true">{entry.diffText}</span>
-									<span class="sr-only">{entry.diffExact}</span>
-								</span>
-							) : (
-								<span class="cmp-diff-same" data-compare-diff>
-									{entry.diffText}
-								</span>
-							)}
-							{entry.diffPct && <span class="cmp-pct"> ({entry.diffPct})</span>}
-							{entry.diffHeldBack && (
-								<span class="held-back-mark" data-held-back-mark>
+						)}
+						{entry.diffText && (
+							<>
+								<span class="cmp-sep" aria-hidden="true">
 									{" "}
-									<span aria-hidden="true">⚠</span>
-									<span class="sr-only"> {entry.diffHeldBackAlt}</span>
+									·{" "}
 								</span>
-							)}
-							{entry.diffCorrected && !entry.amountCorrected && (
-								<span class="corrected-mark" data-corrected-mark>
-									{" "}
-									<span aria-hidden="true">*</span>
-									<span class="sr-only"> {entry.amountCorrectedAlt}</span>
-								</span>
-							)}
-						</>
-					)}
-					{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
-					{entry.sourceLabel && (
-						<span class="cmp-source" data-compare-source>
-							{" "}
-							(
-							{entry.sourceHref ? (
-								<a class="cmp-source-link" href={entry.sourceHref}>
-									{entry.sourceLabel}
-								</a>
-							) : (
-								entry.sourceLabel
-							)}
-							)
-						</span>
-					)}
-					{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}
-					{entry.correctedNote && <span class="cmp-corrected-note"> ({entry.correctedNote})</span>}
-				</dd>
-			</div>
-		))}
-	</dl>
+								{entry.diffExact ? (
+									<span class="cmp-diff" data-compare-diff title={entry.diffExact}>
+										<span aria-hidden="true">{entry.diffText}</span>
+										<span class="sr-only">{entry.diffExact}</span>
+									</span>
+								) : (
+									<span class="cmp-diff-same" data-compare-diff>
+										{entry.diffText}
+									</span>
+								)}
+								{entry.diffPct && <span class="cmp-pct"> ({entry.diffPct})</span>}
+								{entry.diffHeldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {entry.diffHeldBackAlt}</span>
+									</span>
+								)}
+							</>
+						)}
+						{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
+						{entry.sourceLabel && (
+							<span class="cmp-source" data-compare-source>
+								{" "}
+								(
+								{entry.sourceHref ? (
+									<a class="cmp-source-link" href={entry.sourceHref}>
+										{entry.sourceLabel}
+									</a>
+								) : (
+									entry.sourceLabel
+								)}
+								)
+							</span>
+						)}
+						{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}
+					</dd>
+				</div>
+			))}
+		</dl>
+	</div>
 )}
 
 <style>
+.lead-compare-block {
+	display: grid;
+	gap: 0.55rem;
+	max-width: 64ch;
+	min-width: 0;
+}
+
 .lead-compare {
 	margin: 0;
 	padding: 0.75rem 1rem;
@@ -180,13 +195,6 @@ const { entries } = Astro.props;
 .held-back-mark,
 .cmp-held-note {
 	color: var(--hh-held-back);
-	font-weight: 600;
-	font-size: 0.88rem;
-}
-
-.corrected-mark,
-.cmp-corrected-note {
-	color: var(--hh-corrected);
 	font-weight: 600;
 	font-size: 0.88rem;
 }

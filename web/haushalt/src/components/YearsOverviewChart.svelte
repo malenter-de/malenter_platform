@@ -96,8 +96,6 @@ const {
 	hasAnyPlanning = false,
 	legendHeldBack,
 	hasAnyHeldBack = false,
-	legendCorrected,
-	hasAnyCorrected = false,
 	legendComposition,
 	hasAnyCompositionChange = false,
 	compositionNote,
@@ -414,27 +412,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	{#if item.slot.hasHeldBack && item.slot.heldBackText}
 		<g data-held-back-mark>
 			<title>{item.slot.heldBackText}</title>
-			<text
-				class="year-warn"
-				x={item.slot.hasCorrected && item.slot.correctedText ? item.centerX - 7 : item.centerX}
-				y={item.warnY}
-				text-anchor="middle"
-			>
-				⚠
-			</text>
-		</g>
-	{/if}
-	{#if item.slot.hasCorrected && item.slot.correctedText}
-		<g data-corrected-mark>
-			<title>{item.slot.correctedText}</title>
-			<text
-				class="year-corrected"
-				x={item.slot.hasHeldBack && item.slot.heldBackText ? item.centerX + 8 : item.centerX}
-				y={item.warnY}
-				text-anchor="middle"
-			>
-				*
-			</text>
+			<text class="year-warn" x={item.centerX} y={item.warnY} text-anchor="middle">⚠</text>
 		</g>
 	{/if}
 	{#if item.slot.compositionChanged && item.slot.compositionText}
@@ -481,9 +459,6 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/if}
 			{#if hasAnyHeldBack && legendHeldBack}
 				<span class="leg-item"><span class="leg-warn" aria-hidden="true">⚠</span>{legendHeldBack}</span>
-			{/if}
-			{#if hasAnyCorrected && legendCorrected}
-				<span class="leg-item"><span class="leg-corrected" aria-hidden="true">*</span>{legendCorrected}</span>
 			{/if}
 			{#if hasAnyCompositionChange && legendComposition}
 				<span class="leg-item" data-composition-legend>
@@ -702,11 +677,6 @@ const descId = $derived(`${idPrefix}-desc`);
 	font-weight: 700;
 }
 
-.leg-corrected {
-	color: var(--hh-corrected);
-	font-weight: 700;
-}
-
 .leg-composition {
 	color: var(--ink);
 	font-weight: 700;
@@ -777,13 +747,6 @@ const descId = $derived(`${idPrefix}-desc`);
 .years-chart :global(.year-warn) {
 	fill: var(--hh-held-back);
 	font-size: 13px;
-	font-weight: 700;
-	font-family: var(--body);
-}
-
-.years-chart :global(.year-corrected) {
-	fill: var(--hh-corrected);
-	font-size: 15px;
 	font-weight: 700;
 	font-family: var(--body);
 }

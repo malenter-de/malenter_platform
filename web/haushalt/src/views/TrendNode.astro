@@ -114,6 +114,9 @@ if (isRoot) {
 if (trend.hasPerCapita) {
 	trendTermIds.push("einwohner-amtlich");
 }
+for (const id of trend.correctionGlossaryIds) {
+	if (!trendTermIds.includes(id)) trendTermIds.push(id);
+}
 const trendTermNotes = buildTermNotes(trendTermIds, locale);
 
 const leadTemplate =
@@ -196,13 +199,6 @@ const distributionLink = {
 										<span class="sr-only"> {newestActual.heldBackAlt}</span>
 									</span>
 								)}
-								{newestActual.corrected && newestActual.correctedAlt && (
-									<span class="corrected-mark" data-corrected-mark>
-										{" "}
-										<span aria-hidden="true">*</span>
-										<span class="sr-only"> {newestActual.correctedAlt}</span>
-									</span>
-								)}
 							</>
 						) : part.key === "planYear" && newestPlan ? (
 							newestPlan.year
@@ -217,13 +213,6 @@ const distributionLink = {
 										{" "}
 										<span aria-hidden="true">⚠</span>
 										<span class="sr-only"> {newestPlan.heldBackAlt}</span>
-									</span>
-								)}
-								{newestPlan.corrected && newestPlan.correctedAlt && (
-									<span class="corrected-mark" data-corrected-mark>
-										{" "}
-										<span aria-hidden="true">*</span>
-										<span class="sr-only"> {newestPlan.correctedAlt}</span>
 									</span>
 								)}
 							</>
@@ -267,8 +256,6 @@ const distributionLink = {
 					hasAnyPlanning={trend.hasAnyPlanning}
 					legendHeldBack={ov.chartLegendHeldBack}
 					hasAnyHeldBack={trend.hasAnyHeldBack}
-					legendCorrected={t.corrections.chartLegend}
-					hasAnyCorrected={trend.hasAnyCorrected}
 					colorSlot={meta.colorSlot}
 					showIncomeAndResult={trend.showIncomeAndResult}
 					panelIncomeExpensesLabel={tr.chartPanelIncomeExpenses}
@@ -406,13 +393,6 @@ const distributionLink = {
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
 											</span>
 										)}
-										{row.actualCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
-											</span>
-										)}
 									</td>
 									<td class="num">
 										{row.plannedShort && row.plannedExact ? (
@@ -433,13 +413,6 @@ const distributionLink = {
 												{" "}
 												<span aria-hidden="true">⚠</span>
 												<span class="sr-only"> {ov.heldBackShortAlt}</span>
-											</span>
-										)}
-										{row.plannedCorrected && (
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {t.corrections.markAlt}</span>
 											</span>
 										)}
 									</td>
@@ -463,13 +436,6 @@ const distributionLink = {
 													{" "}
 													<span aria-hidden="true">⚠</span>
 													<span class="sr-only"> {ov.heldBackShortAlt}</span>
-												</span>
-											)}
-											{row.planningCorrected && (
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {t.corrections.markAlt}</span>
 												</span>
 											)}
 										</td>
@@ -508,13 +474,6 @@ const distributionLink = {
 														{" "}
 														<span aria-hidden="true">⚠</span>
 														<span class="sr-only"> {ov.heldBackDiffAlt}</span>
-													</span>
-												)}
-												{row.diffCorrected && (
-													<span class="corrected-mark" data-corrected-mark>
-														{" "}
-														<span aria-hidden="true">*</span>
-														<span class="sr-only"> {t.corrections.markAlt}</span>
 													</span>
 												)}
 											</>
@@ -585,13 +544,6 @@ const distributionLink = {
 															{" "}
 															<span aria-hidden="true">⚠</span>
 															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-														</span>
-													)}
-													{src.correctedDetail && (
-														<span class="corrected-detail" data-corrected-mark>
-															{" "}
-															<span aria-hidden="true">*</span>
-															<span class="sr-only"> {t.corrections.markAlt}:</span> {src.correctedDetail}
 														</span>
 													)}
 												</span>
@@ -941,12 +893,6 @@ const distributionLink = {
 .held-back-mark,
 .held-back-detail {
 	color: var(--hh-held-back);
-	font-weight: 600;
-}
-
-.corrected-mark,
-.corrected-detail {
-	color: var(--hh-corrected);
 	font-weight: 600;
 }
 

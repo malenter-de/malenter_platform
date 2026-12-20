@@ -20,7 +20,12 @@ import {
 	selectDebtPerResidentForYear,
 	selectNewestDebtPerResident,
 } from "../src/lib/finance-stats.ts";
-import { formatPercentExact, formatPercentValue } from "../src/lib/format.ts";
+import {
+	formatPercentExact,
+	formatPercentValue,
+	formatSignedPercentExact,
+	formatSignedPercentValue,
+} from "../src/lib/format.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -84,6 +89,16 @@ test("percent formatters use locale conventions and U+2212 minus sign", () => {
 	assert.equal(formatPercentExact(3.23, "en"), "3.23%");
 	assert.equal(formatPercentExact(-4.25, "de"), `${MINUS}4,25${NBSP}%`);
 	assert.equal(formatPercentExact(-4.25, "en"), `${MINUS}4.25%`);
+
+	assert.equal(formatSignedPercentValue(5.5, "de"), `+5,5${NBSP}%`);
+	assert.equal(formatSignedPercentValue(5.5, "en"), "+5.5%");
+	assert.equal(formatSignedPercentValue(4, "de"), `+4${NBSP}%`);
+	assert.equal(formatSignedPercentValue(4, "en"), "+4%");
+	assert.equal(formatSignedPercentValue(0, "de"), `0${NBSP}%`);
+	assert.equal(formatSignedPercentValue(-1.8, "de"), `${MINUS}1,8${NBSP}%`);
+	assert.equal(formatSignedPercentExact(3.23, "de"), `+3,23${NBSP}%`);
+	assert.equal(formatSignedPercentExact(3.23, "en"), "+3.23%");
+	assert.equal(formatSignedPercentExact(-4.25, "de"), `${MINUS}4,25${NBSP}%`);
 });
 
 test("formatStatValue formats EUR_per_resident in whole euros, percent in percent, and preserves exact value", () => {
@@ -102,6 +117,14 @@ test("formatStatValue formats EUR_per_resident in whole euros, percent in percen
 	const rate = formatStatValue(380, "percent", "de");
 	assert.equal(rate.display, `380${NBSP}%`);
 	assert.equal(rate.exact, `380${NBSP}%`);
+
+	const yoyPosDe = formatStatValue(5.5, "percent", "de", { signed: true });
+	assert.equal(yoyPosDe.display, `+5,5${NBSP}%`);
+	assert.equal(yoyPosDe.exact, `+5,5${NBSP}%`);
+
+	const yoyPosEn = formatStatValue(3.1, "percent", "en", { signed: true });
+	assert.equal(yoyPosEn.display, "+3.1%");
+	assert.equal(yoyPosEn.exact, "+3.1%");
 
 	const eurShort = formatStatValue(13_150_000, "EUR", "de", { shortEur: true });
 	assert.equal(eurShort.display, `13,2${NBSP}Mio.${NBSP}€`);
@@ -149,17 +172,32 @@ test("F1: detectFinanceStatsCensusBreaks marks breaks only where population basi
 		[],
 	);
 
-	// Population with constant basis (no transition) yields no breaks.
+	// Population with constant non-census basis (no transition and no census year named) yields no breaks.
 	const constantBasisPop = {
 		...pop,
-		figures: pop.figures.map((f) => ({ ...f, basis: "Zensus 2022" })),
+		figures: pop.figures.map((f) => ({ ...f, basis: "Fortschreibung" })),
 	};
 	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", constantBasisPop, "de"), []);
 
-	// Fixture population records a single transition (2021 Zensus 2011 -> 2022 Zensus 2022): marks ONLY 2022.
-	const breaksFixturePop = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "de");
+	// Fixture population records Zensus 2011 and Zensus 2022: a 2006–2024 series marks BOTH 2011 and 2022,
+	// localized for DE and EN, while a 2012–2024 series marks only 2022.
+	const breaksFixturePopDe = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "de");
+	assert.deepEqual(breaksFixturePopDe, [
+		{ year: 2011, label: "Zensus 2011" },
+		{ year: 2022, label: "Zensus 2022" },
+	]);
+	const breaksFixturePopEn = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "en");
+	assert.deepEqual(breaksFixturePopEn, [
+		{ year: 2011, label: "2011 census" },
+		{ year: 2022, label: "2022 census" },
+	]);
 	assert.deepEqual(
-		breaksFixturePop.map((b) => b.year),
+		detectFinanceStatsCensusBreaks(
+			Array.from({ length: 13 }, (_, i) => 2012 + i),
+			"EUR_per_resident",
+			pop,
+			"de",
+		).map((b) => b.year),
 		[2022],
 	);
 
@@ -229,7 +267,7 @@ test("prepareFinanceStatsPageModel reads labels and units strictly from the answ
 	assert.equal(grundDe?.label, customTaxDe);
 	assert.equal(grundEn?.label, customTaxEn);
 
-	// Req 2(a): debt bar chart spans 2006..2024, uses neutral slot, and marks only source-backed census break (2022 from fixture population; no fabricated 2011).
+	// Req 2(a): debt bar chart spans 2006..2024, uses neutral slot, and marks both 2011 and 2022 census breaks from population basis.
 	assert.ok(modelDe.debtChart);
 	assert.equal(modelDe.debtChart.colorSlot, "neutral");
 	assert.equal(modelDe.debtChart.slots.length, 19);
@@ -237,7 +275,7 @@ test("prepareFinanceStatsPageModel reads labels and units strictly from the answ
 	assert.equal(modelDe.debtChart.slots[18].year, 2024);
 	assert.deepEqual(
 		modelDe.debtChart.censusBreaks.map((b) => b.year),
-		[2022],
+		[2011, 2022],
 	);
 
 	// Req 2(b): all 7 key per-resident indicators present with missing years left empty (never zero).
@@ -267,12 +305,25 @@ test("prepareFinanceStatsPageModel reads labels and units strictly from the answ
 	assert.equal(modelDe.taxRatesChart.series[0].colorSlot, INCOME_SLOT);
 	assert.equal(modelDe.taxRatesChart.series[1].colorSlot, INCOME_SLOT);
 
-	// Req 3: Debt in euros separates 2022–2024 total debt from 2021 non-public-only debt.
+	// Req 3: Debt in euros separates 2022–2024 total debt from 2021 non-public-only debt,
+	// and positive YoY changes carry an explicit "+".
 	assert.ok(modelDe.euroDebt);
 	assert.deepEqual(
 		modelDe.euroDebt.totalRows.map((r) => r.fiscalYear),
 		[2024, 2023, 2022],
 	);
+	assert.equal(modelDe.euroDebt.totalRows[0].yoyFormatted, `+2,7${NBSP}% zum Vorjahr`);
+	assert.equal(modelDe.euroDebt.totalRows[1].yoyFormatted, `+3,2${NBSP}% zum Vorjahr`);
+	assert.equal(modelDe.euroDebt.totalRows[2].yoyFormatted, null);
+	assert.equal(modelEn.euroDebt?.totalRows[0].yoyFormatted, "+2.7% year-on-year");
+	assert.equal(modelEn.euroDebt?.totalRows[1].yoyFormatted, "+3.2% year-on-year");
+	assert.equal(modelEn.euroDebt?.totalRows[2].yoyFormatted, null);
+	const allYoyRowDe = modelDe.allTable.rows.find((r) => r.code === "debt_core_yoy_pct");
+	assert.ok(allYoyRowDe);
+	const yr2024Idx = modelDe.allTable.yearsAsc.indexOf(2024);
+	const yr2023Idx = modelDe.allTable.yearsAsc.indexOf(2023);
+	assert.equal(allYoyRowDe.cells[yr2024Idx]?.display, `+2,7${NBSP}%`);
+	assert.equal(allYoyRowDe.cells[yr2023Idx]?.display, `+3,2${NBSP}%`);
 	assert.deepEqual(
 		modelDe.euroDebt.nonPublicOnlyRows.map((r) => r.fiscalYear),
 		[2021],
@@ -318,6 +369,10 @@ test("F2: start card, year-root line, and headline debt chart use one consistent
 	);
 	assert.equal(newestDe.formatted, `1.286${NBSP}€`);
 	assert.equal(newestDe.exact, `1.285,75${NBSP}€`);
+	assert.equal(newestDe.totalFormatted, `13,2${NBSP}Mio.${NBSP}€`);
+	assert.equal(newestDe.totalExact, `13.150.000${NBSP}€`);
+	assert.equal(newestEn.totalFormatted, `€13.2${NBSP}million`);
+	assert.equal(newestEn.totalExact, "€13,150,000");
 
 	// 2021 and 2022 year-root lines stay on the SAME publisher/series (no silent 2021->2022 publisher jump).
 	const y2021 = selectDebtPerResidentForYear(stats, 2021, "de");
@@ -533,10 +588,10 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 				/<figure\b[^>]*class="[^"]*\byears-chart\b[^"]*\bslot-neutral\b/,
 				`${route}: debt chart uses --hh-whole`,
 			);
-			assert.doesNotMatch(
+			assert.match(
 				debtSec,
 				/data-census-break-line="2011"/,
-				`${route}: debt chart must not fabricate 2011 break without source evidence`,
+				`${route}: debt chart marks 2011 census break stated by population basis`,
 			);
 			assert.match(
 				debtSec,
@@ -560,6 +615,11 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 			assert.ok(
 				euroTotal.includes("2024") && euroTotal.includes("2023") && euroTotal.includes("2022"),
 				`${route}: total euro debt covers 2022–2024`,
+			);
+			assert.ok(
+				euroTotal.includes(locale === "de" ? `+2,7${NBSP}%` : "+2.7%") &&
+					euroTotal.includes(locale === "de" ? `+3,2${NBSP}%` : "+3.2%"),
+				`${route}: positive year-on-year changes must carry '+'`,
 			);
 			assert.equal(euroTotal.includes("2021"), false, `${route}: 2021 must NEVER appear in total debt block`);
 			assert.match(
@@ -701,10 +761,37 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 			);
 		}
 
-		// Req 4 + F2: Start page compact card + covered/uncovered year root pages match headline chart (1.286 € / €1,286).
-		for (const [locale, homeRoute, statsHref, cardHeading, expectedDebt, expectedExact] of [
-			["de", "/", "/statistik/", "Schulden laut amtlicher Statistik", `1.286${NBSP}€`, `1.285,75${NBSP}€`],
-			["en", "/en/", "/en/statistics/", "Debt according to official statistics", "€1,286", "€1,285.75"],
+		// Req 4 + F2 + Req 3: Start page compact card shows per-resident + total debt + short source line.
+		for (const [
+			locale,
+			homeRoute,
+			statsHref,
+			cardHeading,
+			expectedDebt,
+			expectedExact,
+			expectedTotalShort,
+			expectedTotalExact,
+		] of [
+			[
+				"de",
+				"/",
+				"/statistik/",
+				"Schulden laut amtlicher Statistik",
+				`1.286${NBSP}€`,
+				`1.285,75${NBSP}€`,
+				`13,2${NBSP}Mio.${NBSP}€`,
+				`13.150.000${NBSP}€`,
+			],
+			[
+				"en",
+				"/en/",
+				"/en/statistics/",
+				"Debt according to official statistics",
+				"€1,286",
+				"€1,285.75",
+				`€13.2${NBSP}million`,
+				"€13,150,000",
+			],
 		]) {
 			const homeHtml = await readFile(routeToDistFile(distFull, homeRoute), "utf8");
 			const card = homeHtml.match(/<article\b[^>]*data-finance-stats-card[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
@@ -712,7 +799,22 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 			assert.ok(card.includes(cardHeading), `${homeRoute}: card must be titled "${cardHeading}"`);
 			assert.ok(card.includes(expectedDebt), `${homeRoute}: card must show newest debt per resident (${expectedDebt})`);
 			assert.ok(card.includes(expectedExact), `${homeRoute}: card must carry exact value in title (${expectedExact})`);
-			assert.ok(card.includes("2024"), `${homeRoute}: card must name newest year 2024`);
+			assert.ok(card.includes(expectedTotalShort), `${homeRoute}: card must show total debt (${expectedTotalShort})`);
+			assert.ok(
+				card.includes(expectedTotalExact),
+				`${homeRoute}: card must carry exact total debt (${expectedTotalExact})`,
+			);
+			const sourceLine = card.match(/<p\b[^>]*data-finance-stats-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(sourceLine.includes("2024"), `${homeRoute}: debt source line must name year 2024`);
+			assert.ok(
+				sourceLine.includes("Muster-Stiftung") && sourceLine.includes("Statistisches Landesamt Musterland"),
+				`${homeRoute}: debt source line must name publisher(s)`,
+			);
+			assert.doesNotMatch(
+				sourceLine.replace(/<[^>]+>/g, ""),
+				/\s+,/,
+				`${homeRoute}: debt source line must not have a space before comma`,
+			);
 			assert.ok(card.includes(`href="${statsHref}"`), `${homeRoute}: card must link to ${statsHref}`);
 
 			// Covered year roots (2024, 2023) carry quiet line; uncovered (2025, 2026) do not.

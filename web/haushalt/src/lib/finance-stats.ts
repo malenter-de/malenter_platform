@@ -17,7 +17,15 @@ import type {
 	Population,
 } from "./api/index.ts";
 import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep } from "./colours.ts";
-import { formatEuroCents, formatEuroExact, formatEuroShort, formatPercentExact, formatPercentValue } from "./format.ts";
+import {
+	formatEuroCents,
+	formatEuroExact,
+	formatEuroShort,
+	formatPercentExact,
+	formatPercentValue,
+	formatSignedPercentExact,
+	formatSignedPercentValue,
+} from "./format.ts";
 import { fill } from "./text.ts";
 
 /** Formatted value derived from an indicator's numeric figure and unit. */
@@ -60,6 +68,9 @@ export interface DebtHighlight {
 	exact: string;
 	formattedWithUnit: string;
 	exactWithUnit: string;
+	totalFormatted: string | null;
+	totalExact: string | null;
+	totalSourcePublisher: string | null;
 	indicatorLabel: string;
 	unitLabel: string;
 	sourcePublisher: string;
@@ -260,14 +271,15 @@ export function indicatorColourSlot(code: string): ChartSlot {
 /**
  * Format one numeric value according to the API answer's `unit`:
  * - `EUR_per_resident`: whole euros on screen, exact cents in `exact` (for `title`).
- * - `percent`: whole percent for integers / 1 decimal otherwise, exact up to 2 decimals in `exact`.
+ * - `percent`: whole percent for integers / 1 decimal otherwise, exact up to 2 decimals in `exact`
+ *   (carries an explicit `+` on positive values when `signed` is true, e.g. year-on-year changes).
  * - `EUR`: exact euros (or compact short euros when `shortEur` is true), exact in `exact`.
  */
 export function formatStatValue(
 	value: number,
 	unit: FinanceIndicatorUnit,
 	locale: Locale,
-	options?: { shortEur?: boolean },
+	options?: { shortEur?: boolean; signed?: boolean },
 ): FormattedStatValue {
 	const unitLabel = copy[locale].financeStats.units[unit];
 	if (unit === "EUR_per_resident") {
@@ -279,8 +291,8 @@ export function formatStatValue(
 	}
 	if (unit === "percent") {
 		return {
-			display: formatPercentValue(value, locale),
-			exact: formatPercentExact(value, locale),
+			display: options?.signed ? formatSignedPercentValue(value, locale) : formatPercentValue(value, locale),
+			exact: options?.signed ? formatSignedPercentExact(value, locale) : formatPercentExact(value, locale),
 			unitLabel,
 		};
 	}
@@ -292,10 +304,31 @@ export function formatStatValue(
 	};
 }
 
+const CENSUS_YEAR_PATTERNS = [
+	/\b(?:zensus|volkszählung|census)\b[^0-9]{0,20}(\d{4})/gi,
+	/\b(\d{4})\s+(?:census)\b/gi,
+] as const;
+
+function extractCensusYears(text: string): number[] {
+	const years: number[] = [];
+	for (const pattern of CENSUS_YEAR_PATTERNS) {
+		pattern.lastIndex = 0;
+		for (const match of text.matchAll(pattern)) {
+			const year = Number.parseInt(match[1], 10);
+			if (Number.isFinite(year) && !years.includes(year)) {
+				years.push(year);
+			}
+		}
+	}
+	return years;
+}
+
 /**
  * Detect census breaks strictly where the source data states one:
  *   1. A change in `PopulationFigure.basis` in chronological order inside the
- *      per-resident series' year span (from the standalone population dataset).
+ *      per-resident series' year span, or a census year explicitly named in
+ *      `PopulationFigure.basis` (e.g. "Zensus 2011", "Zensus 2022") that falls
+ *      strictly inside `(minYear, maxYear]`.
  *   2. An explicit census year named in `sourceWording` (e.g. "Zensus 2011",
  *      "Volkszählung 2022", "2022 census").
  *
@@ -323,8 +356,14 @@ export function detectFinanceStatsCensusBreaks(
 		return fill(fsCopy.censusBreakYearFallback, { year });
 	};
 
-	// 1. Inspect explicit census-basis transitions recorded in the standalone population dataset.
-	if (population && population.figures.length >= 2) {
+	const recordBreak = (year: number, label: string): void => {
+		if (Number.isFinite(year) && year > minYear && year <= maxYear && !byYear.has(year)) {
+			byYear.set(year, label);
+		}
+	};
+
+	// 1. Inspect explicit census-basis transitions and named census years in the standalone population dataset.
+	if (population && population.figures.length > 0) {
 		const sorted = [...population.figures].sort((a, b) => a.reference_date.localeCompare(b.reference_date));
 		let prevBasis = sorted[0]?.basis?.trim() ?? "";
 		for (let i = 1; i < sorted.length; i++) {
@@ -333,25 +372,26 @@ export function detectFinanceStatsCensusBreaks(
 			if (!currBasis) continue;
 			if (prevBasis && currBasis !== prevBasis) {
 				const year = Number.parseInt(fig.reference_date.slice(0, 4), 10);
-				if (Number.isFinite(year) && year > minYear && year <= maxYear && !byYear.has(year)) {
-					byYear.set(year, currBasis);
-				}
+				const namedYears = extractCensusYears(currBasis);
+				const label = namedYears.includes(year) ? formatCensusYearLabel(year) : currBasis;
+				recordBreak(year, label);
 			}
 			prevBasis = currBasis;
+		}
+		for (const fig of sorted) {
+			const basis = fig.basis?.trim() ?? "";
+			if (!basis) continue;
+			for (const censusYear of extractCensusYears(basis)) {
+				recordBreak(censusYear, formatCensusYearLabel(censusYear));
+			}
 		}
 	}
 
 	// 2. Inspect explicit census years stated in the indicator's own source_wording.
 	const wording = sourceWording?.trim() ?? "";
 	if (wording) {
-		const patterns = [/\b(?:zensus|volkszählung|census)\b[^0-9]{0,20}(\d{4})/gi, /\b(\d{4})\s+(?:census)\b/gi];
-		for (const pattern of patterns) {
-			for (const match of wording.matchAll(pattern)) {
-				const year = Number.parseInt(match[1], 10);
-				if (Number.isFinite(year) && year > minYear && year <= maxYear && !byYear.has(year)) {
-					byYear.set(year, formatCensusYearLabel(year));
-				}
-			}
+		for (const year of extractCensusYears(wording)) {
+			recordBreak(year, formatCensusYearLabel(year));
 		}
 	}
 
@@ -493,10 +533,17 @@ function buildDebtHighlightFromSeries(
 	firstYear: number,
 	lastYear: number,
 	locale: Locale,
+	totalSeries?: FinanceIndicatorSeries | null,
 ): DebtHighlight {
 	const formatted = formatStatValue(value, series.unit, locale);
 	const pc = copy[locale].perCapita;
 	const src = sourcesByKey.get(series.source_key);
+	const totalPt = totalSeries?.values.find((v) => v.fiscal_year === fiscalYear);
+	const totalFmt =
+		totalSeries && totalPt !== undefined
+			? formatStatValue(totalPt.value, totalSeries.unit, locale, { shortEur: true })
+			: null;
+	const totalSrc = totalSeries && totalPt !== undefined ? sourcesByKey.get(totalSeries.source_key) : undefined;
 	return {
 		fiscalYear,
 		value,
@@ -504,6 +551,9 @@ function buildDebtHighlightFromSeries(
 		exact: formatted.exact,
 		formattedWithUnit: fill(pc.amountLine, { amount: formatted.display }),
 		exactWithUnit: fill(pc.amountLine, { amount: formatted.exact }),
+		totalFormatted: totalFmt?.display ?? null,
+		totalExact: totalFmt?.exact ?? null,
+		totalSourcePublisher: totalSrc?.publisher ?? null,
 		indicatorLabel: seriesLabel(series, locale),
 		unitLabel: formatted.unitLabel,
 		sourcePublisher: src?.publisher ?? "",
@@ -544,6 +594,7 @@ export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: 
 		primary.values[0],
 	);
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
+	const totalSeries = stats.indicators.find((i) => i.code === "debt_core_total") ?? null;
 	return buildDebtHighlightFromSeries(
 		primary,
 		newest.fiscal_year,
@@ -552,6 +603,7 @@ export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: 
 		firstYear,
 		lastYear,
 		locale,
+		totalSeries,
 	);
 }
 
@@ -574,7 +626,17 @@ export function selectDebtPerResidentForYear(
 
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	const { firstYear, lastYear } = collectYearSpan(stats);
-	return buildDebtHighlightFromSeries(primary, fiscalYear, pt.value, sourcesByKey, firstYear, lastYear, locale);
+	const totalSeries = stats.indicators.find((i) => i.code === "debt_core_total") ?? null;
+	return buildDebtHighlightFromSeries(
+		primary,
+		fiscalYear,
+		pt.value,
+		sourcesByKey,
+		firstYear,
+		lastYear,
+		locale,
+		totalSeries,
+	);
 }
 
 /** Prepare the complete build-time view model for `/statistik/` and `/en/statistics/`. */
@@ -620,7 +682,7 @@ export function prepareFinanceStatsPageModel(
 		const slots = buildSeriesBarSlots(primaryDebtSeries, yearsAsc, locale);
 		const presentValues = primaryDebtSeries.values.map((v) => v.value);
 		const censusBreaks = detectFinanceStatsCensusBreaks(
-			yearsAsc,
+			primaryDebtSeries.values.map((v) => v.fiscal_year),
 			primaryDebtSeries.unit,
 			population,
 			locale,
@@ -720,7 +782,10 @@ export function prepareFinanceStatsPageModel(
 						? formatStatValue(prVal, statOfficeDebtPerRes.unit, locale)
 						: null;
 				const yoyVal = yoyMap.get(pt.fiscal_year);
-				const yoyFmt = debtYoyPct && yoyVal !== undefined ? formatStatValue(yoyVal, debtYoyPct.unit, locale) : null;
+				const yoyFmt =
+					debtYoyPct && yoyVal !== undefined
+						? formatStatValue(yoyVal, debtYoyPct.unit, locale, { signed: true })
+						: null;
 				return {
 					fiscalYear: pt.fiscal_year,
 					totalShort: eurFmt.display,
@@ -780,7 +845,7 @@ export function prepareFinanceStatsPageModel(
 		const slots = buildSeriesBarSlots(series, yearsAsc, locale);
 		const presentValues = series.values.map((v) => v.value);
 		const censusBreaks = detectFinanceStatsCensusBreaks(
-			yearsAsc,
+			series.values.map((v) => v.fiscal_year),
 			series.unit,
 			population,
 			locale,
@@ -884,6 +949,7 @@ export function prepareFinanceStatsPageModel(
 	const allRows: AllIndicatorsTableRow[] = stats.indicators.map((series) => {
 		const map = valueMap(series);
 		const src = sourcesByKey.get(series.source_key);
+		const isYoyPercent = series.unit === "percent" && /(?:^|_)yoy(?:_|$)/.test(series.code);
 		return {
 			code: series.code,
 			label: seriesLabel(series, locale),
@@ -891,7 +957,7 @@ export function prepareFinanceStatsPageModel(
 			sourcePublisher: src?.publisher ?? series.source_key,
 			cells: yearsAsc.map((year) => {
 				const raw = map.get(year);
-				return raw !== undefined ? formatStatValue(raw, series.unit, locale) : null;
+				return raw !== undefined ? formatStatValue(raw, series.unit, locale, { signed: isYoyPercent }) : null;
 			}),
 		};
 	});

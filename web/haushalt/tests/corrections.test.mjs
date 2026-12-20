@@ -27,7 +27,9 @@ import {
 	descendantCorrectedUnits,
 	formatCorrectionLine,
 	getDocumentCorrections,
+	isOverallBudgetCorrection,
 	nodeResultCorrections,
+	overallResultCorrectionsForColumn,
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
@@ -496,6 +498,17 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			assert.ok(resultNotice.includes("#page=38"), `${route}: result notice must link to #page=38`);
 			assert.ok(finNotice.includes("#page=13"), `${route}: financial notice must link to #page=13`);
+			assert.match(
+				resultNotice,
+				/data-correction-data-link/,
+				`${route}: result notice must link to the full note on /daten/`,
+			);
+			assert.match(
+				finNotice,
+				/data-correction-data-link/,
+				`${route}: financial notice must link to the full note on /daten/`,
+			);
+			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
 			assert.ok(
 				finNotice.includes(
 					locale === "de"
@@ -583,6 +596,16 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			assert.ok(summary.includes("Gremien und Verwaltung"), `${route}: ancestor summary must link 11101`);
 			assert.ok(summary.includes("Bürgerbüro und Wahlen"), `${route}: ancestor summary must link 11201`);
+			assert.ok(
+				summary.includes(`300${NBSP}€`) || summary.includes("€300"),
+				`${route}: ancestor summary must name printed/shown value`,
+			);
+			assert.match(
+				summary,
+				/data-correction-data-link/,
+				`${route}: ancestor summary must link to the full note on /daten/`,
+			);
+			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
 			assert.match(
 				html,
 				/<p\b[^>]*data-correction-summary[^>]*>[\s\S]*?<\/p>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*class="fig-strip/i,
@@ -606,29 +629,37 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			assert.doesNotMatch(html, /data-refile-moved/, `${route}: unrelated page must have no refile-moved notice`);
 		}
 
-		// 6. Trend pages: corrected years marked with non-colour mark + sr-only alt, notice above table; unrelated trend clean.
+		// 6. Trend pages: notice directly above trend table naming printed & shown values + /daten/ link, zero '*' marks.
 		for (const [locale, affectedRoute, cleanRoute] of [
 			["de", "/verlauf/aufgabe/group-1-1/", "/verlauf/aufgabe/area-2/"],
 			["en", "/en/trend/task/group-1-1/", "/en/trend/task/area-2/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, affectedRoute), "utf8");
-			assert.match(html, /data-trend-corrections/, `${affectedRoute}: missing notice above trend table`);
+			assert.doesNotMatch(html, /data-corrected-mark/, `${affectedRoute}: must never render '*' marks at numbers`);
+			const trendNotice = html.match(/<div\b[^>]*data-trend-corrections[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(trendNotice.length > 0, `${affectedRoute}: missing notice above trend table`);
+			assert.match(
+				trendNotice,
+				/data-correction-data-link/,
+				`${affectedRoute}: trend notice must link to full note on /daten/`,
+			);
+			assert.ok(
+				trendNotice.includes(locale === "de" ? "300.000" : "300,000") ||
+					trendNotice.includes("11101 Gremien und Verwaltung"),
+				`${affectedRoute}: trend notice must describe the correction change`,
+			);
 			assert.match(
 				html,
 				/<div\b[^>]*data-trend-corrections[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<section\b[^>]*class="years-table-wrap/i,
 				`${affectedRoute}: trend corrections summary must stand immediately above the trend table`,
 			);
-			const row2026 = html.match(/<tr\b[^>]*data-trend-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const row2025 = html.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			assert.match(row2026, /data-corrected-mark/, `${affectedRoute}: 2026 row must carry correction mark`);
-			assert.ok(
-				row2026.includes(locale === "de" ? de.corrections.markAlt : en.corrections.markAlt),
-				`${affectedRoute}: 2026 mark must carry text alternative`,
-			);
+			const row2026 = html.match(/<tr\b[^>]*data-trend-year="2026"[^>]*>/i)?.[0] ?? "";
+			const row2025 = html.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>/i)?.[0] ?? "";
+			assert.match(row2026, /data-corrected="true"/, `${affectedRoute}: 2026 row must carry data-corrected="true"`);
 			assert.doesNotMatch(
 				row2025,
-				/data-corrected-mark/,
-				`${affectedRoute}: 2025 row (no corrections) must not be marked`,
+				/data-corrected="true"/,
+				`${affectedRoute}: 2025 row (no corrections) must not be flagged`,
 			);
 
 			const cleanHtml = await readFile(routeToDistFile(distDir, cleanRoute), "utf8");
@@ -636,36 +667,48 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			assert.doesNotMatch(cleanHtml, /data-corrected-mark/, `${cleanRoute}: unrelated trend must have no mark`);
 		}
 
-		// 6b. Home page (M1): marks corrected 2026 totals on the plan card, years chart, and featured areas.
+		// 6b. Home page: notices directly above plan card figures, overview chart, and featured areas — zero '*' marks.
 		for (const [locale, route] of [
 			["de", "/"],
 			["en", "/en/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
-			assert.ok(planCard.length > 0, `${route}: missing plan overview card`);
-			assert.match(planCard, /data-corrected-mark/, `${route}: plan card must mark corrected 2026 totals`);
-			assert.ok(
-				planCard.includes(locale === "de" ? de.corrections.markAlt : en.corrections.markAlt),
-				`${route}: plan card mark must carry text alternative`,
+			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
+			assert.match(
+				html,
+				/<div\b[^>]*data-correction-scope="overview-cards"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<div\b[^>]*class="overview-cards/i,
+				`${route}: overview cards must carry correction notice directly above them`,
+			);
+			const cardsNotice =
+				html.match(/<div\b[^>]*data-correction-scope="overview-cards"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.match(
+				cardsNotice,
+				/data-correction-data-link/,
+				`${route}: overview cards notice must link to full note on /daten/`,
+			);
+			assert.match(
+				html,
+				/<div\b[^>]*data-correction-scope="overview-years"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*(?:<div\b[^>]*data-overview-unit-view="total"|<figure\b[^>]*data-years-chart)/i,
+				`${route}: overview chart must carry correction notice directly above it`,
 			);
 			const figHtml = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
-			const slot2026 = figHtml.match(/<g\b[^>]*data-year-slot="2026"[\s\S]*?(?=<\/svg>)/i)?.[0] ?? "";
-			const slot2025 =
-				figHtml.match(/<g\b[^>]*data-year-slot="2025"[\s\S]*?(?=<g\b[^>]*data-year-slot="2026")/i)?.[0] ?? "";
-			assert.ok(slot2026.length > 0 && slot2025.length > 0, `${route}: expected 2025 and 2026 chart slots`);
-			assert.match(slot2026, /data-corrected-mark/, `${route}: 2026 overview chart slot must mark corrected totals`);
-			assert.doesNotMatch(slot2025, /data-corrected-mark/, `${route}: 2025 overview chart slot must not be marked`);
 			assert.match(
-				slot2026,
+				figHtml,
 				/data-year-slot="2026"[^>]*data-corrected="true"/,
 				`${route}: 2026 overview chart slot must carry data-corrected="true"`,
+			);
+			assert.doesNotMatch(
+				figHtml,
+				/data-year-slot="2025"[^>]*data-corrected="true"/,
+				`${route}: 2025 overview chart slot must not be flagged`,
 			);
 			assert.match(
 				html,
 				/data-correction-summary/,
 				`${route}: featured areas section must carry a quiet correction summary line`,
 			);
+			const expectedDataHref = locale === "de" ? "/daten/#doc-" : "/en/data/#doc-";
+			assert.ok(html.includes(expectedDataHref), `${route}: correction notices must link to ${expectedDataHref}`);
 		}
 
 		// 7. Data page: lists every correction of plan 2026 beside its held-back tables.
@@ -1017,35 +1060,41 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 			const rowArea1 = html.match(/<tr\b[^>]*data-compare-row="area-1"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			const rowArea2 = html.match(/<tr\b[^>]*data-compare-row="area-2"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			assert.ok(rowArea1.length > 0 && rowArea2.length > 0, `${rootRoute}: expected area-1 and area-2 compare rows`);
-			const area1Other = rowArea1.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
-			const area2Other = rowArea2.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			const area1Other = rowArea1.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
+			const area2Other = rowArea2.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
+			assert.doesNotMatch(html, /data-corrected-mark/, `${rootRoute}: must never render '*' marks at numbers`);
 			assert.match(
 				area1Other,
-				/data-corrected-mark/,
-				`${rootRoute}: area-1 other-basis (2024 actual from plan 2026) must carry mark`,
+				/data-corrected="true"/,
+				`${rootRoute}: area-1 other-basis (2024 actual from plan 2026) must carry data-corrected="true"`,
 			);
 			assert.doesNotMatch(
 				area2Other,
-				/data-corrected-mark/,
-				`${rootRoute}: uncorrected neighbour area-2 other-basis must not carry mark`,
+				/data-corrected="true"/,
+				`${rootRoute}: uncorrected neighbour area-2 other-basis must not carry data-corrected`,
 			);
-			const leadOther = html.match(/<div\b[^>]*data-compare-entry="other-basis"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 			assert.match(
-				leadOther,
-				/data-corrected-mark/,
-				`${rootRoute}: LeadCompare other-basis must carry correction mark`,
+				html,
+				/<div\b[^>]*data-correction-scope="compare-table"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<section\b[^>]*class="compare-table-wrap/i,
+				`${rootRoute}: CompareTable must place correction notice directly above compare-table-wrap`,
+			);
+			assert.match(
+				html,
+				/<div\b[^>]*data-correction-scope="lead-compare"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*data-lead-compare/i,
+				`${rootRoute}: LeadCompare must place correction notice directly above lead-compare list`,
 			);
 
 			const area1Html = await readFile(routeToDistFile(distFixture, area1Route), "utf8");
+			assert.doesNotMatch(area1Html, /data-corrected-mark/, `${area1Route}: must never render '*' marks`);
 			const rowG11 = area1Html.match(/<tr\b[^>]*data-compare-row="group-1-1"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			const rowG12 = area1Html.match(/<tr\b[^>]*data-compare-row="group-1-2"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const g11Other = rowG11.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
-			const g12Other = rowG12.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
-			assert.match(g11Other, /data-corrected-mark/, `${area1Route}: group-1-1 other-basis must carry mark`);
+			const g11Other = rowG11.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
+			const g12Other = rowG12.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
+			assert.match(g11Other, /data-corrected="true"/, `${area1Route}: group-1-1 other-basis must be flagged`);
 			assert.doesNotMatch(
 				g12Other,
-				/data-corrected-mark/,
-				`${area1Route}: uncorrected neighbour group-1-2 other-basis must not carry mark`,
+				/data-corrected="true"/,
+				`${area1Route}: uncorrected neighbour group-1-2 other-basis must not be flagged`,
 			);
 		}
 
@@ -1111,71 +1160,93 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 			["/en/", "/en/2025/plan/", "/en/trend/task/"],
 		]) {
 			const homeHtml = await readFile(routeToDistFile(distScoped, homeRoute), "utf8");
+			assert.doesNotMatch(homeHtml, /data-corrected-mark/, `${homeRoute}: must never render '*' marks at numbers`);
 			const planCard =
 				homeHtml.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
-			const planInc = planCard.match(/<div\b[^>]*data-card-item="income"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			const planExp = planCard.match(/<div\b[^>]*data-card-item="expenses"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			const planRes = planCard.match(/<div\b[^>]*data-card-item="result"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			const planInc = planCard.match(/<div\b[^>]*data-card-item="income"[^>]*>/i)?.[0] ?? "";
+			const planExp = planCard.match(/<div\b[^>]*data-card-item="expenses"[^>]*>/i)?.[0] ?? "";
+			const planRes = planCard.match(/<div\b[^>]*data-card-item="result"[^>]*>/i)?.[0] ?? "";
 			assert.doesNotMatch(
 				planInc,
-				/data-corrected-mark/,
-				`${homeRoute}: plan income must not be marked for row-24 amend`,
+				/data-corrected="true"/,
+				`${homeRoute}: plan income must not be flagged for row-24 amend`,
 			);
 			assert.doesNotMatch(
 				planExp,
-				/data-corrected-mark/,
-				`${homeRoute}: plan expenses must not be marked for row-24 amend`,
+				/data-corrected="true"/,
+				`${homeRoute}: plan expenses must not be flagged for row-24 amend`,
 			);
-			assert.match(planRes, /data-corrected-mark/, `${homeRoute}: plan result must be marked for row-24 amend`);
+			assert.match(planRes, /data-corrected="true"/, `${homeRoute}: plan result must be flagged for row-24 amend`);
+			assert.match(
+				homeHtml,
+				/<div\b[^>]*data-correction-scope="overview-cards"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<div\b[^>]*class="overview-cards/i,
+				`${homeRoute}: overview cards must show notice directly above cards`,
+			);
 
 			const actualCard =
 				homeHtml.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
-			const actInc = actualCard.match(/<div\b[^>]*data-card-item="income"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			const actExp = actualCard.match(/<div\b[^>]*data-card-item="expenses"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			const actRes = actualCard.match(/<div\b[^>]*data-card-item="result"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			const actDiff = actualCard.match(/<p\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const actInc = actualCard.match(/<div\b[^>]*data-card-item="income"[^>]*>/i)?.[0] ?? "";
+			const actExp = actualCard.match(/<div\b[^>]*data-card-item="expenses"[^>]*>/i)?.[0] ?? "";
+			const actRes = actualCard.match(/<div\b[^>]*data-card-item="result"[^>]*>/i)?.[0] ?? "";
+			const actDiff = actualCard.match(/<p\b[^>]*data-card-diff[^>]*>/i)?.[0] ?? "";
 			assert.doesNotMatch(
 				actInc,
-				/data-corrected-mark/,
-				`${homeRoute}: actual income must not be marked for row-11 amend`,
+				/data-corrected="true"/,
+				`${homeRoute}: actual income must not be flagged for row-11 amend`,
 			);
 			assert.match(
 				actExp,
-				/data-corrected-mark/,
-				`${homeRoute}: actual expenses (from annual accounts) must be marked`,
+				/data-corrected="true"/,
+				`${homeRoute}: actual expenses (from annual accounts) must be flagged`,
 			);
-			assert.match(actRes, /data-corrected-mark/, `${homeRoute}: actual result (from annual accounts) must be marked`);
+			assert.match(
+				actRes,
+				/data-corrected="true"/,
+				`${homeRoute}: actual result (from annual accounts) must be flagged`,
+			);
 			assert.match(
 				actDiff,
-				/data-corrected-mark/,
-				`${homeRoute}: actual diff must be marked when actual expenses amended`,
+				/data-corrected="true"/,
+				`${homeRoute}: actual diff must be flagged when actual expenses amended`,
 			);
 
-			// Overview chart slot 2025 carries data-corrected="true", slot 2024 does not.
+			// Overview chart slot 2025 carries data-corrected="true" and notice sits directly above the chart.
 			const figHtml = homeHtml.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
-			assert.match(figHtml, /data-year-slot="2025"[^>]*data-corrected="true"/, `${homeRoute}: 2025 chart slot marked`);
+			assert.match(figHtml, /data-year-slot="2025"[^>]*data-corrected="true"/, `${homeRoute}: 2025 chart slot flagged`);
 			assert.doesNotMatch(
 				figHtml,
 				/data-year-slot="2024"[^>]*data-corrected="true"/,
-				`${homeRoute}: 2024 slot unmarked`,
+				`${homeRoute}: 2024 slot unflagged`,
 			);
-
-			// /2025/plan/ LeadCompare other-basis (2025 actual from annual accounts) carries correction mark.
-			const y25Html = await readFile(routeToDistFile(distScoped, plan2025Route), "utf8");
-			const y25LeadOther =
-				y25Html.match(/<div\b[^>]*data-compare-entry="other-basis"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 			assert.match(
-				y25LeadOther,
-				/data-corrected-mark/,
-				`${plan2025Route}: LeadCompare other-basis (from corrected 2025 accounts) must carry mark`,
+				homeHtml,
+				/<div\b[^>]*data-correction-scope="overview-years"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*(?:<div\b[^>]*data-overview-unit-view="total"|<figure\b[^>]*data-years-chart)/i,
+				`${homeRoute}: overview chart must carry correction notice directly above it`,
 			);
 
-			// /verlauf/aufgabe/ row 2025 carries correction mark, row 2024 does not.
+			// /2025/plan/ LeadCompare shows notice directly above lead-compare (2025 actual from corrected annual accounts).
+			const y25Html = await readFile(routeToDistFile(distScoped, plan2025Route), "utf8");
+			assert.doesNotMatch(y25Html, /data-corrected-mark/, `${plan2025Route}: must never render '*' marks`);
+			assert.match(
+				y25Html,
+				/<div\b[^>]*data-correction-scope="lead-compare"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*data-lead-compare/i,
+				`${plan2025Route}: LeadCompare (from corrected 2025 accounts) must show notice directly above list`,
+			);
+
+			// /verlauf/aufgabe/ row 2025 carries data-corrected="true" and notice directly above trend table.
 			const trendHtml = await readFile(routeToDistFile(distScoped, trendRoute), "utf8");
-			const tRow2025 = trendHtml.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			const tRow2024 = trendHtml.match(/<tr\b[^>]*data-trend-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-			assert.match(tRow2025, /data-corrected-mark/, `${trendRoute}: 2025 row from corrected accounts must carry mark`);
-			assert.doesNotMatch(tRow2024, /data-corrected-mark/, `${trendRoute}: 2024 uncorrected row must not carry mark`);
+			assert.doesNotMatch(trendHtml, /data-corrected-mark/, `${trendRoute}: must never render '*' marks`);
+			const tRow2025 = trendHtml.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>/i)?.[0] ?? "";
+			const tRow2024 = trendHtml.match(/<tr\b[^>]*data-trend-year="2024"[^>]*>/i)?.[0] ?? "";
+			assert.match(
+				tRow2025,
+				/data-corrected="true"/,
+				`${trendRoute}: 2025 row from corrected accounts must be flagged`,
+			);
+			assert.doesNotMatch(tRow2024, /data-corrected="true"/, `${trendRoute}: 2024 uncorrected row must not be flagged`);
+			const trendNotice = trendHtml.match(/<div\b[^>]*data-trend-corrections[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(trendNotice.includes("2025"), `${trendRoute}: trend notice must name 2025`);
+			assert.match(trendNotice, /data-correction-data-link/, `${trendRoute}: trend notice must link to /daten/`);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
@@ -1389,6 +1460,340 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 			withLangDe[0][3].includes("Im Druck fehlt der Betrag für Position 4311000"),
 			"/en/data/ lang='de' span must be the entry missing note_en",
 		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directly above figures on /2024/plan/, /2024/plan/amt/, /2024/, /, /verlauf/aufgabe/ with printed/shown values and /daten/ link, zero '*' marks", async () => {
+	// 1. Unit checks: overall-budget (`Gesamthaushalt`) corrections map to root in both task and department lenses.
+	const overallAmendIncome = {
+		kind: "amend",
+		unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+		statement: "result",
+		part: 1,
+		page: 85,
+		printed_unit: null,
+		row: 10,
+		item: null,
+		label: "Summe der ordentlichen Erträge",
+		column: 6,
+		fiscal_year: 2024,
+		column_kind: "plan",
+		printed_eur: 27_211_900,
+		corrected_eur: 27_161_900,
+		note: "Der gedruckte Gesamtergebnisplan (S. 85) enthält noch 50.000 EUR interne Gebäudemiete.",
+		note_en: "The printed overall result plan (p. 85) still includes €50,000 of internal building rent.",
+	};
+	const overallAmendExpenses = {
+		kind: "amend",
+		unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+		statement: "result",
+		part: 1,
+		page: 85,
+		printed_unit: null,
+		row: 17,
+		item: null,
+		label: "Summe der ordentlichen Aufwendungen",
+		column: 6,
+		fiscal_year: 2024,
+		column_kind: "plan",
+		printed_eur: 30_201_800,
+		corrected_eur: 30_151_800,
+		note: "Folgekorrektur aus Zeile 13 (-50.000 EUR) im Gesamtergebnisplan (S. 85).",
+		note_en: "Follow-up correction from row 13 (-€50,000) in the overall result plan (p. 85).",
+	};
+	assert.equal(isOverallBudgetCorrection(overallAmendIncome), true);
+	assert.equal(
+		isOverallBudgetCorrection({
+			...overallAmendIncome,
+			unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien" },
+		}),
+		false,
+	);
+
+	const task2026 = indexLensTree(
+		JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
+	);
+	const overallDoc = {
+		...sampleDoc2022,
+		plan_year: 2024,
+		title: "Haushaltsplan 2024",
+		sha256: "24".repeat(32),
+		corrections: [overallAmendIncome, overallAmendExpenses],
+	};
+	const col2024Plan = { fiscalYear: 2024, role: "plan" };
+	assert.equal(overallResultCorrectionsForColumn(overallDoc, col2024Plan).length, 2);
+	assert.equal(nodeResultCorrections(overallDoc, task2026, "root", col2024Plan).length, 2);
+	assert.equal(
+		nodeResultCorrections(overallDoc, task2026, "area-1", col2024Plan).length,
+		0,
+		"overall Gesamthaushalt corrections must not leak onto individual areas",
+	);
+
+	// 2. Built-site fixture with a dedicated Plan 2024 carrying overall-level (`Gesamthaushalt`) p. 85 corrections
+	//    while annual accounts 2024 provide 2024 actuals.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-overall-2024-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(accountsApiRoot, apiDir, { recursive: true });
+		const ars = "999990000000";
+		const budgetRoot = path.join(apiDir, `v1/budget/${ars}`);
+		const budgetPath = path.join(apiDir, `v1/budget/${ars}.json`);
+		const docsPath = path.join(budgetRoot, "documents.json");
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const docs = JSON.parse(await readFile(docsPath, "utf8"));
+
+		// Clone plan 2025 -> plan 2024 (shifted -1 year) and attach overall-level Gesamthaushalt corrections.
+		const plan2025Summary = budget.plans.find((p) => p.plan_year === 2025);
+		const plan2025Json = JSON.parse(await readFile(path.join(budgetRoot, "plans/2025.json"), "utf8"));
+		await cp(path.join(budgetRoot, "plans/2025"), path.join(budgetRoot, "plans/2024"), { recursive: true });
+
+		const doc2024 = {
+			...plan2025Summary.document,
+			plan_year: 2024,
+			title: "Haushaltsplan 2024 der Stadt Musterstadt",
+			sha256: "24".repeat(32),
+			corrections: [overallAmendIncome, overallAmendExpenses],
+		};
+		const shiftRow = (r) => (r.fiscal_year !== null ? { ...r, fiscal_year: r.fiscal_year - 1 } : r);
+		const plan2024Summary = {
+			...structuredClone(plan2025Summary),
+			plan_year: 2024,
+			document: doc2024,
+			totals: plan2025Summary.totals.map(shiftRow),
+			...(plan2025Summary.financial ? { financial: plan2025Summary.financial.map(shiftRow) } : {}),
+		};
+		budget.plans.push(plan2024Summary);
+		budget.plans.sort((a, b) => b.plan_year - a.plan_year);
+
+		const plan2024Json = {
+			...structuredClone(plan2025Json),
+			plan_year: 2024,
+			document: doc2024,
+			columns: plan2025Json.columns.map(shiftRow),
+			totals: plan2025Json.totals.map(shiftRow),
+			...(plan2025Json.financial ? { financial: plan2025Json.financial.map(shiftRow) } : {}),
+		};
+		await writeFile(path.join(budgetRoot, "plans/2024.json"), JSON.stringify(plan2024Json, null, 2), "utf8");
+
+		for (const lensName of ["task.json", "department.json"]) {
+			const lp = path.join(budgetRoot, `plans/2024/lenses/${lensName}`);
+			const lens = JSON.parse(await readFile(lp, "utf8"));
+			lens.plan_year = 2024;
+			for (const node of lens.nodes) {
+				if (Array.isArray(node.figures)) {
+					node.figures = node.figures.map(shiftRow);
+				}
+			}
+			await writeFile(lp, JSON.stringify(lens, null, 2), "utf8");
+		}
+		const unitsDir = path.join(budgetRoot, "plans/2024/units");
+		for (const uf of await readdir(unitsDir)) {
+			if (!uf.endsWith(".json")) continue;
+			const up = path.join(unitsDir, uf);
+			const ud = JSON.parse(await readFile(up, "utf8"));
+			ud.plan_year = 2024;
+			ud.document = doc2024;
+			for (const tbl of ud.tables ?? []) {
+				tbl.columns = tbl.columns.map(shiftRow);
+			}
+			await writeFile(up, JSON.stringify(ud, null, 2), "utf8");
+		}
+
+		// Point fiscal year 2024's `planned` source to Plan 2024 (`role: "plan"`).
+		const fy2024 = budget.years.find((y) => y.fiscal_year === 2024);
+		assert.ok(fy2024, "accounts fixture must contain fiscal year 2024");
+		const plan2024Totals = plan2024Summary.totals.find((t) => t.fiscal_year === 2024 && t.role === "plan");
+		assert.ok(plan2024Totals, "plan 2024 must have a 2024 plan totals row");
+		fy2024.planned = { plan_year: 2024, role: "plan", totals: plan2024Totals };
+
+		docs.documents.push(doc2024);
+		await writeFile(budgetPath, JSON.stringify(budget, null, 2), "utf8");
+		await writeFile(docsPath, JSON.stringify(docs, null, 2), "utf8");
+
+		runAstroBuild(apiDir, distDir);
+
+		const docAnchor = `#doc-${"24".repeat(32)}`;
+
+		for (const [
+			locale,
+			planRoute,
+			deptPlanRoute,
+			actualRoute,
+			homeRoute,
+			trendRoute,
+			dataRoute,
+			printedInc,
+			shownInc,
+			printedExp,
+			shownExp,
+		] of [
+			[
+				"de",
+				"/2024/plan/",
+				"/2024/plan/amt/",
+				"/2024/",
+				"/",
+				"/verlauf/aufgabe/",
+				"/daten/",
+				`27.211.900${NBSP}€`,
+				`27.161.900${NBSP}€`,
+				`30.201.800${NBSP}€`,
+				`30.151.800${NBSP}€`,
+			],
+			[
+				"en",
+				"/en/2024/plan/",
+				"/en/2024/plan/department/",
+				"/en/2024/",
+				"/en/",
+				"/en/trend/task/",
+				"/en/data/",
+				"€27,211,900",
+				"€27,161,900",
+				"€30,201,800",
+				"€30,151,800",
+			],
+		]) {
+			const expectedDataLink = `${dataRoute}${docAnchor}`;
+
+			// 1) /2024/plan/ and /2024/plan/amt/: full CorrectionNotice directly above TotalsStrip.
+			for (const route of [planRoute, deptPlanRoute]) {
+				const html = await readFile(routeToDistFile(distDir, route), "utf8");
+				assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' mark at numbers`);
+				assert.match(
+					html,
+					/<div\b[^>]*data-correction-notice[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*class="fig-strip/i,
+					`${route}: overall correction notice must stand immediately above TotalsStrip`,
+				);
+				const notice = html.match(/<div\b[^>]*data-correction-notice[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+				assert.ok(notice.includes("#page=85"), `${route}: notice must link #page=85`);
+				assert.ok(
+					notice.includes(printedInc) && notice.includes(shownInc),
+					`${route}: notice must name printed & shown income`,
+				);
+				assert.ok(
+					notice.includes(printedExp) && notice.includes(shownExp),
+					`${route}: notice must name printed & shown expenses`,
+				);
+				assert.ok(
+					notice.includes(`href="${expectedDataLink}"`),
+					`${route}: notice must link to full note on ${expectedDataLink}`,
+				);
+			}
+
+			// 2) /2024/ (actual from annual accounts, planned 2024 from corrected Plan 2024):
+			//    notice directly above LeadCompare naming printed & shown values and linking /daten/.
+			const actualHtml = await readFile(routeToDistFile(distDir, actualRoute), "utf8");
+			assert.doesNotMatch(actualHtml, /data-corrected-mark/, `${actualRoute}: must never render '*' mark`);
+			assert.match(
+				actualHtml,
+				/<div\b[^>]*data-correction-scope="lead-compare"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*data-lead-compare/i,
+				`${actualRoute}: notice must stand immediately above LeadCompare for planned 2024`,
+			);
+			const leadNotice =
+				actualHtml.match(/<div\b[^>]*data-correction-scope="lead-compare"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(
+				leadNotice.includes(printedExp) && leadNotice.includes(shownExp),
+				`${actualRoute}: LeadCompare notice must name printed & shown expenses`,
+			);
+			assert.ok(
+				leadNotice.includes(`href="${expectedDataLink}"`),
+				`${actualRoute}: LeadCompare notice must link ${expectedDataLink}`,
+			);
+
+			// 3) Start page (/ and /en/): notice directly above overview years chart naming 2024 printed & shown values + /daten/ link.
+			const homeHtml = await readFile(routeToDistFile(distDir, homeRoute), "utf8");
+			assert.doesNotMatch(homeHtml, /data-corrected-mark/, `${homeRoute}: must never render '*' mark`);
+			assert.match(
+				homeHtml,
+				/<div\b[^>]*data-correction-scope="overview-years"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*(?:<div\b[^>]*data-overview-unit-view="total"|<figure\b[^>]*data-years-chart)/i,
+				`${homeRoute}: notice must stand immediately above overview chart`,
+			);
+			const overviewNotice =
+				homeHtml.match(/<div\b[^>]*data-correction-scope="overview-years"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(overviewNotice.includes("2024"), `${homeRoute}: overview chart notice must name 2024`);
+			assert.ok(
+				overviewNotice.includes(printedExp) && overviewNotice.includes(shownExp),
+				`${homeRoute}: overview chart notice must name printed & shown expenses`,
+			);
+			assert.ok(
+				overviewNotice.includes(`href="${expectedDataLink}"`),
+				`${homeRoute}: overview chart notice must link ${expectedDataLink}`,
+			);
+			assert.match(
+				homeHtml,
+				/data-year-slot="2024"[^>]*data-corrected="true"/,
+				`${homeRoute}: 2024 overview slot must carry data-corrected="true"`,
+			);
+
+			// 4) /verlauf/aufgabe/ (and /en/trend/task/): notice directly above trend table naming 2024 printed & shown values + /daten/ link.
+			const trendHtml = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
+			assert.doesNotMatch(trendHtml, /data-corrected-mark/, `${trendRoute}: must never render '*' mark`);
+			assert.match(
+				trendHtml,
+				/<div\b[^>]*data-trend-corrections[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<section\b[^>]*class="years-table-wrap/i,
+				`${trendRoute}: notice must stand immediately above trend table`,
+			);
+			const trendNotice = trendHtml.match(/<div\b[^>]*data-trend-corrections[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(trendNotice.includes("2024"), `${trendRoute}: trend notice must name 2024`);
+			assert.ok(
+				trendNotice.includes(printedInc) && trendNotice.includes(shownInc),
+				`${trendRoute}: trend notice must name printed & shown income`,
+			);
+			assert.ok(
+				trendNotice.includes(printedExp) && trendNotice.includes(shownExp),
+				`${trendRoute}: trend notice must name printed & shown expenses`,
+			);
+			assert.ok(
+				trendNotice.includes(`href="${expectedDataLink}"`),
+				`${trendRoute}: trend notice must link ${expectedDataLink}`,
+			);
+			const trendRow2024 = trendHtml.match(/<tr\b[^>]*data-trend-year="2024"[^>]*>/i)?.[0] ?? "";
+			assert.match(
+				trendRow2024,
+				/data-corrected="true"/,
+				`${trendRoute}: 2024 trend row must carry data-corrected="true"`,
+			);
+
+			// 5) /daten/ lists the full corrections under #doc-... without redundant self-link.
+			const dataHtml = await readFile(routeToDistFile(distDir, dataRoute), "utf8");
+			assert.ok(dataHtml.includes(`id="doc-${"24".repeat(32)}"`), `${dataRoute}: must expose anchor for plan 2024`);
+			assert.ok(dataHtml.includes(printedInc) && dataHtml.includes(shownExp), `${dataRoute}: must show full notes`);
+			if (locale === "en") {
+				assert.ok(
+					dataHtml.includes(
+						"The printed overall result plan (p. 85) still includes €50,000 of internal building rent.",
+					),
+					`${dataRoute}: EN data page must render note_en for overall corrections`,
+				);
+			}
+		}
+
+		// 6) Live 375 px overflow check on the overall-correction pages.
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const measurements = await measureOverflowAt375(chromeBin, distDir, [
+				"/",
+				"/2024/plan/",
+				"/2024/plan/amt/",
+				"/2024/",
+				"/verlauf/aufgabe/",
+				"/en/2024/plan/",
+			]);
+			for (const m of measurements) {
+				assert.ok(m.sw <= m.vw, `${m.route}: horizontal overflow at 375 px (sw=${m.sw} > vw=${m.vw})`);
+				assert.ok(
+					m.corrRight <= m.vw,
+					`${m.route}: correction notice (${m.worst}) overflows 375 px (right=${m.corrRight} > vw=${m.vw})`,
+				);
+			}
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

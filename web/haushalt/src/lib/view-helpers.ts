@@ -64,6 +64,7 @@ import {
 import type {
 	Budget,
 	Column,
+	Correction,
 	Document,
 	FiscalYear,
 	LensId,
@@ -97,6 +98,8 @@ import {
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
 	accountsResultCorrections,
+	buildCompactCorrectionNotices,
+	type CompactCorrectionNotice,
 	formatCorrectionDetail,
 	getDocumentCorrections,
 	nodeResultTotalCorrections,
@@ -1264,6 +1267,7 @@ export interface PreparedOverviewYears {
 	hasAnyPlanning: boolean;
 	hasAnyHeldBack: boolean;
 	hasAnyCorrected: boolean;
+	correctionNotices: CompactCorrectionNotice[];
 	slots: OverviewChartSlot[];
 	chartAltSentence: string;
 	allRows: OverviewYearTableRow[];
@@ -1308,6 +1312,49 @@ export function formatHeldBackCount(doc: Document, locale: Locale): string {
 	}
 	if (parts.length === 0) return totalText;
 	return fill(ov.heldBackCountWithParts, { total: totalText, parts: parts.join(", ") });
+}
+
+export interface HeldBackUnitDisplay {
+	name: string;
+	statements: string[];
+	reason: string | null;
+	reasonLang?: string;
+}
+
+/**
+ * Group a document's `held_back_tables` by normalized unit name and resolved
+ * reason so `/daten/` and `/methode/` both display every held-back table's
+ * reason in the active locale (`note_en` on EN pages, falling back to `reason`
+ * tagged with `lang="de"` when `note_en` is absent).
+ */
+export function formatHeldBackUnits(doc: Document, locale: Locale): HeldBackUnitDisplay[] {
+	const t = copy[locale];
+	const units: HeldBackUnitDisplay[] = [];
+	for (const held of doc.held_back_tables ?? []) {
+		const heldUnitName = normalizePrintedLabel(held.unit.name);
+		const enNote = held.note_en?.trim() ?? "";
+		const deReason = held.reason?.trim() ?? "";
+		let reason: string | null = null;
+		let reasonLang: string | undefined;
+		if (locale === "en") {
+			if (enNote) {
+				reason = enNote;
+			} else if (deReason) {
+				reason = deReason;
+				reasonLang = "de";
+			}
+		} else if (deReason) {
+			reason = deReason;
+		}
+		const existing = units.find((u) => u.name === heldUnitName && u.reason === reason);
+		const word = t.statements[held.statement];
+		if (existing) {
+			if (!existing.statements.includes(word)) existing.statements.push(word);
+		} else {
+			units.push({ name: heldUnitName, statements: [word], reason, reasonLang });
+		}
+	}
+	return units;
 }
 
 /** Format the held-back count description for one plan document. */
@@ -1363,12 +1410,18 @@ export function prepareOverviewYears(
 		if (!doc) return 0;
 		return planColumnResultHeldBackCount(doc, budget, planYear, col);
 	};
-	const correctedCountFor = (planYear: number, col: ColumnRef): number => {
+	const correctionsFor = (planYear: number, col: ColumnRef): readonly Correction[] => {
 		const doc = planDocByYear.get(planYear);
-		if (!doc) return 0;
+		if (!doc) return [];
 		const index = taskIndicesByPlanYear?.get(planYear) ?? null;
-		return nodeResultTotalCorrections(doc, index, "root", col, "expenses").length;
+		return nodeResultTotalCorrections(doc, index, "root", col, "expenses");
 	};
+	const noticeGroups: {
+		doc: Document;
+		corrections: readonly Correction[];
+		year: number;
+		unitNodes?: Iterable<Node>;
+	}[] = [];
 
 	const usedDenominators: ResolvedDenominator[] = [];
 
@@ -1398,18 +1451,48 @@ export function prepareOverviewYears(
 		const hasHeldBack = actualHeldBack || plannedHeldBack;
 
 		const actualAccountsDoc = accountsActual ? accountsDocsByYear?.get(fy.fiscal_year) : undefined;
-		const actualCorrectedCount = accountsActual
-			? accountsResultCorrections(actualAccountsDoc, fy.fiscal_year, "expenses").length
+		const actualCorr = accountsActual
+			? accountsResultCorrections(actualAccountsDoc, fy.fiscal_year, "expenses")
 			: actualPlanYear !== null
-				? correctedCountFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
-				: 0;
-		const plannedCorrectedCount =
+				? correctionsFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
+				: [];
+		const plannedCorr =
 			plannedPlanYear !== null && fy.planned
-				? correctedCountFor(plannedPlanYear, { fiscalYear: fy.fiscal_year, role: fy.planned.role })
-				: 0;
+				? correctionsFor(plannedPlanYear, { fiscalYear: fy.fiscal_year, role: fy.planned.role })
+				: [];
+		const actualCorrectedCount = actualCorr.length;
+		const plannedCorrectedCount = plannedCorr.length;
 		const actualCorrected = actualCorrectedCount > 0;
 		const plannedCorrected = plannedCorrectedCount > 0;
 		const hasCorrected = actualCorrected || plannedCorrected;
+		if (actualCorrected) {
+			const doc = accountsActual
+				? actualAccountsDoc
+				: actualPlanYear !== null
+					? planDocByYear.get(actualPlanYear)
+					: undefined;
+			const idx = actualPlanYear !== null ? taskIndicesByPlanYear?.get(actualPlanYear) : undefined;
+			if (doc) {
+				noticeGroups.push({
+					doc,
+					corrections: actualCorr,
+					year: fy.fiscal_year,
+					unitNodes: idx?.unitNodeBySlug.values(),
+				});
+			}
+		}
+		if (plannedCorrected && plannedPlanYear !== null) {
+			const doc = planDocByYear.get(plannedPlanYear);
+			const idx = taskIndicesByPlanYear?.get(plannedPlanYear);
+			if (doc) {
+				noticeGroups.push({
+					doc,
+					corrections: plannedCorr,
+					year: fy.fiscal_year,
+					unitNodes: idx?.unitNodeBySlug.values(),
+				});
+			}
+		}
 
 		const diffVal = actualVal !== null && plannedVal !== null ? actualVal - plannedVal : null;
 		const diffHeldBack = diffVal !== null && hasHeldBack;
@@ -1651,10 +1734,19 @@ export function prepareOverviewYears(
 		const heldBackCount = heldBackCountFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
 		const hasHeldBack = heldBackCount > 0;
 		const doc = planDocByYear.get(planYear);
-		const correctedCount = correctedCountFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+		const planningCorr = correctionsFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+		const correctedCount = planningCorr.length;
 		const hasCorrected = correctedCount > 0;
 		if (hasHeldBack) planningHasAnyHeldBack = true;
 		if (hasCorrected) planningHasAnyCorrected = true;
+		if (hasCorrected && doc) {
+			noticeGroups.push({
+				doc,
+				corrections: planningCorr,
+				year: fy.fiscal_year,
+				unitNodes: taskIndicesByPlanYear?.get(planYear)?.unitNodeBySlug.values(),
+			});
+		}
 
 		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale, doc) : null;
 		const correctedText =
@@ -1852,11 +1944,18 @@ export function prepareOverviewYears(
 		...sourceAccountsNames,
 	];
 
+	noticeGroups.sort((a, b) => a.year - b.year);
+	const correctionNotices = buildCompactCorrectionNotices(noticeGroups, locale, {
+		maxChanges: 2,
+		includeDocTotalCount: true,
+	});
+
 	return {
 		showChart,
 		hasAnyPlanning,
 		hasAnyHeldBack: allRows.some((r) => r.hasHeldBack) || planningHasAnyHeldBack,
 		hasAnyCorrected: allRows.some((r) => Boolean(r.hasCorrected)) || planningHasAnyCorrected,
+		correctionNotices,
 		slots,
 		chartAltSentence,
 		allRows,

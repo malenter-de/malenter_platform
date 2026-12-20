@@ -9,7 +9,12 @@ import Layout from "../layouts/Layout.astro";
 import { getAccounts, getFinanceStats, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
 import { formatEuroExact } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes, formatDocumentKindYear, formatHeldBackCount } from "../lib/view-helpers.ts";
+import {
+	buildTermNotes,
+	formatDocumentKindYear,
+	formatHeldBackCount,
+	formatHeldBackUnits,
+} from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -26,26 +31,14 @@ const [docList, population, financeStats] = await Promise.all([
 
 // Count held-back and released tables per document, never merging an accounts
 // document with a budget plan of the same year (Requirement 6).
-const docHeldBackRows = docList.documents.map((doc) => {
-	const units: { name: string; statements: string[] }[] = [];
-	for (const held of doc.held_back_tables ?? []) {
-		let entry = units.find((u) => u.name === held.unit.name);
-		if (!entry) {
-			entry = { name: held.unit.name, statements: [] };
-			units.push(entry);
-		}
-		const word = t.statements[held.statement];
-		if (!entry.statements.includes(word)) entry.statements.push(word);
-	}
-	return {
-		doc,
-		sha256: doc.sha256,
-		docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale),
-		heldBack: doc.held_back,
-		tables: doc.tables,
-		units,
-	};
-});
+const docHeldBackRows = docList.documents.map((doc) => ({
+	doc,
+	sha256: doc.sha256,
+	docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale),
+	heldBack: doc.held_back,
+	tables: doc.tables,
+	units: formatHeldBackUnits(doc, locale),
+}));
 
 // When the release carries annual accounts, update the method prose from
 // build-time check figures and drop accounts from "What is still missing" (Req 8).
@@ -181,7 +174,15 @@ const methodTrail = [
 							<ul class="held-back-units" data-method-held-back-units>
 								{row.units.map((unit) => (
 									<li>
-										<span lang={locale === "de" ? undefined : "de"}>{unit.name}</span>: {unit.statements.join(", ")}
+										{[
+											<span lang={locale === "de" ? undefined : "de"}>{unit.name}</span>,
+											unit.reason ? ` (${unit.statements.join(", ")}): ` : `: ${unit.statements.join(", ")}`,
+											unit.reason ? (
+												<span class="held-back-reason" data-held-back-reason lang={unit.reasonLang}>
+													{unit.reason}
+												</span>
+											) : null,
+										]}
 									</li>
 								))}
 							</ul>

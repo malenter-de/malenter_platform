@@ -6,7 +6,7 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
+import { dataDocumentRoute, type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import type { Correction, Document, HeldBackTable, KindFigures, LensId, Node, Role, Statement } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, getTrail, type LensIndex } from "./budget.ts";
@@ -59,10 +59,38 @@ export interface SummaryUnitLink {
 	ariaLabel?: string;
 }
 
+export interface CorrectionDataLink {
+	href: string;
+	label: string;
+	ariaLabel: string;
+}
+
+export interface CompactCorrectionChange {
+	label?: string;
+	labelLang?: string;
+	text: string;
+}
+
+export interface CompactCorrectionNotice {
+	year?: number;
+	prefix: string;
+	changes: readonly CompactCorrectionChange[];
+	moreText?: string;
+	unitLinks?: readonly SummaryUnitLink[];
+	dataHref: string;
+	dataLinkLabel: string;
+	dataLinkAriaLabel: string;
+}
+
 export interface TrendCorrectionNoticeRow {
 	year: number;
 	prefix: string;
 	links: readonly SummaryUnitLink[];
+	changes?: readonly CompactCorrectionChange[];
+	moreText?: string;
+	dataHref?: string;
+	dataLinkLabel?: string;
+	dataLinkAriaLabel?: string;
 }
 
 export interface MovedRefileLine {
@@ -80,6 +108,24 @@ export interface MovedRefileLine {
 /** Safely read `doc.corrections`, returning an empty array for older answers lacking the field. */
 export function getDocumentCorrections(doc: Document | undefined | null): readonly Correction[] {
 	return doc?.corrections ?? [];
+}
+
+/**
+ * Whether a correction sits on the overall budget table (`Gesamthaushalt`),
+ * which has no unit node in the task or department lens trees.
+ */
+export function isOverallBudgetCorrection(correction: Correction): boolean {
+	return correction.unit.level === "Gesamthaushalt" || correction.unit.slug === "gesamthaushalt";
+}
+
+/** Return overall-budget (`Gesamthaushalt`) `result` corrections in `doc` that touch `col`. */
+export function overallResultCorrectionsForColumn(
+	doc: Document | undefined | null,
+	col: ColumnRef,
+): readonly Correction[] {
+	return getDocumentCorrections(doc).filter(
+		(entry) => entry.statement === "result" && isOverallBudgetCorrection(entry) && correctionTouchesColumn(entry, col),
+	);
 }
 
 /** Whether a correction's `column_kind` matches a displayed column `role`. */
@@ -196,6 +242,7 @@ export function nodeResultCorrections(
 	}
 
 	return matching.filter((entry) => {
+		if (nodeId === "root" && isOverallBudgetCorrection(entry)) return true;
 		const unitNode = index.unitNodeBySlug.get(entry.unit.slug);
 		if (!unitNode || !feedsAncestorSum(index, unitNode)) return false;
 		if (nodeId === "root") return true;
@@ -384,6 +431,196 @@ export function formatCorrectionDetail(doc: Document, count: number, locale: Loc
 	const c = copy[locale].corrections;
 	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	return count === 1 ? fill(c.detailOne, { docLabel }) : fill(c.detailMany, { docLabel, count });
+}
+
+/** Build the deep-link to a document's full correction note on `/daten/` (or `/en/data/`). */
+export function buildCorrectionDataLink(doc: Document, locale: Locale): CorrectionDataLink {
+	const c = copy[locale].corrections;
+	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
+	return {
+		href: dataDocumentRoute(locale, doc.sha256),
+		label: c.dataPageLink,
+		ariaLabel: fill(c.dataPageLinkAria, { docLabel }),
+	};
+}
+
+function correctionIdentityKey(entry: Correction): string {
+	return [
+		entry.kind,
+		entry.unit.slug,
+		entry.statement,
+		entry.part,
+		entry.page,
+		entry.row ?? "",
+		entry.item ?? "",
+		entry.column ?? "",
+		entry.fiscal_year ?? "",
+		entry.printed_eur ?? "",
+		entry.corrected_eur ?? "",
+	].join("\0");
+}
+
+function isSummaryTotalRow(entry: Correction): boolean {
+	if (entry.kind !== "amend" || entry.row === null) return false;
+	return (
+		entry.row === FEEDS_ORDINARY_INCOME ||
+		entry.row === FEEDS_ORDINARY_EXPENSES ||
+		entry.row === ACCOUNTS_FEEDS_INCOME ||
+		entry.row === ACCOUNTS_FEEDS_EXPENSES ||
+		entry.row === 17 ||
+		entry.row === 22 ||
+		entry.row === 26
+	);
+}
+
+/**
+ * Format one or more corrections from `doc` into a concise notice placed directly
+ * above a table, chart, card, or comparison block — naming printed and shown
+ * values and linking to the full note on `/daten/`.
+ */
+export function formatCompactCorrectionNotice(
+	doc: Document,
+	corrections: readonly Correction[],
+	locale: Locale,
+	options?: {
+		year?: number;
+		prefixOverride?: string;
+		includeDocTotalCount?: boolean;
+		unitLinks?: readonly SummaryUnitLink[];
+		unitNodes?: Iterable<Node>;
+		maxChanges?: number;
+	},
+): CompactCorrectionNotice | null {
+	const unique: Correction[] = [];
+	const seen = new Set<string>();
+	for (const entry of corrections) {
+		const key = correctionIdentityKey(entry);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		unique.push(entry);
+	}
+	if (unique.length === 0) return null;
+
+	const c = copy[locale].corrections;
+	const dataLang = locale === "de" ? undefined : "de";
+	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
+	const docTotalCount = Math.max(unique.length, getDocumentCorrections(doc).length);
+	const docCountLabel = options?.includeDocTotalCount ? formatCorrectionDetail(doc, docTotalCount, locale) : docLabel;
+	const dataLink = buildCorrectionDataLink(doc, locale);
+	const maxChanges = options?.maxChanges ?? 4;
+
+	// If truncation is needed, prefer summary/total rows first so the headline figures appear directly.
+	const ordered =
+		unique.length > maxChanges
+			? [...unique.filter(isSummaryTotalRow), ...unique.filter((e) => !isSummaryTotalRow(e))]
+			: unique;
+
+	const formatOne = (entry: Correction): CompactCorrectionChange => {
+		if (entry.kind === "refile") {
+			const heading = (
+				entry.printed_unit ? formatPrintedHeading(entry.printed_unit, options?.unitNodes) : entry.unit.name
+			).trim();
+			return {
+				label: entry.unit.name.trim(),
+				labelLang: dataLang,
+				text: fill(c.compactRefileText, { heading }),
+			};
+		}
+		const printed = entry.printed_eur === null ? c.emptyPrinted : formatCorrectionEuro(entry.printed_eur, locale);
+		const corrected = entry.corrected_eur === null ? c.emptyPrinted : formatCorrectionEuro(entry.corrected_eur, locale);
+		const labelText = entry.label?.trim();
+		const label = labelText ? labelText : entry.row !== null ? fill(c.amendRowPlain, { row: entry.row }) : undefined;
+		return {
+			label,
+			labelLang: labelText ? dataLang : undefined,
+			text: fill(c.compactAmendValues, { printed, corrected }),
+		};
+	};
+
+	const visible = ordered.slice(0, maxChanges).map(formatOne);
+	const remaining = ordered.length - visible.length;
+	const prefix = options?.prefixOverride
+		? options.includeDocTotalCount
+			? `${docCountLabel} – ${options.prefixOverride}`
+			: options.prefixOverride
+		: options?.year !== undefined
+			? fill(c.compactYearPrefix, { year: options.year, docLabel: docCountLabel })
+			: fill(c.compactPrefix, { docLabel: docCountLabel });
+
+	return {
+		year: options?.year,
+		prefix,
+		changes: visible,
+		moreText: remaining > 0 ? fill(c.compactMoreChanges, { count: remaining }) : undefined,
+		unitLinks: options?.unitLinks && options.unitLinks.length > 0 ? options.unitLinks : undefined,
+		dataHref: dataLink.href,
+		dataLinkLabel: dataLink.label,
+		dataLinkAriaLabel: dataLink.ariaLabel,
+	};
+}
+
+/** Merge a list of `(doc, corrections, year?)` inputs by `(year, doc.sha256)` into compact notices. */
+export function buildCompactCorrectionNotices(
+	groups: readonly {
+		doc: Document;
+		corrections: readonly Correction[];
+		year?: number;
+		unitLinks?: readonly SummaryUnitLink[];
+		unitNodes?: Iterable<Node>;
+	}[],
+	locale: Locale,
+	options?: { maxChanges?: number; includeDocTotalCount?: boolean },
+): CompactCorrectionNotice[] {
+	const merged = new Map<
+		string,
+		{
+			doc: Document;
+			year?: number;
+			corrections: Correction[];
+			unitLinks: SummaryUnitLink[];
+			seenLinkHrefs: Set<string>;
+			unitNodes: Node[];
+		}
+	>();
+	for (const group of groups) {
+		if (group.corrections.length === 0) continue;
+		const key = `${group.year ?? ""}\0${group.doc.sha256}`;
+		let bucket = merged.get(key);
+		if (!bucket) {
+			bucket = {
+				doc: group.doc,
+				year: group.year,
+				corrections: [],
+				unitLinks: [],
+				seenLinkHrefs: new Set<string>(),
+				unitNodes: [],
+			};
+			merged.set(key, bucket);
+		}
+		bucket.corrections.push(...group.corrections);
+		for (const link of group.unitLinks ?? []) {
+			if (!bucket.seenLinkHrefs.has(link.href)) {
+				bucket.seenLinkHrefs.add(link.href);
+				bucket.unitLinks.push(link);
+			}
+		}
+		if (group.unitNodes) {
+			for (const n of group.unitNodes) bucket.unitNodes.push(n);
+		}
+	}
+
+	const notices: CompactCorrectionNotice[] = [];
+	for (const bucket of merged.values()) {
+		const notice = formatCompactCorrectionNotice(bucket.doc, bucket.corrections, locale, {
+			year: bucket.year,
+			unitLinks: bucket.unitLinks,
+			unitNodes: bucket.unitNodes.length > 0 ? bucket.unitNodes : undefined,
+			maxChanges: options?.maxChanges,
+			includeDocTotalCount: options?.includeDocTotalCount,
+		});
+		if (notice) notices.push(notice);
+	}
+	return notices;
 }
 
 function resolveCorrectionNote(correction: Correction, locale: Locale): { note: string; noteLang?: string } {

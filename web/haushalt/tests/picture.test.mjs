@@ -628,12 +628,64 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				(m) => m[1],
 			);
 			const ssrRowNums = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
-			assert.deepEqual(ssrRingNums, ["1", "2"], "Req 6: segments < 5.6 % must carry numbered callouts on the ring");
+			assert.deepEqual(
+				ssrRingNums,
+				["2", "3"],
+				"Req 5: segments < 5.6 % must carry their 1-based list position on the ring",
+			);
 			assert.deepEqual(
 				ssrRowNums,
-				["1", "2"],
-				"Req 6: matching cross-reference numbers must stand before their list rows",
+				["2", "3"],
+				"Req 5: matching 1-based list positions must stand before their list rows",
 			);
+
+			// Six-segment case (like an income overview with 5 wide segments and a narrow 6th):
+			// the narrow 6th segment must show "6", never a stray "1".
+			const sixShares = [0.32, 0.24, 0.18, 0.14, 0.09, 0.03];
+			const sixRows = sixShares.map((share, idx) => ({
+				id: `s${idx}`,
+				label: `Posten ${idx + 1}`,
+				amountShort: `${Math.round(share * 1000)} Tsd. €`,
+				amountExact: `${Math.round(share * 1_000_000)} €`,
+				shareLabel: `${(share * 100).toFixed(1).replace(".", ",")} %`,
+				share,
+				colorSlot: String(idx + 1),
+				segmentKey: String(idx),
+			}));
+			const sixSegments = sixShares.map((share, idx) => ({
+				key: String(idx),
+				label: `Posten ${idx + 1}`,
+				shortLabel: `Posten ${idx + 1}`,
+				isOther: false,
+				amountShort: `${Math.round(share * 1000)} Tsd. €`,
+				amountExact: `${Math.round(share * 1_000_000)} €`,
+				shareLabel: `${(share * 100).toFixed(1).replace(".", ",")} %`,
+				shareDirectLabel: `${Math.round(share * 100)} %`,
+				share,
+				value: Math.round(share * 1_000_000),
+				colorSlot: String(idx + 1),
+			}));
+			const { body: sixBody } = render(LevelExplorer, {
+				props: {
+					pictureSwitchLegend: "Form",
+					pictureRingLabel: "Kreis",
+					pictureBarsLabel: "Balken",
+					centreAmountShort: "1,0 Mio. €",
+					centreAmountExact: "1.000.000 €",
+					centreLabel: "Test 6",
+					sumSummaryPrefix: "Summe:",
+					sumSummaryAmount: "1,0 Mio. €",
+					sumSummaryDetail: "(1.000.000 €)",
+					rows: sixRows,
+					segments: sixSegments,
+				},
+			});
+			const sixRingNums = [...sixBody.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi)].map(
+				(m) => m[1],
+			);
+			const sixRowNums = [...sixBody.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
+			assert.deepEqual(sixRingNums, ["6"], "Req 5: narrow 6th segment must show '6', never '1'");
+			assert.deepEqual(sixRowNums, ["6"], "Req 5: narrow 6th list row must show '6', matching the ring");
 		}
 
 		// Live 375 px Chromium layout check in ring & bars modes plus L2 pre-paint persistence check.

@@ -221,7 +221,13 @@ const ringData = $derived.by(() => {
 	const ringClearR = edgeR + 6;
 	const padY = 8;
 	const gapY = 6;
-	let nextSmallNum = 1;
+	const rowPositionBySegKey = new Map<string, number>();
+	for (let i = 0; i < rows.length; i += 1) {
+		const key = rows[i].segmentKey;
+		if (!rowPositionBySegKey.has(key)) {
+			rowPositionBySegKey.set(key, i + 1);
+		}
+	}
 	const smallNumberBySegKey = new Map<string, number>();
 
 	interface ArcLabelItem {
@@ -241,7 +247,7 @@ const ringData = $derived.by(() => {
 		leaderPoints: string;
 	}
 
-	const arcs: ArcLabelItem[] = pieLayout([...segments]).map((datum) => {
+	const arcs: ArcLabelItem[] = pieLayout([...segments]).map((datum, segIdx) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
 		const showFullLabel = datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9;
@@ -256,8 +262,7 @@ const ringData = $derived.by(() => {
 			nameLines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel) : [];
 			boxH = nameLines.length > 0 ? nameLines.length * 23 + 26 : 23;
 		} else {
-			smallNumber = nextSmallNum;
-			nextSmallNum += 1;
+			smallNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
 			smallNumberBySegKey.set(datum.data.key, smallNumber);
 			boxH = 23;
 		}

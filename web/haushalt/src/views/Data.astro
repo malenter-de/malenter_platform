@@ -51,12 +51,13 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
-import { fill, normalizePrintedLabel } from "../lib/text.ts";
+import { fill } from "../lib/text.ts";
 import {
 	buildTermNotes,
 	collectRoleGlossaryIds,
 	formatDocumentKindYear,
 	formatHeldBackCount,
+	formatHeldBackUnits,
 	sortDocumentsForDisplay,
 } from "../lib/view-helpers.ts";
 
@@ -211,20 +212,7 @@ const docUniqueLabels = sortedDocuments.map((doc) => {
 	const base = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
 	return (docTitleYearCounts.get(key) ?? 0) > 1 ? `${base} (${doc.sha256.slice(0, 8)})` : base;
 });
-const docHeldBackUnits = sortedDocuments.map((doc) => {
-	const units: { name: string; statements: string[] }[] = [];
-	for (const held of doc.held_back_tables ?? []) {
-		const heldUnitName = normalizePrintedLabel(held.unit.name);
-		let entry = units.find((u) => u.name === heldUnitName);
-		if (!entry) {
-			entry = { name: heldUnitName, statements: [] };
-			units.push(entry);
-		}
-		const word = t.statements[held.statement];
-		if (!entry.statements.includes(word)) entry.statements.push(word);
-	}
-	return units;
-});
+const docHeldBackUnits = sortedDocuments.map((doc) => formatHeldBackUnits(doc, locale));
 const hasAnyRefile = sortedDocuments.some((doc) =>
 	getDocumentCorrections(doc).some((entry) => entry.kind === "refile"),
 );
@@ -788,7 +776,15 @@ if (samplePlanYear !== undefined) {
 										<ul class="doc-held-back-list">
 											{heldBackUnits.map((unit) => (
 												<li>
-													<span lang={dataLang}>{unit.name}</span>: {unit.statements.join(", ")}
+													{[
+														<span lang={dataLang}>{unit.name}</span>,
+														unit.reason ? ` (${unit.statements.join(", ")}): ` : `: ${unit.statements.join(", ")}`,
+														unit.reason ? (
+															<span class="held-back-reason" data-held-back-reason lang={unit.reasonLang}>
+																{unit.reason}
+															</span>
+														) : null,
+													]}
 												</li>
 											))}
 										</ul>

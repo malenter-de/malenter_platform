@@ -155,6 +155,15 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 		assert.ok(deNote2026.includes("10.300"), "/2026/ note must name resident count");
 		assert.ok(deNote2026.includes("Statistisches Landesamt Musterland"), "/2026/ note must name publisher");
 		assert.ok(deNote2026.includes("DL-DE-BY-2.0"), "/2026/ note must name licence");
+		assert.doesNotMatch(
+			deNote2026.replace(/<[^>]+>/g, ""),
+			/\s+,/,
+			"/2026/ source line must not have a space before the comma",
+		);
+		assert.ok(
+			deNote2026.replace(/<[^>]+>/g, "").includes("(Quelle: Statistisches Landesamt Musterland, Lizenz: DL-DE-BY-2.0)"),
+			"/2026/ source line must format '(Quelle: …, Lizenz: …)' cleanly",
+		);
 
 		const enRoot2026 = await readFile(routeToDistFile(distDir, "/en/2026/"), "utf8");
 		assert.ok(enRoot2026.includes("€1,942 per resident"), "/en/2026/: expenses per resident");
@@ -169,6 +178,17 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			"/en/2026/ note must tag German publisher with lang='de'",
 		);
 		assert.ok(enNote2026.includes("DL-DE-BY-2.0"), "/en/2026/ note must name licence");
+		assert.doesNotMatch(
+			enNote2026.replace(/<[^>]+>/g, ""),
+			/\s+,/,
+			"/en/2026/ source line must not have a space before the comma",
+		);
+		assert.ok(
+			enNote2026
+				.replace(/<[^>]+>/g, "")
+				.includes("(source: Statistisches Landesamt Musterland, licence: DL-DE-BY-2.0)"),
+			"/en/2026/ source line must format '(source: …, licence: …)' cleanly",
+		);
 
 		// Nested levels (area, group, department root) also show per-resident lines + attribution sentence.
 		for (const levelRoute of [
