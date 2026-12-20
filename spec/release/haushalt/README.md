@@ -71,18 +71,24 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     and `replaced_page`. Plan items below a row reprinted by a supplement
     without them are omitted from `amounts.csv` / `amounts.parquet` (counted in
     `manifest.json["supplements"][*]["dropped_items"]`), so the published
-    dataset files carry figures in force rather than dropped sub-row items.
+    dataset files carry figures in force without stale item breakdowns, while
+    the dropped item cells are preserved in `published.haushalt_dropped_item`
+    so `getUnit` carries `null` in `amounts` alongside their original amount
+    and provenance in `replaced`.
   - In `api/`, every standard endpoint (`getBudget`, `getPlan`, `getLens`,
     `getUnit`) returns figures in force with `replaced` provenance on changed
     figures (including `derived: true` whenever `supplement_derived` is set,
-    and `supplement_page: null` for summed intermediate upper units or
-    aggregates spanning multiple pages), `supplements` on plan/unit views, and
+    `supplement_page: null` for summed intermediate upper units or aggregates
+    spanning multiple pages, and dropped plan items on `getUnit` with
+    `amounts[i] = null` and `replaced[i]` naming the original item amount),
+    `supplements` on plan/unit views (omitted when none apply), and
     `YearSource.supplement` on `Budget.years`. The plan as first decided stays
     readable via the frozen `getOriginalPlan`
     (`/v1/budget/{ars}/plans/{plan_year}/original`) and `getOriginalLens`
     (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`) answers,
-    reproducing all original totals, node figures, and row-level kinds.
-    Non-supplemented plan years remain unchanged.
+    reproducing all original totals, node figures, and row-level kinds, while
+    `getUnit` (`amounts` + `replaced`) reproduces every original unit row and
+    item. Non-supplemented plan years remain unchanged.
 - **Annual accounts (`annual_accounts`):** released alongside budget plans in
   the same files, with unchanged columns:
   - In `documents.csv`, each annual accounts PDF is a row with

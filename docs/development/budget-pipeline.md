@@ -302,8 +302,11 @@ uv run --locked python -m haushalt.release \
     `plan + (new - previous)` for a reviewed `partial = true` pairing, marked
     `supplement_derived = 'partial_delta'` and API `derived: true`) and the
     plan figure otherwise, plan items below rows reprinted without them are
-    dropped, counted and reported in the summary and
-    `manifest.json["supplements"]`, intermediate upper units are recomputed
+    dropped from figures in force, counted and reported in the summary and
+    `manifest.json["supplements"]`, and preserved in
+    `published.haushalt_dropped_item` so `getUnit` keeps their original amount
+    and provenance under `replaced` (`amounts[i] = null`), intermediate upper
+    units are recomputed
     from their leaves in force (`page` null, `supplement_derived = 'upper_sum'`,
     API `supplement_page: null` and `derived: true`), the whole-budget root
     keeps the supplement's printed overall page, and every changed published
