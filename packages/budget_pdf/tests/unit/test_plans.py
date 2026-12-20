@@ -617,23 +617,73 @@ def test_an_unknown_shape_in_an_optional_amount_column_makes_the_table_incomplet
     assert check(table).status == "incomplete"
 
 
-def test_an_unknown_shape_in_an_outlined_unit_name_is_reported(
+def test_an_unknown_shape_in_an_outlined_unit_name_is_noted_and_status_follows_arithmetic(
     four_column_sheet, four_column_rows
 ) -> None:
     rows = four_column_rows("result", overall=False, variant=27)
     page = (
         four_column_sheet(
-            "result", 2026, units=(("Produkt", "53300", f"{UNKNOWN}asserversorgung"),)
+            "result", 2026, units=(("Produkt", "12210", f"{UNKNOWN}ffentliche Ordnung"),)
         )
         .rows(rows)
-        .page(57)
+        .page(44)
     )
     page.decoded = True
 
     [table] = read_tables([page]).tables
 
-    assert any("page 57" in problem and "unknown shape" in problem for problem in table.problems)
+    assert table.unit.name == f"{UNKNOWN}ffentliche Ordnung"
+    assert table.problems == []
+    assert table.notes == [f"page 44: unknown shape in unit ({UNKNOWN}ffentliche Ordnung)"]
+    assert check(table).status == "exact"
+
+    # When arithmetic also fails, the verdict is failed (not hidden by the note).
+    table.rows[10].amounts[7] += 500
+    assert check(table).status == "failed"
+
+
+def test_an_unknown_shape_in_an_outlined_unit_level_keeps_the_table_incomplete(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    page = (
+        four_column_sheet("result", 2026, units=((f"Pr{UNKNOWN}dukt", "12210", "Ordnung"),))
+        .rows(rows)
+        .page(44)
+    )
+    page.decoded = True
+
+    [table] = read_tables([page]).tables
+
+    assert any(
+        "page 44" in problem and "unknown shape in unit" in problem for problem in table.problems
+    )
     assert check(table).status == "incomplete"
+
+
+def test_an_unknown_shape_in_an_outlined_row_label_is_noted_and_stays_exact(
+    four_column_sheet, four_column_rows
+) -> None:
+    rows = four_column_rows("result", overall=False, variant=27)
+    plan = four_column_sheet("result", 2026)
+    for number, values in rows.items():
+        label = f"As{UNKNOWN}l" if number == 2 else f"Zeile {number}"
+        plan.row(number, label, list(values))
+        if number == 3:
+            plan.line(plan.words(74, f"Kontokorrent{UNKNOWN}", 0), gap=8.0)
+    page = plan.page(137)
+    page.decoded = True
+
+    [table] = read_tables([page]).tables
+
+    assert table.problems == []
+    assert table.rows[2].label == f"As{UNKNOWN}l"
+    assert table.rows[3].label == f"Zeile 3 Kontokorrent{UNKNOWN}"
+    assert table.notes == [
+        f"page 137: row 2: unknown shape in label (As{UNKNOWN}l)",
+        f"page 137: row 3: unknown shape in label (Kontokorrent{UNKNOWN})",
+    ]
+    assert check(table).status == "exact"
 
 
 def test_a_written_table_page_with_many_vector_curves_is_still_read(

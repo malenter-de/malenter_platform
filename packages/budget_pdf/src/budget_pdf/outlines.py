@@ -18,12 +18,15 @@ the reader parses and checks them unchanged:
    rather than exact coordinate equality.
 3. The document's alphabet is learned fresh per document from known places of
    the model forms: the column-number line (`1` to `7` or `1` to `9`),
-   sequential row numbers in column 2, the form's column headings, and the
-   account groups and row labels printed as text on the written pages of the
-   same document. Only places where the count and order of shapes fit the known
-   text contribute. Any shape assigned two different characters is dropped from
-   the alphabet and reported; any shape not in the alphabet becomes U+FFFD,
-   never guessed.
+   sequential row numbers in column 2, the form's column headings, the account
+   groups and row labels printed as text on the written pages of the same
+   document, and finally any decoded word with unknown shapes that matches
+   exactly one non-numeric word of the same document's text layer (its written
+   pages: contents, preliminary report, form labels), letter for letter except
+   at the unknown shapes. Only places where the count and order of shapes fit
+   the known text contribute. Any shape assigned two different characters is
+   dropped from the alphabet and reported; any shape not in the alphabet
+   becomes U+FFFD, never guessed.
 """
 
 from __future__ import annotations
@@ -43,6 +46,8 @@ GRID_SIZE = 16
 CLUSTER_TOLERANCE = 0.025
 DECODE_TOLERANCE = 0.036
 AMBIGUITY_MARGIN = 0.004
+KNOWN_VARIANT_CHAMFER = 0.06
+MAX_TEXT_LAYER_PASSES = 5
 
 # Standard four-column supplementary headings from the state model form, used as
 # fallback known places when a document has no written pages of its own.
@@ -480,6 +485,41 @@ def _distance_transform(pixels: tuple[int, ...]) -> tuple[int, ...]:
     return tuple(out)
 
 
+def _chamfer_distance(a: Shape, b: Shape, dt_cache: dict[int, tuple[int, ...]]) -> float:
+    """Return symmetric bitmap Chamfer distance between two shapes (99.0 when empty)."""
+    if a.mask == b.mask:
+        return 0.0
+    if not a.pixels or not b.pixels:
+        return 99.0
+    dt_a = dt_cache.get(a.mask)
+    if dt_a is None:
+        dt_a = _distance_transform(a.pixels)
+        dt_cache[a.mask] = dt_a
+    dt_b = dt_cache.get(b.mask)
+    if dt_b is None:
+        dt_b = _distance_transform(b.pixels)
+        dt_cache[b.mask] = dt_b
+    d_ab = sum(dt_b[i] for i in a.pixels) / len(a.pixels)
+    d_ba = sum(dt_a[i] for i in b.pixels) / len(b.pixels)
+    return math.sqrt(0.5 * (d_ab + d_ba)) / GRID_SIZE
+
+
+def _compatible_with_known(
+    shape: Shape,
+    refs: Sequence[Shape],
+    dt_cache: dict[int, tuple[int, ...]],
+) -> bool:
+    """Return whether `shape` is a plausible style/scale variant of an already-known character."""
+    for ref in refs:
+        if shape.contours != ref.contours:
+            continue
+        if abs(shape.h_rel - ref.h_rel) > 0.16 or abs(shape.y0_rel - ref.y0_rel) > 0.16:
+            continue
+        if _chamfer_distance(shape, ref, dt_cache) <= KNOWN_VARIANT_CHAMFER:
+            return True
+    return False
+
+
 def _shape_distance(a: Shape, b: Shape, dt_cache: dict[int, tuple[int, ...]]) -> float:
     """Return geometric distance between two shapes (99.0 when structurally incompatible)."""
     if a.contours != b.contours:
@@ -506,19 +546,9 @@ def _shape_distance(a: Shape, b: Shape, dt_cache: dict[int, tuple[int, ...]]) ->
         # relative height while tolerating line-scale variation on `i` and dots.
         weight = 1.2 if tall_bar else 0.15
         return abs(a.h_rel - b.h_rel) * weight
-    if not a.pixels or not b.pixels:
+    chamfer = _chamfer_distance(a, b, dt_cache)
+    if chamfer >= 99.0:
         return 99.0
-    dt_a = dt_cache.get(a.mask)
-    if dt_a is None:
-        dt_a = _distance_transform(a.pixels)
-        dt_cache[a.mask] = dt_a
-    dt_b = dt_cache.get(b.mask)
-    if dt_b is None:
-        dt_b = _distance_transform(b.pixels)
-        dt_cache[b.mask] = dt_b
-    d_ab = sum(dt_b[i] for i in a.pixels) / len(a.pixels)
-    d_ba = sum(dt_a[i] for i in b.pixels) / len(b.pixels)
-    chamfer = math.sqrt(0.5 * (d_ab + d_ba)) / GRID_SIZE
     h_pen = abs(a.h_rel - b.h_rel) * (1.2 if tall_bar else 0.15)
     return max(chamfer, 0.2 * max_sub, 0.08 * fr_diff, h_pen)
 
@@ -820,11 +850,87 @@ def _align_shifted_row_words(
     return pairs
 
 
+def _extract_written_words(written_pages: Sequence[_PageLike]) -> dict[int, set[str]]:
+    """Collect distinct non-numeric words from every written page, bucketed by length."""
+    by_length: dict[int, set[str]] = defaultdict(set)
+    for page in written_pages:
+        for line in page.lines:
+            for word in line.words:
+                text = word.text
+                if UNKNOWN not in text and not any(ch.isdigit() for ch in text):
+                    by_length[len(text)].add(text)
+    return by_length
+
+
+def _learn_from_text_layer(
+    all_samples: list[tuple[Shape, str]],
+    table_pages: Sequence[OutlinePage],
+    written_words: dict[int, set[str]],
+    dt_cache: dict[int, tuple[int, ...]],
+) -> Alphabet:
+    """Extend the alphabet from outlined words matching exactly one word in the text layer."""
+    alphabet = _cluster_samples(all_samples, dt_cache)
+    if not written_words:
+        return alphabet
+
+    seen_stage3: set[tuple[tuple[int, int, int, int], str]] = set()
+    for _ in range(MAX_TEXT_LAYER_PASSES):
+        by_char: dict[str, list[Shape]] = defaultdict(list)
+        for shape, ch in alphabet.entries:
+            by_char[ch].append(shape)
+
+        new_samples: list[tuple[Shape, str]] = []
+        for page in table_pages:
+            for line in page.lines:
+                for word_glyphs in line.words:
+                    candidates = written_words.get(len(word_glyphs))
+                    if not candidates:
+                        continue
+                    decoded = [alphabet.lookup(glyph.shape) for glyph in word_glyphs]
+                    if None not in decoded:
+                        continue
+                    known_count = sum(1 for ch in decoded if ch is not None)
+                    unknown_count = len(decoded) - known_count
+                    if known_count < 2 or known_count < unknown_count:
+                        continue
+                    if any(ch is not None and ch.isdigit() for ch in decoded):
+                        continue
+                    matches = [
+                        cand
+                        for cand in candidates
+                        if all(dc is None or dc == cc for dc, cc in zip(decoded, cand, strict=True))
+                    ]
+                    if len(matches) != 1:
+                        continue
+                    cand = matches[0]
+                    if any(
+                        dc is None
+                        and cc in by_char
+                        and not _compatible_with_known(glyph.shape, by_char[cc], dt_cache)
+                        for glyph, dc, cc in zip(word_glyphs, decoded, cand, strict=True)
+                    ):
+                        continue
+                    for glyph, dc, cc in zip(word_glyphs, decoded, cand, strict=True):
+                        if dc is None:
+                            sample_key = (_exact_key(glyph.shape), cc)
+                            if sample_key not in seen_stage3:
+                                seen_stage3.add(sample_key)
+                                new_samples.append((glyph.shape, cc))
+
+        if not new_samples:
+            break
+        all_samples.extend(new_samples)
+        alphabet = _cluster_samples(all_samples, dt_cache)
+    return alphabet
+
+
 def learn_alphabet(
     written_pages: Sequence[_PageLike],
     outline_pages: Sequence[OutlinePage],
 ) -> Alphabet:
     """Learn one document's shape alphabet from known places on its pages."""
+    if not any(find_column_line(page) is not None for page in outline_pages):
+        return Alphabet()
     refs = _extract_written_references(written_pages)
     dt_cache: dict[int, tuple[int, ...]] = {}
     stage1_samples: list[tuple[Shape, str]] = []
@@ -998,7 +1104,10 @@ def learn_alphabet(
                     if _word_fits(wg, txt, stage1, stage1_by_char, dt_cache):
                         add_word(wg, txt, all_samples)
 
-    return _cluster_samples(all_samples, dt_cache)
+    # Stage 3: learn remaining shapes from decoded words matching a unique text-layer word
+    written_words = _extract_written_words(written_pages)
+    table_pages = [block[0] for block in page_blocks]
+    return _learn_from_text_layer(all_samples, table_pages, written_words, dt_cache)
 
 
 def decode_outline_page(
