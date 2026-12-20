@@ -1511,6 +1511,7 @@ def _build_loaded_supplement(
         fetched_at=supp.fetched_at,
         source_date=supp.source_date,
         tables=supp_tables,
+        amends_load_id=supp.amends_load_id,
     )
 
 
@@ -2134,6 +2135,7 @@ def _evaluate_plans(
                 plan_tables=plan_table_states,
                 supplements=loaded_supps,
                 supplement_units=supplement_units,
+                plan_load_id=plan.load_id,
             )
             applied_supps = supp_eval.applied
             held_back_supps = supp_eval.held_back
