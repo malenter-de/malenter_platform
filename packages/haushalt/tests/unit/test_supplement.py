@@ -1,0 +1,1684 @@
+"""Fixture unit tests for supplementary budget matching, figures in force, and hold-back checks.
+
+Covers Requirements 3, 4 and 5 of hh-supp-load without a PostgreSQL server,
+exercising ``haushalt.release.release`` end-to-end against an in-memory cursor.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
+from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
+from haushalt.instance import (
+    AreaConfig,
+    Assign,
+    Correction,
+    FrameworkConfig,
+    InstanceConfig,
+    SupplementUnit,
+)
+from haushalt.load import MappedReading, map_reading
+from haushalt.release import format_release_summary, release
+
+pytestmark = pytest.mark.unit
+
+ARS = "999990000000"
+PLAN_SHA = "1" * 64
+SUPP1_SHA = "2" * 64
+SUPP2_SHA = "3" * 64
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+
+
+def _plan_cols(statement: str, year: int = 2026) -> list[Column]:
+    if statement == "result":
+        return [
+            Column(5, "plan", year - 1, 250.0),
+            Column(6, "plan", year, 320.0),
+            Column(7, "plan", year + 1, 390.0),
+        ]
+    return [
+        Column(5, "plan", year - 1, 220.0),
+        Column(6, "plan", year, 290.0),
+        Column(7, "commitment", None, 360.0),
+        Column(8, "plan", year + 1, 430.0),
+    ]
+
+
+def _supp_result_cols(year: int = 2026) -> list[Column]:
+    return [
+        Column(4, "plan", year, 200.0, part="previous"),
+        Column(5, "plan", year, 260.0, part="more"),
+        Column(6, "plan", year, 320.0, part="less"),
+        Column(7, "plan", year, 380.0, part="new"),
+    ]
+
+
+def _supp_fin_cols(year: int = 2026) -> list[Column]:
+    return [
+        Column(4, "plan", year, 200.0, part="previous"),
+        Column(5, "plan", year, 240.0, part="change"),
+        Column(6, "plan", year, 280.0, part="new"),
+        Column(7, "commitment", year, 320.0, part="previous"),
+        Column(8, "commitment", year, 360.0, part="change"),
+        Column(9, "commitment", year, 400.0, part="new"),
+    ]
+
+
+def _build_plan_rows(
+    statement: str,
+    cols: Sequence[Column],
+    overrides: dict[int, dict[int, int]],
+    *,
+    overall: bool = False,
+    page: int = 10,
+    include_financing: bool = False,
+) -> dict[int, Row]:
+    if overall and statement == "result":
+        active_rules = OVERALL_RESULT_BASE
+        last = 22
+    elif overall and statement == "financial":
+        active_rules = tuple(r for r in OVERALL_FINANCIAL if r.total <= 43)
+        last = 43
+    elif statement == "financial" and include_financing:
+        active_rules = RULES["financial"]
+        last = 43
+    else:
+        active_rules = tuple(r for r in RULES[statement] if not r.optional)
+        last = max(r.total for r in active_rules)
+    total_nos = {r.total for r in active_rules}
+
+    rows: dict[int, Row] = {}
+    for rn in range(1, last + 1):
+        if rn not in total_nos:
+            row_vals = {c.number: overrides.get(rn, {}).get(c.number, 0) for c in cols}
+            rows[rn] = Row(number=rn, page=page, groups=[], words=[f"Zeile {rn}"], amounts=row_vals)
+    for rule in active_rules:
+        row_vals = {
+            c.number: sum(rows[n].amounts[c.number] for n in rule.plus)
+            - sum(rows[n].amounts[c.number] for n in rule.minus)
+            for c in cols
+        }
+        rows[rule.total] = Row(
+            number=rule.total, page=page, groups=[], words=[f"Summe {rule.total}"], amounts=row_vals
+        )
+    return dict(sorted(rows.items()))
+
+
+def _build_supp_result_rows(
+    prev_overrides: dict[int, int],
+    new_overrides: dict[int, int],
+    *,
+    overall: bool = False,
+    use_27: bool = False,
+    page: int = 20,
+) -> dict[int, Row]:
+    if overall:
+        active_rules = OVERALL_RESULT_BASE
+        last = 22
+    elif use_27:
+        active_rules = PARTIAL_RESULT_27
+        last = 27
+    else:
+        active_rules = tuple(r for r in RULES["result"] if not r.optional)
+        last = 26
+    total_nos = {r.total for r in active_rules}
+
+    rows: dict[int, Row] = {}
+    for rn in range(1, last + 1):
+        if rn not in total_nos:
+            p = prev_overrides.get(rn, 0)
+            n = new_overrides.get(rn, 0)
+            amts: dict[int, int] = {4: p, 7: n}
+            if n > p:
+                amts[5] = n - p
+            elif n < p:
+                amts[6] = p - n
+            rows[rn] = Row(number=rn, page=page, groups=[], words=[f"Zeile {rn}"], amounts=amts)
+    for rule in active_rules:
+        p = sum(rows[k].amounts[4] for k in rule.plus) - sum(rows[k].amounts[4] for k in rule.minus)
+        n = sum(rows[k].amounts[7] for k in rule.plus) - sum(rows[k].amounts[7] for k in rule.minus)
+        amts = {4: p, 7: n}
+        if n > p:
+            amts[5] = n - p
+        elif n < p:
+            amts[6] = p - n
+        rows[rule.total] = Row(
+            number=rule.total, page=page, groups=[], words=[f"Summe {rule.total}"], amounts=amts
+        )
+    return dict(sorted(rows.items()))
+
+
+def _build_supp_fin_rows(
+    prev_plan: dict[int, int],
+    new_plan: dict[int, int],
+    *,
+    prev_commit: dict[int, int] | None = None,
+    new_commit: dict[int, int] | None = None,
+    overall: bool = False,
+    include_financing: bool = False,
+    page: int = 30,
+) -> dict[int, Row]:
+    pc = prev_commit or {}
+    nc = new_commit or {}
+    if overall:
+        active_rules = tuple(r for r in OVERALL_FINANCIAL if r.total <= 43)
+        last = 43
+    elif include_financing:
+        active_rules = RULES["financial"]
+        last = 43
+    else:
+        active_rules = tuple(r for r in RULES["financial"] if not r.optional)
+        last = 36
+    total_nos = {r.total for r in active_rules}
+
+    rows: dict[int, Row] = {}
+    for rn in range(1, last + 1):
+        if rn not in total_nos:
+            p = prev_plan.get(rn, 0)
+            n = new_plan.get(rn, 0)
+            if overall:
+                amts: dict[int, int] = {4: p, 7: n}
+                if n > p:
+                    amts[5] = n - p
+                elif n < p:
+                    amts[6] = p - n
+            else:
+                cp = pc.get(rn, 0)
+                cn = nc.get(rn, 0)
+                amts = {4: p, 5: n - p, 6: n, 7: cp, 8: cn - cp, 9: cn}
+            rows[rn] = Row(number=rn, page=page, groups=[], words=[f"Zeile {rn}"], amounts=amts)
+    for rule in active_rules:
+        if overall:
+            p = sum(rows[k].amounts[4] for k in rule.plus) - sum(
+                rows[k].amounts[4] for k in rule.minus
+            )
+            n = sum(rows[k].amounts[7] for k in rule.plus) - sum(
+                rows[k].amounts[7] for k in rule.minus
+            )
+            amts = {4: p, 7: n}
+            if n > p:
+                amts[5] = n - p
+            elif n < p:
+                amts[6] = p - n
+        else:
+            p = sum(rows[k].amounts[4] for k in rule.plus) - sum(
+                rows[k].amounts[4] for k in rule.minus
+            )
+            n = sum(rows[k].amounts[6] for k in rule.plus) - sum(
+                rows[k].amounts[6] for k in rule.minus
+            )
+            cp = sum(rows[k].amounts[7] for k in rule.plus) - sum(
+                rows[k].amounts[7] for k in rule.minus
+            )
+            cn = sum(rows[k].amounts[9] for k in rule.plus) - sum(
+                rows[k].amounts[9] for k in rule.minus
+            )
+            amts = {4: p, 5: n - p, 6: n, 7: cp, 8: cn - cp, 9: cn}
+        rows[rule.total] = Row(
+            number=rule.total, page=page, groups=[], words=[f"Summe {rule.total}"], amounts=amts
+        )
+    return dict(sorted(rows.items()))
+
+
+class _FakeReleaseDB:
+    """In-memory PostgreSQL double supporting ``haushalt.release.release`` with supplements."""
+
+    def __init__(
+        self,
+        loads: Sequence[
+            tuple[int, int, str, str, str, int, date | None, int | None, int | None, MappedReading]
+        ],
+    ) -> None:
+        self._load_meta: list[tuple[Any, ...]] = []
+        self._units: dict[int, list[tuple[Any, ...]]] = {}
+        self._tables: dict[int, list[tuple[Any, ...]]] = {}
+        self._lines: dict[int, list[tuple[Any, ...]]] = {}
+        self._figures: dict[int, list[tuple[Any, ...]]] = {}
+        self._docs_by_id: dict[int, tuple[Any, ...]] = {}
+        self._published_documents: list[tuple[Any, ...]] = []
+        self._published_units: list[tuple[Any, ...]] = []
+        self._published_amounts: list[tuple[Any, ...]] = []
+        self._published_held_back: list[tuple[Any, ...]] = []
+        self._published_corrections: list[tuple[Any, ...]] = []
+        self._next_release_id = 1
+        self._rows: list[tuple[Any, ...]] = []
+
+        next_unit_id = 1
+        next_table_id = 1
+        next_line_id = 1
+        for (
+            load_id,
+            plan_year,
+            kind,
+            title,
+            sha256,
+            pages,
+            source_date,
+            supplement,
+            amends_load_id,
+            mapped,
+        ) in loads:
+            doc_id = load_id
+            url = f"https://example.invalid/{sha256[:8]}.pdf"
+            self._docs_by_id[doc_id] = (doc_id, kind, title, url, sha256, pages, NOW, source_date)
+            self._load_meta.append(
+                (
+                    load_id,
+                    doc_id,
+                    1,
+                    plan_year,
+                    kind,
+                    title,
+                    url,
+                    sha256,
+                    pages,
+                    NOW,
+                    "0.2.0",
+                    supplement,
+                    amends_load_id,
+                    source_date,
+                )
+            )
+            uid_by_idx: dict[int, int] = {}
+            unit_rows: list[tuple[Any, ...]] = []
+            for idx, u in enumerate(mapped.units):
+                uid = next_unit_id
+                next_unit_id += 1
+                uid_by_idx[idx] = uid
+                parent_id = None if u.parent_index is None else uid_by_idx[u.parent_index]
+                unit_rows.append((uid, u.slug, u.level, u.key, u.code, u.name, parent_id))
+            self._units[load_id] = unit_rows
+
+            table_rows: list[tuple[Any, ...]] = []
+            for t in mapped.tables:
+                tid = next_table_id
+                next_table_id += 1
+                uid = uid_by_idx[t.unit_index]
+                table_rows.append(
+                    (tid, uid, t.statement, t.part, t.check_status, t.check_notes, list(t.pages))
+                )
+                join_rows: list[tuple[Any, ...]] = []
+                fig_rows: list[tuple[Any, ...]] = []
+                for ln in t.lines:
+                    lid = next_line_id
+                    next_line_id += 1
+                    if not ln.amounts:
+                        join_rows.append(
+                            (
+                                tid,
+                                lid,
+                                ln.position,
+                                ln.row_no,
+                                ln.item_no,
+                                ln.breakdown,
+                                ln.is_total,
+                                list(ln.account_groups),
+                                ln.label,
+                                ln.page,
+                                None,
+                                None,
+                                None,
+                                None,
+                                None,
+                            )
+                        )
+                    for a in ln.amounts:
+                        join_rows.append(
+                            (
+                                tid,
+                                lid,
+                                ln.position,
+                                ln.row_no,
+                                ln.item_no,
+                                ln.breakdown,
+                                ln.is_total,
+                                list(ln.account_groups),
+                                ln.label,
+                                ln.page,
+                                a.column_no,
+                                a.kind,
+                                a.fiscal_year,
+                                a.amount_eur,
+                                a.supplement_part,
+                            )
+                        )
+                        if ln.item_no is None and ln.row_no in (10, 17, 18, 22, 26):
+                            fig_rows.append((tid, ln.row_no, a.kind, a.fiscal_year, a.amount_eur))
+                self._lines[tid] = join_rows
+                self._figures[tid] = fig_rows
+            table_rows.sort(key=lambda r: (r[1], r[2], r[3], r[0]))
+            self._tables[load_id] = table_rows
+
+    # psycopg-like connection/cursor facade
+    @property
+    def info(self) -> Any:
+        class _Info:
+            transaction_status = 0  # IDLE
+
+        return _Info()
+
+    def transaction(self) -> Any:
+        class _Txn:
+            def __enter__(self) -> None:
+                return None
+
+            def __exit__(self, *_args: Any) -> bool:
+                return False
+
+        return _Txn()
+
+    def cursor(self) -> Any:
+        db = self
+
+        class _Cur:
+            def __enter__(self) -> _Cur:
+                return self
+
+            def __exit__(self, *_args: Any) -> bool:
+                return False
+
+            def execute(self, query: str, params: Sequence[Any] = ()) -> _Cur:
+                sql = " ".join(query.split())
+                db._rows = []
+                if sql.startswith("SET LOCAL ROLE"):
+                    return self
+                if "FROM core.dataset" in sql:
+                    db._rows = [("CC-BY-4.0",)]
+                elif "FROM core.area" in sql:
+                    db._rows = [("Musterstadt",)]
+                elif "FROM haushalt.current_load" in sql and "cl.supplement IS NOT NULL" in sql:
+                    db._rows = [m for m in db._load_meta if m[11] is not None]
+                elif "FROM haushalt.current_load" in sql:
+                    db._rows = [m for m in db._load_meta if m[11] is None]
+                elif "FROM haushalt.unit" in sql:
+                    db._rows = list(db._units[int(params[0])])
+                elif "FROM haushalt.plan_table" in sql and "JOIN haushalt.line" not in sql:
+                    db._rows = list(db._tables[int(params[0])])
+                elif "a.amount_cents IS NOT NULL" in sql:
+                    db._rows = []
+                elif "LEFT JOIN haushalt.amount" in sql:
+                    tids = [int(tid) for tid in params[0]]
+                    has_supp_part = "a.supplement_part" in sql
+                    out: list[tuple[Any, ...]] = []
+                    for tid in tids:
+                        for row in db._lines.get(tid, ()):
+                            out.append(row if has_supp_part else row[:14])
+                    db._rows = out
+                elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+                    tids = [int(tid) for tid in params[0]]
+                    out = []
+                    for tid in tids:
+                        out.extend(db._figures.get(tid, ()))
+                    db._rows = out
+                elif "FROM core.release" in sql and "SELECT label" in sql:
+                    db._rows = []
+                elif "INSERT INTO core.release" in sql:
+                    rid = db._next_release_id
+                    db._next_release_id += 1
+                    db._rows = [(rid,)]
+                elif (
+                    "INSERT INTO published.release" in sql or "INSERT INTO published.source" in sql
+                ):
+                    return self
+                elif "INSERT INTO published.haushalt_document" in sql:
+                    db._published_documents.append(tuple(params))
+                elif "INSERT INTO published.haushalt_amount" in sql and "SELECT" in sql:
+                    # Plain table copy from haushalt.*
+                    release_id, ars, plan_year, doc_sha, tids = (
+                        params[0],
+                        params[1],
+                        params[2],
+                        params[3],
+                        params[4],
+                    )
+                    tid_list = tids if isinstance(tids, list) else [tids]
+                    unit_slug_by_id = {u[0]: u[1] for units in db._units.values() for u in units}
+                    table_by_id = {t[0]: t for tables in db._tables.values() for t in tables}
+                    for tid in tid_list:
+                        t = table_by_id[tid]
+                        u_slug = unit_slug_by_id[t[1]]
+                        for r in db._lines.get(tid, ()):
+                            if r[10] is None:
+                                continue
+                            db._published_amounts.append(
+                                (
+                                    release_id,
+                                    ars,
+                                    plan_year,
+                                    t[2],
+                                    u_slug,
+                                    t[3],
+                                    r[2],
+                                    r[3],
+                                    r[4],
+                                    r[5],
+                                    r[6],
+                                    r[7],
+                                    r[8],
+                                    r[10],
+                                    r[11],
+                                    r[12],
+                                    r[13],
+                                    t[4],
+                                    doc_sha,
+                                    r[9],
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                )
+                            )
+                elif "FROM published.haushalt_amount" in sql:
+                    # Return without release_id, sorted by PK
+                    cols = len(db._published_amounts[0]) if db._published_amounts else 0
+                    want_supp = "supplement" in sql
+                    rows = sorted(
+                        db._published_amounts,
+                        key=lambda r: (r[2], r[3], r[4], r[5], r[6], r[13]),
+                    )
+                    if want_supp:
+                        db._rows = [r[1:] for r in rows]
+                    else:
+                        db._rows = [r[1:20] for r in rows] if cols >= 20 else [r[1:] for r in rows]
+                elif "FROM published.haushalt_unit" in sql:
+                    db._rows = sorted(
+                        [r[1:] for r in db._published_units],
+                        key=lambda r: (r[0], r[1]),
+                    )
+                elif "FROM published.haushalt_document" in sql:
+                    want_supp = "supplement" in sql
+                    rows = sorted(db._published_documents, key=lambda r: (r[1], r[5]))
+                    if want_supp:
+                        db._rows = [r[1:] for r in rows]
+                    else:
+                        db._rows = [r[1:10] for r in rows]
+                return self
+
+            def executemany(self, query: str, params_seq: Sequence[Sequence[Any]]) -> None:
+                sql = " ".join(query.split())
+                if "INSERT INTO published.haushalt_unit" in sql:
+                    db._published_units.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_amount" in sql:
+                    db._published_amounts.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_held_back" in sql:
+                    db._published_held_back.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_correction" in sql:
+                    db._published_corrections.extend(tuple(p) for p in params_seq)
+
+            def fetchall(self) -> list[tuple[Any, ...]]:
+                return list(db._rows)
+
+            def fetchone(self) -> tuple[Any, ...] | None:
+                return db._rows[0] if db._rows else None
+
+        return _Cur()
+
+
+def _make_instance(tmp_path: Path) -> InstanceConfig:
+    return InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars=ARS, name="Musterstadt", level="municipality"),
+        framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
+    )
+
+
+def _base_plan_reading(
+    *,
+    it_old_val: int = 0,
+    it_new_val: int = 500,
+    fire_val: int = 900,
+    with_detailed_items: bool = False,
+    with_extra_financing: bool = False,
+) -> MappedReading:
+    """Build a 2026 plan with overall result plan, one Sachbereich, two 1.1.1.60 units, and one codeless fire unit."""
+    res_cols = _plan_cols("result", 2026)
+    fin_cols = _plan_cols("financial", 2026)
+
+    sb1 = Unit("Sachbereich", "1", None, "Zentrale Verwaltung")
+    u_it_old = Unit("Produktbudget", "120103", "1.1.1.60", "IT alt")
+    u_it_new = Unit("Produktbudget", "530101", "1.1.1.60", "Informationstechnik")
+    u_fire = Unit("Produktbudget", "810101", None, "Brandschutz")
+
+    # Unit row overrides (row 1 = income, row 11 = expenses)
+    it_old_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 0, 6: it_old_val, 7: 0}, 11: {5: 0, 6: it_old_val, 7: 0}},
+        page=11,
+    )
+    it_new_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 100, 6: 200, 7: 200}, 11: {5: 400, 6: it_new_val, 7: 500}},
+        page=12,
+    )
+    fire_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 50, 6: 100, 7: 100}, 11: {5: 800, 6: fire_val, 7: 900}},
+        page=13,
+    )
+
+    tot_inc = {
+        c.number: it_old_res[1].amounts[c.number]
+        + it_new_res[1].amounts[c.number]
+        + fire_res[1].amounts[c.number]
+        for c in res_cols
+    }
+    tot_exp = {
+        c.number: it_old_res[11].amounts[c.number]
+        + it_new_res[11].amounts[c.number]
+        + fire_res[11].amounts[c.number]
+        for c in res_cols
+    }
+    sb1_res = _build_plan_rows("result", res_cols, {1: tot_inc, 11: tot_exp}, page=10)
+    ov_res = _build_plan_rows("result", res_cols, {1: tot_inc, 11: tot_exp}, overall=True, page=5)
+
+    it_old_fin = _build_plan_rows(
+        "financial",
+        fin_cols,
+        {1: {5: 0, 6: it_old_val, 8: 0}, 10: {5: 0, 6: it_old_val, 8: 0}},
+        page=21,
+    )
+    it_new_fin = _build_plan_rows(
+        "financial",
+        fin_cols,
+        {
+            1: {5: 100, 6: 200, 8: 200},
+            10: {5: 400, 6: it_new_val, 8: 500},
+            29: {5: 0, 6: 1000, 7: 300, 8: 0},
+        },
+        page=22,
+    )
+    fire_fin = _build_plan_rows(
+        "financial",
+        fin_cols,
+        {1: {5: 50, 6: 100, 8: 100}, 10: {5: 800, 6: fire_val, 8: 900}},
+        page=23,
+    )
+
+    tables: list[Table] = [
+        Table(
+            "result", 2026, Unit("", None, None, ""), [], res_cols, ov_res, pages=[5], overall=True
+        ),
+        Table("result", 2026, sb1, [], res_cols, sb1_res, pages=[10]),
+        Table("result", 2026, u_it_old, [sb1], res_cols, it_old_res, pages=[11]),
+        Table("result", 2026, u_it_new, [sb1], res_cols, it_new_res, pages=[12]),
+        Table("result", 2026, u_fire, [sb1], res_cols, fire_res, pages=[13]),
+        Table("financial", 2026, u_it_old, [sb1], fin_cols, it_old_fin, pages=[21]),
+        Table("financial", 2026, u_it_new, [sb1], fin_cols, it_new_fin, pages=[22]),
+        Table("financial", 2026, u_fire, [sb1], fin_cols, fire_fin, pages=[23]),
+    ]
+
+    if with_detailed_items:
+        det_res = _build_plan_rows(
+            "result",
+            res_cols,
+            {1: {5: 100, 6: 200, 7: 200}, 11: {5: 400, 6: it_new_val, 7: 500}},
+            page=14,
+        )
+        det_res[1].items = [
+            Item("4012000", 1, 14, ["40"], ["Ertrag A"], {5: 40, 6: 80, 7: 80}),
+            Item("4013000", 1, 14, ["40"], ["Ertrag B"], {5: 60, 6: 120, 7: 120}),
+        ]
+        tables.append(
+            Table("result", 2026, u_it_new, [sb1], res_cols, det_res, pages=[14], detailed=True)
+        )
+
+    if with_extra_financing:
+        det_fin = _build_plan_rows(
+            "financial",
+            fin_cols,
+            {1: {5: 50, 6: 100, 8: 100}, 10: {5: 800, 6: fire_val, 8: 900}},
+            page=24,
+        )
+        extra = [
+            Item("6927000", 36, 24, ["692"], ["Kreditaufnahme"], {5: 1000, 6: 5000, 7: 0, 8: 2000}),
+            Item("7927000", 36, 24, ["792"], ["Tilgung"], {5: 200, 6: 400, 7: 0, 8: 300}),
+        ]
+        tables.append(
+            Table(
+                "financial",
+                2026,
+                u_fire,
+                [sb1],
+                fin_cols,
+                det_fin,
+                pages=[24],
+                extra=extra,
+                detailed=True,
+            )
+        )
+
+    return map_reading(Reading(tables=tables, pages=30))
+
+
+def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_req3_matches_by_framework_code_assign_and_disambiguates_ambiguous_codes(
+    tmp_path: Path,
+) -> None:
+    """Req 3: matches by key digits + [[assign]] and disambiguates duplicate codes via previous."""
+    plan = _base_plan_reading(it_old_val=0, it_new_val=500, fire_val=900)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    # Supplement 1 changes IT (11160 -> produktbudget-530101): expenses 500 -> 650, investing 1000 -> 400
+    # and Fire (12600 -> produktbudget-810101 via [[assign]]): income 100 -> 180.
+    supp_tables = [
+        Table(
+            "result",
+            2026,
+            Unit("", None, None, ""),
+            [],
+            res_cols,
+            _build_supp_result_rows({1: 300, 11: 1400}, {1: 380, 11: 1550}, overall=True, page=2),
+            pages=[2],
+            supplement=1,
+            overall=True,
+        ),
+        Table(
+            "financial",
+            2026,
+            Unit("", None, None, ""),
+            [],
+            res_cols,
+            _build_supp_fin_rows(
+                {1: 300, 10: 1400, 29: 1000},
+                {1: 380, 10: 1550, 29: 400},
+                overall=True,
+                page=3,
+            ),
+            pages=[3],
+            supplement=1,
+            overall=True,
+        ),
+        Table(
+            "result",
+            2026,
+            Unit("Produkt", "11160", None, "Informationstechnik"),
+            [],
+            res_cols,
+            _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, use_27=True, page=4),
+            pages=[4],
+            supplement=1,
+        ),
+        Table(
+            "financial",
+            2026,
+            Unit("Produkt", "11160", None, "Informationstechnik"),
+            [],
+            fin_cols,
+            _build_supp_fin_rows(
+                {1: 200, 10: 500, 29: 1000},
+                {1: 200, 10: 650, 29: 400},
+                prev_commit={29: 300},
+                new_commit={29: 450},
+                page=5,
+            ),
+            pages=[5],
+            supplement=1,
+        ),
+        Table(
+            "result",
+            2026,
+            Unit("Produkt", "12600", None, "Brandschutz"),
+            [],
+            res_cols,
+            _build_supp_result_rows({1: 100, 11: 900}, {1: 180, 11: 900}, use_27=True, page=6),
+            pages=[6],
+            supplement=1,
+        ),
+        Table(
+            "financial",
+            2026,
+            Unit("Produkt", "12600", None, "Brandschutz"),
+            [],
+            fin_cols,
+            _build_supp_fin_rows({1: 100, 10: 900}, {1: 180, 10: 900}, page=7),
+            pages=[7],
+            supplement=1,
+        ),
+    ]
+    supp = map_reading(Reading(tables=supp_tables, pages=10))
+
+    fake_db = _FakeReleaseDB(
+        [
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                PLAN_SHA,
+                30,
+                date(2026, 2, 18),
+                None,
+                None,
+                plan,
+            ),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtragshaushalt 2026",
+                SUPP1_SHA,
+                10,
+                date(2026, 12, 2),
+                1,
+                1,
+                supp,
+            ),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire brigade"),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+
+    plan_summary = res.plans[0]
+    assert plan_summary.plan_year_totals is not None
+    assert (
+        plan_summary.plan_year_totals.income,
+        plan_summary.plan_year_totals.expenses,
+        plan_summary.plan_year_totals.result,
+    ) == (380, 1550, -1170)
+
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    by_key = {
+        (
+            r["unit_slug"],
+            r["statement"],
+            int(r["part"]),
+            int(r["row_no"]),
+            r["item_no"],
+            r["kind"],
+            r["fiscal_year"],
+        ): r
+        for r in amounts
+    }
+    # produktbudget-530101 (not 120103) received the supplement change.
+    it_row11 = by_key[("produktbudget-530101", "result", 1, 11, "", "plan", "2026")]
+    assert it_row11["amount_eur"] == "650"
+    assert it_row11["supplement"] == "1"
+    assert it_row11["replaced_amount_eur"] == "500"
+    assert it_row11["document_sha256"] == SUPP1_SHA
+    assert it_row11["replaced_document_sha256"] == PLAN_SHA
+
+    old_it_row11 = by_key[("produktbudget-120103", "result", 1, 11, "", "plan", "2026")]
+    assert old_it_row11["amount_eur"] == "0"
+    assert old_it_row11["supplement"] == ""
+
+    # Upper units (Sachbereich, Gesamthaushalt) are sums of units in force.
+    sb_row18 = by_key[("sachbereich-1", "result", 1, 18, "", "plan", "2026")]
+    assert sb_row18["amount_eur"] == "1550"
+    assert sb_row18["replaced_amount_eur"] == "1400"
+
+    ov_row17 = by_key[("gesamthaushalt", "result", 1, 17, "", "plan", "2026")]
+    assert ov_row17["amount_eur"] == "1550"
+    assert ov_row17["replaced_amount_eur"] == "1400"
+
+
+def test_req3_ambiguous_code_holds_back_unless_supplement_unit_pairs_and_partial_mode(
+    tmp_path: Path,
+) -> None:
+    """Req 3: identical duplicate candidates hold back supplement; [[supplement_unit]] resolves it."""
+    # Give both 1.1.1.60 units identical amounts (200 income, 500 expenses).
+    res_cols = _plan_cols("result", 2026)
+    fin_cols = _plan_cols("financial", 2026)
+    sb1 = Unit("Sachbereich", "1", None, "Zentrale Verwaltung")
+    u_a = Unit("Produktbudget", "120103", "1.1.1.60", "IT A")
+    u_b = Unit("Produktbudget", "530101", "1.1.1.60", "IT B")
+    r_u = _build_plan_rows(
+        "result", res_cols, {1: {5: 100, 6: 200, 7: 200}, 11: {5: 400, 6: 500, 7: 500}}, page=11
+    )
+    r_tot = _build_plan_rows(
+        "result", res_cols, {1: {5: 200, 6: 400, 7: 400}, 11: {5: 800, 6: 1000, 7: 1000}}, page=10
+    )
+    r_ov = _build_plan_rows(
+        "result",
+        res_cols,
+        {1: {5: 200, 6: 400, 7: 400}, 11: {5: 800, 6: 1000, 7: 1000}},
+        overall=True,
+        page=5,
+    )
+    f_u = _build_plan_rows(
+        "financial", fin_cols, {1: {5: 100, 6: 200, 8: 200}, 10: {5: 400, 6: 500, 8: 500}}, page=21
+    )
+    plan = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    r_ov,
+                    pages=[5],
+                    overall=True,
+                ),
+                Table("result", 2026, sb1, [], res_cols, r_tot, pages=[10]),
+                Table("result", 2026, u_a, [sb1], res_cols, r_u, pages=[11]),
+                Table("result", 2026, u_b, [sb1], res_cols, r_u, pages=[12]),
+                Table("financial", 2026, u_a, [sb1], fin_cols, f_u, pages=[21]),
+                Table("financial", 2026, u_b, [sb1], fin_cols, f_u, pages=[22]),
+            ],
+            pages=30,
+        )
+    )
+
+    s_res_cols = _supp_result_cols(2026)
+    s_fin_cols = _supp_fin_cols(2026)
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows(
+                        {1: 400, 11: 1000}, {1: 400, 11: 1100}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_fin_rows(
+                        {1: 400, 10: 1000}, {1: 400, 10: 1100}, overall=True, page=3
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "IT"),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 600}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "IT"),
+                    [],
+                    s_fin_cols,
+                    _build_supp_fin_rows({1: 200, 10: 500}, {1: 200, 10: 600}, page=5),
+                    pages=[5],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+
+    # Without [[supplement_unit]]: ambiguous -> held back!
+    db_ambig = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res_held = release(
+        db_ambig,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out_held",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res_held.released is True
+    assert res_held.out_dir is not None
+    # Plan released as first decided (expenses = 1000, not 1100).
+    assert res_held.plans[0].plan_year_totals is not None
+    assert res_held.plans[0].plan_year_totals.expenses == 1000
+    manifest_held = json.loads((res_held.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    supp_hb = [e for e in manifest_held["held_back"] if e.get("supplement") == 1]
+    assert len(supp_hb) == 1
+    assert "11160" in supp_hb[0]["reason"]
+
+    # With [[supplement_unit]] pairing 11160 -> produktbudget-530101: applies cleanly!
+    db_paired = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    pair = SupplementUnit(
+        plan_year=2026,
+        supplement=1,
+        supplement_key="11160",
+        plan_slug="produktbudget-530101",
+        reason="IT moved to 530101",
+    )
+    res_ok = release(
+        db_paired,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out_ok",
+        released_at=NOW,
+        corrections=(pair,),
+    )
+    assert res_ok.released is True
+    assert res_ok.plans[0].plan_year_totals is not None
+    assert res_ok.plans[0].plan_year_totals.expenses == 1100
+
+
+def test_req4_drops_stale_items_counts_them_and_applies_later_supplements_in_order(
+    tmp_path: Path,
+) -> None:
+    """Req 4: items below reprinted rows are dropped & counted; supplement 2 builds on supplement 1."""
+    plan = _base_plan_reading(with_detailed_items=True, with_extra_financing=True)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    # Supplement 1: changes IT row 1 (200 -> 260, dropping 4012000 & 4013000 in 2026)
+    # and Fire financing rows 37 (5000 -> 3000) & 40 (400 -> 350), dropping extra items in 2026.
+    supp1 = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 360, 11: 1400}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000, 37: 5000, 40: 400},
+                        {1: 360, 10: 1400, 29: 1000, 37: 3000, 40: 350},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 260, 11: 500}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 260, 10: 500, 29: 1000},
+                        prev_commit={29: 300},
+                        new_commit={29: 300},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 100, 10: 900, 37: 5000, 40: 400},
+                        {1: 100, 10: 900, 37: 3000, 40: 350},
+                        include_financing=True,
+                        page=6,
+                    ),
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+
+    # Supplement 2: changes IT row 1 further (260 -> 310).
+    supp2 = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 360, 11: 1400}, {1: 410, 11: 1400}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=2,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 360, 10: 1400, 29: 1000, 37: 3000, 40: 350},
+                        {1: 410, 10: 1400, 29: 1000, 37: 3000, 40: 350},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=2,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 260, 11: 500}, {1: 310, 11: 500}, page=4),
+                    pages=[4],
+                    supplement=2,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 260, 10: 500, 29: 1000},
+                        {1: 310, 10: 500, 29: 1000},
+                        prev_commit={29: 300},
+                        new_commit={29: 300},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=2,
+                ),
+            ],
+            pages=8,
+        )
+    )
+
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (
+                2,
+                2026,
+                "supplementary_budget",
+                "1. Nachtrag 2026",
+                SUPP1_SHA,
+                10,
+                date(2026, 7, 1),
+                1,
+                1,
+                supp1,
+            ),
+            (
+                3,
+                2026,
+                "supplementary_budget",
+                "2. Nachtrag 2026",
+                SUPP2_SHA,
+                8,
+                date(2026, 12, 2),
+                2,
+                1,
+                supp2,
+            ),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire brigade"),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+    assert res.plans[0].plan_year_totals is not None
+    assert res.plans[0].plan_year_totals.income == 410
+
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    # Breakdown items 4012000 & 4013000 must be absent for 2026, preserved for 2025 & 2027.
+    items_2026 = [
+        r
+        for r in amounts
+        if r["unit_slug"] == "produktbudget-530101" and r["item_no"] and r["fiscal_year"] == "2026"
+    ]
+    items_2025 = [
+        r
+        for r in amounts
+        if r["unit_slug"] == "produktbudget-530101" and r["item_no"] and r["fiscal_year"] == "2025"
+    ]
+    assert items_2026 == []
+    assert len(items_2025) == 2
+
+    # Supplement 2 row 1 carries amount=310, supplement=2, replaced_amount_eur=200 (plan as first decided).
+    it_row1 = next(
+        r
+        for r in amounts
+        if r["unit_slug"] == "produktbudget-530101"
+        and r["statement"] == "result"
+        and r["part"] == "1"
+        and r["row_no"] == "1"
+        and r["item_no"] == ""
+        and r["fiscal_year"] == "2026"
+    )
+    assert it_row1["amount_eur"] == "310"
+    assert it_row1["supplement"] == "2"
+    assert it_row1["replaced_amount_eur"] == "200"
+
+    # Dropped items counted in manifest and reported in summary.
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest["supplements"]) == 2
+    assert manifest["supplements"][0]["dropped_items"] >= 4
+    summary_text = format_release_summary(res)
+    assert "dropped" in summary_text.lower()
+
+
+def test_req5_holds_back_supplement_when_any_table_is_incomplete(tmp_path: Path) -> None:
+    """Req 5: a single incomplete table holds the entire supplement back."""
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    bad_table = Table(
+        "result",
+        2026,
+        Unit("Produkt", "11160", None, "Informationstechnik"),
+        [],
+        res_cols,
+        _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+        pages=[4],
+        problems=["page 4: unknown shape in unit"],
+        supplement=1,
+    )
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1550, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                bad_table,
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 200, 10: 650, 29: 1000},
+                        prev_commit={29: 300},
+                        new_commit={29: 300},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+    # Plan released unchanged (no half-applied supplement).
+    assert res.plans[0].plan_year_totals is not None
+    assert res.plans[0].plan_year_totals.expenses == 1400
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    supp_hb = [e for e in manifest["held_back"] if e.get("supplement") == 1]
+    assert len(supp_hb) == 1
+    assert "incomplete" in supp_hb[0]["reason"].lower()
+
+
+def test_req5_holds_back_supplement_when_previous_differs_from_plan(tmp_path: Path) -> None:
+    """Req 5: a matched unit whose previous differs from plan holds back supplement naming unit, row and both amounts."""
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+
+    # Fire unit (12600 -> produktbudget-810101) prints previous row 11 = 888 instead of plan's 900.
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1388}, {1: 300, 11: 1450}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 100, 11: 888}, {1: 100, 11: 950}, page=6),
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire brigade"),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+    assert res.plans[0].plan_year_totals is not None
+    assert res.plans[0].plan_year_totals.expenses == 1400
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    supp_hb = [e for e in manifest["held_back"] if e.get("supplement") == 1]
+    assert len(supp_hb) == 1
+    reason = supp_hb[0]["reason"]
+    assert "produktbudget-810101" in reason
+    assert "11" in reason
+    assert "888" in reason
+    assert "900" in reason
+
+
+def test_req5_holds_back_supplement_when_overall_result_or_financial_new_differs(
+    tmp_path: Path,
+) -> None:
+    """Req 5: leaf sums in force differing from printed overall new column hold back supplement."""
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    # Overall financial plan prints row 29 new = 999 instead of 400 (leaves sum to 400).
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1550}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000},
+                        {1: 300, 10: 1550, 29: 999},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 200, 10: 650, 29: 400},
+                        prev_commit={29: 300},
+                        new_commit={29: 300},
+                        page=5,
+                    ),
+                    pages=[5],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+    assert res.plans[0].plan_year_totals is not None
+    assert res.plans[0].plan_year_totals.expenses == 1400
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    supp_hb = [e for e in manifest["held_back"] if e.get("supplement") == 1]
+    assert len(supp_hb) == 1
+    reason = supp_hb[0]["reason"]
+    assert "financial" in reason.lower()
+    assert "29" in reason
+    assert "999" in reason
+    assert "400" in reason
+
+
+def test_req3_partial_supplement_unit_applies_delta_preserving_unamended_sibling_product(
+    tmp_path: Path,
+) -> None:
+    """Req 3/4: [[supplement_unit]] with partial=true applies delta to a combined plan unit."""
+    # Combined unit produktbudget-810101 holds Brandschutz (900) + Katastrophenschutz (100) = 1000.
+    plan = _base_plan_reading(fire_val=1000)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    # Supplement prints Brandschutz (12600) alone: row 11 900 -> 800 (-100), row 14 0 -> 100 (+100).
+    # Overall new: row 11 = 500 + (1000 - 100) = 1400, row 14 = 100, row 17 = 1500.
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1500},
+                        {1: 300, 11: 1400, 14: 100},
+                        overall=True,
+                        page=2,
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1500, 29: 1000},
+                        {1: 300, 10: 1400, 29: 1000},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 100, 11: 900},
+                        {1: 100, 11: 800, 14: 100},
+                        use_27=True,
+                        page=6,
+                    ),
+                    pages=[6],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 100, 10: 900},
+                        {1: 100, 10: 800},
+                        page=7,
+                    ),
+                    pages=[7],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire brigade"),
+        SupplementUnit(
+            plan_year=2026,
+            supplement=1,
+            supplement_key="12600",
+            plan_slug="produktbudget-810101",
+            partial=True,
+            reason="Plan combines 1.2.6.00 and 1.2.8.10",
+        ),
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+    amounts = _read_csv_dicts(res.out_dir / "amounts.csv")
+    by_key = {
+        (
+            r["unit_slug"],
+            r["statement"],
+            int(r["part"]),
+            int(r["row_no"]),
+            r["kind"],
+            r["fiscal_year"],
+        ): r
+        for r in amounts
+        if not r["item_no"]
+    }
+    # Combined unit preserves sibling 100: row 11 = 1000 - 100 = 900, row 14 = 0 + 100 = 100.
+    assert by_key[("produktbudget-810101", "result", 1, 11, "plan", "2026")]["amount_eur"] == "900"
+    assert (
+        by_key[("produktbudget-810101", "result", 1, 11, "plan", "2026")]["replaced_amount_eur"]
+        == "1000"
+    )
+    assert by_key[("produktbudget-810101", "result", 1, 14, "plan", "2026")]["amount_eur"] == "100"
+    assert by_key[("produktbudget-810101", "result", 1, 18, "plan", "2026")]["amount_eur"] == "1000"
+
+
+def test_req5_holds_back_supplement_when_overall_result_new_differs(tmp_path: Path) -> None:
+    """Req 5: leaf sums in force differing from printed overall result new column hold back supplement."""
+    plan = _base_plan_reading()
+    res_cols = _supp_result_cols(2026)
+
+    # Overall result prints row 11 new = 1999 instead of 1550 (leaves sum to 1550).
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1999}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 200, 11: 650}, page=4),
+                    pages=[4],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(),
+    )
+    assert res.released is True
+    assert res.out_dir is not None
+    assert res.plans[0].plan_year_totals is not None
+    assert res.plans[0].plan_year_totals.expenses == 1400
+    manifest = json.loads((res.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    supp_hb = [e for e in manifest["held_back"] if e.get("supplement") == 1]
+    assert len(supp_hb) == 1
+    reason = supp_hb[0]["reason"]
+    assert "result" in reason.lower()
+    assert "11" in reason
+    assert "1999" in reason
+    assert "1550" in reason
