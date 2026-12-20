@@ -75,12 +75,17 @@ import {
 import {
 	accountsResultCorrections,
 	buildAncestorSummaryLinks,
+	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
 	correctionTouchesColumn,
 	descendantCorrectedUnits,
+	formatCompactCorrectionNotice,
 	formatCorrectionLine,
 	formatMovedRefileLine,
 	getDocumentCorrections,
+	isOverallBudgetCorrection,
+	nodeResultCorrections,
+	overallResultCorrectionsForColumn,
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
@@ -257,6 +262,7 @@ const leadCompareEntries = prepareLeadCompare(
 				currentCorrectedOverride: {
 					count: accountsHeroExpensesCorr.length,
 					doc: accountsHeroExpensesCorr.length > 0 && accounts ? accounts.document : undefined,
+					corrections: accountsHeroExpensesCorr,
 				},
 				currentBasisOverride: "actual",
 				pageIndex: index,
@@ -524,8 +530,10 @@ const partsInternalCharges =
 const nodeHeldBackCount = useAccountsAtHero
 	? 0
 	: nodeColumnResultHeldBackCount(plan.document, index, currentNode.id, budget, sourcePlanYear, ctx.column);
-// Full notice for a unit's own lens node (or whole-budget accounts corrections with no unit node);
-// quiet one-line summary for nodes above corrected units, including accounts root (Req 2 / L3).
+// Full notice directly above TotalsStrip for a unit's own lens node, overall-budget
+// (`Gesamthaushalt`) plan corrections at root, or whole-budget accounts corrections
+// with no unit node; quiet summary with printed/shown values + /daten/ link for
+// ancestor nodes above corrected descendant units.
 const accountsHeroCol = { fiscalYear, role: "actual" as const };
 const directRawHeroCorrections =
 	useAccountsAtHero && accounts
@@ -537,16 +545,15 @@ const directRawHeroCorrections =
 			)
 		: currentNode.kind === "unit" && currentNode.unit
 			? unitResultCorrectionsForColumn(plan.document, currentNode.unit.slug, ctx.column)
-			: [];
+			: isRoot
+				? overallResultCorrectionsForColumn(plan.document, ctx.column)
+				: [];
+const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
 const lensUnitNodes = [...index.unitNodeBySlug.values(), ...(otherIndex?.unitNodeBySlug.values() ?? [])];
-const directHeroCorrections =
-	useAccountsAtHero && accounts
-		? directRawHeroCorrections.map((entry) =>
-				formatCorrectionLine(entry, accounts.document, locale, { unitNodes: lensUnitNodes }),
-			)
-		: directRawHeroCorrections.map((entry) =>
-				formatCorrectionLine(entry, plan.document, locale, { unitNodes: lensUnitNodes }),
-			);
+const directHeroCorrections = directRawHeroCorrections.map((entry) =>
+	formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: lensUnitNodes }),
+);
+const directHeroDataLink = directHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 const movedRefilesHero =
 	!hasColFigures && currentNode.kind === "unit" && currentNode.unit
 		? unitMovedAwayRefiles(plan.document, currentNode.unit, new Set()).map((entry) =>
@@ -554,10 +561,27 @@ const movedRefilesHero =
 			)
 		: [];
 const planDescendantUnits = descendantCorrectedUnits(plan.document, index, currentNode.id, ctx.column);
+const planDescendantCorrections = nodeResultCorrections(plan.document, index, currentNode.id, ctx.column).filter(
+	(entry) => !isOverallBudgetCorrection(entry),
+);
 const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view);
+const planAncestorNotice =
+	ancestorSummaryLinks.length > 0
+		? formatCompactCorrectionNotice(plan.document, planDescendantCorrections, locale, {
+				prefixOverride: t.corrections.ancestorPrefix,
+				unitLinks: ancestorSummaryLinks,
+				unitNodes: lensUnitNodes,
+			})
+		: null;
 const accountsDescendantUnits =
 	useAccountsAtHero && accounts
 		? descendantCorrectedUnits(accounts.document, index, currentNode.id, accountsHeroCol)
+		: [];
+const accountsDescendantCorrections =
+	useAccountsAtHero && accounts
+		? nodeResultCorrections(accounts.document, index, currentNode.id, accountsHeroCol).filter(
+				(entry) => !isOverallBudgetCorrection(entry),
+			)
 		: [];
 const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	accountsDescendantUnits,
@@ -567,8 +591,31 @@ const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	lens,
 	ctx.view,
 );
+const accountsAncestorNotice =
+	useAccountsAtHero && accounts && accountsAncestorSummaryLinks.length > 0
+		? formatCompactCorrectionNotice(accounts.document, accountsDescendantCorrections, locale, {
+				prefixOverride: t.corrections.ancestorPrefix,
+				unitLinks: accountsAncestorSummaryLinks,
+				unitNodes: lensUnitNodes,
+			})
+		: null;
 const heroAncestorSummaryLinks = useAccountsAtHero ? accountsAncestorSummaryLinks : ancestorSummaryLinks;
+const heroAncestorNotice = useAccountsAtHero ? accountsAncestorNotice : planAncestorNotice;
+const heroAncestorDataLink =
+	heroAncestorSummaryLinks.length > 0
+		? buildCorrectionDataLink(useAccountsAtHero && accounts ? accounts.document : plan.document, locale)
+		: null;
 const breakdownAncestorSummaryLinks = useAccountsAtHero ? ancestorSummaryLinks : [];
+const breakdownAncestorNotice = useAccountsAtHero ? planAncestorNotice : null;
+const breakdownAncestorDataLink =
+	breakdownAncestorSummaryLinks.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
+const breakdownOverallRawCorrections =
+	useAccountsAtHero && isRoot ? overallResultCorrectionsForColumn(plan.document, ctx.column) : [];
+const breakdownOverallCorrections = breakdownOverallRawCorrections.map((entry) =>
+	formatCorrectionLine(entry, plan.document, locale, { unitNodes: lensUnitNodes }),
+);
+const breakdownOverallDataLink =
+	breakdownOverallCorrections.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
 const accountsPlanDiffAbs =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
 		? Math.abs(nodeExpenses - rootExpenses)
@@ -731,9 +778,21 @@ const primaryApiPath =
 
 			{hasColFigures ? (
 				<>
-					{directHeroCorrections.length > 0 && <CorrectionNotice items={directHeroCorrections} scope="lens-unit" />}
+					{directHeroCorrections.length > 0 && (
+						<CorrectionNotice
+							items={directHeroCorrections}
+							dataLink={directHeroDataLink}
+							scope={isRoot ? "lens-overall" : "lens-unit"}
+						/>
+					)}
 					{heroAncestorSummaryLinks.length > 0 && (
-						<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={heroAncestorSummaryLinks} />
+						<CorrectionSummaryLine
+							prefix={t.corrections.ancestorPrefix}
+							links={heroAncestorSummaryLinks}
+							changes={heroAncestorNotice?.changes}
+							moreText={heroAncestorNotice?.moreText}
+							dataLink={heroAncestorDataLink}
+						/>
 					)}
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
 					{(districtLevyLink || interestKeyLink) && (
@@ -832,8 +891,21 @@ const primaryApiPath =
 				</p>
 			)}
 
+			{breakdownOverallCorrections.length > 0 && (
+				<CorrectionNotice
+					items={breakdownOverallCorrections}
+					dataLink={breakdownOverallDataLink}
+					scope="breakdown-overall"
+				/>
+			)}
 			{breakdownAncestorSummaryLinks.length > 0 && (
-				<CorrectionSummaryLine prefix={t.corrections.ancestorPrefix} links={breakdownAncestorSummaryLinks} />
+				<CorrectionSummaryLine
+					prefix={t.corrections.ancestorPrefix}
+					links={breakdownAncestorSummaryLinks}
+					changes={breakdownAncestorNotice?.changes}
+					moreText={breakdownAncestorNotice?.moreText}
+					dataLink={breakdownAncestorDataLink}
+				/>
 			)}
 
 			<LevelExplorer
@@ -902,6 +974,7 @@ const primaryApiPath =
 					heldBackNotes={partsCompare.heldBackNotes}
 					correctedAlt={partsCompare.correctedAlt}
 					correctedNotes={partsCompare.correctedNotes}
+					correctedNotices={partsCompare.correctedNotices}
 					rows={partsCompare.rows}
 					csvHref={partsCompare.csvHref}
 					csvFileName={partsCompare.csvFileName}

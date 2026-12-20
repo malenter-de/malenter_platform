@@ -1011,7 +1011,9 @@ export const en: Copy = {
 		slotMissingAlt: "{year}: no value published",
 		missingCellAlt: "no value published",
 		homeCardHeading: "Debt according to official statistics",
+		homeCardTotalInline: "{amount} total",
 		homeCardSubline: "{label} · as of {year}",
+		homeCardSourcePrefix: "As of {year} · Source:",
 		homeCardLink: "View all indicators {firstYear}–{lastYear}",
 		yearRootLinePrefix: "Debt according to official statistics ({year}):",
 		yearRootLineValue: "{amount} per resident",
@@ -1073,6 +1075,13 @@ export const en: Copy = {
 		pageLinkText: "page {page} ({host})",
 		pageLinkAria: "Open page {page} of {docLabel} at {host}",
 		ancestorPrefix: "Contains corrected figures from the original document:",
+		compactPrefix: "Corrected figures ({docLabel}):",
+		compactYearPrefix: "{year} ({docLabel}):",
+		compactAmendValues: "printed {printed}, shown {corrected}",
+		compactRefileText: "printed under “{heading}”",
+		compactMoreChanges: "and {count} more",
+		dataPageLink: "Full note on the data page",
+		dataPageLinkAria: "Full note on {docLabel} on the data page",
 		markAlt: "contains corrected figures",
 		chartLegend: "corrected figures (printing error)",
 		detailOne: "{docLabel}: 1 correction",
@@ -1456,7 +1465,7 @@ export const en: Copy = {
 			lead: "Where the figures on these pages come from, and how we check them.",
 			heldBackHeading: "Tables held back in this release",
 			heldBackIntro:
-				"Some tables we do not show: when their totals do not add up, or when the document plainly prints something wrong there, for example the whole budget's totals under a single unit. We record such cases in a public list of corrections, and a person reviews every entry. When a table is missing, its amounts are missing from the totals above it too. Years whose figures come from such a plan carry a warning mark. In this release:",
+				"Some tables we do not show: when their totals do not add up, or when the document plainly prints something wrong there, for example the whole budget's totals under a single unit. We record such cases in a public list of corrections, and a person reviews every entry. When a partial result plan is missing, its amounts are missing from the totals above it – the warning mark therefore appears only where a held-back table actually changes a shown total (not for financial-plan-only omissions, and not where the year's overall total is confirmed by annual accounts or another complete plan). In this release:",
 			correctionsLink: "See the public list of corrections on github.com (one file corrections.toml per municipality)",
 			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
 			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
@@ -1473,7 +1482,7 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, and every such figure is marked. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
+					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice directly above the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts:
 					"Not included yet are figures per resident and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				missingWithoutAccountsAndPerCapita:
@@ -1500,7 +1509,7 @@ export const en: Copy = {
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, and every such figure is marked. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice directly above the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
@@ -1510,7 +1519,7 @@ export const en: Copy = {
 				{
 					id: "corrections",
 					heading: "Corrections for printing errors in original documents",
-					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Every corrected figure is marked where it is shown and listed in full on the data page. Figures whose right value we cannot prove stay out.",
+					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Directly above every affected table or group of figures stands a notice naming the printed and shown values with a link to the full explanation on the data page. Figures whose right value we cannot prove stay out.",
 				},
 				{
 					id: "overall-totals",

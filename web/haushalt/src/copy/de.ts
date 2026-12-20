@@ -1065,7 +1065,9 @@ export const de = {
 		slotMissingAlt: "{year}: kein Wert veröffentlicht",
 		missingCellAlt: "kein Wert veröffentlicht",
 		homeCardHeading: "Schulden laut amtlicher Statistik",
+		homeCardTotalInline: "{amount} gesamt",
 		homeCardSubline: "{label} · Stand {year}",
+		homeCardSourcePrefix: "Stand {year} · Quelle:",
 		homeCardLink: "Alle Kennzahlen {firstYear}–{lastYear} ansehen",
 		yearRootLinePrefix: "Schulden laut amtlicher Statistik ({year}):",
 		yearRootLineValue: "{amount} je Einwohnerin und Einwohner",
@@ -1127,6 +1129,13 @@ export const de = {
 		pageLinkText: "Seite {page} ({host})",
 		pageLinkAria: "Seite {page} in {docLabel} bei {host} öffnen",
 		ancestorPrefix: "Enthält korrigierte Zahlen aus dem Originaldokument:",
+		compactPrefix: "Korrigierte Zahlen ({docLabel}):",
+		compactYearPrefix: "{year} ({docLabel}):",
+		compactAmendValues: "gedruckt {printed}, gezeigt {corrected}",
+		compactRefileText: "im Original unter „{heading}“",
+		compactMoreChanges: "und {count} weitere",
+		dataPageLink: "Vollständiger Hinweis auf der Datenseite",
+		dataPageLinkAria: "Vollständiger Hinweis zu {docLabel} auf der Datenseite",
 		markAlt: "enthält korrigierte Zahlen",
 		chartLegend: "korrigierte Zahlen (Originalfehler)",
 		detailOne: "{docLabel}: 1 Korrektur",
@@ -1525,7 +1534,7 @@ export const de = {
 			lead: "Woher die Zahlen auf diesen Seiten kommen und wie wir sie prüfen.",
 			heldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
 			heldBackIntro:
-				"Manche Tabellen zeigen wir nicht: wenn ihre Summen nicht aufgehen, oder wenn das Dokument dort erkennbar Falsches enthält, zum Beispiel die Summen des ganzen Haushalts unter einer einzelnen Einheit. Solche Fälle halten wir in einer öffentlichen Korrekturliste fest, und ein Mensch prüft jeden Eintrag. Fehlt eine Tabelle, fehlen ihre Beträge auch in den Summen darüber. Jahre, deren Zahlen aus einem solchen Plan stammen, tragen ein Warnzeichen. In dieser Veröffentlichung:",
+				"Manche Tabellen zeigen wir nicht: wenn ihre Summen nicht aufgehen, oder wenn das Dokument dort erkennbar Falsches enthält, zum Beispiel die Summen des ganzen Haushalts unter einer einzelnen Einheit. Solche Fälle halten wir in einer öffentlichen Korrekturliste fest, und ein Mensch prüft jeden Eintrag. Fehlt ein Teilergebnisplan, fehlen seine Beträge in den Summen darüber – das Warnzeichen steht deshalb nur dort, wo eine zurückgehaltene Tabelle eine angezeigte Summe tatsächlich verändert (nicht bei rein finanzplanseitigen Lücken und nicht, wenn die Gesamtsumme des Jahres durch einen Jahresabschluss oder einen anderen vollständigen Plan bestätigt ist). In dieser Veröffentlichung:",
 			correctionsLink:
 				"Die öffentliche Korrekturliste auf github.com ansehen (je Gemeinde eine Datei corrections.toml)",
 			heldBackPlanZero: "Haushaltsplan {planYear}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
@@ -1543,7 +1552,7 @@ export const de = {
 				firstNoComparisons:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und kennzeichnen jede solche Stelle. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen direkt über den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts:
 					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				missingWithoutAccountsAndPerCapita:
@@ -1570,7 +1579,7 @@ export const de = {
 				{
 					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
-					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und kennzeichnen jede solche Stelle. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen direkt über den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
 					id: "recomputed-totals",
@@ -1580,7 +1589,7 @@ export const de = {
 				{
 					id: "corrections",
 					heading: "Korrekturen bei Druckfehlern im Originaldokument",
-					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Jede korrigierte Zahl ist dort gekennzeichnet, wo sie steht, und vollständig auf der Datenseite aufgelistet. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
+					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Direkt über jeder betroffenen Tabelle oder Zahlengruppe steht ein Hinweis mit gedrucktem und gezeigtem Wert sowie einem Link auf die vollständige Begründung auf der Datenseite. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
 				},
 				{
 					id: "overall-totals",

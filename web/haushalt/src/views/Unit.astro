@@ -52,6 +52,7 @@ import {
 import { nodeColour } from "../lib/colours.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareLeadCompare } from "../lib/compare.ts";
 import {
+	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
 	formatCorrectionLine,
 	formatMovedRefileLine,
@@ -439,6 +440,7 @@ const sourceActualCaveatSegments = sourceActualCaveat
 	: undefined;
 const sourceExtraNote = !unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined;
 const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
+const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 ---
 
 <Layout
@@ -502,7 +504,9 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 			</h1>
 
 			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
-			{orphanHeroCorrections.length > 0 && <CorrectionNotice items={orphanHeroCorrections} scope="unit-hero" />}
+			{orphanHeroCorrections.length > 0 && (
+				<CorrectionNotice items={orphanHeroCorrections} dataLink={unitCorrectionDataLink} scope="unit-hero" />
+			)}
 
 			{hasColFigures ? (
 				<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
@@ -814,7 +818,11 @@ const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceEx
 				{preparedTables.map((tbl) => (
 					<div class="unit-table-group">
 						{tbl.corrections.length > 0 && (
-							<CorrectionNotice items={tbl.corrections} scope={`${tbl.statement}-${tbl.part}`} />
+							<CorrectionNotice
+								items={tbl.corrections}
+								dataLink={unitCorrectionDataLink}
+								scope={`${tbl.statement}-${tbl.part}`}
+							/>
 						)}
 						<BudgetTable
 							id={tbl.id}

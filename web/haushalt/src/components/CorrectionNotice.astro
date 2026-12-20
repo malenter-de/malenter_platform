@@ -4,15 +4,16 @@
 // Renders one box with a list when multiple corrections apply, never several boxes.
 // Imports no catalogue or formatter.
 
-import type { CorrectionNoticeLine } from "../lib/corrections.ts";
+import type { CorrectionDataLink, CorrectionNoticeLine } from "../lib/corrections.ts";
 
 interface Props {
 	items: readonly CorrectionNoticeLine[];
 	heading?: string;
 	scope?: string;
+	dataLink?: CorrectionDataLink | null;
 }
 
-const { items, heading, scope } = Astro.props;
+const { items, heading, scope, dataLink } = Astro.props;
 ---
 
 {items.length > 0 && (
@@ -69,6 +70,13 @@ const { items, heading, scope } = Astro.props;
 				))}
 			</ul>
 		)}
+		{dataLink && (
+			<p class="correction-data-row">
+				<a class="correction-page-link" href={dataLink.href} aria-label={dataLink.ariaLabel} data-correction-data-link>
+					{dataLink.label}
+				</a>
+			</p>
+		)}
 	</div>
 )}
 
@@ -103,6 +111,11 @@ const { items, heading, scope } = Astro.props;
 	margin: 0;
 	min-width: 0;
 	max-width: 78ch;
+}
+
+.correction-data-row {
+	margin: 0;
+	min-width: 0;
 }
 
 .correction-list {

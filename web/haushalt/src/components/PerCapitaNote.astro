@@ -23,15 +23,19 @@ const { beforePublisher, beforePublisherSegments, publisher, publisherLang, afte
 <div class="per-capita-notes">
 	{censusBreak && (
 		<p class="per-capita-census-break" data-census-break-note>
-			{censusBreak.beforeBases}
-			{censusBreak.basesLang ? <span lang={censusBreak.basesLang}>{censusBreak.bases}</span> : censusBreak.bases}
-			{censusBreak.afterBases}
+			{[
+				censusBreak.beforeBases,
+				censusBreak.basesLang ? <span lang={censusBreak.basesLang}>{censusBreak.bases}</span> : censusBreak.bases,
+				censusBreak.afterBases,
+			]}
 		</p>
 	)}
 	<p class="per-capita-note tnum" data-per-capita-note>
-		{beforePublisherSegments ? <TermText segments={beforePublisherSegments} /> : beforePublisher}
-		{publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher}
-		{afterPublisher}
+		{[
+			beforePublisherSegments ? <TermText segments={beforePublisherSegments} /> : beforePublisher,
+			publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher,
+			afterPublisher,
+		]}
 	</p>
 </div>
 

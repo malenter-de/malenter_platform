@@ -1014,10 +1014,11 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			/class="diff-pct"/,
 			"/verlauf/aufgabe/: confirmed-complete 2025 whole-budget row must keep percentage",
 		);
-		// Correction count on /verlauf/aufgabe/ agrees with /daten/ (both show 2 Korrekturen for plan 2025, not 1!).
+		// Correction count in the notice directly above /verlauf/aufgabe/ table agrees with /daten/ (both show 2 Korrekturen for plan 2025, not 1!).
+		const trendNoticeDe = trendDe.match(/<div\b[^>]*data-trend-corrections[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 		assert.ok(
-			trend2025Row.includes("Haushaltsplan 2025: 2 Korrekturen"),
-			`/verlauf/aufgabe/: correction count for plan 2025 must match /daten/ (2 Korrekturen), got: ${stripTags(trend2025Row)}`,
+			trendNoticeDe.includes("Haushaltsplan 2025: 2 Korrekturen"),
+			`/verlauf/aufgabe/: correction count for plan 2025 must match /daten/ (2 Korrekturen), got: ${stripTags(trendNoticeDe)}`,
 		);
 
 		// Dependent area-1 in 2025 plan STILL carries held-back mark and suppresses %!

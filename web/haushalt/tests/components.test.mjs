@@ -247,14 +247,14 @@ test("LevelExplorer labels segments >= 5.6% with short name + %, smaller ones wi
 		"Bereich 5 8 %",
 	]);
 
-	// Segments < 5.6% carry sequential numbers 1..3 on the ring and before their corresponding list rows.
+	// Segments < 5.6% carry their 1-based list positions (6, 7, 8) on the ring and before their corresponding list rows.
 	const numberLabels = [...body.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
 		(m) => m[1],
 	);
-	assert.deepEqual(numberLabels, ["1", "2", "3"]);
+	assert.deepEqual(numberLabels, ["6", "7", "8"]);
 
 	const rowNumbers = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*([^<]+?)\s*<\/span>/gi)].map((m) => m[1]);
-	assert.deepEqual(rowNumbers, ["1", "2", "3"]);
+	assert.deepEqual(rowNumbers, ["6", "7", "8"]);
 
 	// Every segment i in 0..6 carries slot-(i+1) in order, and "other" carries slot-other.
 	for (let i = 0; i < 7; i++) {

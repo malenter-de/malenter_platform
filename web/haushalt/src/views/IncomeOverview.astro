@@ -6,6 +6,7 @@
 // pages, followed by "Was an Kreis und Land geht" / "What goes to the district
 // and the state" when transfer expenses (row 15) or interest (row 21) exist.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
+import CorrectionNotice from "../components/CorrectionNotice.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DistrictStateLevies from "../components/DistrictStateLevies.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -38,6 +39,12 @@ import {
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
+import {
+	accountsResultCorrections,
+	buildCorrectionDataLink,
+	formatCorrectionLine,
+	overallResultCorrectionsForColumn,
+} from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import {
 	collectDrilldownIncomeRows,
@@ -192,6 +199,16 @@ const nodeExpenses =
 const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (rootFigures?.result ?? null);
 const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
 
+const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
+const directRawHeroCorrections =
+	useAccountsAtHero && accounts
+		? accountsResultCorrections(accounts.document, fiscalYear)
+		: overallResultCorrectionsForColumn(plan.document, ctx.column);
+const directHeroCorrections = directRawHeroCorrections.map((entry) =>
+	formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: index.unitNodeBySlug.values() }),
+);
+const directHeroDataLink = directHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
+
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
@@ -340,6 +357,9 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				)}
 			</h1>
 
+			{hasColFigures && directHeroCorrections.length > 0 && (
+				<CorrectionNotice items={directHeroCorrections} dataLink={directHeroDataLink} scope="income-overall" />
+			)}
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />

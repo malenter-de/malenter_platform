@@ -3,9 +3,12 @@
 // Shows per part: the page's figure, the same year's other basis (when the year
 // has both), and the year before. Every rounded amount carries its exact euro
 // value in `title` and `.sr-only`; held-back figures and differences carry the
-// warning mark (and no percent on affected diffs). Below 48 rem, rows and cells
-// switch to `display: block`, and no rule sets a width above 20 rem.
-// Imports no catalogue or formatter.
+// warning mark (and no percent on affected diffs); corrected comparison tables
+// carry a calm notice directly above the table (never a '*' mark at a number).
+// Below 48 rem, rows and cells switch to `display: block`, and no rule sets a
+// width above 20 rem. Imports no catalogue or formatter.
+
+import type { CompactCorrectionNotice } from "../lib/corrections.ts";
 
 export type CompareCell =
 	| {
@@ -57,6 +60,7 @@ interface Props {
 	heldBackNotes: readonly string[];
 	correctedAlt?: string;
 	correctedNotes?: readonly string[];
+	correctedNotices?: readonly CompactCorrectionNotice[];
 	rows: readonly CompareRow[];
 	csvHref?: string;
 	csvFileName?: string;
@@ -76,8 +80,7 @@ const {
 	heldBackShortAlt,
 	heldBackDiffAlt,
 	heldBackNotes,
-	correctedAlt = "",
-	correctedNotes = [],
+	correctedNotices = [],
 	rows,
 	csvHref,
 	csvFileName,
@@ -90,12 +93,8 @@ const {
 	<details class="compare-details" data-compare-details>
 		<summary class="compare-summary">{heading}</summary>
 		<div class="compare-body">
-			<p
-				class="compare-table-caption"
-				data-table-caption
-				aria-hidden={heldBackNotes.length === 0 && correctedNotes.length === 0 ? "true" : undefined}
-			>
-				{#if heldBackNotes.length === 0 && correctedNotes.length === 0}
+			<p class="compare-table-caption" data-table-caption aria-hidden={heldBackNotes.length === 0 ? "true" : undefined}>
+				{#if heldBackNotes.length === 0}
 					{caption}
 				{:else}
 					<span aria-hidden="true">{caption}</span>
@@ -107,14 +106,61 @@ const {
 						<span class="sr-only"> {heldBackShortAlt}:</span> {heldBackNotes.join("; ")}
 					</span>
 				{/if}
-				{#if correctedNotes.length > 0}
-					<span class="cap-corrected" data-corrected-mark>
-						{" "}
-						<span aria-hidden="true">*</span>
-						<span class="sr-only"> {correctedAlt}:</span> {correctedNotes.join("; ")}
-					</span>
-				{/if}
 			</p>
+			{#if correctedNotices.length > 0}
+				<div
+					class="compare-correction-notice"
+					role="note"
+					data-correction-compact
+					data-correction-scope="compare-table"
+				>
+					{#if correctedNotices.length === 1}
+						<p class="compare-correction-line">
+							<strong class="tnum">{correctedNotices[0].prefix}</strong>{#if correctedNotices[0].changes.length > 0}
+								{" "}{#each correctedNotices[0].changes as ch, idx (idx)}
+									{#if idx > 0}
+										;
+									{/if}{#if ch.label}
+										<span lang={ch.labelLang}>{ch.label}</span>:
+									{/if}{ch.text}
+								{/each}{#if correctedNotices[0].moreText}
+									; {correctedNotices[0].moreText}
+								{/if}
+							{/if}{" · "}<a
+								class="compare-correction-link"
+								href={correctedNotices[0].dataHref}
+								aria-label={correctedNotices[0].dataLinkAriaLabel}
+								data-correction-data-link
+								>{correctedNotices[0].dataLinkLabel}</a
+							>
+						</p>
+					{:else}
+						<ul class="compare-correction-list">
+							{#each correctedNotices as notice (notice.dataHref + notice.prefix)}
+								<li class="compare-correction-line">
+									<strong class="tnum">{notice.prefix}</strong>{#if notice.changes.length > 0}
+										{" "}{#each notice.changes as ch, idx (idx)}
+											{#if idx > 0}
+												;
+											{/if}{#if ch.label}
+												<span lang={ch.labelLang}>{ch.label}</span>:
+											{/if}{ch.text}
+										{/each}{#if notice.moreText}
+											; {notice.moreText}
+										{/if}
+									{/if}{" · "}<a
+										class="compare-correction-link"
+										href={notice.dataHref}
+										aria-label={notice.dataLinkAriaLabel}
+										data-correction-data-link
+										>{notice.dataLinkLabel}</a
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable table container (WCAG 2.1.1) -->
 			<section class="compare-table-wrap arbo-surface" tabindex="0" aria-label={regionLabel}>
@@ -143,7 +189,12 @@ const {
 									{/if}
 								</th>
 
-								<td class="num" data-label={colCurrent} data-compare-cell="current">
+								<td
+									class="num"
+									data-label={colCurrent}
+									data-compare-cell="current"
+									data-corrected={row.currentCorrected ? "true" : undefined}
+								>
 									{#if row.currentAmountShort && row.currentAmountExact}
 										<span class="cmp-amt" title={row.currentAmountExact}>
 											<span aria-hidden="true">{row.currentAmountShort}</span>
@@ -156,13 +207,6 @@ const {
 												<span class="sr-only"> {heldBackShortAlt}</span>
 											</span>
 										{/if}
-										{#if row.currentCorrected}
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {correctedAlt}</span>
-											</span>
-										{/if}
 									{:else}
 										<span class="cmp-na">{row.currentMissingLabel}</span>
 										{#if row.currentMissingReason}
@@ -172,7 +216,15 @@ const {
 								</td>
 
 								{#if colOtherBasis !== null && row.otherBasis !== null}
-									<td class="num" data-label={colOtherBasis} data-compare-cell="other-basis">
+									<td
+										class="num"
+										data-label={colOtherBasis}
+										data-compare-cell="other-basis"
+										data-corrected={row.otherBasis.comparable &&
+										(row.otherBasis.amountCorrected || row.otherBasis.diffCorrected)
+											? "true"
+											: undefined}
+									>
 										{#if row.otherBasis.comparable}
 											<span class="cmp-amt" title={row.otherBasis.amountExact}>
 												<span aria-hidden="true">{row.otherBasis.amountShort}</span>
@@ -185,33 +237,12 @@ const {
 													<span class="sr-only"> {heldBackShortAlt}</span>
 												</span>
 											{/if}
-											{#if row.otherBasis.amountCorrected}
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {correctedAlt}</span>
-												</span>
-											{/if}
 											{#if row.otherBasis.diffPct}
 												<span class="cmp-pct" data-compare-diff title={row.otherBasis.diffExact ?? undefined}>
 													{" "}({row.otherBasis.diffPct})
 												</span>
-												{#if row.otherBasis.diffCorrected && !row.otherBasis.amountCorrected}
-													<span class="corrected-mark" data-corrected-mark>
-														{" "}
-														<span aria-hidden="true">*</span>
-														<span class="sr-only"> {correctedAlt}</span>
-													</span>
-												{/if}
 											{:else if row.otherBasis.diffShort && row.otherBasis.diffExact === null}
 												<span class="cmp-pct" data-compare-diff> ({row.otherBasis.diffShort})</span>
-												{#if row.otherBasis.diffCorrected && !row.otherBasis.amountCorrected}
-													<span class="corrected-mark" data-corrected-mark>
-														{" "}
-														<span aria-hidden="true">*</span>
-														<span class="sr-only"> {correctedAlt}</span>
-													</span>
-												{/if}
 											{:else if row.otherBasis.diffHeldBack}
 												<span class="held-back-mark" data-held-back-mark>
 													{" "}
@@ -226,7 +257,15 @@ const {
 									</td>
 								{/if}
 
-								<td class="num" data-label={colPrevYear} data-compare-cell="prev-year">
+								<td
+									class="num"
+									data-label={colPrevYear}
+									data-compare-cell="prev-year"
+									data-corrected={row.prevYear.comparable &&
+									(row.prevYear.amountCorrected || row.prevYear.diffCorrected)
+										? "true"
+										: undefined}
+								>
 									{#if row.prevYear.comparable}
 										<span class="cmp-amt" title={row.prevYear.amountExact}>
 											<span aria-hidden="true">{row.prevYear.amountShort}</span>
@@ -242,33 +281,12 @@ const {
 												<span class="sr-only"> {heldBackShortAlt}</span>
 											</span>
 										{/if}
-										{#if row.prevYear.amountCorrected}
-											<span class="corrected-mark" data-corrected-mark>
-												{" "}
-												<span aria-hidden="true">*</span>
-												<span class="sr-only"> {correctedAlt}</span>
-											</span>
-										{/if}
 										{#if row.prevYear.diffPct}
 											<span class="cmp-pct" data-compare-diff title={row.prevYear.diffExact ?? undefined}>
 												{" "}({row.prevYear.diffPct})
 											</span>
-											{#if row.prevYear.diffCorrected && !row.prevYear.amountCorrected}
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {correctedAlt}</span>
-												</span>
-											{/if}
 										{:else if row.prevYear.diffShort && row.prevYear.diffExact === null}
 											<span class="cmp-pct" data-compare-diff> ({row.prevYear.diffShort})</span>
-											{#if row.prevYear.diffCorrected && !row.prevYear.amountCorrected}
-												<span class="corrected-mark" data-corrected-mark>
-													{" "}
-													<span aria-hidden="true">*</span>
-													<span class="sr-only"> {correctedAlt}</span>
-												</span>
-											{/if}
 										{:else if row.prevYear.diffHeldBack}
 											<span class="held-back-mark" data-held-back-mark>
 												{" "}
@@ -388,10 +406,53 @@ const {
 	font-weight: 600;
 }
 
-.cap-corrected,
-.corrected-mark {
-	color: var(--hh-corrected);
+.compare-correction-notice {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 0.65rem 0.9rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.35rem;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.86rem;
+	line-height: 1.48;
+	color: var(--muted);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.compare-correction-list {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.3rem;
+}
+
+.compare-correction-line {
+	margin: 0;
+	min-width: 0;
+}
+
+.compare-correction-line strong {
+	color: var(--ink);
 	font-weight: 600;
+}
+
+.compare-correction-link {
+	padding-block: 0.2rem;
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.compare-correction-link:hover {
+	color: var(--blue-hover);
 }
 
 .compare-table th,

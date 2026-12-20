@@ -1080,8 +1080,10 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				`M1 1280px max header height across ${headerSampleRoutes.length} pages: ${maxHeader1280}px (<= 72px)`,
 			);
 
-			// 1,024 px: intentional 2-row grid (row 1: brand + context; row 2: nav-links + tools, visual order === Tab order)
+			// 1,024 px: single-line compact header (<= 72 px) switching main links into the compact menu;
+			// brand + menu + year/status + tools stay on one row in exact DOM/Tab order.
 			await browser.setViewport(1024, 900);
+			let maxHeader1024 = 0;
 			for (const { origin, route } of [
 				{ origin: srvRealistic.origin, route: "/" },
 				{ origin: srvRealistic.origin, route: "/2025/" },
@@ -1091,13 +1093,15 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 			]) {
 				await browser.goto(`${origin}${route}`);
 				const m = await browser.eval(`(() => {
+					const hdr = document.querySelector("header.site-nav");
 					const brand = document.querySelector("header.site-nav .brand-cluster")?.getBoundingClientRect();
 					const ctx = document.querySelector("header.site-nav .header-context")?.getBoundingClientRect();
-					const links = [...document.querySelectorAll("header.site-nav .nav-links a")];
 					const tools = document.querySelector("header.site-nav .nav-tools")?.getBoundingClientRect();
-					const linkRects = links.map((a) => a.getBoundingClientRect());
-					const uniqueLinkRows = new Set(linkRects.map((r) => Math.round(r.top / 8))).size;
-					// Verify visible focusable elements in header follow visual reading order (top-to-bottom, left-to-right).
+					const navLinksEl = document.querySelector("header.site-nav .nav-links");
+					const phoneMenuEl = document.querySelector("header.site-nav .phone-menu");
+					const phoneSummary = phoneMenuEl?.querySelector("summary")?.getBoundingClientRect();
+					const phoneToolsEl = phoneMenuEl?.querySelector("[data-phone-menu-tools]");
+					// Verify visible focusable elements in header stay on one row and follow left-to-right Tab order.
 					const focusables = [...document.querySelectorAll("header.site-nav a[href], header.site-nav summary, header.site-nav button")]
 						.filter((el) => {
 							const closedDetails = el.closest("details:not([open])");
@@ -1114,40 +1118,61 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 						const prev = focusables[i - 1];
 						const cur = focusables[i];
 						const sameRow = Math.abs(cur.top - prev.top) <= 14;
-						if ((!sameRow && cur.top < prev.top) || (sameRow && cur.left < prev.left - 2)) {
+						if (!sameRow || cur.left < prev.left - 2) {
 							tabMatchesVisual = false;
 						}
 					}
+					// Opening the compact menu must reveal navigation links without inflating header height.
+					const heightBeforeOpen = Math.round(hdr.getBoundingClientRect().height);
+					phoneMenuEl?.setAttribute("open", "");
+					const openLinks = [...(phoneMenuEl?.querySelectorAll(".phone-menu-list a") ?? [])].filter((a) => {
+						const r = a.getBoundingClientRect();
+						return r.width > 0 && r.height > 0;
+					}).length;
+					const heightWhileOpen = Math.round(hdr.getBoundingClientRect().height);
+					phoneMenuEl?.removeAttribute("open");
 					return {
-						h: Math.round(document.querySelector("header.site-nav").getBoundingClientRect().height),
+						h: heightBeforeOpen,
+						hOpen: heightWhileOpen,
 						sw: document.documentElement.scrollWidth,
 						cw: document.documentElement.clientWidth,
 						brandTop: Math.round(brand?.top ?? 0),
 						ctxTop: Math.round(ctx?.top ?? 0),
-						linksTop: Math.round(linkRects[0]?.top ?? 0),
 						toolsTop: Math.round(tools?.top ?? 0),
-						linkRows: uniqueLinkRows,
+						navLinksHidden: navLinksEl ? getComputedStyle(navLinksEl).display === "none" : false,
+						phoneMenuVisible: Boolean(phoneSummary && phoneSummary.width > 0 && phoneSummary.height > 0),
+						phoneToolsHidden: phoneToolsEl ? getComputedStyle(phoneToolsEl).display === "none" : false,
+						openLinks,
 						tabMatchesVisual,
 						focusables,
 					};
 				})()`);
+				maxHeader1024 = Math.max(maxHeader1024, m.h);
+				assert.ok(m.h <= 72, `M1 1024px ${route}: compact header height ${m.h}px exceeds 72px`);
+				assert.ok(m.hOpen <= 72, `M1 1024px ${route}: opening compact menu inflated header to ${m.hOpen}px`);
 				assert.ok(m.sw <= m.cw, `M1 1024px ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
-				assert.equal(m.linkRows, 1, `M1 1024px ${route}: .nav-links must stay on one clean row, got ${m.linkRows}`);
-				assert.ok(
-					Math.abs(m.brandTop - m.ctxTop) <= 12,
-					`M1 1024px ${route}: brand (${m.brandTop}) and context (${m.ctxTop}) must share row 1`,
+				assert.equal(m.navLinksHidden, true, `M1 1024px ${route}: inline .nav-links must be hidden at 1024px`);
+				assert.equal(m.phoneMenuVisible, true, `M1 1024px ${route}: compact menu summary must be visible at 1024px`);
+				assert.equal(
+					m.phoneToolsHidden,
+					true,
+					`M1 1024px ${route}: .phone-menu-tools must stay hidden while .nav-tools is visible`,
 				);
 				assert.ok(
-					Math.abs(m.linksTop - m.toolsTop) <= 12,
-					`M1 1024px ${route}: nav-links (${m.linksTop}) and nav-tools (${m.toolsTop}) must share row 2`,
+					m.openLinks >= 5,
+					`M1 1024px ${route}: compact menu must expose navigation links (got ${m.openLinks})`,
 				);
-				assert.ok(m.linksTop > m.brandTop + 20, `M1 1024px ${route}: row 2 must sit cleanly below row 1`);
+				assert.ok(
+					Math.abs(m.brandTop - m.ctxTop) <= 12 && Math.abs(m.brandTop - m.toolsTop) <= 12,
+					`M1 1024px ${route}: brand (${m.brandTop}), context (${m.ctxTop}), and tools (${m.toolsTop}) must share one line`,
+				);
 				assert.equal(
 					m.tabMatchesVisual,
 					true,
-					`M1 1024px ${route}: header Tab order must match visual grid order: ${JSON.stringify(m.focusables)}`,
+					`M1 1024px ${route}: header Tab order must match single-row visual order: ${JSON.stringify(m.focusables)}`,
 				);
 			}
+			t.diagnostic(`M1 1024px max compact header height: ${maxHeader1024}px (<= 72px)`);
 
 			// 2) Req 2 (M8) & review_2 F3: Unit pages at 1,280 px — #bild starts above y = 650 px, Form switch at picture
 			await browser.setViewport(1280, 900);

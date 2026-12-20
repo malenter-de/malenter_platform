@@ -148,14 +148,59 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 				),
 				`${rel}: must show dynamic held_back=0 for plan 2025`,
 			);
-			// The held-back tables are named by unit and statement, where the release names them.
+			// The held-back tables are named by unit, statement, and reason, where the release names them.
 			const unitsList = html.match(/data-method-held-back-units[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
 			assert.ok(unitsList.includes("Wahlen und Statistik"), `${rel}: must name the held-back unit`);
 			assert.ok(
 				unitsList.includes(locale === "de" ? "Teilfinanzplan" : "Partial financial plan"),
 				`${rel}: must name the held-back statement`,
 			);
+			assert.match(unitsList, /data-held-back-reason/, `${rel}: must render held-back reason on /methode/`);
+			assert.ok(
+				unitsList.includes("check incomplete (row 43 could not be checked)"),
+				`${rel}: must display the fixture's held-back reason`,
+			);
+			if (locale === "en") {
+				assert.match(
+					unitsList,
+					/<span\b[^>]*data-held-back-reason[^>]*lang="de"/,
+					`${rel}: German fallback reason on EN page must carry lang="de"`,
+				);
+			}
+			// Method intro must state the exact warning-mark rule (only where a held-back table changes a shown total).
+			const methodHeldBackSec =
+				html.match(/<section\b[^>]*data-method-held-back[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(
+				methodHeldBackSec.includes(
+					locale === "de"
+						? "nur dort, wo eine zurückgehaltene Tabelle eine angezeigte Summe tatsächlich verändert"
+						: "only where a held-back table actually changes a shown total",
+				),
+				`${rel}: /methode/ must accurately state the warning-mark rule`,
+			);
 			assert.ok(!html.includes("[[hold_back]]"), `${rel}: no configuration syntax on a page for readers`);
+		}
+
+		// Also verify /daten/ and /en/data/ display the held-back reason inside the document detail fold.
+		for (const [locale, rel] of [
+			["de", "daten/index.html"],
+			["en", "en/data/index.html"],
+		]) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const heldBlock = html.match(/<div\b[^>]*data-doc-held-back[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(heldBlock.includes("Wahlen und Statistik"), `${rel}: /daten/ must name held-back unit`);
+			assert.match(heldBlock, /data-held-back-reason/, `${rel}: /daten/ must render held-back reason`);
+			assert.ok(
+				heldBlock.includes("check incomplete (row 43 could not be checked)"),
+				`${rel}: /daten/ must display the fixture's held-back reason`,
+			);
+			if (locale === "en") {
+				assert.match(
+					heldBlock,
+					/<span\b[^>]*data-held-back-reason[^>]*lang="de"/,
+					`${rel}: /en/data/ German fallback reason must carry lang="de"`,
+				);
+			}
 		}
 
 		// 4. F12: held-back notice on level & unit pages when plan has held_back > 0, absent when held_back === 0.
@@ -373,5 +418,49 @@ test("Data page links /openapi.yaml and /llms.txt with descriptions and states a
 		}
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
+	}
+});
+
+test("Req 2: /daten/ and /methode/ use HeldBackTable.note_en on EN pages and reason on DE pages", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-held-back-note-en-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		const docsPath = path.join(apiDir, "v1/budget/999990000000/documents.json");
+		const docsJson = JSON.parse(await readFile(docsPath, "utf8"));
+		const doc2026 = docsJson.documents.find((d) => d.plan_year === 2026);
+		assert.ok(doc2026?.held_back_tables?.length > 0, "fixture 2026 document must hold a held-back table");
+		doc2026.held_back_tables[0].note_en = "Partial financial plan printed incompletely in the source PDF.";
+		await writeFile(docsPath, JSON.stringify(docsJson, null, 2), "utf8");
+
+		runAstroBuild(apiDir, distDir);
+
+		for (const rel of ["daten/index.html", "methode/index.html"]) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			assert.ok(html.includes("check incomplete (row 43 could not be checked)"), `${rel}: DE page must show reason`);
+			assert.equal(
+				html.includes("Partial financial plan printed incompletely in the source PDF."),
+				false,
+				`${rel}: DE page must not show note_en`,
+			);
+		}
+		for (const rel of ["en/data/index.html", "en/method/index.html"]) {
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			assert.ok(
+				html.includes("Partial financial plan printed incompletely in the source PDF."),
+				`${rel}: EN page must show note_en when provided`,
+			);
+			assert.doesNotMatch(
+				html,
+				/<span\b[^>]*data-held-back-reason[^>]*lang="de"/,
+				`${rel}: EN note_en must not carry lang="de"`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
