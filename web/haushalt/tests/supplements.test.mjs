@@ -47,6 +47,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(here, "fixture/api");
+const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
 const popFixtureApiRoot = path.join(here, "fixture/population/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const astroCache = path.join(pkgRoot, ".astro");
@@ -712,6 +713,67 @@ test("Req 6 (synthetic actual-vs-supplemented-plan): annual accounts for 2026 ex
 			assert.ok(
 				html.includes(needle),
 				`${route}: 2026 annual-accounts comparison against supplemented 2026 plan must name "${needle}"`,
+			);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("F2 (null line page on income-kind and items-topic views): provenance and source lines say 'berechnet aus den Produkten' / 'calculated from the products'", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-null-page-"));
+	try {
+		const apiDir = path.join(tmpRoot, "api");
+		const distDir = path.join(tmpRoot, "dist");
+		await cp(fixtureTaxesApiRoot, apiDir, { recursive: true });
+
+		// Set page: null on every line of the 6.1.1 general-finance unit in 2026 (simulating a computed upper unit).
+		const taxUnitPath = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const taxUnit = JSON.parse(await readFile(taxUnitPath, "utf8"));
+		for (const tbl of taxUnit.tables) {
+			tbl.pages = [];
+			for (const line of tbl.lines) {
+				line.page = null;
+			}
+		}
+		await writeFile(taxUnitPath, JSON.stringify(taxUnit, null, "\t"), "utf8");
+
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(
+			topicsFile,
+			[
+				"[[topics]]",
+				'id = "steuern"',
+				'name_de = "Steuern"',
+				'name_en = "Taxes"',
+				'description_de = "Wichtigste Steuerarten."',
+				'description_en = "Main municipal taxes."',
+				'measure = "income"',
+				'synonyms_de = ["Grundsteuer", "Gewerbesteuer"]',
+				'synonyms_en = ["property tax", "trade tax"]',
+				'codes = ["6.1.1"]',
+				"unit_names = []",
+				'items = ["Grundsteuer", "Gewerbesteuer"]',
+				"items_group_rest = true",
+				"",
+			].join("\n"),
+			"utf8",
+		);
+
+		runAstroBuild(apiDir, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
+
+		for (const [route, expectedText] of [
+			["/2026/einnahmen/steuern/", "berechnet aus den Produkten"],
+			["/en/2026/income/taxes/", "calculated from the products"],
+			["/2026/themen/steuern/", "berechnet aus den Produkten"],
+			["/en/2026/topics/steuern/", "calculated from the products"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const prov = html.match(/<p\b[^>]*data-(?:income|topic)-provenance[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				stripTags(prov).includes(expectedText),
+				`${route}: provenance line must say "${expectedText}" when all unit lines have page: null (got: "${stripTags(prov)}")`,
 			);
 		}
 	} finally {
