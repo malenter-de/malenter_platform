@@ -1762,6 +1762,9 @@ export const en: Copy = {
 			"As amended by the {ordinal} supplementary budget {year} ({date}): The municipality changed its plan during the year.",
 		noticeLeadNoDate:
 			"As amended by the {ordinal} supplementary budget {year}: The municipality changed its plan during the year.",
+		noticeEntryLead:
+			"As amended by the {ordinal} supplementary budget {year}: The municipality changed this plan during the year.",
+		noticeEntryFoldSummary: "Original figures and sources",
 		noticeCompactLeadWithDate: "{ordinal} supplement {year} ({date}):",
 		noticeCompactLeadNoDate: "{ordinal} supplement {year}:",
 		noticeOriginallyPrefix: "Originally planned:",

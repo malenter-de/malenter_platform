@@ -261,6 +261,7 @@ const pictureSupplementNotice =
 				index,
 			})
 		: null;
+const entrySupplementNotice = pictureSupplementNotice ?? heroSupplementNotice;
 const currentColIdx = getColumnFigureIndex(currentNode.figures, ctx.column);
 const rootColIdx = getColumnFigureIndex(index.root.figures, ctx.column);
 const flowSupplementNotice =
@@ -863,7 +864,6 @@ const primaryApiPath =
 							scope={isRoot ? "lens-overall" : "lens-unit"}
 						/>
 					)}
-					{heroSupplementNotice && <SupplementNotice notice={heroSupplementNotice} scope="lens-totals" />}
 					{heroAncestorSummaryLinks.length > 0 && (
 						<CorrectionSummaryLine
 							prefix={t.corrections.ancestorPrefix}
@@ -986,7 +986,7 @@ const primaryApiPath =
 					dataLink={breakdownAncestorDataLink}
 				/>
 			)}
-			{pictureSupplementNotice && <SupplementNotice notice={pictureSupplementNotice} scope="lens-picture" />}
+			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
 
 			<LevelExplorer
 				showPictureSwitch={false}

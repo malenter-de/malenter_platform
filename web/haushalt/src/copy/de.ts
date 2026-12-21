@@ -1834,6 +1834,9 @@ export const de = {
 			"Stand nach dem {ordinal} Nachtragshaushalt {year} ({date}): Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
 		noticeLeadNoDate:
 			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
+		noticeEntryLead:
+			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des Jahres geändert.",
+		noticeEntryFoldSummary: "Ursprüngliche Zahlen und Quellen",
 		noticeCompactLeadWithDate: "Stand {ordinal} Nachtrag {year} ({date}):",
 		noticeCompactLeadNoDate: "Stand {ordinal} Nachtrag {year}:",
 		noticeOriginallyPrefix: "Ursprünglich geplant:",

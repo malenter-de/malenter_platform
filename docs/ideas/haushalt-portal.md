@@ -47,7 +47,15 @@ first screen is simple, and nothing is hidden behind it.
    phone) and the ring starts within 600 px / 760 px; when a node
    carries a correction notice, the notice stands directly above the
    totals strip it changed (rule 16.5), shifting strip and ring down by
-   the notice height.
+   the notice height. On supplemented plan years, the totals strip
+   already carries *"ursprünglich …"* beside each figure so it gets no
+   separate notice of its own; instead one compact entry notice stands
+   above the picture (`≤ 120 px` high at 1 280 px / `≤ 200 px` at
+   375 px, folding the original figures and document links into a closed
+   `<details>`), keeping the ring top within 720 px at 1 280 px and
+   900 px at 375 px on supplemented year and level pages (and `#bild`
+   below 770 px at 1 280 px on supplemented unit pages), while
+   unsupplemented pages keep their 600 px / 760 px / 650 px limits.
 2. **Simple at the top, complete below.** Every aggregate opens: task
    area, product group, product, the rows of its plan, the printed line
    with its page. A simplification is a level one can leave, never a
@@ -217,7 +225,12 @@ first screen is simple, and nothing is hidden behind it.
    Jahre"* to `/verlauf/aufgabe/`) → further pages, source line with CSV
    download,
    per-resident attribution note and a closed glossary fold (page height
-   under 3 500 px at 375 px); from any page of the portal, every
+   under 3 500 px at 375 px; the denser start-page spacing — inline
+   *Form* switch, tighter vertical rhythm and compact overview-years
+   correction notice — applies uniformly to every installation,
+   supplemented or not, so supplemented start pages stay within the same
+   raw pixel limits without maintaining two divergent start-page
+   layouts); from any page of the portal, every
    navigable year is reached from the header. Where released annual accounts exist
    for a fiscal year, the whole budget's actual result comes from them
    ("laut Jahresabschluss {year}", linked to its entry on `/daten/`) and
@@ -326,25 +339,37 @@ first screen is simple, and nothing is hidden behind it.
    `/daten/` lists every correction of a document beside its held-back
    tables and their reasons. Where an applied supplementary budget
    (*Nachtragshaushalt*, `Plan.supplements`) changes figures of a plan
-   year, every standard view shows the figures in force, headline figures
-   on `/` and `/{year}/` (result, income, expenses and investments) carry
-   *"inkl. 1. Nachtrag"* (*"incl. 1st supplement"*, with the matching
-   ordinal) and show the originally adopted figure beside them in smaller
-   type (*"ursprünglich …"* / *"originally …"*), and a calm inline notice
-   stands directly above every table or figure whose amounts changed
-   (**never** a mark at a cell or number): stating the supplement and its
-   date in plain language, naming the original figure(s) (folding more
-   than three changed rows behind a no-JS `<details>` *"Alle Änderungen
-   zeigen"* / *"Show all changes"*), and linking to `/{year}/nachtrag/`
-   (`/en/{year}/supplement/`), the supplementary budget PDF/page and the
-   original plan PDF/page. For derived figures (`derived: true`, computed
-   sums or reviewed partial supplement pairings), the notice states
-   *"berechnet"* (*"calculated"*) and never invents a printed supplement
-   page; where an amount's `page` is null, the source line reads
-   *"berechnet aus den Produkten"* (*"calculated from the products"*).
-   Year-on-year comparisons use figures in force of both years, and any
-   plan-vs-result comparison against a supplemented plan names it
-   explicitly (*"inkl. 1. Nachtrag"*). Where the release assigned a unit's product-framework
+   year, every standard view shows the figures in force; headline figures
+   on `/` (result, income and expenses) and `/{year}/` (result, income,
+   expenses and investments) carry *"inkl. 1. Nachtrag"* (*"incl. 1st
+   supplement"*, with the matching ordinal) and show the originally
+   adopted figure beside them in smaller type (*"ursprünglich …"* /
+   *"originally …"*). On year, level, income-overview and unit pages,
+   the totals strip and the entry picture share **one** compact notice
+   directly above the picture (`≤ 120 px` at 1 280 px, `≤ 200 px` at
+   375 px, keeping the ring within 720 px / 900 px and unit `#bild`
+   below 770 px at 1 280 px): one sentence (*"Stand nach dem 1.
+   Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des
+   Jahres geändert."*) with the link to `/{year}/nachtrag/`
+   (`/en/{year}/supplement/`) and, folded in a closed `<details>`, the
+   original figures of that picture and the links to the supplementary
+   budget PDF/page and the original plan PDF/page. Tables and charts
+   further down (and on `/`, `/verlauf/`, `/einnahmen/<kind>/`,
+   `/investitionen/`, `/verzeichnis/` and `/themen/`) keep their own
+   calm inline notice directly above each changed table or figure
+   (**never** a mark at a cell or number), naming the original
+   figure(s) (folding more than three changed rows behind a no-JS
+   `<details>` *"Alle Änderungen zeigen"* / *"Show all changes"*) and
+   linking to `/{year}/nachtrag/` and both official PDFs. For derived
+   figures (`derived: true`, computed sums or reviewed partial
+   supplement pairings), the notice states *"berechnet"* (*"calculated"*)
+   and never invents a printed supplement page; where an amount's `page`
+   is null, the source line reads *"berechnet aus den Produkten"*
+   (*"calculated from the products"*). Because the API delivers figures
+   in force for every fiscal year, year-on-year comparisons use figures
+   in force for both years by construction; any plan-vs-result
+   comparison against a supplemented plan names it explicitly (*"inkl.
+   1. Nachtrag"*). Where the release assigned a unit's product-framework
    code (`manifest.json` `assigned[]`) rather than reading it printed in
    the plan, that unit's page states this in one quiet line.
 10. **The download is next to the figure,** the same data as CSV, and

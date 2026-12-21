@@ -223,8 +223,8 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0);
 
 	.fig-card .fig-original {
 		grid-column: 1 / -1;
-		font-size: 0.75rem;
-		line-height: 1.2;
+		font-size: 0.74rem;
+		line-height: 1.16;
 	}
 
 	.fig-card .fig-per-capita {
@@ -232,6 +232,45 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0);
 		padding-top: 0.15rem;
 		font-size: 0.76rem;
 		line-height: 1.2;
+	}
+
+	/* On supplemented mobile pages, flex rows lay out headline + amount independently
+	   from original + per-resident so the ring stays <= 900 px without affecting unsupplemented pages. */
+	.fig-strip[data-has-original] .fig-card {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.06rem 0.5rem;
+		padding: 0.2rem 0.65rem;
+	}
+
+	.fig-strip[data-has-original] .fig-card dt {
+		flex: 1 1 55%;
+		min-width: 0;
+		font-size: 0.78rem;
+		line-height: 1.18;
+	}
+
+	.fig-strip[data-has-original] .fig-card .fig-amount,
+	.fig-strip[data-has-original] .fig-card .fig-missing {
+		flex: 0 0 auto;
+	}
+
+	.fig-strip[data-has-original] .fig-card .fig-original {
+		flex: 1 1 auto;
+		min-width: 0;
+		font-size: 0.72rem;
+		line-height: 1.14;
+	}
+
+	.fig-strip[data-has-original] .fig-card .fig-per-capita {
+		flex: 0 1 auto;
+		padding-top: 0;
+		border-top: 0;
+		text-align: right;
+		font-size: 0.72rem;
+		line-height: 1.14;
 	}
 }
 </style>

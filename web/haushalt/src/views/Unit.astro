@@ -259,6 +259,7 @@ const unitPictureSupplementNotice =
 				locale,
 			})
 		: null;
+const unitEntrySupplementNotice = unitPictureSupplementNotice ?? unitHeroSupplementNotice;
 const unitChartSupplementNotice =
 	unitSupplements.length > 0
 		? buildUnitChartSupplementNotice({
@@ -574,7 +575,9 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 			{orphanHeroCorrections.length > 0 && (
 				<CorrectionNotice items={orphanHeroCorrections} dataLink={unitCorrectionDataLink} scope="unit-hero" />
 			)}
-			{unitHeroSupplementNotice && <SupplementNotice notice={unitHeroSupplementNotice} scope="unit-totals" />}
+			{!hasUnitPictureSection && unitHeroSupplementNotice && (
+				<SupplementNotice notice={unitHeroSupplementNotice} scope="unit-totals" fold={true} />
+			)}
 
 			{hasColFigures ? (
 				<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
@@ -655,7 +658,9 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 						)}
 					</p>
 				)}
-				{unitPictureSupplementNotice && <SupplementNotice notice={unitPictureSupplementNotice} scope="unit-picture" />}
+				{unitEntrySupplementNotice && (
+					<SupplementNotice notice={unitEntrySupplementNotice} scope="unit-picture" fold={true} />
+				)}
 				{unitKindExplorer ? (
 					<LevelExplorer
 						showPictureSwitch={true}

@@ -260,6 +260,7 @@ const incomeKindsSuppNotice =
 				feedsFilter: new Set([10]),
 			})
 		: null;
+const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice;
 const incomeSourceSupplements = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
@@ -418,9 +419,6 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			{hasColFigures && directHeroCorrections.length > 0 && (
 				<CorrectionNotice items={directHeroCorrections} dataLink={directHeroDataLink} scope="income-overall" />
 			)}
-			{hasColFigures && incomeHeroSuppNotice && (
-				<SupplementNotice notice={incomeHeroSuppNotice} scope="income-totals" />
-			)}
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
@@ -433,7 +431,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				{fill(inc.rootRingHeading, { year: fiscalYear })}
 			</h2>
 
-			{incomeKindsSuppNotice && <SupplementNotice notice={incomeKindsSuppNotice} scope="income-kinds" />}
+			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
 
 			<LevelExplorer
 				showPictureSwitch={false}

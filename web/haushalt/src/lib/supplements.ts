@@ -78,6 +78,8 @@ export interface SupplementNoticeData {
 	planYear: number;
 	supplementNumber: number;
 	lead: string;
+	entryLead?: string;
+	entryFoldSummary?: string;
 	compactLead?: string;
 	compactText?: string;
 	originallySummary?: string;
@@ -161,6 +163,11 @@ function buildCompactLead(supp: SupplementRef, planYear: number, locale: Locale)
 		});
 	}
 	return fill(s.noticeCompactLeadNoDate, { ordinal, year: planYear });
+}
+
+function buildEntryLead(supp: SupplementRef, planYear: number, locale: Locale): string {
+	const s = copy[locale].supplements;
+	return fill(s.noticeEntryLead, { ordinal: formatOrdinal(supp.number, locale), year: planYear });
 }
 
 function buildDocLink(
@@ -379,6 +386,8 @@ export function buildResultTotalsSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
 		derivedNote: isDerived ? s.noticeDerivedSingleNote : undefined,
 		topChanges: changes,
@@ -449,6 +458,8 @@ export function buildFinancialTotalsSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
 		derivedNote: isDerived ? s.noticeDerivedSingleNote : undefined,
 		topChanges,
@@ -548,6 +559,8 @@ export function buildChildrenSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		compactLead: buildCompactLead(supp, planYear, locale),
 		compactText,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
@@ -620,6 +633,8 @@ export function buildKindsSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
@@ -694,6 +709,8 @@ export function buildUnitTableSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
@@ -770,6 +787,8 @@ export function buildUnitChartSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
@@ -981,6 +1000,8 @@ export function buildAccountLinesSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
@@ -1048,6 +1069,8 @@ export function buildInvestmentUnitsSupplementNotice(params: {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		entryLead: buildEntryLead(supp, planYear, locale),
+		entryFoldSummary: s.noticeEntryFoldSummary,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
