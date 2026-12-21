@@ -1141,7 +1141,7 @@ export function prepareDistrictStateLeviesView(params: {
 	const inc = t.income;
 	const lv = inc.levies;
 	const dataLang = locale === "de" ? undefined : "de";
-	const municipalityLabel = municipality ?? (locale === "de" ? "die Gemeinde" : "the municipality");
+	const municipalityLabel = municipality ?? lv.defaultMunicipality;
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);

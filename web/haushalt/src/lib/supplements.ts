@@ -177,7 +177,7 @@ function buildDocLink(
 		return {
 			href: pdfHref(officialUrl, page),
 			label: fill(s.noticePageLink, { docLabel, page, host }),
-			compactLabel: locale === "en" ? `${compactBase}, p. ${page} (${host})` : `${compactBase}, S. ${page} (${host})`,
+			compactLabel: fill(s.noticeCompactDocPageLink, { label: compactBase, page, host }),
 			external: true,
 			kind,
 		};
@@ -540,12 +540,7 @@ export function buildChildrenSupplementNotice(params: {
 	const s = copy[locale].supplements;
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	const firstCompact = topChanges[0].compactLine ?? topChanges[0].formattedLine;
-	const moreCompact =
-		changes.length > 1
-			? locale === "de"
-				? ` (+${changes.length - 1} weitere)`
-				: ` (+${changes.length - 1} more)`
-			: "";
+	const moreCompact = changes.length > 1 ? ` ${fill(s.noticeCompactMore, { count: changes.length - 1 })}` : "";
 	const compactText = anyDerived
 		? `${firstCompact}${moreCompact} (${s.noticeItemDerivedSuffix}).`
 		: `${firstCompact}${moreCompact}.`;

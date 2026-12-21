@@ -540,6 +540,7 @@ export const de = {
 		levies: {
 			sectionId: "kreis-und-land",
 			interestSectionId: "zinsen",
+			defaultMunicipality: "die Gemeinde",
 			heading: "Was {municipality} an Kreis und Land abgibt",
 			intro:
 				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen und Abgaben sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
@@ -1848,6 +1849,8 @@ export const de = {
 		noticeSupplementPageLinkCompact: "Änderungen {year}",
 		noticeSupplementDocLinkCompact: "Nachtrag",
 		noticeOriginalDocLinkCompact: "Plan",
+		noticeCompactDocPageLink: "{label}, S. {page} ({host})",
+		noticeCompactMore: "(+{count} weitere)",
 		noticeCompactItemShort: "{label} {inForce} statt {original}",
 		noticeDirectoryLead:
 			"Alle Beträge dieses Verzeichnisses entsprechen dem Stand nach dem {ordinal} Nachtragshaushalt {year}.",

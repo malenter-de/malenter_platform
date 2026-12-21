@@ -490,6 +490,7 @@ export const en: Copy = {
 		levies: {
 			sectionId: "district-and-state",
 			interestSectionId: "interest",
+			defaultMunicipality: "the municipality",
 			heading: "What {municipality} pays out to the district and the state",
 			intro:
 				"From its operating income, the municipality pays levies and contributions as well as interest on loans. Shares are measured against the year's tax income ({taxesShort}).",
@@ -1776,6 +1777,8 @@ export const en: Copy = {
 		noticeSupplementPageLinkCompact: "Changes {year}",
 		noticeSupplementDocLinkCompact: "Supplement",
 		noticeOriginalDocLinkCompact: "Plan",
+		noticeCompactDocPageLink: "{label}, p. {page} ({host})",
+		noticeCompactMore: "(+{count} more)",
 		noticeCompactItemShort: "{label} {inForce} instead of {original}",
 		noticeDirectoryLead:
 			"All figures in this directory reflect the plan in force after the {ordinal} supplementary budget {year}.",
