@@ -1576,6 +1576,125 @@ def _apply_overall_provenance(
     return tuple(verified)
 
 
+_PARTIAL_TO_OVERALL_RESULT_KIND_ROW: Mapping[int, int] = {
+    **{r: r for r in range(1, 10)},
+    **{r: r for r in range(11, 17)},
+    20: 19,
+    21: 20,
+}
+
+
+def _is_whole_budget_node(node: Mapping[str, Any]) -> bool:
+    """Return whether a lens node represents the whole budget (root or overall-plan unit)."""
+    return str(node["id"]) == ROOT_NODE_ID or (
+        node["kind"] == "unit"
+        and node["unit"] is not None
+        and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+    )
+
+
+def _apply_overall_kinds_provenance(
+    nodes: Sequence[Mapping[str, Any]],
+    ctx: _PlanContext,
+    *,
+    statement: str,
+) -> list[dict[str, Any]]:
+    """Verify each changed whole-budget kind row against the printed overall plan (Req 10).
+
+    Applies to both the lens root and any overall-plan unit node (``Gesamthaushalt``).
+    Each kind row is checked on its own against its corresponding row in the supplement's
+    overall plan (``published.haushalt_supplement_overall``) and in the original plan's
+    overall table (``overall_orig_rows``). A kind whose amount differs from the printed
+    row, or has no corresponding overall row (such as internal transfers), stays as today.
+    """
+    figures_key = "figures" if statement == "result" else "financial"
+    kinds_key = "kinds" if statement == "result" else "financial_kinds"
+    parent_ids = {str(n["parent"]) for n in nodes if n["parent"] is not None}
+
+    updated_nodes: list[dict[str, Any]] = []
+    for node in nodes:
+        if not _is_whole_budget_node(node):
+            updated_nodes.append(dict(node))
+            continue
+
+        kinds = node.get(kinds_key)
+        if not kinds:
+            updated_nodes.append(dict(node))
+            continue
+
+        node_id = str(node["id"])
+        uses_partial_result_rows = statement == "result" and (
+            node_id == ROOT_NODE_ID or node_id in parent_ids
+        )
+        col_keys = [
+            (
+                None if entry["fiscal_year"] is None else int(entry["fiscal_year"]),
+                str(entry["role"]),
+            )
+            for entry in node[figures_key]
+        ]
+
+        verified_kinds: list[dict[str, Any]] = []
+        for kind_entry in kinds:
+            replaced_list = kind_entry.get("replaced")
+            if not replaced_list:
+                verified_kinds.append(dict(kind_entry))
+                continue
+
+            row_no = int(kind_entry["row"])
+            overall_row: int | None = (
+                _PARTIAL_TO_OVERALL_RESULT_KIND_ROW.get(row_no)
+                if uses_partial_result_rows
+                else row_no
+            )
+            if overall_row is None:
+                verified_kinds.append(dict(kind_entry))
+                continue
+
+            new_replaced: list[dict[str, Any] | None] = []
+            for col_key, cur_amt, rep_entry in zip(
+                col_keys, kind_entry["amounts"], replaced_list, strict=True
+            ):
+                if rep_entry is None:
+                    new_replaced.append(None)
+                    continue
+
+                rep = dict(rep_entry)
+                top_supp = int(rep["supplement"])
+                top_supp_sha = str(rep["supplement_document_sha256"])
+                printed_supp = ctx.overall_supp_rows.get(
+                    (statement, top_supp, top_supp_sha, col_key), {}
+                ).get(overall_row)
+                supp_matched = (
+                    cur_amt is not None and printed_supp is not None and printed_supp[0] == cur_amt
+                )
+                if supp_matched and printed_supp is not None:
+                    rep["supplement_page"] = printed_supp[1]
+                    rep.pop("derived", None)
+
+                orig_sha = str(rep["document_sha256"])
+                orig_val = rep.get("amount_eur")
+                printed_orig = ctx.overall_orig_rows.get((statement, col_key), {}).get(overall_row)
+                orig_matched = (
+                    orig_val is not None
+                    and printed_orig is not None
+                    and printed_orig[0] == orig_val
+                    and printed_orig[1] == orig_sha
+                )
+                if orig_matched and printed_orig is not None:
+                    rep["page"] = printed_orig[2]
+                elif supp_matched:
+                    rep["page"] = None
+
+                new_replaced.append(rep)
+
+            verified_kinds.append({**kind_entry, "replaced": new_replaced})
+
+        updated_nodes.append({**node, kinds_key: verified_kinds})
+
+    return updated_nodes
+
+
 def _attach_financial(
     nodes: Sequence[Mapping[str, Any]],
     ctx: _PlanContext,
@@ -1602,7 +1721,13 @@ def _attach_financial(
                 ctx.financial_column_keys,
                 _FINANCIAL_FIELD_NAMES,
             )
-            if node_id == ROOT_NODE_ID:
+            is_whole_budget_fin = node_id == ROOT_NODE_ID or (
+                node["kind"] == "unit"
+                and node["unit"] is not None
+                and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+                and frozenset(tree.descendant_leaves[node_id]) == ctx.financial_leaves
+            )
+            if is_whole_budget_fin:
                 figs = _apply_overall_provenance(
                     figs,
                     statement="financial",
@@ -1840,6 +1965,21 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     overall_orig_rows, overall_supp_rows = _index_overall_rows(
         data, plan_year, units_by_slug, amounts_by_unit
     )
+
+    all_result_leaves = frozenset(slug for slug, leaf in is_leaf.items() if leaf)
+    for slug, unit in units_by_slug.items():
+        if (
+            unit.level == OVERALL_PLAN_UNIT.level
+            and slug not in own_figures
+            and frozenset(descendant_leaves[slug]) == all_result_leaves
+        ):
+            unit_figures[slug] = _apply_overall_provenance(
+                unit_figures[slug],
+                statement="result",
+                row_fields=_OVERALL_RESULT_ROW_FIELDS,
+                overall_orig_rows=overall_orig_rows,
+                overall_supp_rows=overall_supp_rows,
+            )
 
     all_leaf_figures = [own_figures[slug] for slug, leaf in is_leaf.items() if leaf]
     raw_totals = _sum_statement_figures(all_leaf_figures, figure_column_keys, _RESULT_FIELD_NAMES)
@@ -2725,6 +2865,7 @@ def get_lens(
         plan_year=plan_year,
         overall_levels=(OVERALL_PLAN_UNIT.level,),
     )
+    nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="result")
     nodes = attach_kinds(
         nodes,
         plan_amounts,
@@ -2735,6 +2876,7 @@ def get_lens(
         extra_leaves=extra_fin_leaves,
         extra_leaf_columns=extra_fin_cols,
     )
+    nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="financial")
 
     return {
         "release": _release_dict(data.release),
