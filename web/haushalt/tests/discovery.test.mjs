@@ -324,4 +324,33 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 			);
 		}
 	});
+
+	it("keeps visible localized wording in src/lib/*.ts inside src/copy/ catalogues (review_3 F4)", async () => {
+		const libDir = path.join(pkgRoot, "src/lib");
+		const tsFiles = (await readdir(libDir)).filter((f) => f.endsWith(".ts")).sort();
+		assert.ok(tsFiles.length > 0, "expected src/lib/*.ts modules");
+		// Match inline `locale === "de" | "en" ? <literal> : <literal>` branches carrying prose
+		// (ignoring BCP-47 tags like "de", "de-DE", "en-GB", punctuation, and `copy.*` lookups).
+		const localeBranchRe =
+			/locale\s*===\s*["'](?:de|en)["']\s*\?\s*(`(?:\\.|[^`])*`|"(?:\\.|[^"])*"|'(?:\\.|[^'])*')\s*:\s*(`(?:\\.|[^`])*`|"(?:\\.|[^"])*"|'(?:\\.|[^'])*')/g;
+		const allowedTags = new Set(["de", "en", "de-DE", "en-GB"]);
+		for (const file of tsFiles) {
+			const src = await readFile(path.join(libDir, file), "utf8");
+			const noComments = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+			for (const m of noComments.matchAll(localeBranchRe)) {
+				for (const rawBranch of [m[1], m[2]]) {
+					const inner = rawBranch
+						.slice(1, -1)
+						.replace(/\$\{[^}]*\}/g, " ")
+						.trim();
+					if (allowedTags.has(inner)) continue;
+					assert.doesNotMatch(
+						inner,
+						/[A-Za-zÄÖÜäöüß]{2,}|\b[A-Za-z]\./,
+						`src/lib/${file} hard-codes localized prose outside src/copy/: ${rawBranch}`,
+					);
+				}
+			}
+		}
+	});
 });
