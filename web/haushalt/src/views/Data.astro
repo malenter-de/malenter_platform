@@ -40,9 +40,11 @@ import {
 	getPopulationReleaseFileList,
 	getReleaseFileList,
 	listDocuments,
+	readOpenApiSpec,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
+import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import { collectCorrectionGlossaryIds, formatCorrectionLine, getDocumentCorrections } from "../lib/corrections.ts";
 import {
@@ -461,14 +463,22 @@ if (supplementedPlanYears.length > 0) {
 	const suppYear = supplementedPlanYears[0];
 	const suppPlan = suppYear === samplePlanYear ? samplePlan : await getPlan(selected.area.ars, suppYear);
 	const suppLens = suppPlan?.lenses[0] ?? "task";
-	apiEndpoints.push({
-		path: `/v1/budget/${selected.area.ars}/plans/${suppYear}/original`,
-		description: t.pages.data.apiEndpointDescriptions.originalPlan,
+	const haushaltSpecYaml = await readOpenApiSpec("haushalt");
+	const suppOps = resolveSupplementedFrozenPaths(haushaltSpecYaml, {
+		ars: selected.area.ars,
+		planYear: suppYear,
+		lenses: [suppLens],
+		hasSupplements: true,
 	});
-	apiEndpoints.push({
-		path: `/v1/budget/${selected.area.ars}/plans/${suppYear}/original/lenses/${suppLens}`,
-		description: t.pages.data.apiEndpointDescriptions.originalLens,
-	});
+	for (const op of suppOps) {
+		const description =
+			op.operationId === "getOriginalPlan"
+				? t.pages.data.apiEndpointDescriptions.originalPlan
+				: op.operationId === "getOriginalLens"
+					? t.pages.data.apiEndpointDescriptions.originalLens
+					: op.summary || op.operationId;
+		apiEndpoints.push({ path: op.resolvedPath, description });
+	}
 }
 ---
 

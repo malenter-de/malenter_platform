@@ -37,10 +37,12 @@ import {
 	listDocuments,
 	loadTopics,
 	type Node,
+	readOpenApiSpec,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
 import { formatOrdinal } from "../lib/format.ts";
+import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
 import { codeMatchesPattern, resolveTopicParts } from "../lib/topics.ts";
@@ -140,10 +142,11 @@ export const GET: APIRoute = async ({ site }) => {
 			: null;
 
 	// Supplemented plan years expose dedicated comparison pages and frozen original answers
-	// (`x-frozen: when-supplemented`: getOriginalPlan and getOriginalLens).
+	// derived from `x-frozen: when-supplemented` operations in the OpenAPI spec.
 	const supplementedPlans = [...budget.plans]
 		.filter((entry) => (entry.supplements?.length ?? 0) > 0)
 		.sort((a, b) => b.plan_year - a.plan_year);
+	const haushaltSpecYaml = supplementedPlans.length > 0 ? await readOpenApiSpec("haushalt") : "";
 	const supplementPageLines: string[] = [];
 	const originalApiLines: string[] = [];
 	for (const entry of supplementedPlans) {
@@ -155,19 +158,21 @@ export const GET: APIRoute = async ({ site }) => {
 		);
 		const planDetail =
 			entry.plan_year === samplePlanYear && samplePlan ? samplePlan : await getPlan(ars, entry.plan_year);
-		const origPlanUrl = frozenApiUrl(
-			site,
-			release.label,
-			joinPath("v1", "budget", ars, "plans", entry.plan_year, "original"),
-		);
-		originalApiLines.push(`- ${fill(t.apiOriginalPlanLabel, { year: entry.plan_year })}: ${origPlanUrl}`);
-		for (const lens of planDetail.lenses) {
-			const origLensUrl = frozenApiUrl(
-				site,
-				release.label,
-				joinPath("v1", "budget", ars, "plans", entry.plan_year, "original", "lenses", lens),
-			);
-			originalApiLines.push(`- ${fill(t.apiOriginalLensLabel, { year: entry.plan_year, lens })}: ${origLensUrl}`);
+		const frozenOps = resolveSupplementedFrozenPaths(haushaltSpecYaml, {
+			ars,
+			planYear: entry.plan_year,
+			lenses: planDetail.lenses,
+			hasSupplements: true,
+		});
+		for (const op of frozenOps) {
+			const url = frozenApiUrl(site, release.label, op.resolvedPath);
+			const label =
+				op.operationId === "getOriginalPlan"
+					? fill(t.apiOriginalPlanLabel, { year: entry.plan_year })
+					: op.operationId === "getOriginalLens" && op.lens
+						? fill(t.apiOriginalLensLabel, { year: entry.plan_year, lens: op.lens })
+						: `${op.summary || op.operationId} (${entry.plan_year}${op.lens ? `, ${op.lens}` : ""})`;
+			originalApiLines.push(`- ${label}: ${url}`);
 		}
 	}
 
