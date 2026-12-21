@@ -332,8 +332,13 @@ uv run --locked python -m haushalt.release \
     27-row partial result forms per unit; `page` null,
     `supplement_derived = 'upper_sum'`, API `supplement_page: null` and
     `derived: true`), the whole-budget root keeps the supplement's printed
-    overall page, and every changed published cell carries `supplement` and
-    `replaced_*` provenance pointing back to the original plan;
+    overall page, every applied supplement's printed overall result and
+    financial rows (`new` column) are persisted in
+    `published.haushalt_supplement_overall` (so whole-budget totals can verify
+    numeric equality and cite their printed pages without duplicating rows in
+    `amounts.csv`, `amounts.parquet`, or `units.csv`), and every changed
+    published cell carries `supplement` and `replaced_*` provenance pointing
+    back to the original plan;
   - for annual accounts: per-year release status, table counts, held-back
     tables, and two non-blocking cross-document checks persisted in
     `published.haushalt_accounts_check` — the previous-year chain in exact
@@ -378,7 +383,16 @@ uv run --locked python -m haushalt.freeze \
   prints `wrote <N> files to <out>`. For every supplemented plan year, every
   answer (`getBudget`, `getPlan`, `getLens`, `getUnit`) serves the figures in
   force with `replaced` provenance on changed figures and `supplements` on the
-  plan/unit/document views; the plan as first decided is also frozen under
+  plan/unit/document views; for whole-budget totals (`Plan.totals`,
+  `PlanSummary.totals`, `Budget.years`, and each lens root's `figures` and
+  `financial`), every changed figure is checked field by field against the
+  supplement's printed overall plan in `published.haushalt_supplement_overall`
+  (omitting `derived` and setting `supplement_page` to the first page among
+  those changed rows when all match, otherwise keeping `derived: true` and
+  `supplement_page: null`) and against the original plan's own overall tables
+  for `page` (staying `null` where that overall table was not read or not
+  released, or differs); intermediate levels and units keep `derived` as
+  before. The plan as first decided is also frozen under
   `getOriginalPlan` (`/v1/budget/{ars}/plans/{plan_year}/original`) and
   `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`).
   Exits `0` on success, `1` with `error: <reason>` on stderr if validation or

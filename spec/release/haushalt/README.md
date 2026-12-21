@@ -76,16 +76,31 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     items below rows reprinted unchanged stay in force; the omitted item cells
     are preserved in `published.haushalt_dropped_item` so `getUnit` carries
     `null` in `amounts` alongside their original amount and provenance in
-    `replaced`.
+    `replaced`. Printed overall result and financial rows (`new` column) from
+    each applied supplementary budget are preserved in
+    `published.haushalt_supplement_overall` rather than added to `amounts.csv`,
+    `amounts.parquet`, or `units.csv`, so CSV/Parquet consumers never gain
+    duplicate whole-budget financial rows while frozen API answers can verify
+    whole-budget totals and cite their printed pages.
   - In `api/`, every standard endpoint (`getBudget`, `getPlan`, `getLens`,
     `getUnit`) returns figures in force with `replaced` provenance on changed
     figures (including `derived: true` whenever `supplement_derived` is set,
-    `supplement_page: null` for summed intermediate upper units or aggregates
-    spanning multiple pages, and dropped plan items on `getUnit` with
-    `amounts[i] = null` and `replaced[i]` naming the original item amount),
-    `supplements` on plan/unit views (omitted when none apply), and
-    `YearSource.supplement` on `Budget.years`. The plan as first decided stays
-    readable via the frozen `getOriginalPlan`
+    `supplement_page: null` for summed intermediate upper units or unconfirmed
+    aggregates, and dropped plan items on `getUnit` with `amounts[i] = null`
+    and `replaced[i]` naming the original item amount), `supplements` on
+    plan/unit views (omitted when none apply), and `YearSource.supplement` on
+    `Budget.years`. For whole-budget totals (`Plan.totals`,
+    `PlanSummary.totals`, `Budget.years`, and the root `figures` and
+    `financial` of every lens), every changed figure is checked field by field
+    against the supplement's printed overall plan: when all changed figures
+    match, `derived` is omitted and `supplement_page` is the first page among
+    those changed rows (and `page` follows the same field-by-field check
+    against the original plan's own overall tables, staying `null` where that
+    table was not read or not released); if any changed figure is missing or
+    differs, `derived: true` and `supplement_page: null` stay. Where changed
+    figures in `ReplacedResultFigures` or `ReplacedFinancialFigures` span
+    several pages, `page` and `supplement_page` name the first of them. The
+    plan as first decided stays readable via the frozen `getOriginalPlan`
     (`/v1/budget/{ars}/plans/{plan_year}/original`) and `getOriginalLens`
     (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`) answers,
     reproducing all original totals, node figures, and row-level kinds, while
